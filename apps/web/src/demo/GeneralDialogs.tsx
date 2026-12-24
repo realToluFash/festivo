@@ -22,7 +22,9 @@ import {
   RETRY_MS,
   SEND_MS,
   TRY_AGAIN,
+  TRANSFER_WORDS,
   type TransferProblems,
+  type TransferWords,
   SHOWN_IN,
   changeCount,
   choicesOf,
@@ -39,6 +41,7 @@ import {
 } from './general.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import { SAMPLE } from './rules.ts';
+import { WRONG_PASSWORD } from './security.ts';
 import {
   Ask,
   Chevron,
@@ -325,26 +328,33 @@ export function AddDomainDialog({
 /** Who becomes the owner, then the password and, as the owner has two-factor, a code; who is emailed last. */
 export function TransferDialog({
   picked,
+  wrong = false,
   candidates,
+  words: W = TRANSFER_WORDS,
   onClose,
   onDone,
 }: {
   picked: boolean;
+  /** Opens on an owner picked and a wrong password sent. */
+  wrong?: boolean;
   candidates: readonly Candidate[];
+  words?: TransferWords;
   onClose: () => void;
   onDone: (name: string) => void;
 }) {
   const later = useLater();
   const [opening] = useState(() => ({
-    owner: picked ? (candidates[0]?.name ?? null) : null,
-    password: picked ? SAMPLE.password : '',
+    owner: picked || wrong ? (candidates[0]?.name ?? null) : null,
+    password: picked ? SAMPLE.password : wrong ? WRONG_PASSWORD : '',
     code: picked ? SAMPLE.authenticator : '',
   }));
   const [owner, setOwner] = useState(opening.owner);
   const [password, setPassword] = useState(opening.password);
   const [code, setCode] = useState(opening.code);
   const [codeAsked, setCodeAsked] = useState(picked);
-  const [problems, setProblems] = useState<TransferProblems>({});
+  const [problems, setProblems] = useState<TransferProblems>(() =>
+    wrong ? { password: W.passwordWrong } : {},
+  );
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const group = useRef<HTMLDivElement>(null);
@@ -365,14 +375,14 @@ export function TransferDialog({
 
   function transfer(): void {
     if (busy) return;
-    const found = transferProblems(owner, password, codeAsked ? code : null);
+    const found = transferProblems(owner, password, codeAsked ? code : null, W);
     land(found);
     if (owner == null || Object.keys(found).length > 0) return;
 
     setBusy(true);
     later(SEND_MS, () => {
       setBusy(false);
-      const refused = transferRefusal(password, codeAsked ? code : null);
+      const refused = transferRefusal(password, codeAsked ? code : null, W);
       if (refused === 'codeAsked') {
         flushSync(() => setCodeAsked(true));
         return codeRef.current?.focus();
@@ -385,15 +395,16 @@ export function TransferDialog({
   return (
     <>
       <Dialog
-        title={O.transfer}
-        verb={O.transferVerb}
+        title={W.transfer}
+        verb={W.transferVerb}
         on={!busy}
+        first={wrong ? passwordRef : undefined}
         onDismiss={() => (changes > 0 ? setAsking(true) : onClose())}
         onConfirm={transfer}
       >
-        <Note>{O.transferBody}</Note>
+        <Note>{W.transferBody}</Note>
         <div ref={group} className="desk-group-in">
-          <Head title={O.newOwner} level={3} />
+          <Head title={W.newOwner} level={3} />
           {problems.owner != null && (
             <p className="desk-error" role="alert">
               <Glyph name="alert" size={15} weight={2.2} />
@@ -401,9 +412,9 @@ export function TransferDialog({
             </p>
           )}
           <Choices
-            legend={O.newOwner}
+            legend={W.newOwner}
             hideLegend
-            choices={candidates.map((one) => ({ name: one.name, line: one.role }))}
+            choices={candidates.map((one) => ({ name: one.name, line: W.role(one.role) }))}
             picked={owner ?? ''}
             onPick={(name) => {
               setOwner(name);
@@ -413,11 +424,11 @@ export function TransferDialog({
         </div>
         <div className="desk-fields">
           <Field
-            label={O.password}
+            label={W.password}
             value={password}
             secret
             autoComplete="current-password"
-            help={O.passwordWhy}
+            help={W.passwordWhy}
             error={problems.password ?? null}
             inputRef={passwordRef}
             onChange={(value) => {
@@ -427,10 +438,10 @@ export function TransferDialog({
           />
           {codeAsked && (
             <Field
-              label={O.code}
+              label={W.code}
               value={code}
               autoComplete="one-time-code"
-              help={O.codeHelp}
+              help={W.codeHelp}
               error={problems.code ?? null}
               inputRef={codeRef}
               onChange={(value) => {
@@ -440,14 +451,14 @@ export function TransferDialog({
             />
           )}
         </div>
-        <Note>{O.bothEmailed(owner ?? O.theNewOwner)}</Note>
+        <Note>{W.bothEmailed(owner ?? W.theNewOwner)}</Note>
       </Dialog>
       {asking && (
         <Ask
-          title={discardTitle(changes)}
-          line="You stay the owner."
-          keep="Keep editing"
-          go="Discard"
+          title={W.discardTitle(changes)}
+          line={W.discardLine}
+          keep={W.keepEditing}
+          go={W.discard}
           onKeep={() => setAsking(false)}
           onGo={onClose}
         />

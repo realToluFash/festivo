@@ -49,8 +49,6 @@ export const RESEND_FROM = 42;
 export const NEW_PASSWORD = 'violet confetti hall';
 export const SHORT_PASSWORD = 'short pwd';
 export const WRONG_PASSWORD = 'horse battery';
-/** While the site is in preview a reset is closed, so the line stops at trying again (sc-202137). */
-export const PREVIEW_WRONG_CURRENT = 'That is not your current password. Try again.';
 export const AUTHENTICATOR_KEY = 'KZ4TQ7MB2XRAH5VN6JDWP3YCLFREGSUZ';
 export { WRONG_CODE, WRONG_FACTOR };
 
@@ -504,6 +502,10 @@ export const WEB_MOMENTS = [
   'changed',
   'previewChange',
   'previewChangeWrong',
+  'previewConfirm',
+  'previewConfirmWrong',
+  'previewEverywhere',
+  'previewEverywhereWrong',
   'forgotShape',
   'setPasswordWrong',
   'choosePassword',
@@ -626,6 +628,7 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
   });
   const prove = (purpose: Purpose, provider: Provider | null, more: Partial<DialogStart> = {}) =>
     opening('prove', { purpose, provider, ...more });
+  const wrongly = { typed: WRONG_PASSWORD, second: SAMPLE.authenticator, tried: true };
   const passkeysOnly = page({ app: null, passkeys: PASSKEYS });
   const both = page({ passkeys: PASSKEYS });
   const [icloud] = PASSKEYS;
@@ -663,6 +666,14 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
       return { ...change('', ''), preview: true };
     case 'previewChangeWrong':
       return { ...change(WRONG_PASSWORD, NEW_PASSWORD, { tried: true }), preview: true };
+    case 'previewConfirm':
+      return { ...REST, open: 'Apple', dialog: prove('link', 'Apple'), preview: true };
+    case 'previewConfirmWrong':
+      return { ...REST, open: 'Apple', dialog: prove('link', 'Apple', wrongly), preview: true };
+    case 'previewEverywhere':
+      return { ...REST, dialog: prove('everywhere', null), preview: true };
+    case 'previewEverywhereWrong':
+      return { ...REST, dialog: prove('everywhere', null, wrongly), preview: true };
     case 'changed':
       return {
         ...REST,
@@ -984,6 +995,10 @@ export const SECURITY_PAGES: readonly { name: string; states: readonly DemoLink[
       security('changed', 'Password changed'),
       security('previewChange', 'Change, site in preview: no Forgot it? (sc-202137)'),
       security('previewChangeWrong', 'The same, a wrong current password (sc-202137)'),
+      security('previewConfirm', 'Confirm it’s you, site in preview (sc-202137)'),
+      security('previewConfirmWrong', 'The same, a wrong password (sc-202137)'),
+      security('previewEverywhere', 'Everywhere, site in preview (sc-202137)'),
+      security('previewEverywhereWrong', 'The same, a wrong password (sc-202137)'),
       security('forgot', 'Reset your password'),
       security('forgotShape', 'Reset, not an address'),
       security('forgotSent', 'Check your email, the link sent'),
