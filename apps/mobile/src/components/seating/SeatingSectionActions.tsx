@@ -28,6 +28,7 @@ export function SeatingSectionActions({
         full={false}
         height={tokens.sizeHit}
         grows
+        sides={tokens.spaceXl}
         onPress={onCancel}
         testID="seating.section.cancel"
       />
@@ -37,6 +38,7 @@ export function SeatingSectionActions({
         full={false}
         height={tokens.sizeHit}
         grows
+        sides={tokens.spaceXl}
         onPress={onAdd}
         testID={addTestID}
       />

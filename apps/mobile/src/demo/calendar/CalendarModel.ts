@@ -29,6 +29,7 @@ import {
 import { type Shown, dayCount, eventHref, shownEvent } from '../events/EventsModel.ts';
 import { CLOCKS, EVENTS, READER_ZONE, REUNION, type SampleEvent } from '../events/EventsSample.ts';
 import { say as eventSay } from '../events/EventsWords.ts';
+import { SAMPLE as BOOKED } from '../enquiries/ConsultationsModel.ts';
 import { CW, say } from './CalendarWords.ts';
 
 export {
@@ -94,6 +95,14 @@ export const CALENDAR_STATES = [
   'needsEmptyDay',
   'needsReadOnly',
   'needsTodayEmpty',
+  'consultationOnly',
+  'consultationAgenda',
+  'consultationNextMonth',
+  'consultationSwitch',
+  'consultationMixed',
+  'consultationNotYours',
+  'consultationCancelled',
+  'consultationFree',
 ] as const;
 
 export type CalendarState = (typeof CALENDAR_STATES)[number];
@@ -175,6 +184,17 @@ export function startOf(state: CalendarState | null, today: string): Start {
       return { ...needs, needs: 'readOnly', open: '2026-11-04' };
     case 'needsTodayEmpty':
       return { ...needs, view: 'agenda', needs: 'todayEmpty' };
+    case 'consultationOnly':
+    case 'consultationNextMonth':
+    case 'consultationMixed':
+    case 'consultationNotYours':
+    case 'consultationCancelled':
+    case 'consultationFree':
+      return { ...start, view: 'month', at: today };
+    case 'consultationAgenda':
+      return { ...start, view: 'agenda', at: today };
+    case 'consultationSwitch':
+      return { ...start, view: 'month', at: today, show: 'events' };
     default:
       return start;
   }
@@ -397,10 +417,18 @@ export function agendaOf(
   return productAgendaOf(month, days, today, show === 'needs', reach);
 }
 
+/** The one consultation of an organisation opens the enquiry that has only it, at the time the Calendar gave. */
+function enquiryHref(id: string): string {
+  const state =
+    id === BOOKED.only.id ? 'one' : id === BOOKED.nextMonth.id ? 'oneNextMonth' : 'upcoming';
+
+  return `/demo/consultations?state=${state}`;
+}
+
 /** An event opens its page; a milestone its action's link, or else its event's dates, which the demo's Schedule stands for. */
 export function itemHref(item: ProductItem): string {
   if (item.kind === 'event') return eventHref(item.event.id);
-  if (item.kind === 'consultation') return '/demo/consultations?state=upcoming';
+  if (item.kind === 'consultation') return enquiryHref(item.consultation.id);
 
   return item.milestone.action?.link ?? eventHref(item.event.id, { area: 'schedule' });
 }

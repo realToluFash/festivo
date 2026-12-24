@@ -216,6 +216,14 @@ function note(): HTMLTextAreaElement {
   return screen.getByRole('textbox', { name: /^Note for your guests/u }) as HTMLTextAreaElement;
 }
 
+/** Preview once To is counted: until then it is off (sc-204243). */
+async function countedPreview(): Promise<HTMLElement> {
+  const preview = await screen.findByRole('button', { name: i18next.t('eventMessages.preview') });
+  await waitFor(() => expect(preview.getAttribute('aria-disabled')).toBe('false'));
+
+  return preview;
+}
+
 function checks(sent: { line: string; body: unknown }[]) {
   return sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages/check');
 }
@@ -245,9 +253,7 @@ describe('Invitation Preview before the guest list arrives (sc-175658)', () => {
 
       try {
         const { arrive, requests } = delayedGuests();
-        fireEvent.click(
-          await screen.findByRole('button', { name: i18next.t('eventMessages.preview') }),
-        );
+        fireEvent.click(await countedPreview());
 
         expect(document.querySelector('.mg-preview-bones')).not.toBeNull();
         expect(requests()).toEqual([]);
@@ -273,7 +279,7 @@ describe('Invitation Preview before the guest list arrives (sc-175658)', () => {
 
   it('shows the nobody-to-preview line if the list arrives empty', async () => {
     const { arrive, requests } = delayedGuests();
-    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }));
+    fireEvent.click(await countedPreview());
 
     await act(() => arrive(json({ guests: [] })));
 
@@ -287,7 +293,7 @@ describe('Invitation Preview before the guest list arrives (sc-175658)', () => {
 
   it('returns to the same note if the guest list fails', async () => {
     const { arrive, requests } = delayedGuests();
-    const preview = await screen.findByRole('button', { name: 'Preview' });
+    const preview = await countedPreview();
     fireEvent.change(note(), { target: { value: 'Dress code: sunset.' } });
     fireEvent.click(preview);
 
@@ -398,7 +404,7 @@ describe('Invitation Preview before the guest list arrives (sc-175658)', () => {
       [`${previewPath}g_ada`]: ada,
       [`${previewPath}g_kwame`]: () => json({}, 404),
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }));
+    fireEvent.click(await countedPreview());
     await act(() => arrive(json({ guests: GUESTS })));
 
     fireEvent.click(await screen.findByRole('button', { name: /Preview as Ada Obi/u }));
@@ -999,6 +1005,7 @@ describe('The invitation in New message (sc-3971)', () => {
 
   it('sends a note of 10,000 characters, and refuses one more with no check, focus on the note and the text kept', async () => {
     const sent = inviting();
+    const sendChecks = () => checks(sent).filter(({ body }) => 'again' in (body as object));
 
     const box = await screen.findByRole('textbox', { name: /^Note for your guests/u });
     fireEvent.change(box, { target: { value: 'a'.repeat(10001) } });
@@ -1007,14 +1014,14 @@ describe('The invitation in New message (sc-3971)', () => {
     expect(await screen.findByText('Shorten the note to 10,000 characters or fewer.')).toBeTruthy();
     expect(document.activeElement).toBe(note());
     expect(note().value).toHaveLength(10001);
-    expect(checks(sent)).toHaveLength(0);
+    expect(sendChecks()).toHaveLength(0);
 
     fireEvent.change(note(), { target: { value: 'a'.repeat(10000) } });
     expect(screen.queryByText('Shorten the note to 10,000 characters or fewer.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
-    expect(checks(sent)).toHaveLength(1);
+    expect(sendChecks()).toHaveLength(1);
   });
 
   it('names who already has their invitation, Leave them out chosen, and counts again on Send again', async () => {

@@ -1,8 +1,8 @@
 import type { TFunction } from 'i18next';
 
 import type { FrameIn } from '../assistant/assistantModel.ts';
-import type { ViewName } from './SeatingModel.ts';
-import type { ColourName } from './SeatingSample.ts';
+import { type ViewName, shapeWord } from './SeatingModel.ts';
+import type { ColourName, Item } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
 export interface SeatingFrameWords {
@@ -12,9 +12,28 @@ export interface SeatingFrameWords {
   addSection: string;
   views: Record<ViewName, string>;
   colours: Record<ColourName, string>;
+  room: string;
+  roomSettings: string;
+  sections: (count: number) => string;
+  sectionsAtLimit: (count: number) => string;
+  addASection: string;
+  /** The List's headings: Name, Section, Seats and Seated. */
+  columns: readonly [string, string, string, string];
+  noSection: string;
+  nobodyYet: string;
+  of: (filled: number, usable: number) => string;
+  shape: (it: Item) => string;
 }
 
-/** Seating's summary line, Print and Add a section's buttons and colour names in the frame's locale: the demo's English, or the app's catalogue (sc-3983, qa's #195768). */
+const SHAPE_KEY = {
+  round: 'seating.shapeRound',
+  rect: 'seating.shapeRectangular',
+  head: 'seating.shapeHead',
+  cocktail: 'seating.shapeCocktail',
+  single: 'seating.singleSeat',
+} as const;
+
+/** Seating's summary line, Print, Add a section's buttons and colour names, the side panel's headings with their links and the List's own words in the frame's locale: the demo's English, or the app's catalogue (sc-3983, qa's #195768, sc-204943). */
 export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFrameWords {
   if (frameIn === 'en')
     return {
@@ -33,6 +52,16 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
         Olive: 'Olive',
         Teal: 'Teal',
       },
+      room: W.room,
+      roomSettings: W.roomSettings,
+      sections: () => W.sections,
+      sectionsAtLimit: say.sectionsCount,
+      addASection: W.addSection,
+      columns: [W.name, W.section, W.seats, W.seated],
+      noSection: W.noSection,
+      nobodyYet: W.nobodyYet,
+      of: say.of,
+      shape: shapeWord,
     };
 
   return {
@@ -60,5 +89,16 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
       Olive: t('seating.colours.olive'),
       Teal: t('seating.colours.teal'),
     },
+    room: t('seating.room'),
+    roomSettings: t('seating.roomSettings'),
+    sections: (count) => t('seating.sectionsCount', { count }),
+    sectionsAtLimit: (count) => t('seating.sectionsCount', { count }),
+    addASection: t('seating.addASection'),
+    columns: [t('seating.name'), t('seating.section'), t('seating.seats'), t('seating.listSeated')],
+    noSection: t('seating.noSection'),
+    nobodyYet: t('seating.listNobodyYet'),
+    of: (filled, usable) => t('seating.listCount', { taken: filled, seats: usable }),
+    shape: (it) =>
+      it.kind === 'row' ? t('seating.rowOf', { count: it.chairs.length }) : t(SHAPE_KEY[it.kind]),
   };
 }

@@ -434,6 +434,28 @@ export const SAMPLE = {
     ledBy: 'kemi',
     cancelled: true,
   },
+  only: {
+    id: 'con-only',
+    startsAt: AT('2026-11-19T14:30'),
+    timeZone: READER_ZONE,
+    minutes: 60,
+    how: 'video',
+    where: null,
+    link: 'https://meet.example.com/chinedu-eze',
+    ledBy: 'folake',
+    cancelled: false,
+  },
+  nextMonth: {
+    id: 'con-next-month',
+    startsAt: AT('2026-12-09T11:00'),
+    timeZone: READER_ZONE,
+    minutes: 60,
+    how: 'video',
+    where: null,
+    link: 'https://meet.example.com/chinedu-eze',
+    ledBy: 'folake',
+    cancelled: false,
+  },
   madrid: {
     id: 'con-madrid',
     startsAt: AT('2026-11-26T08:00'),
@@ -485,6 +507,8 @@ export function openOrder(
 export const CONSULTATION_STATES = [
   'none',
   'upcoming',
+  'one',
+  'oneNextMonth',
   'mixed',
   'nobodyLeading',
   'leaderReadOnly',
@@ -585,6 +609,10 @@ export function consultationStart(state: ConsultationState): ConsultationStart {
   switch (state) {
     case 'none':
       return { ...start, list: [] };
+    case 'one':
+      return { ...start, enquiry: CHINEDU, list: [SAMPLE.only] };
+    case 'oneNextMonth':
+      return { ...start, enquiry: CHINEDU, list: [SAMPLE.nextMonth] };
     case 'mixed':
       return { ...start, list: [SAMPLE.underWay, SAMPLE.called, SAMPLE.next] };
     case 'nobodyLeading':
@@ -705,6 +733,8 @@ function at(state: ConsultationState, title: string, what: string) {
 export const CONSULTATION_BOARDS: readonly { title: string; what: string; href: string }[] = [
   at('none', 'Consultations · none', 'None yet, with Book a consultation'),
   at('upcoming', 'Consultations · two booked', 'The first Next, Change and Cancel on each'),
+  at('one', 'Consultations · one booked', 'The only one on the Calendar, on Nov 19'),
+  at('oneNextMonth', 'Consultations · one next month', 'The same enquiry, booked on Dec 9'),
   at('mixed', 'Consultations · mixed', 'Held (under way), Cancelled, then Next'),
   at('nobodyLeading', 'Consultations · Nobody leading', 'An Owner sees who led it has left'),
   at('leaderReadOnly', 'Consultations · read only', 'A Member who leads one, not assigned'),

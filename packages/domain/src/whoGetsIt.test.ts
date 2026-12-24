@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { conditionsKey, conditionsOfKey, deletedGroups, groupsOf, matching } from './whoGetsIt.ts';
+import {
+  conditionsKey,
+  conditionsOfKey,
+  deletedGroups,
+  groupsOf,
+  matching,
+  sameConditions,
+} from './whoGetsIt.ts';
 
 describe('matching', () => {
   const guests = [
@@ -45,5 +52,20 @@ describe('deletedGroups', () => {
 
     expect(deletedGroups(who, groups)).toEqual(['Family']);
     expect(deletedGroups({ kind: 'all' }, groups)).toEqual([]);
+  });
+});
+
+describe('sameConditions', () => {
+  it('ignores the order, and a group’s name', () => {
+    const named = { type: 'inGroup' as const, groupId: 'g_1', group: { name: 'Family' } };
+
+    expect(
+      sameConditions(
+        [{ type: 'coming' }, named],
+        [{ groupId: 'g_1', type: 'inGroup' }, { type: 'coming' }],
+      ),
+    ).toBe(true);
+    expect(sameConditions([named], [{ type: 'inGroup', groupId: 'g_2' }])).toBe(false);
+    expect(sameConditions([named], [named, { type: 'coming' }])).toBe(false);
   });
 });

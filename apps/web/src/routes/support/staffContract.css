@@ -32,8 +32,8 @@
 
 .ct-staff-title {
   margin: 0;
-  font: var(--typeTitleSection);
-  letter-spacing: var(--typeTitleSectionTracking);
+  font: 700 30px/1.12 var(--fontFamily);
+  letter-spacing: -0.02em;
 }
 
 .ct-form {
@@ -80,14 +80,25 @@
   border: 0;
 }
 
+/* The field's label, box and error are rows of this grid, so Remove centres on the box whether or not an error shows (sc-204721). */
 .ct-contact {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--spaceMd);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 7px;
 }
 
 .ct-contact > .desk-field {
-  flex: 1;
+  display: contents;
+}
+
+.ct-contact > .desk-field > * {
+  grid-column: 1;
+}
+
+.ct-contact > .desk-text {
+  grid-area: 2 / 2;
+  align-self: center;
+  margin-inline-start: calc(var(--spaceMd) - var(--spaceSm));
 }
 
 .ct-add {

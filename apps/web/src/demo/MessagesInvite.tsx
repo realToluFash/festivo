@@ -52,7 +52,7 @@ import {
   whatsAppInvitationOf,
 } from './messagesInvite.ts';
 import type { OneGuest } from './messagesTo.ts';
-import { chipWords } from './messagesTo.ts';
+import { chipWords, nobodyIn, sameGuests } from './messagesTo.ts';
 import { CheckLoading, OnEscape, TickChip } from './MessagesCompose.tsx';
 import { COUNTING_MS, countKeyOf, useCounted } from './messagesCount.ts';
 import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
@@ -73,7 +73,8 @@ import {
 } from '../routes/app/events/InviteGuestListFailure.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { ToPopover } from './MessagesTo.tsx';
-import { SendCheckStatus, SendChecksHeld } from './MessagesSendCheck.tsx';
+import { SendCheckStatus } from '../routes/app/events/MessagesSendCheck.tsx';
+import { SendChecksHeld } from './MessagesSendCheck.tsx';
 import { type SendCheck, sendCheckSeedOf, useSendCheck } from './messagesSendCheck.ts';
 import { WaitBlock } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
@@ -118,7 +119,7 @@ export function InviteCompose() {
   const byId = useId();
   const { viewed } = event;
   const world = inviteWorldOf(event.state);
-  const counted = useCounted(draft?.to, { ...event, world });
+  const counted = useCounted(draft?.to, { ...event, world }, emptied);
   const pill = draft == null ? '' : chipWords(draft.to, event.book, world, counted.onChip);
   const tight = useToRowTight(toRow, `${pill} ${draft?.step ?? ''}`);
   const later = useLater();
@@ -145,6 +146,18 @@ export function InviteCompose() {
 
     return () => clearTimeout(bones.current);
   }, [waitingForList]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** A count that finds nobody closes an open check, as a message's does. */
+  function emptied(): void {
+    const now = latest.current;
+
+    if (now?.step !== 'check') return;
+    latest.current = { ...now, step: 'write' };
+    setChecking(false);
+    setRefused(refusalOf(now.to, event.book.groups, 0));
+    act({ kind: 'draft', draft: { step: 'write' } });
+    focus('refused');
+  }
 
   if (draft?.invite == null) return null;
 
@@ -179,12 +192,14 @@ export function InviteCompose() {
       focus(STOPPED_FOCUS);
       return;
     }
-    if (current.step !== 'check') recheck.open();
     act({
       kind: 'draft',
       draft: { step: 'check', invite: { ...invite, wrong: false, pressed: true } },
     });
     focus('check');
+    if (current.step === 'check') return;
+
+    recheck.open();
     setChecking(counted.unknown);
     if (counted.unknown) later(COUNTING_MS, checkAnswered);
   }
@@ -233,10 +248,18 @@ export function InviteCompose() {
     recheck.ask(ticks);
   }
 
-  /** An answer still to come, or lost, was for the guests To had before. */
+  /** An open check was for the guests To had before, so it is asked again for others. */
   function pickTo(to: Draft['to']): void {
-    act({ kind: 'draft', draft: { to } });
-    if (current.step === 'check' && recheck.at !== 'known') recheck.ask(current.ticks);
+    if (current.step !== 'check' || checking || sameGuests(current.to, to))
+      return act({ kind: 'draft', draft: { to } });
+
+    const { seeAll: _open, ...shut } = invite;
+    const cleared = { ...shut, again: false };
+
+    if (nobodyIn(to)) return act({ kind: 'draft', draft: { to, step: 'write', invite: cleared } });
+
+    act({ kind: 'draft', draft: { to, invite: cleared } });
+    recheck.ask(current.ticks, true);
   }
 
   function edit(): void {
@@ -656,6 +679,7 @@ function InviteCard({
   const people = known ? result.count - result.cant : result.count;
   const sentenceId = useId();
   const recheckId = useId();
+  const { lang } = useFooterWords();
   const [ticked, setTicked] = useState(false);
   const [whatsAppTicked, setWhatsAppTicked] = useState(false);
   const listing =
@@ -690,11 +714,9 @@ function InviteCard({
     if (!known) recheck.ask(draft.ticks);
   }
 
-  function retry(): void {
-    const onRetry = document.activeElement?.closest('.mgi-list-failed') != null;
-
+  function retry(hadFocus: boolean): void {
     recheck.ask(draft.ticks);
-    if (onRetry) focus('check');
+    if (hadFocus) focus('check');
   }
 
   return (
@@ -707,7 +729,11 @@ function InviteCard({
       >
         <OnEscape then={listing == null ? back : () => seeAll(null)} />
         <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-          {refused == null ? many('cannotUndo', people) : refused.title}
+          {refused != null
+            ? refused.title
+            : recheck.others
+              ? MW.cannotUndoUncounted
+              : many('cannotUndo', people)}
         </p>
         <SmsClock hour={draft.hour} />
         {refused == null && <SmsShuts closed={draft.closed} closes={draft.closes} />}
@@ -722,6 +748,7 @@ function InviteCard({
               </p>
             ) : (
               check != null &&
+              !recheck.others &&
               check.already > 0 && (
                 <AlreadyInvited
                   check={check}
@@ -736,7 +763,7 @@ function InviteCard({
         ) : (
           <InviteSeeAll head={listing.head} people={listing.people} onBack={() => seeAll(null)} />
         )}
-        <SendCheckStatus id={recheckId} check={recheck} onRetry={retry} />
+        <SendCheckStatus id={recheckId} check={recheck} lang={lang} onRetry={retry} />
         {listing == null && (
           <>
             {refused != null && refused.cantNames.length > 0 && (
@@ -767,7 +794,7 @@ function InviteCard({
               {...offButton(!known)}
               onClick={onGo}
             >
-              {many('sendTo', people)}
+              {recheck.others ? MW.send : many('sendTo', people)}
             </button>
           )}
           <button type="button" className="desk-text" onClick={back}>

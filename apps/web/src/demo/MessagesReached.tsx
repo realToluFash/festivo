@@ -34,6 +34,8 @@ import {
   filled,
   fixWord,
   many,
+  marksAt,
+  outAt,
   outTitle,
   outsIn,
   parkingLeft,
@@ -152,7 +154,8 @@ export function ReachedView({
   const gone =
     (of === 'invite' && inbox.inviteGone === true) ||
     (of === 'parking' && parkingLeft(inbox) === 0);
-  const kept = `reached:${thread}`;
+  const at = marksAt(inbox, thread, of);
+  const kept = `reached:${at}`;
   const [asked, setAsked] = useState<ReadonlySet<string>>(
     () => new Set((state == null ? undefined : ASKED[state]) ?? keptAsked(kept)),
   );
@@ -160,8 +163,7 @@ export function ReachedView({
   const who = whoOf(inbox, of, thread, to.book.groups);
   const { reach } = who;
   const going = reach.parts.some((part) => part.kind === 'inProgress' && part.count > 0);
-  const handing =
-    (of === 'new' || of === 'cannotText') && outsIn(inbox, thread).at(-1)?.stage !== 'sent';
+  const handing = (of === 'new' || of === 'cannotText') && outAt(inbox, at)?.stage !== 'sent';
   const shown = shownOf(who, show);
   const first = outsIn(inbox, thread)[0] ?? inbox.scheds.find((one) => one.id === thread);
   const back =
@@ -198,7 +200,7 @@ export function ReachedView({
 
   /** Send by SMS once their country has closed (sc-201616): nothing goes, and the row says why in the preview's place. */
   function sendSms(person: Unreached): void {
-    const shut = recoveryOf(inbox, thread, person.id)?.shut;
+    const shut = recoveryOf(inbox, at, person.id)?.shut;
     const change = { kind: 'textSms', id: person.id, thread } as const;
 
     if (shut == null) {
@@ -366,7 +368,7 @@ export function ReachedView({
             return;
           }
           act({ kind: 'open', id: thread });
-          act({ kind: 'resend', resend: resendTicksOf(inbox, thread, of), of });
+          act({ kind: 'resend', resend: resendTicksOf(inbox, thread, of), of, at });
           focus('check');
         }}
       >

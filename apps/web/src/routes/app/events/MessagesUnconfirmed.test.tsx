@@ -8,6 +8,18 @@ import { __setSessionState } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 
+const hub = vi.hoisted(() => ({ heard: new Map<string, (data: unknown) => void>() }));
+
+vi.mock('./useHubTopics.ts', () => ({
+  useHubTopics: (
+    topics: readonly string[],
+    _subscribe: unknown,
+    onMessage: (data: unknown) => void,
+  ) => {
+    hub.heard.set(topics.join(' '), onMessage);
+  },
+}));
+
 const UNCONFIRMED = 'We cannot yet confirm whether the message was cancelled.';
 const CANCELLED = 'Cancelled. Nothing was sent; your message is back in the box.';
 const WENT = 'Not cancelled. It went before your Cancel reached Soirely.';
@@ -107,6 +119,7 @@ async function onFollowUp(seconds: number, two = false) {
   const second = counting('m_3', 'Parking is round the back', two ? seconds : 60);
   const server = { follow: 'counting' as Server, readsFail: false };
   const cancels: { answer: (response: Response) => void; lose: () => void }[] = [];
+  let lists = 0;
   let answerSend: ((response: Response) => void) | undefined;
   const read = (one = follow) =>
     server.follow === 'sent'
@@ -143,6 +156,7 @@ async function onFollowUp(seconds: number, two = false) {
       case 'GET /api/events/ev_1/notices':
         return json({ items: [], guests: 0, name: null });
       case 'GET /api/events/ev_1/messages':
+        lists += 1;
         return json({
           messages: [
             ...(server.follow === 'cancelled' ? [] : [row(read())]),
@@ -208,6 +222,8 @@ async function onFollowUp(seconds: number, two = false) {
     cancels,
     router,
     spoken: (words: string) => spoken.filter((one) => one === words).length,
+    lists: () => lists,
+    relist: () => act(() => hub.heard.forEach((heard) => heard({ type: 'told' }))),
     answerSend: () => answerSend?.(new Response()),
     press: async (at = 0) => {
       const button = screen.getAllByRole('button', { name: 'Cancel' })[at] as HTMLElement;
@@ -350,6 +366,43 @@ describe('a follow-up’s Cancel not yet confirmed (sc-203924)', () => {
       expect(within(log()).getAllByText(WENT)).toHaveLength(1);
     },
   );
+
+  it('keeps counting in its row at the top, through the wait and after it, once the list no longer holds the follow-up', async () => {
+    const on = await onFollowUp(9);
+    const order = () =>
+      row().compareDocumentPosition(screen.getByRole('button', { name: /^The guest entrance/ }));
+    await on.press();
+    Object.assign(on.server, { follow: 'cancelled', readsFail: true });
+    const before = on.lists();
+    on.relist();
+    await pass(1_000);
+    expect(on.lists()).toBeGreaterThan(before);
+    expect(rowLine()).toMatch(/^Follow-up · Sending in [89]…$/);
+
+    await pass(4_500);
+    expect(within(log()).getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    const first = rowLine();
+    expect(first).toMatch(/^Follow-up · Sending in [345]…$/);
+    expect(order()).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    await pass(1_000);
+    expect(rowLine()).toMatch(/^Follow-up · Sending in [234]…$/);
+    expect(rowLine()).not.toBe(first);
+
+    fireEvent.click(screen.getByRole('button', { name: /^The guest entrance/ }));
+    await pass(300);
+    fireEvent.click(row());
+    await pass(300);
+    expect(within(log()).getByText(WORDS)).toBeTruthy();
+    expect(within(log()).getByRole('button', { name: 'Cancel' })).toBeTruthy();
+
+    await pass(4_000);
+    expect(rowLine()).toBe(`Follow-up · ${UNCONFIRMED}`);
+    on.cancels[0]?.answer(yes());
+    await pass(1_000);
+    expect(rowLine()).not.toContain('Follow-up');
+    expect(box().textContent).toBe(WORDS);
+  });
 
   it('becomes unconfirmed at 0 after a Cancel that failed with seconds left, and leaves focus elsewhere', async () => {
     const on = await onFollowUp(4);
