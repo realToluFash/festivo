@@ -3250,11 +3250,7 @@ function ComposePane({
     )
     .filter((guest) => !gone.includes(guest.id))
     .sort((a, b) => a.name.localeCompare(b.name, currentLocale()));
-  const nobody =
-    !counted.unknown &&
-    people.length === 0 &&
-    ((counted.count ?? 0) === 0 ||
-      (matched.length > 0 && matched.every((id) => gone.includes(id))));
+  const nobody = nobodyToPreview(counted, guests, people, gone);
   const previewOff =
     nobodyLeft?.who === who
       ? t('eventMessages.nobodyLeft', { name: nobodyLeft.name })
@@ -3678,7 +3674,7 @@ function ComposePane({
             }}
           />
         )}
-        {step.kind === 'write' && !off && !listFailed && previewOff != null && guests != null && (
+        {step.kind === 'write' && !off && !listFailed && previewOff != null && (
           <p id={`${ids}-preview-off`} className="mg-why">
             <Glyph name="info" size={16} weight={2.2} />
             <span>{previewOff}</span>
