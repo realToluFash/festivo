@@ -180,7 +180,8 @@ function QuotesBody({
   const title = useRef<HTMLHeadingElement>(null);
   const opened = useRef(false);
   const readOnly = start.readOnly;
-  const at = budgetAt(event.id, viewer, readOnly, !hasCosts, start.guard);
+  const erased = isStaffErased(state) ? state : null;
+  const at = budgetAt(event.id, viewer, readOnly, !hasCosts, start.guard, erased);
   const open = page === 'vendor' ? budget.quotes.find((one) => one.vendor.id === vendorId) : null;
   const marks = marking == null ? null : budget.payments.find((one) => one.id === marking.id);
   const cancels =
@@ -261,11 +262,7 @@ function QuotesBody({
   };
 
   return (
-    <BudgetShell
-      event={event}
-      trail={trail}
-      {...(isStaffErased(state) ? { now: ERASED_CLOCK } : {})}
-    >
+    <BudgetShell event={event} trail={trail} {...(erased != null ? { now: ERASED_CLOCK } : {})}>
       {(tell) => (
         <>
           {page === 'vendor' && open != null ? (

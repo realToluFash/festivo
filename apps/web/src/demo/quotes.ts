@@ -595,7 +595,7 @@ function withSecondFlorist(full: Budget, vendors: readonly Vendor[]): Budget {
   };
 }
 
-function paidBy(payment: Payment): Payment {
+export function paidBy(payment: Payment): Payment {
   if (!owed(payment)) return payment;
   const on = payment.dueOn < TODAY ? payment.dueOn : TODAY;
 
@@ -805,16 +805,20 @@ export function budgetAt(
   readOnly = false,
   noCosts = false,
   guard = false,
+  erased: string | null = null,
 ): BudgetAddresses {
-  const kept = guard
-    ? '&state=switch_read_only'
-    : noCosts
-      ? readOnly
-        ? '&state=empty_read_only'
-        : '&costs=none'
-      : readOnly
-        ? '&state=read_only'
-        : '';
+  const kept =
+    erased != null
+      ? `&state=${erased}`
+      : guard
+        ? '&state=switch_read_only'
+        : noCosts
+          ? readOnly
+            ? '&state=empty_read_only'
+            : '&costs=none'
+          : readOnly
+            ? '&state=read_only'
+            : '';
   const as = `${viewer.key === 'folake' ? '' : `&as=${viewer.key}`}${kept}`;
 
   return {

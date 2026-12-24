@@ -125,6 +125,25 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     },
   );
 
+  it('removing a job says its shifts go, and nothing of who was on them', SLOW, async () => {
+    await open('/staff/jobs?state=staffErased');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Floor lead' }));
+
+    const panel = screen
+      .getByRole('heading', { name: /^Remove Floor lead and its/ })
+      .closest('aside');
+    expect(panel?.textContent).toContain('Its shifts go with it.');
+    expect(words()).not.toMatch(/nobody|people are|person is/iu);
+  });
+
+  it('renaming a place names only the trays', SLOW, async () => {
+    await open('/staff/stations?state=staffErased');
+    fireEvent.click(screen.getAllByRole('button', { name: /^Rename / })[0] as HTMLElement);
+
+    expect(screen.getByText('The new name shows on every tray.')).toBeTruthy();
+    expect(words()).not.toMatch(/each person’s shift|on the roster|its waiters/iu);
+  });
+
   it.each(['staffErased', 'staffErasedReadOnly'])(
     'Stations %s keeps places and dishes and counts nobody',
     SLOW,
@@ -267,7 +286,9 @@ describe('An event whose staffing was erased (sc-206777)', () => {
   it.each([
     ['obi', false],
     ['ifeoma', false],
+    ['bisi', false],
     ['bakare', true],
+    ['kayode', true],
   ])('%s can be removed: %s', SLOW, async (id, offered) => {
     await payers(id);
 
@@ -312,21 +333,79 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     erasedStill();
   });
 
+  it('a payer who covers nothing goes, and Undo brings them back', SLOW, async () => {
+    await payers('kayode');
+    const pane = { level: 2, name: 'Uncle Kayode' };
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.queryByRole('heading', pane)).toBeNull();
+    expect(screen.getByText('Uncle Kayode removed.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('heading', pane)).toBeTruthy();
+    erasedStill();
+  });
+
+  it.each([
+    ['payers_staff_erased', 'staff_erased'],
+    ['payers_staff_erased_only', 'staff_erased_only'],
+    ['choose_staff_erased', 'staff_erased'],
+    ['plan_staff_erased', 'staff_erased'],
+    ['plan_staff_erased_only', 'staff_erased_only'],
+    ['staff_erased&vendor=v4', 'staff_erased'],
+  ])('the Budget crumb on %s goes back to %s', SLOW, async (state, home) => {
+    await open(`?area=budget&state=${state}`);
+    const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
+
+    expect(within(crumbs).getByRole('link', { name: 'Budget' }).getAttribute('href')).toBe(
+      `${EVENT}?area=budget&state=${home}`,
+    );
+  });
+
+  it.each([
+    ['staff_erased', 'plan_staff_erased'],
+    ['staff_erased_only', 'plan_staff_erased_only'],
+  ])('Against plan on %s opens %s', SLOW, async (home, state) => {
+    await open(`?area=budget&state=${home}`);
+
+    const planned = within(main()).getByRole('link', { name: /^Planned/ });
+    expect(planned.getAttribute('href')).toBe(`${EVENT}?area=budget&state=${state}`);
+  });
+
+  it(
+    'Against plan counts no staff pay and says the planned per head excludes it',
+    SLOW,
+    async () => {
+      await open('?area=budget&state=plan_staff_erased');
+
+      expect(words()).toContain('who said yes. Excludes staff pay.');
+      const row = within(main()).getByText('Staffing').closest('.desk-row');
+      expect(row?.textContent).toMatch(/Staff pay was erased.*Not counted$/u);
+      expect(row?.textContent).not.toContain('£');
+    },
+  );
+
+  it('Against plan with only the Staff line plans nothing, and never £0', SLOW, async () => {
+    await open('?area=budget&state=plan_staff_erased_only');
+
+    const planned = within(main()).getByText('Planned per head').closest('.bud-pair');
+    expect(planned?.textContent).toBe('Planned per headNot countedExcludes staff pay.');
+  });
+
   it('Add a payer, then Remove and Undo, stay on the erased event', SLOW, async () => {
     await payers('ifeoma');
     fireEvent.click(screen.getByRole('button', { name: 'Add a payer' }));
     await screen.findByRole('dialog');
-    type('Name', 'Uncle Kayode');
+    type('Name', 'Uncle Dayo');
     press('Add');
     await closed();
-    const added = { level: 2, name: 'Uncle Kayode' };
+    const added = { level: 2, name: 'Uncle Dayo' };
     expect(screen.getByRole('heading', added)).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Covers' })).toBeNull();
     erasedStill();
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     expect(screen.queryByRole('heading', added)).toBeNull();
-    expect(screen.getByText('Uncle Kayode removed.')).toBeTruthy();
+    expect(screen.getByText('Uncle Dayo removed.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('heading', added)).toBeTruthy();
     erasedStill();

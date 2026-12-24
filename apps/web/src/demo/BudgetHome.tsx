@@ -1423,9 +1423,12 @@ function OpenedCost({
                   lines={[
                     `${money(quote.amount)} for ${quote.lineIds.map((id) => lines.find((one) => one.id === id)?.name ?? id).join(' and ')}`,
                   ]}
-                  to={budgetAt(KEEPS_VIEWER.has(first) ? first : undefined, {
-                    vendor: quote.vendorId,
-                  })}
+                  to={budgetAt(
+                    KEEPS_VIEWER.has(first) || isStaffErased(first) ? first : undefined,
+                    {
+                      vendor: quote.vendorId,
+                    },
+                  )}
                 />
               </li>
             )}
@@ -1916,7 +1919,13 @@ function AgainstPlan({
                   }
                 />
               }
-              to={budgetAt('plan')}
+              to={budgetAt(
+                onlyErased(lines)
+                  ? 'plan_staff_erased_only'
+                  : lines.some((one) => one.erased)
+                    ? 'plan_staff_erased'
+                    : 'plan',
+              )}
             />
           </li>
         ))}

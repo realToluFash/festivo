@@ -54,6 +54,7 @@ export const SW = {
   sections: 'Seating sections',
   sectionsSub:
     'From the seating plan, in its order. A table moved to another section takes its waiters with it.',
+  sectionsSubErased: 'From the seating plan, in its order.',
   sectionsFoot: 'Sections are added, renamed and removed in the seating plan.',
   noSections: 'No sections yet. Once the seating plan has sections, each one appears here.',
   dishes: 'What each station serves',
@@ -102,6 +103,7 @@ export const SW = {
   addNote: 'It starts with nobody on it and serves nothing.',
   addNoteErased: 'It starts with nothing to serve.',
   renameNote: 'The new name shows on the roster, on each person’s shift and on every tray.',
+  renameNoteErased: 'The new name shows on every tray.',
   addCta: 'Add place',
   saveName: 'Save name',
   blank: 'Enter a name for the station.',

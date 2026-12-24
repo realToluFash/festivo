@@ -57,6 +57,10 @@ const NEW_PAYER: Form = { id: null, name: '', note: '', error: null, noteError: 
 const isErased = (book: Book, lineId: string) =>
   book.lines.some((line) => line.id === lineId && line.erased);
 
+/** The Budget this book belongs to, so a crumb stays on the erased event. */
+const homeOf = (book: Book) =>
+  budgetAt(onlyErased(book.lines) ? 'staff_erased_only' : 'staff_erased');
+
 function staffingOf(book: Book, payer: Payer): Staffing {
   const erased = payer.covers.filter((one) => isErased(book, one.lineId)).length;
 
@@ -84,6 +88,7 @@ export function PayersErasedPage({ event, state }: { event: SampleEvent; state: 
   const [openId, setOpenId] = useState(params.get('payer') ?? openFirst(payers.payers, null));
   const { rowLine, pane } = useSending(event, book);
   const open = payers.payers.find((one) => one.id === openId) ?? payers.payers[0];
+  const home = homeOf(book);
   const choose = (start: ChooseStart) => {
     setNotice(null);
     setChoosing(start);
@@ -134,7 +139,7 @@ export function PayersErasedPage({ event, state }: { event: SampleEvent; state: 
     <BudgetShell
       event={event}
       now={ERASED_CLOCK}
-      trail={[{ label: t('budget.title'), to: budgetAt() }, { label: t('payers.title') }]}
+      trail={[{ label: t('budget.title'), to: home }, { label: t('payers.title') }]}
     >
       {() => (
         <>
@@ -292,7 +297,7 @@ function ErasedForm({
     <PayersScreen
       source={source}
       writes
-      home={budgetAt()}
+      home={homeOf(book)}
       titleTail={[t('budget.title'), event.name]}
       start={{ form }}
       renderCard={() => null}
@@ -336,7 +341,7 @@ function ErasedChoose({
     <PayersScreen
       source={source}
       writes
-      home={budgetAt()}
+      home={homeOf(book)}
       titleTail={[t('budget.title'), event.name]}
       start={{ choosing: start }}
       renderCard={() => null}
@@ -345,7 +350,7 @@ function ErasedChoose({
           event={event}
           now={ERASED_CLOCK}
           trail={[
-            { label: t('budget.title'), to: budgetAt() },
+            { label: t('budget.title'), to: homeOf(book) },
             { label: t('payers.title'), to: budgetAt('payers_staff_erased'), onClick: back },
             { label: t('payers.chooseTitle') },
           ]}

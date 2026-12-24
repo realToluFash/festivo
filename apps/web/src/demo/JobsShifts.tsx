@@ -480,6 +480,7 @@ function JobsView({ first, event, tell }: { first: JobsStart; event: SampleEvent
                 <RemoveJob
                   plan={plan}
                   jobId={panel.job}
+                  erased={first.erased}
                   onKeep={() => close(backOf(panel))}
                   onRemove={() => confirmRemove(panel.job)}
                 />
@@ -876,11 +877,13 @@ function JobForm({
 function RemoveJob({
   plan,
   jobId,
+  erased,
   onKeep,
   onRemove,
 }: {
   plan: Plan;
   jobId: string;
+  erased: boolean;
   onKeep: () => void;
   onRemove: () => void;
 }) {
@@ -910,7 +913,7 @@ function RemoveJob({
                 <li key={one.id}>{JW.editShift(name, rangeOf(plan, one.start, one.end))}</li>
               ))}
             </ul>
-            <p className="mn-quiet">{JW.removeAskSub}</p>
+            <p className="mn-quiet">{erased ? JW.removeAskErased : JW.removeAskSub}</p>
           </>
         )}
       </div>

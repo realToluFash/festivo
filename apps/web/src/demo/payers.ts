@@ -511,7 +511,7 @@ export const CANDLES_PAYER: PayerEntry = {
 /** A year on, staff pay erased (sc-206777): Mr and Mrs Obi and Aunt Bisi had each fixed an amount towards it, and Ifeoma Bakare covered the rest. */
 export const ERASED_BOOK: Book = {
   lines: [...linesOf('staff_erased_range'), CANDLES],
-  payers: [...SAMPLE_PAYERS, STAFF_PAYER, CANDLES_PAYER],
+  payers: [...SAMPLE_PAYERS, STAFF_PAYER, CANDLES_PAYER, KAYODE],
   splits: {
     ...SAMPLE_SPLITS,
     candles: { kind: 'one', payerId: 'bisi' },
@@ -874,15 +874,19 @@ export const PAYERS_PAGES: readonly DemoGroup[] = [
     states: [
       {
         to: budgetAt('payers_staff_erased'),
-        name: 'Mr and Mrs Obi: a fixed amount towards staff, and other costs (payers_staff_erased)',
+        name: 'Mr and Mrs Obi: a fixed amount towards staff, and other costs, with no Remove (payers_staff_erased)',
       },
       {
         to: budgetAt('payers_staff_erased', { payer: 'ifeoma' }),
-        name: 'A payer who covered only staff: Not counted',
+        name: 'A payer who covered only staff: Not counted, and no Remove',
       },
       {
         to: budgetAt('payers_staff_erased', { payer: 'bakare' }),
-        name: 'A payer with no staff pay: unchanged',
+        name: 'A payer with no staff pay: unchanged. Remove asks for their costs first',
+      },
+      {
+        to: budgetAt('payers_staff_erased', { payer: 'kayode' }),
+        name: 'A payer who covers nothing: Remove, with Undo',
       },
       {
         to: budgetAt('payers_staff_erased', { payer: 'bisi' }),

@@ -161,6 +161,7 @@ export const JW = {
   removeAsk: (job: string, shifts: number) =>
     `Remove ${job} and its ${shifts === 1 ? 'shift' : `${shifts} shifts`}?`,
   removeAskSub: 'Its shifts go with it. Nobody is on them.',
+  removeAskErased: 'Its shifts go with it.',
   removeRefused: 'Unassign its people first.',
   removeRefusedSub: (n: number) =>
     n === 1 ? '1 person is on its shifts.' : `${n} people are on its shifts.`,

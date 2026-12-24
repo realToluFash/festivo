@@ -332,7 +332,7 @@ function StationsView({
             <section className="sn-card" aria-labelledby="sn-sections">
               <div className="sn-card-names">
                 <h2 id="sn-sections">{SW.sections}</h2>
-                <p className="mn-sub">{SW.sectionsSub}</p>
+                <p className="mn-sub">{first.erased ? SW.sectionsSubErased : SW.sectionsSub}</p>
               </div>
               {sections.length === 0 ? (
                 <p className="sn-empty">{SW.noSections}</p>
@@ -451,7 +451,9 @@ function StationsView({
                     </div>
                     <p className="mn-quiet">
                       {panel.id != null
-                        ? SW.renameNote
+                        ? first.erased
+                          ? SW.renameNoteErased
+                          : SW.renameNote
                         : first.erased
                           ? SW.addNoteErased
                           : SW.addNote}
