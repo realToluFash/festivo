@@ -1,4 +1,5 @@
-import { currencyLabel } from '@soirely/domain';
+import { currencyLabel, formattingLocale, narrowLocale } from '@soirely/domain';
+import i18next from 'i18next';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
@@ -36,6 +37,7 @@ import {
   neverOnEnterprise,
   paddleLink,
   sampleFor,
+  supportBillingAt,
   supportBillingStateOf,
 } from './supportBilling.ts';
 import {
@@ -65,6 +67,7 @@ import './billing.css';
 import './contract.css';
 import '../routes/support/staffContract.css';
 import '../routes/support/supportBilling.css';
+import './supportBilling.css';
 
 /** sc-3952: an organisation's billing in the support console, beside sc-613's contract form (SupportBilling.dc.html). */
 export function SupportBilling() {
@@ -404,24 +407,33 @@ function HistoryRow({ change }: { change: Change }) {
 }
 
 function Account({ billing, state }: { billing: Billing; state: string }) {
+  const [params] = useSearchParams();
+  const lang = narrowLocale(params.get('lang'));
+  const t = i18next.getFixedT(lang);
+
   return (
     <dl className="ct-facts">
-      <Fact name="Currency">{currencyLabel(billing.currency, 'en-GB')}</Fact>
-      <Fact name="Billing contact">{billing.contact}</Fact>
-      <Fact name="Organisations on it">
+      <Fact name={t('support.billing.account.currency')}>
+        {currencyLabel(billing.currency, formattingLocale(lang, null))}
+      </Fact>
+      <Fact name={t('support.billing.account.contact')}>{billing.contact}</Fact>
+      <Fact name={t('support.billing.account.organisations')}>
         <ul className="sb-orgs">
           {billing.organisations.map((one) =>
             one.id === billing.organisation.id ? (
               <li key={one.id}>
-                {one.name} · <span className="ct-on">{W.thisOne}</span>
+                <span>
+                  {one.name} ·{' '}
+                  <span className="ct-on sb-this">{t('support.billing.account.thisOne')}</span>
+                </span>
               </li>
             ) : (
               <li key={one.id}>
                 <Link
                   className="desk-text is-wraps"
-                  to={`/demo/support/billing?state=${state}&org=${one.id}`}
+                  to={supportBillingAt(state, { org: one.id, lang: params.get('lang') })}
                 >
-                  {one.name}, Billing
+                  {t('support.billing.account.otherBilling', { name: one.name })}
                 </Link>
               </li>
             ),
