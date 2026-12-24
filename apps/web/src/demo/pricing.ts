@@ -218,6 +218,11 @@ function shown(list: number, buyer: Buyer): Shown {
     : { value: list, plus: buyer.tax };
 }
 
+/** Whether every amount is withheld here: euro prices are held and this country is billed in EUR. */
+export function amountsHeld(row: CountryRow, eurHeld: boolean): boolean {
+  return eurHeld && row.currency === 'EUR';
+}
+
 export function planPrice(
   plan: PlanKey,
   row: CountryRow,
@@ -401,6 +406,8 @@ export interface PricingState {
   load?: PricingLoad;
   today?: number;
   published?: boolean;
+  /** The owner has not cleared live euro prices (sc-127742): a country billed in EUR shows no amount on any plan, Free included. */
+  eurHeld?: boolean;
   providerSays?: boolean;
   missing?: readonly Period[];
   unreleased?: boolean;
@@ -476,6 +483,13 @@ export const PRICING_STATES: readonly PricingState[] = [
     name: 'en-GB, no published list price: Introductory offer and its terms, no percentage, no amounts',
     browser: 'en-GB',
     published: false,
+  },
+  {
+    key: 'eur-held',
+    name: 'fr-FR: France while euro prices are held, before sign-up opens: every plan keeps its rows and its button, with no amount, no tax line and no offer. Choose United Kingdom to see prices. Add &signUp=closed for the preview’s Get started, or &browser=en-FR for English',
+    browser: 'fr-FR',
+    eurHeld: true,
+    unreleased: true,
   },
   {
     key: 'no-rate',

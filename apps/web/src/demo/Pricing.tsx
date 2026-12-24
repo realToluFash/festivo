@@ -25,6 +25,7 @@ import {
   SUPPORT,
   type Shown,
   amountText,
+  amountsHeld,
   countryName,
   enterpriseView,
   hasFeature,
@@ -223,6 +224,7 @@ function Plans({
           country={country}
           today={state.today ?? SAMPLE_TODAY}
           published={state.published ?? true}
+          eurHeld={state.eurHeld ?? false}
           providerSays={state.providerSays ?? true}
           missing={state.missing ?? []}
           release={state.unreleased === true ? null : OFFER.release}
@@ -239,6 +241,7 @@ function Plan({
   country,
   today,
   published,
+  eurHeld,
   providerSays,
   missing,
   release,
@@ -249,6 +252,7 @@ function Plan({
   country: string;
   today: number;
   published: boolean;
+  eurHeld: boolean;
   providerSays: boolean;
   missing: readonly Period[];
   release: number | null;
@@ -260,11 +264,14 @@ function Plan({
   const locale = numberTag(lang);
   const row = rowOf(country);
   const rate = providerRate(country, providerSays);
-  const price = planPrice(plan, row, rate, published, country);
+  const held = amountsHeld(row, eurHeld);
+  const price = held ? null : planPrice(plan, row, rate, published, country);
   const enterprise = plan === 'enterprise';
   const paid = plan !== 'free';
   const offer = enterprise && offerShows(country, today, release);
-  const view = enterprise ? enterpriseView({ country, rate, published, missing, offer }) : null;
+  const view = enterprise
+    ? enterpriseView({ country, rate, published: published && !held, missing, offer })
+    : null;
   const shownNow: Partial<Record<Period, Shown>> =
     view?.now ?? (price == null ? {} : { month: price.month, year: price.year });
   const anyAmount = shownNow.month != null || shownNow.year != null;
