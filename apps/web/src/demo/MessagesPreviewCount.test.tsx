@@ -301,6 +301,20 @@ describe('Edit on a Scheduled message while its guests are counted (sc-204243)',
     await vi.waitFor(() => expect(document.activeElement).toBe(at('edit')));
   });
 
+  it('opens Edit on the box after Reload leaves the preview', SLOW, async () => {
+    await messages('state=editConflict');
+    await ms(COUNTING_MS);
+    ready();
+    fireEvent.click(preview());
+    expect(at('preview-edit')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(at('preview-edit')).toBeNull();
+
+    fireEvent.click(at('edit'));
+    expect(at('preview-edit')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(at('body')));
+  });
+
   it('says nobody only once the count comes back with nobody', SLOW, async () => {
     await messages('state=editCountPendingNobody');
     await edit();

@@ -1132,6 +1132,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
     sched.outcome === 'sent' ? whoOf(inbox, 'sched', sched.id, event.book.groups).reach : null;
 
   function to(next: SchedMode, key: string): void {
+    setPreviewing(false);
     setMode(next);
     focus(key);
   }

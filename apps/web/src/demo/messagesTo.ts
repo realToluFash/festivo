@@ -775,7 +775,7 @@ export interface ToApi {
   addresses: boolean;
   world: World;
   plan: CountPlan | null;
-  /** Whether New message opens with To already counted, as a state's link shows it. */
+  /** Whether New message, Send invitations or Edit opens with To already counted, as a state's link shows it. */
   countedAtOpen: () => boolean;
   refused: (audience: Audience | undefined) => string | null;
   viewed: () => void;
