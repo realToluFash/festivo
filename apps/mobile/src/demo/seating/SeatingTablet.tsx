@@ -98,7 +98,7 @@ import { COLOURS, type Kind, OFFLINE_AT } from './SeatingSample.ts';
 import { VIEWS_HEIGHT } from './SeatingTokens.ts';
 import { FailedView, ListView, OfflinePill, PrintSheet, TablesView } from './SeatingViews.tsx';
 import { W, say } from './SeatingWords.ts';
-import { NO_WIDTHS, stripShown, widthLaid } from './seatingStrip.ts';
+import { NO_WIDTHS, stripShown, widthLaid } from '../../kit/seatingStrip.ts';
 
 type Go = (action: Action) => void;
 

@@ -238,6 +238,7 @@ import { BodyTop, Screen, useWindowOrigin } from '../Screen.tsx';
 import {
   focusField,
   focusScreenReaderWithFallback,
+  keepFieldFocusFrom,
   moveScreenReaderFocus,
   arriveFocusHandoff,
   stopFocusHandoff,
@@ -450,6 +451,7 @@ const DONE_ROWS_ID = 'messages.doneRows';
 const MESSAGE_ROW_SECTIONS = [SENDING_ROWS_ID, NEEDS_ROWS_ID, SCHEDULED_ROWS_ID, DONE_ROWS_ID];
 const MESSAGE_TITLE_ID = 'messages.title';
 const CONVERSATION_BACK_ID = 'messages.conversation.back';
+const NEW_BACK_ID = 'messages.new.back';
 const MESSAGE_ROW_PREFIX = 'messages.listRow.';
 
 function messageRowFocusId(id: string) {
@@ -5222,6 +5224,9 @@ function NewPage({
   const sendBeside = sideways && !checking && preview == null;
   // On a phone the check has the chips itself, so To folds into one line over it (sc-126757, qa3's #131502).
   const toFolded = phone && checking;
+  useEffect(() => {
+    if (toFolded && keysUp) keepFieldFocusFrom(subjectRef.current, NEW_BACK_ID);
+  }, [toFolded, keysUp, subjectRef]);
   const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
   const hold = useRef<Hold>(HOLD_STARTS);
@@ -5457,7 +5462,8 @@ function NewPage({
       backLabel={backLabel}
       {...(sendBeside ? {} : { onBottom: onNavBottom })}
       headRef={headRef}
-      testID="messages.new.back"
+      backId={NEW_BACK_ID}
+      testID={NEW_BACK_ID}
     />
   ) : null;
   const phoneHead = (
