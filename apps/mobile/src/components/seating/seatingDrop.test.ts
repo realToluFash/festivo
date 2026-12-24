@@ -82,6 +82,7 @@ const measured = (id: unknown) => ({
 const STRIP = 140;
 const FITS = { 'seating.viewsBox': 300, 'seating.printBox': 90 };
 const TOO_WIDE = { 'seating.viewsBox': 680, 'seating.printBox': 90 };
+const PRINT_TOO_WIDE = { 'seating.viewsBox': 300, 'seating.printBox': 480 };
 /** Reports a size once, as a real view does, so the floor plan has a room to draw. */
 const LaidOut = ({ ref, ...props }: Props) => {
   useImperativeHandle(ref as Ref<unknown>, () => measured(props.testID));
@@ -573,16 +574,23 @@ describe('the strip where the views and Print do not fit side by side (sc-204115
     },
   );
 
-  it('brings both back over the room once a new language or size makes them fit', async () => {
-    seen.widths = TOO_WIDE;
-    await open('tabletLandscape', plan);
-    seen.widths = FITS;
-    await call('seating.viewsBox', 'onLayout', {
-      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 56 } },
-    });
-    expect(shown('seating.strip')).toBeNull();
-    for (const id of controls) expect(shown('seating.roomArea')?.contains(shown(id))).toBe(true);
-  });
+  it.each([
+    ['the views', 'seating.viewsBox', TOO_WIDE],
+    ['Print', 'seating.printBox', PRINT_TOO_WIDE],
+  ] as const)(
+    'brings both back over the room once a new language or size makes %s fit',
+    async (_, box, widths) => {
+      seen.widths = widths;
+      await open('tabletLandscape', plan);
+      expect(shown('seating.strip')).not.toBeNull();
+      seen.widths = FITS;
+      await call(box, 'onLayout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: FITS[box], height: 56 } },
+      });
+      expect(shown('seating.strip')).toBeNull();
+      for (const id of controls) expect(shown('seating.roomArea')?.contains(shown(id))).toBe(true);
+    },
+  );
 
   it('comes in when the room itself narrows', async () => {
     await open('tabletLandscape', plan);
