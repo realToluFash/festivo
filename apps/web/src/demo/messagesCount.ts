@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import type { MessagesState } from './messages.ts';
-import { type Audience, type ToApi, type ToPick, countOf } from './messagesTo.ts';
+import { type Audience, type ToApi, type ToPick, REPLIED_WORLD, countOf } from './messagesTo.ts';
 
 export const COUNT_STATES = [
   { key: 'countPending', name: 'Hasn’t replied, still being counted, then 25 guests' },
@@ -21,6 +21,10 @@ export const COUNT_STATES = [
     key: 'countNamesLostAgain',
     name: '25 guests, but not who they are; Try again fails too, then finds them',
   },
+  {
+    key: 'countNamesLostNobody',
+    name: '25 guests, but not who they are; Try again finds that everyone has replied',
+  },
 ] as const;
 
 export const COUNT_GROUP = 'New message while its guests are counted (sc-203614)';
@@ -28,7 +32,8 @@ export const COUNTING_MS = 600;
 export const COUNT_TIMES_OUT_MS = 10_000;
 
 export type CountState = (typeof COUNT_STATES)[number]['key'];
-export type CountPlan = { kind: 'held' } | { kind: 'fails' | 'timesOut'; times: number };
+export type CountPlan =
+  { kind: 'held' } | { kind: 'fails' | 'timesOut'; times: number; thenNobody?: true };
 
 /** Who a known number is: known, being asked for, or the ask was lost. */
 type Names = 'known' | 'asking' | 'lost';
@@ -45,6 +50,7 @@ const PLANS: Record<CountState, CountPlan | null> = {
   countTimedOutAgain: { kind: 'timesOut', times: 2 },
   countNamesLost: { kind: 'fails', times: 1 },
   countNamesLostAgain: { kind: 'fails', times: 2 },
+  countNamesLostNobody: { kind: 'fails', times: 1, thenNobody: true },
 };
 
 /** l10n's line for a lost count (#203791), here until sc-203792 puts it in the product's catalogue. */
@@ -64,7 +70,11 @@ export function isCountState(state: string | null): state is CountState {
 }
 
 export function opensUnnamed(state: MessagesState | null): boolean {
-  return state === 'countNamesLost' || state === 'countNamesLostAgain';
+  return (
+    state === 'countNamesLost' ||
+    state === 'countNamesLostAgain' ||
+    state === 'countNamesLostNobody'
+  );
 }
 
 export function countPlanOf(state: MessagesState | null): CountPlan | null {
@@ -146,7 +156,17 @@ export function useCounted(to: Audience | undefined, event: ToApi): Counted & Co
       if (got.names !== 'known') setGot({ ...got, names: 'lost' });
       return;
     }
-    setGot({ key: asked, pick, count: failed ? null : live, names: 'known' });
+
+    const emptied = !failed && asked === PLANNED && plan != null && 'thenNobody' in plan;
+    const world = emptied ? REPLIED_WORLD : event.world;
+
+    if (emptied) event.everyoneReplied();
+    setGot({
+      key: asked,
+      pick,
+      count: failed || to == null ? null : countOf(to, groups, world),
+      names: 'known',
+    });
   });
 
   useEffect(() => {

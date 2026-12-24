@@ -5187,6 +5187,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'countTimedOutAgain':
     case 'countNamesLost':
     case 'countNamesLostAgain':
+    case 'countNamesLostNobody':
       return compose(base, NOT_REPLIED, 'write');
     case 'countSwitched':
       return compose(base, COMING, 'write');

@@ -766,6 +766,7 @@ export interface ToApi {
   /** Whether New message opens with To already counted, as a state's link shows it. */
   countedAtOpen: () => boolean;
   unnamedAtOpen: boolean;
+  everyoneReplied: () => void;
   refused: (audience: Audience | undefined) => string | null;
   viewed: () => void;
 }
@@ -775,6 +776,7 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
   const [book, setBook] = useState(() => bookOf(state));
   const shown = useRef(false);
   const [seeded] = useState(writing);
+  const [allReplied, setAllReplied] = useState(false);
   const view = useCallback(() => (shown.current ? VIEW : viewOf(state, bookOf(state))), [state]);
   const refused = useCallback(
     (audience: Audience | undefined) =>
@@ -797,10 +799,11 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
       state !== 'manyDoneReadOnly',
     view,
     addresses: state !== 'chooseNoAddresses',
-    world: worldOf(state),
+    world: allReplied ? REPLIED_WORLD : worldOf(state),
     plan: countPlanOf(state),
     countedAtOpen,
     unnamedAtOpen: opensUnnamed(state),
+    everyoneReplied: () => setAllReplied(true),
     refused,
     viewed,
   };

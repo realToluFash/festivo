@@ -433,6 +433,33 @@ describe('New message while its guests are counted (sc-203614)', () => {
     counted25();
   });
 
+  it('takes To to nobody when Try again finds that everyone has replied', SLOW, async () => {
+    await messages('state=countNamesLostNobody');
+    unnamed();
+    await ms(COUNTING_MS);
+    namesLost();
+    await namesAgain();
+    await ms(COUNTING_MS);
+    nobody();
+    expect(document.activeElement).toBe(preview());
+    send();
+    expect(screen.getByText(REFUSED)).toBeDefined();
+  });
+
+  it('opens the check from Send while the list is on its way, and after', SLOW, async () => {
+    await messages('state=countNamesLostAgain');
+    unnamed();
+    send();
+    expect(screen.getByRole('alertdialog')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+    await ms(COUNTING_MS);
+    namesLost();
+    send();
+    expect(screen.getByRole('alertdialog')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+    namesLost();
+  });
+
   it('clears that line on a switch, and keeps the number for the same guests', SLOW, async () => {
     await messages('state=countNamesLostAgain');
     await ms(COUNTING_MS);
