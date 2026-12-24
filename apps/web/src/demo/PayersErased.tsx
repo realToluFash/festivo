@@ -497,34 +497,36 @@ function ErasedPane({
           </div>
         </li>
       </Rows>
-      <section className="desk-block" aria-labelledby={head}>
-        <Head title={<span id={head}>{t('payers.covers')}</span>} level={3} />
-        <Rows>
-          {payer.covers.map((one) => {
-            const erased = isErased(book, one.lineId);
+      {payer.covers.length > 0 && (
+        <section className="desk-block" aria-labelledby={head}>
+          <Head title={<span id={head}>{t('payers.covers')}</span>} level={3} />
+          <Rows>
+            {payer.covers.map((one) => {
+              const erased = isErased(book, one.lineId);
 
-            return (
-              <li key={one.lineId}>
-                <div className="desk-row bt-row">
-                  <RowWords
-                    title={one.label}
-                    lines={[erased ? STAFF_ERASED.pay : howWords(t, payers, one, locale)]}
-                  />
-                  <Amount
-                    value={
-                      <Money
-                        payers={payers}
-                        of={one.part}
-                        staffing={erased ? NOTHING_LEFT : 'none'}
-                      />
-                    }
-                  />
-                </div>
-              </li>
-            );
-          })}
-        </Rows>
-      </section>
+              return (
+                <li key={one.lineId}>
+                  <div className="desk-row bt-row">
+                    <RowWords
+                      title={one.label}
+                      lines={[erased ? STAFF_ERASED.pay : howWords(t, payers, one, locale)]}
+                    />
+                    <Amount
+                      value={
+                        <Money
+                          payers={payers}
+                          of={one.part}
+                          staffing={erased ? NOTHING_LEFT : 'none'}
+                        />
+                      }
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </Rows>
+        </section>
+      )}
       {send}
       <div className="py-actions">
         <TextAction label={t('payers.edit')} onClick={onEdit} />

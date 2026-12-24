@@ -321,6 +321,7 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     await closed();
     const added = { level: 2, name: 'Uncle Kayode' };
     expect(screen.getByRole('heading', added)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Covers' })).toBeNull();
     erasedStill();
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
