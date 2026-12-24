@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setSessionState } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
-import { cssRule, stylesheet } from '../../../test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 
 const FAILED = 'We could not check who this message can reach.';
@@ -367,13 +367,16 @@ describe('A follow-up’s send check while its channels change (sc-204301)', () 
     expectMixed(check);
   });
 
-  it('keeps whatever has the focus clear of the pane’s edge when it scrolls', () => {
-    expect(
-      cssRule(
-        ':is(.mg-stream, .mg-compose-body, .mg-reached-body):has(.mg-check)',
-        stylesheet(import.meta.dirname, 'messages.css'),
-      ),
-    ).toContain('scroll-padding-block: var(--spaceLg);');
+  it('keeps whatever has the focus clear of the edge of whatever scrolls', () => {
+    const sheet = stylesheet(import.meta.dirname, 'messages.css');
+    const controls = '.mg-check :is(a, button, input, [tabindex])';
+    const pane = ':is(.mg-stream, .mg-compose-body, .mg-reached-body):has(.mg-check)';
+    const narrow = mediaBlock('(width <= 40rem)', sheet.slice(sheet.indexOf(pane)));
+    const margin = 'scroll-margin-block: var(--spaceLg);';
+
+    expect(cssRule(pane, sheet)).toContain('scroll-padding-block: var(--spaceLg);');
+    expect(cssRule(`.mg-in > ${controls}`, sheet)).toContain(margin);
+    expect(cssRule(controls, narrow)).toContain(margin);
   });
 
   it('announces each check once, from a status already in the page', async () => {

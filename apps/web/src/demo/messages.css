@@ -1489,6 +1489,12 @@
   scroll-padding-block: var(--spaceLg);
 }
 
+@media (width <= 40rem) {
+  .mg-check :is(a, button, input, [tabindex]) {
+    scroll-margin-block: var(--spaceLg);
+  }
+}
+
 .mg-recheck.is-empty {
   position: absolute;
 }
