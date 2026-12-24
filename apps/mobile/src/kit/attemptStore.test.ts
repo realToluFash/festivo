@@ -1,7 +1,7 @@
 import type { GuestMessageCheck } from '@soirely/api-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { KeptAttempt } from './unconfirmedSend.ts';
+import type { KeptAttempt, SettledAttempt } from './unconfirmedSend.ts';
 import { BLANK } from './guestMessages.ts';
 
 const stored = vi.hoisted(() => new Map<string, string>());
@@ -15,7 +15,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   },
 }));
 
-const { forgetAttempts, keepAttempt, keptAttempts, settleAttempt, triedAttempt } =
+const { forgetAttempts, keepAttempt, keptAttempts, settleAttempt, triedAttempt, watchAttempts } =
   await import('./attemptStore.ts');
 
 const attempt = (key: string): KeptAttempt => ({
@@ -25,6 +25,13 @@ const attempt = (key: string): KeptAttempt => ({
   check: { people: 2 } as GuestMessageCheck,
   channels: ['email', 'sms'],
   tries: 0,
+});
+
+const refused = (key: string): SettledAttempt => ({
+  by: 'the page it was sent from',
+  state: 'refused',
+  request: { of: '{}', key },
+  notSent: 'Not sent.',
 });
 
 beforeEach(() => stored.clear());
@@ -58,10 +65,40 @@ describe('sends kept until their outcome is known (sc-203546)', () => {
 
   it('lets a known outcome go, and nothing brings it back', async () => {
     await keepAttempt('ada', 'wedding', attempt('one'));
-    await settleAttempt('ada', 'wedding', 'one');
+    await settleAttempt('ada', 'wedding', refused('one'));
     await triedAttempt('ada', 'wedding', 'one', 1);
 
     expect(stored.size).toBe(0);
+  });
+
+  it('tells the page open now what became of an attempt sent from one since left', async () => {
+    const told = vi.fn(() => expect(stored.size).toBe(0));
+    const elsewhere = vi.fn();
+    watchAttempts('ada', 'party', elsewhere);
+    watchAttempts('ben', 'wedding', elsewhere);
+    const leave = watchAttempts('ada', 'wedding', told);
+
+    await keepAttempt('ada', 'wedding', attempt('one'));
+    await settleAttempt('ada', 'wedding', refused('one'));
+    expect(told).toHaveBeenCalledExactlyOnceWith(refused('one'));
+
+    leave();
+    await settleAttempt('ada', 'wedding', refused('two'));
+    expect(told).toHaveBeenCalledOnce();
+    expect(elsewhere).not.toHaveBeenCalled();
+  });
+
+  it('tells a page of an attempt it read before the outcome came', async () => {
+    await keepAttempt('ada', 'wedding', attempt('one'));
+    const order: string[] = [];
+    watchAttempts('ada', 'wedding', () => order.push('told'));
+    const read = keptAttempts('ada', 'wedding').then((kept) => {
+      expect(kept).toHaveLength(1);
+      order.push('read');
+    });
+    await Promise.all([read, settleAttempt('ada', 'wedding', refused('one'))]);
+
+    expect(order).toEqual(['read', 'told']);
   });
 
   it('forgets every attempt at sign-out and leaves the rest of the device alone', async () => {

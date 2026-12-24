@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { KeptAttempt } from './unconfirmedSend.ts';
+import type { KeptAttempt, SettledAttempt } from './unconfirmedSend.ts';
 
 const PREFIX = 'sendAttempts.';
 /** Per person, per event, on this device, until the outcome is known or sign-out (sc-203546). */
@@ -93,9 +93,31 @@ export function forgetAttempts(): Promise<void> {
   });
 }
 
-/** Its outcome is known. */
-export function settleAttempt(accountId: string, eventId: string, key: string): Promise<void> {
-  return inTurn(() =>
-    change(accountId, eventId, (was) => was.filter((kept) => kept.request.key !== key)),
-  );
+type Told = (settled: SettledAttempt) => void;
+const watching = new Map<string, Set<Told>>();
+
+/** Tells of each attempt whose outcome another page learns, as one left before its answer still does. */
+export function watchAttempts(accountId: string, eventId: string, told: Told): () => void {
+  const key = keyOf(accountId, eventId);
+  const here = watching.get(key) ?? new Set();
+  watching.set(key, here.add(told));
+
+  return () => {
+    here.delete(told);
+    if (here.size === 0 && watching.get(key) === here) watching.delete(key);
+  };
+}
+
+/** Its outcome is known. Told once it is off the device, so a page that read it before hears, and one that reads after never has it. */
+export function settleAttempt(
+  accountId: string,
+  eventId: string,
+  settled: SettledAttempt,
+): Promise<void> {
+  const { key } = settled.request;
+
+  return inTurn(async () => {
+    await change(accountId, eventId, (was) => was.filter((kept) => kept.request.key !== key));
+    for (const told of [...(watching.get(keyOf(accountId, eventId)) ?? [])]) told(settled);
+  });
 }

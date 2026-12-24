@@ -671,6 +671,32 @@ export function rowLine(
     .join(' · ');
 }
 
+/** How far a message has got, as its opened record says it. */
+export function reachWords(
+  t: TFunction,
+  message: Pick<GuestMessageDetails, 'reached' | 'deliveries' | 'untold' | 'noRecipientsLeft'>,
+  sending: boolean,
+): string {
+  const counts = reachCounts(message);
+  if (sending)
+    return message.reached === 0
+      ? t('eventMessages.sending')
+      : `${t('eventMessages.sending')} · ${t('eventMessages.reachedSoFar', counts)}`;
+
+  return message.noRecipientsLeft
+    ? t('eventMessages.noRecipientsLeft')
+    : t('eventMessages.reached', counts);
+}
+
+export function reachCounts(
+  message: Pick<GuestMessageDetails, 'reached' | 'deliveries' | 'untold'>,
+): { count: number; total: number } {
+  return {
+    count: message.reached,
+    total: byGuest(message.deliveries).length + (message.untold?.length ?? 0),
+  };
+}
+
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {
   return row.sending ? 0 : Math.max(0, row.deliveries - row.reached);
 }

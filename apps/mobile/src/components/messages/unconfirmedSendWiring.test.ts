@@ -26,7 +26,33 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
     const send = between('const send = (written', 'const cancelUnconfirmed =');
 
     expect(send).toContain('sendKept(deviceOnline, keep, request.attempt)');
-    expect(send.indexOf('mayBeAccepted(error)')).toBeLessThan(send.indexOf('settled(requestKey)'));
+    expect(send.indexOf('mayBeAccepted(error)')).toBeLessThan(
+      send.indexOf("settled({ state: 'refused'"),
+    );
+  });
+
+  it('says what a finished record came to before focus moves to its title', () => {
+    expect(between('const newWent = (', 'setOpen({')).toMatch(
+      /if \(opening\) \{\s*if \(message != null && !counts\) \{\s*setDetail\(message\);\s*const words = foundLine\(message, t,/u,
+    );
+    expect(between('const focusOnArrival =', 'focusConversationHeading, focusMessage')).toMatch(
+      /visible\.current\.id === said\.id\)\s*sayThenMove\(said\.words, land\);\s*else land\(\);/u,
+    );
+  });
+
+  it('leaves the conversation being read alone when the lookup ends after a move to it', () => {
+    expect(between('const checkStatus = () => {', 'const send = (written')).not.toContain(
+      'setDetail(',
+    );
+  });
+
+  it('takes the answer of a send from a page since left, and never its own twice', () => {
+    const elsewhere = between('const settledElsewhere =', 'const checkStatus = () => {');
+
+    expect(elsewhere).toContain('if (outcome.by === thisPage) return;');
+    expect(elsewhere).toContain('newWent(id, message, sendsAt != null, request);');
+    expect(elsewhere).toContain('withGoing(was, { notSent: outcome.notSent })');
+    expect(elsewhere).toContain('watchAttempts(accountId, event.id,');
   });
 
   it('drops every saved message once a lookup finds access lost', () => {

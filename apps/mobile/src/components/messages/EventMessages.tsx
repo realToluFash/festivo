@@ -106,7 +106,7 @@ import {
   useStopRefusal,
 } from '../MessagesStop.tsx';
 import { followReadingAgain, readAgainAfterFailing } from '../../followTopic.ts';
-import { currentLocale } from '../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import {
   ALL_GUESTS,
   BLANK,
@@ -209,9 +209,17 @@ import { meshFor } from '../../kit/today.ts';
 import { useServerNow } from '../../kit/serverNow.ts';
 import { type Stale } from '../../offline.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
-import { keepAttempt, keptAttempts, settleAttempt, triedAttempt } from '../../kit/attemptStore.ts';
+import {
+  keepAttempt,
+  keptAttempts,
+  settleAttempt,
+  triedAttempt,
+  watchAttempts,
+} from '../../kit/attemptStore.ts';
 import {
   type KeptAttempt,
+  type SettledAttempt,
+  foundLine,
   lookUp,
   mayBeAccepted,
   sendKept,
@@ -244,7 +252,7 @@ import { ChangeReceiptLines } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { OfflineBandBounds, useOfflineBandGuard } from '../OfflineBandGuard.tsx';
 import { HeldAbove, HoldsAbove, useBandHold } from '../OfflineScrollHold.tsx';
-import { readOut, ReadsAloud } from '../ReadOut.tsx';
+import { readOut, ReadsAloud, sayThenMove } from '../ReadOut.tsx';
 import { BodyTop, Screen, useWindowOrigin } from '../Screen.tsx';
 import {
   focusField,
@@ -740,6 +748,9 @@ export function EventMessages({
   const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<Draft>[]>([]);
   const nextRow = useRef(0);
   const lookingUp = useRef(new Set<string>());
+  const [thisPage] = useState(() => ({}));
+  /** What Check status found, said as its record opens and before focus moves to it. */
+  const foundSaid = useRef<{ id: string; words: string } | null>(null);
   const statusRef = useRef<ViewInstance>(null);
   /** Each send with no answer yet, by its key: its own row stands for it, whatever the list says (sc-203546). */
   const pendingKeys = [draft, ...waitingNews.map((row) => row.draft)]
@@ -1451,16 +1462,24 @@ export function EventMessages({
         return;
       }
 
-      const heading = headRef.current;
-      if (focusConversationHeading) {
-        void focusScreenReaderWithFallback(
-          heading,
-          () => (cancelled() ? null : headRef.current),
-          CONVERSATION_BACK_ID,
-        );
-        return;
-      }
-      moveScreenReaderFocus(heading ?? chipRef.current);
+      const land = () => {
+        if (cancelled()) return;
+        const heading = headRef.current;
+        if (focusConversationHeading) {
+          void focusScreenReaderWithFallback(
+            heading,
+            () => (cancelled() ? null : headRef.current),
+            CONVERSATION_BACK_ID,
+          );
+          return;
+        }
+        moveScreenReaderFocus(heading ?? chipRef.current);
+      };
+      const said = foundSaid.current;
+      foundSaid.current = null;
+      if (said != null && visible.current?.kind === 'message' && visible.current.id === said.id)
+        sayThenMove(said.words, land);
+      else land();
     },
     [focusConversationHeading, focusMessage],
   );
@@ -1805,8 +1824,12 @@ export function EventMessages({
     setDraft((was) => (was?.request?.key === request.key ? next(was) : was));
   };
 
-  const settled = (request: SendKey) => {
-    if (accountId != null) void settleAttempt(accountId, event.id, request.key);
+  const settled = (
+    outcome:
+      | Omit<Extract<SettledAttempt, { state: 'accepted' }>, 'by'>
+      | Omit<Extract<SettledAttempt, { state: 'refused' }>, 'by'>,
+  ) => {
+    if (accountId != null) void settleAttempt(accountId, event.id, { ...outcome, by: thisPage });
   };
 
   const keepFailed = (
@@ -1873,7 +1896,6 @@ export function EventMessages({
     request: SendKey,
     countdownFocus?: string,
   ) => {
-    settled(request);
     setReminder((was) => reminderWent(was, id));
     const countdown = message?.state === 'countdown' ? message : undefined;
     const opening =
@@ -1886,6 +1908,16 @@ export function EventMessages({
     setWaitingNews((was) => was.filter((one) => one.draft.request?.key !== request.key));
     setDraft((was) => (was?.request?.key === request.key ? null : was));
     if (opening) {
+      if (message != null && !counts) {
+        setDetail(message);
+        const words = foundLine(message, t, {
+          timeZone: event.timeZone,
+          clockLocale: currentLocale(),
+          locale: dateLocale(),
+          organisation: organisation?.name ?? '',
+        });
+        foundSaid.current = words == null ? null : { id, words };
+      }
       setOpen({
         kind: 'message',
         id,
@@ -1899,6 +1931,31 @@ export function EventMessages({
     }
     if (countdownFocus != null && (!opening || !counts)) stopFocusHandoff(countdownFocus);
   };
+
+  /** An attempt this page brought back unconfirmed, whose answer reached the page it was sent from. */
+  const settledElsewhere = useEffectEvent((outcome: SettledAttempt) => {
+    if (outcome.by === thisPage) return;
+    const { request } = outcome;
+    if (outcome.state === 'refused') {
+      onAttempt(request, (was) => ({
+        ...withGoing(was, { notSent: outcome.notSent }),
+        request,
+      }));
+      return;
+    }
+    const { id, message, sentAt, sendsAt, written } = outcome;
+    if (sendsAt != null) setSent({ id, written, sentAt, sendsAt, follows: null });
+    newWent(id, message, sendsAt != null, request);
+    again();
+  });
+
+  useEffect(
+    () =>
+      accountId == null || !manages
+        ? undefined
+        : watchAttempts(accountId, event.id, (outcome) => settledElsewhere(outcome)),
+    [accountId, event.id, manages],
+  );
 
   /** Asks what became of the send, and sends nothing (sc-203546). */
   const checkStatus = () => {
@@ -1921,7 +1978,12 @@ export function EventMessages({
           if (accountId != null)
             void triedAttempt(accountId, event.id, request.key, unsure.tries + 1);
           onAttempt(request, (was) =>
-            withGoing(was, { notSent: null, unsure: { tries: unsure.tries + 1, looking: false } }),
+            unsureOf(was) == null
+              ? was
+              : withGoing(was, {
+                  notSent: null,
+                  unsure: { tries: unsure.tries + 1, looking: false },
+                }),
           );
           return;
         }
@@ -1934,17 +1996,28 @@ export function EventMessages({
         }
         if (key.current?.key === request.key) key.current = null;
         if (found.state === 'refused') {
-          settled(request);
           // Soirely takes nothing more under that key, so the next Send mints its own.
+          const spent = { ...request, of: '' };
+          const notSent = t('eventMessages.failRefused');
+          settled({ state: 'refused', request: spent, notSent });
           onAttempt(request, (was) => ({
-            ...withGoing(was, { notSent: t('eventMessages.failRefused') }),
-            request: { ...request, of: '' },
+            ...withGoing(was, { notSent }),
+            request: spent,
             pressedAt: undefined,
           }));
           return;
         }
         const { message } = found;
         const counts = message.state === 'countdown';
+        settled({
+          state: 'accepted',
+          request,
+          id: message.id,
+          written,
+          sentAt: message.sentAt,
+          sendsAt: counts ? message.sendsAt : null,
+          message,
+        });
         if (counts)
           setSent({
             id: message.id,
@@ -1953,7 +2026,6 @@ export function EventMessages({
             sendsAt: message.sendsAt,
             follows: null,
           });
-        else setDetail(message);
         newWent(message.id, message, counts, request);
         again();
       })
@@ -2031,6 +2103,15 @@ export function EventMessages({
         if (key.current === requestKey) key.current = null;
         setSent({ id: answer.id, written, sentAt: answer.sentAt, sendsAt: answer.goesAt, follows });
         if (follows == null) {
+          settled({
+            state: 'accepted',
+            request: requestKey,
+            id: answer.id,
+            written,
+            sentAt: answer.sentAt,
+            sendsAt: answer.goesAt,
+            message: answer.message,
+          });
           newWent(answer.id, answer.message, answer.goesAt != null, requestKey, countdownFocus);
         } else if (
           (cancelledChecks.current.get(follows) ?? 0) === beforeSend &&
@@ -2052,7 +2133,13 @@ export function EventMessages({
           );
           return;
         }
-        if (follows == null) settled(requestKey);
+        const refusedWords = t(
+          sendProblem(error).kind === 'lost'
+            ? 'eventMessages.sendOffline'
+            : 'eventMessages.failRefused',
+        );
+        if (follows == null)
+          settled({ state: 'refused', request: requestKey, notSent: refusedWords });
         if (
           follows == null &&
           (visible.current?.kind !== 'new' || currentDraft.current?.request !== requestKey)
@@ -2063,13 +2150,7 @@ export function EventMessages({
                   ...was,
                   step: {
                     ...was.step,
-                    going: {
-                      notSent: t(
-                        sendProblem(error).kind === 'lost'
-                          ? 'eventMessages.sendOffline'
-                          : 'eventMessages.failRefused',
-                      ),
-                    },
+                    going: { notSent: refusedWords },
                   },
                 }
               : was;

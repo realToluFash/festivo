@@ -3,7 +3,7 @@ import type {
   GuestMessageCheck,
   GuestMessageDetails,
 } from '@soirely/api-client';
-import { byGuest, dayLineWords, heldCountsOf, numberFormat } from '@soirely/domain';
+import { dayLineWords, heldCountsOf, numberFormat } from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -15,6 +15,8 @@ import {
   type Going,
   messageDateTime,
   plainWords,
+  reachCounts,
+  reachWords,
   sentMessageTime,
 } from '../../kit/guestMessages.ts';
 import { morningWait, toldWords } from '../../kit/channelLines.ts';
@@ -418,10 +420,7 @@ export function SentMessage({
   onWho: () => void;
 }) {
   const { t } = useTranslation();
-  const counts = {
-    count: message.reached,
-    total: byGuest(message.deliveries).length + (message.untold?.length ?? 0),
-  };
+  const counts = reachCounts(message);
   const { id } = message;
   // One already done as it reads as sent reads as sending, its queued line drawn, while that line is said (sc-165308).
   const [telling, setTelling] = useState(() => heldAsSending(id));
@@ -440,17 +439,7 @@ export function SentMessage({
 
   return (
     <>
-      {sending ? (
-        <SendingLine
-          words={
-            message.reached === 0
-              ? t('eventMessages.sending')
-              : `${t('eventMessages.sending')} · ${t('eventMessages.reachedSoFar', counts)}`
-          }
-        />
-      ) : (
-        notCancelled
-      )}
+      {sending ? <SendingLine words={reachWords(t, message, true)} /> : notCancelled}
       {sending && message.deliveries.length > 0 && (
         <View style={styles.right}>
           <WhoItReached onWho={onWho} />
@@ -472,9 +461,7 @@ export function SentMessage({
             </View>
           )}
           <Text size={14} weight="semibold" style={[styles.figures, styles.end]}>
-            {message.noRecipientsLeft
-              ? t('eventMessages.noRecipientsLeft')
-              : t('eventMessages.reached', counts)}
+            {reachWords(t, message, false)}
           </Text>
           <WhoItReached onWho={onWho} />
         </View>

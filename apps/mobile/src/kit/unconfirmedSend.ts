@@ -4,11 +4,13 @@ import {
   ApiUnreachableError,
   type GuestMessageCheck,
   type GuestMessageChannel,
+  type GuestMessageDetails,
 } from '@soirely/api-client';
-import { NotReached } from '@soirely/domain';
+import { formatEventClock, NotReached } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import type { SendKey, Unsure, Written } from './guestMessages.ts';
+import { type SendKey, type Unsure, type Written, reachWords } from './guestMessages.ts';
+import { caughtWholeLines } from './messagesStop.ts';
 
 /** The device was offline at the press, so the send never left it: a known failure, unlike every other lost answer (sc-203546). */
 export class NeverLeft extends NotReached {}
@@ -32,6 +34,47 @@ export interface KeptAttempt {
   check: GuestMessageCheck;
   channels: readonly GuestMessageChannel[];
   tries: number;
+}
+
+/** What an attempt came to, with the page that learned it: `by` keeps it from hearing itself. */
+export type SettledAttempt = { by: unknown; request: SendKey } & (
+  | {
+      state: 'accepted';
+      id: string;
+      written: Written;
+      sentAt: string;
+      /** When its countdown ends; null once it is over. */
+      sendsAt: string | null;
+      message: GuestMessageDetails | undefined;
+    }
+  | { state: 'refused'; notSent: string }
+);
+
+/** What Check status found, in the words on the record it opens; null on a countdown, which says its own. */
+export function foundLine(
+  message: GuestMessageDetails,
+  t: TFunction,
+  {
+    timeZone,
+    clockLocale,
+    locale,
+    organisation,
+  }: { timeZone: string; clockLocale: string; locale: string; organisation: string },
+): string | null {
+  if (message.state === 'sent') return reachWords(t, message, message.sending);
+  const time =
+    message.endedAt == null ? '' : formatEventClock(message.endedAt, timeZone, clockLocale);
+  if (message.state === 'nobody_matched') return t('eventMessages.nobodyDueLine', { time });
+  if (message.state === 'too_late')
+    return `${t('eventMessages.notSentTooLate')}. ${t('eventMessages.tooLateWhy', { count: message.tooLateAfterHours })}`;
+  if (message.state !== 'cancelled') return null;
+  if (message.reason === 'messages_stopped')
+    return caughtWholeLines(t, message, organisation, locale, timeZone).line;
+
+  return t('eventMessages.cancelledBy', {
+    name: message.cancelledBy ?? t('eventMessages.soirely'),
+    time,
+  });
 }
 
 export function unsureLine(unsure: Unsure, t: TFunction): string {

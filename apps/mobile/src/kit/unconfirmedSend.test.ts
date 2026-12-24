@@ -1,9 +1,18 @@
-import { ApiError, ApiUnreachableError } from '@soirely/api-client';
+import { ApiError, ApiUnreachableError, type GuestMessageDetails } from '@soirely/api-client';
 import { NotReached } from '@soirely/domain';
-import { describe, expect, it, vi } from 'vitest';
+import i18next, { type TFunction } from 'i18next';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
+import en from '../i18n/locales/en.json';
 import { BLANK, answering, sendKey, sendProblem } from './guestMessages.ts';
-import { NeverLeft, lookUp, mayBeAccepted, sendKept, withoutPending } from './unconfirmedSend.ts';
+import {
+  NeverLeft,
+  foundLine,
+  lookUp,
+  mayBeAccepted,
+  sendKept,
+  withoutPending,
+} from './unconfirmedSend.ts';
 
 const refusal = (status: number) => new ApiError({ type: 'about:blank', title: '', status });
 
@@ -95,5 +104,58 @@ describe('a send whose answer was lost (sc-203546)', () => {
 
     expect(sendKey(first, written, () => 'two').key).toBe('one');
     expect(sendKey({ ...first, of: '' }, written, () => 'two').key).toBe('two');
+  });
+});
+
+describe('what Check status found, said as its record opens (sc-203546)', () => {
+  let t: TFunction;
+
+  beforeAll(async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({
+      lng: 'en',
+      resources: { en: { translation: en } },
+      interpolation: { escapeValue: false },
+    });
+    t = i18n.t.bind(i18n);
+  });
+
+  const found = (over: Partial<GuestMessageDetails>) =>
+    foundLine(
+      {
+        state: 'sent',
+        sending: false,
+        reached: 1,
+        deliveries: [{ guestId: 'one' }, { guestId: 'two' }],
+        endedAt: null,
+        cancelledBy: null,
+        reason: null,
+        ...over,
+      } as GuestMessageDetails,
+      t,
+      { timeZone: 'Africa/Lagos', clockLocale: 'en', locale: 'en-GB', organisation: 'Ade Events' },
+    );
+
+  it('says how far a sent message got, in its receipt’s words', () => {
+    expect(found({})).toBe('Reached 1 of 2');
+    expect(found({ sending: true })).toBe('Sending… · Reached 1 of 2 so far');
+    expect(found({ sending: true, reached: 0 })).toBe('Sending…');
+    expect(found({ noRecipientsLeft: true })).toBe('No recipients remain on the guest list');
+  });
+
+  it('says that nobody matched, and when', () => {
+    expect(found({ state: 'nobody_matched', endedAt: '2026-12-24T09:00:00Z' })).toMatch(
+      /^At 10:00.* no guest matched its conditions, so it sent nothing\.$/u,
+    );
+  });
+
+  it('says who cancelled it', () => {
+    expect(
+      found({ state: 'cancelled', cancelledBy: 'Ada', endedAt: '2026-12-24T09:00:00Z' }),
+    ).toMatch(/^Cancelled by Ada at 10:00.*\. It was not sent\.$/u);
+  });
+
+  it('leaves a countdown to say its own seconds', () => {
+    expect(found({ state: 'countdown' })).toBeNull();
   });
 });
