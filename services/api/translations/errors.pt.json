@@ -170,6 +170,8 @@
     "seating_proposal_changed": "Esta mesa mudou desde a proposta. Volte a executar o «Sentar por grupos».",
     "seating_no_proposal": "Não há nada proposto aqui. Volte a executar o «Sentar por grupos».",
     "schedule_item_limit": "Este programa tem {max} itens, o máximo que um evento pode ter. Elimine um para adicionar outro.",
+    "schedule_has_items": "Este programa já tem itens, por isso nada foi adicionado a partir do evento anterior.",
+    "schedule_source_changed": "O programa anterior ou o horário deste evento mudou, por isso nada foi adicionado.",
     "item_started": "Este item já começou.",
     "place_not_offered": "Este item não pode ser movido para aí.",
     "move_outside": "Este movimento deixaria um item fora do horário do evento.",

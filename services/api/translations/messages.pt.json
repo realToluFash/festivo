@@ -533,6 +533,8 @@
     "run_of_show.idempotency_key_required": "Envie o cabeçalho Idempotency-Key em cada ação.",
     "run_of_show.idempotency_key_reused": "Esta Idempotency-Key já foi usada noutra ação. Nada foi alterado.",
     "run_of_show.pressed_at_invalid": "Envie pressedAt como data e hora com o respetivo fuso, por exemplo 2027-03-06T21:50:00+01:00.",
+    "run_of_show.has_items": "Someone else added to this schedule while you were choosing, so nothing was added from the earlier event.",
+    "run_of_show.source_changed": "The schedule or this event’s times changed while you were choosing, so nothing was added. This is the new preview.",
     "timeline.run_of_show_begins": "Início do programa",
     "timeline.share_tables": "Partilhar as mesas",
     "timeline.tables_shared": "Mesas partilhadas",
