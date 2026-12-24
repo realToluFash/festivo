@@ -2,7 +2,8 @@ import { init } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
-import { cardTags } from '../events/EventsModel.ts';
+import { cardTags, eventStateOf } from '../events/EventsModel.ts';
+import { sampleEvent } from '../events/EventsSample.ts';
 import { OVERVIEW_STAGES_BOARDS } from './OverviewStagesBoards.ts';
 import {
   DESTINATIONS,
@@ -211,7 +212,19 @@ describe('the event overview by stage', () => {
   it('opens the demo’s own flows for the wedding and a stand-in page for the rest', () => {
     expect(hrefOf('cover', true)).toBe('/demo/whos-here?state=cover');
     expect(hrefOf('cover', false)).toBe('/demo/overview-stages-to?what=cover');
-    expect(hrefOf('makeLive', true)).toBe('/demo/overview-stages-to?what=makeLive');
+    expect(hrefOf('hosts', true)).toBe('/demo/events/evt-wed-4?state=hosts');
+    expect(hrefOf('venue', true)).toBe('/demo/events/evt-wed-4?state=venue');
+    expect(hrefOf('replyBy', true)).toBe('/demo/events/evt-wed-4?state=replyBy');
+    expect(hrefOf('thanks', true)).toBe('/demo/events/evt-wed-4?state=thankYouAdding');
+    expect(hrefOf('makeLive', true)).toBe('/demo/events/evt-draft-4?state=makeLive');
+    for (const to of ['hosts', 'venue', 'replyBy', 'thanks', 'makeLive'] as const) {
+      const [, id, state] = /^\/demo\/events\/([^?]+)\?state=(\w+)$/.exec(hrefOf(to, true)) ?? [];
+      expect([to, sampleEvent(id) == null]).toEqual([to, false]);
+      expect([to, eventStateOf(state)]).toEqual([to, state]);
+    }
+    expect(sampleEvent('evt-draft-4')?.status).toBe('draft');
+    expect(hrefOf('edit', true)).toBe('/demo/overview-stages-to?what=edit');
+    expect(hrefOf('share', true)).toBe('/demo/overview-stages-to?what=share');
     expect(destinationOf('hasOwnProperty')).toBeNull();
     expect(destinationOf('floor')).toBe('floor');
   });
