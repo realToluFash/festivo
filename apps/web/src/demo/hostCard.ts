@@ -1,4 +1,4 @@
-import { COVER_MIDDLE, coverDimensionsRefusal } from '@soirely/domain';
+import { COVER_MIDDLE, type CoverSize, coverMayBlur, coverOpensWhole } from '@soirely/domain';
 
 import type { SampleEvent } from './events.ts';
 import { CARD_DESCRIPTION } from './guestCard.ts';
@@ -27,21 +27,11 @@ export interface HostCard extends CoverPicture {
   against: CardDetails | null;
 }
 
-/** Up to and including 1% off 16:9 counts as 16:9. Whole numbers, since dividing puts 1616 × 900 past its exact 1%. */
-export function opensWhole({ width, height }: { width: number; height: number }): boolean {
-  const frame = 16 * height;
-
-  return Math.abs(9 * width - frame) * 100 > frame;
-}
-
-export function pictureOf(
-  url: string | null,
-  size: { width: number; height: number } | null,
-): CoverPicture {
+export function pictureOf(url: string | null, size: CoverSize | null): CoverPicture {
   return {
     url,
-    whole: size == null || opensWhole(size),
-    small: coverDimensionsRefusal(size) != null,
+    whole: size == null || coverOpensWhole(size),
+    small: size != null && coverMayBlur(size),
     earlier: false,
   };
 }

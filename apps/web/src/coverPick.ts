@@ -1,7 +1,7 @@
-import { type CoverRefusal, coverDimensionsRefusal, coverFileRefusal } from '@soirely/domain';
+import { type CoverRefusal, type CoverSize, coverFileRefusal } from '@soirely/domain';
 import { useEffect, useRef } from 'react';
 
-export function imageSize(file: Blob): Promise<{ width: number; height: number } | null> {
+export function imageSize(file: Blob): Promise<CoverSize | null> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const image = new Image();
@@ -18,17 +18,13 @@ export function imageSize(file: Blob): Promise<{ width: number; height: number }
   });
 }
 
-/** The checks a pick gets before it uploads, from Upload a photo or the dialog's own picker; `shows` is whether this browser can show the file. */
+/** The checks a pick gets before it uploads, from Upload a photo or the dialog's own picker; `size` is null for a file this browser cannot show. */
 export async function checkCoverPick(
   file: File,
-): Promise<{ refusal: CoverRefusal } | { refusal: null; shows: boolean }> {
+): Promise<{ refusal: CoverRefusal } | { refusal: null; size: CoverSize | null }> {
   const refused = coverFileRefusal(file);
-  if (refused != null) return { refusal: refused };
 
-  const size = await imageSize(file);
-  const tooSmall = coverDimensionsRefusal(size);
-
-  return tooSmall == null ? { refusal: null, shows: size != null } : { refusal: tooSmall };
+  return refused == null ? { refusal: null, size: await imageSize(file) } : { refusal: refused };
 }
 
 /** How a cover sent for upload ends, or `null` once a later pick, Remove or closing the block has made it stale. */

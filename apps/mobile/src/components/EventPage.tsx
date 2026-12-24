@@ -42,6 +42,7 @@ import { useDeleteEvent } from './DeleteEvent.tsx';
 import { EventCard } from './EventCard.tsx';
 import { EventGuestNumbers } from './EventGuestNumbers.tsx';
 import { EventPeopleCard } from './EventPeopleCard.tsx';
+import { EventNotice } from './EventNotice.tsx';
 import { EventThumb } from './EventThumb.tsx';
 import { useManageAsks } from './EventManageAsks.tsx';
 import {
@@ -368,6 +369,12 @@ export function EventPage({
           ...coverRow(event.cover, t),
           lead: <EventThumb event={shown} side={28} radius={8} />,
           opens: edit != null,
+          after:
+            edit != null &&
+            event.cover?.guestsCanOpen === true &&
+            event.cover.outOfDate === true ? (
+              <EventNotice tone="attention" words={t('eventCover.staleRow')} />
+            ) : null,
         },
       ]}
     />

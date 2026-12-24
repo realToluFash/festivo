@@ -1,3 +1,4 @@
+import { coverOpensWhole } from '@soirely/domain';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,13 +14,7 @@ import {
   sampleEvent,
   wallOf,
 } from './events.ts';
-import {
-  HOST_CARD_WORDS as C,
-  cardIsStale,
-  opensWhole,
-  pictureOf,
-  withHostCard,
-} from './hostCard.ts';
+import { HOST_CARD_WORDS as C, cardIsStale, pictureOf, withHostCard } from './hostCard.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -89,7 +84,7 @@ describe('which covers have more to open (sc-203585)', () => {
     [1080, 1920, true],
     [1080, 1512, true],
   ])('counts up to 1%% off 16:9 as 16:9: %i × %i', (width, height, whole) => {
-    expect(opensWhole({ width, height })).toBe(whole);
+    expect(coverOpensWhole({ width, height })).toBe(whole);
   });
 
   it('a photo looks blurry once 16:9 at 1200 × 675 enlarges it', () => {

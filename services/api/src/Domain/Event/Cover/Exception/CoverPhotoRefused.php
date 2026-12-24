@@ -9,7 +9,7 @@ use RuntimeException;
 
 final class CoverPhotoRefused extends RuntimeException
 {
-    /** @param 'type'|'size'|'dimensions' $reason */
+    /** @param 'type'|'size' $reason */
     private function __construct(
         public readonly string $reason,
     ) {
@@ -24,10 +24,5 @@ final class CoverPhotoRefused extends RuntimeException
     public static function size(): self
     {
         return new self('size');
-    }
-
-    public static function dimensions(): self
-    {
-        return new self('dimensions');
     }
 }

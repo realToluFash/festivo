@@ -17,21 +17,6 @@ export const CARD_DESCRIPTION =
 export const CARD_LOAD_MS = 900;
 export const CARD_REFRESH_MS = 5000;
 
-export const ZOOM_STEPS = [1, 1.5, 2, 3, 4] as const;
-export const ZOOM_MOST = 4;
-
-export function zoomedIn(zoom: number): number {
-  return ZOOM_STEPS.find((step) => step > zoom + 0.01) ?? ZOOM_MOST;
-}
-
-export function zoomedOut(zoom: number): number {
-  return ZOOM_STEPS.filter((step) => step < zoom - 0.01).at(-1) ?? 1;
-}
-
-export function pinched(from: number, spread: number): number {
-  return Math.min(ZOOM_MOST, Math.max(1, from * spread));
-}
-
 /** The button and the viewer: a switch that is on, on the page of an event that is not called off. */
 export function opensCard(visit: Pick<Visit, 'card' | 'page' | 'phase'>): boolean {
   return visit.card?.on === true && visit.page === 'event' && visit.phase !== 'calledOff';
