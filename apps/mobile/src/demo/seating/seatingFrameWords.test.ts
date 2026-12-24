@@ -106,27 +106,50 @@ describe('the side panel’s headings and the List follow the frame’s locale (
 
 describe('the side panel’s headings give their link a row before they split a word (sc-204943)', () => {
   const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
+  const product = readFileSync(
+    join(__dirname, '..', '..', 'components', 'seating', 'SeatingArrangePanel.tsx'),
+    'utf8',
+  );
+  const head = readFileSync(
+    join(__dirname, '..', '..', 'components', 'seating', 'SeatingLinkHead.tsx'),
+    'utf8',
+  );
   const body = (name: string) =>
     new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`, 'u').exec(panel)?.[0] ?? '';
   const style = (name: string) =>
-    new RegExp(`\\n {2}${name}: \\{([^}]*)\\}`, 'u').exec(panel)?.[1] ?? '';
+    new RegExp(`\\n {2}${name}: \\{([^}]*)\\}`, 'u').exec(head)?.[1] ?? '';
 
   it('wraps the row, and never shrinks the heading below its words', () => {
-    expect(body('LinkHead')).toContain('style={[styles.head, styles.linkHead]}');
-    expect(body('LinkHead')).toContain('style={styles.linkTitle}');
-    expect(style('linkHead')).toContain("flexWrap: 'wrap'");
-    expect(style('linkTitle')).toContain('flexShrink: 0');
-    expect(style('linkTitle')).toContain("maxWidth: '100%'");
-    expect(style('linkTitle'), 'flex: 1 starts it from no width').not.toMatch(/\bflex:/u);
+    expect(head).toContain('style={styles.head}');
+    expect(head).toContain('style={styles.title}');
+    expect(style('head')).toContain("flexWrap: 'wrap'");
+    expect(style('title')).toContain('flexShrink: 0');
+    expect(style('title')).toContain("maxWidth: '100%'");
+    expect(style('title'), 'flex: 1 starts it from no width').not.toMatch(/\bflex:/u);
+  });
+
+  it.each([
+    ['seating.room', 'seating.roomSettings'],
+    ['seating.sectionsCount', 'seating.addASection'],
+  ] as const)('heads the product’s %s with it, its link wrapping between words', (title, label) => {
+    const heading = product
+      .split('<SeatingLinkHead')
+      .slice(1)
+      .find((part) => part.trimStart().startsWith(`title={t('${title}'`));
+    const link = /<TextAction\b[\s\S]*?\/>/u.exec(heading ?? '')?.[0] ?? '';
+
+    expect(link).toContain(`label={t('${label}')}`);
+    expect(link).toMatch(/\n\s+wraps\n/u);
   });
 
   it.each([
     ['Sections', 'words.addASection'],
     ['NothingChosen', 'words.roomSettings'],
   ] as const)('heads %s with it, its link wrapping between words', (part, label) => {
-    const link = /<LinkHead\b[\s\S]*?(<TextAction\b[\s\S]*?\/>)/u.exec(body(part))?.[1] ?? '';
+    const link =
+      /<SeatingLinkHead\b[\s\S]*?(<TextAction\b[\s\S]*?\/>)/u.exec(body(part))?.[1] ?? '';
 
-    expect(body(part)).toContain('<LinkHead');
+    expect(body(part)).toContain('<SeatingLinkHead');
     expect(body(part)).not.toMatch(/<Head\b/u);
     expect(link).toContain(`label={${label}}`);
     expect(link).toMatch(/\n\s+wraps\n/u);
