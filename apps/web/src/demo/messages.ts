@@ -6941,7 +6941,6 @@ function openedCancelled(aside: Draft): boolean {
   return aside.cancelled != null || (aside.wasCancelled === true && aside.going == null);
 }
 
-/** The words in the box are a follow-up in this conversation. */
 function writesIn(inbox: Inbox, id: ConvoId): boolean {
   const draft = inbox.draft;
 
@@ -6960,7 +6959,6 @@ function backInItsBox(inbox: Inbox, id: ConvoId): Inbox {
   };
 }
 
-/** The conversation a resend is asked from. */
 function resendsIn(inbox: Inbox): ConvoId {
   const pane = inbox.pane;
 
