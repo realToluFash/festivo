@@ -133,6 +133,7 @@ import {
   deletedGroups,
   groupsOf,
   listSection,
+  sameConditions,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
@@ -4396,17 +4397,12 @@ function nobodyIn(who: Who): boolean {
 
 /** The same guests, however To names them: a saved audience renamed is still the audience the check was for. */
 function sameAudience(one: Who, other: Who): boolean {
-  const partsOf = (who: Who): string =>
-    JSON.stringify([
-      who.kind,
-      ...(who.kind === 'conditions'
-        ? who.conditions.map((condition) => JSON.stringify(condition)).sort()
-        : who.kind === 'chosen'
-          ? [...who.ids].sort()
-          : []),
-    ]);
+  if (one.kind === 'conditions' && other.kind === 'conditions')
+    return sameConditions(one.conditions, other.conditions);
+  if (one.kind === 'chosen' && other.kind === 'chosen')
+    return [...one.ids].sort().join() === [...other.ids].sort().join();
 
-  return partsOf(one) === partsOf(other);
+  return one.kind === 'all' && other.kind === 'all';
 }
 
 function commandEnter(event: KeyboardEvent, then: () => void): void {
