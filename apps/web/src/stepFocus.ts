@@ -34,7 +34,7 @@ export function useStepFocus<T extends HTMLElement = HTMLHeadingElement>({
   return [ref, arrive];
 }
 
-/** A refused field's line opens under it, and at 320 px that is below a dialog's edge: the whole field is scrolled into view. */
+/** A refused field's line renders after focus has moved to it, so focus alone does not bring the line into view. */
 export function useRefusalInView(
   input: RefObject<HTMLElement | null>,
   refusal: string | undefined,
@@ -42,7 +42,7 @@ export function useRefusalInView(
   useLayoutEffect(() => {
     if (refusal == null) return;
 
-    input.current?.closest('.desk-field')?.scrollIntoView?.({ block: 'nearest' });
+    input.current?.closest('.desk-field, .field')?.scrollIntoView?.({ block: 'nearest' });
   }, [input, refusal]);
 }
 
