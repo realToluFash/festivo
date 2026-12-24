@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { __setConfig, config } from '../../../config.ts';
 import { api } from '../../../api.ts';
 import { setLanguage } from '../../../i18n/index.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
@@ -446,6 +447,42 @@ describe('Settings > General at a desk (sc-30191)', () => {
     expect(
       await within(transfer).findByText('That code did not work. Check your app and try again.'),
     ).toBeDefined();
+  });
+
+  it.each([
+    {
+      preview: true,
+      line: 'The password is incorrect. Nothing was changed. Try again.',
+    },
+    {
+      preview: false,
+      line: 'That is not your password. Nothing was changed. Try again, or reset it by email.',
+    },
+  ])('brings a wrong password’s line into view, preview $preview (sc-202137)', async (site) => {
+    const tested = config();
+    __setConfig({ ...tested, paddleReviewPreview: site.preview });
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    try {
+      signedIn();
+      answering({ 'POST /api/auth/proof': () => problem('invalid_credentials', 401) });
+      settings();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Transfer ownership' }));
+      const transfer = await screen.findByRole('dialog', { name: 'Transfer ownership' });
+      fireEvent.click(await within(transfer).findByRole('radio', { name: /Bisi Adeyemi/u }));
+      const password = within(transfer).getByLabelText('Your password');
+      fireEvent.change(password, { target: { value: 'wrong' } });
+      fireEvent.click(within(transfer).getByRole('button', { name: 'Transfer' }));
+
+      const line = await within(transfer).findByText(site.line);
+      expect(document.activeElement).toBe(password);
+      expect(
+        scrolled.mock.contexts.some((whole) => whole instanceof Element && whole.contains(line)),
+      ).toBe(true);
+    } finally {
+      scrolled.mockRestore();
+      __setConfig(tested);
+    }
   });
 
   it('says who owns it after a transfer, and the steps an owner had are gone', async () => {

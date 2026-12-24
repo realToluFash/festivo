@@ -83,6 +83,32 @@ final class SignInTest extends ApiTestCase
     }
 
     #[Test]
+    public function previewClosesThePasswordResetForEveryAddress(): void
+    {
+        $reviewer = self::preparedAccount('reviewer@example.com');
+        self::preparedAccount('unapproved@example.com');
+
+        $this->client->disableReboot();
+        $signup = new SignupAvailability(true);
+        self::getContainer()->set(SignupAvailability::class, $signup);
+        self::getContainer()->set(PaddleReviewAccess::class, new PaddleReviewAccess(
+            $signup,
+            self::service(Security::class),
+            $reviewer->getId()->toRfc4122(),
+            true,
+        ));
+
+        foreach (['reviewer@example.com', 'unapproved@example.com', 'nobody@example.com'] as $address) {
+            $this->client->request('POST', '/api/auth/password/forgot', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['email' => $address]));
+            self::assertResponseStatusCodeSame(404);
+            self::assertCount(0, self::getMailerMessages());
+        }
+
+        $this->client->request('POST', '/api/auth/password/reset', server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    #[Test]
     public function itReturnsAPairAndASessionId(): void
     {
         $this->account('signin@example.com');

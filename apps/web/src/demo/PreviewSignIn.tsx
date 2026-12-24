@@ -1,15 +1,14 @@
 import i18next from 'i18next';
-import { type FormEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { I18nextProvider, Trans, useTranslation } from 'react-i18next';
+import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
+import { I18nextProvider, useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
 import { FieldError } from '../components/FieldError.tsx';
 import { PasswordField } from '../components/PasswordField.tsx';
-import '../components/signupClosed.css';
+import { PreviewRefusal, PreviewResetContent } from '../components/PreviewClosed.tsx';
 import { emailMessage, useFormChecks } from '../formChecks.ts';
 import { offField } from '../offField.ts';
-import { pageTitle, usePageTitle } from '../pageTitle.ts';
 import { PreviewCode } from './PreviewCode.tsx';
 import { OrLine, PageFooter, Providers } from './BoardPage.tsx';
 import { legalLang, sampleLang } from './legal.ts';
@@ -113,18 +112,6 @@ function PageHeader({ question, to, action }: { question: string; to: string; ac
   );
 }
 
-function SupportLine() {
-  return (
-    <p className="signup-closed-support">
-      <Trans
-        i18nKey="signupClosed.support"
-        values={{ address: SUPPORT }}
-        components={{ email: <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a> }}
-      />
-    </p>
-  );
-}
-
 function SignInForm({
   lang,
   foot,
@@ -144,22 +131,16 @@ function SignInForm({
         : '',
   );
   const [password, setPassword] = useState(opens === 'refused' ? REFUSED[0]!.password : '');
-  const [refusals, setRefusals] = useState(opens === 'provider-refused' ? 1 : 0);
   const [refused, setRefused] = useState(opens === 'refused' || opens === 'provider-refused');
   const [timedOut, setTimedOut] = useState(opens === 'code-timed-out');
   const [comesBack, setComesBack] = useState<ComesBack>('unapproved');
   const [busy, after] = useBusy();
-  const notice = useRef<HTMLDivElement>(null);
   const checks = useFormChecks(
     ['email', 'password'] as const,
     (field, value) =>
       field === 'email' ? emailMessage(value, t) : value === '' ? t('signIn.passwordBlank') : null,
     (field) => document.getElementById(field)?.focus(),
   );
-
-  useLayoutEffect(() => {
-    if (refusals > 0) notice.current?.focus();
-  }, [refusals]);
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -172,7 +153,6 @@ function SignInForm({
       if (asksCode(email, password)) return void navigate(previewSignInPath(lang, 'code'));
 
       setRefused(true);
-      setRefusals((count) => count + 1);
     });
   }
 
@@ -210,12 +190,7 @@ function SignInForm({
                 <p>{t('signIn.endedBody')}</p>
               </div>
             )}
-            {refused && (
-              <div className="auth-notice" ref={notice} tabIndex={-1}>
-                <p className="auth-notice-title">{t('signupClosed.title')}</p>
-                <SupportLine />
-              </div>
-            )}
+            {refused && <PreviewRefusal address={SUPPORT} />}
           </div>
 
           <form className="auth-form" noValidate onSubmit={submit}>
@@ -309,11 +284,6 @@ function SignInForm({
 
 function ResetClosed({ lang }: { lang: PricingLang }) {
   const { t } = useTranslation();
-  const heading = useRef<HTMLHeadingElement>(null);
-  const title = t('signupClosed.title');
-  usePageTitle(pageTitle(t, [title]));
-
-  useLayoutEffect(() => heading.current?.focus(), []);
 
   return (
     <>
@@ -324,12 +294,7 @@ function ResetClosed({ lang }: { lang: PricingLang }) {
       />
       <main id="content" className="demo-page-main">
         <section className="auth-column">
-          <div className="signup-closed-heading">
-            <h1 tabIndex={-1} ref={heading}>
-              {title}
-            </h1>
-            <SupportLine />
-          </div>
+          <PreviewResetContent address={SUPPORT} />
         </section>
       </main>
     </>
