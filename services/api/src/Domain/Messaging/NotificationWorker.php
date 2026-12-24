@@ -765,7 +765,7 @@ final class NotificationWorker implements StopsReleasedInterface
 
                 match (true) {
                     isset($forecast->unpriced[0]) => $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'unpriced', notSent: $forecast->unpriced[0]->notSent()),
-                    $forecast->covered[0] => $this->waitForMorning($id, $morning),
+                    $forecast->covered[0] => $this->waitForMorning($id, $row, $morning),
                     $waits => $this->waitForCredits($id, $row, $now),
                     default => $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits),
                 };
@@ -1015,10 +1015,14 @@ final class NotificationWorker implements StopsReleasedInterface
         }
 
         $this->connection->executeStatement(
-            'UPDATE notification_deliveries SET held = :held, next_attempt_at = :recheck, claimed_until = NULL WHERE id = :id',
+            'UPDATE notification_deliveries SET held = :held, waited_for_credits = TRUE, next_attempt_at = :recheck, claimed_until = NULL WHERE id = :id',
             ['held' => NotificationHold::Credits->value, 'recheck' => self::nextWholeMinute($now), 'id' => $id],
             ['recheck' => Types::DATETIME_IMMUTABLE],
         );
+
+        if (NotificationHold::Credits->value !== $row['held']) {
+            $this->guestMessagesChanged->afterDelivery($id);
+        }
     }
 
     /** @param array<string, mixed> $row */
@@ -1037,14 +1041,22 @@ final class NotificationWorker implements StopsReleasedInterface
         return $now->setTimestamp((Math\div($now->getTimestamp(), 60) + 1) * 60);
     }
 
-    /** The credits cover it, so it no longer reads Held: only the night is left to wait out. Clearing the last error is what tells this wait from a retry's (sc-3966). */
-    private function waitForMorning(string $id, DateTimeImmutable $morning): void
+    /**
+     * The credits cover it, so it no longer reads Held: only the night is left to wait out. Clearing the last error is what tells this wait from a retry's (sc-3966).
+     *
+     * @param array<string, mixed> $row
+     */
+    private function waitForMorning(string $id, array $row, DateTimeImmutable $morning): void
     {
         $this->connection->executeStatement(
             'UPDATE notification_deliveries SET held = NULL, next_attempt_at = :morning, last_error = NULL, claimed_until = NULL WHERE id = :id',
             ['morning' => $morning, 'id' => $id],
             ['morning' => Types::DATETIME_IMMUTABLE],
         );
+
+        if (NotificationHold::Credits->value === $row['held']) {
+            $this->guestMessagesChanged->afterDelivery($id);
+        }
     }
 
     public function stopReleased(Uuid $reservationId): void

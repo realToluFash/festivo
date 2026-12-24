@@ -554,14 +554,22 @@ const ENDED_WORD: Partial<Record<GuestMessageSummary['state'], string>> = {
   too_late: 'eventMessages.notSentTooLate',
 };
 
+/** The channels an opened message names, in its header and on Who it reached (sc-203693). */
+function toldChannels(
+  message: Pick<GuestMessageSummary, 'channels'> & Partial<Pick<GuestMessageDetails, 'toldBy'>>,
+): readonly GuestMessageChannel[] {
+  return message.toldBy ?? message.channels;
+}
+
 /** "To all guests · 96 · on their page · told by Email", the line under an opened message's title; one that never went says only where it stands (sc-117928). */
 export function headLine(
   t: TFunction,
   message: Pick<GuestMessageSummary, 'audience' | 'conditions' | 'state' | 'people' | 'channels'> &
-    Partial<Pick<GuestMessageSummary, 'kind' | 'reason' | 'changeAudience'>>,
+    Partial<Pick<GuestMessageDetails, 'kind' | 'reason' | 'changeAudience' | 'toldBy'>>,
   locale: string,
 ): string {
   const to = toWords(t, message);
+  const told = toldChannels(message);
   const ended = ENDED_WORD[message.state];
 
   if (message.state === 'cancelled' && message.reason === 'messages_stopped')
@@ -571,12 +579,12 @@ export function headLine(
   if (message.people == null) return to;
 
   const page =
-    message.channels.length === 0
+    told.length === 0
       ? t('eventMessages.headOnTheirPage', { count: message.people })
       : t('eventMessages.headToldBy', {
           count: message.people,
           channels: listFormat(locale, { type: 'conjunction' }).format(
-            message.channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
+            told.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
           ),
         });
 
@@ -601,7 +609,8 @@ export function reachedHeaderLine(
     | 'sentAt'
     | 'wentAt'
     | 'goesAt'
-  >,
+  > &
+    Partial<Pick<GuestMessageDetails, 'toldBy'>>,
   timeZone: string,
   locale: string,
 ): string {
@@ -609,7 +618,7 @@ export function reachedHeaderLine(
     message.channels.length === 0
       ? t('eventMessages.headOnTheirPage')
       : listFormat(locale, { type: 'conjunction' }).format(
-          message.channels.map((channel) => t(CHANNEL_WORD[channel])),
+          toldChannels(message).map((channel) => t(CHANNEL_WORD[channel])),
         );
 
   return [toWords(t, message), channels, formatEventMoment(messageDayAt(message), timeZone, locale)]
