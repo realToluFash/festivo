@@ -2089,8 +2089,18 @@ textarea.mg-field::placeholder {
   color: var(--colorAccent);
 }
 
-.mg-check :is(a, button, input, [tabindex]) {
+:is(.mg-stream, .mg-compose-body, .mg-reached-body):has(.mg-check) {
+  scroll-padding-block: var(--spaceLg);
+}
+
+.mg-in > .mg-check :is(a, button, input, [tabindex]) {
   scroll-margin-block: var(--spaceLg);
+}
+
+@media (width <= 40rem) {
+  .mg-check :is(a, button, input, [tabindex]) {
+    scroll-margin-block: var(--spaceLg);
+  }
 }
 
 .mg-sms-named {
