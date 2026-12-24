@@ -77,6 +77,8 @@ export interface Problem {
   providerEmail?: string;
   /** On `oauth_only`, `session_timed_out`, `provider_kept_by_rule` or `two_factor_kept_by_rule`: the organisation whose rule it is (sc-69, sc-609). */
   organisation?: string;
+  /** On support's Billing page for an organisation that does not exist, with `organisation: 'unknown'` (sc-205962): the agent's name, for the header. */
+  staff?: string;
   /** On a support plans version move (sc-147458): `withdrawn` for a version gone since the list loaded, `already_on` for the one the subscription is on. */
   plansVersion?: 'withdrawn' | 'already_on';
   /** On `domain_managed` (sc-563), with `organisation` naming the home organisation: the managed address's domain. */

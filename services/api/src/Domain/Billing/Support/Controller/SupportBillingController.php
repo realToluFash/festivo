@@ -56,7 +56,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
-/** An organisation's billing for support (sc-3952), one read per card so a card fails alone, the Credits card's grants and credit backs (sc-147455), and refunds of a payment (sc-147456). An unknown organisation is a 404 carrying `organisation: unknown`, which only staff the access layer let through can reach. */
+/** An organisation's billing for support (sc-3952), one read per card so a card fails alone, the Credits card's grants and credit backs (sc-147455), and refunds of a payment (sc-147456). An unknown organisation is a 404 carrying `organisation: unknown` and the agent's name for the header, which only staff the access layer let through can reach. */
 final readonly class SupportBillingController
 {
     private const string PATH = '/api/support/organisations/{organisationId}/billing';
@@ -92,11 +92,9 @@ final readonly class SupportBillingController
     {
         $organisation = $this->organisationOf($organisationId);
 
-        $staff = $this->security->getUser();
-
         return new JsonResponse([
             'organisation' => ['id' => $organisation->getId()->toRfc4122(), 'name' => $organisation->getName()],
-            'staff' => $staff instanceof User ? $staff->getName() : '',
+            'staff' => $this->staff()->getName(),
         ]);
     }
 
@@ -482,6 +480,6 @@ final readonly class SupportBillingController
     private function organisationOf(string $organisationId): Organisation
     {
         return (Uuid::isValid($organisationId) ? $this->entityManager->find(Organisation::class, Uuid::fromString($organisationId)) : null)
-            ?? throw new ApiException(ErrorCode::NotFound, 'access.not_found', members: ['organisation' => 'unknown']);
+            ?? throw new ApiException(ErrorCode::NotFound, 'access.not_found', members: ['organisation' => 'unknown', 'staff' => $this->staff()->getName()]);
     }
 }

@@ -35,12 +35,12 @@ import './supportBilling.css';
 type Page =
   | { kind: 'loading' }
   | { kind: 'loaded'; value: SupportBillingOrganisation }
-  | { kind: 'unknown' }
+  | { kind: 'unknown'; staff: string | null }
   | { kind: 'refused' }
   | { kind: 'failed' };
 
 /** A 404 naming no organisation only reaches staff the access layer let through; any other 404 is the access layer's own. */
-function isUnknownOrganisation(error: unknown): boolean {
+function isUnknownOrganisation(error: unknown): error is ApiError {
   return (
     error instanceof ApiError && error.status === 404 && error.problem.organisation === 'unknown'
   );
@@ -59,7 +59,8 @@ export function SupportBilling() {
       },
       (error: unknown) => {
         if (!live) return;
-        if (isUnknownOrganisation(error)) setPage({ kind: 'unknown' });
+        if (isUnknownOrganisation(error))
+          setPage({ kind: 'unknown', staff: error.problem.staff ?? null });
         else if (error instanceof ApiError && error.status === 404) setPage({ kind: 'refused' });
         else setPage({ kind: 'failed' });
       },
@@ -85,16 +86,16 @@ function Staffed({
 }) {
   const { t } = useTranslation();
   const { layers, covered, setHost } = useDeskLayers();
+  const staff =
+    page.kind === 'loaded' ? page.value.staff : page.kind === 'unknown' ? page.staff : null;
 
   return (
     <LayersContext value={layers}>
       <div className="ct-staff-page">
         <header className="ct-staff-header" inert={covered}>
           <p className="ct-strong">{t('support.contract.console')}</p>
-          {page.kind === 'loaded' && (
-            <p className="desk-line">
-              {t('support.contract.staffLine', { name: page.value.staff })}
-            </p>
+          {staff != null && (
+            <p className="desk-line">{t('support.contract.staffLine', { name: staff })}</p>
           )}
         </header>
         {page.kind === 'unknown' ? (

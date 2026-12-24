@@ -197,6 +197,7 @@ final class SupportBillingTest extends ApiTestCase
             $this->client->request('GET', '/api/support/organisations/' . Uuid::v4()->toRfc4122() . '/billing' . $card);
             self::assertResponseStatusCodeSame(404);
             self::assertSame('unknown', $this->body()['organisation'] ?? null, $card);
+            self::assertSame('Ana Lima', $this->body()['staff'] ?? null, $card);
         }
     }
 
@@ -214,7 +215,13 @@ final class SupportBillingTest extends ApiTestCase
                 $this->client->request('GET', $this->path($card));
                 self::assertResponseStatusCodeSame(404);
                 self::assertArrayNotHasKey('organisation', $this->body(), 'nothing says the organisation exists');
+                self::assertArrayNotHasKey('staff', $this->body(), 'nothing says this is a staff page');
             }
+
+            $this->client->request('GET', '/api/support/organisations/' . Uuid::v4()->toRfc4122() . '/billing');
+            self::assertResponseStatusCodeSame(404);
+            self::assertArrayNotHasKey('organisation', $this->body(), 'an unknown id is refused as a known one is');
+            self::assertArrayNotHasKey('staff', $this->body());
         }
     }
 

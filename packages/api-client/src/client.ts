@@ -2864,7 +2864,7 @@ export class ApiClient {
     );
   }
 
-  /** Support's Billing page (sc-3952): the organisation it is about. Staff with the billing permission only; anybody else is answered 404, and an id naming no organisation a 404 with `organisation: 'unknown'`. */
+  /** Support's Billing page (sc-3952): the organisation it is about. Staff with the billing permission only; anybody else is answered 404, and an id naming no organisation a 404 with `organisation: 'unknown'` and the agent's name as `staff`. */
   async supportBillingOrganisation(organisationId: string): Promise<SupportBillingOrganisation> {
     return asSupportOrganisation(
       await this.get<unknown>(this.supportBillingPath(organisationId, '')),
