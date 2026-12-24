@@ -297,6 +297,14 @@ export function founded(session: Session, place: Place): Session {
   return { ...now, places: [...others, place], current: place.id };
 }
 
+/** The demo's own session as a page with `lent` places closes; an organisation created there comes too, still the current one. */
+export function handedBack(before: Session, now: Session, lent: readonly Place[]): Session {
+  const at = placeOf(now);
+  if (at == null || lent.some((place) => place.id === at.id)) return before;
+
+  return founded(before, at);
+}
+
 /** Folake in no organisation; founded() gives her one, and with `invited` her two invitations wait (sc-75471). */
 export function withoutPlaces(session: Session, invited = false): Session {
   return {
