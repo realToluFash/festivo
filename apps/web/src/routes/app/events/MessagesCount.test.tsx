@@ -1,6 +1,6 @@
 import type { Composed } from '@soirely/api-client';
 import { forgetCountdowns } from '@soirely/domain';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,6 +34,7 @@ const EVENT = {
 };
 
 const FAILED = 'We could not count the guests for this audience.';
+const NAMES_LOST = 'The guest list did not load.';
 const NOBODY = 'No guests chosen yet, so there is nobody to preview it as.';
 const REFUSED = 'Nobody matches these conditions, so there is no one to send it to.';
 const LOST_MS = 10_000;
@@ -194,6 +195,7 @@ function waiting(name = 'Hasn’t replied'): void {
   expect(chip().textContent).toBe(name);
   expect(screen.queryByText(NOBODY)).toBeNull();
   expect(screen.queryByText(FAILED)).toBeNull();
+  expect(screen.queryByText(NAMES_LOST)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   expect(off()).toBe('true');
   expect(preview().getAttribute('aria-describedby')).toBeNull();
@@ -216,11 +218,23 @@ async function counted(name = 'Hasn’t replied · 1'): Promise<void> {
   expect(screen.queryByText(FAILED)).toBeNull();
 }
 
+async function namesLost(name = 'Hasn’t replied · 1'): Promise<HTMLElement> {
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain(NAMES_LOST);
+  expect(chip().textContent).toBe(name);
+  expect(screen.queryByText(FAILED)).toBeNull();
+  expect(screen.queryByText(NOBODY)).toBeNull();
+  expect(off()).toBe('true');
+
+  return within(alert).getByRole('button', { name: 'Try again' });
+}
+
 async function nobody(): Promise<void> {
   expect(await screen.findByText(NOBODY)).toBeTruthy();
   expect(chip().textContent).toBe('Hasn’t replied · 0');
   expect(off()).toBe('true');
   expect(screen.queryByText(FAILED)).toBeNull();
+  expect(screen.queryByText(NAMES_LOST)).toBeNull();
 }
 
 describe('New message while its guests are counted (sc-203614)', () => {
@@ -396,71 +410,224 @@ describe('New message while its guests are counted (sc-203614)', () => {
     await nobody();
   });
 
-  it('keeps the number the check found, and learns who they are without being asked', async () => {
-    const answer = vi
-      .fn(() => matching('notReplied', 'g_bisi'))
-      .mockImplementationOnce(refused)
-      .mockImplementationOnce(refused);
-    open(answer, () => json({ people: 1, toldByEmail: 1, cantBeTold: [] }));
+  const ONE = 'Hasn’t replied · 1';
+  const checkFindsOne = (): Response => json({ people: 1, toldByEmail: 1, cantBeTold: [] });
+  const send = (): void => void fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  const changeIt = async (): Promise<void> =>
+    void fireEvent.click(await screen.findByRole('button', { name: 'Change it' }));
+
+  /** The count is lost, Send's check finds one guest, and the host is back at writing while the composer asks who. */
+  async function checkedOne(
+    check: () => Response | Promise<Response> = checkFindsOne,
+  ): Promise<ReturnType<typeof counts>> {
+    const held = counts();
+    open(held.ask, check);
     await opened();
     write();
     await ms(1000);
+    await held.answer('notReplied', refused);
     await lost();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Change it' }));
-
-    await waitFor(() => expect(chip().textContent).toBe('Hasn’t replied · 1'));
-    expect(screen.queryByText(FAILED)).toBeNull();
-    expect(screen.queryByText(NOBODY)).toBeNull();
-    for (let step = 0; step < 12; step += 1) await ms(1000);
-    await counted();
-    expect(answer).toHaveBeenCalledTimes(3);
-  });
-
-  async function learnedOne(answer: () => Response): Promise<void> {
-    open(answer, () => json({ people: 1, toldByEmail: 1, cantBeTold: [] }));
-    await opened();
-    write();
+    send();
+    await changeIt();
     await ms(1000);
-    await lost();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Change it' }));
-    await waitFor(() => expect(chip().textContent).toBe('Hasn’t replied · 1'));
+    waiting(ONE);
+    expect(held.asked('notReplied')).toBe(1);
+
+    return held;
   }
 
-  it('keeps the number the check found for a saved audience with the same conditions', async () => {
-    const answer = vi.fn(refused);
-    await learnedOne(answer);
-    const before = answer.mock.calls.length;
+  it('asks once by itself who the check found, and Preview opens as them', async () => {
+    const held = await checkedOne();
+    await held.answer('notReplied', () => matching('notReplied', 'g_bisi'));
+    await counted();
+    fireEvent.click(preview());
+    expect(await screen.findByRole('heading', { name: 'As Bisi Ade will see it' })).toBeTruthy();
+  });
+
+  it('lets the count still running finish when the check answers first', async () => {
+    const held = counts();
+    open(held.ask, checkFindsOne);
+    await opened();
+    write();
+    await ms(1000);
+    send();
+    await changeIt();
+    await ms(1000);
+    waiting(ONE);
+    expect(held.asked('notReplied')).toBe(1);
+
+    await held.answer('notReplied', refused);
+    await namesLost();
+    await ms(LOST_MS);
+    expect(held.asked('notReplied')).toBe(0);
+  });
+
+  it.each([
+    ['is refused', async (held: ReturnType<typeof counts>) => held.answer('notReplied', refused)],
+    [
+      'never comes',
+      async (held: ReturnType<typeof counts>) => {
+        await ms(LOST_MS);
+        await held.answer('notReplied', refused);
+      },
+    ],
+  ])(
+    'says the list did not load when it %s, and asks again only on Try again',
+    async (_how, lose) => {
+      const held = await checkedOne();
+      message().focus();
+      await lose(held);
+      const first = await namesLost();
+      expect(document.activeElement).toBe(message());
+      for (let step = 0; step < 12; step += 1) await ms(LOST_MS);
+      expect(held.asked('notReplied')).toBe(0);
+
+      first.focus();
+      fireEvent.click(first);
+      waiting(ONE);
+      expect(document.activeElement).toBe(preview());
+      await ms(1000);
+      expect(held.asked('notReplied')).toBe(1);
+      await lose(held);
+      const second = await namesLost();
+      expect(second).not.toBe(first);
+      expect(document.activeElement).toBe(preview());
+
+      fireEvent.click(second);
+      await ms(1000);
+      await held.answer('notReplied', () => matching('notReplied', 'g_bisi'));
+      await counted();
+      expect(document.activeElement).toBe(preview());
+      expect(subject().value).toBe('Parking');
+      expect(message().textContent).toBe('Bring your ticket');
+    },
+    20_000,
+  );
+
+  it('takes To to nobody when Try again finds nobody', async () => {
+    const held = await checkedOne();
+    await held.answer('notReplied', refused);
+    fireEvent.click(await namesLost());
+    await ms(1000);
+    await held.answer('notReplied', () => matching('notReplied', null));
+    await nobody();
+    expect(document.activeElement).toBe(preview());
+  });
+
+  it('opens the check from Send while the list is pending or lost, asking no more', async () => {
+    const held = await checkedOne();
+    send();
+    await changeIt();
+    await ms(1000);
+    expect(held.asked('notReplied')).toBe(1);
+
+    await held.answer('notReplied', refused);
+    await namesLost();
+    send();
+    await changeIt();
+    await namesLost();
+    await ms(LOST_MS);
+    expect(held.asked('notReplied')).toBe(0);
+  });
+
+  it('clears the line on a change to To, keeping the number for the same conditions', async () => {
+    const held = await checkedOne();
+    await held.answer('notReplied', refused);
+    await namesLost();
 
     pick(/^No reply yet/u);
-    expect(chip().textContent).toBe('No reply yet · 1 guest');
+    waiting('No reply yet · 1 guest');
     await ms(1000);
-    expect(answer.mock.calls.length).toBeGreaterThan(before);
-    expect(chip().textContent).toBe('No reply yet · 1 guest');
-    expect(screen.queryByText(FAILED)).toBeNull();
-  });
+    expect(held.asked('notReplied')).toBeGreaterThan(0);
+    await held.answer('notReplied', refused);
+    await namesLost('No reply yet · 1 guest');
 
-  it('forgets the number the check found once To has other conditions', async () => {
-    await learnedOne(refused);
     pick(/^Coming/u);
     waiting('Coming');
-    pick(/^Hasn’t replied/u);
-    waiting();
+    await ms(1000);
+    await held.answer('coming', () => matching('coming', 'g_ada'));
+    await counted('Coming · 1');
   });
 
-  it('asks less and less often who the check found while the count keeps failing', async () => {
-    const answer = vi.fn(refused);
-    await learnedOne(answer);
-    const before = answer.mock.calls.length;
+  it('offers See who only once the guests are in', async () => {
+    const held = await checkedOne();
+    fireEvent.click(chip());
+    const seeWho = (): HTMLElement | null => screen.queryByRole('button', { name: 'See who' });
+    expect(seeWho()).toBeNull();
+    await held.answer('notReplied', () => matching('notReplied', 'g_bisi'));
+    await vi.waitFor(() => expect(seeWho()).not.toBeNull());
+  });
 
-    for (let step = 0; step < 60; step += 1) await ms(1000);
-    const inFirstMinute = answer.mock.calls.length - before;
-    expect(inFirstMinute).toBeGreaterThanOrEqual(3);
-    expect(inFirstMinute).toBeLessThanOrEqual(5);
+  it.each([
+    ['the check', false],
+    ['Send later', true],
+  ])('goes back to writing when To turns out to be nobody with %s open', async (_open, later) => {
+    const held = await checkedOne();
+    send();
+    await screen.findByRole('button', { name: 'Change it' });
+    if (later) {
+      fireEvent.click(document.querySelector('[data-focus="later"]') as HTMLElement);
+      expect(screen.getByRole('dialog')).toBeTruthy();
+    }
+    await held.answer('notReplied', () => matching('notReplied', null));
 
-    for (let step = 0; step < 120; step += 1) await ms(1000);
-    expect(answer.mock.calls.length - before - inFirstMinute).toBeLessThanOrEqual(3);
-    expect(chip().textContent).toBe('Hasn’t replied · 1');
-  }, 20_000);
+    await nobody();
+    expect(screen.queryByRole('button', { name: 'Change it' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const line = screen.getByText(REFUSED).closest('[data-focus="refused"]');
+    await vi.waitFor(() => expect(document.activeElement).toBe(line));
+  });
+
+  it('goes back to writing when To turns out to be nobody while the check loads', async () => {
+    const held = counts();
+    open(held.ask, () => new Promise<Response>(() => undefined));
+    await opened();
+    write();
+    await ms(1000);
+    send();
+    expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
+    await held.answer('notReplied', () => matching('notReplied', null));
+    await nobody();
+    expect(screen.getByText(REFUSED)).toBeTruthy();
+  });
+
+  it('leaves a confirmed Send to its own answer', async () => {
+    let answerSend: (answer: Response) => void = () => undefined;
+    const held = await checkedOne();
+    const wire = vi.mocked(globalThis.fetch).getMockImplementation();
+    vi.mocked(globalThis.fetch).mockImplementation((input, init) =>
+      init?.method === 'POST' && new URL(String(input)).pathname.endsWith('/messages')
+        ? new Promise<Response>((resolve) => {
+            answerSend = resolve;
+          })
+        : (wire?.(input, init) ?? Promise.reject(new Error('no wire'))),
+    );
+    send();
+    fireEvent.click(await screen.findByRole('button', { name: /^Send to/u }));
+    await held.answer('notReplied', () => matching('notReplied', null));
+    await ms(1000);
+    expect(screen.queryByText(REFUSED)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Send to/u })).toBeTruthy();
+
+    await act(async () => {
+      answerSend(nobodyMatches());
+      await Promise.resolve();
+    });
+    expect(await screen.findByText(REFUSED)).toBeTruthy();
+    await nobody();
+  });
+
+  it.each([
+    ['es', 'No se ha podido cargar la lista de invitados.', 'Reintentar'],
+    ['fr', 'Impossible de charger la liste des invités.', 'Réessayer'],
+    ['pt', 'Não foi possível carregar a lista de convidados.', 'Tentar novamente'],
+  ])('says the list did not load in %s', async (locale, line, action) => {
+    const held = await checkedOne();
+    await held.answer('notReplied', refused);
+    await namesLost();
+    await act(() => i18next.changeLanguage(locale));
+
+    expect(screen.getByRole('alert').textContent).toContain(line);
+    expect(within(screen.getByRole('alert')).getByRole('button', { name: action })).toBeTruthy();
+  });
 });

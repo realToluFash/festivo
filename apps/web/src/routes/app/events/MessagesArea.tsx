@@ -2758,7 +2758,7 @@ function ComposePane({
   const restoreRetryFocus = useRef(false);
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
   useEffect(() => onBook?.(book), [book, onBook]);
-  const counted = useToCount(desk.event.id, who);
+  const counted = useToCount(desk.event.id, who, emptied);
   const groups = groupsOf(book, counted.match?.conditions ?? []);
   const textsReach = useTextsReach(desk.event.id, who, first.follows != null, channels);
   const reach = counted.unknown || counted.count === 0 ? null : textsReach;
@@ -3058,6 +3058,19 @@ function ComposePane({
     checked.current++;
     setStep({ kind: 'write' });
     desk.focus('send');
+  }
+
+  /** A count that finds nobody closes an open check, unless its Send is confirmed: then the send's own answer decides. */
+  function emptied(): void {
+    if (first.follows != null || sending || step.kind === 'write') return;
+
+    const why = audienceRefusal(who, deletedGroups(who, groups), 0);
+
+    checked.current++;
+    setStep({ kind: 'write' });
+    setLater(null);
+    setRefused(why == null ? null : refusalLine(why, t));
+    desk.focus('refused');
   }
 
   const chosen = who.kind === 'chosen' ? who.ids : [];
@@ -3476,10 +3489,12 @@ function ComposePane({
             }
           />
         )}
-        {step.kind === 'write' && !off && !listFailed && counted.failed && (
+        {step.kind === 'write' && !off && !listFailed && (counted.failed || counted.namesLost) && (
           <InviteGuestListFailure
             checking={false}
-            message={t('eventMessages.countFailed')}
+            message={t(
+              counted.namesLost ? 'eventMessages.guestListFailed' : 'eventMessages.countFailed',
+            )}
             retryLabel={t('eventMessages.tryAgain')}
             onRetry={() => {
               previewButton.current?.focus();

@@ -32,6 +32,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useRef,
   useState,
@@ -60,7 +61,11 @@ export interface Counted {
 export function useAudienceMatch(
   eventId: string,
   conditions: readonly GuestCondition[] | null,
-  { pick, lostAfterMs }: { pick?: Picked | undefined; lostAfterMs?: number } = {},
+  {
+    pick,
+    lostAfterMs,
+    onNobody,
+  }: { pick?: Picked | undefined; lostAfterMs?: number; onNobody?: () => void } = {},
 ): Counted & { again: () => void } {
   const key = conditions == null || conditions.length === 0 ? null : conditionsKey(conditions);
   const asking = key == null ? null : `${pick ?? ''} ${key}`;
@@ -71,6 +76,7 @@ export function useAudienceMatch(
   } | null>(null);
   const [askedFor, setAskedFor] = useState(asking);
   const [asks, setAsks] = useState(0);
+  const foundNobody = useEffectEvent(() => onNobody?.());
 
   if (askedFor !== asking) {
     setAskedFor(asking);
@@ -92,6 +98,7 @@ export function useAudienceMatch(
         pick,
         match: match ?? (was?.key === key ? was.match : null),
       }));
+      if (match?.count === 0) foundNobody();
     };
     const timer = window.setTimeout(() => {
       if (lostAfterMs != null)
