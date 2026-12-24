@@ -130,13 +130,13 @@ final class EventCoverTest extends ApiTestCase
     /** @return iterable<string, array{string, string}> */
     public static function refusedPreviews(): iterable
     {
-        yield 'smaller than 1200 × 675' => [self::photo(1600, 674), '1200 × 675'];
         yield 'not a photo' => ['<?php echo 1;', 'JPEG, PNG, WebP or HEIC'];
+        yield 'a JPEG cut off halfway' => [Byte\slice(self::photo(1600, 900), 0, 4000), 'JPEG, PNG, WebP or HEIC'];
     }
 
     #[Test]
     #[DataProvider('refusedPreviews')]
-    public function aPreviewOfASmallOrUnreadablePhotoIsRefusedWithTheSavesLineAndDeletesIt(string $bytes, string $line): void
+    public function aPreviewOfAnUnreadablePhotoIsRefusedWithTheSavesLineAndDeletesIt(string $bytes, string $line): void
     {
         $key = $this->upload($bytes, 'image/heic');
 
@@ -228,17 +228,132 @@ final class EventCoverTest extends ApiTestCase
         self::assertArrayHasKey('uploadKey', $this->violations());
     }
 
-    #[Test]
-    public function aPhotoSmallerThan1200By675IsRefusedAndLeavesThePreviousCover(): void
+    /** @return iterable<string, array{int, int}> */
+    public static function smallPhotos(): iterable
     {
-        $this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo(1600, 900), 'image/jpeg'), 'position' => 20]);
-        $before = $this->cover($this->last());
+        yield 'a portrait card 1080 across' => [1080, 1920];
+        yield 'a small landscape' => [800, 450];
+        yield 'a strip' => [12, 4000];
+    }
 
-        $this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo(1199, 900), 'image/jpeg'), 'position' => 50]);
+    #[Test]
+    #[DataProvider('smallPhotos')]
+    public function aPhotoSmallerThan1200By675IsTakenAtThePreviewAndTheSaveAndStillMakesItsLinkCard(int $width, int $height): void
+    {
+        $preview = $this->as($this->owner, 'POST', $this->path('event-cover-uploads/preview'), ['uploadKey' => $this->upload(self::photo($width, $height), 'image/jpeg')]);
+        self::assertSame([200, $width, $height], [$this->statusCode(), $preview['width'] ?? null, $preview['height'] ?? null]);
+
+        $cover = $this->cover($this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo($width, $height), 'image/jpeg'), 'position' => 50]));
+
+        self::assertSame([200, $width, $height], [$this->statusCode(), $cover['width'] ?? null, $cover['height'] ?? null]);
+        $card = self::read($this->fetch(self::service(ObjectStore::class)->publicUrl(EventCoverEditor::cardKey($this->photoKey()))));
+        self::assertSame([1200, 675], [$card->getImageWidth(), $card->getImageHeight()]);
+    }
+
+    /** @return iterable<string, array{int, int, bool}> */
+    public static function shapes(): iterable
+    {
+        yield 'a pixel off 16:9' => [1920, 1081, false];
+        yield 'exactly 1% off' => [1616, 900, false];
+        yield 'past 1% off' => [1617, 900, true];
+        yield 'a portrait card' => [1080, 1920, true];
+        yield 'a card wider than its largest copy' => [2000, 2800, true];
+    }
+
+    #[Test]
+    #[DataProvider('shapes')]
+    public function guestsOpenThePictureOnlyWhenThereIsMoreOfItThanTheFrame(int $width, int $height, bool $opens): void
+    {
+        $cover = $this->cover($this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo($width, $height), 'image/jpeg'), 'position' => 50, 'guestsCanOpen' => true]));
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($opens, $cover['guestsCanOpen'] ?? null);
+        self::assertSame($opens, $this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId))['guestsCanOpen'] ?? null);
+    }
+
+    #[Test]
+    public function theSwitchIsOffUntilTurnedOnKeptByASaveThatLeavesItOutAndOffAgainForANewPhoto(): void
+    {
+        self::assertFalse($this->portrait()['guestsCanOpen'] ?? null);
+        self::assertTrue($this->cover($this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 50, 'guestsCanOpen' => true]))['guestsCanOpen'] ?? null);
+        self::assertTrue($this->cover($this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 10]))['guestsCanOpen'] ?? null);
+        self::assertFalse($this->portrait()['guestsCanOpen'] ?? null, 'a replacement starts off');
+    }
+
+    #[Test]
+    public function aFailedSaveKeepsTheSwitchAsItWasSaved(): void
+    {
+        $this->portrait(guestsCanOpen: true);
+
+        $this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 50, 'description' => Str\repeat('a', 251), 'guestsCanOpen' => false]);
 
         self::assertSame(422, $this->statusCode());
-        self::assertStringContainsString('1200 × 675', $this->violations()['file'] ?? '');
-        self::assertSame($before, $this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId)));
+        self::assertTrue($this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId))['guestsCanOpen'] ?? null);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, array<string, mixed>}> */
+    public static function changedDetails(): iterable
+    {
+        yield 'the start' => [['startsAt' => '2026-11-14T17:00'], ['startsAt' => '2026-11-14T16:00']];
+        yield 'the end' => [['endsAt' => '2026-11-15T03:00'], ['endsAt' => '2026-11-15T02:00']];
+        yield 'the venue' => [['venue' => ['name' => 'The Landmark', 'address' => null]], ['venue' => null]];
+    }
+
+    /**
+     * @param array<string, mixed> $change
+     * @param array<string, mixed> $back
+     */
+    #[Test]
+    #[DataProvider('changedDetails')]
+    public function aCardIsOutOfDateWhileTheEventDiffersFromWhenItWasSaved(array $change, array $back): void
+    {
+        self::assertFalse($this->portrait(guestsCanOpen: true)['outOfDate'] ?? null);
+
+        $this->edit($change);
+        self::assertTrue($this->outOfDate());
+        $this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 50, 'guestsCanOpen' => false]);
+        $this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 50, 'guestsCanOpen' => true]);
+        self::assertTrue($this->outOfDate(), 'off and on again still checks against the day it was saved');
+
+        $this->edit($back);
+        self::assertFalse($this->outOfDate());
+
+        $this->edit($change);
+        $this->portrait(guestsCanOpen: true);
+        self::assertFalse($this->outOfDate(), 'a new photo is checked against the event as it now is');
+    }
+
+    #[Test]
+    public function aCoverSavedBeforeItsSizeWasKeptIsMeasuredOnTheEventAndCheckedFromItsFirstOptIn(): void
+    {
+        $this->portrait();
+        self::service(Connection::class)->executeStatement('UPDATE event_covers SET width = NULL, height = NULL, saved_starts_at = NULL, saved_ends_at = NULL');
+        self::em()->clear();
+        $this->edit(['startsAt' => '2026-11-14T17:00']);
+
+        $cover = $this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId));
+        self::assertSame([1080, 1920, false], [$cover['width'] ?? null, $cover['height'] ?? null, $cover['outOfDate'] ?? null]);
+        self::assertSame(1080, self::service(Connection::class)->fetchOne('SELECT width FROM event_covers'));
+
+        $this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 50, 'guestsCanOpen' => true]);
+        self::assertFalse($this->outOfDate());
+        $this->edit(['startsAt' => '2026-11-14T18:00']);
+        self::assertTrue($this->outOfDate());
+    }
+
+    #[Test]
+    public function anEventWhoseCoverCannotBeReadStillOpens(): void
+    {
+        $this->portrait();
+        self::service(ObjectStore::class)->unpublish(EventCoverEditor::sizeKey($this->photoKey(), 'large'));
+        self::service(Connection::class)->executeStatement('UPDATE event_covers SET width = NULL, height = NULL');
+        self::em()->clear();
+
+        $cover = $this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId));
+
+        self::assertSame(200, $this->statusCode());
+        self::assertNotNull($cover);
+        self::assertNull($cover['width']);
     }
 
     /** @return iterable<string, array{string}> */
@@ -447,8 +562,10 @@ final class EventCoverTest extends ApiTestCase
         $this->as($reader, 'POST', $this->path('event-cover-uploads'), ['contentType' => 'image/jpeg', 'size' => 1000, 'filename' => 'photo.jpg']);
         self::assertSame(403, $this->statusCode());
 
-        $this->as($reader, 'PUT', $this->coverPath(), ['position' => 50]);
+        $this->portrait(guestsCanOpen: true);
+        $this->as($reader, 'PUT', $this->coverPath(), ['position' => 50, 'guestsCanOpen' => false]);
         self::assertSame(403, $this->statusCode());
+        self::assertTrue($this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId))['guestsCanOpen'] ?? null);
 
         $this->as($reader, 'DELETE', $this->coverPath());
         self::assertSame(403, $this->statusCode());
@@ -502,6 +619,28 @@ final class EventCoverTest extends ApiTestCase
         $listed = Type\vec(Type\shape(['cover' => Type\nullable(Type\shape(['position' => Type\int()], true))], true))->coerce($this->as($this->owner, 'GET', $this->path('events'))['events'] ?? null);
 
         self::assertSame(50, $listed[0]['cover']['position'] ?? null);
+    }
+
+    /** @return ?array<string, mixed> */
+    private function portrait(?bool $guestsCanOpen = null): ?array
+    {
+        $cover = $this->cover($this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo(1080, 1920), 'image/jpeg'), 'position' => 50, 'guestsCanOpen' => $guestsCanOpen]));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        return $cover;
+    }
+
+    /** @param array<string, mixed> $change */
+    private function edit(array $change): void
+    {
+        $this->as($this->owner, 'GET', '/api/events/' . $this->eventId);
+        $this->as($this->owner, 'PATCH', '/api/events/' . $this->eventId, $change, (string) $this->client->getResponse()->headers->get('ETag'));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    private function outOfDate(): ?bool
+    {
+        return $this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId))['outOfDate'] ?? null;
     }
 
     private function upload(string $bytes, string $contentType, ?int $declaredSize = null): string
@@ -621,7 +760,7 @@ final class EventCoverTest extends ApiTestCase
     /**
      * @param array<string, mixed> $body
      *
-     * @return ?array{position: int, description: ?string, sizes: list<array{width: int, url: string}>}
+     * @return ?array{position: int, description: ?string, sizes: list<array{width: int, url: string}>, width: ?int, height: ?int, guestsCanOpen: bool, outOfDate: bool}
      */
     private function cover(array $body): ?array
     {
@@ -629,6 +768,10 @@ final class EventCoverTest extends ApiTestCase
             'position' => Type\int(),
             'description' => Type\nullable(Type\string()),
             'sizes' => Type\vec(Type\shape(['width' => Type\int(), 'url' => Type\string()])),
+            'width' => Type\nullable(Type\int()),
+            'height' => Type\nullable(Type\int()),
+            'guestsCanOpen' => Type\bool(),
+            'outOfDate' => Type\bool(),
         ]))->coerce(Type\shape(['cover' => Type\mixed()], true)->coerce($body['event'] ?? null)['cover']);
     }
 
@@ -677,12 +820,13 @@ final class EventCoverTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function as(User $user, string $method, string $path, ?array $body = null): array
+    private function as(User $user, string $method, string $path, ?array $body = null, string $ifMatch = ''): array
     {
         $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            'HTTP_IF_MATCH' => $ifMatch,
         ], content: null === $body ? null : Json\encode($body));
 
         return $this->last();
