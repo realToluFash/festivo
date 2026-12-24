@@ -347,6 +347,16 @@ function membersOf(
     : { ...members, fresh: overlaid(members.fresh, wa), invited: overlaid(members.invited, wa) };
 }
 
+function withEveryEmail(members: Members): Members {
+  const withEmail = (guest: OneGuest): OneGuest => ({ ...guest, email: true });
+
+  return {
+    ...members,
+    fresh: members.fresh.map(withEmail),
+    invited: members.invited.map(withEmail),
+  };
+}
+
 let invitees: ReadonlyMap<string, OneGuest> = new Map();
 let numbers: ReadonlyMap<string, string> = new Map();
 
@@ -592,8 +602,10 @@ export function inviteCheckOf(
   remindersWhatsApp = false,
   closed?: Closed,
   hour?: Hour,
+  everyEmail = false,
 ): InviteCheck | InviteRefusal {
-  const members = membersOf(audience, groups, wa, closed);
+  const found = membersOf(audience, groups, wa, closed);
+  const members = everyEmail ? withEveryEmail(found) : found;
   const everyone = again || members.fresh.length === 0;
   const individuals =
     everyone && !members.counted ? [...members.invited, ...members.fresh] : members.fresh;
@@ -724,6 +736,8 @@ export interface InviteDraft {
   /** sc-163997: Reminders to answer by SMS is already on, so the check shows sc-5937's line and no checkbox. */
   remindersSms?: boolean;
   remindersWhatsApp?: boolean;
+  /** sc-204340: everyone it is for has an email address. */
+  everyEmail?: boolean;
 }
 
 export interface InviteOut {

@@ -159,6 +159,7 @@ import {
 import {
   type SendCheckSeed,
   FOLLOW_CHECK_STATES,
+  INVITE_ALL_CHECK_STATES,
   INVITE_CHECK_STATES,
   MESSAGE_CHECK_STATES,
   SEND_CHECK_GROUPS,
@@ -495,6 +496,7 @@ export const MESSAGE_STATES = [
   ...FOLLOW_CHECK_STATES,
   ...MESSAGE_CHECK_STATES,
   ...INVITE_CHECK_STATES,
+  ...INVITE_ALL_CHECK_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -4296,6 +4298,7 @@ export function inviteCheck(
     draft.invite?.remindersWhatsApp === true,
     draft.closed,
     draft.hour,
+    draft.invite?.everyEmail === true,
   );
 }
 
@@ -4682,8 +4685,9 @@ function sendCheckInbox(base: Inbox, seed: SendCheckSeed): Inbox {
     pane: { kind: 'compose' },
   };
 
-  if (flow === 'invite') {
-    const draft = inviteDraftOf(to);
+  if (flow === 'invite' || flow === 'inviteAll') {
+    const all = flow === 'inviteAll';
+    const draft = inviteDraftOf(all ? { kind: 'all' } : to);
 
     return {
       ...inbox,
@@ -4693,7 +4697,7 @@ function sendCheckInbox(base: Inbox, seed: SendCheckSeed): Inbox {
         ticks,
         closed,
         hour,
-        invite: { ...draft.invite!, note: NOTE, pressed: true },
+        invite: { ...draft.invite!, note: NOTE, pressed: true, everyEmail: all },
       },
     };
   }

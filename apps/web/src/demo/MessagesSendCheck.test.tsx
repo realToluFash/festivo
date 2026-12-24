@@ -419,3 +419,53 @@ describe.each(FLOWS)(
     }
   },
 );
+
+describe('An invitation’s send check with guests already invited (sc-204340)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    __setConfig({ ...tested, environment: 'development' });
+    resetSample();
+    resetInbox();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['Leave them out', 14, 'inviteRecheckAllFailed', COUNTING_MS],
+    ['Send again', 101, 'inviteRecheckAllFailed', COUNTING_MS],
+    ['Leave them out', 14, 'inviteRecheckAllTimedOut', COUNT_TIMES_OUT_MS],
+    ['Send again', 101, 'inviteRecheckAllTimedOut', COUNT_TIMES_OUT_MS],
+  ] as const)(
+    'with %s, counts %i whatever the check says, in %s',
+    SLOW,
+    async (choice, count, state, ms) => {
+      const check = await open(state);
+      const expectCount = (off: 'true' | 'false') => {
+        const send = within(check).getByRole('button', { name: `Send to ${count} people` });
+
+        expect(
+          within(check).getByText(`Sending to ${count} people cannot be undone.`),
+        ).toBeDefined();
+        expect(send.getAttribute('aria-disabled')).toBe(off);
+        expect(document.querySelector('.mg-to-head')?.textContent).toContain('All guests · 101');
+      };
+
+      fireEvent.click(within(check).getByRole('radio', { name: choice }));
+      expectCount('false');
+      tick('SMS');
+      expect(within(check).getByText('Checking…')).toBeDefined();
+      expectCount('true');
+      await pass(ms + 100);
+      expect(within(check).getByRole('alert').textContent).toContain(FAILED);
+      expectCount('true');
+      press('Try again');
+      expectCount('true');
+      await pass(COUNTING_MS + 100);
+      expect(within(check).queryByText('Checking…')).toBeNull();
+      expectCount('false');
+    },
+  );
+});

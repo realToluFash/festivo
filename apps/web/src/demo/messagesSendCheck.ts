@@ -63,9 +63,18 @@ export const INVITE_CHECK_STATES = statesOf(
     : one,
 );
 
+/** The 101 of All guests, 87 of them already invited and every one reachable by email. */
+export const INVITE_ALL_CHECK_STATES = [
+  { key: 'inviteRecheckAll', name: 'All guests, 87 already invited: 14, or 101 with Send again' },
+  { key: 'inviteRecheckAllHeld', name: 'All guests, tick SMS: every check is held back' },
+  { key: 'inviteRecheckAllFailed', name: 'All guests, tick SMS: the check fails' },
+  { key: 'inviteRecheckAllTimedOut', name: 'All guests, tick SMS: the check times out' },
+] as const;
+
 export type FollowCheckState = (typeof FOLLOW_CHECK_STATES)[number]['key'];
 export type MessageCheckState = (typeof MESSAGE_CHECK_STATES)[number]['key'];
-export type InviteCheckState = (typeof INVITE_CHECK_STATES)[number]['key'];
+export type InviteCheckState =
+  (typeof INVITE_CHECK_STATES)[number]['key'] | (typeof INVITE_ALL_CHECK_STATES)[number]['key'];
 
 export const SEND_CHECK_GROUPS = [
   {
@@ -78,7 +87,7 @@ export const SEND_CHECK_GROUPS = [
   },
   {
     name: 'An invitation’s send check while its channels change (sc-204340)',
-    states: INVITE_CHECK_STATES,
+    states: [...INVITE_CHECK_STATES, ...INVITE_ALL_CHECK_STATES],
   },
 ] as const;
 
@@ -86,6 +95,7 @@ const FLOWS = [
   ['followUp', FOLLOW_CHECK_STATES, 'followCheck'],
   ['message', MESSAGE_CHECK_STATES, 'messageRecheck'],
   ['invite', INVITE_CHECK_STATES, 'inviteRecheck'],
+  ['inviteAll', INVITE_ALL_CHECK_STATES, 'inviteRecheckAll'],
 ] as const;
 
 const EMAIL_ALONE: Ticks = { email: true, sms: false, whatsApp: false };
@@ -95,7 +105,7 @@ export interface SendCheckSeed {
   flow: (typeof FLOWS)[number][0];
   plan: SendCheckPlan | null;
   ticks: Ticks;
-  closed: Closed;
+  closed: Closed | undefined;
   hour: Hour | undefined;
   credits: boolean;
 }
@@ -108,13 +118,14 @@ export function sendCheckSeedOf(state: string | null): SendCheckSeed | null {
 
     const opening = key.slice(prefix.length) as Opening;
     const zero = opening === 'Zero';
+    const all = flow === 'inviteAll';
 
     return {
       flow,
       plan: OPENINGS[opening].plan,
       ticks: zero ? SMS_ALONE : EMAIL_ALONE,
-      closed: zero ? ALL_CLOSED : TWO_CLOSED,
-      hour: zero ? undefined : 'early',
+      closed: all ? undefined : zero ? ALL_CLOSED : TWO_CLOSED,
+      hour: all || zero ? undefined : 'early',
       credits: opening !== 'NoCredits',
     };
   }
