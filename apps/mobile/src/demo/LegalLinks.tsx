@@ -58,12 +58,15 @@ export function LegalLinks({
   );
 }
 
-/** Privacy by itself, centred under the main button of a door code step (sc-206779). */
-export function PrivacyLink() {
+/** Privacy by itself, centred on a door code step (sc-206779). Docked, its 44 runs into the least padding a dock keeps under it, so it takes less from the fields with the keys up. */
+export function PrivacyLink({ docked = false }: { docked?: boolean }) {
   const [room, setRoom] = useState(0);
 
   return (
-    <View style={styles.line} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+    <View
+      style={[styles.line, docked && styles.docked]}
+      onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+    >
       <LegalLink doc="privacy" appWords={false} room={room} />
     </View>
   );
@@ -110,6 +113,7 @@ function LegalLink({
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   stacked: { flexDirection: 'column' },
+  docked: { marginBottom: -tokens.spaceLg },
   link: {
     minHeight: tokens.sizeHit,
     maxWidth: '100%',

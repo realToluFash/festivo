@@ -25,9 +25,11 @@
   font: 500 17px/1.2 var(--fontFamily);
 }
 
-/* The cue page's card: its 20 px floor, and ink on white as every word there. */
+/* The cue page's card: its 20 px floor, and ink on white as every word there, so the line under it is what says it is a link. */
 .privacy-link.is-card {
   align-self: flex-start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   color: var(--colorInk);
   font: 500 20px/1.4 var(--fontFamily);
 }

@@ -360,7 +360,7 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
             onPress={send}
             testID="redeem.enter.continue"
           />
-          <PrivacyLink />
+          <PrivacyLink docked />
         </>
       }
     >
@@ -478,7 +478,7 @@ function NameStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) 
   );
 }
 
-/** sc-4235's name and number; with the keys up, both stay above Send code whenever they fit, the refusal with them (sc-97734). The 18+ box is docked with Send code, and at the accessibility sizes scrolls with the fields, as docked it would leave them a strip (sc-206778). */
+/** sc-4235's name and number; with the keys up, both stay above Send code whenever they fit, the refusal with them (sc-97734). The 18+ box is docked with Send code, and at the accessibility sizes scrolls with the fields, Privacy under it (sc-206779), as docked it would leave them a strip (sc-206778). */
 function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) {
   const nameField = useRef<TextInputInstance>(null);
   const numberField = useRef<TextInputInstance>(null);
@@ -601,7 +601,7 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
               onPress={send}
               testID="redeem.event.send"
             />
-            <PrivacyLink />
+            {!over && <PrivacyLink docked />}
           </View>
         </View>
       }
@@ -674,7 +674,12 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
           {numberSaid != null && <Says words={numberSaid} />}
         </View>
       </FieldsAboveSend>
-      {over && <View style={styles.adultInScroll}>{confirm}</View>}
+      {over && (
+        <View style={styles.adultInScroll}>
+          {confirm}
+          <PrivacyLink />
+        </View>
+      )}
     </DemoScreen>
   );
 }
