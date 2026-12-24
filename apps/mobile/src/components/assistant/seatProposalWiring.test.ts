@@ -94,12 +94,14 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
 
   it('draws the tablet List as one column beside the assistant’s open panel, four columns otherwise', () => {
     expect(list).toMatch(/const beside = assistant\?\.form === 'panel' && assistant\.open;/u);
-    expect(list).toMatch(/\{!beside && \(\s*<View style=\{styles\.header\}/u);
-    expect(list).toMatch(/flex: beside \? 1 : COLUMN\[0\]/u);
+    expect(list).toMatch(
+      /\{!beside && \(\s*<View\s+style=\{\[styles\.header, under && styles\.headerUnder\]\}/u,
+    );
+    expect(list).toMatch(/beside \? styles\.side : !under && cell\(0\)/u);
     expect(list).toMatch(
       /\{beside && \(\s*<Text[^>]*?testID=\{`seating\.list\.line\.\$\{row\.id\}`\}\s*>\s*\{t\('seating\.listLine', \{ of: count, section \}\)\}/u,
     );
-    expect(list).toMatch(/\{!beside && \(\s*<>\s*<Text/u);
+    expect(list).toMatch(/\{!beside && \(\s*<ListCells under=\{under\}>\s*<Text/u);
   });
 
   it('forgets the proposal on sign out with the conversation that holds it', () => {

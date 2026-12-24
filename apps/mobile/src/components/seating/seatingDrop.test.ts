@@ -10,6 +10,7 @@ import {
   type ReactNode,
   type Ref,
   act,
+  createContext,
   createElement,
   useEffect,
   useImperativeHandle,
@@ -48,6 +49,7 @@ const seen = vi.hoisted(() => ({
   largeText: false,
   fontScale: 1,
   widths: {} as Record<string, number>,
+  wordWidth: 0,
   boxes: null as Record<string, { y: number; height: number }> | null,
   scrolled: vi.fn(),
   keyboardCover: 0,
@@ -185,7 +187,10 @@ vi.mock('../../layout/useLayout.ts', () => ({
   useLayout: () => ({ kind: seen.kind }),
   useAccessibilitySizes: () => false,
 }));
-vi.mock('../../layout/textSize.ts', () => ({ atAccessibilitySizes: () => seen.largeText }));
+vi.mock('../../layout/textSize.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../layout/textSize.ts')>()),
+  atAccessibilitySizes: () => seen.largeText,
+}));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../keyboardWatch.ts', () => ({
   putKeysAway: seen.keysAway,
@@ -203,8 +208,17 @@ vi.mock('../keyboardWatch.ts', () => ({
     measure: () => undefined,
   }),
 }));
-vi.mock('../Text.tsx', () => ({ Text: host() }));
-vi.mock('../Title.tsx', () => ({ BodyTitle: host() }));
+vi.mock('../Text.tsx', () => ({ Text: host(), TitleCap: createContext(null) }));
+vi.mock('../Title.tsx', () => ({
+  BodyTitle: host(),
+  MeasuredWords: ({ onWidth }: { onWidth: (word: string, width: number) => void }) => {
+    useEffect(() => {
+      if (seen.wordWidth > 0) onWidth('', seen.wordWidth);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the words are laid out
+    }, []);
+    return null;
+  },
+}));
 vi.mock('../topTitle.ts', () => ({ PAGE_TITLE: 30, pageTitle: {} }));
 vi.mock('../bodyEdges.ts', () => ({ bodyEdges: () => [] }));
 vi.mock('../Events.tsx', () => ({ EventsFailed: nothing }));
@@ -436,6 +450,7 @@ beforeEach(() => {
   seen.largeText = false;
   seen.fontScale = 1;
   seen.widths = FITS;
+  seen.wordWidth = 0;
   seen.boxes = null;
   seen.keyboardCover = 0;
   seen.keyboardRoom = null;
@@ -1284,6 +1299,35 @@ describe('a seating question open as the connection drops', () => {
     await drop();
     expect(kinds()).toEqual(['off', 'off', 'off', 'off']);
     expect(drawn.get('seating.list.short.cancel')?.kind).toBe('secondary');
+  });
+});
+
+describe('the tablet List’s columns at large text (sc-204943)', () => {
+  const widthOf = (word: string) =>
+    [...(shown('seating.listPane')?.querySelectorAll<HTMLElement>('div') ?? [])]
+      .filter((node) => node.children.length === 0 && node.textContent === word)
+      .map((node) => node.style.width);
+  const openList = async (wordWidth: number) => {
+    seen.wordWidth = wordWidth;
+    seen.view = 'list';
+    await open('tabletLandscape', plan);
+  };
+
+  it('keeps four columns while each has room for its widest word', async () => {
+    await openList(100);
+    expect(widthOf('seating.name')[0]).not.toBe('');
+    expect(widthOf('seating.section')[0]).not.toBe('');
+    expect(new Set(widthOf('seating.noSection'))).toEqual(new Set(widthOf('seating.section')));
+  });
+
+  it('puts Name on a line of its own once they do not fit, the values still under their headings', async () => {
+    await openList(250);
+    expect(widthOf('seating.name')).toEqual(['']);
+    expect(widthOf('seating.section')[0]).toBe('251px');
+    expect(new Set(widthOf('seating.noSection'))).toEqual(new Set(['251px']));
+    expect(new Set(widthOf('seating.listNobodyYet'))).toEqual(
+      new Set(widthOf('seating.listSeated')),
+    );
   });
 });
 
