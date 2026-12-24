@@ -1345,7 +1345,7 @@ function draftParts(talk: Talk): Parts {
   if (m.draft == null) return { title: W.newMessage, stream: null, align: 'end' };
   if (m.draft.at != null || m.draft.step === 'cancelled') return scheduledParts(talk, m.draft);
   const own = ownParts(talk, W.writeAFollowUp);
-  const sent = m.draft.step !== 'write' || (m.thread?.earlier.length ?? 0) > 0;
+  const sentBefore = (m.thread?.earlier.length ?? 0) > 0;
 
   return {
     title: draftTitle(m.draft, m.thread),
@@ -1358,7 +1358,7 @@ function draftParts(talk: Talk): Parts {
     mini: own.mini,
     bare: own.bare,
     stream:
-      own.bare === true || (own.writing && !sent) ? (
+      own.bare === true || (own.writing && !sentBefore) ? (
         own.stream
       ) : (
         <>
