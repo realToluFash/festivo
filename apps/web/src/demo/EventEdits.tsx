@@ -828,7 +828,11 @@ export function NamePart({ event, state, onDirty, onClose, onSave, onLatest }: P
 }
 
 const UPLOAD_MS = 1500;
-const STAND_IN: CoverUploaded = { key: 'demo', url: '' };
+const STAND_IN: CoverUploaded = {
+  key: 'demo',
+  url: '',
+  size: { width: 1920, height: 1080 },
+};
 
 export function CoverPart(props: PartProps) {
   return props.event.card === undefined ? (

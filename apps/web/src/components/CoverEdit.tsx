@@ -2,26 +2,40 @@ import { type EventCover } from '@soirely/api-client';
 import {
   COVER_DESCRIPTION_MAXIMUM,
   COVER_MIDDLE,
+  type CoverSize,
+  coverMayBlur,
+  coverOpensWhole,
   positionPart,
   visibleLength,
 } from '@soirely/domain';
-import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useCoverSending } from '../coverPick.ts';
 import type { Mesh } from '../mesh.ts';
 import { Photo } from './EventCard.tsx';
 import { Broken, EditText, Opened } from './EventPageParts.tsx';
+import { Switch } from './GeneralParts.tsx';
 import { Glyph } from './Glyph.tsx';
-import { RedAction } from './SettingsParts.tsx';
+import { RedAction, TextAction } from './SettingsParts.tsx';
+import './invitationCard.css';
 
-export type CoverUploaded = { key: string; url: string };
+export type CoverUploaded = { key: string; url: string; size: CoverSize };
 
 export type CoverEdited = {
   upload: CoverUploaded | null;
   removed: boolean;
   position: number;
   description: string | null;
+  guestsCanOpen: boolean;
 };
 
 /** Where the edit opens, for the design demo's states; the product always opens on what is saved. */
@@ -31,6 +45,26 @@ export type CoverStart = {
   pickRefused?: string;
   saveRefused?: string;
 };
+
+function savedSizeOf(cover: EventCover | null): CoverSize | null {
+  return cover?.width == null || cover.height == null
+    ? null
+    : { width: cover.width, height: cover.height };
+}
+
+export function CoverAttention({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <div className="notice notice-attention ev-notice" role="status">
+      <span className="mark mark-attention" aria-hidden="true">
+        !
+      </span>
+      <div className="notice-body">
+        {title != null && <p className="notice-title">{title}</p>}
+        {children}
+      </div>
+    </div>
+  );
+}
 
 function wordsOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -73,6 +107,9 @@ export function CoverEdit<Saved>({
   const [uploading, setUploading] = useState(start.uploading != null);
   const [position, setPosition] = useState(start.chosen == null ? savedPosition : COVER_MIDDLE);
   const [description, setDescription] = useState(start.chosen == null ? savedDescription : '');
+  const [guestsCanOpen, setGuestsCanOpen] = useState(
+    start.chosen == null && saved?.guestsCanOpen === true,
+  );
   const [tooLong, setTooLong] = useState(false);
   const [pickRefused, setPickRefused] = useState<string | null>(start.pickRefused ?? null);
   const [saveRefused, setSaveRefused] = useState<string | null>(start.saveRefused ?? null);
@@ -83,10 +120,13 @@ export function CoverEdit<Saved>({
   const fileInput = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLButtonElement>(null);
   const describe = useRef<HTMLInputElement>(null);
+  const switches = useRef<HTMLDivElement>(null);
+  const staleActions = useRef<HTMLDivElement>(null);
   const sending = useCoverSending<CoverUploaded>();
   const held = useRef(chosen);
   const open = useRef(true);
   const focusPicker = useRef(true);
+  const focusSwitch = useRef(false);
 
   const photo: EventCover | null =
     chosen != null
@@ -94,15 +134,24 @@ export function CoverEdit<Saved>({
       : removed || saved == null || savedFailed
         ? null
         : { ...saved, position };
+  const size = chosen == null ? savedSizeOf(saved) : chosen.size;
+  const stale = photo != null && chosen == null && guestsCanOpen && saved?.outOfDate === true;
   const count = visibleLength(description);
   const changed =
     chosen != null ||
     (removed && saved != null) ||
-    (photo != null && (position !== savedPosition || description !== savedDescription));
+    (photo != null &&
+      (position !== savedPosition ||
+        description !== savedDescription ||
+        guestsCanOpen !== (saved?.guestsCanOpen === true)));
 
   held.current = chosen;
   useEffect(() => onDirty(changed || uploading), [changed, uploading, onDirty]);
   useEffect(() => {
+    if (focusSwitch.current) {
+      focusSwitch.current = false;
+      switches.current?.querySelector('button')?.focus();
+    }
     if (!focusPicker.current) return;
     focusPicker.current = false;
     picker.current?.focus();
@@ -132,11 +181,13 @@ export function CoverEdit<Saved>({
 
       const uploaded = sent.landed;
       if (held.current != null) discard(held.current);
-      focusPicker.current = document.activeElement === picker.current;
+      const at = document.activeElement;
+      focusPicker.current = at === picker.current || staleActions.current?.contains(at) === true;
       setChosen(uploaded);
       setRemoved(false);
       setPosition(COVER_MIDDLE);
       setDescription('');
+      setGuestsCanOpen(false);
       setTooLong(false);
       setPickRefused(null);
       setUploading(false);
@@ -157,7 +208,7 @@ export function CoverEdit<Saved>({
 
     setPickRefused(null);
     setUploading(true);
-    follow(upload(file, checked.shows));
+    follow(upload(file, checked.size != null));
   }
 
   function remove(): void {
@@ -165,6 +216,7 @@ export function CoverEdit<Saved>({
     if (chosen != null) discard(chosen);
     setChosen(null);
     setRemoved(true);
+    setGuestsCanOpen(false);
     setUploading(false);
     setPickRefused(null);
     setTooLong(false);
@@ -188,6 +240,7 @@ export function CoverEdit<Saved>({
         removed: removed && chosen == null,
         position,
         description: trimmed === '' ? null : trimmed,
+        guestsCanOpen: guestsCanOpen && size != null && coverOpensWhole(size),
       });
     } catch (error) {
       if (!open.current) return;
@@ -211,6 +264,24 @@ export function CoverEdit<Saved>({
       onSave={() => void send()}
     >
       {saveRefused != null && <Broken held={refusal}>{saveRefused}</Broken>}
+      {stale && (
+        <CoverAttention title={t('eventCover.staleTitle')}>
+          <p>{t('eventCover.stale')}</p>
+          <div className="ic-stale-actions" ref={staleActions}>
+            <TextAction
+              label={t('eventCover.replace')}
+              onClick={() => fileInput.current?.click()}
+            />
+            <TextAction
+              label={t('eventCover.stopShowing')}
+              onClick={() => {
+                setGuestsCanOpen(false);
+                focusSwitch.current = true;
+              }}
+            />
+          </div>
+        </CoverAttention>
+      )}
       <input
         ref={fileInput}
         type="file"
@@ -252,6 +323,10 @@ export function CoverEdit<Saved>({
         <>
           {pickRefused != null && <Broken>{pickRefused}</Broken>}
           <CoverPhotoFields
+            size={size}
+            guestsCanOpen={guestsCanOpen}
+            onGuestsCanOpen={setGuestsCanOpen}
+            switchRef={switches}
             position={position}
             onPosition={setPosition}
             description={description}
@@ -292,8 +367,12 @@ export function CoverEdit<Saved>({
   );
 }
 
-/** Change, Position, Description and Remove under a chosen photo, as the cover part draws them; New event shows the same (sc-48607). */
+/** Change, Position, Description, whether guests can open it whole, and Remove under a chosen photo, as the cover part draws them; New event shows the same (sc-48607, sc-203585). */
 export function CoverPhotoFields({
+  size = null,
+  guestsCanOpen = false,
+  onGuestsCanOpen = () => undefined,
+  switchRef,
   position,
   onPosition,
   description,
@@ -305,6 +384,11 @@ export function CoverPhotoFields({
   onChange,
   onRemove,
 }: {
+  /** Null hides the switch: nothing says there is more of the picture to open. */
+  size?: CoverSize | null;
+  guestsCanOpen?: boolean;
+  onGuestsCanOpen?: (on: boolean) => void;
+  switchRef?: RefObject<HTMLDivElement | null>;
   position: number;
   onPosition: (position: number) => void;
   description: string;
@@ -321,8 +405,15 @@ export function CoverPhotoFields({
   const part = positionPart(position);
   const count = visibleLength(description);
 
+  const whole = size != null && coverOpensWhole(size);
+
   return (
     <>
+      {size != null && coverMayBlur(size) && (
+        <CoverAttention>
+          <p>{t('eventCover.mayBlur')}</p>
+        </CoverAttention>
+      )}
       <button ref={pickerRef} type="button" className="desk-text" disabled={off} onClick={onChange}>
         {t('eventCover.change')}
       </button>
@@ -356,10 +447,30 @@ export function CoverPhotoFields({
         error={
           tooLong ? t('eventCover.describeTooLong', { most: COVER_DESCRIPTION_MAXIMUM }) : null
         }
-        help={`${t('eventCover.describeHint')} ${t('eventCover.describeCount', { count, most: COVER_DESCRIPTION_MAXIMUM })}`}
+        help={`${t(guestsCanOpen && whole ? 'eventCover.describeCardHint' : 'eventCover.describeHint')} ${t('eventCover.describeCount', { count, most: COVER_DESCRIPTION_MAXIMUM })}`}
         input={{ autoComplete: 'off', readOnly: off }}
         onChange={onDescription}
       />
+      {whole && (
+        <div className="ic-switch" ref={switchRef}>
+          <div className="ic-switch-words">
+            <p className="desk-label" aria-hidden="true">
+              {t('eventCover.guestsCanOpen')}
+            </p>
+            <p id={`${id}-told`} className="desk-help">
+              {t('eventCover.guestsCanOpenLine')}
+            </p>
+          </div>
+          <Switch
+            on={guestsCanOpen}
+            label={t('eventCover.guestsCanOpen')}
+            words={{ on: t('eventCover.on'), off: t('eventCover.off') }}
+            told={`${id}-told`}
+            busy={off}
+            onChange={onGuestsCanOpen}
+          />
+        </div>
+      )}
       {!off && (
         <RedAction
           label={t('eventCover.remove')}
