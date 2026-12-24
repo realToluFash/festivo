@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Enum;
 
-/** What a host deletes that the record of deletions holds, so a restore from a backup can delete it again (sc-156088). */
+/** What is deleted that the record of deletions holds, so a restore from a backup can delete it again (sc-156088). */
 enum RecordedDeletionKind: string
 {
     case Organisation = 'organisation';
@@ -12,4 +12,5 @@ enum RecordedDeletionKind: string
     case Enquiry = 'enquiry';
     case Guest = 'guest';
     case Companion = 'companion';
+    case Invitation = 'invitation';
 }
