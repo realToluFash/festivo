@@ -9,6 +9,7 @@ const keysPanel = readFileSync(
   join('src', 'components', 'seating', 'SeatingKeysPanel.tsx'),
   'utf8',
 );
+const field = readFileSync(join('src', 'components', 'Field.tsx'), 'utf8');
 const form = panel.slice(panel.indexOf('function SectionForm('));
 const heading = panel.slice(
   panel.indexOf('function CloseHead('),
@@ -95,5 +96,16 @@ describe('opening Add a section on Android (sc-203088)', () => {
       /if \(laidOut\.current \|\| target == null\) return;\s+laidOut\.current = true;\s+if \(screenReaderNow\(\) === false\) return;\s+void focusScreenReaderWithFallback\(target, \(\) => \(closing\.current \? null : heading\.current\)\)/u,
     );
     expect(heading).toMatch(/onPress=\{\(\) => \{\s+closing\.current = true;\s+onClose\(\);/u);
+  });
+});
+
+describe('the field labels of Add a section and Edit section (sc-205913)', () => {
+  it('draws Colour at the size and weight Field gives Name', () => {
+    expect(field).toMatch(
+      /<Text size=\{tokens\.typeButton\.size\} weight="medium"[^>]*>\s+\{label\}/u,
+    );
+    expect(form).toMatch(
+      /<Text size=\{tokens\.typeButton\.size\} weight="medium">\s+\{t\('seating\.colour'\)\}/u,
+    );
   });
 });

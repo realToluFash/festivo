@@ -1360,7 +1360,7 @@ function SectionForm({
   );
   const colourField = (
     <>
-      <Text size={15} weight="semibold">
+      <Text size={tokens.typeButton.size} weight="medium">
         {t('seating.colour')}
       </Text>
       <View style={styles.colours} accessibilityRole="radiogroup">
