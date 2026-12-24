@@ -1173,3 +1173,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **18 dic. 2026. Recuperar una edición tras el borrado de datos** (sc-189520).
   Se borran los datos de un acompañante y su plaza sigue contando en el total.
   Si se conservan cambios pendientes, siguen «en el formulario» hasta pulsar «Guardar».
+
+- **Cancelaciones en Facturación** (sc-204965). Use «solicitud de cancelación» para el mensaje
+  del comprador y «acuse de recibo» para la confirmación de que ha llegado. El personal
+  «remite» la solicitud a Paddle. Paddle da de baja el plan y confirma el reembolso.
+  Use «pruebas del aviso» y «plazo de cancelación».
