@@ -24,6 +24,7 @@ import { forgetEventsRead } from './eventsRead.ts';
 import { dropHeldScreen, dropUncheckedScreen } from './heldScreen.ts';
 import { currentLocale } from './i18n/index.ts';
 import { forgetConversations } from './kit/assistantStore.ts';
+import { forgetAttempts } from './kit/attemptStore.ts';
 import { forgetAllFigures, pruneFigures } from './kit/budgetStore.ts';
 import { forgetDoor } from './kit/doorStore.ts';
 import { forgetKeptPlans } from './kit/seatingKept.ts';
@@ -339,6 +340,7 @@ function forget(): void {
   void forgetDoor();
   void forgetAllFigures();
   void forgetConversations();
+  void forgetAttempts();
   forgetKeptPlans();
   ended = true;
   loading = null;

@@ -301,6 +301,14 @@ export function sendProblem(error: unknown): SendProblem {
 /** Send to {count} people pressed (sc-134695): Soirely not yet answered while `notSent` is null, then the line saying why it was not sent. */
 export interface Going {
   notSent: string | null;
+  /** The app cannot tell whether Soirely accepted it (sc-203546): held as while unanswered, until Check status finds out. */
+  unsure?: Unsure;
+}
+
+export interface Unsure {
+  /** Lookups that could not tell. */
+  tries: number;
+  looking: boolean;
 }
 
 export const WAITING: Going = { notSent: null };
@@ -670,6 +678,32 @@ export function rowLine(
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+/** How far a message has got, as its opened record says it. */
+export function reachWords(
+  t: TFunction,
+  message: Pick<GuestMessageDetails, 'reached' | 'deliveries' | 'untold' | 'noRecipientsLeft'>,
+  sending: boolean,
+): string {
+  const counts = reachCounts(message);
+  if (sending)
+    return message.reached === 0
+      ? t('eventMessages.sending')
+      : `${t('eventMessages.sending')} · ${t('eventMessages.reachedSoFar', counts)}`;
+
+  return message.noRecipientsLeft
+    ? t('eventMessages.noRecipientsLeft')
+    : t('eventMessages.reached', counts);
+}
+
+export function reachCounts(
+  message: Pick<GuestMessageDetails, 'reached' | 'deliveries' | 'untold'>,
+): { count: number; total: number } {
+  return {
+    count: message.reached,
+    total: byGuest(message.deliveries).length + (message.untold?.length ?? 0),
+  };
 }
 
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {
