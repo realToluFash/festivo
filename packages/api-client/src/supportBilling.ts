@@ -1,5 +1,6 @@
-import type { Plan, SubscriptionStatus } from './client.ts';
+import type { SubscriptionStatus } from './client.ts';
 import { type CreditLine, creditLinesOf } from './planAndBilling.ts';
+import { PLANS, type Plan } from './planChange.ts';
 import { type SupportNotice, asSupportNotice } from './supportCancellations.ts';
 import { type InvoiceStatus, invoiceStatusOf } from './taxAndInvoices.ts';
 
@@ -204,7 +205,6 @@ function shapeError(card: SupportBillingCard | 'organisation'): Error {
   );
 }
 
-const PLANS: readonly Plan[] = ['free', 'enterprise'];
 const STATUSES: readonly SubscriptionStatus[] = ['active', 'past_due', 'read_only', 'cancelled'];
 const SOURCES: readonly SubscriptionSourceName[] = [
   'paddle',
