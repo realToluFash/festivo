@@ -43,6 +43,7 @@ import {
   readerZone,
   wallDayOf,
 } from './GuestParts.tsx';
+import { CoverWords } from './CoverWords.tsx';
 import { WhereBlock, YourCode, hasWhere, leadsOnTheDay, placeOf } from './GuestDay.tsx';
 import { InvalidInvitation } from './InvalidInvitation.tsx';
 import { AskAgain } from './AskAgain.tsx';
@@ -2823,14 +2824,16 @@ function Cover({
           <span key={piece} className={`gp-piece p${piece}`} aria-hidden="true" />
         ))}
       <div className={tagged ? 'gp-cover-inner has-tag' : 'gp-cover-inner'}>
-        {tagged && guest.reply != null && (
-          <p className="gp-tag">
-            <Mark answer={guest.reply.answer} size={20} cover />
-            {t(WORD[guest.reply.answer])}
-          </p>
-        )}
-        {head}
-        <p className="gp-cover-line">{line}</p>
+        <CoverWords>
+          {tagged && guest.reply != null && (
+            <p className="gp-tag">
+              <Mark answer={guest.reply.answer} size={20} cover />
+              {t(WORD[guest.reply.answer])}
+            </p>
+          )}
+          {head}
+          <p className="gp-cover-line">{line}</p>
+        </CoverWords>
       </div>
     </section>
   );

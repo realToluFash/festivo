@@ -193,6 +193,15 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'countNamesLostNobody':
       return 'body';
     case 'check':
+    case 'followCheck':
+    case 'followCheckHeld':
+    case 'followCheckHeldFails':
+    case 'followCheckZero':
+    case 'followCheckNoCredits':
+    case 'followCheckFailed':
+    case 'followCheckFailedAgain':
+    case 'followCheckTimedOut':
+    case 'followCheckTimedOutAgain':
       return 'check';
     case 'countdown':
     case 'notCancelledOffline':

@@ -1,5 +1,5 @@
-import { atAccessibilitySizes } from '../../layout/textSize.ts';
-import { tokens } from '../../theme/tokens.ts';
+import { atAccessibilitySizes } from '../layout/textSize.ts';
+import { tokens } from '../theme/tokens.ts';
 
 /** The drawn widths of the view switch, Print and the room they share, 0 until each is laid out. */
 export interface ControlWidths {

@@ -18,6 +18,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -111,6 +112,48 @@ class ArrivalFocusGuardTest {
   }
 
   @Test
+  fun `a field being typed in is returned to when TalkBack moves once the keyboard settles`() {
+    typeIn(cancel)
+    guard.keepField(cancel, "send.back")
+    pass(1000)
+    focused = back
+    pass(100)
+    assertEquals(1, cancel.focusRequests)
+    assertSame(cancel, focused)
+    assertSame(original, window.callback)
+  }
+
+  @Test
+  fun `a field TalkBack left before the watch began is returned to`() {
+    typeIn(cancel)
+    focused = back
+    guard.keepField(cancel, "send.back")
+    pass(100)
+    assertSame(cancel, focused)
+  }
+
+  @Test
+  fun `the watch on a field ends`() {
+    typeIn(cancel)
+    guard.keepField(cancel, "send.back")
+    pass(1600)
+    assertSame(original, window.callback)
+    focused = back
+    pass(1000)
+    assertEquals(0, cancel.focusRequests)
+  }
+
+  @Test
+  fun `a field without input focus is not watched`() {
+    typeIn(line)
+    guard.keepField(cancel, "send.back")
+    assertSame(original, window.callback)
+    focused = back
+    pass(1000)
+    assertEquals(0, cancel.focusRequests)
+  }
+
+  @Test
   fun `a touch or a key leaves focus on Back`() {
     val now = SystemClock.uptimeMillis()
     val hover = MotionEvent.obtain(now, now, MotionEvent.ACTION_HOVER_ENTER, 1f, 1f, 0)
@@ -192,6 +235,11 @@ class ArrivalFocusGuardTest {
     pass(1000)
     assertEquals(0, cancel.focusRequests)
     assertSame(back, focused)
+  }
+
+  private fun typeIn(field: View) {
+    field.isFocusableInTouchMode = true
+    assertTrue(field.requestFocus())
   }
 
   private fun pass(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
