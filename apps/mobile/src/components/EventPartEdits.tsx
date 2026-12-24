@@ -869,7 +869,7 @@ type Photo =
   | { kind: 'uploading'; uri: string; width: number; size: CoverSize | null }
   | { kind: 'ready'; uri: string; width: number; size: CoverSize | null; key: string };
 
-/** Cover photo: a photo chosen uploads at once and is kept only by Use this photo; Remove photo brings the event's own cover back. */
+/** Cover photo: a photo chosen uploads at once and is kept only by the save; Remove photo brings the event's own cover back. */
 function CoverEdit(props: PartEditProps) {
   const { t } = useTranslation();
   const { event, onSaved } = props;
@@ -1026,7 +1026,7 @@ function CoverEdit(props: PartEditProps) {
     <EditShell
       {...useShellProps('cover', props)}
       onClose={close}
-      verb={t('eventCover.use')}
+      verb={t(has && saved == null ? 'eventCover.use' : 'eventEdit.savePart')}
       changed={changed && photo.kind !== 'uploading'}
       busy={busy}
       failed={failed}

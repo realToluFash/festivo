@@ -107,9 +107,14 @@ export function CoverPreview({
       className={`ev-preview ${className} ${photo != null ? 'is-photo' : `today-cover is-${mesh}`}`}
       aria-hidden="true"
     >
-      <span className="ev-scrim" />
-      {photo ??
-        [1, 2, 3, 4, 5, 6].map((piece) => <span key={piece} className={`desk-piece p${piece}`} />)}
+      {photo ?? (
+        <>
+          <span className="ev-scrim" />
+          {[1, 2, 3, 4, 5, 6].map((piece) => (
+            <span key={piece} className={`desk-piece p${piece}`} />
+          ))}
+        </>
+      )}
     </div>
   );
 }
