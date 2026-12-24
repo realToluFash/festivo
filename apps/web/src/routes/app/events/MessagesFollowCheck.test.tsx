@@ -370,7 +370,7 @@ describe('A follow-up’s send check while its channels change (sc-204301)', () 
   it('keeps whatever has the focus clear of the pane’s edge when it scrolls', () => {
     expect(
       cssRule(
-        '.mg-check :is(a, button, [tabindex])',
+        '.mg-check :is(a, button, input, [tabindex])',
         stylesheet(import.meta.dirname, 'messages.css'),
       ),
     ).toContain('scroll-margin-block: var(--spaceLg);');

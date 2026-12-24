@@ -2089,7 +2089,7 @@ textarea.mg-field::placeholder {
   color: var(--colorAccent);
 }
 
-.mg-check :is(a, button, [tabindex]) {
+.mg-check :is(a, button, input, [tabindex]) {
   scroll-margin-block: var(--spaceLg);
 }
 

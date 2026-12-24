@@ -1485,7 +1485,7 @@
   font: 500 14px/1.45 var(--fontFamily);
 }
 
-.mg-check :is(a, button, [tabindex]) {
+.mg-check :is(a, button, input, [tabindex]) {
   scroll-margin-block: var(--spaceLg);
 }
 
