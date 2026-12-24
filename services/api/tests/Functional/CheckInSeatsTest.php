@@ -93,14 +93,14 @@ final class CheckInSeatsTest extends ApiTestCase
         $ada = $this->guest(self::ADAEZE);
         $bisi = $this->guest('Bisi Adewale');
         $kemi = $this->guest('Kemi Olatunji');
-        $this->seat($ada, 'table', $table);
+        $this->seat($ada, 'table', $table, 7);
         $this->seat($bisi, 'row', $row, 14);
         $this->seat($kemi, 'seat', $single);
 
         $door = $this->door();
 
         self::assertTrue($door['seated'] ?? null);
-        self::assertSame(['kind' => 'table', 'name' => 'Table 4', 'section' => 'Main hall'], $this->row($door, $ada)['seat']);
+        self::assertSame(['kind' => 'table', 'name' => 'Table 4', 'seat' => 7, 'section' => 'Main hall'], $this->row($door, $ada)['seat']);
         self::assertSame(['kind' => 'row', 'name' => 'C', 'seat' => 14, 'section' => null], $this->row($door, $bisi)['seat']);
         self::assertSame(['kind' => 'seat', 'name' => 'Seat 12', 'section' => null], $this->row($door, $kemi)['seat']);
     }
@@ -112,18 +112,19 @@ final class CheckInSeatsTest extends ApiTestCase
         $four = $this->addTable();
         $six = $this->addTable();
         $ada = $this->guest(self::ADAEZE, ['Obi Okonkwo', null, 'Tunde Obi']);
-        $this->seat($ada, 'table', $four);
+        $this->seat($ada, 'table', $four, 7);
         $companions = $this->companions($ada);
-        $this->seat(Type\string()->coerce($companions[0]['id']), 'table', $four);
+        $this->seat(Type\string()->coerce($companions[0]['id']), 'table', $four, 8);
         $this->seat(Type\string()->coerce($companions[1]['id']), 'table', $six);
 
         $seats = Vec\map($this->companions($ada), static fn (array $one): mixed => $one['seat']);
 
+        self::assertSame(['kind' => 'table', 'name' => 'Table 1', 'seat' => 7, 'section' => null], $this->row($this->door(), $ada)['seat']);
         self::assertSame([
-            ['kind' => 'table', 'name' => 'Table 1', 'section' => null],
-            ['kind' => 'table', 'name' => 'Table 2', 'section' => null],
+            ['kind' => 'table', 'name' => 'Table 1', 'seat' => 8, 'section' => null],
+            ['kind' => 'table', 'name' => 'Table 2', 'seat' => 1, 'section' => null],
             null,
-        ], $seats, 'a companion at their host\'s table repeats it; Tunde, unseated, has none');
+        ], $seats);
     }
 
     #[Test]
@@ -166,7 +167,7 @@ final class CheckInSeatsTest extends ApiTestCase
 
         self::assertSame([null, 'notComing'], [$this->row($door, $ada)['seat'], $this->row($door, $ada)['reply']]);
         self::assertSame(
-            [[['kind' => 'table', 'name' => 'Table 1', 'section' => null], 'coming'], [['kind' => 'table', 'name' => 'Table 1', 'section' => null], 'coming']],
+            [[['kind' => 'table', 'name' => 'Table 1', 'seat' => 2, 'section' => null], 'coming'], [['kind' => 'table', 'name' => 'Table 1', 'seat' => 3, 'section' => null], 'coming']],
             Vec\map($this->companions($ada), static fn (array $one): array => [$one['seat'], $one['state']]),
             'the household keeps its seats: only the named guest leaves',
         );
@@ -192,7 +193,7 @@ final class CheckInSeatsTest extends ApiTestCase
 
         self::assertSame([null, 'notComing'], [$this->row($door, $ada)['seat'], $this->row($door, $ada)['reply']]);
         self::assertSame(
-            [['kind' => 'table', 'name' => 'Table 1', 'section' => null], ['kind' => 'table', 'name' => 'Table 1', 'section' => null]],
+            [['kind' => 'table', 'name' => 'Table 1', 'seat' => 1, 'section' => null], ['kind' => 'table', 'name' => 'Table 1', 'seat' => 2, 'section' => null]],
             Vec\map($this->companions($ada), static fn (array $one): mixed => $one['seat']),
             'only the named guest leaves',
         );
@@ -303,7 +304,7 @@ final class CheckInSeatsTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
 
         self::assertSame($before, $this->door());
-        self::assertSame(['kind' => 'table', 'name' => 'Table 1', 'section' => null], $this->row($before, $ada)['seat']);
+        self::assertSame(['kind' => 'table', 'name' => 'Table 1', 'seat' => 1, 'section' => null], $this->row($before, $ada)['seat']);
     }
 
     #[Test]
@@ -317,7 +318,8 @@ final class CheckInSeatsTest extends ApiTestCase
         $hub = self::service(RecordingHub::class);
 
         foreach ([
-            'seated' => fn () => $this->seat($ada, 'table', $table),
+            'seated' => fn () => $this->seat($ada, 'table', $table, 7),
+            'chair moved' => fn () => $this->seat($ada, 'table', $table, 8),
             'table renamed' => fn () => $this->patch('tables', $table, ['name' => 'Table 4']),
             'section renamed' => fn () => $this->patch('sections', $hall, ['name' => 'Garden']),
             'unseated' => fn () => $this->as($this->owner, 'POST', $this->plan() . '/guests/unseat', ['guestIds' => [$ada]]),
@@ -328,8 +330,12 @@ final class CheckInSeatsTest extends ApiTestCase
             self::assertCount(1, $signals, $change);
             self::assertSame('[]', Iter\first($signals)?->getData(), $change . ': the signal carries no name and no seat');
 
+            if ('chair moved' === $change) {
+                self::assertSame(['kind' => 'table', 'name' => 'Table 1', 'seat' => 8, 'section' => 'Main hall'], $this->row($this->door(), $ada)['seat']);
+            }
+
             if ('section renamed' === $change) {
-                self::assertSame(['kind' => 'table', 'name' => 'Table 4', 'section' => 'Garden'], $this->row($this->door(), $ada)['seat']);
+                self::assertSame(['kind' => 'table', 'name' => 'Table 4', 'seat' => 8, 'section' => 'Garden'], $this->row($this->door(), $ada)['seat']);
             }
         }
 
@@ -371,7 +377,7 @@ final class CheckInSeatsTest extends ApiTestCase
         $door = $this->door();
 
         foreach ([$this->row($door, $ada)['seat'], $this->companions($ada)[0]['seat']] as $seat) {
-            self::assertSame(['kind', 'name', 'section'], Vec\keys(Type\dict(Type\string(), Type\mixed())->coerce($seat)));
+            self::assertSame(['kind', 'name', 'seat', 'section'], Vec\keys(Type\dict(Type\string(), Type\mixed())->coerce($seat)));
         }
 
         self::assertStringNotContainsString('Step-free', Json\encode($door));
@@ -393,7 +399,7 @@ final class CheckInSeatsTest extends ApiTestCase
 
         $read = $this->as($door, 'GET', $this->checkIn());
         self::assertSame(200, $this->statusCode(), Json\encode($read));
-        self::assertSame(['kind' => 'table', 'name' => 'Table 1', 'section' => null], $this->row($read, $ada)['seat']);
+        self::assertSame(['kind' => 'table', 'name' => 'Table 1', 'seat' => 1, 'section' => null], $this->row($read, $ada)['seat']);
 
         $this->as($viewer, 'GET', $this->checkIn());
         self::assertSame(403, $this->statusCode());

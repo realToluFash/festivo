@@ -12,6 +12,7 @@ const run = (env) => {
       PATH: process.env.PATH,
       SOIRELY_WEB_ROOT: root,
       SOIRELY_HEADERS_FILE: join(root, 'headers.conf'),
+      SOIRELY_PREVIEW_CONF_FILE: join(root, 'preview.conf'),
       SOIRELY_API_CONF_FILE: join(root, 'api.conf'),
       SOIRELY_API_URL: 'https://api.example.test',
       ...env,
@@ -48,6 +49,63 @@ const logMap = (conf, source, target) => {
     return input;
   };
 };
+
+describe('Paddle review preview', () => {
+  it.each([
+    ['0', false, ''],
+    ['1', true, 'noindex'],
+  ])(
+    'sets registration and HTML indexing together when the switch is %s',
+    (value, closed, robots) => {
+      const root = run({ PADDLE_REVIEW_PREVIEW: value });
+
+      expect(json(root, 'config.json').paddleReviewPreview).toBe(closed);
+      expect(readFileSync(join(root, 'preview.conf'), 'utf8')).toContain(
+        `~^text/html "${robots}";`,
+      );
+    },
+  );
+
+  const conf = readFileSync('apps/web/nginx.conf', 'utf8');
+  const start = conf.indexOf('map $request_uri $soirely_robots {');
+  const rules = conf
+    .slice(start, conf.indexOf('\n}', start))
+    .split('\n')
+    .slice(1)
+    .map((rule) =>
+      rule
+        .trim()
+        .match(/^(\S+)\s+(.+);$/)
+        .slice(1),
+    );
+  const robotsFor = (uri) =>
+    rules.find(([key]) => key.startsWith('~') && new RegExp(key.slice(1)).test(uri))?.[1] ??
+    rules.find(([key]) => key === 'default')?.[1];
+
+  it.each(['/', '/pricing', '/terms', '/privacy', '/refund-policy', '/pricing?lang=fr'])(
+    'takes the indexing directive for %s from the preview switch',
+    (uri) => {
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(robotsFor(uri)).toBe('$soirely_preview_robots');
+      expect(readFileSync(join(run({}), 'headers.conf'), 'utf8')).toContain(
+        'add_header X-Robots-Tag $soirely_robots always;',
+      );
+    },
+  );
+
+  it.each(['/i/token', '/unsubscribe/guest', '/your-messages', '/b/token'])(
+    'keeps %s out of indexes whatever the switch says',
+    (uri) => {
+      expect(robotsFor(uri)).toBe('"noindex, nofollow"');
+    },
+  );
+
+  it('lets crawlers fetch every page, so they can read the directive', () => {
+    const lines = readFileSync('apps/web/public/robots.txt', 'utf8').trim().split('\n');
+
+    expect(lines.map((line) => line.trim())).toEqual(['User-agent: *', 'Disallow:']);
+  });
+});
 
 describe('the web access log', () => {
   const conf = readFileSync('apps/web/nginx.conf', 'utf8');

@@ -27,6 +27,7 @@ import {
 import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.ts';
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
 import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
+import { NOTICE_BUTTON_SIZE_BOARDS } from '../../src/demo/noticeButtonSize/NoticeButtonSizeBoards.ts';
 import { CHANGE_NOTE_MARKS_BOARDS } from '../../src/demo/changeNoteMarks/ChangeNoteMarksBoards.ts';
 import { CONVERSATION_TEXT_SIZE_BOARDS } from '../../src/demo/conversationTextSize/ConversationTextSizeBoards.ts';
 import {
@@ -135,6 +136,7 @@ import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
 import { AUTO_BOARDS } from '../../src/demo/messages/AutomaticBoards.ts';
 import { COPY_CUT_BOARDS } from '../../src/demo/messages/CopyCut.ts';
 import { isBeforeSentState } from '../../src/demo/messages/BeforeSent.ts';
+import { isHeldSentState } from '../../src/demo/messages/HeldSent.ts';
 import { isSmsState } from '../../src/demo/messages/Sms.ts';
 import { isStopState } from '../../src/demo/messages/StopWriting.ts';
 import { isSoirelyStopState } from '../../src/demo/messages/SoirelyStop.ts';
@@ -157,6 +159,7 @@ import {
   STAFF_TEXT_BOARDS,
 } from '../../src/demo/staffLink/StaffLinkBoards.ts';
 import { SHIFT_CLOCK_BOARDS, STAFF_HOURS_BOARDS } from '../../src/demo/shiftClock/boards.ts';
+import { HOURS_RECOVERY_BOARDS } from '../../src/demo/hoursRecovery/RecoveryBoards.ts';
 import { WHOS_HERE_BOARDS } from '../../src/demo/whosHere/WhosHereBoards.ts';
 import { tokens } from '../../src/theme/tokens.ts';
 
@@ -308,6 +311,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Settings · Sign out at the largest text sizes (sc-66900)',
     boards: SIGN_OUT_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Shared parts · the notice and the primary button whole at the largest text size (sc-204108)',
+    boards: NOTICE_BUTTON_SIZE_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -2953,6 +2964,46 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-wed-4?state=coverForbidden',
       },
       {
+        title: 'Cover · a 16:9 photo',
+        what: 'No switch: there is no more of it to open',
+        href: '/demo/events/evt-wed-4?state=wholeWide',
+      },
+      {
+        title: 'Cover · guests can open it, off',
+        what: 'The hosts’ card, and who can see it whole',
+        href: '/demo/events/evt-wed-4?state=wholeOff',
+      },
+      {
+        title: 'Cover · guests can open it, on',
+        what: 'The switch on, the description’s help changed',
+        href: '/demo/events/evt-wed-4?state=wholeOn',
+      },
+      {
+        title: 'Cover · a failed pick',
+        what: 'The card, its position, description and switch stay',
+        href: '/demo/events/evt-wed-4?state=wholePickRefused',
+      },
+      {
+        title: 'Cover · a failed save',
+        what: 'Guests keep the last saved cover',
+        href: '/demo/events/evt-wed-4?state=wholeSaveRefused',
+      },
+      {
+        title: 'Cover · the card may show old details',
+        what: 'Replace, or Stop showing it',
+        href: '/demo/events/evt-wed-4?state=wholeStale',
+      },
+      {
+        title: 'Cover · old details, before Cover opens',
+        what: 'The warning under the Cover row',
+        href: '/demo/events/evt-wed-4?state=wholeStaleRow',
+      },
+      {
+        title: 'New event · the hosts’ card',
+        what: 'The switch after Describe the image, off',
+        href: '/demo/events?state=newWhole',
+      },
+      {
         title: 'New event',
         what: 'Empty, Time zone and Currency from the organisation',
         href: '/demo/events?state=new',
@@ -3536,8 +3587,15 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         !isBellState(state) &&
         !isToState(state) &&
         !isBeforeSentState(state) &&
+        !isHeldSentState(state) &&
         !isSoirelyStopState(state),
     ).map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'A sent message whose notices wait for credits, and its way to the queue (sc-203693) · phone, tablet portrait and landscape',
+    boards: MESSAGES_BOARDS.filter(({ state }) => isHeldSentState(state)).map(
+      ({ title, what, href }) => ({ title, what, href: href as Href }),
+    ),
   },
   {
     page: 'To, as the web’s Who gets it (sc-31556) · phone, tablet portrait and landscape',
@@ -3817,6 +3875,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Staffing · the event’s hours, actual times and corrections (sc-234) · phone, tablet portrait and landscape',
     boards: STAFF_HOURS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Staffing · Correct times, checking a save whose reply was lost (sc-203599) · phone, tablet portrait and landscape',
+    boards: HOURS_RECOVERY_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

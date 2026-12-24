@@ -1,7 +1,10 @@
 import {
   FIRST_ROWS as PRODUCT_FIRST_ROWS,
   emailProblem,
+  eventAllows,
+  formatWallDay,
   phoneLengthProblem,
+  type EventPhase,
 } from '@soirely/domain';
 
 import type { FrameIn } from '../assistant/assistantModel.ts';
@@ -29,6 +32,7 @@ import {
   PLAN_RAISED,
   PLAN_SAMPLES,
   READER,
+  REPLY_BY,
   TODAY,
   WALK_IN,
   type AskAgain,
@@ -129,6 +133,9 @@ export const GUEST_STATES = [
   'pausedLink',
   'pausedNotYet',
   'pausedReopened',
+  'pausedClosed',
+  'pausedClosedNow',
+  'pausedClosedViewer',
   'markAsInvited',
   'markRefused',
   'marked',
@@ -433,6 +440,9 @@ export const DOOR_STATES = [
   'beforeOpen',
   'ended',
   'doorEmpty',
+  'accessEnded',
+  'accessEndedOther',
+  'accessEndedMember',
 ] as const;
 
 export type DoorState = (typeof DOOR_STATES)[number];
@@ -489,6 +499,7 @@ export function roleOf(state: GuestsState | null): Role {
     state === 'guestViewer' ||
     state === 'guestNeedsViewer' ||
     state === 'repliesClosedViewer' ||
+    state === 'pausedClosedViewer' ||
     state === 'overviewViewer' ||
     state === 'greetAsViewer' ||
     state === 'whatsAppViewer' ||
@@ -508,7 +519,14 @@ const OWN_SAMPLE = { draft: 'evt-draft-4', paused: 'evt-party-2' } as const;
 /** sc-55558: a guest's Invitation on a Draft and on a Paused event, each on that event's own sample. */
 const LINK_PHASE = { draftLink: 'draft', pausedLink: 'paused' } as const;
 /** sc-155983, sc-203067: the Paused event's guests who could have a reply recorded while it was Live. */
-const PAUSED_WAITING_STATES = ['remindPaused', 'pausedNotYet', 'pausedReopened'] as const;
+const PAUSED_WAITING_STATES = [
+  'remindPaused',
+  'pausedNotYet',
+  'pausedReopened',
+  'pausedClosed',
+  'pausedClosedNow',
+  'pausedClosedViewer',
+] as const;
 type OwnState = keyof typeof OWN_SAMPLE;
 /** sc-111057: a Draft whose end has passed, with the draft's list, for a manager and for a Can view Member. */
 const PAST_DRAFT = 'evt-shower-2';
@@ -1683,6 +1701,9 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
     case 'remindPaused':
     case 'pausedNotYet':
     case 'pausedReopened':
+    case 'pausedClosed':
+    case 'pausedClosedNow':
+    case 'pausedClosedViewer':
       return [...PAUSED_GUESTS, PAUSED_NO_REPLY, PAUSED_NOT_YET];
     default:
       return [...GUESTS];
@@ -1710,6 +1731,17 @@ export function overviewCountsOf(event: string, phase: string): Counts | null {
   return event === WEDDING ? countsOf(GUESTS) : null;
 }
 
+/** sc-203670: the day replies closed: the save's after Close replies now, else the Reply by day. */
+export function closedOnAt(state: GuestsState | null, event: string): string | null {
+  if (state === 'pausedClosedNow') return TODAY;
+  if (state === 'pausedClosed' || state === 'pausedClosedViewer') return REPLY_BY;
+  return replyByOf(event);
+}
+
+/** sc-203670: Record a reply is named only where reopening the reply brings it back, so not while paused. */
+export const closedLine = (day: string, records: boolean, locale: string): string =>
+  (records ? say.closed : say.closedOn)(formatWallDay(day, locale, true));
+
 /** Guests as it opens on an event: the state, the list, the counts and the card, all from the event when the URL gives no state. */
 export function guestsOpening(given: GuestsState | null, event: string, locale: string) {
   const state = startStateOf(given, event);
@@ -1720,7 +1752,8 @@ export function guestsOpening(given: GuestsState | null, event: string, locale: 
   const replyBy = replyByOf(event);
   const counts = countsAt(state, event, guests, added);
   const card = cardWords(state, role, counts, start.empty, locale, replyBy);
-  return { state, start, role, guests, added, replyBy, counts, card };
+  const closedOn = closedOnAt(state, event);
+  return { state, start, role, guests, added, replyBy, closedOn, counts, card };
 }
 
 export type Overlay =
@@ -1809,13 +1842,8 @@ const QUIET: AreaStart = {
   walkIn: false,
 };
 
-/** sc-203067: Record a reply on a guest's details; the API refuses one while the event is paused. */
-export const recordOffered = (phase: string, manages: boolean): boolean =>
-  manages && phase !== 'paused';
-
-/** sc-203067: how a guest not yet invited comes to count as invited, on their card and in Invitation; paused, neither step it names is there. */
-export const notYetLine = (phase: string): string | null =>
-  phase === 'draft' || phase === 'paused' ? null : W.copyFirst;
+export const guestPageInvites = (phase: EventPhase, role: Role): boolean =>
+  role === 'owner' && eventAllows(phase, 'invite');
 
 export function guestPageShows(
   phase: AreaStart['guestPhase'],
@@ -1917,6 +1945,9 @@ export function guestOf(state: GuestsState | null): string | null {
       return 'kofi';
     case 'remindPaused':
     case 'pausedReopened':
+    case 'pausedClosed':
+    case 'pausedClosedNow':
+    case 'pausedClosedViewer':
       return PAUSED_NO_REPLY.key;
     case 'remindFinished':
     case 'remindLongFinished':
@@ -2084,6 +2115,9 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'repliesClosed':
     case 'repliesClosedViewer':
     case 'pasteClosed':
+    case 'pausedClosed':
+    case 'pausedClosedNow':
+    case 'pausedClosedViewer':
       return { ...base, replies: 'closed' };
     case 'reopened':
     case 'pausedReopened':

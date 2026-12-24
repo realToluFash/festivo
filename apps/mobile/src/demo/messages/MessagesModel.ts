@@ -177,6 +177,17 @@ import {
   heldAfterSendOf,
   isHeldState,
 } from './Held.ts';
+import {
+  EMAILS_ON_RECORD,
+  HELD_SENT_STATES,
+  type HeldReport,
+  type HeldStep,
+  heldReachedOf,
+  heldReportOf,
+  heldStepped,
+  heldTicksOf,
+  isHeldSentState,
+} from './HeldSent.ts';
 import { TAP_STATES, type TapCase, isTapState, tapStart } from './TapStates.ts';
 import {
   CREDITS_BELL_STATES,
@@ -211,6 +222,24 @@ import {
   unconfirmedTicked,
   waitRanOut,
 } from './Unconfirmed.ts';
+import {
+  UNSURE_SEND_STATES,
+  type SendFinds,
+  type UnsureSend,
+  type UnsureSendState,
+  accessGone,
+  afterReopen,
+  answerLost,
+  attemptChannels,
+  isUnsureSendState,
+  lookTicked,
+  lookedUp,
+  looking,
+  opensReopened,
+  sendUnsure,
+  unsureLine,
+  unsureSendDraft,
+} from './UnsureSend.ts';
 
 /** sc-107762: the title row in French on a tablet on its side, live, a draft and long finished; + Nouveau goes round where Messages, it and the bell do not all fit (sc-51444). */
 export const TITLE_FR_STATES = ['titleFr', 'titleFrDraft', 'titleFrEnded'] as const;
@@ -347,12 +376,14 @@ export const MESSAGES_STATES = [
   'automaticSentBoth',
   'automaticSentWhatsApp',
   ...BEFORE_SENT_STATES,
+  ...HELD_SENT_STATES,
   'numbersNotLoaded',
   'checkNoTicks',
   ...CANCELLED_AWAY_STATES,
   FOLLOW_UP_ON_REACHED,
   ...FOLLOW_AUDIENCE_STATES,
   ...FOLLOW_NOBODY_STATES,
+  ...UNSURE_SEND_STATES,
   ...SOIRELY_STOP_STATES,
   'checkWaiting',
   'checkOffline',
@@ -477,6 +508,12 @@ export interface Draft {
   unconfirmed?: Unconfirmed | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused';
+  /** sc-3963: the waiting channels a Send without left out; the check keeps its ticks until Soirely answers. */
+  without?: readonly ChannelKey[] | undefined;
+  /** sc-203546: Soirely's answer to the next Send is lost, and what a Check status then finds. */
+  loses?: SendFinds | undefined;
+  /** sc-203546: the app cannot tell whether Soirely accepted this Send; nothing sends it again until it can. */
+  unsure?: UnsureSend | undefined;
   /** sc-178356: on a follow-up's own draft, the first message's guests since removed or erased, whom it leaves out; `checkOf` subtracts them. On a sent message, see `followLeft`. */
   gone?: number;
   /** A change's follow-up: its locked chip, and the change's guests still on the list with those it could not tell, which `checkOf` counts since a change's audience is no To group (ux on qa's #198210, lead on #7940). */
@@ -496,6 +533,8 @@ export interface Draft {
   /** sc-31556: the event's saved audiences as this message last saw them, so its chip names the one picked. */
   book?: Book | undefined;
   cannotText?: CannotText | undefined;
+  /** sc-203693: how each paid notice of this sent message stands, held for credits or gone. */
+  heldReport?: HeldReport;
 }
 
 export type NotCancelled = 'offline' | 'retry' | 'went';
@@ -836,6 +875,8 @@ export function bookOf(m: Pick<Messages, 'book'>): Book {
 
 /** To's chip for a draft: the web's words for a rich audience, else the app's as before. */
 export function draftChip(draft: Draft): string {
+  if (draft.heldReport != null) return followChip(draft);
+
   return draft.audience != null && isRich(draft)
     ? chipWords(draft.audience, draft.book ?? BOOK)
     : toChip(draft.to, draft.zero);
@@ -844,6 +885,7 @@ export function draftChip(draft: Draft): string {
 /** sc-188197: a follow-up's locked chip, the original audience in full and its count; To stays beside it, never in it. With nobody left, the audience alone (sc-191106). */
 export function followChip(draft: Draft): string {
   if (draft.followChange != null) return draft.followChange.chip;
+  if (draft.heldReport != null) return countKept(TO_WORD[draft.to], draft.heldReport.count);
   const audience = draft.audience;
   if (audience == null || !isRich(draft))
     return countKept(TO_WORD[draft.to], countOf(draft.to, draft.zero));
@@ -1248,6 +1290,35 @@ function unconfirmedStart(state: UnconfirmedState): Messages {
   };
 }
 
+/** sc-203546: a New message at its check: paid by credits, or at 0 credits with both paid channels waiting. */
+function unsureSendStart(state: UnsureSendState): Messages {
+  const noCredits = state === 'sendUnsureEmailOnly';
+  const check: Draft = noCredits
+    ? { ...sampleDraft('check'), channels: ALL_CHANNELS }
+    : sampleDraft('check');
+
+  const atCheck: Messages = {
+    ...BASE,
+    open: { kind: 'draft' },
+    thread: NEW_THREAD,
+    ...(noCredits ? { balance: 0 } : {}),
+    draft: unsureSendDraft(state, check, ANSWER_SECONDS),
+  };
+
+  return opensReopened(state) ? reopenedApp(atCheck) : atCheck;
+}
+
+/** sc-203546: the app closed and opened again on Messages: the list, with the message it was open on kept as a row. */
+export function reopenedApp(m: Messages): Messages {
+  const parked = park(m);
+
+  return {
+    ...parked,
+    open: null,
+    kept: parked.kept.map((kept) => ({ ...kept, draft: afterReopen(kept.draft) })),
+  };
+}
+
 export const GATES = 'The gates open at 17:30, not 17:00. Come to the side gate on Wrenfield Mews.';
 
 export const NOT_SCHEDULED_AT: Moment = { date: '2026-11-05', time: '17:00' };
@@ -1513,6 +1584,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isCancelledAwayState(state)) return cancelledAwayStart(state, wide);
   if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
   if (isUnconfirmedState(state)) return unconfirmedStart(state);
+  if (isUnsureSendState(state)) return unsureSendStart(state);
   if (state === 'numbersNotLoaded')
     return reduce(
       { ...startOf('write', wide), changeRow: START_ROW, preview: OFFLINE_PREVIEW },
@@ -1568,6 +1640,17 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       held: state,
       heldAfterSend: heldAfterSendOf(state),
     };
+  if (isHeldSentState(state)) {
+    const heldReport = heldReportOf(state);
+
+    return {
+      ...BASE,
+      balance: 0,
+      thread: NEW_THREAD,
+      draft: { ...sampleDraft('sent'), channels: heldTicksOf(heldReport), seen: 0, heldReport },
+      open: { kind: 'draft' },
+    };
+  }
   const titleIn = TITLE_FR_STATES.some((one) => one === state) ? 'fr' : 'en';
   const closed = state == null ? undefined : CLOSED[state];
   if (state === 'closedDraftAnswer')
@@ -1957,7 +2040,8 @@ export type Action =
   | { type: 'edit' }
   | { type: 'send' }
   | { type: 'changeIt' }
-  | { type: 'confirm' }
+  | { type: 'confirm'; without?: readonly ChannelKey[] }
+  | { type: 'checkStatus' }
   | { type: 'tick' }
   | { type: 'cancelCountdown' }
   | { type: 'retry' }
@@ -2003,6 +2087,7 @@ export type Action =
   | { type: 'bell'; open: boolean }
   | { type: 'allRead' }
   | { type: 'told'; words: string | null }
+  | { type: 'heldStep'; step: HeldStep }
   | { type: 'previewing'; previewing: Previewing }
   | { type: 'inserting'; open: boolean }
   | { type: 'stopping'; change: (now: Stopping) => Stopping }
@@ -2051,13 +2136,19 @@ export function onItsWay(draft: Draft): boolean {
   return (
     draft.step === 'countdown' ||
     (draft.step === 'sending' && draft.wait != null) ||
-    answering(draft)
+    answering(draft) ||
+    looking(draft)
   );
 }
 
 /** sc-134137: the check greyed while Soirely answers Send to {count} people. */
 export function answering(draft: Draft): boolean {
   return draft.step === 'check' && draft.going === 'waiting';
+}
+
+/** The message under the check is not to be changed or sent: its Send is unanswered, or unconfirmed (sc-203546). */
+export function heldAtCheck(draft: Draft): boolean {
+  return answering(draft) || sendUnsure(draft);
 }
 
 /** sc-134137: a Cancel on its way; the countdown holds at its number until Soirely answers. */
@@ -2072,6 +2163,7 @@ function answered(draft: Draft): Draft {
 }
 
 export function tickDraft(draft: Draft): Draft {
+  if (looking(draft)) return lookTicked(draft, DAYS.today);
   if (draft.unconfirmed != null) {
     if (!holding(draft)) return unconfirmedTicked(draft);
     const left = (draft.answerIn ?? 1) - 1;
@@ -2081,10 +2173,13 @@ export function tickDraft(draft: Draft): Draft {
   if (answering(draft) || holding(draft)) {
     const left = (draft.answerIn ?? 1) - 1;
     if (left > 0) return { ...draft, answerIn: left };
+    if (answering(draft) && draft.loses != null) return answerLost(answered(draft), draft.loses);
+    const { without: _without, ...going } = answered(draft);
 
     return answering(draft)
       ? {
-          ...answered(draft),
+          ...going,
+          channels: attemptChannels(draft),
           step: 'countdown',
           seconds: COUNTDOWN_SECONDS,
           cancelled: false,
@@ -2175,7 +2270,7 @@ function answeredEarlier(m: Messages, index: number): Messages {
 function backFromEarlier(m: Messages): Messages {
   const back = m.thread?.earlier.find((one) => one.step === 'write' && one.cancelled);
   if (m.thread == null || m.draft == null || back == null) return m;
-  if (answering(m.draft)) return m;
+  if (heldAtCheck(m.draft)) return m;
   const earlier = m.thread.earlier.filter((one) => one !== back);
   if (writing(m.draft)) {
     const held = m.draft.body.trim() === '' ? '' : `\n\n${m.draft.body}`;
@@ -2236,6 +2331,7 @@ export function latestWaitingNew(m: Pick<Messages, 'kept'>): Kept | null {
         kept.away !== true &&
         kept.draft.at == null &&
         writing(kept.draft) &&
+        !sendUnsure(kept.draft) &&
         hasWords(kept.draft),
     ) ?? null
   );
@@ -2440,6 +2536,15 @@ function writtenAfter(m: Messages, base: ManyKey | null): Messages {
       ...(here.draft.audience == null ? {} : { audience: here.draft.audience }),
       ...(here.draft.book == null ? {} : { book: here.draft.book }),
       ...(here.draft.cannotText == null ? {} : { cannotText: routesAfter(here.draft.cannotText) }),
+      ...(here.draft.heldReport == null
+        ? {}
+        : {
+            followChange: {
+              chip: followChip(here.draft),
+              count: here.draft.heldReport.count,
+              cannot: here.draft.heldReport.count - EMAILS_ON_RECORD,
+            },
+          }),
     },
   };
 }
@@ -2556,6 +2661,7 @@ export function reduce(m: Messages, action: Action): Messages {
         draft != null &&
         draft.at == null &&
         (writing(draft) || onItsWay(draft)) &&
+        !sendUnsure(draft) &&
         !(action.leaveOnItsWay === true && onItsWay(draft));
       const waiting = keep || action.latestWaiting !== true ? null : latestWaitingNew(m);
       const next = keep
@@ -2588,9 +2694,10 @@ export function reduce(m: Messages, action: Action): Messages {
       return unrefused({ ...next, open: { kind: 'draft' }, picking: false });
     }
     case 'picking':
-      return { ...m, picking: action.open };
+      return { ...m, picking: action.open && !(m.draft != null && heldAtCheck(m.draft)) };
     case 'audience':
       return withDraft(m, (draft) => {
+        if (heldAtCheck(draft)) return draft;
         const base = toBaseOf(action.audience, bookOf(m));
 
         return {
@@ -2608,6 +2715,7 @@ export function reduce(m: Messages, action: Action): Messages {
         picking: false,
       };
     case 'chooseTo': {
+      if (m.draft != null && heldAtCheck(m.draft)) return { ...m, picking: false };
       const next = {
         ...withDraft(m, (draft) => ({
           ...rewritten(draft),
@@ -2624,7 +2732,7 @@ export function reduce(m: Messages, action: Action): Messages {
     }
     case 'channel':
       return withDraft(m, (draft) =>
-        answering(draft)
+        heldAtCheck(draft)
           ? draft
           : {
               ...rewritten(draft),
@@ -2632,11 +2740,11 @@ export function reduce(m: Messages, action: Action): Messages {
             },
       );
     case 'subject':
-      return m.draft != null && answering(m.draft)
+      return m.draft != null && heldAtCheck(m.draft)
         ? m
         : withDraft(m, (draft) => stillOver({ ...rewritten(draft), subject: action.text }));
     case 'body':
-      return m.draft != null && answering(m.draft)
+      return m.draft != null && heldAtCheck(m.draft)
         ? m
         : withDraft(m, (draft) => {
             const next = stillOver({ ...rewritten(draft), body: action.text, cancelled: false });
@@ -2664,10 +2772,12 @@ export function reduce(m: Messages, action: Action): Messages {
     }
     case 'changeIt':
       return withDraft(m, (draft) =>
-        draft.step === 'check' && !answering(draft) ? { ...answered(draft), step: 'write' } : draft,
+        draft.step === 'check' && !heldAtCheck(draft)
+          ? { ...answered(draft), step: 'write' }
+          : draft,
       );
     case 'confirm': {
-      if (m.draft?.step !== 'check' || answering(m.draft)) return m;
+      if (m.draft?.step !== 'check' || heldAtCheck(m.draft)) return m;
       if (m.soirelyStop != null && onConfirmPress(m.soirelyStop) === 'refuse')
         return refusedBy(
           withDraft(m, (draft) =>
@@ -2685,6 +2795,7 @@ export function reduce(m: Messages, action: Action): Messages {
               ...draft,
               going: 'waiting',
               answerIn: ANSWER_SECONDS,
+              without: action.without,
               notCancelled: undefined,
               ...(draft.cannotText == null
                 ? {}
@@ -2693,7 +2804,13 @@ export function reduce(m: Messages, action: Action): Messages {
           : draft,
       );
     }
+    case 'checkStatus':
+      return withDraft(m, lookedUp);
     case 'tick':
+      if (
+        [m.draft, ...m.kept.map((kept) => kept.draft)].some((one) => one != null && accessGone(one))
+      )
+        return { ...m, forbidden: true, open: null, thread: null, draft: null, kept: [] };
       if (
         lastGoesAt(m, 'check') &&
         m.draft != null &&
@@ -2727,8 +2844,9 @@ export function reduce(m: Messages, action: Action): Messages {
         draft.step === 'failed' ? { ...draft, step: 'sending', wait: SENDING_SECONDS } : draft,
       );
     case 'when':
-      return { ...m, when: action.open };
+      return m.draft != null && sendUnsure(m.draft) ? m : { ...m, when: action.open };
     case 'schedule': {
+      if (m.draft != null && sendUnsure(m.draft)) return m;
       const was = unbeside(m);
       if (
         was.draft?.step === 'check' &&
@@ -2975,6 +3093,12 @@ export function reduce(m: Messages, action: Action): Messages {
       return { ...m, allRead: true };
     case 'told':
       return { ...m, told: action.words };
+    case 'heldStep':
+      return withDraft(m, (draft) =>
+        draft.heldReport == null
+          ? draft
+          : { ...draft, heldReport: heldStepped(draft.heldReport, action.step) },
+      );
     case 'previewing':
       return { ...m, preview: action.previewing };
     case 'inserting':
@@ -3552,6 +3676,13 @@ export function resultOf(draft: Draft): {
   soFar: number;
   seen: number;
 } {
+  if (draft.heldReport != null)
+    return {
+      count: draft.heldReport.count,
+      reached: heldReachedOf(draft.heldReport),
+      soFar: 0,
+      seen: draft.seen,
+    };
   const check = checkOf(draft);
   const pageOnly = !draft.channels.email && !draft.channels.sms && !draft.channels.wa;
   const reach = pageOnly
@@ -3698,6 +3829,7 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
   const followUp = (thread?.earlier.length ?? 0) > 0;
   if (draft.unconfirmed != null && unconfirmedShown(draft))
     return unconfirmedRow(draft.unconfirmed, followUp);
+  if (draft.unsure != null && sendUnsure(draft)) return unsureLine(draft.unsure);
   const line = (() => {
     switch (draft.step) {
       case 'countdown':
@@ -3770,12 +3902,21 @@ export function composerFollowOf(draft: Draft): number | undefined {
     : undefined;
 }
 
-export function anyOnItsWay(m: Messages): boolean {
+function everyDraft(m: Messages): readonly (Draft | null)[] {
   return [
     m.draft,
     ...(m.thread?.earlier ?? []),
     ...m.kept.flatMap((kept) => [...kept.earlier, kept.draft]),
-  ].some((draft) => draft != null && onItsWay(draft));
+  ];
+}
+
+export function anyOnItsWay(m: Messages): boolean {
+  return everyDraft(m).some((draft) => draft != null && onItsWay(draft));
+}
+
+/** sc-203693: the sent message whose notices wait in the event's queue, wherever the host is now. */
+export function heldReportIn(m: Messages): HeldReport | undefined {
+  return everyDraft(m).find((draft) => draft?.heldReport != null)?.heldReport;
 }
 
 const FIVE_MINUTES = 5 * 60 * 1000;

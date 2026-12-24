@@ -791,10 +791,14 @@
   overflow-wrap: anywhere;
 }
 
+.mg-not-cancelled.is-unconfirmed {
+  --mgLineMark: var(--colorInkSecondary);
+}
+
 .mg-not-cancelled svg {
   flex: none;
   margin-top: 3px;
-  color: var(--colorAttention);
+  color: var(--mgLineMark, var(--colorAttention));
 }
 
 .mg-goes {
@@ -827,12 +831,14 @@
   text-decoration: underline;
 }
 
-.mg-acts .desk-text[data-off] {
+.mg-acts .desk-text[data-off],
+.mg-check-acts .desk-text[data-off] {
   color: var(--colorInkTertiary);
   cursor: default;
 }
 
-.mg-acts .desk-text[data-off]:hover {
+.mg-acts .desk-text[data-off]:hover,
+.mg-check-acts .desk-text[data-off]:hover {
   text-decoration: none;
 }
 
@@ -1473,6 +1479,18 @@
   font: 500 14px/1.45 var(--fontFamily);
 }
 
+.mg-recheck.is-empty {
+  position: absolute;
+}
+
+.mg-recheck-line {
+  display: flex;
+  gap: var(--spaceSm);
+  align-items: center;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
 .mg-pills {
   display: flex;
   flex-wrap: wrap;
@@ -1765,6 +1783,10 @@
 }
 
 .mg-preview-bar > .mg-send {
+  margin-left: auto;
+}
+
+.mg-preview-bar > .mg-save {
   margin-left: auto;
 }
 
@@ -2064,6 +2086,11 @@
 .mg h1:focus,
 .mg [tabindex='-1']:focus {
   outline: none;
+}
+
+.mg .mg-bubble[tabindex='-1']:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
 }
 
 .mg-match {

@@ -35,6 +35,7 @@ import {
   scheduleLocked as productScheduleLocked,
 } from '../../kit/eventOverview.ts';
 import { REFUSED_STATES, refusedStartOf } from './DeleteRefusal.ts';
+import { HOST_CARD_STATES } from './HostCard.ts';
 import { DUPLICATE_STATES } from './Duplicate.ts';
 import {
   CLOCKS,
@@ -548,6 +549,7 @@ export const EVENT_STATES = [
   'coverRefused',
   'coverPhoto',
   'coverForbidden',
+  ...HOST_CARD_STATES,
   'createdNoPhoto',
   'pause',
   'callOff',
@@ -673,6 +675,12 @@ export function editOf(state: EventDemoState | null): EditPart | null {
     case 'coverRefused':
     case 'coverPhoto':
     case 'coverForbidden':
+    case 'wholeWide':
+    case 'wholeOff':
+    case 'wholeOn':
+    case 'wholePickRefused':
+    case 'wholeSaveRefused':
+    case 'wholeStale':
       return 'cover';
     default:
       return null;

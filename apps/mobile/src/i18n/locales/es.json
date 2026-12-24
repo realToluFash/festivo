@@ -104,6 +104,11 @@
     "ssoThroughLine": "Su dirección es de {{domain}}, así que inicia sesión con {{provider}}. No necesitará una contraseña de Soirely.",
     "ssoRequiredLine": "La contraseña, Google y Apple no se usan para {{domain}}."
   },
+  "signupClosed": {
+    "title": "Soirely aún no ha abierto",
+    "body": "Por ahora, no puede crear una cuenta.",
+    "support": "¿Alguna pregunta? Escriba a {{address}}"
+  },
   "register": {
     "title": "Cree su cuenta",
     "name": "Nombre completo",
@@ -2660,7 +2665,7 @@
     "replyReceived": "Respuesta recibida",
     "recordReply": "Registrar respuesta",
     "sendReminder": "Enviar recordatorio",
-    "recordFor": "Para {{name}}. Cuenta como respuesta de esta persona y constará que la registró usted.",
+    "recordCounts": "Cuenta como respuesta de esta persona y constará que la registró usted.",
     "theirReply": "Su respuesta",
     "howTold": "¿Cómo le respondió?",
     "toldHow": {
@@ -2681,6 +2686,7 @@
     "householdComing_one": "Asistencia: {{count, number}} de {{people, number}}",
     "householdComing_other": "Asistencia: {{count, number}} de {{people, number}}",
     "householdComing_many": "Asistencia: {{count, number}} de {{people, number}}",
+    "invitationHolder": "Titular de la invitación",
     "invitationHolderLine": "Titular de la invitación · {{reply}}",
     "householdWhoComing": "Quién viene",
     "householdRecordPlaces_one": "Asistencia: {{count, number}} de {{people, number}}. Desmarque a quien no venga.",
@@ -2862,8 +2868,13 @@
     "flaggedLine": "Quien abrió el enlace de {{name}} nos ha avisado de que le llegó por error. La respuesta no ha cambiado. Sustituya el enlace para que el anterior deje de funcionar y envíe el nuevo a {{name}}.",
     "notCopied": "No se ha copiado. El enlace no está en el portapapeles. Inténtelo de nuevo.",
     "linkReplacedOn": "Enlace sustituido el {{date}}",
-    "linkReplacedSent": "El enlace anterior ya no funciona.",
-    "linkReplacedLine": "Esta persona solo tiene el enlace anterior hasta que le envíe el nuevo.",
+    "linkReplacementNotice": {
+      "unsent": "Soirely aún no ha enviado el nuevo enlace.",
+      "pending": "El mensaje de Soirely con el nuevo enlace está pendiente de envío.",
+      "sent": "Soirely ha enviado el nuevo enlace.",
+      "notSent": "Soirely no pudo enviar el nuevo enlace.",
+      "unknown": "No consta si Soirely envió el nuevo enlace."
+    },
     "withGroup": "{{reply}} · {{group}}",
     "repliesClosedManage": "El plazo para responder terminó el {{date}}. «Registrar respuesta» vuelve a estar disponible si permite cambiar la respuesta.",
     "repliesClosedOn": "El plazo para responder terminó el {{date}}.",
@@ -3782,6 +3793,10 @@
     "tryAgain": "Reintentar",
     "count_many": "Llegadas: {{count, number}} de {{expected, number}}",
     "countAlone_many": "Llegadas: {{count, number}}",
+    "unsynced_one": "No se ha podido confirmar la sincronización de {{count, number}} llegada registrada sin conexión",
+    "unsynced_other": "No se ha podido confirmar la sincronización de {{count, number}} llegadas registradas sin conexión",
+    "unsynced_many": "No se ha podido confirmar la sincronización de {{count, number}} de llegadas registradas sin conexión",
+    "unsyncedAsk": "Pida al organizador que compruebe el recuento de llegadas.",
     "scan": {
       "title": "Escanear un código",
       "pointAtCode": "Apunte al código",
@@ -6322,7 +6337,9 @@
     "ownersSent_many": "Se ha enviado a los propietarios el enlace a Plan y facturación.",
     "ownersSent_other": "Se ha enviado a los propietarios el enlace a Plan y facturación.",
     "letThemKnowBy": "Avisarles por",
-    "smsReaches": "Los SMS llegan a {{count, number}} de {{total, number}}",
+    "smsReaches_one": "Los SMS llegan a {{count, number}} de {{total, number}}",
+    "smsReaches_many": "Los SMS llegan a {{count, number}} de {{total, number}}",
+    "smsReaches_other": "Los SMS llegan a {{count, number}} de {{total, number}}",
     "whatsAppReaches": "WhatsApp llega a {{count, number}} de {{total, number}}",
     "noMobile_one": "{{count, number}} no tiene número de móvil",
     "noMobile_many": "{{count, number}} de invitados no tienen número de móvil",
@@ -6359,6 +6376,7 @@
     "stoppedTextsCount_other": "{{count, number}} han dejado de recibir SMS",
     "held": {
       "waitingForCredits": "A la espera de créditos",
+      "empty": "No hay mensajes a la espera de créditos.",
       "inOrder": "En el orden en que quedaron retenidos.",
       "lineSms": "SMS · {{count, number}}",
       "lineWhatsApp": "WhatsApp · {{count, number}}",
@@ -6863,6 +6881,8 @@
     "inApp": "El pago no se puede realizar en la aplicación."
   },
   "seating": {
+    "needsOf": "Necesidades de accesibilidad",
+    "accessRequestSaid": "{{name}}. Necesidades de accesibilidad: {{request}}",
     "cancel": "Cancelar",
     "change": "Cambiar",
     "clearSearch": "Borrar la búsqueda y el grupo",

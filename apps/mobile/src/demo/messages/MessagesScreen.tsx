@@ -7,15 +7,14 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import {
-  Animated,
   Dimensions,
-  Easing,
   Keyboard,
   Platform,
   ScrollView,
@@ -59,15 +58,22 @@ import { Bell } from '../settings/Frame.tsx';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
-import { type Anchor, bringIntoView, useAnchorFollowsTurn } from '../../components/Summary.tsx';
+import {
+  type Anchor,
+  TextAction,
+  bringIntoView,
+  useAnchorFollowsTurn,
+} from '../../components/Summary.tsx';
+import { DemoOnly } from '../../steps/Lines.tsx';
 import { AnswerLinesInStream, MiniComposer, SendBeside } from './Composers.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
+import { Pushed } from '../../components/messages/Pushed.tsx';
 import {
   ComposerBesideSend,
   pageBesideSend,
 } from '../../components/messages/ComposerBesideSend.tsx';
 import { KeysClear } from './KeysClear.tsx';
-import { Resend, type Talk, partsOf } from './Conversation.tsx';
+import { HeldSteps, Resend, type Talk, partsOf } from './Conversation.tsx';
 import { MessagesList, rowName } from './MessagesList.tsx';
 import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
@@ -81,6 +87,7 @@ import {
   type RowId,
   anyOnItsWay,
   headFixedOf,
+  heldReportIn,
   holding,
   badgeShown,
   checkOf,
@@ -108,6 +115,8 @@ import {
   toChip,
 } from './MessagesModel.ts';
 import { unconfirmedShown } from './Unconfirmed.ts';
+import { sendUnsure } from './UnsureSend.ts';
+import { useUnsureSend } from './useUnsureSend.ts';
 import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
 import { AudiencePicker } from './AudiencePicker.tsx';
 import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
@@ -153,6 +162,7 @@ import { AutomaticCard } from './AutomaticScreen.tsx';
 import { CopyCut, cutEntryLine } from './CopyCut.ts';
 import { heldCounts, heldOf, heldOpens } from './Held.ts';
 import { HeldPage } from './HeldPage.tsx';
+import { HELD_QUEUE_WORDS, eventQueueOf, shortcutShown } from './HeldSent.ts';
 import { AutoSentPage, BeforeSentHead } from './AutomaticSent.tsx';
 import type { KeptAsk } from './KeptAsk.ts';
 import { beforeSentOf } from './BeforeSent.ts';
@@ -323,10 +333,17 @@ export function MessagesScreen({
     setAutoOpen(false);
     setTimeout(() => moveScreenReaderFocus(refs.current['row.automatic'] ?? null), 350);
   };
-  const heldList = heldOf(m.held);
+  const report = heldReportIn(m);
+  const heldList = report == null ? heldOf(m.held) : report.opensQueue ? eventQueueOf(report) : [];
   const credits = useCreditsBanners(m.credits);
   const banners = credits?.banners ?? null;
-  const [heldOpen, setHeldOpen] = useState(() => auto == null && heldOpens(m.held));
+  const [heldOpen, setHeldOpen] = useState(
+    () => auto == null && (heldOpens(m.held) || report?.startsInQueue === true),
+  );
+  // sc-203693: opened from a sent message, the queue goes back to it, and the message stays the one lit in the list.
+  const [heldFrom, setHeldFrom] = useState<'list' | 'message'>(
+    report?.startsInQueue === true ? 'message' : 'list',
+  );
   const [movedOn, setMovedOn] = useState(false);
   const [navBottom, setNavBottom] = useState<number | null>(null);
   if (linked && !movedOn && (m.open != null || autoOpen || heldOpen)) setMovedOn(true);
@@ -335,12 +352,27 @@ export function MessagesScreen({
     from('row.held');
     if (m.open != null) dispatch({ type: 'back' });
     setAutoOpen(false);
+    setHeldFrom('list');
     setHeldOpen(true);
     if (shell.layout !== 'landscape') setTimeout(() => moveScreenReaderFocus(headRef.current), 350);
   };
+  const openHeldFromMessage = () => {
+    dispatch({ type: 'heldStep', step: 'opening' });
+    setHeldFrom('message');
+    setHeldOpen(true);
+    setTimeout(() => moveScreenReaderFocus(headRef.current), 350);
+  };
   const closeHeld = () => {
     setHeldOpen(false);
-    setTimeout(() => moveScreenReaderFocus(refs.current['row.held'] ?? null), 350);
+    setTimeout(
+      () =>
+        moveScreenReaderFocus(
+          heldFrom === 'list'
+            ? (refs.current['row.held'] ?? null)
+            : (refs.current.heldQueue ?? headRef.current),
+        ),
+      350,
+    );
   };
   const closed = m.closed == null || reading ? null : CLOSED_WORDS[m.closed];
   const [typed, setTyped] = useState<Partial<Record<GuestKey, string>>>(m.typed);
@@ -459,7 +491,10 @@ export function MessagesScreen({
     } else if (step === 'sending' && seconds === 0) readOut(say.queued(count));
   }, [step, seconds, count]);
 
+  // sc-203546: an unconfirmed send opened from its row says its status, then moves to Check status itself.
+  const opensUnsure = useEffectEvent(() => draft != null && sendUnsure(draft));
   useEffect(() => {
+    if (opensUnsure()) return undefined;
     const later = setTimeout(() => {
       if (step === 'check') moveScreenReaderFocus(checkRef.current);
       else if (step === 'countdown') moveScreenReaderFocus(refs.current.cancel ?? null);
@@ -468,6 +503,15 @@ export function MessagesScreen({
 
     return () => clearTimeout(later);
   }, [step]);
+
+  useUnsureSend({
+    draft,
+    message: m.thread?.id ?? null,
+    open: m.open,
+    forbidden: m.forbidden,
+    refs,
+    headRef,
+  });
 
   // A refused save (sc-3963) is said at once and takes focus, so the keys go down.
   const refused = m.refusedSave;
@@ -516,7 +560,7 @@ export function MessagesScreen({
       else if (focusBody.current) {
         focusBody.current = false;
         bodyRef.current?.focus();
-      } else moveScreenReaderFocus(headRef.current);
+      } else if (!opensUnsure()) moveScreenReaderFocus(headRef.current);
     }, 400);
 
     return () => clearTimeout(later);
@@ -591,6 +635,7 @@ export function MessagesScreen({
   };
   const onNew = (picking: boolean) => {
     if (m.closed != null || reading) return;
+    setHeldOpen(false);
     dispatch({ type: 'newMessage', latestWaiting: true });
     focusBody.current = !picking;
     if (picking) dispatch({ type: 'picking', open: true });
@@ -804,6 +849,7 @@ export function MessagesScreen({
     moreRef,
     insetRef,
     onActions: () => changeStop(openActions),
+    onHeldQueue: openHeldFromMessage,
     onLetAgain: (key) => {
       if (stop.saving == null) save(key, 'letAgain');
     },
@@ -860,7 +906,7 @@ export function MessagesScreen({
           ? null
           : {
               line: heldCounts(heldList),
-              selected: shell.layout === 'landscape' && heldOpen,
+              selected: shell.layout === 'landscape' && heldOpen && heldFrom === 'list',
               onPress: openHeld,
             }
       }
@@ -886,9 +932,25 @@ export function MessagesScreen({
       headRef={headRef}
     />
   );
-  const heldPage = heldOpen && shell.layout !== 'landscape' && (
-    <HeldPage list={heldList} state={m.held} phone headRef={headRef} />
-  );
+  const queue = {
+    list: heldList,
+    state: report?.canBill === false ? ('heldAsk' as const) : m.held,
+    headRef,
+    ...(report == null ? {} : { words: HELD_QUEUE_WORDS[report.language] }),
+    demo:
+      heldFrom === 'message' && report != null && shortcutShown(report) ? (
+        <DemoOnly title="Demo only">
+          <TextAction
+            label="This message’s last hold clears"
+            plain
+            wraps
+            onPress={() => dispatch({ type: 'heldStep', step: 'cleared' })}
+            testID="messages.held.demo.cleared"
+          />
+        </DemoOnly>
+      ) : null,
+  };
+  const heldPage = heldOpen && shell.layout !== 'landscape' && <HeldPage {...queue} phone />;
   const pushedPage =
     heldPage ||
     (autoOpen && shell.layout !== 'landscape' && (
@@ -904,7 +966,9 @@ export function MessagesScreen({
       </CreditsMarks>
     ));
   const messagesBack = heldOpen
-    ? { label: AW.title, onPress: closeHeld }
+    ? heldFrom === 'message'
+      ? { label: W.back, onPress: closeHeld, plain: true }
+      : { label: AW.title, onPress: closeHeld }
     : autoOpen
       ? { label: AW.title, onPress: closeAutomatic }
       : { label: AW.title, onPress: () => dispatch({ type: 'back' }) };
@@ -981,6 +1045,11 @@ export function MessagesScreen({
   const beforeHead = (
     <BeforeSentHead before={m.autoBefore ?? 'emailOnly'} phone={phone} headRef={headRef} />
   );
+  const reachedHow = (of: ReachedOf) => (
+    <Text size={15} weight="medium" style={styles.secondary}>
+      {reachedLine(m, of, locale)}
+    </Text>
+  );
   const reached = (of: ReachedOf, back: ReactNode, title: ReactNode, bottom: number) =>
     of === 'before' && m.resending ? (
       <ScrollView
@@ -1003,6 +1072,11 @@ export function MessagesScreen({
             {back}
             {of === 'before' ? beforeHead : title}
           </>
+        }
+        demo={
+          of === 'draft' && draft?.heldReport != null ? (
+            <HeldSteps talk={talk} report={draft.heldReport} />
+          ) : null
         }
         refFor={refFor}
         bottom={bottom}
@@ -1181,7 +1255,7 @@ export function MessagesScreen({
         onBell={() => dispatch({ type: 'bell', open: true })}
         overlay={
           <>
-            {m.open != null && !autoSentOpen && (
+            {m.open != null && !autoSentOpen && !heldOpen && (
               <Pushed key={m.open.kind === 'draft' ? 'draft' : JSON.stringify(m.open)}>
                 {m.open.kind === 'reached' ? (
                   <View style={[styles.fill, styles.phoneReached, { paddingTop: insets.top }]}>
@@ -1200,9 +1274,7 @@ export function MessagesScreen({
                         >
                           {reachedTitle(m, m.open.of)}
                         </Text>
-                        <Text size={15} weight="medium" style={styles.secondary}>
-                          {reachedLine(m, m.open.of, locale)}
-                        </Text>
+                        {reachedHow(m.open.of)}
                       </View>,
                       Math.max(insets.bottom, tokens.spaceLg),
                     )}
@@ -1251,7 +1323,17 @@ export function MessagesScreen({
   if (m.forbidden) pane = null;
   else if (m.phase === 'loading') pane = <LoadingPane />;
   else if (heldOpen && landscape)
-    pane = <HeldPage list={heldList} state={m.held} phone={false} headRef={headRef} />;
+    pane = (
+      <HeldPage
+        {...queue}
+        phone={false}
+        back={
+          heldFrom === 'message' ? (
+            <Back label={reachedTitle(m, 'draft')} onPress={closeHeld} />
+          ) : null
+        }
+      />
+    );
   else if (autoOpen && landscape)
     pane = (
       <CreditsMarks value={credits?.marks ?? {}}>
@@ -1286,7 +1368,10 @@ export function MessagesScreen({
     pane = reached(
       m.open.of,
       m.open.of === 'before' ? null : (
-        <Back label={reachedTitle(m, m.open.of)} onPress={() => dispatch({ type: 'back' })} />
+        <View style={styles.reachedPane}>
+          <Back label={reachedTitle(m, m.open.of)} onPress={() => dispatch({ type: 'back' })} />
+          {reachedHow(m.open.of)}
+        </View>
       ),
       null,
       0,
@@ -1429,34 +1514,6 @@ function PhoneList({
         )}
       </View>
     </View>
-  );
-}
-
-/** A conversation pushed over the list: the platform's push, or a cross-fade with Reduce Motion. */
-function Pushed({ children }: { children: ReactNode }) {
-  const reduced = useReducedMotion();
-  const { width } = useWindowDimensions();
-  const [shift] = useState(() => new Animated.Value(reduced ? 0 : width));
-  const [shown] = useState(() => new Animated.Value(reduced ? 0 : 1));
-
-  useEffect(() => {
-    const run = reduced
-      ? Animated.timing(shown, { toValue: 1, duration: 150, useNativeDriver: true })
-      : Animated.timing(shift, {
-          toValue: 0,
-          duration: 300,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        });
-    run.start();
-
-    return () => run.stop();
-  }, [reduced, shift, shown]);
-
-  return (
-    <Animated.View style={[styles.pushed, { opacity: shown, transform: [{ translateX: shift }] }]}>
-      {children}
-    </Animated.View>
   );
 }
 
@@ -1938,14 +1995,6 @@ const styles = StyleSheet.create({
   title: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },
   phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14 },
   pinned: { position: 'absolute', left: 14, right: 14 },
-  pushed: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: tokens.colorCard,
-  },
   headLine: { lineHeight: 14 * 1.4 },
   phoneUnder: { paddingTop: tokens.spaceMd, paddingHorizontal: tokens.spaceXxl },
   paneUnder: { paddingTop: tokens.spaceMd },
@@ -1975,6 +2024,7 @@ const styles = StyleSheet.create({
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   beforeResend: { gap: tokens.spaceXl },
   reachedTitle: { gap: tokens.spaceXxs },
+  reachedPane: { gap: tokens.spaceSm },
   panes: { flex: 1, flexDirection: 'row' },
   across: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
   under: { gap: tokens.spaceMd },

@@ -107,7 +107,7 @@ final readonly class GuestMessageSerialiser
             $recipients = null === $wentTo ? $count['deliveries'] : Iter\count(Vec\filter($wentTo, $isPresent));
 
             return [
-                ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null, 0 < $recipients, $names),
+                ...$this->summary($message, $conditions, $channels[$id]['channels'] ?? [], $dues[$id] ?? null, 0 < $recipients, $names),
                 ...$count,
                 'deliveries' => $recipients,
             ];
@@ -124,10 +124,11 @@ final readonly class GuestMessageSerialiser
         $seen = $this->guestMessageLooks->on([$id])[$id] ?? [];
         $seen = Dict\select_keys($seen, $this->notRemoved(Vec\keys($seen)));
         $untold = $this->untold($message, $deliveries);
+        $channels = $this->channels([$message])[$id] ?? ['channels' => [], 'toldBy' => []];
         $summary = $this->summary(
             $message,
             $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []),
-            $this->channels([$message])[$id] ?? [],
+            $channels['channels'],
             $this->dues([$id])[$id] ?? null,
             [] !== $deliveries || [] !== $untold,
             $this->changeRecipientNames([$message]),
@@ -147,6 +148,7 @@ final readonly class GuestMessageSerialiser
                 self::COUNTDOWN, self::SCHEDULED => $this->guestMessageSender->people($message),
                 default => null,
             },
+            'toldBy' => [] === $channels['channels'] ? $summary['channels'] : $channels['toldBy'],
             'followUpRecipients' => $followUpRecipients,
             'message' => $message->getBody(),
             ...($message->isChange() ? ['changePreview' => $this->changeNoticeWording->preview($message, $this->locale->getLocale(), $this->changeReceiptItems($message))] : []),
@@ -531,29 +533,35 @@ final readonly class GuestMessageSerialiser
     /**
      * @param list<GuestMessage> $messages
      *
-     * @return array<string, list<string>> the channels each message went by, email first
+     * @return array<string, array{channels: list<string>, toldBy: list<string>}> the channels each message was sent on, email first, and of them those that told anyone: one whose notices waited for credits only once one has been handed over (sc-203693)
      */
     private function channels(array $messages): array
     {
         $changes = Dict\from_entries(Vec\map($messages, static fn (GuestMessage $message): array => [$message->getId()->toRfc4122(), $message->isChange()]));
         // Fan-out writes refusals as failed with a reason and never hands them to the worker.
-        $rows = Type\vec(Type\shape(['source_id' => Type\string(), 'channel' => Type\string(), 'accepted' => Type\bool()]))->coerce($this->connection->fetchAllAssociative(
+        $rows = Type\vec(Type\shape(['source_id' => Type\string(), 'channel' => Type\string(), 'accepted' => Type\bool(), 'told' => Type\bool()]))->coerce($this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT source_id, channel,
-                       bool_or(not_sent_reason IS NULL OR claimed_at IS NOT NULL OR status <> :failed) AS accepted
+                       bool_or(not_sent_reason IS NULL OR claimed_at IS NOT NULL OR status <> :failed) AS accepted,
+                       NOT bool_or(waited_for_credits) OR bool_or(status = :sent) AS told
                 FROM notification_deliveries
                 WHERE type = :type AND source_id IN (:ids) AND round = 0
                 GROUP BY source_id, channel
                 ORDER BY source_id, channel
                 SQL,
-            ['type' => GuestMessageNotice::NAME, 'ids' => Vec\keys($changes), 'failed' => NotificationDeliveryStatus::Failed->value],
+            ['type' => GuestMessageNotice::NAME, 'ids' => Vec\keys($changes), 'failed' => NotificationDeliveryStatus::Failed->value, 'sent' => NotificationDeliveryStatus::Sent->value],
             ['ids' => ArrayParameterType::STRING],
         ));
         $channels = [];
 
         foreach ($rows as $row) {
             if (!$changes[$row['source_id']] || $row['accepted']) {
-                $channels[$row['source_id']][] = $row['channel'];
+                $channels[$row['source_id']] ??= ['channels' => [], 'toldBy' => []];
+                $channels[$row['source_id']]['channels'][] = $row['channel'];
+
+                if ($row['told']) {
+                    $channels[$row['source_id']]['toldBy'][] = $row['channel'];
+                }
             }
         }
 

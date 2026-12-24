@@ -9,6 +9,7 @@ use App\Entity\ProviderIdentity;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\IdentityProvider;
+use App\Http\Access\SignupAvailability;
 use App\Repository\ProviderIdentityRepository;
 use App\Repository\UserRepository;
 use App\Tests\ApiTestCase;
@@ -32,6 +33,19 @@ final class GoogleSignInTest extends ApiTestCase
     {
         parent::setUp();
         $this->client->disableReboot();
+    }
+
+    #[Test]
+    public function previewRefusesCreatingAnAccountThroughTheProvider(): void
+    {
+        self::getContainer()->set(SignupAvailability::class, new SignupAvailability(true));
+        $body = $this->signIn($this->token(['sub' => 'preview-new', 'email' => 'preview@example.com']));
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::SignupClosed->type(), $body['type']);
+        self::assertArrayNotHasKey('accessToken', $body);
+        self::assertSame(0, self::service(UserRepository::class)->count([]));
+        self::assertCount(0, self::getMailerMessages());
     }
 
     #[Test]

@@ -20,6 +20,6 @@ final readonly class RefusalTrace
 
     public function and(self $other): self
     {
-        return new self([...$this->leaves, ...$other->leaves], Vec\unique([...$this->params, ...$other->params]));
+        return new self(Vec\unique([...$this->leaves, ...$other->leaves]), Vec\unique([...$this->params, ...$other->params]));
     }
 }

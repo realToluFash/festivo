@@ -1,7 +1,8 @@
-import { ApiError, type CheckIn, type OrganisationEvent, realtimeTopic } from '@soirely/api-client';
-import { countLine } from '@soirely/domain';
+import { ApiError, type CheckIn, type OrganisationEvent } from '@soirely/api-client';
+import { NO_ANSWER_MS, countLine } from '@soirely/domain';
 import { type BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
+import { Stack } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -9,9 +10,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { api } from '../api.ts';
-import { followReadingAgain } from '../followTopic.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { clockOf } from '../kit/checkIn.ts';
+import { answerWithin } from '../kit/answerWithin.ts';
+import {
+  DOOR_POLL_MS,
+  doorAccessRefused,
+  doorSignInRequired,
+  followDoor,
+  listForScan,
+} from '../kit/doorRead.ts';
 import {
   type ScanRead,
   type WaitingArrival,
@@ -25,7 +33,15 @@ import {
   withWaiting,
   zonedStamp,
 } from '../kit/doorScan.ts';
-import { keepList, keepWaiting, keptList, keptWaiting } from '../kit/doorStore.ts';
+import {
+  forgetList,
+  keepList,
+  keepWaiting,
+  keptList,
+  keptWaiting,
+  retireDoor,
+  settleWaiting,
+} from '../kit/doorStore.ts';
 import { sidebarCardOf } from '../kit/eventTop.ts';
 import { breakableName } from '../kit/nameBreaks.ts';
 import { cardTags } from '../kit/eventsList.ts';
@@ -35,6 +51,7 @@ import type { LayoutKind } from '../layout/classify.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { ArrivedButton } from './CheckInView.tsx';
+import { UnsyncedWarning, refusalSaid, useDoorWayOn } from './DoorUnavailable.tsx';
 import { usePhaseOf } from './Events.tsx';
 import { Glass } from './Glass.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -47,36 +64,52 @@ import { Text } from './Text.tsx';
 import { useCoverStatusBar } from './Welcome.tsx';
 import { useShownTitle } from './useShownTitle.ts';
 
-const READ_AGAIN_MS = 10_000;
 const SIDE_PANEL = 420;
 const UP_PANEL = 540;
+const CAMERA_TOP = 56;
 
 type Shown = { kind: 'guest'; guestId: string; twice: boolean } | { kind: 'notOnList' };
 
 /** The door's list on this device (sc-1301): kept for offline, read again and the waiting arrivals sent whenever the connection answers. */
-function useDoorList(eventId: string, by: string | null) {
+function useDoorList(eventId: string, accountId: string | null, by: string | null) {
   const [list, setList] = useState<CheckIn | null>(null);
   const [restored, setRestored] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
   const [offlineSince, setOfflineSince] = useState<Date | null>(null);
   const [waiting, setWaiting] = useState<WaitingArrival[]>([]);
   const waitingNow = useRef<WaitingArrival[]>([]);
+  const settled = useRef(new Set<WaitingArrival>());
+  const unanswered = useRef(new Set<WaitingArrival>());
+  const listNow = useRef<CheckIn | null>(null);
   const live = useRef(true);
+  const refused = useRef(false);
+  const sendingWaiting = useRef(false);
+  const following = useRef<ReturnType<typeof followDoor> | null>(null);
+  const accepts = useCallback(() => live.current && !refused.current, []);
+
+  const keepUnsettled = useCallback(async () => {
+    if (accountId == null || refused.current) return;
+    const waitingStill = waitingNow.current.filter((one) => !settled.current.has(one));
+    await keepWaiting(accountId, eventId, [...unanswered.current].reduce(waitFor, waitingStill));
+  }, [accountId, eventId]);
 
   const changeWaiting = useCallback(
     (change: (was: WaitingArrival[]) => WaitingArrival[]) => {
+      if (accountId == null || refused.current) return;
       const next = change(waitingNow.current);
       waitingNow.current = next;
       setWaiting(next);
-      void keepWaiting(eventId, next);
+      void keepUnsettled();
     },
-    [eventId],
+    [accountId, keepUnsettled],
   );
 
   const shown = useCallback(
-    (checkIn: CheckIn) => {
-      if (!live.current) return;
+    (checkIn: CheckIn, { keepOffline = false } = {}) => {
+      if (!live.current || refused.current) return;
+      listNow.current = checkIn;
       setList(checkIn);
-      setOfflineSince(null);
+      if (!keepOffline) setOfflineSince(null);
       void keepList(eventId, { checkIn, savedAt: new Date().toISOString() });
     },
     [eventId],
@@ -87,75 +120,157 @@ function useDoorList(eventId: string, by: string | null) {
     setOfflineSince((was) => was ?? new Date());
   }, []);
 
-  const read = useCallback(async () => {
-    try {
-      let checkIn = await api.checkIn(eventId);
-      const sending = waitingNow.current;
-      if (sending.length > 0) {
-        const sent = await sendWaiting(sending, (one) => api.arrive(eventId, one.guestId, one.at));
-        const done = new Set(
-          sending.slice(0, sending.length - sent.left.length).map((one) => one.guestId),
-        );
-        changeWaiting((was) => was.filter((one) => !done.has(one.guestId)));
-        if (sent.checkIn != null) checkIn = sent.checkIn;
-        if (sent.left.length > 0) {
-          lost(new Error('offline'));
-          if (live.current) setList(checkIn);
-          return;
-        }
-      }
-      shown(checkIn);
-    } catch (error) {
-      lost(error);
-    }
-  }, [eventId, changeWaiting, lost, shown]);
+  const read = useCallback(async () => following.current?.read(), []);
+  const verifyWrite = useCallback(
+    (error: unknown) => following.current?.afterFailedWrite(error) ?? 'closed',
+    [],
+  );
 
   useEffect(() => {
+    if (accountId == null) return;
+    let current = true;
     live.current = true;
-    void Promise.all([keptList(eventId), keptWaiting(eventId)]).then(([kept, held]) => {
-      if (!live.current) return;
+    const door = followDoor(eventId, {
+      hasList: () => listNow.current != null,
+      shown,
+      failed: (error) => {
+        const denied = doorAccessRefused(error);
+        if (denied || doorSignInRequired(error)) {
+          refused.current = true;
+          following.current = null;
+          listNow.current = null;
+          setList(null);
+          setOfflineSince(null);
+          if (denied) {
+            waitingNow.current = [];
+            setWaiting([]);
+            void retireDoor(accountId, eventId).then(() => {
+              if (current) setUnavailable(true);
+            });
+          } else void forgetList(eventId);
+          return null;
+        }
+        lost(error);
+        return passesLater(error) ? undefined : null;
+      },
+    });
+    following.current = door;
+    void Promise.all([keptList(eventId), keptWaiting(accountId, eventId)]).then(([kept, held]) => {
+      if (!current || refused.current) return;
       waitingNow.current = held;
       setWaiting(held);
-      setList((was) => was ?? kept?.checkIn ?? null);
+      if (listNow.current == null && kept != null) {
+        listNow.current = kept.checkIn;
+        setList(kept.checkIn);
+      }
       setRestored(true);
-      void read();
+      void door.read();
     });
-    const stop = followReadingAgain(
-      realtimeTopic('EventCheckIn', eventId),
-      () => api.checkInSubscription(eventId),
-      () => void read(),
-      READ_AGAIN_MS,
-    );
 
     return () => {
+      current = false;
       live.current = false;
-      stop();
+      following.current = null;
+      door.stop();
     };
-  }, [eventId, read]);
+  }, [accountId, eventId, lost, shown]);
 
-  const behind = offlineSince != null || waiting.length > 0;
+  const behind = !unavailable && (offlineSince != null || waiting.length > 0);
   useEffect(() => {
     if (!behind) return;
-    const again = setInterval(() => void read(), READ_AGAIN_MS);
+    const again = setInterval(() => void read(), DOOR_POLL_MS);
 
     return () => clearInterval(again);
   }, [behind, read]);
 
+  useEffect(() => {
+    if (
+      accountId == null ||
+      !restored ||
+      list == null ||
+      offlineSince != null ||
+      sendingWaiting.current
+    )
+      return;
+    const sending = waitingNow.current;
+    if (sending.length === 0) return;
+
+    sendingWaiting.current = true;
+    const send = async (one: WaitingArrival) => {
+      if (!accepts()) throw new Error('The door list is no longer open.');
+      try {
+        return await answerWithin(NO_ANSWER_MS, (signal) =>
+          api.arrive(eventId, one.guestId, one.at, signal),
+        );
+      } catch (error) {
+        if ((await verifyWrite(error)) !== 'open')
+          throw new Error('The door list could not be confirmed open.');
+        throw error;
+      }
+    };
+    const answered = (one: WaitingArrival) => {
+      settled.current.add(one);
+      void settleWaiting(accountId, eventId, one);
+    };
+    void sendWaiting(sending, send, answered).then(async ({ left, checkIn }) => {
+      try {
+        if (!live.current) return;
+        const done = new Set(sending.slice(0, sending.length - left.length));
+        if (checkIn != null && (await read()) === undefined) {
+          shown(checkIn, { keepOffline: true });
+        }
+        if (live.current && done.size > 0) {
+          changeWaiting((was) => was.filter((one) => !done.has(one)));
+        }
+      } finally {
+        sendingWaiting.current = false;
+      }
+    });
+  }, [
+    accountId,
+    eventId,
+    restored,
+    list,
+    offlineSince,
+    accepts,
+    verifyWrite,
+    read,
+    shown,
+    changeWaiting,
+  ]);
+
   const arrive = async (personId: string): Promise<'recorded' | 'refused'> => {
-    if (list == null) return 'refused';
-    const keep = () =>
-      changeWaiting((was) =>
-        waitFor(was, { guestId: personId, at: zonedStamp(new Date(), list.timeZone), by }),
-      );
+    if (accountId == null || list == null || !accepts()) return 'refused';
+    const tap = { guestId: personId, at: zonedStamp(new Date(), list.timeZone), by };
+    const keep = () => changeWaiting((was) => waitFor(was, tap));
+    const answered = (one: WaitingArrival) => {
+      unanswered.current.delete(one);
+      void settleWaiting(accountId, eventId, one);
+    };
     if (offlineSince != null) {
       keep();
       return 'recorded';
     }
+    unanswered.current.add(tap);
+    // Stored before it is sent: a refusal, or a force close, while it is out must still count it.
+    await keepUnsettled();
+    if (refused.current) return 'refused';
     try {
-      shown(await api.arrive(eventId, personId));
+      const checkIn = await api.arrive(eventId, personId);
+      for (const one of unanswered.current) if (one.guestId === personId) answered(one);
+      if (accepts() && waitingNow.current.some((one) => one.guestId === personId))
+        changeWaiting((was) => unwait(was, personId));
+      shown(checkIn);
       return 'recorded';
     } catch (error) {
-      if (!passesLater(error)) return 'refused';
+      const later = passesLater(error);
+      const door = await verifyWrite(error);
+      if (!later) {
+        if (door === 'open' || !doorAccessRefused(error)) answered(tap);
+        return 'refused';
+      }
+      if (door === 'closed') return 'refused';
+      if (!unanswered.current.delete(tap)) return 'recorded';
       lost(error);
       keep();
       return 'recorded';
@@ -163,6 +278,7 @@ function useDoorList(eventId: string, by: string | null) {
   };
 
   const undo = async (personId: string): Promise<'undone' | 'refused'> => {
+    if (!accepts()) return 'refused';
     if (waitingNow.current.some((one) => one.guestId === personId)) {
       changeWaiting((was) => unwait(was, personId));
       return 'undone';
@@ -171,7 +287,7 @@ function useDoorList(eventId: string, by: string | null) {
       shown(await api.undoArrival(eventId, personId));
       return 'undone';
     } catch (error) {
-      lost(error);
+      if ((await verifyWrite(error)) !== 'closed') lost(error);
       return 'refused';
     }
   };
@@ -179,8 +295,19 @@ function useDoorList(eventId: string, by: string | null) {
   return {
     checkIn: list == null ? null : withWaiting(list, waiting),
     restored,
+    unavailable,
+    accepts,
     offlineSince,
     waiting: waiting.length,
+    scanList: () =>
+      listForScan(
+        () => (listNow.current == null ? null : withWaiting(listNow.current, waitingNow.current)),
+        offlineSince != null,
+        async () => {
+          const fresh = await read();
+          return fresh == null ? fresh : withWaiting(fresh, waitingNow.current);
+        },
+      ),
     arrive,
     undo,
   };
@@ -431,11 +558,53 @@ function Closed({
   );
 }
 
-function OfflineStrip({ words }: { words: string }) {
+export function ScanUnavailable({
+  big,
+  label,
+  unsynced,
+  onBack,
+}: {
+  big: boolean;
+  label: string;
+  unsynced: number;
+  onBack: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.result} testID="scan.result.accessEnded">
+      <View
+        style={styles.bigDisc}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Glyph name="info" size={22} ink={tokens.colorInk} weight={2.2} />
+      </View>
+      <Text size={20} weight="bold" accessibilityRole="header" style={styles.head}>
+        {t('eventsScreen.notFound')}
+      </Text>
+      <UnsyncedWarning count={unsynced} />
+      <Pill
+        label={label}
+        kind="secondary"
+        grows
+        height={big ? tokens.sizeHitPhoneHero : 48}
+        onPress={onBack}
+        testID="scan.accessEnded.back"
+      />
+    </View>
+  );
+}
+
+function OfflineStrip({ words, fits }: { words: string; fits: boolean }) {
   return (
     <View style={styles.strip} testID="scan.offline">
       <Glyph name="alert" size={17} ink={tokens.colorAttentionText} weight={2.3} />
-      <Text size={14.5} weight="semibold" style={[styles.grow, styles.figures, styles.stripWords]}>
+      <Text
+        size={14.5}
+        weight="semibold"
+        style={[fits ? styles.stripFits : styles.grow, styles.figures, styles.stripWords]}
+      >
         {words}
       </Text>
     </View>
@@ -469,11 +638,13 @@ function Viewfinder({ side }: { side: number }) {
 export function ScannerView({
   eventId,
   kind,
+  cameFrom,
   onBack,
   onSearch,
 }: {
   eventId: string;
   kind: LayoutKind;
+  cameFrom?: string | undefined;
   onBack: () => void;
   onSearch: () => void;
 }) {
@@ -482,7 +653,8 @@ export function ScannerView({
   useCoverStatusBar('light', false);
   const insets = useSafeAreaInsets();
   const { account } = useSignedIn();
-  const door = useDoorList(eventId, account?.name ?? null);
+  const door = useDoorList(eventId, account?.id ?? null, account?.name ?? null);
+  const wayOn = useDoorWayOn(eventId, door.unavailable, cameFrom);
   const [permission, requestPermission] = useCameraPermissions();
   const [shownScan, setShownScan] = useState<Shown | null>(null);
   const [undoable, setUndoable] = useState<ReadonlySet<string>>(new Set());
@@ -493,7 +665,10 @@ export function ScannerView({
   const phase = usePhaseOf(event, now);
   const big = kind === 'phone';
   const tell = (words: string) => setTold((was) => ({ words, tap: (was?.tap ?? 0) + 1 }));
-  useReadOut(told?.words ?? null, { answer: told?.tap });
+  const words = door.unavailable ? refusalSaid(t, wayOn.unsynced) : (told?.words ?? null);
+  useReadOut(wayOn.focused ? words : null, {
+    answer: door.unavailable ? undefined : told?.tap,
+  });
 
   const asked = useRef(false);
   useEffect(() => {
@@ -516,8 +691,8 @@ export function ScannerView({
   }, [eventId, kind]);
 
   const checkIn = door.checkIn;
-  const cameraOff = permission?.status === 'denied';
-  const noList = door.restored && checkIn == null && door.offlineSince != null;
+  const cameraOff = !door.unavailable && permission?.status === 'denied';
+  const noList = !door.unavailable && door.restored && checkIn == null && door.offlineSince != null;
   const cameraOpen = permission?.granted === true && checkIn != null;
   const nothingNew = t('checkIn.scan.nothingNew');
 
@@ -534,11 +709,12 @@ export function ScannerView({
         : peopleOf(t, read, checkIn, shownScan.twice, currentLocale())
       : null;
 
-  const onScanned = ({ data }: BarcodeScanningResult) => {
-    if (reading.current || shownScan != null || checkIn == null) return;
+  const onScanned = async ({ data }: BarcodeScanningResult) => {
+    if (reading.current || shownScan != null || checkIn == null || !door.accepts()) return;
     reading.current = true;
-    const answer = (found: ScanRead) => {
+    const answer = (found: ScanRead, list: CheckIn) => {
       reading.current = false;
+      if (!door.accepts()) return;
       setUndoable(new Set());
       if (found.kind === 'notOnList') {
         setShownScan({ kind: 'notOnList' });
@@ -547,20 +723,28 @@ export function ScannerView({
       }
       const twice = found.arrived != null;
       setShownScan({ kind: 'guest', guestId: found.guest.id, twice });
-      tell(saidOf(peopleOf(t, found, checkIn, twice, currentLocale()), twice, nothingNew));
+      tell(saidOf(peopleOf(t, found, list, twice, currentLocale()), twice, nothingNew));
     };
     if (!isCheckInCode(data)) {
-      answer({ kind: 'notOnList' });
+      answer({ kind: 'notOnList' }, checkIn);
       return;
     }
-    void digestStringAsync(CryptoDigestAlgorithm.SHA256, data).then(
-      (digest) => answer(scanned(checkIn, digest)),
-      () => answer({ kind: 'notOnList' }),
-    );
+    const digest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, data).catch(() => null);
+    if (digest == null) {
+      answer({ kind: 'notOnList' }, checkIn);
+      return;
+    }
+    const list = await door.scanList();
+    if (list == null) {
+      reading.current = false;
+      return;
+    }
+    answer(scanned(list, digest), list);
   };
 
   const arrive = (person: Person) => {
     void door.arrive(person.id).then((done) => {
+      if (!door.accepts()) return;
       if (done === 'recorded') {
         setUndoable((was) => new Set(was).add(person.id));
         tell(t('checkIn.arrivedName', { name: person.name }));
@@ -569,6 +753,7 @@ export function ScannerView({
   };
   const undo = (person: Person) => {
     void door.undo(person.id).then((done) => {
+      if (!door.accepts()) return;
       if (done === 'undone') {
         setUndoable((was) => {
           const next = new Set(was);
@@ -593,23 +778,27 @@ export function ScannerView({
           });
   const countWords = checkIn == null ? null : countLine(t, checkIn.count);
 
-  const panel =
-    cameraOff || noList ? (
-      <Closed cameraOff={cameraOff} big={big} onSearch={onSearch} />
-    ) : shownScan == null || read == null ? null : (
-      <Result
-        key={shownScan.kind === 'guest' ? shownScan.guestId : 'notOnList'}
-        people={people}
-        twice={shownScan.kind === 'guest' && shownScan.twice}
-        undoable={undoable}
-        big={big}
-        onArrive={arrive}
-        onUndo={undo}
-        onNext={() => setShownScan(null)}
-        onSearch={onSearch}
-      />
+  const panel = door.unavailable ? (
+    <ScanUnavailable big={big} label={wayOn.label} unsynced={wayOn.unsynced} onBack={wayOn.go} />
+  ) : cameraOff || noList ? (
+    <Closed cameraOff={cameraOff} big={big} onSearch={onSearch} />
+  ) : shownScan == null || read == null ? null : (
+    <Result
+      key={shownScan.kind === 'guest' ? shownScan.guestId : 'notOnList'}
+      people={people}
+      twice={shownScan.kind === 'guest' && shownScan.twice}
+      undoable={undoable}
+      big={big}
+      onArrive={arrive}
+      onUndo={undo}
+      onNext={() => setShownScan(null)}
+      onSearch={onSearch}
+    />
+  );
+  const strip =
+    offlineWords == null ? null : (
+      <OfflineStrip words={offlineWords} fits={kind === 'tabletPortrait'} />
     );
-  const strip = offlineWords == null ? null : <OfflineStrip words={offlineWords} />;
   const paused = panel != null;
   const camera =
     cameraOpen && !cameraOff ? (
@@ -633,20 +822,22 @@ export function ScannerView({
   );
   const top = (
     <View style={[styles.top, kind === 'tabletLandscape' && styles.topWide]}>
-      <Pressable
-        onPress={onBack}
-        style={({ pressed }) => [styles.glassBack, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={t('frame.backTo', { place: t('checkIn.title') })}
-        testID="scan.back"
-      >
-        <Glass height={44} style={styles.backGlass}>
-          <Glyph name="back" size={18} ink={tokens.colorInkOnDark} weight={2.4} />
-          <Text size={15} weight="semibold" accessible={false} style={styles.white}>
-            {t('checkIn.title')}
-          </Text>
-        </Glass>
-      </Pressable>
+      {!door.unavailable && (
+        <Pressable
+          onPress={onBack}
+          style={({ pressed }) => [styles.glassBack, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={t('frame.backTo', { place: t('checkIn.title') })}
+          testID="scan.back"
+        >
+          <Glass height={44} style={styles.backGlass}>
+            <Glyph name="back" size={18} ink={tokens.colorInkOnDark} weight={2.4} />
+            <Text size={15} weight="semibold" accessible={false} style={styles.white}>
+              {t('checkIn.title')}
+            </Text>
+          </Glass>
+        </Pressable>
+      )}
       <View style={styles.title} pointerEvents="none">
         <Text size={17} weight="bold" accessibilityRole="header" style={styles.white}>
           {t('checkIn.scan.title')}
@@ -659,6 +850,7 @@ export function ScannerView({
     const shownEvent = event == null ? null : sidebarCardOf(event, phase);
     return (
       <View style={styles.side} testID="scan.screen">
+        {door.unavailable && <Stack.Screen options={{ gestureEnabled: false }} />}
         <View
           style={[
             styles.camera,
@@ -712,6 +904,7 @@ export function ScannerView({
       style={[styles.camera, camera == null && styles.closed, { paddingTop: insets.top }]}
       testID="scan.screen"
     >
+      {door.unavailable && <Stack.Screen options={{ gestureEnabled: false }} />}
       {camera}
       {top}
       <View style={[styles.under, portrait && [styles.underWide, { top: insets.top + 10 }]]}>
@@ -726,14 +919,30 @@ export function ScannerView({
       )}
       {panel != null && (
         <View
-          style={
-            portrait
-              ? [styles.float, { bottom: Math.max(insets.bottom, 36) }]
-              : [styles.sheet, { paddingBottom: Math.max(insets.bottom, 34) }]
-          }
+          style={[
+            styles.panelRoom,
+            {
+              top: insets.top + CAMERA_TOP + tokens.spaceMd,
+              paddingBottom: portrait ? Math.max(insets.bottom, 36) : 0,
+            },
+          ]}
+          pointerEvents="box-none"
         >
-          {!portrait && <View style={styles.grip} />}
-          {panel}
+          <View style={portrait ? styles.float : styles.sheet}>
+            {!portrait && <View style={styles.grip} />}
+            <ScrollView
+              style={styles.panelScroll}
+              contentContainerStyle={
+                portrait
+                  ? styles.floatBody
+                  : [styles.sheetBody, { paddingBottom: Math.max(insets.bottom, 34) }]
+              }
+              alwaysBounceVertical={false}
+              testID="scan.panel"
+            >
+              {panel}
+            </ScrollView>
+          </View>
         </View>
       )}
     </View>
@@ -755,6 +964,7 @@ const CORNER = {
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  stripFits: { flexShrink: 1 },
   white: { color: tokens.colorInkOnDark },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
@@ -764,7 +974,7 @@ const styles = StyleSheet.create({
   closed: { backgroundColor: tokens.colorDarkInset },
   side: { flex: 1, flexDirection: 'row', backgroundColor: tokens.colorDark },
   top: {
-    height: 56,
+    height: CAMERA_TOP,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: tokens.spaceLg,
@@ -803,18 +1013,17 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInk,
     opacity: 0.38,
   },
+  panelRoom: { position: 'absolute', right: 0, bottom: 0, left: 0, justifyContent: 'flex-end' },
+  panelScroll: { flexGrow: 0 },
   sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
+    flexShrink: 1,
     gap: tokens.spaceLg,
     paddingTop: 10,
-    paddingHorizontal: tokens.spaceXxl,
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     backgroundColor: tokens.colorCard,
   },
+  sheetBody: { paddingHorizontal: tokens.spaceXxl },
   grip: {
     width: 38,
     height: 5,
@@ -823,14 +1032,17 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorBorder,
   },
   float: {
-    position: 'absolute',
+    flexShrink: 1,
     alignSelf: 'center',
     width: UP_PANEL,
+    borderRadius: 28,
+    overflow: 'hidden',
+    backgroundColor: tokens.colorCard,
+  },
+  floatBody: {
     paddingTop: 22,
     paddingBottom: tokens.spaceXxl,
     paddingHorizontal: tokens.spaceXxl,
-    borderRadius: 28,
-    backgroundColor: tokens.colorCard,
   },
   sidePanel: {
     width: SIDE_PANEL,

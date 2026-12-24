@@ -102,6 +102,11 @@
     "ssoThroughLine": "Your address is at {{domain}}, so {{provider}} signs you in. You will not need a Soirely password.",
     "ssoRequiredLine": "A password, Google and Apple are not used for {{domain}}."
   },
+  "signupClosed": {
+    "title": "Soirely is not open yet",
+    "body": "You cannot create an account for now.",
+    "support": "Questions? Email {{address}}"
+  },
   "register": {
     "title": "Create your account",
     "name": "Full name",
@@ -2559,7 +2564,7 @@
     "replyReceived": "Reply received",
     "recordReply": "Record a reply",
     "sendReminder": "Send reminder",
-    "recordFor": "For {{name}}. It counts as their reply, marked as recorded by you.",
+    "recordCounts": "This counts as their reply and will be marked as recorded by you.",
     "theirReply": "Their reply",
     "howTold": "How did they tell you?",
     "toldHow": {
@@ -2579,6 +2584,7 @@
     "householdTitle": "Household",
     "householdComing_one": "{{count, number}} of {{people, number}} coming",
     "householdComing_other": "{{count, number}} of {{people, number}} coming",
+    "invitationHolder": "Invitation holder",
     "invitationHolderLine": "Invitation holder · {{reply}}",
     "householdWhoComing": "Who’s coming",
     "householdRecordPlaces_one": "{{count, number}} of {{people, number}} coming. Untick anyone who isn’t coming.",
@@ -2752,8 +2758,13 @@
     "flaggedLine": "Someone who opened {{name}}’s link told us it was not meant for them. The reply is unchanged. Replace the link so the old one stops working, then send {{name}} the new one.",
     "notCopied": "Not copied. The link is not on your clipboard. Try again.",
     "linkReplacedOn": "Link replaced {{date}}",
-    "linkReplacedSent": "The old link no longer works.",
-    "linkReplacedLine": "They still hold the old one until you send the new link.",
+    "linkReplacementNotice": {
+      "unsent": "Soirely has not sent the new link yet.",
+      "pending": "Soirely’s message with the new link is waiting to be sent.",
+      "sent": "Soirely sent the new link.",
+      "notSent": "Soirely could not send the new link.",
+      "unknown": "There is no record of whether Soirely sent the new link."
+    },
     "withGroup": "{{reply}} · {{group}}",
     "repliesClosedManage": "Replies closed on {{date}}. Record a reply opens again if you let them change their reply.",
     "repliesClosedOn": "Replies closed on {{date}}.",
@@ -3614,6 +3625,9 @@
     "close": "Close",
     "failed": "Check-in did not load. Check your connection and try again.",
     "tryAgain": "Try again",
+    "unsynced_one": "{{count, number}} offline arrival could not be confirmed as synced",
+    "unsynced_other": "{{count, number}} offline arrivals could not be confirmed as synced",
+    "unsyncedAsk": "Ask the organiser to check the arrival count.",
     "scan": {
       "title": "Scan a code",
       "pointAtCode": "Point at the code",
@@ -5930,7 +5944,8 @@
     "ownersSent_one": "The owner has been sent the link to Plan and billing.",
     "ownersSent_other": "The owners have been sent the link to Plan and billing.",
     "letThemKnowBy": "Let them know by",
-    "smsReaches": "SMS reaches {{count, number}} of {{total, number}}",
+    "smsReaches_one": "SMS reaches {{count, number}} of {{total, number}}",
+    "smsReaches_other": "SMS reaches {{count, number}} of {{total, number}}",
     "whatsAppReaches": "WhatsApp reaches {{count, number}} of {{total, number}}",
     "noMobile_one": "{{count, number}} has no mobile number",
     "noMobile_other": "{{count, number}} have no mobile number",
@@ -5957,6 +5972,7 @@
     "stoppedTextsCount_other": "{{count, number}} stopped texts",
     "held": {
       "waitingForCredits": "Waiting for credits",
+      "empty": "No messages are waiting for credits.",
       "inOrder": "In the order they were held.",
       "lineSms": "SMS · {{count, number}}",
       "lineWhatsApp": "WhatsApp · {{count, number}}",
@@ -6434,6 +6450,8 @@
     "inApp": "The payment cannot be made in the app."
   },
   "seating": {
+    "needsOf": "Access needs",
+    "accessRequestSaid": "Access needs, {{name}}: {{request}}",
     "cancel": "Cancel",
     "change": "Change",
     "clearSearch": "Clear search and group",

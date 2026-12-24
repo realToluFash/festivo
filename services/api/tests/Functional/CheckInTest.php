@@ -348,6 +348,37 @@ final class CheckInTest extends ApiTestCase
     }
 
     #[Test]
+    public function anEndedOutsideGrantAddsNobodyEvenForATapBeforeItEndedAndKeepsWhatWasConfirmed(): void
+    {
+        $confirmed = $this->add(self::ADAEZE);
+        $late = $this->add('Bisi Adewale');
+        $door = $this->account('door@lagoslights.example', 'Door');
+        $granted = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/people', ['address' => 'door@lagoslights.example', 'role' => 'can_check_in']);
+        self::assertSame(201, $this->statusCode(), Json\encode($granted));
+        $person = Type\shape(['id' => Type\string()], true)->coerce($granted['person'] ?? null)['id'];
+        self::mockTime(new DateTimeImmutable(self::OPEN));
+        $this->client->setServerParameter('HTTP_X_DEVICE_ID', self::DEVICE);
+        $this->as($door, 'POST', $this->checkIn() . '/arrivals', ['guestId' => $confirmed]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->as($this->owner, 'DELETE', '/api/events/' . $this->eventId . '/people/' . $person);
+        self::assertSame(204, $this->statusCode());
+
+        $this->as($door, 'GET', $this->checkIn());
+        self::assertSame(404, $this->statusCode());
+        $this->as($door, 'POST', $this->checkIn() . '/arrivals', ['guestId' => $late, 'arrivedAt' => '2030-11-14T19:30:00+01:00']);
+        self::assertSame(404, $this->statusCode());
+        $this->as($door, 'POST', $this->checkIn() . '/walk-ins', ['fullName' => 'Kemi Olatunji']);
+        self::assertSame(404, $this->statusCode());
+
+        $read = $this->as($this->owner, 'GET', $this->checkIn());
+        self::assertNotNull($this->row($read, $confirmed)['arrival']);
+        self::assertNull($this->row($read, $late)['arrival']);
+        self::assertSame(['attended' => 1, 'expected' => 1], $read['count'] ?? null);
+        self::assertCount(2, Type\shape(['guests' => Type\vec(Type\mixed())], true)->coerce($read)['guests']);
+    }
+
+    #[Test]
     public function anArrivedGuestOrOneWithAnArrivedCompanionStaysOnTheListUntilTheArrivalIsUndone(): void
     {
         $guest = $this->add(self::ADAEZE, ['Obi Okonkwo']);

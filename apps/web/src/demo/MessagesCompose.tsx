@@ -75,11 +75,15 @@ import { ToPopover } from './MessagesTo.tsx';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsReachNamed, SmsShuts, SmsWait } from './MessagesSms.tsx';
 import { namedIn } from './cannotText.ts';
+import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
+import { COUNTING_MS, countKeyOf, useCounted } from './messagesCount.ts';
 import { smsReachLine } from './messagesSms.ts';
 import { WaitBlock, WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { waitsCheckOf, waitsOf } from './messagesWaits.ts';
+import { FollowCheckStatus, FollowChecksHeld } from './MessagesFollowCheck.tsx';
+import { followCheckPlanOf, useFollowCheck } from './messagesFollowCheck.ts';
 
 import '../routes/app/events/scheduledEditFooter.css';
 
@@ -108,12 +112,16 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const byId = useId();
   const whoId = useId();
   const toWords = useToRowWords();
-  const pill = draft == null ? '' : toWords.pill(draft.to, event.book);
+  const counted = useCounted(draft?.to, event);
+  const pill = draft == null ? '' : toWords.pill(draft.to, event.book, event.world, counted.onChip);
   const tight = useToRowTight(toRow, `${pill} ${toWords.lang} ${draft?.step ?? ''}`);
   const listLater = useLater();
   const [listTries, setListTries] = useState(0);
   const [listChecking, setListChecking] = useState(false);
   const latest = useRef(draft);
+  const words = useFooterWords();
+  const checkLater = useLater();
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => viewed(), [viewed]);
   useEffect(() => {
@@ -124,7 +132,9 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
   const current = draft;
   const listFailed = draft.listFails != null;
-  const smsLine = draft.ticks.sms ? smsReachLine(smsSampleOf(draft.to, draft.closed)) : null;
+  const reaches = !counted.unknown && counted.count !== 0;
+  const smsLine =
+    reaches && draft.ticks.sms ? smsReachLine(smsSampleOf(draft.to, draft.closed)) : null;
 
   function loadList(): void {
     if (listChecking) return;
@@ -143,7 +153,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
       act({ kind: 'draft', draft: { listFails: undefined } });
       if (!onRetry) return;
-      focus((countOf(now.to, event.book.groups) ?? 0) === 0 ? 'to-chip' : 'preview');
+      focus((countOf(now.to, event.book.groups, event.world) ?? 0) === 0 ? 'to-chip' : 'preview');
     });
   }
   const following = !isNew(draft.thread) || outsIn(inbox, draft.thread).length > 0;
@@ -156,7 +166,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     }
     const said = refusalsOfDraft(current);
     const first = firstRefused(said);
-    const why = refusalOf(current.to, event.book.groups);
+    const why = refusalOf(current.to, event.book.groups, counted.count);
 
     setWrong(said);
     setRefused(why);
@@ -172,6 +182,27 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     }
     act({ kind: 'draft', draft: { step: 'check' } });
     focus('check');
+    setChecking(counted.unknown);
+    if (counted.unknown) checkLater(COUNTING_MS, checkAnswered);
+  }
+
+  /** The count was not known at Send, so the check itself finds out whether To reaches anybody. */
+  function checkAnswered(): void {
+    const now = latest.current;
+
+    setChecking(false);
+    if (now?.step !== 'check') return;
+    counted.learn(now.to);
+
+    const why = refusalOf(
+      now.to,
+      event.book.groups,
+      countOf(now.to, event.book.groups, event.world),
+    );
+
+    setRefused(why);
+    if (why != null) act({ kind: 'draft', draft: { step: 'write' } });
+    focus(why == null ? 'check' : 'refused');
   }
 
   function go(): void {
@@ -192,6 +223,12 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     act({ kind: 'draft', draft: { step: 'write', seeAll: false, going: undefined } });
     focus('body');
   }
+
+  const check = checking ? (
+    <CheckLoading onEscape={edit} />
+  ) : (
+    <CheckCard draft={draft} onChange={edit} onLater={() => setLater(true)} onGo={go} />
+  );
 
   return (
     <div className="mg-in is-compose">
@@ -252,6 +289,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                     focus('to-chip');
                   }}
                   choosingFirst={toChoosing}
+                  counted={counted}
                 />
               )}
             </div>
@@ -304,7 +342,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           ) : (
             <SmsReach line={smsLine} />
           )}
-          {draft.ticks.whatsApp && <WhatsAppReach line={whatsAppLine(draft.to)} />}
+          {reaches && draft.ticks.whatsApp && <WhatsAppReach line={whatsAppLine(draft.to)} />}
           <Instead line={insteadOf(draft.to, draft.ticks)} />
         </header>
       )}
@@ -317,11 +355,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           aria-label={MW.writeFollowUp}
         >
           <StreamItems thread={draft.thread} />
-          {draft.step === 'check' && (
-            <li className="mg-said is-host">
-              <CheckCard draft={draft} onChange={edit} onLater={() => setLater(true)} onGo={go} />
-            </li>
-          )}
+          {draft.step === 'check' && <li className="mg-said is-host">{check}</li>}
           {draft.step === 'write' && stop.refusals > 0 && (
             <li className="mg-said is-host">
               <StoppedSlot stop={stop} />
@@ -342,10 +376,13 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
         </ol>
       ) : (
         <div className={draft.step === 'preview' ? 'mg-compose-body is-top' : 'mg-compose-body'}>
+          {draft.step === 'write' && (
+            <CountHeld plan={event.plan} hold={counted} asking={countKeyOf(draft.to)} />
+          )}
           {draft.step === 'preview' ? (
             <Preview draft={draft} />
           ) : draft.step === 'check' ? (
-            <CheckCard draft={draft} onChange={edit} onLater={() => setLater(true)} onGo={go} />
+            check
           ) : stop.refusals > 0 ? (
             <StoppedSlot stop={stop} />
           ) : inbox.cancelled ? (
@@ -385,17 +422,23 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                   checking={listChecking}
                   onRetry={loadList}
                 />
+              ) : counted.failed ? (
+                <CountLost
+                  onRetry={() => {
+                    counted.again();
+                    focus('preview');
+                  }}
+                />
               ) : null
             }
             previewOff={
-              listFailed
-                ? null
-                : draft.nobodyLeft?.to === draft.to
-                  ? filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
-                  : (countOf(draft.to, event.book.groups) ?? 0) === 0
-                    ? PW.nobodyToPreview
-                    : null
+              listFailed ? null : draft.nobodyLeft?.to === draft.to ? (
+                filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
+              ) : !counted.unknown && (counted.count ?? 0) === 0 ? (
+                <span lang={words.lang}>{words.nobodyToPreview}</span>
+              ) : null
             }
+            previewWaits={counted.unknown}
             onDraft={(next) => {
               if (next.subject != null) fixed('subject', next);
               if (next.body != null) fixed('body', next);
@@ -434,6 +477,20 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** In place of the check while Send finds out whether To reaches anybody (sc-203614). */
+export function CheckLoading({ onEscape }: { onEscape: () => void }) {
+  const words = useFooterWords();
+
+  return (
+    <div className="mg-check" role="status" aria-busy="true" lang={words.lang}>
+      <OnEscape then={onEscape} />
+      <p className="mg-check-sentence" tabIndex={-1} data-focus="check">
+        {words.loadingNumbers}
+      </p>
     </div>
   );
 }
@@ -519,6 +576,43 @@ function read(node: Node): Segment[] {
   }, []);
 }
 
+const sizeOf = (part: Segment) => (part.kind === 'text' ? part.text.length : 1);
+
+/** How far the caret is from the end of the box, a chip counting as one; null when it is not in the box. */
+function caretFromEnd(field: HTMLElement): number | null {
+  const at = window.getSelection();
+
+  if (at?.focusNode == null || document.activeElement !== field || !field.contains(at.focusNode))
+    return null;
+
+  const after = document.createRange();
+
+  after.setStart(at.focusNode, at.focusOffset);
+  after.setEnd(field, field.childNodes.length);
+
+  return read(after.cloneContents()).reduce((sum, part) => sum + sizeOf(part), 0);
+}
+
+function caretBack(field: HTMLElement, fromEnd: number): void {
+  const nodes = [...field.childNodes];
+  let left = fromEnd;
+  let at = nodes.length;
+
+  for (; at > 0; at -= 1) {
+    const node = nodes[at - 1]!;
+    const text = node.nodeType === Node.TEXT_NODE;
+    const size = text ? (node.textContent ?? '').length : 1;
+
+    if (text && left <= size) {
+      window.getSelection()?.collapse(node, size - left);
+      return;
+    }
+    if (left === 0) break;
+    left -= size;
+  }
+  window.getSelection()?.collapse(field, at);
+}
+
 function MessageField({
   body,
   seed,
@@ -545,8 +639,17 @@ function MessageField({
   }, [body]);
 
   useLayoutEffect(() => {
-    box.current?.replaceChildren(...first.current.map(nodeOf));
-    toEnd.current = (box.current?.childNodes.length ?? 0) > 0;
+    const field = box.current;
+    if (field == null) return;
+
+    const fromEnd = caretFromEnd(field);
+    const kept = plainOf(first.current).endsWith(plainOf(read(field)));
+
+    field.replaceChildren(...first.current.map(nodeOf));
+    toEnd.current = field.childNodes.length > 0;
+    if (fromEnd == null || !kept) return;
+    caretBack(field, fromEnd);
+    toEnd.current = false;
   }, [seed]);
 
   return (
@@ -593,6 +696,7 @@ export function Composer({
   onDraft,
   editing,
   previewOff = null,
+  previewWaits = false,
   listFailed = null,
   follows,
 }: {
@@ -604,7 +708,9 @@ export function Composer({
   onPreview: () => void;
   onDraft: (draft: Partial<Draft>) => void;
   editing?: { onChangeWhen: () => void };
-  previewOff?: string | null;
+  previewOff?: ReactNode;
+  /** Off while whether To reaches anybody is not known (sc-203614). */
+  previewWaits?: boolean;
   listFailed?: ReactNode;
   follows?: number | undefined;
 }) {
@@ -712,7 +818,7 @@ export function Composer({
             className="desk-text mg-preview-tool"
             data-focus="preview"
             aria-describedby={previewOff == null ? undefined : offId}
-            {...offButton(previewOff != null || listFailed != null)}
+            {...offButton(previewOff != null || listFailed != null || previewWaits)}
             onClick={onPreview}
           >
             <Glyph name="eye" size={17} weight={2.2} />
@@ -782,8 +888,13 @@ export function CheckCard({
   const check = inbox.balance === 0 ? waitsCheckOf(counted, draft.to, draft.ticks) : counted;
   const waits = inbox.balance === 0 ? waitsOf(check, draft.ticks) : null;
   const sentenceId = useId();
+  const recheckId = useId();
+  const recheck = useFollowCheck(followCheckPlanOf(to.state));
+  const follows = draft.follows != null;
+  const known = !follows || recheck.at === 'known';
   const listing = draft.seeAll === true && check.cantTell > 0;
   const waiting = draft.going === 'waiting';
+  const off = waiting || !known;
   const notSent =
     draft.going === 'offline' ? MW.failOffline : draft.going === 'refused' ? MW.failRefused : null;
 
@@ -792,7 +903,19 @@ export function CheckCard({
     focus(open ? 'see-all' : 'see-all-open');
   }
 
-  return (
+  function tick(ticks: Draft['ticks']): void {
+    act({ kind: 'draft', draft: follows ? { ticks, going: undefined } : { ticks } });
+    if (follows) recheck.ask(ticks);
+  }
+
+  function retry(): void {
+    const onRetry = document.activeElement?.closest('.mgi-list-failed') != null;
+
+    recheck.ask(draft.ticks);
+    if (onRetry) focus('check');
+  }
+
+  const card = (
     <div
       className="mg-check"
       role="alertdialog"
@@ -820,6 +943,11 @@ export function CheckCard({
           check={check}
           waits={waits}
           waiting={waiting}
+          known={known}
+          status={
+            follows ? <FollowCheckStatus id={recheckId} check={recheck} onRetry={retry} /> : null
+          }
+          onTicks={tick}
           onSeeAll={() => seeAll(true)}
           onGo={onGo}
         />
@@ -829,7 +957,8 @@ export function CheckCard({
           type="button"
           className="button button-primary mg-go"
           data-focus="go"
-          {...offButton(waiting)}
+          aria-describedby={known ? undefined : recheckId}
+          {...offButton(off)}
           onClick={() => (onGo == null ? act({ kind: 'press' }) : onGo())}
         >
           {many('sendTo', check.count)}
@@ -838,7 +967,8 @@ export function CheckCard({
           type="button"
           className="desk-text"
           data-focus="later"
-          {...offButton(waiting)}
+          aria-describedby={known ? undefined : recheckId}
+          {...offButton(off)}
           onClick={onLater}
         >
           {MW.later}
@@ -862,6 +992,15 @@ export function CheckCard({
         </p>
       )}
     </div>
+  );
+
+  return follows ? (
+    <>
+      {card}
+      <FollowChecksHeld check={recheck} />
+    </>
+  ) : (
+    card
   );
 }
 
@@ -901,6 +1040,9 @@ function CheckBody({
   check,
   waits,
   waiting,
+  known,
+  status,
+  onTicks,
   onSeeAll,
   onGo,
 }: {
@@ -908,15 +1050,17 @@ function CheckBody({
   check: Check;
   waits: ReturnType<typeof waitsOf> | null;
   waiting: boolean;
+  /** False while a follow-up's channels are checked again, or that check was lost: nothing it said before shows (sc-204301). */
+  known: boolean;
+  status: ReactNode;
+  onTicks: (ticks: Draft['ticks']) => void;
   onSeeAll: () => void;
   onGo?: (() => void) | undefined;
 }) {
-  const { act } = useInbox();
-
   return (
     <>
       <p className="mg-check-line">
-        {[MW.goesOnPage, check.told].filter((line) => line != null).join(' ')}
+        {[MW.goesOnPage, known ? check.told : null].filter((line) => line != null).join(' ')}
       </p>
       <div className="mg-ticks" role="group" aria-label={MW.letThemKnowBy}>
         {CHANNELS.map((channel) => (
@@ -925,16 +1069,12 @@ function CheckBody({
             word={channelWord(channel)}
             on={draft.ticks[channel]}
             off={waiting}
-            onToggle={() =>
-              act({
-                kind: 'draft',
-                draft: { ticks: { ...draft.ticks, [channel]: !draft.ticks[channel] } },
-              })
-            }
+            onToggle={() => onTicks({ ...draft.ticks, [channel]: !draft.ticks[channel] })}
           />
         ))}
       </div>
-      {check.pills.length > 0 && (
+      {status}
+      {known && check.pills.length > 0 && (
         <ul className="mg-pills">
           {check.pills.map((pill) => (
             <li key={pill.channel}>
@@ -945,10 +1085,22 @@ function CheckBody({
         </ul>
       )}
       {draft.closed == null ? (
-        <SmsReach line={check.sms} />
+        <SmsReach line={known ? check.sms : null} />
       ) : (
-        <SmsReachNamed line={check.sms} names={check.smsNames ?? []} />
+        <SmsReachNamed
+          line={known ? check.sms : null}
+          names={known ? (check.smsNames ?? []) : []}
+        />
       )}
+      {known && <CheckFigures check={check} onSeeAll={onSeeAll} />}
+      {known && waits != null && <WaitBlock waits={waits} off={waiting} onGo={onGo} />}
+    </>
+  );
+}
+
+function CheckFigures({ check, onSeeAll }: { check: Check; onSeeAll: () => void }) {
+  return (
+    <>
       {check.whatsApp != null && <WhatsAppReach line={check.whatsApp} />}
       <Instead line={check.instead} />
       {check.smsOff != null && <p className="mg-cant-head">{check.smsOff}</p>}
@@ -972,7 +1124,6 @@ function CheckBody({
       )}
       {check.credits != null && <p className="mg-credits">{check.credits}</p>}
       <SmsWait line={check.wait} />
-      {waits != null && <WaitBlock waits={waits} off={waiting} onGo={onGo} />}
     </>
   );
 }

@@ -5,9 +5,12 @@ const native = vi.hoisted(() => ({
   sendAccessibilityEvent: vi.fn(),
   setAccessibilityFocus: vi.fn(),
   focus: vi.fn<(tag: number) => Promise<boolean>>(),
+  keepFocusFrom: vi.fn(async () => undefined),
+  keepFieldFocusFrom: vi.fn(async () => undefined),
   holds: vi.fn(),
   findNodeHandle: vi.fn<() => number | null>().mockReturnValue(7),
   watchFocusHandoff: vi.fn(async () => undefined),
+  arriveFocusHandoff: vi.fn(async () => undefined),
   watchListFocus: vi.fn(async () => undefined),
   unwatchListFocus: vi.fn(async () => undefined),
   keyFocus: vi.fn(async () => true),
@@ -20,6 +23,8 @@ vi.mock('../../modules/keyboard-focus/index.ts', () => ({
 vi.mock('../../modules/screen-reader-focus/index.ts', () => ({
   screenReaderFocusModule: {
     focus: native.focus,
+    keepFocusFrom: native.keepFocusFrom,
+    keepFieldFocusFrom: native.keepFieldFocusFrom,
     holds: native.holds,
     watchFocusHandoff: native.watchFocusHandoff,
     watchListFocus: native.watchListFocus,
@@ -40,8 +45,10 @@ vi.mock('react-native', () => ({
 
 const { screenReaderFocusModule } = await import('../../modules/screen-reader-focus/index.ts');
 const {
+  arriveFocusHandoff,
   focusField,
   focusScreenReaderWithFallback,
+  keepFieldFocusFrom,
   moveFocusBack,
   moveKeys,
   moveKeysBack,
@@ -55,6 +62,33 @@ const {
 type Target = Parameters<typeof moveScreenReaderFocus>[0];
 const view = (isConnected: boolean, focus = vi.fn(), setNativeProps = vi.fn()) =>
   ({ isConnected, focus, setNativeProps }) as unknown as Target;
+
+describe('a field as the keyboard opens (sc-204291)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('asks the native module to keep TalkBack on it', () => {
+    keepFieldFocusFrom(view(true) as Parameters<typeof keepFieldFocusFrom>[0], 'back');
+    expect(native.keepFieldFocusFrom).toHaveBeenCalledExactlyOnceWith(7, 'back');
+  });
+
+  it('asks nothing for a field that has left the page', () => {
+    keepFieldFocusFrom(view(false) as Parameters<typeof keepFieldFocusFrom>[0], 'back');
+    keepFieldFocusFrom(null, 'back');
+    expect(native.keepFieldFocusFrom).not.toHaveBeenCalled();
+  });
+
+  it('does nothing on a build without the native watch', () => {
+    const module = screenReaderFocusModule!;
+    delete module.keepFieldFocusFrom;
+    try {
+      expect(() =>
+        keepFieldFocusFrom(view(true) as Parameters<typeof keepFieldFocusFrom>[0], 'back'),
+      ).not.toThrow();
+    } finally {
+      module.keepFieldFocusFrom = native.keepFieldFocusFrom;
+    }
+  });
+});
 
 describe('native-first screen reader focus (sc-203113)', () => {
   beforeEach(() => {
@@ -70,6 +104,44 @@ describe('native-first screen reader focus (sc-203113)', () => {
 
     expect(native.focus).toHaveBeenCalledExactlyOnceWith(7);
     expect(native.sendAccessibilityEvent).not.toHaveBeenCalled();
+  });
+
+  it('guards the move against the stray control once native focus succeeds', async () => {
+    const target = view(true);
+    native.focus.mockResolvedValueOnce(true);
+
+    await focusScreenReaderWithFallback(target, () => target, 'back');
+
+    expect(native.focus).toHaveBeenCalledExactlyOnceWith(7);
+    expect(native.keepFocusFrom).toHaveBeenCalledExactlyOnceWith(7, 'back');
+    expect(native.sendAccessibilityEvent).not.toHaveBeenCalled();
+  });
+
+  it('sets no guard when the request is cancelled while native focus is pending', async () => {
+    const target = view(true);
+    const result = Promise.withResolvers<boolean>();
+    native.focus.mockReturnValueOnce(result.promise);
+    let current: Target = target;
+
+    const request = focusScreenReaderWithFallback(target, () => current, 'back');
+    current = null;
+    result.resolve(true);
+    await request;
+
+    expect(native.keepFocusFrom).not.toHaveBeenCalled();
+  });
+
+  it('moves focus without a guard on a build that has none', async () => {
+    const target = view(true);
+    const module = screenReaderFocusModule!;
+    native.focus.mockResolvedValueOnce(true);
+    delete module.keepFocusFrom;
+    try {
+      await focusScreenReaderWithFallback(target, () => target, 'back');
+      expect(native.sendAccessibilityEvent).not.toHaveBeenCalled();
+    } finally {
+      module.keepFocusFrom = native.keepFocusFrom;
+    }
   });
 
   it('falls back once when native focus fails and the target is still current', async () => {
@@ -177,6 +249,24 @@ describe('watching focus through a New countdown', () => {
   it('reports when it dispatches the handoff to the native watcher', () => {
     expect(watchFocusHandoff(view(true), 'new', stops)).toBe(true);
     expect(native.watchFocusHandoff).toHaveBeenCalledExactlyOnceWith(7, 'new', stops);
+  });
+
+  it('uses the original watcher arguments on a build without arrival support', () => {
+    expect(watchFocusHandoff(view(true), 'new', stops, true)).toBe(true);
+    expect(native.watchFocusHandoff).toHaveBeenCalledExactlyOnceWith(7, 'new', stops);
+  });
+
+  it('defers the handoff and signals arrival with the same key on a supported build', () => {
+    const module = screenReaderFocusModule!;
+    module.arriveFocusHandoff = native.arriveFocusHandoff;
+    try {
+      expect(watchFocusHandoff(view(true), 'new', stops, true)).toBe(true);
+      expect(native.watchFocusHandoff).toHaveBeenCalledExactlyOnceWith(7, 'new', stops, true);
+      arriveFocusHandoff('new');
+      expect(native.arriveFocusHandoff).toHaveBeenCalledExactlyOnceWith('new');
+    } finally {
+      delete module.arriveFocusHandoff;
+    }
   });
 });
 

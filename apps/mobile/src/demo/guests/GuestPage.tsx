@@ -1,4 +1,3 @@
-import { eventAllows } from '@soirely/domain';
 import type { ReactNode, Ref } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -10,11 +9,16 @@ import { tokens } from '../../theme/tokens.ts';
 import { AlertLine } from '../events/EventEdits.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import { LineIcon } from '../../components/AccountCard.tsx';
+import { LinkReplacedRow } from '../../components/LinkReplacedRow.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/Summary.tsx';
+import { recordOffered } from '../../kit/replyBy.ts';
 import {
   type Role,
+  closedLine,
   dayWords,
+  guestPageInvites,
+  guestPageShows,
   handMarked,
   invitationWords,
   invitedWords,
@@ -33,9 +37,7 @@ import {
   type SampleGuest,
   languageName,
 } from './GuestsSample.ts';
-import { guestPageShows, notYetLine, recordOffered } from './GuestsModel.ts';
-import { NOTICE_LINE, NOTICE_MARK, type Replacement } from './LinkReplaced.ts';
-import { DeliveryMark } from '../../components/MessageMarks.tsx';
+import { type Replacement } from './LinkReplaced.ts';
 import { REPLY_WORD, W, say } from './GuestsWords.ts';
 import { MessageGlyph } from '../messages/MessageMarks.tsx';
 import { type OptOutRow, optOutRowsOf } from './OptOuts.ts';
@@ -81,15 +83,13 @@ function cardOf(
   actions: GuestActions,
   invites: boolean,
   replyBy: string | null,
-  phase: string,
+  closedOn: string | null,
   records: boolean,
 ): { line: string | null; step: { label: string; onPress: () => void } | null } {
   const owner = role === 'owner';
-  if (replies === 'closed' && replyBy != null)
+  if (replies === 'closed' && closedOn != null && g.kind !== 'notyet')
     return {
-      line: owner
-        ? say.closed(dayWords(replyBy, locale, true))
-        : say.closedOn(dayWords(replyBy, locale, true)),
+      line: closedLine(closedOn, records, locale),
       step: owner ? { label: W.letThemChange, onPress: actions.onLetChange } : null,
     };
   if (replies === 'reopened')
@@ -104,8 +104,8 @@ function cardOf(
     };
   if (g.kind === 'notyet')
     return {
-      line: notYetLine(phase),
-      step: owner && invites ? { label: W.markAsInvited, onPress: actions.onMark } : null,
+      line: invites ? W.copyFirst : null,
+      step: invites ? { label: W.markAsInvited, onPress: actions.onMark } : null,
     };
   return { line: replyLine(g, locale, replyBy), step: null };
 }
@@ -126,6 +126,7 @@ export function GuestPage({
   unmarked,
   status,
   replyBy,
+  closedOn,
   nameRef,
   refFor,
   actions,
@@ -153,6 +154,8 @@ export function GuestPage({
   status: string | null;
   /** The event's Reply by date, or none (sc-3780). */
   replyBy: string | null;
+  /** The day replies closed, said while they are (sc-203670). */
+  closedOn: string | null;
   nameRef: Ref<TextHandle>;
   refFor: (key: string) => Ref<ViewInstance>;
   actions: GuestActions;
@@ -169,10 +172,10 @@ export function GuestPage({
 
   const owner = role === 'owner';
   const receipt = receiptShown(g, owner);
-  const invites = eventAllows(event.phase, 'invite');
+  const invites = guestPageInvites(event.phase, role);
   const draft = event.phase === 'draft';
   const records = recordOffered(event.phase, owner);
-  const card = cardOf(g, role, replies, locale, actions, invites, replyBy, event.phase, records);
+  const card = cardOf(g, role, replies, locale, actions, invites, replyBy, closedOn, records);
   const notInviting =
     event.phase === 'paused' ? W.pausedLine : event.phase === 'finished' ? W.finishedLine : null;
   const invitation = invitationWords(g, locale);
@@ -419,7 +422,7 @@ export function GuestPage({
                       row: (
                         <Row
                           title={REPLY_WORD.notyet}
-                          line={notYetLine(event.phase) ?? undefined}
+                          line={invites ? W.copyFirst : undefined}
                           lead={<MarkSlot kind="notyet" />}
                           testID="guest.notYet"
                         />
@@ -432,11 +435,16 @@ export function GuestPage({
                     {
                       key: 'replaced',
                       inset: 40,
-                      row: <ReplacedRow one={replaced} locale={locale} />,
+                      row: (
+                        <LinkReplacedRow
+                          date={dayWords(replaced.day, locale)}
+                          notice={replaced.notice}
+                        />
+                      ),
                     },
                   ]
                 : []),
-              ...(owner && invites
+              ...(invites
                 ? [
                     {
                       key: 'copy',
@@ -486,7 +494,7 @@ export function GuestPage({
                     },
                   ]
                 : []),
-              ...(owner && g.kind === 'notyet' && invites
+              ...(g.kind === 'notyet' && invites
                 ? [
                     {
                       key: 'mark',
@@ -506,7 +514,7 @@ export function GuestPage({
                     },
                   ]
                 : []),
-              ...(owner && g.kind === 'notyet' && invites
+              ...(g.kind === 'notyet' && invites
                 ? [
                     {
                       key: 'recordNotYet',
@@ -591,34 +599,6 @@ function WrongPerson({
         />
       </View>
     </View>
-  );
-}
-
-/** sc-203099: the day of the latest replacement, and what Soirely's message about it did. */
-function ReplacedRow({ one, locale }: { one: Replacement; locale: string }) {
-  const title = say.linkReplaced(dayWords(one.day, locale));
-  const line = NOTICE_LINE[one.notice];
-  const mark = NOTICE_MARK[one.notice];
-
-  return (
-    <Row
-      title={title}
-      lead={<LineIcon name="refresh" />}
-      below={
-        <View style={styles.notice}>
-          {mark != null && (
-            <View style={styles.noticeMark}>
-              <DeliveryMark mark={mark} />
-            </View>
-          )}
-          <Text size={14} weight="medium" style={[styles.secondary, styles.noticeLine]}>
-            {line}
-          </Text>
-        </View>
-      }
-      accessibilityLabel={`${title}, ${line}`}
-      testID="guest.replaced"
-    />
   );
 }
 
@@ -797,9 +777,6 @@ function NotFound({ onBack }: { onBack: () => void }) {
 const styles = StyleSheet.create({
   blocks: { gap: 18 },
   chose: { paddingLeft: 40, paddingBottom: 12 },
-  notice: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
-  noticeMark: { paddingTop: 3 },
-  noticeLine: { flexShrink: 1, lineHeight: 20 },
   optOutMark: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   agree: { paddingLeft: 40, paddingBottom: tokens.spaceXs, alignItems: 'flex-start' },
   readOnly: {

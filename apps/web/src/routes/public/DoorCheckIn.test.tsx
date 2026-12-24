@@ -431,7 +431,7 @@ describe('the web shift page leads to Floor (sc-98893)', () => {
 });
 
 describe('the seat under each name in the browser (sc-60684)', () => {
-  const seated = (): Record<string, unknown> => {
+  const seated = (section: string | null, chair?: number): Record<string, unknown> => {
     const read = list();
     const [amara, bisi] = read.guests as Record<string, unknown>[];
 
@@ -439,23 +439,46 @@ describe('the seat under each name in the browser (sc-60684)', () => {
       ...read,
       seated: true,
       guests: [
-        { ...amara, seat: { kind: 'table', name: 'Table 4', section: 'Main hall' } },
+        { ...amara, seat: { kind: 'table', name: 'Table 4', seat: chair, section } },
         { ...bisi, seat: null },
       ],
     };
   };
 
-  it('shows each person’s seat under their name, and No seat yet for one without', async () => {
+  it.each([
+    ['Main hall', 'Table 4 · Main hall'],
+    [null, 'Table 4'],
+  ])('shows the table with section %s when the chair is missing', async (section, expected) => {
     signedIn();
     at('/door/ev_1', {
-      'GET /api/events/ev_1/check-in': () => json(seated()),
+      'GET /api/events/ev_1/check-in': () => json(seated(section)),
       'GET /api/events/ev_1/my-night': () => json(NIGHT),
     });
 
-    const seat = await screen.findByText('Table 4 · Main hall');
+    const seat = await screen.findByText(expected);
     expect(seat.previousElementSibling?.textContent).toBe('Amara Eze');
     expect(screen.getByText('No seat yet').previousElementSibling?.textContent).toBe('Bísí Adé');
   });
+
+  it('updates the chair under a searched name without clearing the search', async () => {
+    signedIn();
+    let chair = 7;
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json(seated('Main hall', chair)),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+    });
+    const search = await screen.findByLabelText('Search by name');
+    fireEvent.change(search, { target: { value: 'amara' } });
+    expect(await screen.findByText('Table 4, seat 7 · Main hall')).toBeTruthy();
+
+    chair = 8;
+
+    expect(
+      await screen.findByText('Table 4, seat 8 · Main hall', {}, { timeout: 7_000 }),
+    ).toBeTruthy();
+    expect(screen.queryByText('Table 4, seat 7 · Main hall')).toBeNull();
+    expect(search).toHaveProperty('value', 'amara');
+  }, 10_000);
 
   it('shows no seat line on an event nobody is seated on', async () => {
     signedIn();

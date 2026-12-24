@@ -82,7 +82,11 @@ export function SeatingTables({
     );
 
   return (
-    <ScrollView contentContainerStyle={[styles.views, { paddingTop: top }]} testID="seating.tables">
+    <ScrollView
+      nestedScrollEnabled
+      contentContainerStyle={[styles.views, { paddingTop: top }]}
+      testID="seating.tables"
+    >
       {plan.sections.length > 0 && (
         <View style={styles.chips}>
           <Chip

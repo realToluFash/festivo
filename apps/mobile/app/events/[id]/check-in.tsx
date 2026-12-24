@@ -1,16 +1,18 @@
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { Stack, router, useLocalSearchParams, useNavigation } from 'expo-router';
 import type { OrganisationEvent } from '@soirely/api-client';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppFrame } from '../../../src/components/AppFrame.tsx';
 import { CheckInView } from '../../../src/components/CheckInView.tsx';
+import { CheckInUnavailable, useDoorWayOn } from '../../../src/components/DoorUnavailable.tsx';
 import { Back } from '../../../src/components/SettingsParts.tsx';
 import { useSidebarCard } from '../../../src/components/sidebarCard.ts';
 import { Text, type TextHandle } from '../../../src/components/Text.tsx';
 import { CHECK_IN_FROM, checkInBackOf, scanHrefOf } from '../../../src/kit/myNight.ts';
+import { CAME_FROM } from '../../../src/kit/outsideEvent.ts';
 import { goToArea, goUpToEvent } from '../../../src/kit/upToEvent.ts';
 import { useLayout } from '../../../src/layout/useLayout.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
@@ -23,11 +25,13 @@ export default function EventCheckIn() {
     id = '',
     focus,
     tap,
+    [CAME_FROM]: cameFrom,
     [CHECK_IN_FROM]: from,
   } = useLocalSearchParams<{
     id?: string;
     focus?: string;
     tap?: string;
+    [CAME_FROM]?: string;
     [CHECK_IN_FROM]?: string;
   }>();
   const navigation = useNavigation();
@@ -39,8 +43,28 @@ export default function EventCheckIn() {
   const backLabel = t(way.label);
   const title = useRef<TextHandle>(null);
   const [event, setEvent] = useState<OrganisationEvent | null>(null);
-  const card = useSidebarCard(event?.id === id ? event : null);
+  const [unavailableId, setUnavailableId] = useState<string | null>(null);
+  const unavailable = unavailableId === id;
+  const onUnavailable = useCallback(() => {
+    setEvent(null);
+    setUnavailableId(id);
+  }, [id]);
+  const card = useSidebarCard(!unavailable && event?.id === id ? event : null);
+  const wayOn = useDoorWayOn(id, unavailable, cameFrom);
   const insets = useSafeAreaInsets();
+
+  if (unavailable)
+    return (
+      <>
+        <Stack.Screen options={{ gestureEnabled: false }} />
+        <CheckInUnavailable
+          member={wayOn.member}
+          back={wayOn.back}
+          unsynced={wayOn.unsynced}
+          onBack={wayOn.go}
+        />
+      </>
+    );
 
   return (
     <AppFrame
@@ -62,6 +86,7 @@ export default function EventCheckIn() {
       }}
     >
       <CheckInView
+        key={id}
         eventId={id}
         kind={kind}
         nav={
@@ -98,7 +123,11 @@ export default function EventCheckIn() {
           )
         }
         onEvent={setEvent}
-        onScan={() => router.push(scanHrefOf(id, from))}
+        onUnavailable={onUnavailable}
+        onScan={() => {
+          const scan = scanHrefOf(id, from);
+          router.push({ ...scan, params: { ...scan.params, [CAME_FROM]: cameFrom } });
+        }}
         searchAsk={focus === 'search' ? (tap ?? '0') : null}
       />
     </AppFrame>

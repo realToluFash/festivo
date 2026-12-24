@@ -1,4 +1,4 @@
-import { ApiError, type CheckIn, type OrganisationEvent, realtimeTopic } from '@soirely/api-client';
+import { ApiError, type CheckIn, type OrganisationEvent } from '@soirely/api-client';
 import {
   type DoorRow,
   REPLY_KEY,
@@ -20,16 +20,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
-import { followReadingAgain } from '../followTopic.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { fieldRefusal, type FieldRefusal } from '../kit/fieldRefusal.ts';
 import { beforeOpenTags, clockOf } from '../kit/checkIn.ts';
+import { doorAccessRefused, doorSignInRequired, followDoor } from '../kit/doorRead.ts';
+import { forgetList, retireDoor } from '../kit/doorStore.ts';
 import { sidebarCardOf } from '../kit/eventTop.ts';
 import { cardTags } from '../kit/eventsList.ts';
 import { arrivedUnder } from '../kit/doorRow.ts';
 import { markOf } from '../kit/guestRows.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import type { LayoutKind } from '../layout/classify.ts';
+import { useSignedIn } from '../signedIn.ts';
 import { wordsIn } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
@@ -48,9 +50,6 @@ import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
 import { useSystemBack } from './useSystemBack.ts';
 
-/** The door's list is read again this often while the live channel is quiet, as the night's is. */
-const READ_AGAIN_MS = 10_000;
-
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; checkIn: CheckIn };
 
 /** A walk-in being added: the name, whether it was checked, the one on the list with the same name, and a refusal. */
@@ -64,41 +63,57 @@ interface WalkIn {
 }
 
 /** Only the door's signal reaches the device: it says the list changed, and the list is read again through the API, which refuses an ended grant (sc-1454). */
-function useDoor(eventId: string) {
+function useDoor(eventId: string, accountId: string | null, onUnavailable: () => void) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
-  const live = useRef(true);
+  const following = useRef<ReturnType<typeof followDoor> | null>(null);
+  const hasList = useRef(false);
+  const accepts = useCallback(() => following.current != null, []);
 
-  const read = useCallback(() => {
-    void api.checkIn(eventId).then(
-      (checkIn) => live.current && setLoad({ kind: 'loaded', checkIn }),
-      (error: unknown) => {
-        if (!live.current) return;
-        const ended = error instanceof ApiError && (error.status === 403 || error.status === 404);
-        setLoad((was) => (was.kind === 'loaded' && !ended ? was : { kind: 'failed' }));
-      },
-    );
-  }, [eventId]);
+  const shown = useCallback((checkIn: CheckIn) => {
+    hasList.current = true;
+    setLoad({ kind: 'loaded', checkIn });
+  }, []);
 
   useEffect(() => {
-    live.current = true;
-    read();
-    const stop = followReadingAgain(
-      realtimeTopic('EventCheckIn', eventId),
-      () => api.checkInSubscription(eventId),
-      read,
-      READ_AGAIN_MS,
-    );
+    if (accountId == null) return;
+    let current = true;
+    const door = followDoor(eventId, {
+      hasList: () => hasList.current,
+      shown,
+      failed: (error) => {
+        const unavailable = doorAccessRefused(error);
+        if (unavailable || doorSignInRequired(error)) {
+          following.current = null;
+          hasList.current = false;
+          setLoad({ kind: 'loading' });
+          if (unavailable)
+            void retireDoor(accountId, eventId).then(() => {
+              if (current) onUnavailable();
+            });
+          else void forgetList(eventId);
+        } else {
+          setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' }));
+        }
+        return null;
+      },
+    });
+    following.current = door;
+    void door.read();
 
     return () => {
-      live.current = false;
-      stop();
+      current = false;
+      following.current = null;
+      door.stop();
     };
-  }, [eventId, read]);
+  }, [accountId, eventId, onUnavailable, shown]);
 
   return {
     load,
-    read,
-    shown: (checkIn: CheckIn) => live.current && setLoad({ kind: 'loaded', checkIn }),
+    read: () => void following.current?.read(),
+    accepts,
+    closedAfter: async (error: unknown) =>
+      ((await following.current?.afterFailedWrite(error)) ?? 'closed') === 'closed',
+    shown,
   };
 }
 
@@ -109,6 +124,7 @@ export function CheckInView({
   nav,
   top,
   onEvent,
+  onUnavailable,
   onScan,
   searchAsk = null,
 }: {
@@ -119,6 +135,7 @@ export function CheckInView({
   /** At the head of the scroll on a tablet: the page's title, which scrolls away with it. */
   top: ReactNode;
   onEvent: (event: OrganisationEvent) => void;
+  onUnavailable: () => void;
   /** Scan a code: the card's one step while the door is open (sc-1301). */
   onScan: () => void;
   /** Search by name from the scanner: each new ask focuses the search again. */
@@ -126,7 +143,9 @@ export function CheckInView({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const door = useDoor(eventId);
+  const { account } = useSignedIn();
+  const door = useDoor(eventId, account?.id ?? null, onUnavailable);
+  const { accepts } = door;
   const [event, setEvent] = useState<OrganisationEvent | null>(null);
   const now = useServerNow();
   const phase = usePhaseOf(event, now);
@@ -153,7 +172,7 @@ export function CheckInView({
     let current = true;
     void api.event(eventId).then(
       (one) => {
-        if (!current) return;
+        if (!current || !accepts()) return;
         setEvent(one);
         onEvent(one);
       },
@@ -163,7 +182,7 @@ export function CheckInView({
     return () => {
       current = false;
     };
-  }, [eventId, onEvent]);
+  }, [eventId, onEvent, accepts]);
 
   const failedOn = (id: string, on: boolean) =>
     setFailed((was) => {
@@ -177,10 +196,12 @@ export function CheckInView({
     failedOn(row.id, false);
     api.arrive(eventId, row.id).then(
       (checkIn) => {
+        if (!door.accepts()) return;
         door.shown(checkIn);
         setSaid(t('checkIn.arrivedName', { name: row.name }));
       },
-      () => {
+      async (error: unknown) => {
+        if (await door.closedAfter(error)) return;
         failedOn(row.id, true);
         setSaid(t('checkIn.notRecorded'));
       },
@@ -190,10 +211,13 @@ export function CheckInView({
   const undo = (row: DoorRow) => {
     api.undoArrival(eventId, row.id).then(
       (checkIn) => {
+        if (!door.accepts()) return;
         door.shown(checkIn);
         setSaid(t('checkIn.undone'));
       },
-      () => setSaid(t('checkIn.notRecorded')),
+      async (error: unknown) => {
+        if (!(await door.closedAfter(error))) setSaid(t('checkIn.notRecorded'));
+      },
     );
   };
 
@@ -202,12 +226,14 @@ export function CheckInView({
     setWalkIn({ ...form, busy: true, failed: false });
     api.addWalkIn(eventId, name, allowDuplicate).then(
       ({ checkIn }) => {
+        if (!door.accepts()) return;
         door.shown(checkIn);
         setWalkIn(null);
         setTyped(name);
         setSaid(t('checkIn.arrivedName', { name }));
       },
-      (error: unknown) => {
+      async (error: unknown) => {
+        if (await door.closedAfter(error)) return;
         if (error instanceof ApiError && error.is('guest_already_listed')) {
           const listed = (error.problem as { guest?: { id?: unknown; fullName?: unknown } }).guest;
           if (typeof listed?.id === 'string') {

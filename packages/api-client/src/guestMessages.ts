@@ -164,6 +164,8 @@ export interface GuestMessageDelivery {
 }
 
 export interface GuestMessageDetails extends GuestMessageSummary {
+  /** Of `channels`, those a sent message says it told people by: one whose notices waited for credits only once one of the first send's was handed over (sc-203693). */
+  toldBy?: GuestMessageChannel[];
   /** Recipients still on the guest list for the conversation's sent first message. */
   followUpRecipients?: number | null;
   message: string;

@@ -27,7 +27,8 @@ import java.lang.ref.WeakReference
 class ScreenReaderFocusModule : Module() {
   private val keeper = FocusKeeper()
   private val listFocus = ListFocusHandoff()
-  private val countdownFocus = CountdownFocusHandoff()
+  private val arrivalGuard = ArrivalFocusGuard { appContext.currentActivity?.window }
+  private val countdownFocus = CountdownFocusHandoff(arrivalGuard)
   private val dockedPanelFocus = DockedPanelFocus()
   private var uiManager: UIManager? = null
   private var application: Context? = null
@@ -103,6 +104,7 @@ class ScreenReaderFocusModule : Module() {
     Name("ScreenReaderFocus")
 
     Constant("hasTabCycleView") { true }
+    Constant("hasSheetTurnFocusView") { true }
 
     View(TabCycleView::class) {
       Prop("cycle") { view: TabCycleView, ids: List<String>? ->
@@ -111,6 +113,12 @@ class ScreenReaderFocusModule : Module() {
       Prop("dockedPanelOpener") { view: TabCycleView, enabled: Boolean ->
         view.dockedPanelFocus = dockedPanelFocus.takeIf { enabled }
       }
+    }
+
+    View(SheetTurnFocusView::class) {
+      Prop("headingId") { view: SheetTurnFocusView, id: String -> view.headingId = id }
+      Prop("landscape") { view: SheetTurnFocusView, landscape: Boolean -> view.landscape = landscape }
+      Prop("watching") { view: SheetTurnFocusView, watching: Boolean -> view.watching = watching }
     }
 
     OnCreate {
@@ -126,6 +134,7 @@ class ScreenReaderFocusModule : Module() {
       application = null
       unwatchWindow()
       keeper.stop()
+      arrivalGuard.cancel()
       dockedPanelFocus.cancel()
       uiManager?.removeUIManagerEventListener(listFocus)
       uiManager?.removeUIManagerEventListener(countdownFocus.listener)
@@ -153,14 +162,26 @@ class ScreenReaderFocusModule : Module() {
         view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("keepFocusFrom") { viewTag: Int, strayId: String ->
+      appContext.findView<View>(viewTag)?.let { arrivalGuard.keep(it, strayId) }
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("keepFieldFocusFrom") { viewTag: Int, strayId: String ->
+      appContext.findView<View>(viewTag)?.let { arrivalGuard.keepField(it, strayId) }
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("holds") { viewTag: Int ->
       val view = appContext.findView<View>(viewTag) ?: return@AsyncFunction false
       FocusKeeper.focusedIn(view) != null
     }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("watchFocusHandoff") { tag: Int, key: String, stops: List<String> ->
+    AsyncFunction("watchFocusHandoff") { tag: Int, key: String, stops: List<String>, waitForArrival: Boolean? ->
       val root = appContext.findView<View>(tag)?.rootView ?: return@AsyncFunction
-      if (stops.size == 2 && watchMounts()) countdownFocus.watch(root, key, stops[0], stops[1])
+      if (stops.size == 2 && watchMounts()) countdownFocus.watch(root, key, stops[0], stops[1], waitForArrival == true)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("arriveFocusHandoff") { key: String ->
+      countdownFocus.arrive(key)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("stopFocusHandoff") { key: String ->

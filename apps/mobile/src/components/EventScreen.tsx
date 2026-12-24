@@ -48,6 +48,7 @@ import {
 import { markDeleted, takeCoverRefused } from '../kit/eventSaved.ts';
 import { reportsShowsCosts } from '../kit/reportsCosts.ts';
 import {
+  CAME_FROM,
   chosenHref,
   heldOverScreen,
   outsideArea,
@@ -464,7 +465,11 @@ export function EventScreen({
             onPeople={() => chooseArea('people')}
             onCheckIn={
               outside.role === 'can_check_in' && kind !== 'tabletLandscape'
-                ? () => router.push({ pathname: '/events/[id]/check-in', params: { id: event.id } })
+                ? () =>
+                    router.push({
+                      pathname: '/events/[id]/check-in',
+                      params: { id: event.id, [CAME_FROM]: cameFrom },
+                    })
                 : null
             }
           />
@@ -643,7 +648,13 @@ export function EventScreen({
   const frameBack = !backs
     ? undefined
     : messages && messagesBack != null
-      ? { label: messagesBack.label, onPress: messagesBack.go }
+      ? {
+          label: messagesBack.label,
+          onPress: messagesBack.go,
+          ...(messagesBack.plain === true
+            ? { orBack: { place: null, plain: messagesBack.label } }
+            : {}),
+        }
       : budget && budgetBack != null
         ? { label: budgetBack.label, onPress: budgetBack.go }
         : guestBack != null
@@ -715,7 +726,8 @@ export function EventScreen({
               card,
               up:
                 original != null ? { label: t('timeline.backToEvent'), onPress: leave } : undefined,
-              outside: outside == null ? undefined : { id: outside.id, role: outside.role },
+              outside:
+                outside == null ? undefined : { id: outside.id, role: outside.role, cameFrom },
               hidden: hiddenAreas.length === 0 ? undefined : hiddenAreas,
               bare,
               underTabs: phone && messages,
@@ -732,6 +744,7 @@ export function EventScreen({
         <EventGuests
           key={`${event.id}.${filter}.${changedSince ?? ''}`}
           event={event}
+          cameFrom={cameFrom}
           filter={filter}
           changedSince={changedSince}
           opens={reminded ?? opensGuest}

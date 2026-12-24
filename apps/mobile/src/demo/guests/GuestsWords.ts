@@ -250,6 +250,7 @@ export const W = {
   // the door grant ended (sc-202680): eventsScreen's and outsideEvent's settled words
   eventUnavailable: 'This event is not available',
   backToEvents: 'Back to Events',
+  askCheckCount: 'Ask the organiser to check the arrival count.',
   // the numbers
   openGuestList: 'Open the guest list',
   numbersFailed: 'Guest numbers didn’t load.',
@@ -414,7 +415,6 @@ export const say = {
     `Replies closed on ${date}. Record a reply opens again if you let them change their reply.`,
   reopened: (who: string, date: string) =>
     `Reply reopened by ${who}, ${date}. They can answer until the event starts.`,
-  linkReplaced: (date: string) => `Link replaced ${date}`,
   replaceTitle: (name: string) => `Replace ${name}’s link?`,
   flaggedLine: (name: string) =>
     `Someone who opened ${name}’s link told us it was not meant for them. The reply is unchanged. Replace the link so the old one stops working, then send ${name} the new one.`,
@@ -493,6 +493,10 @@ export const say = {
       : waiting === 1
         ? `Offline since ${time} · 1 arrival waiting to sync`
         : `Offline since ${time} · ${waiting} arrivals waiting to sync`,
+  unsyncedArrivals: (count: number) =>
+    count === 1
+      ? '1 offline arrival could not be confirmed as synced'
+      : `${count} offline arrivals could not be confirmed as synced`,
   numbersLead: (says: string) => `${says}. Each number opens the guests it counts.`,
   notYetInvited: (count: number) => `${count} not yet invited`,
   opens: (word: string) => `opens ${word}`,

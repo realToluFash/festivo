@@ -104,6 +104,11 @@
     "ssoThroughLine": "O seu endereço é de {{domain}}, por isso a sessão é iniciada através de {{provider}}. Não vai precisar de uma palavra-passe da Soirely.",
     "ssoRequiredLine": "A palavra-passe, o Google e a Apple não são usados para {{domain}}."
   },
+  "signupClosed": {
+    "title": "A Soirely ainda não abriu",
+    "body": "De momento, não é possível criar uma conta.",
+    "support": "Tem dúvidas? Escreva para {{address}}"
+  },
   "register": {
     "title": "Crie a sua conta",
     "name": "Nome completo",
@@ -2660,7 +2665,7 @@
     "replyReceived": "Resposta recebida",
     "recordReply": "Registar resposta",
     "sendReminder": "Enviar lembrete",
-    "recordFor": "Para {{name}}. Conta como resposta desta pessoa e fica indicado que foi registada por si.",
+    "recordCounts": "Conta como resposta desta pessoa e ficará indicado que foi registada por si.",
     "theirReply": "Resposta",
     "howTold": "Como recebeu a resposta?",
     "toldHow": {
@@ -2681,6 +2686,7 @@
     "householdComing_one": "Presenças: {{count, number}} de {{people, number}}",
     "householdComing_other": "Presenças: {{count, number}} de {{people, number}}",
     "householdComing_many": "Presenças: {{count, number}} de {{people, number}}",
+    "invitationHolder": "Titular do convite",
     "invitationHolderLine": "Titular do convite · {{reply}}",
     "householdWhoComing": "Quem vem",
     "householdRecordPlaces_one": "Presenças: {{count, number}} de {{people, number}}. Desmarque quem não vem.",
@@ -2862,8 +2868,13 @@
     "flaggedLine": "Alguém que abriu a ligação de {{name}} avisou-nos de que lhe chegou por engano. A resposta não mudou. Substitua a ligação para que a antiga deixe de funcionar e envie a nova a {{name}}.",
     "notCopied": "Não foi possível copiar. A ligação não está na área de transferência. Tente novamente.",
     "linkReplacedOn": "Ligação substituída no dia {{date}}",
-    "linkReplacedSent": "A ligação antiga já não funciona.",
-    "linkReplacedLine": "Esta pessoa só tem a ligação antiga até lhe enviar a nova.",
+    "linkReplacementNotice": {
+      "unsent": "A Soirely ainda não enviou a nova ligação.",
+      "pending": "A mensagem da Soirely com a nova ligação aguarda envio.",
+      "sent": "A Soirely enviou a nova ligação.",
+      "notSent": "A Soirely não conseguiu enviar a nova ligação.",
+      "unknown": "Não há registo que indique se a Soirely enviou a nova ligação."
+    },
     "withGroup": "{{reply}} · {{group}}",
     "repliesClosedManage": "Fim do prazo de resposta: {{date}}. «Registar resposta» volta a estar disponível se permitir alterar a resposta.",
     "repliesClosedOn": "Fim do prazo de resposta: {{date}}.",
@@ -3782,6 +3793,10 @@
     "tryAgain": "Tentar novamente",
     "count_many": "Chegadas: {{count, number}} de {{expected, number}}",
     "countAlone_many": "Chegadas: {{count, number}}",
+    "unsynced_one": "Não foi possível confirmar a sincronização de {{count, number}} chegada registada sem ligação",
+    "unsynced_other": "Não foi possível confirmar a sincronização de {{count, number}} chegadas registadas sem ligação",
+    "unsynced_many": "Não foi possível confirmar a sincronização de {{count, number}} de chegadas registadas sem ligação",
+    "unsyncedAsk": "Peça ao organizador que confirme a contagem de chegadas.",
     "scan": {
       "title": "Ler um código",
       "pointAtCode": "Aponte para o código",
@@ -6322,7 +6337,9 @@
     "ownersSent_many": "A ligação para Plano e faturação foi enviada aos proprietários.",
     "ownersSent_other": "A ligação para Plano e faturação foi enviada aos proprietários.",
     "letThemKnowBy": "Avisá-los por",
-    "smsReaches": "Os SMS chegam a {{count, number}} de {{total, number}}",
+    "smsReaches_one": "Os SMS chegam a {{count, number}} de {{total, number}}",
+    "smsReaches_many": "Os SMS chegam a {{count, number}} de {{total, number}}",
+    "smsReaches_other": "Os SMS chegam a {{count, number}} de {{total, number}}",
     "whatsAppReaches": "O WhatsApp chega a {{count, number}} de {{total, number}}",
     "noMobile_one": "{{count, number}} não tem número de telemóvel",
     "noMobile_many": "{{count, number}} de convidados não têm número de telemóvel",
@@ -6359,6 +6376,7 @@
     "stoppedTextsCount_other": "{{count, number}} deixaram de receber SMS",
     "held": {
       "waitingForCredits": "À espera de créditos",
+      "empty": "Não há mensagens à espera de créditos.",
       "inOrder": "Pela ordem em que ficaram retidos.",
       "lineSms": "SMS · {{count, number}}",
       "lineWhatsApp": "WhatsApp · {{count, number}}",
@@ -6863,6 +6881,8 @@
     "inApp": "O pagamento não pode ser efetuado na aplicação."
   },
   "seating": {
+    "needsOf": "Necessidades de acessibilidade",
+    "accessRequestSaid": "{{name}}. Necessidades de acessibilidade: {{request}}",
     "cancel": "Cancelar",
     "change": "Alterar",
     "clearSearch": "Limpar a pesquisa e o grupo",

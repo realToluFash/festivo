@@ -35,7 +35,7 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
     );
     expect(seating).toMatch(/measured=\{seatBar\.measured\}/u);
     expect(tablet).toMatch(
-      /out \? \([\s\S]*?contentContainerStyle=\{\{ paddingBottom: barRoom \}\}/u,
+      /pageScrolls \? \([\s\S]*?contentContainerStyle=\{\{ paddingBottom: barRoom \}\}/u,
     );
     expect(tablet).toMatch(/paddingBottom: UPRIGHT_PANEL_END \+ barRoom/u);
     expect(tablet).toMatch(/measured=\{seatBar\.measured\}/u);
@@ -79,7 +79,9 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
   it('puts the banner over the views and names the header button on a tablet on its side', () => {
     expect(block(card, 'SeatBanner')).toMatch(/assistant\?\.form !== 'panel'/u);
     expect(block(card, 'SeatBanner')).toMatch(/t\('seatAssist\.banner'\)/u);
-    expect(tablet).toMatch(/\{head\}\s*\{summary\}\s*<SeatBanner \/>/u);
+    expect(tablet).toMatch(
+      /\{head\}\s*\{summary\}\s*<View onLayout=\{seatingKeyboard\.measureBanner\}>\s*<SeatBanner \/>\s*<\/View>/u,
+    );
     expect(block(parts, 'AssistantButton')).toMatch(
       /assistant\.form === 'panel' && assistant\.seats\.people > 0/u,
     );

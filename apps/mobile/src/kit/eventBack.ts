@@ -42,6 +42,7 @@ export const OUTSIDE_THE_APP: ReadonlySet<string> = new Set([
   '(sign-in)',
   'welcome',
   'register',
+  'sign-up-closed',
   'sign-in-code',
   'sign-in-recovery',
   'two-factor-again',

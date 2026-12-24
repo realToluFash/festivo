@@ -14,6 +14,12 @@ class TabCycleView(context: Context, appContext: AppContext) : ExpoView(context,
   internal var cycle: TabCycle? = null
   internal var dockedPanelFocus: DockedPanelFocus? = null
 
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+  }
+
+  override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) = Unit
+
   override fun dispatchKeyEvent(event: KeyEvent): Boolean =
     dispatchTabCycleKeyEvent(
       this, event, dockedPanelFocus?.let { appContext.currentActivity?.window }, dockedPanelFocus, cycle,

@@ -423,6 +423,7 @@
     "password.reset_link_used": "Este enlace ya se ha usado.",
     "password.reset_link_expired": "Este enlace ha caducado.",
     "registration.email_taken": "Esa dirección de correo electrónico no se puede usar.",
+    "registration.closed": "Por ahora, no puede crear una cuenta.",
     "registration.expired": "Vuelva a empezar el registro.",
     "contacts.address_not_linked": "Esa dirección no está vinculada a esta cuenta.",
     "contacts.number_not_linked": "Ese número no está vinculado a esta cuenta.",

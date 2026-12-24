@@ -8,10 +8,17 @@ const seating = readFileSync(join('src', 'components', 'seating', 'EventSeating.
 describe('Seating reads around a successful write (sc-191004)', () => {
   it('checks for an intervening write before displaying or keeping a refresh', () => {
     expect(seating).toMatch(
-      /const version = writeVersion\.current;\s+const isCurrent = \(\) => live && version === writeVersion\.current;\s+watch\(\s+Promise\.all\(\[api\.seating\(event\.id\)/u,
+      /const version = writeVersion\.current;\s+const heardBefore = heardPlans\.current;\s+const isCurrent = \(\) => live && version === writeVersion\.current;\s+watch\(\s+Promise\.all\(\[api\.seating\(event\.id\)/u,
     );
     expect(seating).toMatch(
-      /\(\[seating, numbers\]\) => \{\s+if \(!isCurrent\(\)\) return;\s+keepPlan\(event\.id, \{ seating, numbers \}\);\s+setLoad/u,
+      /\(\[seating, numbers\]\) => \{\s+if \(!isCurrent\(\)\) return;[^]+?keepPlan\(event\.id, \{ seating, numbers \}\);\s+setLoad/u,
+    );
+  });
+
+  it('reads again, and keeps the plan on screen, when a colleague’s plan was heard during the read (sc-202198)', () => {
+    expect(seating).toMatch(/if \(heard\.kind === 'seating'\) heardPlans\.current \+= 1;/u);
+    expect(seating).toMatch(
+      /if \(!isCurrent\(\)\) return;\s+if \(heardPlans\.current !== heardBefore\) \{\s+setLoad\(\(was\) => \(was\.kind === 'loaded' \? was : [^)]+\)\);\s+reload\(\);\s+return;\s+\}\s+keepPlan/u,
     );
   });
 

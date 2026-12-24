@@ -51,6 +51,7 @@ import {
   VenueFields,
   useEditGap,
 } from './EventEdits.tsx';
+import { WholeCoverPreview, WholePictureFields } from './HostCardEdit.tsx';
 import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows } from './EventsSample.ts';
 import { currencyShown, zoneCityOf } from './readableLabels.ts';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
@@ -689,7 +690,7 @@ function Part({ head, children }: { head: string; children: ReactNode }) {
 const NO_PHOTO = { photo: false, position: 'middle', described: '' } as const;
 const CHOSEN = { photo: true, position: 'middle', described: '' } as const;
 
-type Cover = Pick<NewTyped, 'photo' | 'position' | 'described'>;
+type Cover = Pick<NewTyped, 'photo' | 'position' | 'described' | 'guests'>;
 
 /** Cover: Soirely's cover in the type's colours until a photo is chosen, then the cover edit's own Position and Description; all of it goes up once the draft exists. */
 function CoverPart({
@@ -705,6 +706,33 @@ function CoverPart({
   describeRef: RefObject<TextInputInstance | null>;
   onCover: (cover: Partial<Cover>) => void;
 }) {
+  if (typed.whole === true && typed.photo)
+    return (
+      <>
+        <WholeCoverPreview
+          card={{ whole: true, earlier: false }}
+          position={typed.position}
+          meshKey="new-event"
+          id="new-event-cover"
+        />
+        <WholePictureFields
+          whole
+          draft={{
+            position: typed.position,
+            description: typed.described,
+            guests: typed.guests === true,
+          }}
+          onDraft={({ description, ...rest }) =>
+            onCover({ ...rest, ...(description == null ? {} : { described: description }) })
+          }
+          describeRef={describeRef}
+          off={off}
+          onChange={() => onCover({ ...CHOSEN, guests: false })}
+          onRemove={() => onCover({ ...NO_PHOTO, guests: false })}
+        />
+      </>
+    );
+
   return (
     <>
       <CoverPreview

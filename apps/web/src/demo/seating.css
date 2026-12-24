@@ -2034,51 +2034,6 @@
   background: var(--colorAccentTint);
 }
 
-.st-party-line:has(> .st-asked),
-.st-row:has(> .st-asked) {
-  flex-wrap: wrap;
-}
-
-.st-asked {
-  display: grid;
-  gap: 4px;
-  flex: 0 0 100%;
-  box-sizing: border-box;
-  padding: 0 0 14px 48px;
-  overflow-wrap: anywhere;
-}
-
-.st-asked.is-chair {
-  padding: 6px 0 12px 146px;
-}
-
-.st-asked.is-panel {
-  padding: 0 0 12px 32px;
-}
-
-.st-asked-label {
-  color: var(--colorInkSecondary);
-  font: 600 12.5px/1.4 var(--fontFamily);
-}
-
-.st-asked-one {
-  display: grid;
-  margin: 0;
-}
-
-.st-asked-one + .st-asked-one {
-  margin-top: 4px;
-}
-
-.st-asked-who {
-  font: 600 14px/1.4 var(--fontFamily);
-}
-
-.st-asked-text {
-  color: var(--colorInk);
-  font: 500 14px/1.45 var(--fontFamily);
-}
-
 .st-party.is-seat {
   gap: 10px;
   min-height: var(--sizeHit);

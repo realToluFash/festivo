@@ -6,7 +6,7 @@ namespace App\Domain\Seating\Controller;
 
 use App\Domain\Seating\AutoSeat\AutoSeater;
 use App\Domain\Seating\GuestSeater;
-use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Http\SeatingForViewer;
 use App\Entity\Event;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingTable;
@@ -34,7 +34,7 @@ final readonly class AutoSeatController
         private EventRepository $eventRepository,
         private SeatingPlanRepository $seatingPlanRepository,
         private AutoSeater $autoSeater,
-        private SeatingSerialiser $seatingSerialiser,
+        private SeatingForViewer $seatingForViewer,
     ) {
     }
 
@@ -95,7 +95,7 @@ final readonly class AutoSeatController
     /** @param array<string, mixed> $extra */
     private function answered(Event $event, SeatingPlan $plan, array $extra = []): JsonResponse
     {
-        return new JsonResponse(['seating' => $this->seatingSerialiser->seating($event, $plan), ...$extra], 200, ['ETag' => EntityTag::of($plan->getVersion())]);
+        return new JsonResponse(['seating' => $this->seatingForViewer->seating($event, $plan, $this->user()), ...$extra], 200, ['ETag' => EntityTag::of($plan->getVersion())]);
     }
 
     private function plan(Event $event): SeatingPlan

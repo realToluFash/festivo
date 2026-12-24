@@ -91,6 +91,7 @@ import {
 } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
 import { WORKED, pastedRows } from './PasteList.ts';
+import { SCAN_STATES, isRefused, scanStateOf } from './ScanModel.ts';
 import { liftLine, lifterOf } from '../limitReached/planLift.ts';
 
 const EN = 'en-US';
@@ -106,8 +107,15 @@ describe('the states, as guests-a-spec §15 names them', () => {
     expect(
       GUESTS_STATES.filter((state) => (DOOR_STATES as readonly string[]).includes(state)),
     ).toEqual([]);
-    expect(GUESTS_STATES).toHaveLength(282);
-    expect(DOOR_STATES).toHaveLength(14);
+    expect(GUESTS_STATES).toHaveLength(285);
+    expect(DOOR_STATES).toHaveLength(17);
+  });
+
+  it('refuses the event at Check-in in the scanner’s own three states (sc-202680)', () => {
+    const refused = (states: readonly string[]) =>
+      states.filter((state) => isRefused(scanStateOf(state)));
+    expect(refused(DOOR_STATES)).toEqual(['accessEnded', 'accessEndedOther', 'accessEndedMember']);
+    expect(refused(DOOR_STATES)).toEqual(refused(SCAN_STATES));
   });
 
   it('opens each guest state on the guest the boards draw', () => {
@@ -198,6 +206,8 @@ describe('the states, as guests-a-spec §15 names them', () => {
     expect(roleOf('guestViewer')).toBe('viewer');
     expect(roleOf('repliesClosedViewer')).toBe('viewer');
     expect(guestOf('repliesClosedViewer')).toBe('emeka');
+    expect(roleOf('pausedClosedViewer')).toBe('viewer');
+    expect(guestOf('pausedClosedViewer')).toBe('ayo');
     expect(roleOf('inUse')).toBe('owner');
   });
 

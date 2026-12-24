@@ -3,8 +3,10 @@ import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { CANNOT_TEXT_BOARDS } from './CannotText.ts';
 import { BELL_BOARDS } from './BellStates.ts';
 import { BEFORE_SENT_BOARDS } from './BeforeSent.ts';
+import { HELD_SENT_BOARDS } from './HeldSent.ts';
 import { CREDITS_BOARDS } from './CreditsWarning.ts';
 import { CANCELLED_AWAY_BOARDS, FOLLOW_UP_ON_REACHED_BOARD } from './CancelledAway.ts';
+import { UNSURE_SEND_BOARDS } from './UnsureSend.ts';
 import { FOLLOW_AUDIENCE_BOARDS, FOLLOW_NOBODY_BOARDS } from './FollowAudience.ts';
 
 /** The demo home's Messages group: each state's board as spec §7 names it, deep-linked into the wedding. */
@@ -12,11 +14,13 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...BELL_BOARDS,
   ...CANNOT_TEXT_BOARDS,
   ...BEFORE_SENT_BOARDS,
+  ...HELD_SENT_BOARDS,
   ...CREDITS_BOARDS,
   ...CANCELLED_AWAY_BOARDS,
   ...FOLLOW_UP_ON_REACHED_BOARD,
   ...FOLLOW_AUDIENCE_BOARDS,
   ...FOLLOW_NOBODY_BOARDS,
+  ...UNSURE_SEND_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
   numbersNotLoaded: [
     'Send with no connection',

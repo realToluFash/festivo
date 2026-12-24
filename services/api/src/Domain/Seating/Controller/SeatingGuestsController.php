@@ -6,7 +6,7 @@ namespace App\Domain\Seating\Controller;
 
 use App\Domain\Guest\Controller\GuestsTogetherController;
 use App\Domain\Seating\GuestSeater;
-use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Http\SeatingForViewer;
 use App\Domain\Seating\Moved;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -42,7 +42,7 @@ final readonly class SeatingGuestsController
         private GuestRepository $guestRepository,
         private SeatingPlanRepository $seatingPlanRepository,
         private GuestSeater $guestSeater,
-        private SeatingSerialiser $seatingSerialiser,
+        private SeatingForViewer $seatingForViewer,
     ) {
     }
 
@@ -237,7 +237,7 @@ final readonly class SeatingGuestsController
     {
         return new JsonResponse(
             [
-                'seating' => $this->seatingSerialiser->seating($event, $plan),
+                'seating' => $this->seatingForViewer->seating($event, $plan, $this->user()),
                 'moves' => Vec\map($done->moves, static fn (array $move): array => [
                     'guestId' => $move['guest']->getId()->toRfc4122(),
                     'from' => null === $move['from'] ? null : GuestSeater::refOf($move['from']['place'], $move['from']['seat']),

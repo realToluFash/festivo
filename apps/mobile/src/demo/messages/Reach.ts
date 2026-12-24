@@ -11,7 +11,6 @@ import {
   channelsWords,
   countOf,
   dayWords,
-  draftChip,
   isRich,
   personAt,
   reachedOf,
@@ -19,7 +18,6 @@ import {
   refusesText,
   resultOf,
   sendsOff,
-  toChip,
 } from './MessagesModel.ts';
 import {
   type GroupKey,
@@ -66,6 +64,9 @@ import {
   parkingWentOn,
 } from './ReasonsSample.ts';
 import { BW, beforeReachOf, beforeWhatsApp } from './BeforeSent.ts';
+import { heldReachOf, toldByOf } from './HeldSent.ts';
+import { audienceWords } from './ToAudience.ts';
+import { BOOK } from './ToSample.ts';
 import { STW } from './SoirelyStop.ts';
 import { readsOnly } from './NoticeStates.ts';
 import { failedReason } from './Sms.ts';
@@ -426,6 +427,18 @@ function baseOf(m: Messages, of: ReachedOf): Base {
       progress: groups.find((group) => group.key === 'inProgress')?.people.length ?? 0,
     };
   }
+  const report = of === 'draft' ? m.draft?.heldReport : undefined;
+  if (report != null) {
+    const { groups, reachedRows } = heldReachOf(report);
+
+    return {
+      reached: reachedRows.length,
+      of: report.count,
+      groups,
+      reachedRows,
+      progress: groups.find((group) => group.key === 'inProgress')?.people.length ?? 0,
+    };
+  }
   if (of === 'draft')
     return {
       reached: SENDING_REACH.reached,
@@ -709,7 +722,8 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     .find((person) => person.key === said)?.name;
 
   const pageOnly = isPageOnly(m, of);
-  const drawnWhole = pageOnly || (of === 'draft' && m.draft?.cannotText != null);
+  const drawnWhole =
+    pageOnly || (of === 'draft' && (m.draft?.cannotText != null || m.draft?.heldReport != null));
   const line =
     drawnWhole || of === 'before'
       ? counts.join(' · ')
@@ -1126,7 +1140,7 @@ function wentByWords(channels: readonly ChannelKey[], locale: string): string {
   return channels.length === 0 ? say.onPage : channelsWords(channels, locale);
 }
 
-/** The phone's Who it reached line: to whom, how and when, with no headcount (sc-174692). */
+/** Who it reached's line: to whom, how and when, with no headcount (sc-174692). While notices wait for credits it names the header's channels (sc-203693). */
 export function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
   if (of === 'parking' || of === 'receipts')
     return [
@@ -1144,11 +1158,18 @@ export function reachedLine(m: Messages, of: ReachedOf, locale: string): string 
       say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME),
     ].join(' · ');
   const draft = m.draft ?? blankDraft();
+  const to = say.toGroup(
+    draft.audience != null && isRich(draft)
+      ? audienceWords(draft.audience, (draft.book ?? BOOK).groups)
+      : TO_WORD[draft.to],
+  );
+  const when = say.dayTime(dayWords(DAYS.today, locale), draft.time);
+  if (draft.heldReport != null) {
+    const told = toldByOf(draft.heldReport);
+
+    return [to, ...(told.length === 0 ? [] : [channelsWords(told, locale)]), when].join(' · ');
+  }
   const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
 
-  return [
-    say.toGroup(isRich(draft) ? draftChip(draft) : toChip(draft.to)),
-    wentByWords(ticked, locale),
-    draft.time,
-  ].join(' · ');
+  return [to, wentByWords(ticked, locale), when].join(' · ');
 }

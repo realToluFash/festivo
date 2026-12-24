@@ -963,6 +963,13 @@
     "termsNewTab": "Condiciones, se abre en una pestaña nueva",
     "privacyNewTab": "Privacidad, se abre en una pestaña nueva"
   },
+  "signupClosed": {
+    "title": "Soirely aún no ha abierto",
+    "body": "Por ahora, no puede crear una cuenta.",
+    "support": "¿Alguna pregunta? Escriba a <email>{{address}}</email>",
+    "pricing": "En Precios puede ver qué incluye cada plan.",
+    "button": "Ver precios"
+  },
   "register": {
     "title": "Cree su cuenta",
     "intro": "A continuación, le enviamos un código por correo para comprobar que la dirección es suya.",
@@ -3117,6 +3124,7 @@
     "continue": "Continuar"
   },
   "seating": {
+    "tableSeat": "{{table}}, asiento {{seat, number}}",
     "area": "Mesas",
     "events": "Eventos",
     "crumb": "Ruta de navegación",
@@ -8512,7 +8520,9 @@
     "bySms": "SMS",
     "byWhatsApp": "WhatsApp",
     "nobodyTold": "Soirely no avisa a nadie de que el mensaje está ahí. Los invitados solo lo ven si abren su página.",
-    "smsReaches": "Los SMS llegan a {{count, number}} de {{total, number}}",
+    "smsReaches_one": "Los SMS llegan a {{count, number}} de {{total, number}}",
+    "smsReaches_many": "Los SMS llegan a {{count, number}} de {{total, number}}",
+    "smsReaches_other": "Los SMS llegan a {{count, number}} de {{total, number}}",
     "noMobile_one": "{{count, number}} no tiene número de móvil",
     "noMobile_many": "{{count, number}} de invitados no tienen número de móvil",
     "noMobile_other": "{{count, number}} no tienen número de móvil",
@@ -8871,6 +8881,7 @@
     "notCancelledOffline": "No cancelado. Compruebe la conexión e inténtelo de nuevo.",
     "notCancelledRetry": "No cancelado. Inténtelo de nuevo en un momento.",
     "notCancelledWent": "No cancelado. Se envió antes de que su cancelación llegara a Soirely.",
+    "cancelUnconfirmed": "Aún no podemos confirmar si se ha cancelado el mensaje.",
     "goesAt": "Se enviará el {{when}}. Los créditos son una estimación. En el momento del envío se vuelven a calcular, al igual que quién lo recibe.",
     "sendNow": "Enviar ahora",
     "cancelEllipsis": "Cancelar…",

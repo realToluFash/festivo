@@ -87,6 +87,7 @@
     "reset_link_invalid": "That reset link is not one Soirely sent.",
     "reset_link_used": "This link has already been used.",
     "reset_link_expired": "This link has expired.",
+    "signup_closed": "Soirely is not open yet",
     "forbidden": "You do not have permission to do that.",
     "permission_required": "Your role does not include the permission this needs.",
     "account_unverified": "Verify your account to carry on.",

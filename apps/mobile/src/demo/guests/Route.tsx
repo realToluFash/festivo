@@ -2,11 +2,18 @@ import { useLocalSearchParams } from 'expo-router';
 
 import { EventScreen } from '../events/EventPage.tsx';
 import { EventsShell } from '../events/Route.tsx';
-import { CheckInScreen } from './CheckIn.tsx';
+import { CheckInRefused, CheckInScreen } from './CheckIn.tsx';
 import { doorStateOf, eventOf, guestsStateOf } from './GuestsModel.ts';
 import { seatingOf } from './DoorSeats.ts';
 import { ScannerScreen } from './Scanner.tsx';
-import { doorFromOf, scanStateOf, searchAskOf, waitingOf } from './ScanModel.ts';
+import {
+  doorFromOf,
+  resultOf,
+  scanStateOf,
+  searchAskOf,
+  unsyncedOf,
+  waitingOf,
+} from './ScanModel.ts';
 
 /** /demo/guests: the event's Guests by guests-a-spec §15's ?state=, inside the event it opens on. */
 export function GuestsRoute() {
@@ -26,7 +33,7 @@ export function GuestsRoute() {
   );
 }
 
-/** /demo/guests/check-in: the door on the day, by its ?state=, &seats=none for an event nobody is seated on, and &from=night when Your night opened it (‹ Your night). */
+/** /demo/guests/check-in: the door on the day, by its ?state=, &seats=none for an event nobody is seated on, &unsynced= for the offline arrivals a refusal left unconfirmed, and &from=night when Your night opened it (‹ Your night). */
 export function CheckInRoute() {
   const params = useLocalSearchParams<{
     state?: string;
@@ -34,9 +41,14 @@ export function CheckInRoute() {
     tap?: string;
     seats?: string;
     from?: string;
+    unsynced?: string;
   }>();
   const state = doorStateOf(params.state);
   const seating = seatingOf(params.seats);
+  const refused = resultOf(scanStateOf(params.state), unsyncedOf(params.unsynced));
+
+  if (refused?.kind === 'accessEnded')
+    return <CheckInRefused way={refused.way} unsynced={refused.unsynced} />;
 
   return (
     <EventsShell>
@@ -51,25 +63,28 @@ export function CheckInRoute() {
   );
 }
 
-/** /demo/guests/scan: Scan a code (sc-1301), by guests-a-spec §19's ?state=, &waiting= for the offline count, &seats=none, and &from=night carried back to Check-in. */
+/** /demo/guests/scan: Scan a code (sc-1301), by guests-a-spec §19's ?state=, &waiting= for the offline count, &unsynced= as Check-in's, &seats=none, and &from=night carried back to Check-in. */
 export function ScanRoute() {
   const params = useLocalSearchParams<{
     state?: string;
     waiting?: string;
+    unsynced?: string;
     seats?: string;
     from?: string;
   }>();
   const state = scanStateOf(params.state);
   const waiting = waitingOf(params.waiting);
+  const unsynced = unsyncedOf(params.unsynced);
   const seating = seatingOf(params.seats);
   const from = doorFromOf(params.from);
 
   return (
     <EventsShell>
       <ScannerScreen
-        key={`${state ?? ''}.${waiting}.${seating}.${from}`}
+        key={`${state ?? ''}.${waiting}.${unsynced}.${seating}.${from}`}
         state={state}
         waiting={waiting}
+        unsynced={unsynced}
         seating={seating}
         from={from}
       />

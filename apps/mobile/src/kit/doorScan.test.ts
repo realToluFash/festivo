@@ -127,16 +127,21 @@ describe('arrivals waiting to sync (sc-1301)', () => {
     const obi = { ...ON_SEVEN, guestId: 'obi' };
     const musa = { ...ON_SEVEN, guestId: 'musa' };
     const sent: string[] = [];
+    const answered: string[] = [];
 
-    const result = await sendWaiting([ON_SEVEN, obi, musa], async (arrival) => {
+    const send = async (arrival: WaitingArrival) => {
       sent.push(arrival.guestId);
       if (arrival.guestId === 'adaeze') throw refusal(404, 'not_found');
       if (arrival.guestId === 'musa') throw refusal(503, 'server_error');
 
       return LIST;
-    });
+    };
+    const result = await sendWaiting([ON_SEVEN, obi, musa], send, (one) =>
+      answered.push(one.guestId),
+    );
 
     expect(sent).toEqual(['adaeze', 'obi', 'musa']);
+    expect(answered).toEqual(['adaeze', 'obi']);
     expect(result).toEqual({ left: [musa], checkIn: LIST });
   });
 

@@ -1,5 +1,7 @@
+import type { EventPhase } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import { recordOffered } from '../../kit/replyBy.ts';
 import { shownEvent } from '../events/EventsModel.ts';
 import { sampleEvent } from '../events/EventsSample.ts';
 import {
@@ -14,7 +16,6 @@ import {
   isIn,
   joined,
   matchesGuest,
-  recordOffered,
 } from './GuestsModel.ts';
 import { type SampleGuest, TODAY } from './GuestsSample.ts';
 import { REPLY_WORD } from './GuestsWords.ts';
@@ -88,7 +89,7 @@ export function repliesOpenOn(replyBy: string | null, today: string): boolean {
 
 export interface PasteInputs {
   /** The event's own phase; `phase` is how far Guests has loaded. */
-  eventPhase: string;
+  eventPhase: EventPhase;
   phase: AreaStart['phase'];
   empty: boolean;
   role: Role;

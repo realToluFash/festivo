@@ -125,6 +125,7 @@ export function HostBubble({
   bits,
   look = 'sent',
   bare = false,
+  focusKey,
   children,
 }: {
   subject?: string;
@@ -133,12 +134,17 @@ export function HostBubble({
   look?: 'sent' | 'dashed' | 'dashedFaded' | 'faded' | 'arriving' | 'greyed';
   /** Only what goes under the bubble: an invitation sent with no note (sc-3971). */
   bare?: boolean;
+  /** Where focus goes when this message's Cancel goes with focus on it (sc-147622). */
+  focusKey?: string;
   children?: ReactNode;
 }) {
   return (
     <li className="mg-said is-host">
       {!bare && (
-        <div className={`mg-bubble is-host ${LOOK[look]}`}>
+        <div
+          className={`mg-bubble is-host ${LOOK[look]}`}
+          {...(focusKey == null ? {} : { tabIndex: -1, 'data-focus': focusKey })}
+        >
           {subject != null && subject.trim() !== '' && <p className="mg-subject-line">{subject}</p>}
           <p>{body}</p>
         </div>

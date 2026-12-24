@@ -1,4 +1,4 @@
-import { type RefObject, useContext, useState } from 'react';
+import { type RefObject, useContext, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
@@ -28,7 +28,7 @@ import { pickOf } from '../guests/GuestNeedsStart.ts';
 import { GREET_AS_MAX, greetAsCount, sameNameAs } from '../guests/GuestsModel.ts';
 import { type GuestLanguage, type SampleGuest, languageName } from '../guests/GuestsSample.ts';
 import { W, say } from '../guests/GuestsWords.ts';
-import { backToField } from '../../components/backToField.ts';
+import type { GoesTo } from '../../components/backToField.ts';
 import { TipLine } from '../messages/CopyCutParts.tsx';
 import { PROPOSED } from '../pagePattern/pagePatternTokens.ts';
 import { RepeatingList } from '../repeatingList/RepeatingList.tsx';
@@ -265,6 +265,7 @@ export function AddGuestForm({
     else onClose();
   };
 
+  const goesTo: GoesTo = useRef(null);
   const stopAsking = () => setAsking(null);
   const ask: PrimaryAsk | null =
     asking == null
@@ -276,9 +277,10 @@ export function AddGuestForm({
             keep: {
               label: W.changeName,
               onPress: () => {
+                goesTo.current = refusals.inputs.name;
                 stopAsking();
-                backToField(refusals.inputs.name);
               },
+              goesTo,
               testID: 'addGuest.changeName',
             },
             other: {
