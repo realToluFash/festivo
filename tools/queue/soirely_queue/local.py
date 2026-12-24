@@ -365,7 +365,15 @@ def sweep_scratch(db, config, now=None, say=print, cwds=None):
     for tester, scratch in scratch_folders(config):
         sweep_maestro_logs(scratch, now, say)
         held, freed, gone = held_stories(stories, tester), 0, 0
-        for entry in sweepable(scratch):
+        entries = list(sweepable(scratch))
+        alive = {}
+        for entry in entries:
+            if entry.parent.name == BATCH_FLOWS:
+                try:
+                    alive[entry.name] = footprint(scratch / entry.name)[0]
+                except OSError:
+                    pass
+        for entry in entries:
             numbers = set(STORY_NUMBER.findall(entry.name))
             composed = entry.parent.name == BATCH_FLOWS
             if entry.name.startswith((NEVER_SWEPT, ".")) or (numbers & held and not composed):
@@ -375,10 +383,7 @@ def sweep_scratch(db, config, now=None, say=print, cwds=None):
             except OSError:
                 continue
             if composed:
-                try:
-                    newest = max(newest, footprint(scratch / entry.name)[0])
-                except OSError:
-                    pass
+                newest = max(newest, alive.get(entry.name, 0))
                 if now - newest < BATCH_DAYS * SWEEP_SECONDS:
                     continue
             else:

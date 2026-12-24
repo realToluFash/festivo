@@ -341,6 +341,13 @@ class Scratch(unittest.TestCase):
         self.assertTrue(flows.exists())
         self.assertTrue(evidence.exists())
 
+    def test_a_passed_storys_fresh_evidence_going_first_does_not_take_a_live_batch_with_it(self):
+        store.put_story(self.db, {"id": 10118, "state": "Passsed QA", "done": False})
+        flows, evidence = self.entry(".batch/sc10118", 2, size=10), self.entry("sc10118", 0)
+        self.sweep()
+        self.assertFalse(evidence.exists())
+        self.assertTrue(flows.exists())
+
     def test_a_batch_whose_last_sign_of_life_is_stale_loses_its_flows(self):
         flows, evidence = self.entry(".batch/sc10118", 2, size=10), self.entry("sc10118", 1.5)
         self.sweep()
