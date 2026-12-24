@@ -29,8 +29,8 @@ COPY packages/domain packages/domain
 COPY packages/api-client packages/api-client
 COPY services/api/translations/plan.*.json services/api/translations/
 COPY apps/web apps/web
-# tsc and vite together outgrow Node's default heap when the stacks build side by side.
-RUN NODE_OPTIONS=--max-old-space-size=3072 npm run build --workspace @soirely/web
+# tsc alone now needs about 3.4 GB, and vite follows it; 3 GB ended the build with exit 134.
+RUN NODE_OPTIONS=--max-old-space-size=5120 npm run build --workspace @soirely/web
 
 FROM nginx:1.27.5-alpine3.21 AS serve
 
