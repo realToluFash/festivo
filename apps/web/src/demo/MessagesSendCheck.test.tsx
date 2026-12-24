@@ -282,6 +282,18 @@ describe.each(FLOWS)('The send check of $flow (sc-204340)', ({ prefix, actions, 
     },
   );
 
+  it('checks again for the guests left when To changes while one is pending', SLOW, async () => {
+    const check = await openAt('Held');
+
+    tick('SMS');
+    press('Remove Grace Mensah');
+    press('Let check 1 through');
+    expect(within(check).getByText('Checking…')).toBeDefined();
+    press('Let check 2 through');
+    expect(check.textContent).not.toContain('SMS reaches 1 of 4');
+    expect(within(check).getByRole('button', { name: 'Send to 3 people' })).toBeDefined();
+  });
+
   it('sends once after a mixed check', SLOW, async () => {
     const check = await openAt('');
 
@@ -358,6 +370,19 @@ describe.each(FLOWS)('The send check of $flow (sc-204340)', ({ prefix, actions, 
       expect(check.textContent).toContain(RYAN);
       expect(within(check).queryByRole('button', { name: SEND })).toBeNull();
       await waitFor(() => expect(document.activeElement).toBe(heading()), WAIT);
+    });
+
+    it('keeps who already has theirs, and the choice, while it checks', SLOW, async () => {
+      const check = await open('inviteCheckSome');
+
+      tick('SMS');
+      expect(within(check).getByText('Checking…')).toBeDefined();
+      expect(within(check).getByText('87 already have their invitation')).toBeDefined();
+      fireEvent.click(within(check).getByRole('radio', { name: 'Send again' }));
+      expect(within(check).getByText('Checking…')).toBeDefined();
+      expect(within(check).queryByText(/credits/u)).toBeNull();
+      await pass(COUNTING_MS + 100);
+      expect(within(check).getByText('Email uses no credits.')).toBeDefined();
     });
 
     it('has no Later…', SLOW, async () => {
