@@ -45,6 +45,18 @@ services:
             $publicBucket: '%env(STORAGE_BUCKET_PUBLIC)%'
             $publicEndpoint: '%env(STORAGE_PUBLIC_ENDPOINT)%'
 
+    app.storage.brief:
+        class: App\Storage\ObjectStore
+        arguments:
+            $s3: '@async_aws.client.s3_brief'
+            $privateBucket: '%env(STORAGE_BUCKET_PRIVATE)%'
+            $publicBucket: '%env(STORAGE_BUCKET_PUBLIC)%'
+            $publicEndpoint: '%env(STORAGE_PUBLIC_ENDPOINT)%'
+
+    App\Domain\Event\Cover\CoverMeasurer:
+        arguments:
+            $objectStore: '@app.storage.brief'
+
     # Autowires completely, so it needs no arguments — but the compiler removes
     # it as unused until a scope injects it, and a test cannot fetch what is
     # not there.

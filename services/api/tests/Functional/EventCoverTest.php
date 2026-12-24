@@ -26,6 +26,7 @@ use Imagick;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Encoding\Base64;
 use Psl\Encoding\Hex;
 use Psl\Hash;
@@ -342,10 +343,13 @@ final class EventCoverTest extends ApiTestCase
     }
 
     #[Test]
-    public function anEventWhoseCoverCannotBeReadStillOpens(): void
+    #[TestWith([null], 'missing')]
+    #[TestWith(['not a picture'], 'damaged')]
+    public function anEventWhoseCoverCannotBeReadStillOpens(?string $stored): void
     {
         $this->portrait();
-        self::service(ObjectStore::class)->unpublish(EventCoverEditor::sizeKey($this->photoKey(), 'large'));
+        $key = EventCoverEditor::sizeKey($this->photoKey(), 'large');
+        null === $stored ? self::service(ObjectStore::class)->unpublish($key) : self::service(ObjectStore::class)->publish($key, $stored, 'image/webp');
         self::service(Connection::class)->executeStatement('UPDATE event_covers SET width = NULL, height = NULL');
         self::em()->clear();
 
