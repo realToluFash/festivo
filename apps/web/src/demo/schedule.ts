@@ -800,6 +800,10 @@ export interface ScheduleStart {
   changedSince: { title: string; deleted: boolean } | null;
   undoOffline: boolean;
   marks: Readonly<Record<string, Mark>>;
+  /** sc-206154: whether there is an earlier schedule to start from. */
+  earlier: boolean;
+  /** sc-206154: back from Start from an earlier schedule, with its items or refused by someone else's. */
+  copy: 'added' | 'refused' | null;
   /** The sample clock, `YYYY-MM-DDTHH:mm`, which Move reads as a place is chosen (pm, 20 Dec). None: before the event, so Move judges the plan alone. */
   clock: string | null;
 }
@@ -870,6 +874,8 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     changedSince: null,
     undoOffline: false,
     marks: {},
+    earlier: true,
+    copy: null,
     clock: null,
     ...over,
   };
@@ -1004,7 +1010,19 @@ const STATES = {
   populated: () => start({ name: 'Friday, three places' }),
   onePlace: () => start({ name: 'Thursday, one place, headed Main', day: DAYS[0] }),
   emptyDay: () => start({ name: 'Saturday, a day with no items', day: DAYS[2] }),
-  empty: () => start({ name: 'Nothing scheduled yet', items: [] }),
+  empty: () =>
+    start({ name: 'Nothing scheduled yet, with Start from an earlier schedule', items: [] }),
+  emptyNoEarlier: () =>
+    start({ name: 'Nothing scheduled yet, and no earlier schedule', items: [], earlier: false }),
+  emptyReadOnly: () =>
+    start({ name: 'Nothing scheduled yet, read only', items: [], manage: false }),
+  copied: () => start({ name: 'Back from an earlier schedule: 13 items added', copy: 'added' }),
+  copyRefused: () =>
+    start({
+      name: 'Back from an earlier schedule: someone else added first',
+      items: sampleItems().filter((one) => one.id === 'seated'),
+      copy: 'refused',
+    }),
   addBlank: () =>
     start({
       name: 'Add item, Save pressed with nothing filled in',
@@ -1486,7 +1504,19 @@ function link(state: ScheduleStateName): DemoLink {
 export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'The page: day tabs, a table per place, empty',
-    states: (['populated', 'onePlace', 'emptyDay', 'empty', 'readOnly'] as const).map(link),
+    states: (
+      [
+        'populated',
+        'onePlace',
+        'emptyDay',
+        'empty',
+        'emptyNoEarlier',
+        'emptyReadOnly',
+        'copied',
+        'copyRefused',
+        'readOnly',
+      ] as const
+    ).map(link),
   },
   {
     name: 'The item form and its refusals',

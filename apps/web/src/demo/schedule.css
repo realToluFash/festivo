@@ -42,6 +42,24 @@
   align-self: center;
 }
 
+.ro-empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spaceMd);
+  max-width: 100%;
+}
+
+.ro-empty-acts .gs-pill {
+  height: auto;
+  min-height: var(--sizeHit);
+  max-width: 100%;
+  padding-block: var(--spaceXs);
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
+
 .ro-table-card .sn-card-top {
   align-items: baseline;
 }
