@@ -431,3 +431,17 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   `app.retained_share_from`, the first day Paddle's written confirmation covers. That is empty
   until Legal records it on sc-134204, so until then every refund is due in full.
 - An organisation's cases change one writer at a time, under a lock taken after the payment's.
+
+## Built, sc-201662: how long the immediate cancellation route shows
+
+- `CancellationRouteResolver` answers the plan card's `immediateCancellation`: a last day with its
+  zone, `undated`, or null once it has passed. It counts from the payment that started the
+  subscription, the latest move to yearly, or a UK yearly renewal, with the country and zone kept
+  on that payment, and takes the notice from `notice_evidence`.
+- Anything not established keeps the route undated: a payment recorded before those were kept, a
+  first payment never received, a report of a later day, a notice not shown to be on time outside
+  the EU and EEA, or a move to yearly there.
+- An EU or EEA buyer never sees a date. When the route ends, `invoices.cancellation_window` keeps
+  what the end was worked out from.
+- `app.notice_coverage` is empty until Legal records Paddle's general process on sc-134204, so an
+  EU or EEA purchase with no evidence of its own runs to the outside limit.
