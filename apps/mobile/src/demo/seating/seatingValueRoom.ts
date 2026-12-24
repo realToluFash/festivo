@@ -12,18 +12,30 @@ export function selectsHold(row: number, word: number): boolean {
 }
 
 export const SEAT_LABEL = 64;
-/** Past this share of the row, "Seat 10" on one line leaves too little for the guest's name beside it. */
-const SEAT_LABEL_MOST = 0.25;
+/** An open row's chairs reach past the List on both sides, and sit in from the left under the table's name. */
+export const CHAIR_ROW = { reach: 10, left: 42, right: 10, mark: 20, gap: tokens.spaceMd } as const;
 
-/** A chair label's width, one for every chair of the table: the longest label on one line, or its widest word where that takes too much of the row, so the number goes under the word (sc-207371). Null until measured. */
-export function seatLabelWidth(widths: {
+/** Drawn widths: the List's own, the longest chair label on one line, its widest word, the widest word of what each chair says, and the widest action, 0 where no chair has one. */
+export interface ChairWidths {
   room: number;
   label: number;
   word: number;
-}): number | null {
-  const { room, label, word } = widths;
-  if (room === 0 || label === 0 || word === 0) return null;
-  const drawn = label <= room * SEAT_LABEL_MOST ? label : word;
+  name: number;
+  action: number;
+}
 
-  return Math.max(SEAT_LABEL, Math.ceil(drawn) + 1);
+/** One layout for every chair of the table, so labels, names and actions line up (sc-207371). The label takes one line where the words beside it still fit whole, or its widest word with the number under it; `under` puts the action below the name where even that leaves too little. Null until measured. */
+export function chairLayout(widths: ChairWidths): { label: number; under: boolean } | null {
+  const { room, label, word, name, action } = widths;
+  if ([room, label, word, name].includes(0)) return null;
+  const { reach, left, right, mark, gap } = CHAIR_ROW;
+  const whole = (width: number) => Math.ceil(width) + 1;
+  const shared = room + 2 * reach - left - right - mark - 2 * gap - whole(name);
+  const beside = action === 0 ? 0 : whole(action) + gap;
+  const line = Math.max(SEAT_LABEL, whole(label));
+  const wrapped = Math.max(SEAT_LABEL, whole(word));
+
+  if (line + beside <= shared) return { label: line, under: false };
+  if (wrapped + beside <= shared) return { label: wrapped, under: false };
+  return { label: line <= shared ? line : wrapped, under: action > 0 };
 }

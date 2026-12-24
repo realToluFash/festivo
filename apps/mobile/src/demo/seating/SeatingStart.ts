@@ -915,9 +915,9 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'changeList':
       return fromDetails(state, { ...settled(kwameSeated), tab: 'Arrange' });
     case 'listAllOpen':
-      return { ...kwame, view: 'List', listTab: 'All', listOpen: 't8' };
+      return { ...kwame, view: 'List', listTab: 'All', listOpen: 't3' };
     case 'listAllChair':
-      return { ...seat, view: 'List', listTab: 'All', listOpen: 't4', chair: 0 };
+      return { ...seat, view: 'List', listTab: 'All', listOpen: 't1', chair: 0 };
     case 'listRefused':
       return run(
         { ...seat, view: 'List', listOpen: 't4', chair: 1 },

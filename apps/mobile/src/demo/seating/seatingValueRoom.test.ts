@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SEAT_LABEL, seatLabelWidth, selectsHold } from './seatingValueRoom.ts';
+import { SEAT_LABEL, chairLayout, selectsHold } from './seatingValueRoom.ts';
 
 const PANEL_ROW = 259;
 
@@ -18,22 +18,33 @@ describe('Section and Shape share a row while neither value splits a word (sc-20
   });
 });
 
-describe('a chair’s label never splits its word (sc-207371)', () => {
-  it('waits for every width', () => {
-    expect(seatLabelWidth({ room: 0, label: 100, word: 70 })).toBeNull();
-    expect(seatLabelWidth({ room: 600, label: 0, word: 70 })).toBeNull();
-    expect(seatLabelWidth({ room: 600, label: 100, word: 0 })).toBeNull();
+describe('a chair’s label and the words beside it never split (sc-207371)', () => {
+  const none = { room: 600, label: 104, word: 80, name: 100, action: 0 };
+
+  it('waits for every width but the action’s, which a row may not have', () => {
+    for (const key of ['room', 'label', 'word', 'name'] as const)
+      expect(chairLayout({ ...none, [key]: 0 }), key).toBeNull();
+    expect(chairLayout(none)).not.toBeNull();
   });
 
-  it('keeps today’s width for a label that fits it', () => {
-    expect(seatLabelWidth({ room: 600, label: 48, word: 30 })).toBe(SEAT_LABEL);
+  it('keeps today’s width for a label that fits it, its action at the end of the row', () => {
+    expect(chairLayout({ room: 660, label: 48, word: 30, name: 60, action: 96 })).toEqual({
+      label: SEAT_LABEL,
+      under: false,
+    });
   });
 
-  it('takes the whole label where the row has room', () => {
-    expect(seatLabelWidth({ room: 600, label: 104.2, word: 77 })).toBe(106);
+  it('gives the label one line where the row has room', () => {
+    expect(chairLayout(none)).toEqual({ label: 105, under: false });
+    expect(chairLayout({ ...none, action: 160 })).toEqual({ label: 105, under: false });
   });
 
-  it('takes the widest word where the label would crowd the name, so only the number wraps', () => {
-    expect(seatLabelWidth({ room: 320, label: 104.2, word: 77 })).toBe(78);
+  it('puts only the number under the word where that keeps the action beside the name', () => {
+    expect(chairLayout({ ...none, room: 430, action: 160 })).toEqual({ label: 81, under: false });
+  });
+
+  it('puts the action under the name where the row cannot hold all three', () => {
+    expect(chairLayout({ ...none, room: 384, action: 178 })).toEqual({ label: 105, under: true });
+    expect(chairLayout({ ...none, room: 270, action: 178 })).toEqual({ label: 81, under: true });
   });
 });

@@ -162,13 +162,13 @@ describe('an open row’s chairs and the selected table’s pickers follow the f
     expect([open.view, open.listTab, open.listOpen, open.picked]).toEqual([
       'List',
       'All',
-      't8',
+      't3',
       'kwame',
     ]);
     expect([chair.view, chair.listTab, chair.listOpen, chair.chair, chair.picked]).toEqual([
       'List',
       'All',
-      't4',
+      't1',
       0,
       null,
     ]);

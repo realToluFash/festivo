@@ -191,10 +191,10 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   listNames: ['List, long names', 'All, with Table 11, a long name and one long word'],
   listSwap: ['List, Swap', 'Table 4 opened, Swap on each taken seat'],
   listChair: ['List, a seat chosen', 'Table 4, seat 2’s Unseat and Move to…'],
-  listAllOpen: ['List, All, a table opened', 'Table 8’s chair labels beside Seat here'],
+  listAllOpen: ['List, All, a table opened', 'Table 3’s chair labels beside Seat here and Swap'],
   listAllChair: [
     'List, All, a seat chosen',
-    'Table 4, seat 1’s Unseat, Move to… and Mark unusable',
+    'Table 1, seat 1’s Unseat, Move to… and Mark unusable',
   ],
   listRefused: ['List, Mark unusable refused', 'Chidi Obi is in this seat'],
   listRaceSeated: ['List, a race, the guest seated', 'Lucía Ortega is now at Table 8, Being moved'],
