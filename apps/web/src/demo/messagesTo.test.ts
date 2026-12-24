@@ -26,6 +26,7 @@ import {
   nameRefusal,
   pickOf,
   refusalOf,
+  sameGuests,
   saveRefusal,
   savedInOrder,
   sentToHead,
@@ -274,5 +275,33 @@ describe('Who gets it: conditions, counted live (sc-3957)', () => {
       'To Guests who… Is in group: Work · Hasn’t replied',
     );
     expect(sectionsOf(seedOf('inUse'), GROUPS).done.map((row) => row.id)).not.toContain('replyBy');
+  });
+});
+
+describe('Whether To is still the same guests (sc-204340)', () => {
+  const who = (conditions: readonly Condition[], pick: ToPick = 'who'): Audience => ({
+    kind: 'who',
+    conditions,
+    pick,
+  });
+  const chose = (chosen: readonly string[]): Audience => ({
+    kind: 'who',
+    conditions: [],
+    pick: 'chosen',
+    chosen,
+  });
+
+  it.each([
+    ['a saved name', who(['notReplied']), who(['notReplied'], 'saved:one'), true],
+    ['another order', who(['notReplied', 'coming']), who(['coming', 'notReplied']), true],
+    ['one more condition', who(['notReplied']), who(['notReplied', 'coming']), false],
+    ['the same chosen guests', chose(['g1', 'g2']), chose(['g2', 'g1']), true],
+    ['one chosen guest fewer', chose(['g1', 'g2']), chose(['g1']), false],
+    ['everyone twice', { kind: 'all' }, { kind: 'all' }, true],
+    ['everyone, then a condition', { kind: 'all' }, who(['coming']), false],
+    ['nobody chosen, then no condition', chose([]), who([]), false],
+  ] as const)('%s', (_name, one, other, same) => {
+    expect(sameGuests(one, other)).toBe(same);
+    expect(sameGuests(other, one)).toBe(same);
   });
 });

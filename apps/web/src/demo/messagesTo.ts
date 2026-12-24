@@ -396,6 +396,27 @@ export function chipWords(
   return count == null ? lead : `${lead} · ${countWords(count)}`;
 }
 
+/** To with no guest chosen, or no condition added yet. */
+export function nobodyIn(audience: Audience): boolean {
+  if (audience.kind !== 'who') return false;
+
+  return audience.pick === 'chosen'
+    ? (audience.chosen ?? []).length === 0
+    : audience.conditions.length === 0;
+}
+
+/** Whether both are the same guests, whatever To calls them: a name kept for the conditions changes nobody. */
+export function sameGuests(one: Audience, other: Audience): boolean {
+  if (one.kind === 'guest' && other.kind === 'guest') return one.guest.name === other.guest.name;
+  if (one.kind !== 'who' || other.kind !== 'who') return one.kind === other.kind;
+  if ((one.pick === 'chosen') !== (other.pick === 'chosen')) return false;
+
+  const partsOf = (to: typeof one) =>
+    [...new Set<string>(to.pick === 'chosen' ? to.chosen : to.conditions)].sort().join('|');
+
+  return partsOf(one) === partsOf(other);
+}
+
 /** Refused for nobody only on a known zero: pass null while the count is not known. */
 export function refusalOf(
   audience: Audience,

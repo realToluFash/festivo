@@ -8,6 +8,7 @@ import { resetSample } from './events.ts';
 import { type MessagesState, NEW_MESSAGE, plainOf, resetInbox } from './messages.ts';
 import { COUNTING_MS, COUNT_TIMES_OUT_MS } from './messagesCount.ts';
 import { NOTE } from './messagesInvite.ts';
+import { ANSWER_MS } from './Messages.tsx';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -16,6 +17,7 @@ const ONE_OF_FOUR = 'SMS reaches 1 of 4 · 3 in countries we can’t text';
 const RYAN = 'Ryan Cole · SMS unavailable (United States)';
 const FAILED = 'We could not check who this message can reach.';
 const SEND = 'Send to 4 people';
+const NOBODY_MATCHES = 'Nobody matches these conditions, so there is no one to send it to.';
 const NO_INVITATION =
   'None of the 4 guests can be reached. Add an email address for them in Guests.';
 
@@ -48,6 +50,12 @@ const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 function tick(name: string): void {
   inCheck(name).focus();
   fireEvent.click(inCheck(name));
+}
+
+function pickTo(name: RegExp): void {
+  if (screen.queryByRole('radio', { name }) == null)
+    fireEvent.click(document.querySelector('[data-focus="to-chip"]')!);
+  fireEvent.click(screen.getByRole('radio', { name }));
 }
 
 function draftField(): string {
@@ -308,6 +316,135 @@ describe.each(FLOWS)(
       ).toBeDefined();
     });
 
+    it.each([
+      ['Failed', COUNTING_MS],
+      ['TimedOut', COUNT_TIMES_OUT_MS],
+    ] as const)(
+      'stays open without a number for new guests in To, until they are counted, in %s',
+      SLOW,
+      async (opening, ms) => {
+        const check = await openAt(opening);
+        const card = within(check);
+        const uncounted = actions.map((name) => (name === SEND ? 'Send' : name));
+        const expectNoNumber = (why: string) => {
+          expect(card.getByText('Sending cannot be undone.')).toBeDefined();
+          expect(wordsOf(check)).not.toMatch(/\d/u);
+          for (const name of uncounted) {
+            const action = card.getByRole('button', { name });
+            const reason = document.getElementById(action.getAttribute('aria-describedby') ?? '');
+
+            expect(action.getAttribute('aria-disabled')).toBe('true');
+            expect(reason?.textContent).toContain(why);
+          }
+        };
+
+        pickTo(/^Hasn’t replied/u);
+        expectNoNumber('Checking…');
+        await pass(ms + 100);
+        expect(card.getByRole('alert').textContent).toContain(FAILED);
+        if (prefix === 'inviteRecheck') expectNoNumber(FAILED);
+        else expect(card.getByRole('button', { name: /^Send to \d/u })).toBeDefined();
+
+        press('Try again');
+        await pass(COUNTING_MS + 100);
+        expect(card.queryByRole('alert')).toBeNull();
+        expect(card.getByText(/^Sending to \d+ people cannot be undone\.$/u)).toBeDefined();
+        expect(
+          card.getByRole('button', { name: /^Send to \d+ people$/u }).getAttribute('aria-disabled'),
+        ).toBe('false');
+      },
+    );
+
+    it.each(['', 'Held', 'Failed'] as const)(
+      'closes and keeps the draft when nobody is left in To, in "%s"',
+      SLOW,
+      async (opening) => {
+        await openAt(opening);
+        tick('SMS');
+        await pass(COUNTING_MS + 100);
+        pickTo(/^Hasn’t replied/u);
+        pickTo(/^Choose guests/u);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(draftField()).toBe(draft);
+      },
+    );
+
+    it.each(['', 'Held', 'Failed', 'TimedOut'] as const)(
+      'closes, says why and keeps the draft when the conditions in To match nobody, in "%s"',
+      SLOW,
+      async (opening) => {
+        await openAt(opening);
+        pickTo(/^Hasn’t replied/u);
+        press('Add a condition');
+        press('Has replied');
+        await pass(COUNTING_MS + 100);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(screen.getByText(NOBODY_MATCHES).closest('[role="alert"]')).not.toBeNull();
+        expect(screen.queryByRole('button', { name: /^Send to/u })).toBeNull();
+        expect(draftField()).toBe(draft);
+        await pass(COUNT_TIMES_OUT_MS + 100);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        press('Send');
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(screen.getByText(NOBODY_MATCHES)).toBeDefined();
+      },
+    );
+
+    it(
+      'stays open when Send is pressed by keyboard before the new To is counted',
+      SLOW,
+      async () => {
+        const check = await openAt('Held');
+        const pressSend = () =>
+          fireEvent.keyDown(document.querySelector('[data-focus="body"]')!, {
+            key: 'Enter',
+            ctrlKey: true,
+          });
+
+        pickTo(/^Hasn’t replied/u);
+        pressSend();
+        expect(screen.getByRole('alertdialog')).toBe(check);
+        expect(within(check).getByText('Checking…')).toBeDefined();
+        for (const name of actions.map((one) => (one === SEND ? 'Send' : one)))
+          expect(within(check).getByRole('button', { name })).toBeDefined();
+
+        pickTo(/^All guests/u);
+        await pass(COUNTING_MS + 100);
+        press('Let check 1 through');
+        expect(within(check).getByText('Checking…')).toBeDefined();
+        press('Let check 2 through');
+        expect(within(check).queryByText('Checking…')).toBeNull();
+        expect(screen.getByRole('alertdialog')).toBe(check);
+      },
+    );
+
+    it('checks nothing again when To keeps the same guests under a name', SLOW, async () => {
+      const check = await openAt('Held');
+
+      pickTo(/^Hasn’t replied/u);
+      press('Let check 1 through');
+      await pass(COUNTING_MS + 100);
+
+      const said = wordsOf(check);
+
+      expect(said).toMatch(/Sending to \d+ people cannot be undone\./u);
+      press('Save this audience');
+      fireEvent.change(screen.getByRole('textbox', { name: 'Name this audience' }), {
+        target: { value: 'Still to reply' },
+      });
+      press('Save audience');
+      expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Still to reply' }).checked).toBe(
+        true,
+      );
+      expect(wordsOf(check)).toBe(said);
+      press('More actions for Still to reply');
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
+      press('Delete saved audience');
+      expect(screen.queryByRole('radio', { name: 'Still to reply' })).toBeNull();
+      expect(wordsOf(check)).toBe(said);
+      expect(screen.queryByRole('button', { name: 'Let check 2 through' })).toBeNull();
+    });
+
     it('sends once after a mixed check', SLOW, async () => {
       const check = await openAt('');
 
@@ -335,6 +472,31 @@ describe.each(FLOWS)(
     });
 
     if (prefix === 'messageRecheck') {
+      it('keeps To as it was until a send on its way is answered', SLOW, async () => {
+        const check = await openAt('');
+        const chip = document.querySelector<HTMLElement>('[data-focus="to-chip"]')!;
+        const remove = screen.getByRole('button', { name: 'Remove Grace Mensah' });
+
+        fireEvent.click(chip);
+        expect(screen.getByRole('dialog', { name: 'To' })).toBeDefined();
+        press(SEND);
+        expect(screen.queryByRole('dialog', { name: 'To' })).toBeNull();
+        for (const control of [chip, remove]) {
+          expect(control.getAttribute('aria-disabled')).toBe('true');
+          control.focus();
+          expect(document.activeElement).toBe(control);
+          fireEvent.click(control);
+        }
+        expect(screen.queryByRole('dialog', { name: 'To' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Remove Grace Mensah' })).toBe(remove);
+        expect(within(check).queryByText('Checking…')).toBeNull();
+        expect(within(check).getByText('Sending to 4 people cannot be undone.')).toBeDefined();
+        await pass(ANSWER_MS + 100);
+        expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Send to/u })).toBeNull();
+      });
+
       it('still sends when a text reaches nobody', SLOW, async () => {
         const check = await openAt('Zero');
 
@@ -483,6 +645,37 @@ describe('An invitation’s send check with guests already invited (sc-204340)',
       expectCount('false');
     },
   );
+
+  it('says nothing of who already has theirs once To is for other guests', SLOW, async () => {
+    const check = await open('inviteRecheckAllHeld');
+    const card = within(check);
+
+    press('See all 87');
+    pickTo(/^Hasn’t replied/u);
+    expect(card.queryByRole('button', { name: 'Back to the check' })).toBeNull();
+    expect(card.queryByText(/already ha/u)).toBeNull();
+    expect(card.getByText('Sending cannot be undone.')).toBeDefined();
+    tick('SMS');
+    expect(card.getByText('Sending cannot be undone.')).toBeDefined();
+    press('Let check 1 through');
+    expect(card.getByText('Sending cannot be undone.')).toBeDefined();
+    press('Let check 2 through');
+    expect(card.getByText(/^Sending to \d+ (person|people) cannot be undone\.$/u)).toBeDefined();
+  });
+
+  it('asks again who gets another one once To has changed', SLOW, async () => {
+    const check = await open('inviteRecheckAll');
+    const choice = (name: string) => within(check).getByRole<HTMLInputElement>('radio', { name });
+
+    fireEvent.click(choice('Send again'));
+    expect(within(check).getByText('Sending to 101 people cannot be undone.')).toBeDefined();
+    pickTo(/^Hasn’t replied/u);
+    pickTo(/^All guests/u);
+    expect(within(check).queryByRole('radio')).toBeNull();
+    await pass(COUNTING_MS + 100);
+    expect(choice('Leave them out').checked).toBe(true);
+    expect(within(check).getByText('Sending to 14 people cannot be undone.')).toBeDefined();
+  });
 
   it.each([
     ['inviteRecheckAllFailed', COUNTING_MS],

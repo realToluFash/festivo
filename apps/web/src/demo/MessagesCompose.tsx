@@ -72,6 +72,7 @@ import { PW } from './messagesPreviewWords.ts';
 import { StreamItems } from './MessagesStream.tsx';
 import { FollowHead, LockedTo } from './MessagesThread.tsx';
 import { ToPopover } from './MessagesTo.tsx';
+import { nobodyIn, sameGuests } from './messagesTo.ts';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsReachNamed, SmsShuts, SmsWait } from './MessagesSms.tsx';
 import { namedIn } from './cannotText.ts';
@@ -147,6 +148,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
   const current = draft;
   const listFailed = draft.listFails != null;
+  const sending = draft.going === 'waiting';
   const reaches = !counted.unknown && counted.count !== 0;
   const figures = draft.step !== 'check' || recheck.at === 'known';
   const smsLine =
@@ -198,9 +200,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
       focus(STOPPED_FOCUS);
       return;
     }
-    if (current.step !== 'check') recheck.open();
     act({ kind: 'draft', draft: { step: 'check' } });
     focus('check');
+    if (current.step === 'check') return;
+
+    recheck.open();
     setChecking(counted.unknown);
     if (counted.unknown) checkLater(COUNTING_MS, checkAnswered);
   }
@@ -226,6 +230,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
   function go(): void {
     if (!stop.confirm()) {
+      setToOpen(false);
       act({ kind: 'press' });
       return;
     }
@@ -245,10 +250,18 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     recheck.ask(ticks);
   }
 
-  /** An answer still to come, or lost, was for the guests To had before. */
+  /** An open check was for the guests To had before, so it is asked again for others. A send on its way keeps its own. */
   function pickTo(to: Draft['to']): void {
-    act({ kind: 'draft', draft: { to } });
-    if (current.step === 'check' && recheck.at !== 'known') recheck.ask(current.ticks);
+    if (sending) return;
+    if (current.step !== 'check' || checking || sameGuests(current.to, to))
+      return act({ kind: 'draft', draft: { to } });
+
+    const cleared = { to, seeAll: false, going: undefined };
+
+    if (nobodyIn(to)) return act({ kind: 'draft', draft: { ...cleared, step: 'write' } });
+
+    act({ kind: 'draft', draft: cleared });
+    recheck.ask(current.ticks, true);
   }
 
   function edit(): void {
@@ -262,6 +275,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     <CheckCard
       draft={draft}
       recheck={recheck}
+      uncounted={recheck.at !== 'known' && counted.unknown}
       onTicks={tick}
       onChange={edit}
       onLater={() => setLater(true)}
@@ -301,6 +315,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                 aria-expanded={toOpen}
                 data-focus="to-chip"
                 aria-describedby={wrong.who == null ? undefined : whoId}
+                {...offButton(sending)}
                 onClick={() => {
                   setToChoosing(false);
                   setToOpen((open) => !open);
@@ -336,6 +351,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           </div>
           <ChosenChips
             to={draft.to}
+            off={sending}
             onPick={pickTo}
             onMore={() => {
               setToChoosing(true);
@@ -345,6 +361,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           <LeftOutLine
             to={draft.to}
             leftOut={draft.leftOut}
+            off={sending}
             onChange={() => {
               setToChoosing(true);
               setToOpen(true);
@@ -366,7 +383,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                   key={channel}
                   word={channelWord(channel)}
                   on={draft.ticks[channel]}
-                  off={draft.going === 'waiting'}
+                  off={sending}
                   onToggle={() => tick({ ...draft.ticks, [channel]: !draft.ticks[channel] })}
                 />
               ))}
@@ -912,6 +929,7 @@ export function Composer({
 export function CheckCard({
   draft,
   recheck,
+  uncounted = false,
   onTicks,
   onChange,
   onLater,
@@ -919,6 +937,8 @@ export function CheckCard({
 }: {
   draft: Draft;
   recheck: SendCheck;
+  /** How many are in To is not known: no number is given in place of it. */
+  uncounted?: boolean;
   onTicks: (ticks: Draft['ticks']) => void;
   onChange: () => void;
   onLater: () => void;
@@ -968,7 +988,7 @@ export function CheckCard({
         <SmsClock hour={draft.hour} />
         <SmsShuts closed={draft.closed} closes={draft.closes} />
         <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-          {many('cannotUndo', check.count)}
+          {uncounted ? MW.cannotUndoUncounted : many('cannotUndo', check.count)}
         </p>
         {listing ? (
           <SeeAll check={check} onBack={() => seeAll(false)} />
@@ -994,7 +1014,7 @@ export function CheckCard({
             {...offButton(off)}
             onClick={() => (onGo == null ? act({ kind: 'press' }) : onGo())}
           >
-            {many('sendTo', check.count)}
+            {uncounted ? MW.send : many('sendTo', check.count)}
           </button>
           <button
             type="button"
