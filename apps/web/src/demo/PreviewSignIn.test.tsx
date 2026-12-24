@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
@@ -16,7 +16,7 @@ import {
   previewResetPath,
   previewSignInPath,
 } from './previewSignIn.ts';
-import { TRIES } from './rules.ts';
+import { LOCK_MS, TRIES } from './rules.ts';
 import { CLOSED_WORDS } from './signUpClosed.ts';
 
 const PAGES = [
@@ -46,6 +46,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   __setConfig(tested);
 });
 
@@ -61,6 +62,11 @@ const plain = (text: string | null | undefined) => (text ?? '').replace(/\s+/gu,
 async function send(attempt: string, submit: string): Promise<void> {
   fireEvent.click(await screen.findByRole('button', { name: `Demo: fill in ${attempt}` }));
   fireEvent.click(screen.getByRole('button', { name: submit }));
+}
+
+async function enterCode(): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: 'Demo: fill in the app’s code' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Verify and sign in' }));
 }
 
 describe('sign in while the site is in preview (sc-202137)', () => {
@@ -265,8 +271,7 @@ describe('sign in while the site is in preview (sc-202137)', () => {
 
   it('signs in with a valid code', async () => {
     const router = open(previewSignInPath('en', 'code'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Demo: fill in the app’s code' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+    await enterCode();
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/demo/today'), {
       timeout: 3000,
@@ -274,11 +279,24 @@ describe('sign in while the site is in preview (sc-202137)', () => {
   });
 
   it('asks for the sign-in again after a pause, then takes the code', async () => {
-    const router = open(previewSignInPath('en', 'code-timed-out'));
-    expect((await screen.findByText('That sign-in timed out')).parentElement?.role).toBe('status');
-    await send(REVIEWER_CODES.name, 'Sign in');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const router = open(previewSignInPath('en', 'code-paused'));
+    await screen.findByText('Too many wrong codes');
 
+    await act(() => vi.advanceTimersByTimeAsync(LOCK_MS));
+    expect(screen.queryByText('Too many wrong codes')).toBeNull();
+    await enterCode();
+    await waitFor(() => expect(router.state.location.search).toBe('?state=code-timed-out'), {
+      timeout: 3000,
+    });
+    expect((await screen.findByText('That sign-in timed out')).parentElement?.role).toBe('status');
+
+    await send(REVIEWER_CODES.name, 'Sign in');
     await waitFor(() => expect(router.state.location.search).toBe('?state=code'), {
+      timeout: 3000,
+    });
+    await enterCode();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/demo/today'), {
       timeout: 3000,
     });
   });

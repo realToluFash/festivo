@@ -116,6 +116,13 @@ export const PREVIEW_SIGN_IN_PAGES: readonly { name: string; states: readonly De
     })),
   },
   {
+    name: 'Sign in again after a pause: that sign-in timed out',
+    states: LANGUAGES.map(({ lang, name }) => ({
+      to: previewSignInPath(lang, 'code-timed-out'),
+      name,
+    })),
+  },
+  {
     name: 'Reset your password, opened directly',
     states: LANGUAGES.map(({ lang, name }) => ({ to: previewResetPath(lang), name })),
   },
