@@ -24,7 +24,8 @@ export interface Included {
 }
 
 export type InviteStep =
-  | { kind: 'checking' }
+  /** `limited` once To changed under an open check: no answer in ten seconds then closes it, as a failure does. */
+  | { kind: 'checking'; limited?: boolean }
   /** An open check asked again (sc-204340): it says nothing of the channels until it answers. */
   | {
       kind: 'recheck';

@@ -329,13 +329,11 @@ export function InviteCard({
             <Glyph name="back" size={17} weight={2.2} />
             {t('eventMessages.backToCheck')}
           </button>
-          {refused == null && (
-            <p className="mg-cant-head" tabIndex={-1} data-focus="see-all">
-              {open === 'already'
-                ? t('eventMessages.invite.alreadyHave', { count: already.length })
-                : t('eventMessages.invite.cantBeReached', { count: cant.length })}
-            </p>
-          )}
+          <p className="mg-cant-head" tabIndex={-1} data-focus="see-all">
+            {open === 'already'
+              ? t('eventMessages.invite.alreadyHave', { count: already.length })
+              : t('eventMessages.invite.cantBeReached', { count: unreached.length })}
+          </p>
           <ul className="mg-all-list">
             {open === 'already'
               ? byName(already).map((one) => (
@@ -360,9 +358,6 @@ export function InviteCard({
       {open == null && (
         <>
           {check != null && <SendPills check={check} channels={channels} />}
-          {refused == null && channels.includes('sms') && (
-            <SmsReach check={check} names="outsideCant" />
-          )}
           {unreached.length > 0 && (
             <div className="mg-cant">
               {refused == null && (
@@ -384,6 +379,9 @@ export function InviteCard({
                 </button>
               )}
             </div>
+          )}
+          {refused == null && channels.includes('sms') && (
+            <SmsReach check={check} names="outsideCant" />
           )}
           {check != null && (
             <InviteFigures

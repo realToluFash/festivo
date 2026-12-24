@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-const CHECK_LOST_MS = 10_000;
+import { COUNT_LOST_MS } from './useToCount.ts';
 
 interface Answers<T> {
   answered: (answer: T) => void;
@@ -33,7 +33,7 @@ export function useLatestCheck() {
       if (lost != null)
         timer.current = setTimeout(() => {
           if (heard()) lost();
-        }, CHECK_LOST_MS);
+        }, COUNT_LOST_MS);
       request().then(
         (answer) => heard() && answered(answer),
         (error: unknown) => heard() && failed(error),

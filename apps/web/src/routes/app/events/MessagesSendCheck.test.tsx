@@ -48,8 +48,15 @@ const GUESTS = ['Ada Obi', 'Ryan Cole', 'Sade Okafor', 'Tola Ade'].map((name, in
 }));
 
 type Flow = 'message' | 'invitation';
-type Asked = { channels: string[]; again?: boolean; follows?: string | null };
-type Reply = (asked: Asked) => Response;
+type Asked = {
+  channels: string[];
+  again?: boolean;
+  follows?: string | null;
+  audience?: string;
+  guestIds?: string[];
+  conditions?: { type: string }[];
+};
+type Reply = (asked: Asked) => Response | Promise<Response>;
 
 /** The reach line above the draft asks the same endpoint, with neither of these. */
 const fromCard = (asked: Asked) => 'follows' in asked || 'again' in asked;
@@ -210,7 +217,7 @@ function open(flow: Flow, answers: Reply = fourGuests) {
       await vi.waitFor(() => expect(at()).toBeGreaterThanOrEqual(0));
       const [one] = held.splice(at(), 1);
       await act(async () => {
-        one?.reply(reply(one.asked));
+        one?.reply(await reply(one.asked));
         await vi.advanceTimersByTimeAsync(0);
       });
     },
@@ -583,19 +590,161 @@ describe('An invitation to guests of whom some are already invited (sc-204340)',
   });
 });
 
+const openTo = () =>
+  fireEvent.click(document.querySelector('[data-focus="to-chip"]') as HTMLElement);
+
+async function pickTo(name: RegExp): Promise<void> {
+  openTo();
+  fireEvent.click(await screen.findByRole('radio', { name }));
+}
+
 describe('A send check whose guests change (sc-204340)', () => {
-  it('asks again for the guests To has now', SLOW, async () => {
+  /** What the card says of a To of `people`, told apart from the four it was for before. */
+  const reaching =
+    (people: number): Reply =>
+    async (asked) => {
+      const answer = (await (await fourGuests({ channels: asked.channels })).json()) as object;
+
+      return json({ ...answer, people, toldByEmail: people, cantBeTold: [] });
+    };
+
+  it('closes when To is left with nobody', SLOW, async () => {
     const page = await checked('message');
 
     tick('SMS');
-    fireEvent.click(document.querySelector('[data-focus="to-chip"]') as HTMLElement);
-    fireEvent.click(await screen.findByRole('radio', { name: /^Choose guests/u }));
+    await pickTo(/^Choose guests/u);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     await page.answer(['email', 'sms']);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(page.lines).not.toContain(SEND);
   });
+
+  it(
+    'asks again for the guests a message goes to now, and ignores the earlier answer',
+    SLOW,
+    async () => {
+      const page = open('message');
+
+      fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+      const box = await screen.findByRole('textbox', { name: 'Message' });
+      box.textContent = 'Bring your ticket';
+      fireEvent.input(box);
+      await pickTo(/^Choose guests/u);
+      for (const { name } of GUESTS) fireEvent.click(await screen.findByRole('checkbox', { name }));
+      openTo();
+      fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+      await screen.findByRole('alertdialog');
+      page.hold();
+
+      tick('SMS');
+      await vi.waitFor(() => expect(page.held).toHaveLength(1));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Tola Ade' }));
+      await vi.waitFor(() => expect(page.held).toHaveLength(2));
+      expect(page.held.map(({ asked }) => asked.guestIds)).toEqual([
+        ['g_0', 'g_1', 'g_2', 'g_3'],
+        ['g_0', 'g_1', 'g_2'],
+      ]);
+      says(3);
+      await page.answer(['email', 'sms'], reaching(4));
+      says(3);
+      expectRefuses('message', page, 'Checking…');
+      await page.answer(['email', 'sms'], reaching(3));
+      says(3);
+      expectReady('message');
+      expect(card().textContent).toContain('Email · 3');
+    },
+  );
+
+  it(
+    'asks again for the guests an invitation goes to now, and ignores the earlier answer',
+    SLOW,
+    async () => {
+      const page = await checked('invitation');
+
+      tick('SMS');
+      await vi.waitFor(() => expect(page.held).toHaveLength(1));
+      await pickTo(/^All guests/u);
+      await vi.waitFor(() => expect(page.held).toHaveLength(2));
+      expect(page.held.map(({ asked }) => asked.audience)).toEqual(['conditions', 'all']);
+      await page.answer(['email', 'sms'], reaching(4));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      await page.answer(['email', 'sms'], reaching(7));
+      says(7);
+      expectReady('invitation');
+    },
+  );
+
+  it.each(['message', 'invitation'] as const)(
+    'gives the %s back when nothing answers for its new guests in ten seconds',
+    SLOW,
+    async (flow) => {
+      const page = await checked(flow);
+
+      tick('SMS');
+      await pickTo(/^Coming/u);
+      await vi.waitFor(() =>
+        expect(page.held.at(-1)?.asked.conditions).toEqual([{ type: 'coming' }]),
+      );
+      await pass(LOST_MS - 500);
+      expect(screen.getByText('Loading the numbers')).toBeTruthy();
+      await pass(600);
+      expect(screen.queryByText('Loading the numbers')).toBeNull();
+      expect(document.activeElement).toBe(document.querySelector('[data-focus="refused"]'));
+      await page.answer(['email', 'sms']);
+      await page.answer(['email', 'sms']);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(page.lines).not.toContain(SEND);
+    },
+  );
 });
+
+describe('See all in a send check (sc-204340)', () => {
+  const seeAll = (name: RegExp) => within(card()).getByRole('button', { name });
+
+  it('names the list a refused invitation opens, and puts the focus on it', SLOW, async () => {
+    const page = await checked('invitation');
+
+    tick('SMS');
+    tick('Email');
+    await page.answer(['sms'], unreachable);
+    seeAll(/^See all 4/u).focus();
+    fireEvent.click(seeAll(/^See all 4/u));
+    const head = within(card()).getByText('4 can’t be reached');
+    await waitFor(() => expect(document.activeElement).toBe(head));
+    expect(within(card()).getAllByRole('listitem')).toHaveLength(4);
+  });
+
+  it('keeps the status in the page for the check asked from the composer', SLOW, async () => {
+    const page = await checked('message');
+
+    tick('SMS');
+    tick('Email');
+    await page.answer(['sms']);
+    fireEvent.click(seeAll(/^See all/u));
+    const status = card().querySelector('.mg-recheck [role="status"]');
+    expect(status?.textContent).toBe('');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Email' }));
+    expect(card().querySelector('.mg-recheck [role="status"]')).toBe(status);
+    expect(status?.textContent).toContain('Checking…');
+  });
+});
+
+it(
+  'lists who can’t be reached before how far SMS reaches, as the demo does (sc-204340)',
+  SLOW,
+  async () => {
+    const page = await checked('invitation');
+
+    tick('SMS');
+    await page.answer(['email', 'sms']);
+    const cant = within(card()).getByText('1 can’t be reached');
+    expect(
+      cant.compareDocumentPosition(within(card()).getByTestId('sms-reach')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  },
+);
 
 it('lets the top of a tall check be scrolled to (sc-204340)', () => {
   const css = stylesheet(import.meta.dirname, 'messages.css');

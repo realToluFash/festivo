@@ -2777,7 +2777,8 @@ function FollowLine({
 
 type Step =
   | { kind: 'write' }
-  | { kind: 'checking' }
+  /** `limited` once To changed under an open check: no answer in ten seconds then closes it, as a failure does. */
+  | { kind: 'checking'; limited?: boolean }
   | { kind: 'check'; check: GuestMessageCheck; seeAll: boolean; notSent?: string }
   /** An open check asked again (sc-204340): `people` is everyone in To, and nothing the last one said of its channels is kept. */
   | { kind: 'recheck'; at: 'checking' | 'failed'; id: number; people: number }
@@ -3047,7 +3048,12 @@ function ComposePane({
 
   function count(
     ticked: GuestMessageChannel[],
-    { shown, again, to = who }: { shown?: () => void; again?: number; to?: Who } = {},
+    {
+      shown,
+      again,
+      limited = false,
+      to = who,
+    }: { shown?: () => void; again?: number; limited?: boolean; to?: Who } = {},
   ): void {
     const lost =
       again == null
@@ -3067,7 +3073,7 @@ function ComposePane({
           shown?.();
         },
         failed: (error) => fromApi(error, lost),
-        lost,
+        lost: lost ?? (limited ? () => fromApi(null) : undefined),
       },
     );
 
@@ -3076,7 +3082,8 @@ function ComposePane({
 
   /** Counts an open check again for `ticked`: nothing the last one said shows meanwhile, and nothing can be sent. */
   function recount(ticked: GuestMessageChannel[]): void {
-    if (step.kind === 'checking') count(ticked, { shown: () => desk.focus('check') });
+    if (step.kind === 'checking')
+      count(ticked, { shown: () => desk.focus('check'), limited: step.limited === true });
     if (step.kind === 'check') count(ticked, holds ? { again: step.check.people } : {});
     if (step.kind === 'recheck') count(ticked, { again: step.people });
   }
@@ -3094,8 +3101,8 @@ function ComposePane({
     const people =
       next.kind === 'chosen' ? next.ids.length : next.kind === 'all' ? guests?.length : undefined;
 
-    if (people == null) setStep({ kind: 'checking' });
-    count(channels, { to: next, ...(people == null ? {} : { again: people }) });
+    if (people == null) setStep({ kind: 'checking', limited: true });
+    count(channels, { to: next, ...(people == null ? { limited: true } : { again: people }) });
   }
 
   /** Send, or a Send without that leaves `without` out and moves nobody to another channel (sc-114844). */
@@ -3883,9 +3890,16 @@ function InviteCompose({
     {
       shown,
       recheck,
+      limited = false,
       sendAgain = again,
       to = who,
-    }: { shown?: () => void; recheck?: Included; sendAgain?: boolean; to?: Who } = {},
+    }: {
+      shown?: () => void;
+      recheck?: Included;
+      limited?: boolean;
+      sendAgain?: boolean;
+      to?: Who;
+    } = {},
   ): void {
     const lost =
       recheck == null
@@ -3909,7 +3923,7 @@ function InviteCompose({
           shown?.();
         },
         failed: (error) => fromApi(error, lost),
-        lost,
+        lost: lost ?? (limited ? () => fromApi(null) : undefined),
       },
     );
 
@@ -3932,8 +3946,8 @@ function InviteCompose({
       setStep(null);
       return;
     }
-    setStep({ kind: 'checking' });
-    count(channels, { to: next });
+    setStep({ kind: 'checking', limited: true });
+    count(channels, { to: next, limited: true });
   }
 
   function send(): void {
@@ -4015,7 +4029,11 @@ function InviteCompose({
   function tick(next: GuestMessageChannel[]): void {
     setChannels(next);
     if (step == null || step.kind === 'sending') return;
-    if (step.kind === 'checking') return count(next, { shown: () => desk.focus('check') });
+    if (step.kind === 'checking')
+      return count(next, {
+        shown: () => desk.focus('check'),
+        limited: step.limited === true,
+      });
     count(next, { recheck: includedOf(step) });
   }
 
@@ -4573,13 +4591,17 @@ function CheckCard({
               .join(' ')}
           </p>
           <LetThemKnowBy channels={channels} onChange={onChannels} disabled={waiting} />
-          {onRetry != null && (
-            <SendCheckStatus
-              id={recheckId}
-              check={step.kind === 'recheck' ? step : { at: 'known', id: 0 }}
-              onRetry={onRetry}
-            />
-          )}
+        </>
+      )}
+      {onRetry != null && (
+        <SendCheckStatus
+          id={recheckId}
+          check={step.kind === 'recheck' ? step : { at: 'known', id: 0 }}
+          onRetry={onRetry}
+        />
+      )}
+      {!listing && (
+        <>
           {check != null && <SendPills check={check} channels={channels} />}
           {sms && <SmsReach check={check} names="outsideCant" />}
           {check != null && whatsApp && <WhatsAppReach check={check} />}
