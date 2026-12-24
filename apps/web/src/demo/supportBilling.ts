@@ -647,7 +647,6 @@ export const SUPPORT_BILLING_WORDS = {
   didNotLoad: (section: string) => `${section} did not load.`,
   loading: (section: string) => `Loading ${section.toLowerCase()}…`,
   tryAgain: 'Try again',
-  thisOne: 'This organisation',
   openInPaddle: 'Open in Paddle',
   newTab: 'opens in a new tab',
   download: 'Download',
@@ -667,8 +666,15 @@ const NAMES: Record<SupportBillingState, string> = {
     'A card renewal cancelled for a contract: Cancelled, no Refund, beside Payment failed (sc-174735)',
 };
 
-export const supportBillingAt = (state: SupportBillingState) =>
-  `/demo/support/billing?state=${state}`;
+export function supportBillingAt(
+  state: string,
+  at: { org?: string; lang?: string | null } = {},
+): string {
+  const org = at.org == null ? '' : `&org=${at.org}`;
+  const lang = at.lang == null ? '' : `&lang=${at.lang}`;
+
+  return `/demo/support/billing?state=${state}${org}${lang}`;
+}
 
 export const SUPPORT_BILLING_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
@@ -677,5 +683,26 @@ export const SUPPORT_BILLING_PAGES: readonly { name: string; states: readonly De
       to: supportBillingAt(state),
       name: NAMES[state],
     })),
+  },
+  {
+    name: 'This organisation beside a long name (sc-205961)',
+    states: [
+      {
+        to: supportBillingAt('filled', { org: COLLECTIVE.id }),
+        name: 'A long name with spaces',
+      },
+      {
+        to: supportBillingAt('filled', { org: COLLECTIVE.id, lang: 'fr' }),
+        name: 'A long name with spaces, the card in French',
+      },
+      {
+        to: supportBillingAt('filled', { org: OMOTOLA.id }),
+        name: 'A long name without a space',
+      },
+      {
+        to: supportBillingAt('filled', { org: OMOTOLA.id, lang: 'fr' }),
+        name: 'A long name without a space, the card in French',
+      },
+    ],
   },
 ];
