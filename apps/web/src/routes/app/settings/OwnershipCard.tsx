@@ -31,6 +31,7 @@ import {
 import { refreshAccount, useSession } from '../../../session.ts';
 import { LeaveHandover } from './LeaveHandover.tsx';
 import { ownsAndManages } from './organisationDetails.ts';
+import { inPreview } from '../../../sitePreview.ts';
 import { focusStep, useFocusOnceShown } from '../../../stepFocus.ts';
 
 type Opener = 'transfer' | 'leave' | 'delete';
@@ -417,7 +418,10 @@ function Transfer({
         flushSync(() => setCodeAsked(true));
         land('transfer-code');
       } else if (error.is('invalid_credentials')) {
-        setRefused({ field: 'password', message: t('ownership.passwordWrong') });
+        setRefused({
+          field: 'password',
+          message: t(inPreview() ? 'ownership.passwordWrongPreview' : 'ownership.passwordWrong'),
+        });
         land('transfer-password');
       } else if (error.is('two_factor_code_invalid') || error.is('recovery_code_used')) {
         setRefused({ field: 'code', message: error.problem.title });

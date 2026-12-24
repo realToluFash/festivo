@@ -36,6 +36,8 @@ import {
   startProviderSignIn,
 } from '../../../providerSignIn.ts';
 import { refreshAccount, useSession } from '../../../session.ts';
+import { inPreview } from '../../../sitePreview.ts';
+import { useRefusalInView } from '../../../stepFocus.ts';
 import { DialogAlert } from './GeneralDeskDialogs.tsx';
 import { LeaveHandover } from './LeaveHandover.tsx';
 import { ownsAndManages } from './organisationDetails.ts';
@@ -265,6 +267,7 @@ function TransferDialog({
   const group = useRef<HTMLDivElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
+  useRefusalInView(passwordRef, problems.password);
   const exchanged = useRef(false);
   const chosen = candidates.find((one) => one.id === picked) ?? null;
   const asksPassword = provider == null && pending == null;
@@ -373,7 +376,9 @@ function TransferDialog({
         flushSync(() => setCodeAsked(true));
         codeRef.current?.focus();
       } else if (error.is('invalid_credentials')) {
-        land({ password: t('ownership.passwordWrong') });
+        land({
+          password: t(inPreview() ? 'ownership.passwordWrongPreview' : 'ownership.passwordWrong'),
+        });
       } else if (error.is('two_factor_code_invalid')) {
         land({ code: t('waysCard.codeWrong') });
       } else if (error.is('recovery_code_used')) {

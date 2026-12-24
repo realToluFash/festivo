@@ -9,7 +9,6 @@ import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
 import { routes } from '../routes/index.tsx';
 import { atWideWidth } from '../test-widths.ts';
-import { PREVIEW_WRONG } from './previewWords.ts';
 import { SAMPLE } from './rules.ts';
 
 const CATALOGUES = { en, es, fr, pt };
@@ -30,35 +29,34 @@ afterEach(() => {
 
 const FLOWS = LANGS.flatMap((lang) => {
   const words = CATALOGUES[lang];
-  const lines = PREVIEW_WRONG[lang];
 
   return [
     {
       path: `security?state=previewChangeWrong&lang=${lang}`,
       title: words.passwordCard.change,
       field: words.passwordCard.current,
-      line: lines['passwordCard.wrongCurrent'],
+      line: words.passwordCard.wrongCurrentPreview,
       today: words.passwordCard.wrongCurrent,
     },
     {
       path: `security?state=previewConfirmWrong&lang=${lang}`,
       title: words.waysCard.proveTitle,
       field: words.waysCard.yourPassword,
-      line: lines['waysCard.passwordWrong'],
+      line: words.waysCard.passwordWrongPreview,
       today: words.waysCard.passwordWrong,
     },
     {
       path: `security?state=previewEverywhereWrong&lang=${lang}`,
       title: words.waysCard.proveTitle,
       field: words.waysCard.yourPassword,
-      line: lines['waysCard.passwordWrong'],
+      line: words.waysCard.passwordWrongPreview,
       today: words.waysCard.passwordWrong,
     },
     {
       path: `general?state=previewTransferWrong&lang=${lang}`,
       title: words.ownership.transfer,
       field: words.ownership.password,
-      line: lines['ownership.passwordWrong'],
+      line: words.ownership.passwordWrongPreview,
       today: words.ownership.passwordWrong,
     },
   ];
@@ -91,7 +89,7 @@ describe('a wrong password while the site is in preview (sc-202137)', () => {
     },
   ])('goes through with the right password at $path', async ({ path, verb, done }) => {
     const dialog = await open(path);
-    await within(dialog).findByText(PREVIEW_WRONG.en['waysCard.passwordWrong'], undefined, WAIT);
+    await within(dialog).findByText(en.waysCard.passwordWrongPreview, undefined, WAIT);
     fireEvent.change(within(dialog).getByLabelText('Your password'), {
       target: { value: SAMPLE.password },
     });

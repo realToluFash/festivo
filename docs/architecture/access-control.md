@@ -132,6 +132,11 @@ before that policy is applied:
   `PADDLE_REVIEW_ACCOUNT_IDS`. Any other account gets **403**, before the onboarding gate.
 - **Nobody founds an organisation**: `orgs_create` is a 404, for an approved account too.
 
+**The web answers every refused sign-in alike in preview**, whatever the API's code: "Soirely
+is not open yet" and the support address, from `isPreviewRefusal` in `apps/web/src/sitePreview.ts`.
+The password reset routes are a 404 for every account, so no screen on the web offers a reset
+while `inPreview()`. Ops recovers a reviewer's access privately.
+
 **Checkout has a switch of its own.** The routes in `CHECKOUT_ROUTES`, those that open a
 Paddle payment, are a 404 in preview and whenever `PADDLE_CHECKOUT_ENABLED=0`, so opening
 sign-up does not open payment. `deploy/README.md` says when each setting changes.

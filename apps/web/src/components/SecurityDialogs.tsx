@@ -144,7 +144,8 @@ export function ChangePasswordDialog({
   email: string;
   start?: TwoOpening;
   change: (current: string, next: string) => Promise<{ signedOut: number }>;
-  onForgot: () => void;
+  /** Absent while a reset is closed: the site in preview. */
+  onForgot?: (() => void) | undefined;
   onClose: () => void;
   onChanged: (signedOut: number) => void;
 }) {
@@ -217,9 +218,11 @@ export function ChangePasswordDialog({
             inputRef={currentRef}
             error={problems.current ?? null}
             action={
-              <button type="button" className="desk-text" onClick={onForgot}>
-                {t('passwordCard.forgot')}
-              </button>
+              onForgot == null ? undefined : (
+                <button type="button" className="desk-text" onClick={onForgot}>
+                  {t('passwordCard.forgot')}
+                </button>
+              )
             }
             onChange={(value) => {
               setCurrent(value);

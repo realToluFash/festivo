@@ -4,44 +4,26 @@ import i18next from 'i18next';
 import { PROOF_MINUTES, type Provider } from './security.ts';
 import type { PricingLang } from './pricing.ts';
 
-type WrongPassword =
-  'passwordCard.wrongCurrent' | 'waysCard.passwordWrong' | 'ownership.passwordWrong';
+/** The groups whose wrong-password line has a second wording for the preview, where a reset is closed. */
+const PREVIEW_LINES = [
+  ['passwordCard', 'wrongCurrent'],
+  ['waysCard', 'passwordWrong'],
+  ['ownership', 'passwordWrong'],
+] as const;
 
-/** l10n's wrong-password lines for the preview, where a reset is closed: Words on sc-202137. */
-export const PREVIEW_WRONG: Record<PricingLang, Record<WrongPassword, string>> = {
-  en: {
-    'passwordCard.wrongCurrent': 'That is not your current password. Try again.',
-    'waysCard.passwordWrong': 'The password is incorrect. Try again.',
-    'ownership.passwordWrong': 'The password is incorrect. Nothing was changed. Try again.',
-  },
-  es: {
-    'passwordCard.wrongCurrent': 'La contraseña actual es incorrecta. Inténtelo de nuevo.',
-    'waysCard.passwordWrong': 'La contraseña es incorrecta. Inténtelo de nuevo.',
-    'ownership.passwordWrong':
-      'La contraseña es incorrecta. No se ha cambiado nada. Inténtelo de nuevo.',
-  },
-  fr: {
-    'passwordCard.wrongCurrent': 'Le mot de passe actuel est incorrect. Réessayez.',
-    'waysCard.passwordWrong': 'Le mot de passe est incorrect. Réessayez.',
-    'ownership.passwordWrong': 'Le mot de passe est incorrect. Rien n’a été modifié. Réessayez.',
-  },
-  pt: {
-    'passwordCard.wrongCurrent': 'A palavra-passe atual está incorreta. Tente novamente.',
-    'waysCard.passwordWrong': 'A palavra-passe está incorreta. Tente novamente.',
-    'ownership.passwordWrong':
-      'A palavra-passe está incorreta. Nada foi alterado. Tente novamente.',
-  },
-};
-
-/** The product's words in one language, with the lines above in place of its own. */
+/** The product's words in one language, with its preview lines in place of the usual ones. */
 export function previewWords(lang: PricingLang): typeof i18next {
   const local = i18next.cloneInstance({ lng: lang, forkResourceStore: true });
-  const bundle = local.getResourceBundle(lang, 'translation') as Record<string, object>;
-  const groups: Record<string, object> = {};
-  for (const [key, line] of Object.entries(PREVIEW_WRONG[lang])) {
-    const [group, leaf] = key.split('.') as [string, string];
-    groups[group] = { ...bundle[group], [leaf]: line };
-  }
+  const bundle = local.getResourceBundle(lang, 'translation') as Record<
+    string,
+    Record<string, unknown>
+  >;
+  const groups = Object.fromEntries(
+    PREVIEW_LINES.map(([group, leaf]) => [
+      group,
+      { ...bundle[group], [leaf]: bundle[group]?.[`${leaf}Preview`] },
+    ]),
+  );
   // The fork copies only to the namespace, so a group is replaced whole rather than written into.
   local.addResourceBundle(lang, 'translation', groups, false, true);
 
