@@ -91,3 +91,16 @@ describe('the room takes its strip from the widths it lays out (sc-204115)', () 
     );
   });
 });
+
+describe('Add table under the drawing at large text (sc-205642)', () => {
+  it('has the room’s width to itself, never the width the zoom leaves', () => {
+    const outside = /\nfunction RoomOutside\([\s\S]*?\n\}\n/u.exec(
+      readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8'),
+    )?.[0];
+
+    expect(outside).toMatch(
+      /<View style=\{styles\.strip\}>\s*\{addBarShown\(m\) && <AddTools m=\{m\} go=\{go\} \/>\}/u,
+    );
+    expect(outside).not.toContain('styles.bottomLeft');
+  });
+});

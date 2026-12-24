@@ -76,7 +76,6 @@ import {
   SectionButtons,
   SectionColour,
 } from './SeatingPanel.tsx';
-import { ArrangeSwitch } from './SeatingPanelFit.tsx';
 import { Sheets } from './SeatingSheets.tsx';
 import {
   ChoiceSheet,
@@ -92,6 +91,7 @@ import {
   SUNK,
   useSeatingFrameWords,
 } from './SeatingParts.tsx';
+import { ArrangeSwitch } from '../../components/seating/SeatingPanelFit.tsx';
 import { RevealContext, useReveal } from '../../components/seating/SeatingReveal.tsx';
 import { SeatingSideScroll } from './SeatingSideScroll.tsx';
 import { type BarBox, MiniMap, RoomSurface } from './SeatingRoom.tsx';
@@ -841,6 +841,7 @@ function PanelBody({
   upright: boolean;
   docked?: boolean;
 }) {
+  const words = useSeatingFrameWords();
   const shows = panelShows(m);
   if (shows === 'layouts')
     return (
@@ -862,7 +863,14 @@ function PanelBody({
   return (
     <View style={styles.panelGap}>
       {m.load !== 'start' && (
-        <ArrangeSwitch on={m.tab} onPick={(tab) => go({ type: 'tab', tab })} />
+        <ArrangeSwitch
+          tabs={[
+            { key: 'Arrange', label: words.arrange },
+            { key: 'Seat', label: words.seat },
+          ]}
+          on={m.tab}
+          onPick={(tab) => go({ type: 'tab', tab })}
+        />
       )}
       {shows === 'arrange' ? (
         <ArrangePanel key={m.chosen ?? 'none'} m={m} go={go} docked={docked} />

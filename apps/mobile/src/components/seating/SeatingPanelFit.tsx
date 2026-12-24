@@ -1,16 +1,14 @@
 import { type ReactNode, useState } from 'react';
 import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 
-import { OnOffSwitch } from '../../components/OnOffSwitch.tsx';
-import { Text } from '../../components/Text.tsx';
-import { MeasuredWords } from '../../components/Title.tsx';
 import { breakableName } from '../../kit/nameBreaks.ts';
 import { onePerLine } from '../../kit/seatingListColumns.ts';
+import { halvesHold, stateBeside } from '../../kit/seatingWordRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
-import type { Tab } from './SeatingModel.ts';
-import { Segments, useSeatingFrameWords } from './SeatingParts.tsx';
-import { VIEWS_HEIGHT } from './SeatingTokens.ts';
-import { halvesHold, stateBeside } from './seatingWordRoom.ts';
+import { OnOffSwitch } from '../OnOffSwitch.tsx';
+import { Text } from '../Text.tsx';
+import { MeasuredWords } from '../Title.tsx';
+import { SEATING_SEGMENTS_MIN_HEIGHT, SeatingSegments } from './SeatingSegments.tsx';
 
 const SWITCH_SIZE = 14;
 const SNAP_SIZE = 15;
@@ -44,22 +42,26 @@ function WidestWord({
 }
 
 /** Arrange and Seat in equal halves, one above the other once a half would split either word (sc-205642). */
-export function ArrangeSwitch({ on, onPick }: { on: Tab; onPick: (tab: Tab) => void }) {
-  const words = useSeatingFrameWords();
+export function ArrangeSwitch<K extends string>({
+  tabs,
+  on,
+  onPick,
+}: {
+  tabs: readonly { key: K; label: string }[];
+  on: K;
+  onPick: (tab: K) => void;
+}) {
   const [track, setTrack] = useWidth();
   const [word, setWord] = useWidth();
 
   return (
     <View onLayout={(event) => setTrack(widthOf(event))}>
-      <WidestWord labels={[words.arrange, words.seat]} size={SWITCH_SIZE} onWidth={setWord} />
-      <Segments
-        items={[
-          { key: 'Arrange', label: words.arrange },
-          { key: 'Seat', label: words.seat },
-        ]}
+      <WidestWord labels={tabs.map(({ label }) => label)} size={SWITCH_SIZE} onWidth={setWord} />
+      <SeatingSegments
+        items={tabs}
         on={on}
         onPick={onPick}
-        height={VIEWS_HEIGHT}
+        radius={SEATING_SEGMENTS_MIN_HEIGHT / 2}
         stacked={!halvesHold(track, word)}
         testID="seating.tab"
       />
@@ -69,15 +71,16 @@ export function ArrangeSwitch({ on, onPick }: { on: Tab; onPick: (tab: Tab) => v
 
 /** Snap to grid with its On or Off beside it, and on the row under it once the label would split a word. The wider of the two states decides, so a tap never moves the switch (sc-205642). */
 export function SnapRow({
+  words,
   on,
   disabled,
   onChange,
 }: {
+  words: { snap: string; on: string; off: string };
   on: boolean;
   disabled: boolean;
-  onChange: () => void;
+  onChange: (on: boolean) => void;
 }) {
-  const words = useSeatingFrameWords();
   const [row, setRow] = useWidth();
   const [word, setWord] = useWidth();
   const [state, setState] = useWidth();

@@ -49,6 +49,7 @@ import {
 } from './SeatingModel.ts';
 import { AccessRequests } from './SeatingRequests.tsx';
 import { SeatingLinkHead } from '../../components/seating/SeatingLinkHead.tsx';
+import { SnapRow } from '../../components/seating/SeatingPanelFit.tsx';
 import { Revealed } from '../../components/seating/SeatingReveal.tsx';
 import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
 import {
@@ -70,7 +71,6 @@ import {
   type Party,
   VENUE,
 } from './SeatingSample.ts';
-import { SnapRow } from './SeatingPanelFit.tsx';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
@@ -290,7 +290,12 @@ function NothingChosen({ m, go }: { m: Seating; go: Go }) {
       {m.readOnly ? (
         <Small text={W.readOnly} />
       ) : (
-        <SnapRow on={m.snap} disabled={!write} onChange={() => go({ type: 'snap' })} />
+        <SnapRow
+          words={words}
+          on={m.snap}
+          disabled={!write}
+          onChange={() => go({ type: 'snap' })}
+        />
       )}
       <Sections m={m} go={go} />
       <Legend />

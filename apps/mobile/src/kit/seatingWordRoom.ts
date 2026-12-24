@@ -1,4 +1,4 @@
-import { tokens } from '../../theme/tokens.ts';
+import { tokens } from '../theme/tokens.ts';
 
 /** A word’s drawn width with a point over for rounding. */
 function whole(widestWord: number): number {
