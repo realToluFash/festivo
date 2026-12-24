@@ -391,6 +391,8 @@ services:
     image: localstack/localstack:4.14.0
     environment:
       SERVICES: s3
+      # Objects survive a container recreate; without it uploads 404 while the database keeps its rows.
+      PERSISTENCE: 1
       AWS_DEFAULT_REGION: ${STORAGE_REGION:-us-east-1}
       AWS_ACCESS_KEY_ID: ${STORAGE_KEY:-test}
       AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET:-test}
@@ -405,6 +407,7 @@ services:
       - '${STORAGE_PORT:-4566}:4566'
     volumes:
       - ./infra/storage/ready.d:/etc/localstack/init/ready.d:ro
+      - storage-data:/var/lib/localstack
     healthcheck:
       # Accepts "available" (ready, unused) and "running" (ready, used). Matching
       # only the first reports a working stack as unhealthy the moment anything
@@ -596,3 +599,4 @@ volumes:
   redis-data:
   mercure-data:
   mercure-config:
+  storage-data:
