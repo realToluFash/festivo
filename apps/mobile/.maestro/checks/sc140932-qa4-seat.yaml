@@ -1,0 +1,38 @@
+# sc-140932 (qa4): colleagues (the driver in .qa/sc140932) on ${EV}'s Floor plan: a table and a seat on Table 4 at three zooms, then choosing Table 4.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/gone?who=a,b,c,d,e,f,g' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/here?who=a,b,c,d,e,f,g' } }
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: seating.view.plan }, timeout: 30000 }
+- tapOn: { id: seating.view.plan }
+- extendedWaitUntil: { visible: { id: seating.people }, timeout: 20000 }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=a&n=1' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/clear?who=a,b,c,d,e,f,g' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=c&n=4' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=a&n=4&chair=2' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=b&n=4&chair=2' } }
+- tapOn: { id: seating.zoomOut }
+- tapOn: { id: seating.zoomOut }
+- tapOn: { id: seating.zoomOut }
+- swipe: { duration: 2500, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: seat-50
+- tapOn: { id: seating.zoomOut }
+- swipe: { duration: 2500, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: seat-40
+- tapOn: { id: 'seating.item.${T4}' }
+- swipe: { duration: 2500, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: chosen-40
+- assertVisible: 'Funmi Lawal también ha elegido.*'
+- assertNotVisible: 'Bola Adeyemi también ha elegido.*'
+- assertNotVisible: 'Chidi Okafor también ha elegido.*'
+- tapOn: { id: seating.zoomIn }
+- tapOn: { id: seating.zoomIn }
+- swipe: { duration: 2500, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: chosen-67

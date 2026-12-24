@@ -1,0 +1,22 @@
+# sc-90: the app's Budget screen with ceilings set, read only, in ${ORIENT}: the overall state under the headline, then the Ceiling section with each category's state.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=budget
+- extendedWaitUntil: { visible: '{{t:eventBudget.dueNext}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: budget-ceiling-top
+- scrollUntilVisible:
+    element: '{{t:eventBudget.ceiling.title}}'
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:eventBudget.ceiling.title}}', timeout: 10000 }
+- takeScreenshot: budget-ceiling-rows
+- scrollUntilVisible:
+    element: '{{t:eventBudget.costs}}'
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:eventBudget.costs}}', timeout: 10000 }
+- takeScreenshot: budget-ceiling-rows-2

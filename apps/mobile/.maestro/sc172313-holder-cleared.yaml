@@ -1,0 +1,44 @@
+# sc-172313: needs ${METRO_URL}, ${EVENT_ID}, ${G_ID}; G_ID is a guest with companions [blank, "Hauwa Bello", blank] and holder "Chief Emeka Okafor" (retyped here as "Alhaji Musa Bello"). Edit with Full name cleared: named place keeps "Remove {name}", blanks take the field label.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests&guest=${G_ID}
+- extendedWaitUntil:
+    visible:
+      id: 'guest.edit'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- runFlow: sc172313-edit-from-details.yaml
+- runFlow:
+    file: sc172313-clear-full-name.yaml
+    env:
+      NAME: ''
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.companion.2.remove'
+    direction: DOWN
+- assertVisible:
+    id: 'guest.form.companion.0.remove'
+    text: 'Remove Companion’s full name, 1 of 3'
+- assertVisible:
+    id: 'guest.form.companion.1.remove'
+    text: 'Remove Hauwa Bello'
+- assertVisible:
+    id: 'guest.form.companion.2.remove'
+    text: 'Remove Companion’s full name, 3 of 3'
+- takeScreenshot: holder-cleared
+- runFlow:
+    file: sc172313-clear-full-name.yaml
+    env:
+      NAME: 'Alhaji Musa Bello'
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.companion.2.remove'
+    direction: DOWN
+- assertVisible:
+    id: 'guest.form.companion.0.remove'
+    text: 'Remove Alhaji Musa Bello’s guest'
+- assertVisible:
+    id: 'guest.form.companion.2.remove'
+    text: 'Remove Alhaji Musa Bello’s guest · 2'
+- takeScreenshot: holder-retyped

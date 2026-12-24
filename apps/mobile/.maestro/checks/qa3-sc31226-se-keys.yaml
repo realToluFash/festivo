@@ -1,0 +1,67 @@
+# sc-31226 (qa3): iPhone SE, keys up on New enquiry. Each typed field, and what is typed, above the keys; every field reached by scrolling; a swipe begun well above Save after the phone does not save.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.new' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: { id: 'enquiries.new' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runFlow:
+    when: { notVisible: { id: 'enquiry.form.name' } }
+    commands:
+      - tapOn: { id: 'enquiries.new' }
+- extendedWaitUntil: { visible: { id: 'enquiry.form.name' }, timeout: 30000 }
+- tapOn: { id: 'enquiry.form.name' }
+- inputText: 'Kemi Adebayo'
+- assertVisible: 'Kemi Adebayo'
+- takeScreenshot: se-1-name
+- tapOn: { id: 'enquiry.form.phone.number' }
+- inputText: '08031112222'
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'enquiry.form.phone.number' }
+- takeScreenshot: se-2-phone
+- swipe: { start: '50%, 30%', end: '50%, 12%', duration: 500 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'enquiry.form' }
+- takeScreenshot: se-3-after-swipe
+- tapOn: { point: '97%, 25%' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: 'enquiry.form.email' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'enquiry.form.email' }
+- inputText: 'kemi@example.test'
+- assertVisible: 'kemi@example.test'
+- takeScreenshot: se-4-email
+- tapOn: { point: '97%, 25%' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: 'enquiry.form.mind' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'enquiry.form.mind' }
+- inputText: 'Naming ceremony in Ibadan'
+- assertVisible: 'Naming ceremony in Ibadan'
+- takeScreenshot: se-5-mind
+- tapOn: { point: '97%, 25%' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: 'enquiry.form.guests' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'enquiry.form.guests' }
+- inputText: '150'
+- assertVisible: '150'
+- takeScreenshot: se-6-guests
+- tapOn: { point: '97%, 25%' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: 'enquiry.form.where' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'enquiry.form.where' }
+- inputText: 'Ibadan'
+- assertVisible: 'Ibadan'
+- takeScreenshot: se-7-where
+- tapOn: { point: '97%, 25%' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: 'enquiry.form.amount' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'enquiry.form.amount' }
+- inputText: '5000'
+- assertVisible: '5000'
+- takeScreenshot: se-8-amount
+- tapOn: { point: '97%, 25%' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: 'enquiry.form.assigned' }, direction: DOWN, timeout: 10000 }
+- assertVisible: { id: 'enquiry.form.foundVia' }
+- assertVisible: { id: 'enquiry.form.save' }
+- takeScreenshot: se-9-foot

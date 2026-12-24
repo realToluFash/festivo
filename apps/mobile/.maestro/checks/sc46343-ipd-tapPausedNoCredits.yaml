@@ -1,0 +1,11 @@
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=tapPausedNoCredits
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ip-tapPausedNoCredits-demo
