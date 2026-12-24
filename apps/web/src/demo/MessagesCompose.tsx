@@ -1193,7 +1193,7 @@ export function ResendCard() {
   const waits = !none && inbox.balance === 0 && check.texts + check.whatsApps > 0;
 
   function back(): void {
-    act({ kind: 'reached', of, thread });
+    act({ kind: 'reached', of, thread, at: resend?.at });
     focus('resend');
   }
 
@@ -1279,7 +1279,7 @@ export function ResendCard() {
               className="button button-primary mg-go"
               onClick={() => {
                 if (stop.confirm()) {
-                  act({ kind: 'reached', of, thread });
+                  act({ kind: 'reached', of, thread, at: resend?.at });
                   focus(STOPPED_FOCUS);
                   return;
                 }

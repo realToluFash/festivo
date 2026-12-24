@@ -2,23 +2,32 @@ import { unavailable } from './CannotText.ts';
 import { countKept } from './CountKept.ts';
 import {
   type Action,
+  type Draft,
   type FixKind,
   type Messages,
+  type Own,
   type ReachFilter,
   type ReachedOf,
+  asOpened,
   blankDraft,
   cannotTextReachOf,
   channelsWords,
   countOf,
   dayWords,
+  draftLine,
+  earlierOf,
+  isOwn,
   isRich,
+  ownDraftOf,
   personAt,
   reachedOf,
   reduce,
   refusesText,
   resultOf,
   sendsOff,
+  withOwn,
 } from './MessagesModel.ts';
+import { SETTLED, arrived } from './OwnReceipts.ts';
 import {
   type GroupKey,
   RECEIPTS,
@@ -153,8 +162,30 @@ function settled(lines: readonly ReachLine[]): readonly ReachLine[] {
   );
 }
 
+function fixedBeforeOf(m: Messages, of: ReachedOf): readonly PersonKey[] {
+  if (!isOwn(of)) return [];
+
+  return (of === 'draft' ? m.fixedBefore : ownDraftOf(m, of)?.fixedBefore) ?? [];
+}
+
 function fixedBefore(m: Messages, of: ReachedOf, person: NotReached): boolean {
-  return of === 'draft' && isPageOnlyRow(person) && m.fixedBefore?.includes(person.key) === true;
+  return isPageOnlyRow(person) && fixedBeforeOf(m, of).includes(person.key);
+}
+
+function resentOutOf(m: Messages, of: ReachedOf): number {
+  return (of === 'draft' ? m.resentOut : ownDraftOf(m, of)?.resentOut) ?? 0;
+}
+
+/** Sent, and told by the sample's own results rather than by a report of its own. */
+function isSettled(m: Pick<Messages, 'draft' | 'thread'>, of: ReachedOf): boolean {
+  const draft = ownDraftOf(m, of);
+
+  return (
+    draft?.step === 'sent' &&
+    draft.heldReport == null &&
+    draft.cannotText == null &&
+    !isPageOnly(m, of)
+  );
 }
 
 /** A channel's line in place of the one it went on before, or first when it had none (sc-3966: replaced once it is sent again), as the web's `sentInPlace`. */
@@ -219,6 +250,8 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
   const texted = m.texted?.[personAt(of, person.key)];
   const resent = m.resentOn?.[personAt(of, person.key)];
   const waHeld = m.whatsAppHeld?.includes(personAt(of, person.key)) === true;
+  if ((resent != null || waHeld) && !isPageOnlyRow(person))
+    return resentPerson(m, personAt(of, person.key), person);
   if (resent != null || waHeld)
     return {
       ...person,
@@ -260,6 +293,37 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
     index < 0
       ? [sent, ...(isPageOnlyRow(person) ? [] : person.lines)]
       : person.lines.map((line, place) => (place === index ? sent : line));
+
+  return { ...person, lines, fixes: [W.toldInPerson], offer: false };
+}
+
+function resentPerson(m: Messages, at: string, person: NotReached): ReachPerson {
+  const sentAt = m.again[at];
+  const address = m.fixed[person.key];
+  const texted = m.texted?.[at];
+  const went: readonly (readonly [ChannelKey, ReachLine | null])[] = [
+    [
+      'email',
+      sentAt != null && address != null
+        ? emailSent(sentAt, address)
+        : m.resentOn?.[at]?.includes('email') === true
+          ? SENDING_LINE.email
+          : null,
+    ],
+    ['sms', texted == null ? null : TEXTED_LINE[texted]],
+    [
+      'wa',
+      m.whatsAppHeld?.includes(at) === true
+        ? WHATSAPP_HELD
+        : m.resentOn?.[at]?.includes('wa') === true
+          ? SENDING_LINE.wa
+          : null,
+    ],
+  ];
+  const lines = went.reduce<readonly ReachLine[]>(
+    (now, [channel, line]) => (line == null ? now : sentInPlace(now, channel, line)),
+    person.lines,
+  );
 
   return { ...person, lines, fixes: [W.toldInPerson], offer: false };
 }
@@ -339,21 +403,26 @@ interface Base {
 }
 
 /** A message sent with no channel ticked: it is on every chosen guest's page and wrote no deliveries (sc-3966, Decided 14 Dec). */
-export function isPageOnly(m: Pick<Messages, 'draft'>, of: ReachedOf): boolean {
-  const channels = m.draft?.channels;
+export function isPageOnly(
+  m: Pick<Messages, 'draft'> & { thread?: Messages['thread'] },
+  of: ReachedOf,
+): boolean {
+  const channels = isOwn(of) ? ownDraftOf(m, of)?.channels : null;
 
-  return of === 'draft' && channels != null && !channels.email && !channels.sms && !channels.wa;
+  return channels != null && !channels.email && !channels.sms && !channels.wa;
 }
 
-function pageOnlyFor(m: Pick<Messages, 'draft'>): ReturnType<typeof pageOnlyOf> {
-  return pageOnlyOf(m.draft == null ? 0 : resultOf(m.draft).count);
+function pageOnlyFor(m: Messages, of: ReachedOf): ReturnType<typeof pageOnlyOf> {
+  const draft = ownDraftOf(m, of);
+
+  return pageOnlyOf(draft == null ? 0 : resultOf(draft).count);
 }
 
-function pageOnlyBase(m: Messages): Base {
-  const page = pageOnlyFor(m);
-  const resent = (person: NotReached) => m.resentOn?.[personAt('draft', person.key)] != null;
+function pageOnlyBase(m: Messages, of: ReachedOf): Base {
+  const page = pageOnlyFor(m, of);
+  const resent = (person: NotReached) => m.resentOn?.[personAt(of, person.key)] != null;
   const told = page.drawn.filter(resent);
-  const out = Math.min(m.resentOut ?? 0, page.drawnOut);
+  const out = Math.min(resentOutOf(m, of), page.drawnOut);
 
   return {
     reached: 0,
@@ -394,6 +463,28 @@ export function smsFailedPeople(): readonly NotReached[] {
   }));
 }
 
+function settledBase(m: Messages, of: ReachedOf, draft: Draft): Base {
+  const { count, reached } = resultOf(draft);
+  if (draft.results != null) return { reached, of: count, ...draft.results, progress: 0 };
+  const cant = count - reached;
+  const fixed = fixedBeforeOf(m, of);
+  const drawn = SETTLED.cant.slice(0, cant);
+  const people = drawn.filter((person) => !fixed.includes(person.key));
+  const now = reached + drawn.length - people.length;
+
+  return {
+    reached: now,
+    of: count,
+    groups: [{ key: 'cant', mark: 'none', word: W.cantBeTold, people }],
+    reachedRows: [...SETTLED.reachedRows, ...(m.smsFailed === true ? smsFailedPeople() : [])].slice(
+      0,
+      now,
+    ),
+    progress: 0,
+    beyond: { cant: cant - drawn.length },
+  };
+}
+
 function baseOf(m: Messages, of: ReachedOf): Base {
   if (of === 'before') return { ...beforeReachOf(m.autoBefore ?? 'emailOnly'), progress: 0 };
   if (of === 'receipts')
@@ -413,8 +504,9 @@ function baseOf(m: Messages, of: ReachedOf): Base {
       reachedRows: INVITE_REACHED,
       progress: 0,
     };
-  if (isPageOnly(m, of)) return pageOnlyBase(m);
-  const cannotText = of === 'draft' ? cannotTextReachOf(m.draft) : null;
+  if (isPageOnly(m, of)) return pageOnlyBase(m, of);
+  const draft = ownDraftOf(m, of);
+  const cannotText = cannotTextReachOf(draft);
   if (cannotText != null) {
     const { groups, reachedRows } = cannotText;
     const missed = groups.reduce((sum, group) => sum + group.people.length, 0);
@@ -427,7 +519,7 @@ function baseOf(m: Messages, of: ReachedOf): Base {
       progress: groups.find((group) => group.key === 'inProgress')?.people.length ?? 0,
     };
   }
-  const report = of === 'draft' ? m.draft?.heldReport : undefined;
+  const report = draft?.heldReport;
   if (report != null) {
     const { groups, reachedRows } = heldReachOf(report);
 
@@ -439,7 +531,8 @@ function baseOf(m: Messages, of: ReachedOf): Base {
       progress: groups.find((group) => group.key === 'inProgress')?.people.length ?? 0,
     };
   }
-  if (of === 'draft')
+  if (draft != null && isSettled(m, of)) return settledBase(m, of, draft);
+  if (isOwn(of))
     return {
       reached: SENDING_REACH.reached,
       of: SENDING_REACH.of,
@@ -526,6 +619,7 @@ function counted(m: Messages, of: ReachedOf): Counted {
   const going: ReachPerson[] = [];
   const held: ReachPerson[] = [];
   const told: ReachPerson[] = [];
+  const landed: ReachPerson[] = [];
   const groups = base.groups.map((group) => {
     const people = group.people.flatMap((person) => {
       const at = personAt(of, person.key);
@@ -533,6 +627,10 @@ function counted(m: Messages, of: ReachedOf): Counted {
       const toldAt = m.toldIn[at];
       if (toldAt != null) {
         told.push(toldPerson(shown, toldAt));
+        return [];
+      }
+      if (m.landed?.[at] === true) {
+        landed.push({ ...arrived(shown, SENT_AGAIN_AT), offer: false });
         return [];
       }
       if (of === 'before') {
@@ -551,7 +649,7 @@ function counted(m: Messages, of: ReachedOf): Counted {
         held.push(shown);
         return [];
       }
-      if (m.again[at] != null && group.key !== 'inProgress') {
+      if ((m.again[at] ?? m.resentOn?.[at]) != null && group.key !== 'inProgress') {
         going.push(shown);
         return [];
       }
@@ -595,7 +693,8 @@ function counted(m: Messages, of: ReachedOf): Counted {
           : {}),
       };
     });
-  const reachedCount = base.reached + told.length;
+  const reached = base.reached + landed.length;
+  const reachedCount = reached + told.length;
   const rows = base.reachedRows.map((person) => ({ ...person, offer: false }));
 
   return {
@@ -617,8 +716,8 @@ function counted(m: Messages, of: ReachedOf): Counted {
       key: 'reached',
       mark: 'delivered',
       word: W.reachedWord,
-      count: base.reached,
-      people: rows,
+      count: reached,
+      people: [...landed, ...rows],
       ...(base.reached > rows.length ? { more: say.moreReached(base.reached - rows.length) } : {}),
     },
     reachedCount,
@@ -697,8 +796,7 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
   const c = counted(m, of);
   const notReached = c.base.of - c.reachedCount;
   const filterOn =
-    m.filter ??
-    (of === 'draft' || of === 'receipts' || of === 'before' ? 'everyone' : 'notReached');
+    m.filter ?? (isOwn(of) || of === 'receipts' || of === 'before' ? 'everyone' : 'notReached');
   const options: FilterOption[] = [
     { key: 'everyone', word: W.everyone, count: c.base.of },
     { key: 'notReached', word: W.notReachedWord, count: notReached },
@@ -722,19 +820,20 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     .find((person) => person.key === said)?.name;
 
   const pageOnly = isPageOnly(m, of);
-  const drawnWhole =
-    pageOnly || (of === 'draft' && (m.draft?.cannotText != null || m.draft?.heldReport != null));
+  const own = ownDraftOf(m, of);
+  const settled = isSettled(m, of);
+  const drawnWhole = pageOnly || own?.cannotText != null || own?.heldReport != null;
   const line =
-    drawnWhole || of === 'before'
+    drawnWhole || settled || of === 'before'
       ? counts.join(' · ')
-      : of === 'draft'
+      : isOwn(of)
         ? [say.inProgressCount(count('inProgress')), say.cantBeToldCount(count('cant'))].join(' · ')
         : counts.join(' · ');
 
   return {
     of,
     title:
-      of === 'draft' && (!drawnWhole || count('inProgress') > 0)
+      isOwn(of) && !settled && (!drawnWhole || count('inProgress') > 0)
         ? say.soFar(c.reachedCount, c.base.of)
         : say.reached(c.reachedCount, c.base.of),
     line,
@@ -808,8 +907,8 @@ export function resendTicksOf(m: Messages, of: ReachedOf): ResendTicks {
         : CHANNELS
       : of === 'receipts'
         ? ['email', 'wa']
-        : of === 'draft'
-          ? CHANNELS.filter((key) => m.draft?.channels[key] === true)
+        : isOwn(of)
+          ? CHANNELS.filter((key) => ownDraftOf(m, of)?.channels[key] === true)
           : m.sample === 'reasons'
             ? ['email']
             : ['email', 'sms'];
@@ -918,7 +1017,7 @@ export function resendOf(
   const told = by.filter((one) => one.on.length > 0);
   const out =
     isPageOnly(m, of) && ticks.email
-      ? Math.max(0, pageOnlyFor(m).drawnOut - (m.resentOut ?? 0))
+      ? Math.max(0, pageOnlyFor(m, of).drawnOut - resentOutOf(m, of))
       : 0;
   const texted = told.filter((one) => one.on.includes('sms'));
   const whatsApped = told.filter((one) => one.on.includes('wa')).map((one) => one.person.key);
@@ -1006,13 +1105,17 @@ export function keptFilter(m: Messages): Messages {
   return { ...m, filter: c.base.of > c.reachedCount ? 'notReached' : 'everyone' };
 }
 
+function isFixed(m: Messages, person: NotReached): boolean {
+  return m.fixed[person.key] != null && m.hows[person.key]?.at(-1) !== 'addPhone';
+}
+
 const ADDED_PHONE: Mobile = { perPart: 1, theirTime: NOW };
 
-/** A resend of a message that went on no channel, or of Before you come (sc-159881), gives each person it tells that channel's line, so they count by it from then on (sc-3966, Decided 14 Dec). */
-function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messages {
+/** A resend gives each person it tells that channel's line on that message alone, so they count by it from then on (sc-3966, Decided 14 Dec; sc-205047). */
+function resentTo(m: Messages, after: Messages, ticks: ResendTicks): Messages {
   const of = reachedOf(m);
   const pageOnly = isPageOnly(m, of);
-  if ((!pageOnly && of !== 'before') || after.soirelyStop !== m.soirelyStop) return after;
+  if (of === 'invite' || of === 'receipts' || after.soirelyStop !== m.soirelyStop) return after;
   const told = resendBy(m, counted(m, of), ticks).filter((one) => one.on.length > 0);
   const resentOn = { ...after.resentOn };
   const texted = { ...after.texted };
@@ -1024,7 +1127,8 @@ function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messa
     const at = personAt(of, person.key);
     const whatsApp = whatsAppCreditsOf([person.key]);
     const waHeld = on.includes('wa') && whatsApp > balance;
-    const emailed = of === 'before' && on.includes('email');
+    const emailed =
+      on.includes('email') && !isPageOnlyRow(person) && (of === 'before' || isFixed(m, person));
     const others = on.filter(
       (channel) =>
         channel !== 'sms' && !(channel === 'wa' && waHeld) && !(channel === 'email' && emailed),
@@ -1040,17 +1144,40 @@ function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messa
     }
   }
 
-  return {
-    ...after,
-    resentOn,
-    texted,
-    whatsAppHeld,
-    again,
-    balance,
-    ...(pageOnly
-      ? { resentOut: ticks.email ? pageOnlyFor(m).drawnOut : (after.resentOut ?? 0) }
-      : {}),
+  const sent = { ...after, resentOn, texted, whatsAppHeld, again, balance };
+  if (!pageOnly || !ticks.email) return sent;
+  const resentOut = pageOnlyFor(m, of).drawnOut;
+
+  return of === 'draft'
+    ? { ...sent, resentOut }
+    : withOwn(sent, of, (draft) => ({ ...draft, resentOut }));
+}
+
+export function flyingOf(m: Messages): readonly string[] {
+  const texted = Object.keys(m.texted ?? {}).filter((at) => m.texted?.[at] === 'sent');
+  const ats = new Set([...Object.keys(m.again), ...Object.keys(m.resentOn ?? {}), ...texted]);
+
+  return [...ats].filter((at) => {
+    const of = at.slice(0, at.indexOf('.')) as ReachedOf;
+    const goes =
+      of === 'parking' || (isOwn(of) && ownDraftOf(m, of)?.step === 'sent' && !isPageOnly(m, of));
+
+    return goes && m.toldIn[at] == null && m.landed?.[at] == null;
+  });
+}
+
+/** A conversation's row counts the marks and the resends of the message it names, as that message's receipt does. */
+export function ownRowLineOf(m: Messages, own: Own, locale: string): string {
+  const at = asOpened(m, own.id);
+  const gains = (draft: Draft, of: ReachedOf): Draft => {
+    if (draft.step !== 'sent' || ownDraftOf(at, of)?.step !== 'sent') return draft;
+    const now = reachViewOf(at, of).parts[0]?.count ?? 0;
+
+    return { ...draft, gained: now - resultOf(draft).reached };
   };
+  const earlier = own.thread.earlier.map((one, index) => gains(one, earlierOf(one, index)));
+
+  return draftLine(gains(own.draft, 'draft'), { ...own.thread, earlier }, locale);
 }
 
 /** The screen's reducer: the model's, then the filter's rule. */
@@ -1059,7 +1186,7 @@ export function reduceReach(m: Messages, action: Action): Messages {
 
   return keptFilter(
     action.type === 'resent' && action.ticks != null && !sendsOff(m, reachedOf(m))
-      ? resentPageOnly(m, after, action.ticks)
+      ? resentTo(m, after, action.ticks)
       : after,
   );
 }
@@ -1157,7 +1284,7 @@ export function reachedLine(m: Messages, of: ReachedOf, locale: string): string 
       channelsWords(['email', 'sms'], locale),
       say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME),
     ].join(' · ');
-  const draft = m.draft ?? blankDraft();
+  const draft = ownDraftOf(m, of) ?? blankDraft();
   const to = say.toGroup(
     draft.audience != null && isRich(draft)
       ? audienceWords(draft.audience, (draft.book ?? BOOK).groups)
