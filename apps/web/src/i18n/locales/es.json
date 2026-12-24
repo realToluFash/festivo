@@ -11578,7 +11578,7 @@
           "act": "Pruebas del aviso…",
           "actName": "Pruebas del aviso para la factura {{number}}…",
           "title": "Pruebas del aviso para la factura {{number}}",
-          "reads": "Qué demuestran las pruebas",
+          "reads": "Qué demuestran las pruebas:",
           "read": {
             "reported": "Se ha comunicado una fecha límite posterior que aún no se ha verificado. El comprador todavía puede solicitar la cancelación",
             "late": "Aviso recibido fuera de plazo el {{day}}",

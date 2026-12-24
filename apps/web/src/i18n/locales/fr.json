@@ -11578,7 +11578,7 @@
           "act": "Justificatif de l’avis…",
           "actName": "Justificatif de l’avis pour la facture {{number}}…",
           "title": "Justificatif de l’avis pour la facture {{number}}",
-          "reads": "Conclusion d’après les justificatifs",
+          "reads": "Conclusion d’après les justificatifs :",
           "read": {
             "reported": "Une date limite plus tardive a été signalée et reste à vérifier. L’acheteur peut encore présenter une demande de résiliation",
             "late": "Avis reçu hors délai, le {{day}}",

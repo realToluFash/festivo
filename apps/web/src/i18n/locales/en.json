@@ -10876,7 +10876,7 @@
           "act": "Notice evidence…",
           "actName": "Notice evidence for invoice {{number}}…",
           "title": "Notice evidence for invoice {{number}}",
-          "reads": "What the evidence shows",
+          "reads": "What the evidence shows:",
           "read": {
             "reported": "A later deadline has been reported and is still unverified. The buyer can still submit a cancellation request",
             "late": "Notice received late, on {{day}}",
