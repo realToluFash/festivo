@@ -580,6 +580,7 @@
     "audit.field.askAgain": "When to ask again",
     "audit.field.position": "Cover position",
     "audit.field.description": "Cover description",
+    "audit.field.guestsCanOpen": "Guests can open the whole picture",
     "audit.field.guestsCopied": "Guests copied",
     "audit.field.status": "Status",
     "audit.field.addressKind": "Contact by",
