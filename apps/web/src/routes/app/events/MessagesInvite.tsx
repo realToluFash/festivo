@@ -6,7 +6,7 @@ import {
 } from '@soirely/api-client';
 import { invitationLine, invitationWords, onlyEmailHelps } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, useEffect, useEffectEvent, useId, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -564,7 +564,9 @@ export function NoteBox({
   held,
   off,
   refused,
+  previewRef,
   previewOff,
+  previewWaits = false,
   listFailure,
   onNote,
   onBlur,
@@ -576,7 +578,10 @@ export function NoteBox({
   held: boolean;
   off: string | undefined;
   refused: string | null;
+  previewRef?: RefObject<HTMLButtonElement | null>;
   previewOff: string | null;
+  /** Off with nothing said, while who To reaches is not known. */
+  previewWaits?: boolean;
   listFailure?: ReactNode;
   onNote: (note: string) => void;
   onBlur: () => void;
@@ -589,6 +594,7 @@ export function NoteBox({
   const wrongId = useId();
   const refusedId = useId();
   const offId = useId();
+  const previewUnavailable = previewOff != null || previewWaits || off != null;
 
   return (
     <form
@@ -647,12 +653,13 @@ export function NoteBox({
       ) : (
         <div className="mg-tools">
           <button
+            ref={previewRef}
             type="button"
             className="desk-text mg-preview-tool"
             data-focus="preview"
             aria-describedby={previewOff == null ? undefined : offId}
-            {...offButton(previewOff != null || off != null)}
-            onClick={() => previewOff == null && off == null && onPreview()}
+            {...offButton(previewUnavailable)}
+            onClick={() => !previewUnavailable && onPreview()}
           >
             <Glyph name="eye" size={17} weight={2.2} />
             {t('eventMessages.preview')}

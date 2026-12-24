@@ -86,3 +86,10 @@ export function unreachableOf(error: unknown): Unreachable | null {
 
   return { count: error.problem.count ?? 0, guests: error.problem.guests ?? [] };
 }
+
+/** How many To reaches by an invitation's check, whose `people` are only those it would go to: guests already invited are left out unless Send again. */
+export function audienceCountOf(check: GuestMessageCheck, again: boolean): number {
+  const leftOut = check.alreadyInvitedChoice === true && !again;
+
+  return check.people + (leftOut ? (check.alreadyInvited?.length ?? 0) : 0);
+}

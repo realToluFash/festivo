@@ -10,7 +10,7 @@ import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { tokens } from '../../theme/tokens.ts';
 import { seatingFrameWordsOf } from './seatingFrameWords.ts';
-import { COLOURS } from './SeatingSample.ts';
+import { COLOURS, sampleItems } from './SeatingSample.ts';
 
 const i18n = createInstance();
 
@@ -68,6 +68,78 @@ describe('Seating’s summary line and Print follow the frame’s locale (sc-398
     const { colours } = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
 
     expect(COLOURS.map(([name]) => colours[name])).toEqual(names);
+  });
+});
+
+describe('the side panel’s headings and the List follow the frame’s locale (sc-204943)', () => {
+  const round = sampleItems(false).find((it) => it.id === 't1');
+
+  it.each([
+    ['en', 'Room', 'Room settings', 'Sections', 'Add a section'],
+    ['es', 'Sala', 'Configuración de la sala', 'Zonas · 3', 'Añadir una zona'],
+    ['fr', 'Salle', 'Paramètres de la salle', 'Zones · 3', 'Ajouter une zone'],
+    ['pt', 'Sala', 'Definições da sala', 'Zonas · 3', 'Adicionar uma zona'],
+  ] as const)('heads the panel in the %s frame', (lang, room, settings, sections, add) => {
+    const words = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
+
+    expect([words.room, words.roomSettings, words.sections(3), words.addASection]).toEqual([
+      room,
+      settings,
+      sections,
+      add,
+    ]);
+  });
+
+  it.each([
+    ['en', ['Name', 'Section', 'Seats', 'Seated'], 'Round table', '8 of 10'],
+    ['es', ['Nombre', 'Zona', 'Asientos', 'Sentados'], 'Mesa redonda', '8 de 10'],
+    ['fr', ['Nom', 'Zone', 'Places', 'Placés'], 'Table ronde', '8 sur 10'],
+    ['pt', ['Nome', 'Zona', 'Lugares', 'Sentados'], 'Mesa redonda', '8 de 10'],
+  ] as const)('names the List’s columns and shapes in the %s frame', (lang, columns, shape, of) => {
+    const words = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
+
+    expect(words.columns).toEqual(columns);
+    expect(round && words.shape(round)).toBe(shape);
+    expect(words.of(8, 10)).toBe(of);
+  });
+});
+
+describe('the side panel’s headings give their link a row before they split a word (sc-204943)', () => {
+  const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
+  const body = (name: string) =>
+    new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`, 'u').exec(panel)?.[0] ?? '';
+  const style = (name: string) =>
+    new RegExp(`\\n {2}${name}: \\{([^}]*)\\}`, 'u').exec(panel)?.[1] ?? '';
+
+  it('wraps the row, and never shrinks the heading below its words', () => {
+    expect(body('LinkHead')).toContain('style={[styles.head, styles.linkHead]}');
+    expect(body('LinkHead')).toContain('style={styles.linkTitle}');
+    expect(style('linkHead')).toContain("flexWrap: 'wrap'");
+    expect(style('linkTitle')).toContain('flexShrink: 0');
+    expect(style('linkTitle')).toContain("maxWidth: '100%'");
+    expect(style('linkTitle'), 'flex: 1 starts it from no width').not.toMatch(/\bflex:/u);
+  });
+
+  it.each([
+    ['Sections', 'words.addASection'],
+    ['NothingChosen', 'words.roomSettings'],
+  ] as const)('heads %s with it, its link wrapping between words', (part, label) => {
+    const link = /<LinkHead\b[\s\S]*?(<TextAction\b[\s\S]*?\/>)/u.exec(body(part))?.[1] ?? '';
+
+    expect(body(part)).toContain('<LinkHead');
+    expect(body(part)).not.toMatch(/<Head\b/u);
+    expect(link).toContain(`label={${label}}`);
+    expect(link).toMatch(/\n\s+wraps\n/u);
+  });
+
+  it.each([
+    ['en', 'Sections · 30'],
+    ['es', 'Zonas · 30'],
+    ['fr', 'Zones · 30'],
+    ['pt', 'Zonas · 30'],
+  ] as const)('counts the sections at the limit in the %s frame', (lang, heading) => {
+    expect(seatingFrameWordsOf(lang, i18n.getFixedT(lang)).sectionsAtLimit(30)).toBe(heading);
+    expect(body('Sections')).toContain('words.sectionsAtLimit(m.sections.length)');
   });
 });
 

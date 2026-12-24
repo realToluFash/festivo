@@ -103,6 +103,7 @@ function open(
   count: (kind: Kind) => Response | Promise<Response>,
   check: () => Response | Promise<Response> = () => json({}),
   state: unknown = { write: 'notReplied' },
+  guests: () => Response | Promise<Response> = () => json({ guests: GUESTS }),
 ): string[] {
   const organisation = membership({ id: 'org_1', name: 'Ìrè Events' });
   __setSessionState({
@@ -138,7 +139,7 @@ function open(
       case 'GET /api/events/ev_1/conversations':
         return json({ waiting: 0, notMatched: 0, conversations: [] });
       case 'GET /api/events/ev_1/messages/guests':
-        return json({ guests: GUESTS });
+        return guests();
       case 'GET /api/events/ev_1/messages/audiences':
         return json({
           audiences: [{ id: 'a_late', name: 'No reply yet', conditions: [{ type: 'notReplied' }] }],
@@ -270,6 +271,25 @@ describe('New message while its guests are counted (sc-203614)', () => {
     await vi.waitFor(() => expect(subject().value).toBe('Parking'));
     await vi.waitFor(() => expect(document.activeElement).toBe(subject()));
     expect(off()).toBe('false');
+  });
+
+  it('says why Preview is off when nobody matches before the guest list is in', async () => {
+    let list: (answer: Response) => void = () => undefined;
+    open(
+      (kind) => matching(kind, null),
+      undefined,
+      undefined,
+      () => new Promise((resolve) => (list = resolve)),
+    );
+    await opened();
+    await ms(1000);
+
+    await nobody();
+    const why = preview().getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(why)?.textContent).toBe(NOBODY);
+
+    await act(async () => list(json({ guests: GUESTS })));
+    await nobody();
   });
 
   it('opens Preview as the guest who matches once the count is in', async () => {

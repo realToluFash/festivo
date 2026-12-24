@@ -224,7 +224,7 @@ import { useAtMostEvery } from './useAtMostEvery.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import { SendCheckStatus } from './MessagesSendCheck.tsx';
 import { useLatestCheck } from './useLatestCheck.ts';
-import { useToCount } from './useToCount.ts';
+import { nobodyToPreview, useToCount } from './useToCount.ts';
 import {
   type FieldHandle,
   InsertMenu,
@@ -268,6 +268,7 @@ import {
   type Included,
   type InviteStep,
   UNCOUNTED,
+  audienceCountOf,
   includedOf,
   refusedReach,
   unreachableOf,
@@ -432,6 +433,9 @@ interface Desk {
   cancels: OpenCancels;
   /** A follow-up's Cancel that ended with no certain answer, and how many have failed on it. */
   unanswered: (message: GuestMessageDetails, tries: number) => void;
+  /** A follow-up's Cancel is on its way, and its row stays until the answer or the end of the wait. */
+  asked: (message: GuestMessageDetails) => void;
+  answered: (id: string) => void;
 }
 
 /** Which message, its line, and how many Cancels have failed on it, so a repeat with the same words is said again. */
@@ -471,6 +475,7 @@ export function MessagesArea({
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const [missed, setMissed] = useState<ReadonlyMap<string, Missed>>(() => new Map());
   const cancels = useOpenCancels<Sent>(event.id);
+  const [asked, setAsked] = useState<ReadonlyMap<string, GuestMessageDetails>>(() => new Map());
   const [{ ask, refusedFollowUps }, setFollowUpReads] = useState<{
     ask: number;
     refusedFollowUps: ReadonlyMap<string, FollowUpRefusal>;
@@ -722,6 +727,8 @@ export function MessagesArea({
       const read = latestStream.current.get(message.id)?.message;
       if (read != null) cancelRead(read);
     },
+    asked: (message) => setAsked((was) => new Map(was).set(message.id, message)),
+    answered: (id) => setAsked((was) => new Map([...was].filter(([one]) => one !== id))),
   };
 
   function leaveCard(state?: typeof HANDLED_FOCUS): void {
@@ -1263,7 +1270,7 @@ export function MessagesArea({
               : null;
   const rows =
     list.kind === 'loaded'
-      ? withCancels(withStream(list.messages, list.readAt, stream), cancels).filter(
+      ? withCancels(withStream(list.messages, list.readAt, stream), cancels, asked).filter(
           (one) => !gone.has(one.id),
         )
       : [];
@@ -2061,18 +2068,22 @@ function changeTitle(changes: readonly ChangeKind[], t: TFunction): string {
 
 type Conversation = MessageConversation<GuestMessageRow>;
 
-/** A message whose Cancel is open keeps its row as it was sent, whatever the list's own read holds, until a read has it as sent. */
-function withCancels(rows: GuestMessageRow[], cancels: OpenCancels): GuestMessageRow[] {
-  const listedSent = new Set(rows.filter((row) => row.state === 'sent').map((row) => row.id));
+/** A message whose Cancel is on its way or open keeps its row, whatever the list's own read holds: counting down when the list has dropped it, then as it was sent, until a read has it as sent. */
+function withCancels(
+  rows: GuestMessageRow[],
+  cancels: OpenCancels,
+  asked: ReadonlyMap<string, GuestMessageDetails>,
+): GuestMessageRow[] {
+  const listed = new Map(rows.map((row) => [row.id, row.state]));
+  const open = [...cancels].flatMap(([id, one]) => {
+    const past = pastCountdown(one);
+    if (past == null) return listed.has(id) ? [] : [one.message];
 
-  return withMessages(
-    rows,
-    [...cancels].flatMap(([id, one]) => {
-      const message = pastCountdown(one);
+    return !isUnconfirmed(one) && listed.get(id) === 'sent' ? [] : [past];
+  });
+  const waiting = [...asked.values()].filter(({ id }) => !listed.has(id) && !cancels.has(id));
 
-      return message == null || (!isUnconfirmed(one) && listedSent.has(id)) ? [] : [message];
-    }),
-  );
+  return withMessages(rows, [...waiting, ...open]);
 }
 
 type PersonRow = Exclude<ConversationRow, { kind: 'message' }>;
@@ -3263,11 +3274,7 @@ function ComposePane({
     )
     .filter((guest) => !gone.includes(guest.id))
     .sort((a, b) => a.name.localeCompare(b.name, currentLocale()));
-  const nobody =
-    !counted.unknown &&
-    people.length === 0 &&
-    ((counted.count ?? 0) === 0 ||
-      (matched.length > 0 && matched.every((id) => gone.includes(id))));
+  const nobody = nobodyToPreview(counted, guests, people, gone);
   const previewOff =
     nobodyLeft?.who === who
       ? t('eventMessages.nobodyLeft', { name: nobodyLeft.name })
@@ -3690,7 +3697,7 @@ function ComposePane({
             }}
           />
         )}
-        {step.kind === 'write' && !off && !listFailed && previewOff != null && guests != null && (
+        {step.kind === 'write' && !off && !listFailed && previewOff != null && (
           <p id={`${ids}-preview-off`} className="mg-why">
             <Glyph name="info" size={16} weight={2.2} />
             <span>{previewOff}</span>
@@ -3735,21 +3742,13 @@ function InviteCompose({
   const [channels, setChannels] = useState<GuestMessageChannel[]>([
     ...(first.channels ?? INVITE_CHANNELS),
   ]);
-  const textsReach = useTextsReach(desk.event.id, who, false, channels, 'invitation');
-  const reach =
-    step?.kind === 'check' || step?.kind === 'sending'
-      ? step.check
-      : step?.kind === 'refused'
-        ? refusedReach(step.refusal)
-        : step?.kind === 'recheck'
-          ? null
-          : textsReach;
   const [cancelled, setCancelled] = useState(first.cancelled === true);
   const [view, setView] = useState<'note' | 'preview' | 'guests-failed' | 'failed-list-preview'>(
     'note',
   );
   const requestedGuestRetry = useRef(false);
   const retryButton = useRef<HTMLButtonElement>(null);
+  const previewButton = useRef<HTMLButtonElement>(null);
   const [gone, setGone] = useState<string[]>([]);
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
   const halt = useMessagesStop();
@@ -3762,10 +3761,16 @@ function InviteCompose({
   const off = desk.whyOff != null;
   const sending = step?.kind === 'sending';
   const now = useServerNow();
-  const counted = useAudienceMatch(
-    desk.event.id,
-    who.kind === 'conditions' ? who.conditions : null,
-  );
+  const counted = useToCount(desk.event.id, who, emptied);
+  const textsReach = useTextsReach(desk.event.id, who, false, channels, 'invitation');
+  const reach =
+    step?.kind === 'check' || step?.kind === 'sending'
+      ? step.check
+      : step?.kind === 'refused'
+        ? refusedReach(step.refusal)
+        : step?.kind === 'recheck' || counted.unknown || counted.count === 0
+          ? null
+          : textsReach;
   const groups = groupsOf(book, counted.match?.conditions ?? []);
   const tooLong = t('eventMessages.invite.noteTooLong', { count: MESSAGE_MAXIMUM });
 
@@ -3786,7 +3791,7 @@ function InviteCompose({
   }, [desk.event.id]);
 
   const chosen = who.kind === 'chosen' ? who.ids : [];
-  const matched = (counted.match?.guests ?? []).map((guest) => guest.id);
+  const matched = counted.count === 0 ? [] : (counted.match?.guests ?? []).map((guest) => guest.id);
   const people = (guests ?? [])
     .filter(
       (guest) =>
@@ -3795,11 +3800,14 @@ function InviteCompose({
     .filter((guest) => !gone.includes(guest.id))
     .sort((a, b) => a.name.localeCompare(b.name, currentLocale()));
   const firstGuest = people[0] ?? null;
-  const waitingForGuests = guests == null || (guests.length > 0 && counted.counting);
-  const previewOff =
-    !guestListFailed && people.length === 0 ? t('eventMessages.nobodyToPreview') : null;
+  const nobody = nobodyToPreview(counted, guests, people, gone);
+  const waitingForGuests = people.length === 0 && !nobody;
+  const previewOff = !guestListFailed && nobody ? t('eventMessages.nobodyToPreview') : null;
+  const matchesUnknown =
+    who.kind === 'conditions' && who.conditions.length > 0 && counted.match == null;
+  const countLost = counted.failed || counted.namesLost;
 
-  if (view === 'preview' && guestListFailed) setView('guests-failed');
+  if (view === 'preview' && (guestListFailed || countLost)) setView('guests-failed');
   if (view === 'failed-list-preview' && !guestListFailed) setView('preview');
 
   useEffect(() => {
@@ -3827,7 +3835,7 @@ function InviteCompose({
     desk.focus(STOPPED_FOCUS);
   }
 
-  function fromApi(error: unknown, lost?: () => void): void {
+  function fromApi(error: unknown, lost?: () => void, to = who): void {
     if (readOnly.refuse(error)) {
       setStep(null);
       return;
@@ -3854,6 +3862,7 @@ function InviteCompose({
     const audience = audienceRefusalOf(error);
 
     if (audience != null) {
+      if (audience.kind === 'nobody') counted.learn(0, to);
       setStep(null);
       setRefused(refusalLine(audience, t));
       desk.focus('refused');
@@ -3910,6 +3919,7 @@ function InviteCompose({
         }),
       {
         answered: (check) => {
+          counted.learn(audienceCountOf(check, sendAgain), to);
           setStep((was) => ({
             kind: 'check',
             check,
@@ -3917,7 +3927,7 @@ function InviteCompose({
           }));
           shown?.();
         },
-        failed: (error) => fromApi(error, lost),
+        failed: (error) => fromApi(error, lost, to),
         lost,
       },
     );
@@ -4032,6 +4042,18 @@ function InviteCompose({
     count(next, { recheck: includedOf(step) });
   }
 
+  /** A count that finds nobody closes an open check, unless its Send is confirmed: then the send's own answer decides. */
+  function emptied(): void {
+    if (step == null || step.kind === 'sending') return;
+
+    const why = audienceRefusal(who, deletedGroups(who, groups), 0);
+
+    latest.drop();
+    setStep(null);
+    setRefused(why == null ? null : refusalLine(why, t));
+    desk.focus('refused');
+  }
+
   function back(): void {
     latest.drop();
     setStep(null);
@@ -4051,7 +4073,7 @@ function InviteCompose({
         <div className="mg-compose-body is-top">
           {view === 'failed-list-preview' ? (
             <InviteGuestListBones />
-          ) : !waitingForGuests && previewOff != null ? (
+          ) : previewOff != null ? (
             <p className="mg-why" role="status">
               <Glyph name="info" size={16} weight={2.2} />
               <span>{previewOff}</span>
@@ -4277,7 +4299,11 @@ function InviteCompose({
         held={step != null}
         off={desk.whyOff}
         refused={refused}
-        previewOff={guests == null ? null : previewOff}
+        previewRef={previewButton}
+        previewOff={previewOff}
+        previewWaits={
+          !guestListFailed && (matchesUnknown || (guests != null && people.length === 0))
+        }
         listFailure={
           guestListFailed ? (
             <InviteGuestListFailure
@@ -4290,6 +4316,18 @@ function InviteCompose({
                 if (guestRetry.pending) return;
                 requestedGuestRetry.current = true;
                 retryGuests();
+              }}
+            />
+          ) : !off && countLost ? (
+            <InviteGuestListFailure
+              checking={false}
+              message={t(
+                counted.namesLost ? 'eventMessages.guestListFailed' : 'eventMessages.countFailed',
+              )}
+              retryLabel={t('eventMessages.tryAgain')}
+              onRetry={() => {
+                previewButton.current?.focus();
+                counted.again();
               }}
             />
           ) : null
@@ -4728,7 +4766,7 @@ function ToPopover({
   const number = numberFormat(currentLocale());
   const coming = useAudienceMatch(eventId, QUICK_CONDITIONS.coming);
   const notReplied = useAudienceMatch(eventId, QUICK_CONDITIONS.notReplied);
-  const quickCounts = { coming, notReplied };
+  const quickCounts = { notInvited, coming, notReplied };
   const pick: Picked | 'all' | 'chosen' =
     who.kind !== 'conditions'
       ? who.kind
@@ -4737,6 +4775,14 @@ function ToPopover({
         ? 'who'
         : who.pick;
   const shared = { eventId, book, setBook, focusLater, say };
+  /** The chosen pick shows the composer's own count, so its number is absent while that is not known. */
+  const quickCount = (quick: keyof typeof quickCounts): number | null =>
+    who.kind === 'conditions' &&
+    pick === quick &&
+    (counted.count == null || !changedFrom(who, book.audiences))
+      ? counted.count
+      : quickCounts[quick].count;
+  const notInvitedCount = quickCount('notInvited');
 
   useEffect(() => {
     if (!choosing) box.current?.querySelector<HTMLElement>('input:checked')?.focus();
@@ -4846,15 +4892,13 @@ function ToPopover({
                 onChange={() => conditions(NOT_INVITED, 'notInvited')}
               />
               <span className="today-grow">{t('eventMessages.notYetInvited')}</span>
-              {notInvited.match != null && (
-                <span className="mg-radio-count">{number.format(notInvited.match.count)}</span>
+              {notInvitedCount != null && (
+                <span className="mg-radio-count">{number.format(notInvitedCount)}</span>
               )}
             </label>
           )}
           {QUICKS.map((quick) => {
-            const picked = who.kind === 'conditions' && pick === quick;
-            const own = picked && (counted.count == null || !changedFrom(who, book.audiences));
-            const count = own ? counted.count : quickCounts[quick].count;
+            const count = quickCount(quick);
 
             return (
               <label key={quick} className="mg-radio-row">
@@ -5538,6 +5582,7 @@ function MessagePane({
     closeCancel(one.id);
     if (desk.missed.has(one.id)) desk.unmiss([one.id]);
     holdCountdown(one, countdownReads(one));
+    if (followUp) desk.asked(one);
     const stop = () => api.stopGuestMessageCountdown(desk.event.id, one.id);
     const cancelOutsideGate = one.kind === 'message' && one.goes !== 'later';
     const answer = cancelOutsideGate ? stop() : gate.write(stop);
@@ -5572,6 +5617,7 @@ function MessagePane({
       })
       .finally(() => {
         stopping.current.delete(one.id);
+        if (followUp) desk.answered(one.id);
       });
   }
 
