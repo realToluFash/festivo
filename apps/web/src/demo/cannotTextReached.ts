@@ -1,9 +1,9 @@
 import { type SmsWhy, refusedBy, smsWhyOf, unavailable } from './cannotText.ts';
 import {
-  type ConvoId,
   type Inbox,
   type Kind,
   type Line,
+  type MarksAt,
   type Out,
   type Phone,
   type Unreached,
@@ -13,15 +13,17 @@ import {
   NO_EMAIL,
   NO_PHONE,
   SMS_WAITING,
+  arrivedPerson,
   bounced,
   legendWord,
   markedLine,
   offeredTell,
   optedOut,
-  outsIn,
+  outAt,
   person,
   reachFrom,
   reachLine,
+  resentPerson,
   savedOn,
   textedIn,
   textedPerson,
@@ -181,10 +183,10 @@ export function cannotTextReached(out: Going): number {
 /** The mobile Send by SMS texts, or the country that closed while its preview was open; null for a guest this message does not offer it to. */
 export function recoveryOf(
   inbox: Inbox,
-  thread: ConvoId,
+  at: MarksAt,
   id: string,
 ): { phone: Phone; shut: string | null } | null {
-  const out = outsIn(inbox, thread).at(-1);
+  const out = outAt(inbox, at);
   const phone = out == null ? null : toldOf(out).find(({ one }) => one.id === id)?.one.phone;
   if (out?.closed == null || phone == null) return null;
   const guest = pickedOf([id])[0];
@@ -194,22 +196,25 @@ export function recoveryOf(
   return { phone, shut: country != null && closed.includes(country) ? country : null };
 }
 
-export function cannotTextWho(inbox: Inbox, thread: ConvoId): Who {
-  const out = outsIn(inbox, thread).at(-1);
+export function cannotTextWho(inbox: Inbox, at: MarksAt): Who {
+  const out = outAt(inbox, at);
   const told = out == null ? [] : toldOf(out);
-  const marks = inbox.marked[thread] ?? [];
+  const marks = inbox.marked[at] ?? [];
+  const landed = inbox.landed?.[at] ?? [];
   const reached = told.filter((one) => one.reached).map(({ one }) => one);
   const missed = told
     .filter((one) => !one.reached)
     .map(({ one }) =>
       offeredTell(
-        textedPerson(
-          updatedPerson(one, savedOn(inbox, one.id, thread)),
-          textedIn(inbox, thread, one.id),
+        resentPerson(
+          textedPerson(updatedPerson(one, savedOn(inbox, one.id, at)), textedIn(inbox, at, one.id)),
+          inbox.resent?.[at],
         ),
       ),
     );
-  const people = missed.filter((one) => !marks.includes(one.id));
+  const left = missed.filter((one) => !marks.includes(one.id));
+  const arrived = left.filter((one) => landed.includes(one.id)).map(arrivedPerson);
+  const people = left.filter((one) => !landed.includes(one.id));
   const marked = marks
     .flatMap((id) => missed.filter((one) => one.id === id))
     .map(({ updated: _updated, offer: _offer, ...one }) => ({
@@ -232,8 +237,8 @@ export function cannotTextWho(inbox: Inbox, thread: ConvoId): Who {
       {
         key: 'reached',
         name: MW.legendReached,
-        people: reached,
-        count: reached.length,
+        people: [...arrived, ...reached],
+        count: arrived.length + reached.length,
         more: 0,
       },
     ],

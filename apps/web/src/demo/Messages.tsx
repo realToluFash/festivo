@@ -39,6 +39,7 @@ import {
   freshId,
   inDraft,
   isNew,
+  flyingOf,
   outReach,
   outsIn,
   backTo,
@@ -122,6 +123,8 @@ const SENDING_MS = 3000;
 /** sc-134137: the demo's stand-in for Soirely's answer to Send to {count} people, and to a Cancel. */
 export const ANSWER_MS = 2000;
 const TOLD_MS = 900;
+/** How long the demo leaves a Send again or a resend In progress before it is delivered. */
+export const LANDS_MS = 4000;
 
 /** Where each ?state= puts the focus when it opens. */
 function firstFocus(state: MessagesState | null): string | null {
@@ -655,6 +658,21 @@ function Messages({
       waiting.clear();
     };
   }, []);
+
+  const flying = JSON.stringify(flyingOf(inbox));
+
+  useEffect(() => {
+    const again = JSON.parse(flying) as ReturnType<typeof flyingOf>;
+
+    if (again.length === 0) return;
+
+    const timer = window.setTimeout(
+      () => again.forEach((one) => act({ kind: 'landed', ...one })),
+      LANDS_MS,
+    );
+
+    return () => window.clearTimeout(timer);
+  }, [flying, act]);
 
   const waiting = inbox.draft?.going === 'waiting';
   const back = inbox.followRefused != null && inbox.parkingBack === true;
