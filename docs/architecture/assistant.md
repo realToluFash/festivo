@@ -104,8 +104,8 @@ proposal narrows that further with the route default **`ProposalAcceptance::FOR`
 one tool whose call it accepts and the route parameter that call's argument of the same
 name must equal. Create event declares `['propose_event', 'enquiryId']`, so only the draft
 made for that enquiry counts, not another enquiry's nor another propose tool's call from
-the same organisation (sc-170796). A call whose arguments were erased after 30 days can no
-longer say what it was for, and is refused on such a route. Anything else is refused 400
+the same organisation (sc-170796). A call older than 30 days no longer says whose it was
+(sc-206829), so it is refused on every route. Anything else is refused 400
 `bad_request` with `assistant.call_unknown`, before the route changes anything. A request
 without the header is a change by hand, audited as it always was.
 
@@ -251,12 +251,18 @@ The text of a turn is `systemPrompt`, `userPrompt`, `resourceContext` and `respo
 can hold a guest's name, the organiser's own words and anything else on the screen, so it
 is kept for **30 days**, then erased (GDPR Art. 5(1)(e), sc-127459). `app:erase-assistant-text`
 runs daily at 03:52 UTC (`config/crontab`) and sets the four columns to null and
-`textErasedAt` to when it did. Everything else on the row stays as it was.
+`textErasedAt` to when it did. The same run sets `actorId` and `actorLabel` to null, and a
+tool call's `arguments` and `actorId`, on every row older than 30 days, one whose text was
+erased earlier included; that row keeps its first `textErasedAt` (sc-206829). Everything
+else on the row stays as it was. A restore runs the job before the API opens
+(`deploy/restore.sh`).
 
 `InteractionEraser` erases early, at once and whatever the age:
 
 - `eraseForEvent()`: every row recorded against that event;
 - `eraseForOrganisation()`: every row recorded against that organisation.
+
+Neither touches the actor, which goes when the row is 30 days old.
 
 A guest's erasure (sc-30193), the retention run and a deleted organisation's purge
 (sc-30194) call these. A row erased once keeps its first `textErasedAt`, so any of the
