@@ -277,7 +277,13 @@ export function CalendarPage({ state }: { state: CalendarState | null }) {
 
   if (shell.layout === 'landscape')
     return (
-      <Landscape column={null} at="Calendar" overlay={feedPanel}>
+      <Landscape
+        column={null}
+        at="Calendar"
+        overlay={feedPanel}
+        events={org?.events.length === 0 ? [] : undefined}
+        role={org?.place.role}
+      >
         <View style={[styles.grow, LIST_EDGES.tabletLandscape]}>{board}</View>
       </Landscape>
     );
