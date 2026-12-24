@@ -8,12 +8,16 @@ use App\Deletion\DeletionRecords;
 use App\Deletion\DeletionReplay;
 use App\Deletion\Pruner;
 use App\Deletion\Restorer;
+use App\Domain\Organisation\Invitations\InvitationSender;
 use App\Entity\Invitation;
 use App\Entity\Organisation;
+use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\DeletedKind;
 use App\Enum\ErrorCode;
 use App\Enum\InvitationStatus;
+use App\Enum\SeededRole;
+use App\Repository\InvitationRepository;
 use App\Storage\ObjectStore;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\InvitesPeople;
@@ -23,7 +27,9 @@ use Doctrine\DBAL\Types\Types;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\File;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -168,6 +174,36 @@ final class UnacceptedInvitationErasureTest extends ApiTestCase
         $this->runAt(new DateTimeImmutable()->format('Y-m-d H:i:s'));
         self::assertTrue($this->exists($id));
         self::assertSame(1, $this->addressed(self::RECIPIENT));
+    }
+
+    #[Test]
+    public function aLapsedOneSentByTwoAdminsAtOnceKeepsTheRoleOfTheLastToSendIt(): void
+    {
+        [$invitation] = self::invitationTo(self::RECIPIENT, $this->organisation);
+        $member = $invitation->getRole() ?? self::fail('no role');
+        $admin = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $this->organisation, 'seededAs' => SeededRole::Admin]) ?? self::fail('no Admin role');
+        self::assertNotSame($admin, $member);
+        $invitation->setExpiresAt(new DateTimeImmutable('2026-01-01 12:00:00'));
+        self::em()->flush();
+        $this->db()->update('invitations', [
+            'role_id' => $admin->getId()->toRfc4122(),
+            'expires_at' => new DateTimeImmutable('+7 days')->format('Y-m-d H:i:s'),
+        ], ['id' => self::idOf($invitation)]);
+        self::service(InvitationRepository::class)->findPending($this->organisation, self::RECIPIENT);
+        self::assertSame($member, $invitation->getRole(), 'a read without the lock leaves the loaded invitation as it was');
+
+        self::service(InvitationSender::class)->invite($this->organisation, self::RECIPIENT, $member, $this->owner);
+
+        self::assertSame($member->getId()->toRfc4122(), $this->db()->fetchOne('SELECT role_id FROM invitations WHERE id = :id', ['id' => self::idOf($invitation)]));
+    }
+
+    #[Test]
+    public function theJobRunsEveryDay(): void
+    {
+        self::assertContains(
+            '56 3 * * * php /app/bin/console app:erase-unaccepted-invitations --no-interaction',
+            Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
+        );
     }
 
     #[Test]
