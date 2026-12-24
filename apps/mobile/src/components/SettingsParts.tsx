@@ -142,6 +142,7 @@ export function Pill({
   height = tokens.sizeHitPhoneHero,
   grows = false,
   fitWidth,
+  sides,
   accessibilityLabel,
   testID,
   ref,
@@ -159,6 +160,8 @@ export function Pill({
   grows?: boolean;
   /** The available width for a growing pill, or null to draw at its natural size. */
   fitWidth?: number | null | undefined;
+  /** The padding at its left and right, instead of its shape's own. */
+  sides?: number;
   accessibilityLabel?: string;
   testID?: string;
   ref?: Ref<ViewInstance> | undefined;
@@ -178,7 +181,7 @@ export function Pill({
     size: textSize,
     glyph: busy || glyph == null ? 0 : PILL_GLYPH_SIZE / textSize,
     beside: busy ? TURNING_SIDE + tokens.spaceSm : glyph == null ? 0 : tokens.spaceSm,
-    chrome: 2 * ((quiet ?? shape).paddingHorizontal + ring),
+    chrome: 2 * ((sides ?? (quiet ?? shape).paddingHorizontal) + ring),
     pad: grownPad(height, textSize, ring) + ring,
     ring,
     fitWidth,
@@ -205,6 +208,7 @@ export function Pill({
         { backgroundColor: look.fill, borderWidth: ring, borderColor: look.ring },
         shape,
         quiet,
+        sides != null && { paddingHorizontal: sides },
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
