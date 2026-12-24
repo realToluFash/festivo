@@ -8,12 +8,14 @@ import {
   nowRoute,
   purchaseOf,
   readAt,
+  sampleLine,
   zoneText,
 } from './cancelNow.ts';
 
 const GB: Purchase = {
   country: 'GB',
   boughtAt: '2026-12-10T23:30:00Z',
+  switchedAt: null,
   renewedAt: null,
   period: 'month',
   orgZone: 'Africa/Lagos',
@@ -56,7 +58,7 @@ describe('The immediate cancellation route (sc-201662)', () => {
     ['an EU purchase whose notice is unverified', { country: 'FR', notice: 'unverified' }],
     ['an EEA purchase whose time zone is not listed', { country: 'NO' }],
     ['an unknown country', { country: null }],
-    ['a missing notice', { notice: 'unverified' }],
+    ['a missing notice outside the UK', { country: 'NG', notice: 'unverified' }],
   ] as const)('gives no date for %s, and no 14-day estimate hides the route', (_, change) => {
     expect(nowRoute({ ...GB, ...change }, SOON)).toEqual({ kind: 'undated' });
     expect(nowRoute({ ...GB, ...change }, '2027-01-10T09:00:00Z')).toEqual({ kind: 'undated' });
@@ -93,6 +95,121 @@ describe('The immediate cancellation route (sc-201662)', () => {
     expect(zoneText('Europe/London', copy)).toBe(london);
     expect(zoneText('Africa/Lagos', copy)).toBe(lagos);
     expect(zoneText('America/New_York', copy)).toBe(newYork);
+  });
+});
+
+describe('When a UK window with no notice on time ends (sc-201662, pm on #205573)', () => {
+  const undated = { kind: 'undated' };
+  const first = { ...GB, boughtAt: '2027-02-15T23:30:00Z', notice: 'unverified' } as const;
+  const leap = { ...GB, boughtAt: '2028-02-15T23:30:00Z', notice: 'unverified' } as const;
+  const renewal = (one: Purchase, before: string): Purchase => ({
+    ...one,
+    period: 'year',
+    boughtAt: before,
+    renewedAt: one.boughtAt,
+  });
+  const late = { ...first, notice: { receivedOn: '2027-05-10' } };
+
+  it.each<[string, Purchase, string, string]>([
+    ['a first purchase', first, '2028-02-29T23:59:59Z', '2028-03-01T00:00:00Z'],
+    [
+      'a yearly renewal',
+      renewal(first, '2026-02-15T23:30:00Z'),
+      '2028-02-29T23:59:59Z',
+      '2028-03-01T00:00:00Z',
+    ],
+    ['a 14th day of 29 February', leap, '2029-02-28T23:59:59Z', '2029-03-01T00:00:00Z'],
+    [
+      'a yearly renewal whose 14th day is 29 February',
+      renewal(leap, '2027-02-15T23:30:00Z'),
+      '2029-02-28T23:59:59Z',
+      '2029-03-01T00:00:00Z',
+    ],
+    [
+      'a late notice, its day counted as day 1',
+      late,
+      '2027-05-23T22:59:59Z',
+      '2027-05-23T23:00:00Z',
+    ],
+    [
+      'a late notice inside the first 14 days',
+      { ...first, notice: { receivedOn: '2027-02-16' } },
+      '2027-03-01T23:59:59Z',
+      '2027-03-02T00:00:00Z',
+    ],
+    [
+      'a later day given to the buyer',
+      { ...late, given: '2027-06-30' },
+      '2027-06-30T22:59:59Z',
+      '2027-06-30T23:00:00Z',
+    ],
+  ])('%s: undated to the last London day, then nothing', (_, purchase, until, after) => {
+    expect(nowRoute(purchase, until)).toEqual(undated);
+    expect(nowRoute(purchase, after)).toBeNull();
+  });
+
+  it('stays while a possible later date is unverified, whatever the notice', () => {
+    for (const notice of ['timely', 'unverified'] as const) {
+      expect(nowRoute({ ...first, notice, given: 'unverified' }, '2036-01-01T00:00:00Z')).toEqual(
+        undated,
+      );
+    }
+  });
+});
+
+describe('The UK samples on a yearly plan (sc-201662)', () => {
+  it.each(['gb_limit', 'gb_limit_after', 'gb_unresolved'] as const)(
+    '%s: the renewal it has passed opens its own window',
+    (window) => {
+      const purchase = purchaseOf(window, 'year');
+      expect(purchase.renewedAt).toBe('2028-02-15T23:30:00Z');
+      expect(nowRoute(purchase, readAt(window))).toEqual({ kind: 'undated' });
+    },
+  );
+
+  it('ends that window on 28 February 2029, and says so in the sample line', () => {
+    const purchase = purchaseOf('gb_limit_after', 'year');
+    expect(nowRoute(purchase, '2029-02-28T23:59:59Z')).toEqual({ kind: 'undated' });
+    expect(nowRoute(purchase, '2029-03-01T00:00:00Z')).toBeNull();
+    expect(sampleLine(purchase, readAt('gb_limit_after'))).toContain(
+      'never shown to the buyer: 2029-02-28, Europe/London',
+    );
+  });
+
+  it('leaves the monthly samples to the first purchase', () => {
+    expect(purchaseOf('gb_limit', 'month').renewedAt).toBeNull();
+    expect(nowRoute(purchaseOf('gb_limit_after', 'month'), readAt('gb_limit_after'))).toBeNull();
+  });
+});
+
+describe('A switch from monthly to yearly (sc-201662, open on sc-134204)', () => {
+  const switched: Purchase = { ...GB, period: 'year', switchedAt: '2026-12-20T23:30:00Z' };
+  const YEARS_ON = '2030-01-05T10:00:00Z';
+
+  it.each(['GB', 'CA'])('%s: undated, with the first purchase’s window over', (country) => {
+    expect(nowRoute({ ...switched, country }, YEARS_ON)).toEqual({ kind: 'undated' });
+  });
+
+  it('gives a later UK yearly renewal its own window, and no other country’s', () => {
+    const renewed = { ...switched, renewedAt: '2027-12-20T23:30:00Z' };
+    expect(nowRoute(renewed, '2027-12-28T10:00:00Z')).toEqual({
+      kind: 'dated',
+      day: '2028-01-03',
+      zone: 'Europe/London',
+    });
+    expect(nowRoute(renewed, '2028-01-04T00:00:00Z')).toBeNull();
+    expect(nowRoute({ ...renewed, country: 'CA' }, YEARS_ON)).toEqual({ kind: 'undated' });
+  });
+
+  it('is not settled by a monthly renewal before it', () => {
+    expect(nowRoute({ ...switched, renewedAt: '2026-12-15T23:30:00Z' }, YEARS_ON)).toEqual({
+      kind: 'undated',
+    });
+  });
+
+  it('takes the first purchase’s place in the EU and EEA', () => {
+    const france: Purchase = { ...switched, country: 'FR', orgZone: 'Europe/Paris' };
+    expect(eeaLastDay(france)?.day).toBe('2027-02-01');
   });
 });
 
