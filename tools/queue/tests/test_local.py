@@ -335,6 +335,25 @@ class Scratch(unittest.TestCase):
         self.sweep()
         self.assertTrue(all(path.exists() for path in kept))
 
+    def test_a_live_batch_composed_over_a_day_ago_keeps_its_flows(self):
+        flows, evidence = self.entry(".batch/sc10118", 2, size=10), self.entry("sc10118", 0)
+        self.sweep()
+        self.assertTrue(flows.exists())
+        self.assertTrue(evidence.exists())
+
+    def test_a_batch_whose_last_sign_of_life_is_stale_loses_its_flows(self):
+        flows, evidence = self.entry(".batch/sc10118", 2, size=10), self.entry("sc10118", 1.5)
+        self.sweep()
+        self.assertFalse(flows.exists())
+
+    def test_flows_of_a_run_that_ended_under_a_day_ago_stay(self):
+        flows = self.entry(".batch/sc10118", 2, size=10)
+        ended = flows / "_ended"
+        ended.write_text("x")
+        os.utime(ended, (self.NOW - 0.6 * DAY, self.NOW - 0.6 * DAY))
+        self.sweep()
+        self.assertTrue(flows.exists())
+
     def test_batch_flows_go_after_a_day_even_for_a_story_still_in_qa(self):
         store.put_story(self.db, {"id": 10118, "state": "In QA", "done": False,
                                   "comments": [{"text": "QA claim: qa3"}]})

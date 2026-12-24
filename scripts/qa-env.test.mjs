@@ -199,7 +199,7 @@ import {
   renewingSession,
   resumeBatch,
   runHeld,
-  removeComposedFlows,
+  finishBatch,
   KEPT_LOG_BYTES,
   trimMaestroLogs,
   maestroTarget,
@@ -8338,23 +8338,35 @@ describe('a renamed compose project (sc-182591)', () => {
   });
 });
 
-describe("removing a batch's composed flows", () => {
+describe("finishing a batch's composed flows", () => {
   const composed = () => {
-    const dir = mkdtempSync(join(tmpdir(), 'batch-'));
-    writeFileSync(join(dir, '_batch.yaml'), 'x');
-    return dir;
+    const root = mkdtempSync(join(tmpdir(), 'batch-'));
+    const flows = join(root, '.batch');
+    const out = join(root, 'run');
+    mkdirSync(flows);
+    mkdirSync(out);
+    writeFileSync(join(flows, '_batch.yaml'), 'x');
+    return { root, flows, out };
   };
 
-  it('removes them once the batch passed', () => {
-    const dir = composed();
-    removeComposedFlows(dir, { passed: true });
-    expect(existsSync(dir)).toBe(false);
+  it('prints the evidence line, then removes the flows once the batch passed', () => {
+    const { root, flows, out } = composed();
+    const said = [];
+    finishBatch(flows, out, {
+      passed: true,
+      say: (line) => said.push([line, existsSync(flows)]),
+    });
+    expect(said).toEqual([[`Evidence in ${out}`, true]]);
+    expect(existsSync(flows)).toBe(false);
+    expect(existsSync(out)).toBe(true);
+    rmSync(root, { recursive: true, force: true });
   });
 
-  it('keeps them when the batch failed', () => {
-    const dir = composed();
-    removeComposedFlows(dir, { passed: false });
-    expect(existsSync(join(dir, '_batch.yaml'))).toBe(true);
-    rmSync(dir, { recursive: true, force: true });
+  it('keeps them, stamped with when the run ended, when the batch failed', () => {
+    const { root, flows, out } = composed();
+    finishBatch(flows, out, { passed: false, say: () => {} });
+    expect(existsSync(join(flows, '_batch.yaml'))).toBe(true);
+    expect(existsSync(join(flows, '_ended'))).toBe(true);
+    rmSync(root, { recursive: true, force: true });
   });
 });

@@ -349,9 +349,10 @@ def sweep_simulator_logs(say=print, look=simulator, system=sys.platform):
 
 def sweep_scratch(db, config, now=None, say=print, cwds=None):
     """Once a day, clears what testers left in `.qa/`: an entry whose stories have all passed
-    QA or are Done, or one nothing has touched for three days (a composed batch in `.batch`, one day, whatever
-    its story's state), or fourteen for one under a
-    megabyte, unless its story is In QA under that tester. Then the worktrees (sweep_worktrees).
+    QA or are Done, or one nothing has touched for three days, or fourteen for one under a
+    megabyte, unless its story is In QA under that tester. A composed batch in `.batch` goes
+    a day after its run last showed signs of life: the end stamp of a failed run, or the
+    newest file of the evidence folder beside it. Then the worktrees (sweep_worktrees).
     True when it swept."""
     now = now or time.time()
     period = int(now // SWEEP_SECONDS)
@@ -374,6 +375,10 @@ def sweep_scratch(db, config, now=None, say=print, cwds=None):
             except OSError:
                 continue
             if composed:
+                try:
+                    newest = max(newest, footprint(scratch / entry.name)[0])
+                except OSError:
+                    pass
                 if now - newest < BATCH_DAYS * SWEEP_SECONDS:
                     continue
             else:
