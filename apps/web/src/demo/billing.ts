@@ -705,6 +705,46 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       ),
       at(
         'now_cancel_agency',
+        'UK, bought 15 February 2027, notice missing or unverified: still there late on 29 February 2028',
+        `${BOUGHT_LATE}&window=gb_limit`,
+      ),
+      at(
+        'now_cancel_agency',
+        'The same, from 1 March 2028: no immediate route',
+        `${BOUGHT_LATE}&window=gb_limit_after`,
+      ),
+      at(
+        'now_cancel_agency',
+        'The same day, a possible later date unverified: the route stays',
+        `${BOUGHT_LATE}&window=gb_unresolved`,
+      ),
+      at(
+        'now_cancel_agency',
+        'UK, bought 15 February 2027, notice received 10 May: still there late on 23 May',
+        `${BOUGHT_LATE}&window=gb_late`,
+      ),
+      at(
+        'now_cancel_agency',
+        'The same, from 24 May 2027: no immediate route',
+        `${BOUGHT_LATE}&window=gb_late_after`,
+      ),
+      at(
+        'now_cancel_agency_yearly',
+        'UK, switched to yearly, the first 14 days over: no date',
+        `${BOUGHT_LATE}&window=switch`,
+      ),
+      at(
+        'now_cancel_agency_yearly',
+        'Canada, switched to yearly, the first 14 days over: no date',
+        `${BOUGHT_LATE}&window=switch_canada`,
+      ),
+      at(
+        'now_cancel_agency_yearly',
+        'UK, switched to yearly and renewed a year later: 14 days from the renewal',
+        `${BOUGHT_LATE}&window=switch_renewed`,
+      ),
+      at(
+        'now_cancel_agency',
         'A UK monthly renewal: no immediate route',
         `${BOUGHT_LATE}&window=renewal`,
       ),
@@ -734,6 +774,16 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
         'now_scheduled',
         'Moving to Free, the window passed: no immediate route',
         `${BOUGHT_LATE}&window=expired`,
+      ),
+      at(
+        'now_scheduled_solo',
+        'Moving to Solo, UK, notice missing: the route in Your plan, no date',
+        `${BOUGHT_LATE}&window=gb_limit`,
+      ),
+      at(
+        'now_scheduled_solo',
+        'Moving to Solo, UK, after the 12 months: no immediate route',
+        `${BOUGHT_LATE}&window=gb_limit_after`,
       ),
       at(
         'now_cutoff',

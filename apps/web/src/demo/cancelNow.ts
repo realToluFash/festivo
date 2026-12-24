@@ -43,12 +43,13 @@ export interface LastDay {
 export interface Purchase {
   country: string | null;
   boughtAt: string;
+  switchedAt: string | null;
   renewedAt: string | null;
   period: Period;
   /** The organisation's zone at the purchase or renewal, which a later change leaves as it was. */
   orgZone: string;
   notice: 'timely' | 'unverified' | { receivedOn: string };
-  /** A later last day Paddle or Soirely gave an EU or EEA buyer, in the buyer's local days. */
+  /** A later last day Paddle or Soirely gave the buyer, in the governing zone's days. */
   given: string | 'unverified' | null;
   /** A later deadline that sc-134204 confirms outside the EU and EEA. */
   confirmed: LastDay | null;
@@ -65,11 +66,27 @@ export function yearAfter(day: string): string {
   return day.endsWith('-02-29') ? addDays(anniversary, -1) : anniversary;
 }
 
-export function eeaLastDay({ country, boughtAt, notice, given }: Purchase): LastDay | null {
+/** The last day of the 12 months beginning on this day, which is not `yearAfter` when either end is 29 February. */
+export function lastOfYearBeginning(day: string): string {
+  const at = new Date(`${day}T00:00:00Z`);
+  at.setUTCFullYear(at.getUTCFullYear() + 1);
+
+  return addDays(at.toISOString().slice(0, 10), -1);
+}
+
+const later = (one: string, other: string | null) => (other != null && other > one ? other : one);
+
+export function eeaLastDay({
+  country,
+  boughtAt,
+  switchedAt,
+  notice,
+  given,
+}: Purchase): LastDay | null {
   const zone = country == null ? null : EEA_ZONES[country];
   if (zone == null || given === 'unverified') return null;
 
-  const bought = dayIn(boughtAt, zone);
+  const bought = dayIn(switchedAt ?? boughtAt, zone);
   const initial = addDays(bought, WINDOW_DAYS);
   const received =
     typeof notice === 'object' &&
@@ -85,27 +102,43 @@ export function eeaLastDay({ country, boughtAt, notice, given }: Purchase): Last
         : addDays(received, WINDOW_DAYS);
   const day = addDays(baseDay, VISIBILITY_MARGIN_DAYS);
 
-  return { day: given != null && given > day ? given : day, zone };
+  return { day: later(day, given), zone };
+}
+
+function lastDayElsewhere(purchase: Purchase): LastDay | null {
+  const { country, boughtAt, switchedAt, period, orgZone, notice, given } = purchase;
+  const uk = country === 'GB';
+  const renewedAt =
+    uk && period === 'year' && (purchase.renewedAt ?? '') > (switchedAt ?? '')
+      ? purchase.renewedAt
+      : null;
+  const switchUnsettled = switchedAt != null && renewedAt == null;
+  if (country == null || given === 'unverified' || switchUnsettled) return null;
+  if (!uk && notice !== 'timely') return null;
+
+  const zone = uk ? LONDON : orgZone;
+  const fourteenth = addDays(dayIn(renewedAt ?? boughtAt, zone), WINDOW_DAYS);
+  const day =
+    notice === 'timely'
+      ? fourteenth
+      : notice === 'unverified'
+        ? lastOfYearBeginning(fourteenth)
+        : later(fourteenth, addDays(notice.receivedOn, WINDOW_DAYS - 1));
+
+  return { day: later(day, given), zone };
 }
 
 export function nowRoute(purchase: Purchase, at: string): NowRoute | null {
-  const { country, boughtAt, renewedAt, period, orgZone, notice, confirmed } = purchase;
+  const { country, notice, confirmed } = purchase;
   const passed = (last: LastDay) => dayIn(at, last.zone) > last.day;
-  const open = (last: LastDay): NowRoute | null =>
-    passed(last) ? null : { kind: 'dated', ...last };
+  const eea = country != null && EEA.has(country);
+  const last = eea ? eeaLastDay(purchase) : (confirmed ?? lastDayElsewhere(purchase));
+  if (last == null) return { kind: 'undated' };
+  if (passed(last)) return null;
 
-  if (country != null && EEA.has(country)) {
-    const last = eeaLastDay(purchase);
-
-    return last != null && passed(last) ? null : { kind: 'undated' };
-  }
-  if (confirmed != null) return open(confirmed);
-  if (country == null || notice !== 'timely') return { kind: 'undated' };
-
-  const zone = country === 'GB' ? LONDON : orgZone;
-  const from = renewedAt != null && country === 'GB' && period === 'year' ? renewedAt : boughtAt;
-
-  return open({ day: addDays(dayIn(from, zone), WINDOW_DAYS), zone });
+  return eea || (confirmed == null && notice !== 'timely')
+    ? { kind: 'undated' }
+    : { kind: 'dated', ...last };
 }
 
 export function lastDayText(last: LastDay, locale: string): string {
@@ -124,6 +157,11 @@ export const WINDOWS = [
   'gb',
   'gb_last_minute',
   'expired',
+  'gb_late',
+  'gb_late_after',
+  'gb_limit',
+  'gb_limit_after',
+  'gb_unresolved',
   'org',
   'eu',
   'eu_holiday',
@@ -136,6 +174,9 @@ export const WINDOWS = [
   'unknown',
   'renewal',
   'notice',
+  'switch',
+  'switch_canada',
+  'switch_renewed',
   'confirmed',
 ] as const;
 
@@ -148,11 +189,14 @@ export function windowOf(raw: string | null): WindowKey {
 /** 23:30 on 10 December in London, and already 11 December in Lagos. */
 const BOUGHT_AT = '2026-12-10T23:30:00Z';
 const YEAR_BEFORE = '2025-12-10T23:30:00Z';
+/** Its 14th day in London is 1 March 2027. */
+const UK_LIMIT_AT = '2027-02-15T23:30:00Z';
 
 export function purchaseOf(window: WindowKey, period: Period): Purchase {
   const base: Purchase = {
     country: 'GB',
     boughtAt: BOUGHT_AT,
+    switchedAt: null,
     renewedAt: null,
     period,
     orgZone: 'Africa/Lagos',
@@ -168,8 +212,19 @@ export function purchaseOf(window: WindowKey, period: Period): Purchase {
   };
 
   const franceSample = { ...france, boughtAt: '2027-02-28T23:30:00Z' };
+  const ukLimit: Purchase = { ...base, boughtAt: UK_LIMIT_AT, notice: 'unverified' };
+  const switched: Purchase =
+    period === 'year' ? { ...base, switchedAt: '2026-12-20T23:30:00Z' } : base;
 
   switch (window) {
+    case 'gb_late':
+    case 'gb_late_after':
+      return { ...ukLimit, notice: { receivedOn: '2027-05-10' } };
+    case 'gb_limit':
+    case 'gb_limit_after':
+      return ukLimit;
+    case 'gb_unresolved':
+      return { ...ukLimit, given: 'unverified' };
     case 'org':
       return { ...base, country: 'NG' };
     case 'eu':
@@ -193,7 +248,22 @@ export function purchaseOf(window: WindowKey, period: Period): Purchase {
     case 'renewal':
       return { ...base, boughtAt: YEAR_BEFORE, renewedAt: BOUGHT_AT };
     case 'notice':
-      return { ...base, boughtAt: YEAR_BEFORE, renewedAt: BOUGHT_AT, notice: 'unverified' };
+      return period === 'year'
+        ? { ...base, boughtAt: YEAR_BEFORE, renewedAt: BOUGHT_AT, notice: 'unverified' }
+        : { ...base, notice: 'unverified' };
+    case 'switch':
+      return switched;
+    case 'switch_canada':
+      return { ...switched, country: 'CA', orgZone: 'America/Toronto' };
+    case 'switch_renewed':
+      return period === 'year'
+        ? {
+            ...base,
+            boughtAt: '2025-11-10T23:30:00Z',
+            switchedAt: YEAR_BEFORE,
+            renewedAt: BOUGHT_AT,
+          }
+        : base;
     case 'confirmed':
       return {
         ...base,
@@ -207,6 +277,13 @@ export function purchaseOf(window: WindowKey, period: Period): Purchase {
 const READ_AT: Partial<Record<WindowKey, string>> = {
   gb_last_minute: '2026-12-24T23:59:00Z',
   expired: '2026-12-25T00:00:00Z',
+  gb_late: '2027-05-23T22:59:00Z',
+  gb_late_after: '2027-05-23T23:00:00Z',
+  gb_limit: '2028-02-29T23:59:00Z',
+  gb_limit_after: '2028-03-01T00:00:00Z',
+  gb_unresolved: '2028-03-01T00:00:00Z',
+  switch: '2027-01-05T10:00:00Z',
+  switch_canada: '2027-01-05T10:00:00Z',
   eu_holiday: '2027-04-12T21:59:00Z',
   eu_holiday_after: '2027-04-12T22:00:00Z',
   eu_late: '2027-06-21T21:59:00Z',
@@ -227,18 +304,30 @@ function noticeLine({ notice }: Purchase): string {
   return `Notice received late, on ${notice.receivedOn}`;
 }
 
-function eeaLine(purchase: Purchase): string {
-  if (purchase.country == null || !EEA.has(purchase.country)) return '';
-  const last = eeaLastDay(purchase);
+function whyNoLastDay({ given, switchedAt }: Purchase): string {
+  if (given === 'unverified') return 'a possible later date is unverified';
+  if (switchedAt != null) return 'sc-134204 has not settled whether the switch opens a window';
 
-  return last == null
-    ? ' Last day: not established, a possible later date is unverified.'
-    : ` Last day, never shown to the buyer: ${last.day}, ${last.zone}.`;
+  return 'the notice is unverified';
+}
+
+function lastDayLine(purchase: Purchase): string {
+  const { country, notice, confirmed } = purchase;
+  if (country == null || confirmed != null) return '';
+  const eea = EEA.has(country);
+  const last = eea ? eeaLastDay(purchase) : lastDayElsewhere(purchase);
+  if (last == null) return ` Last day: not established, ${whyNoLastDay(purchase)}.`;
+
+  return eea || notice !== 'timely'
+    ? ` Last day, never shown to the buyer: ${last.day}, ${last.zone}.`
+    : '';
 }
 
 export function sampleLine(purchase: Purchase, at: string): string {
   const utc = (moment: string) => `${moment.slice(0, 10)} ${moment.slice(11, 16)} UTC`;
+  const switched =
+    purchase.switchedAt == null ? '' : `, switched to yearly ${utc(purchase.switchedAt)}`;
   const renewed = purchase.renewedAt == null ? '' : `, renewed ${utc(purchase.renewedAt)}`;
 
-  return `Sample: bought ${utc(purchase.boughtAt)}${renewed}. Purchase country: ${purchase.country ?? 'not recorded'}. Organisation’s zone: ${purchase.orgZone}. ${noticeLine(purchase)}.${eeaLine(purchase)} Read ${utc(at)}.`;
+  return `Sample: bought ${utc(purchase.boughtAt)}${switched}${renewed}. Purchase country: ${purchase.country ?? 'not recorded'}. Organisation’s zone: ${purchase.orgZone}. ${noticeLine(purchase)}.${lastDayLine(purchase)} Read ${utc(at)}.`;
 }

@@ -86,7 +86,7 @@ export function PlanChange({
   const [shown, setShown] = useState(
     start.lookup == null ? (from.shown ?? start.browsed ?? country) : country,
   );
-  const { purchase } = start;
+  const [purchase, setPurchase] = useState(start.purchase);
   const [readsAt, setReadsAt] = useState(() =>
     start.renewing ? cutoffRead(start.renews, clock) : readAt(from.window),
   );
@@ -244,6 +244,7 @@ export function PlanChange({
   const yearLands = () => {
     setYearPaidAt(null);
     setPeriod('year');
+    setPurchase((was) => was && { ...was, period: 'year', switchedAt: readsAt });
     setRenews(NEXT_YEAR);
     setSaid(`${cw.yourPlan}: ${onName}. ${planLine('year', NEXT_YEAR)}.`);
     focusLater(() => changePlan.current);

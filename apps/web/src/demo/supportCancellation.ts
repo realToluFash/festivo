@@ -1,5 +1,5 @@
 import { dayIn } from '../routes/app/events/shareArea.ts';
-import { yearAfter } from './cancelNow.ts';
+import { lastOfYearBeginning, yearAfter } from './cancelNow.ts';
 import type { DemoLink } from './settings.ts';
 import { type Invoice, PLAN_NAMES, type SupportBilling, day, sampleFor } from './supportBilling.ts';
 import { AGENT, NOW, OTHER_AGENT, atLine } from './supportCredits.ts';
@@ -866,13 +866,6 @@ export function legalHelp(purchase: Purchase): string {
   return reviewedByPurchase(purchase)
     ? `Needed for a purchase in ${COUNTRIES[purchase.country].name}, even when the notice came on time.`
     : 'Needed here: no proof the notice came on time.';
-}
-
-function lastOfYearBeginning(date: string): string {
-  const at = new Date(`${date}T00:00:00Z`);
-  at.setUTCFullYear(at.getUTCFullYear() + 1);
-
-  return addDays(at.toISOString().slice(0, 10), -1);
 }
 
 /** Legal on sc-134204: with no verified notice, 12 months after the 14th day in the EU and EEA, and 12 months beginning with it in the UK. None is agreed elsewhere. */
