@@ -1768,7 +1768,10 @@
   white-space: normal;
 }
 
-.mg-preview-bar > .mg-send,
+.mg-preview-bar > .mg-send {
+  margin-left: auto;
+}
+
 .mg-preview-bar > .mg-save {
   margin-left: auto;
 }
