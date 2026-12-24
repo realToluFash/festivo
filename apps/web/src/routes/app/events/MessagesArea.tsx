@@ -221,6 +221,7 @@ import { DeliveryMark, type Mark } from './DeliveryMark.tsx';
 import { useDeskFocus } from './useDeskFocus.ts';
 import { useAtMostEvery } from './useAtMostEvery.ts';
 import { useHubTopics } from './useHubTopics.ts';
+import { SendCheckStatus } from './MessagesSendCheck.tsx';
 import { useToCount } from './useToCount.ts';
 import {
   type FieldHandle,
@@ -2770,7 +2771,11 @@ type Step =
   | { kind: 'write' }
   | { kind: 'checking' }
   | { kind: 'check'; check: GuestMessageCheck; seeAll: boolean; notSent?: string }
+  /** A follow-up's channels changed: `check` is the one before, kept for its number of people alone (sc-204301). */
+  | { kind: 'recheck'; check: GuestMessageCheck; at: 'checking' | 'failed'; ask: number }
   | { kind: 'sending'; check: GuestMessageCheck };
+
+const RECHECK_LOST_MS = 10_000;
 
 function refusalWords(refusals: Refusals, t: TFunction): Partial<Record<Field, string>> {
   const words: Partial<Record<Field, string>> = {};
@@ -2960,7 +2965,7 @@ function ComposePane({
     return true;
   }
 
-  function fromApi(error: unknown): void {
+  function fromApi(error: unknown, otherwise?: () => void): void {
     if (followRefused(error)) return;
     if (readOnly.refuse(error)) {
       setStep({ kind: 'write' });
@@ -2989,6 +2994,10 @@ function ComposePane({
       }
       setStep({ kind: 'write' });
       refuse(words);
+      return;
+    }
+    if (otherwise != null) {
+      otherwise();
       return;
     }
     setStep({ kind: 'write' });
@@ -3042,6 +3051,30 @@ function ComposePane({
         shown?.();
       })
       .catch((error: unknown) => ask === checked.current && fromApi(error));
+  }
+
+  /** A follow-up's check again, for changed channels or after a lost one: nothing is known until it answers. */
+  function recheck(ticked: GuestMessageChannel[], before: GuestMessageCheck): void {
+    const ask = ++checked.current;
+    const lose = (): void => {
+      if (ask !== checked.current) return;
+      checked.current++;
+      setStep({ kind: 'recheck', check: before, at: 'failed', ask });
+    };
+    const timer = window.setTimeout(lose, RECHECK_LOST_MS);
+
+    setStep({ kind: 'recheck', check: before, at: 'checking', ask });
+    api
+      .guestMessageCheck(desk.event.id, {
+        ...audienceOf(who),
+        follows: followsId,
+        channels: ticked,
+      })
+      .then((check) => {
+        if (ask === checked.current) setStep({ kind: 'check', check, seeAll: false });
+      })
+      .catch((error: unknown) => ask === checked.current && fromApi(error, lose))
+      .finally(() => window.clearTimeout(timer));
   }
 
   /** Send, or a Send without that leaves `without` out and moves nobody to another channel (sc-114844). */
@@ -3174,6 +3207,10 @@ function ComposePane({
   /** Ticking, in the composer or in the check, counts an open check again at once. */
   function tick(next: GuestMessageChannel[]): void {
     setChannels(next);
+    if (followsId != null && (step.kind === 'check' || step.kind === 'recheck')) {
+      recheck(next, step.check);
+      return;
+    }
     if (step.kind === 'check') count(next);
     if (step.kind === 'checking') count(next, () => desk.focus('check'));
   }
@@ -3335,6 +3372,14 @@ function ComposePane({
       onChange={back}
       channels={channels}
       onChannels={tick}
+      onRetry={
+        follows
+          ? (hadFocus) => {
+              if (step.kind === 'recheck') recheck(channels, step.check);
+              if (hadFocus) desk.focus('check');
+            }
+          : undefined
+      }
       event={desk.event}
     />
   );
@@ -4319,6 +4364,7 @@ function CheckCard({
   onChange,
   channels,
   onChannels,
+  onRetry,
   event,
 }: {
   step: Exclude<Step, { kind: 'write' }>;
@@ -4328,13 +4374,18 @@ function CheckCard({
   onChange: () => void;
   channels: readonly GuestMessageChannel[];
   onChannels: (next: GuestMessageChannel[]) => void;
+  /** Asks again after a lost check. A follow-up only: the other checks have no status of their own yet (sc-204340). */
+  onRetry?: ((hadFocus: boolean) => void) | undefined;
   event: { id: string; organisationId: string };
 }) {
   const { t } = useTranslation();
   const sentenceId = useId();
+  const recheckId = useId();
   const check = step.kind === 'checking' ? null : step.check;
   const listing = step.kind === 'check' && step.seeAll;
   const waiting = step.kind === 'sending';
+  const known = step.kind !== 'recheck';
+  const off = waiting || !known;
   const notSent = step.kind === 'check' ? (step.notSent ?? null) : null;
 
   useEffect(() => {
@@ -4411,8 +4462,8 @@ function CheckCard({
           <p className="mg-check-line">
             {[
               t('eventMessages.goesOnPage'),
-              told.length === 0 ? t('eventMessages.nobodyTold') : null,
-              told.length > 0
+              known && told.length === 0 ? t('eventMessages.nobodyTold') : null,
+              known && told.length > 0
                 ? t('eventMessages.toldThere', {
                     channels: listFormat(currentLocale(), { type: 'conjunction' }).format(told),
                   })
@@ -4426,49 +4477,62 @@ function CheckCard({
             onChange={onChannels}
             disabled={step.kind === 'sending'}
           />
-          <SendPills check={check} channels={channels} />
-          {sms && <SmsReach check={check} names="outsideCant" />}
-          {whatsApp && <WhatsAppReach check={check} />}
-          {sms && whatsApp && <InsteadOfSms check={check} />}
-          {email && !sms && smsOff > 0 && (
-            <p className="mg-cant-head">{t('eventMessages.smsOff', { count: smsOff })}</p>
-          )}
-          {cant.length > 0 && (
-            <div className="mg-cant" role={onlyPages ? 'status' : undefined}>
-              <p className="mg-cant-head">
-                {t('eventMessages.cantBeTold', { count: cant.length })}
-              </p>
-              {cant.slice(0, CANT_SHOWN).map((one) => (
-                <p key={one.guestId}>{`${one.name} · ${untoldWords(one, t)}`}</p>
-              ))}
-              {cant.length > CANT_SHOWN && (
-                <button
-                  type="button"
-                  className="desk-text"
-                  data-focus="see-all-open"
-                  onClick={() => onSeeAll(true)}
-                >
-                  {t('eventMessages.seeAll', { count: cant.length })}
-                </button>
-              )}
-            </div>
-          )}
-          {!onlyPages && (
-            <SendCredits
-              check={check}
-              email={email}
-              sms={sms}
-              whatsApp={whatsApp}
-              wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
+          {onRetry != null && (
+            <SendCheckStatus
+              id={recheckId}
+              check={
+                step.kind === 'recheck' ? { at: step.at, id: step.ask } : { at: 'known', id: 0 }
+              }
+              onRetry={onRetry}
             />
           )}
-          <WaysPast
-            check={check}
-            channels={channels}
-            event={event}
-            sending={step.kind === 'sending'}
-            onWithout={(without) => onGo(check, without)}
-          />
+          {known && <SendPills check={check} channels={channels} />}
+          {sms && <SmsReach check={known ? check : null} names="outsideCant" />}
+          {known && (
+            <>
+              {whatsApp && <WhatsAppReach check={check} />}
+              {sms && whatsApp && <InsteadOfSms check={check} />}
+              {email && !sms && smsOff > 0 && (
+                <p className="mg-cant-head">{t('eventMessages.smsOff', { count: smsOff })}</p>
+              )}
+              {cant.length > 0 && (
+                <div className="mg-cant" role={onlyPages ? 'status' : undefined}>
+                  <p className="mg-cant-head">
+                    {t('eventMessages.cantBeTold', { count: cant.length })}
+                  </p>
+                  {cant.slice(0, CANT_SHOWN).map((one) => (
+                    <p key={one.guestId}>{`${one.name} · ${untoldWords(one, t)}`}</p>
+                  ))}
+                  {cant.length > CANT_SHOWN && (
+                    <button
+                      type="button"
+                      className="desk-text"
+                      data-focus="see-all-open"
+                      onClick={() => onSeeAll(true)}
+                    >
+                      {t('eventMessages.seeAll', { count: cant.length })}
+                    </button>
+                  )}
+                </div>
+              )}
+              {!onlyPages && (
+                <SendCredits
+                  check={check}
+                  email={email}
+                  sms={sms}
+                  whatsApp={whatsApp}
+                  wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
+                />
+              )}
+              <WaysPast
+                check={check}
+                channels={channels}
+                event={event}
+                sending={step.kind === 'sending'}
+                onWithout={(without) => onGo(check, without)}
+              />
+            </>
+          )}
         </>
       )}
       <div className="mg-check-acts">
@@ -4476,7 +4540,8 @@ function CheckCard({
           type="button"
           className="button button-primary mg-go"
           data-focus="go"
-          {...offButton(step.kind === 'sending')}
+          aria-describedby={known ? undefined : recheckId}
+          {...offButton(off)}
           onClick={() => onGo(check)}
         >
           {t('eventMessages.sendTo', { count: check.people })}
@@ -4485,7 +4550,8 @@ function CheckCard({
           type="button"
           className="desk-text"
           data-focus="later"
-          {...offButton(step.kind === 'sending')}
+          aria-describedby={known ? undefined : recheckId}
+          {...offButton(off)}
           onClick={onLater}
         >
           {t('eventMessages.later')}

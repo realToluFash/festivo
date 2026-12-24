@@ -8360,6 +8360,7 @@
     "nothingToFill": "Nothing to fill in, so every guest gets exactly these words.",
     "guestListFailed": "The guest list did not load.",
     "countFailed": "We could not count the guests for this audience.",
+    "followUpCheckFailed": "We could not check who this message can reach.",
     "nobodyToPreview": "No guests chosen yet, so there is nobody to preview it as.",
     "whatSoirelySends": "What Soirely sends",
     "emailFrom": "Email · from {{organisation}} via Soirely",

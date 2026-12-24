@@ -1,62 +1,7 @@
-import { useLayoutEffect, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
-
 import { TextAction } from '../components/SettingsParts.tsx';
-import { InviteGuestListFailure } from '../routes/app/events/InviteGuestListFailure.tsx';
 import { type Ticks, channelWord, channelsOf } from './messages.ts';
-import { type SendCheck, checkFailedLine } from './messagesSendCheck.ts';
+import type { SendCheck } from './messagesSendCheck.ts';
 import { DemoOnly } from './SingleSignOnParts.tsx';
-import { useFooterWords } from './useFooterWords.ts';
-
-/** Where the check before a send stands, in the page's language: its status stays mounted so each check is announced. */
-export function SendCheckStatus({
-  id,
-  check,
-  onRetry,
-}: {
-  id: string;
-  check: SendCheck;
-  onRetry: () => void;
-}) {
-  const { t } = useTranslation();
-  const { lang, tryAgain } = useFooterWords();
-  const part = useRef<HTMLDivElement>(null);
-
-  /** As much of the card as fits, its actions first, and never at the cost of what has the focus. */
-  useLayoutEffect(() => {
-    const card = part.current?.closest('.mg-check');
-    const focused = document.activeElement;
-
-    card?.scrollIntoView?.({ block: 'end' });
-    if (card?.contains(focused) === true) focused?.scrollIntoView?.({ block: 'nearest' });
-  }, [check.id, check.at]);
-
-  return (
-    <div
-      ref={part}
-      id={id}
-      className={check.at === 'known' ? 'mg-recheck is-empty' : 'mg-recheck'}
-      lang={lang}
-    >
-      <div role="status">
-        {check.at === 'checking' && (
-          <p key={check.id} className="mg-recheck-line">
-            <span className="pending-spinner desk-turning" aria-hidden="true" />
-            {t('status.checking', { lng: lang })}
-          </p>
-        )}
-      </div>
-      {check.at === 'failed' && (
-        <InviteGuestListFailure
-          message={checkFailedLine(lang) ?? ''}
-          retryLabel={tryAgain}
-          checking={false}
-          onRetry={onRetry}
-        />
-      )}
-    </div>
-  );
-}
 
 function ticksWords(ticks: Ticks): string {
   const on = channelsOf(ticks).map(channelWord);

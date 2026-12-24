@@ -131,18 +131,6 @@ export function sendCheckSeedOf(state: string | null): SendCheckSeed | null {
   return null;
 }
 
-/** Approved by l10n on sc-204301 (#204318), not in the catalogue yet; Checking… and Try again are the catalogue's own. */
-const CHECK_FAILED: Record<string, string> = {
-  en: 'We could not check who this message can reach.',
-  es: 'No se ha podido comprobar a quién puede llegar este mensaje.',
-  fr: 'Impossible de vérifier qui peut recevoir ce message.',
-  pt: 'Não foi possível verificar a quem pode chegar esta mensagem.',
-};
-
-export function checkFailedLine(locale: string): string | undefined {
-  return CHECK_FAILED[locale] ?? CHECK_FAILED.en;
-}
-
 /** An answer the demo keeps back. `came` says whether it counted once let through, or was too late to. */
 export interface KeptCheck {
   id: number;
