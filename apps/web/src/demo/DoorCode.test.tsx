@@ -102,7 +102,7 @@ describe('making a door code in a 540 dialog', () => {
   it('says staff must be 18 or older before the code is made (sc-206778)', async () => {
     await people('code=open');
     expect(
-      dialog('Door code').getByText('[Only add and invite staff aged 18 or older.]'),
+      dialog('Door code').getByText('Only add and invite staff aged 18 or older.'),
     ).toBeTruthy();
   });
 
