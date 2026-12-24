@@ -425,10 +425,10 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                   checking={listChecking}
                   onRetry={loadList}
                 />
-              ) : counted.failed ? (
+              ) : counted.failed || counted.namesLost ? (
                 <div lang={words.lang}>
                   <InviteGuestListFailure
-                    message={words.countFailed}
+                    message={counted.failed ? words.countFailed : words.guestListFailed}
                     retryLabel={words.tryAgain}
                     checking={false}
                     onRetry={() => {
@@ -446,7 +446,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                 <span lang={words.lang}>{words.nobodyToPreview}</span>
               ) : null
             }
-            previewWaits={counted.unknown}
+            previewWaits={counted.unknown || counted.unnamed}
             onDraft={(next) => {
               if (next.subject != null) fixed('subject', next);
               if (next.body != null) fixed('body', next);

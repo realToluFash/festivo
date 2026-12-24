@@ -16,6 +16,11 @@ export const COUNT_STATES = [
     key: 'countTimedOutAgain',
     name: 'The count times out; Try again times out too, then finds 25 guests',
   },
+  { key: 'countNamesLost', name: '25 guests, but not who they are; Try again finds them' },
+  {
+    key: 'countNamesLostAgain',
+    name: '25 guests, but not who they are; Try again fails too, then finds them',
+  },
 ] as const;
 
 export const COUNT_GROUP = 'New message while its guests are counted (sc-203614)';
@@ -24,6 +29,9 @@ export const COUNT_TIMES_OUT_MS = 10_000;
 
 export type CountState = (typeof COUNT_STATES)[number]['key'];
 export type CountPlan = { kind: 'held' } | { kind: 'fails' | 'timesOut'; times: number };
+
+/** Who a known number is: known, being asked for, or the ask was lost. */
+type Names = 'known' | 'asking' | 'lost';
 
 const PLANS: Record<CountState, CountPlan | null> = {
   countPending: { kind: 'held' },
@@ -35,6 +43,8 @@ const PLANS: Record<CountState, CountPlan | null> = {
   countFailedAgain: { kind: 'fails', times: 2 },
   countTimedOut: { kind: 'timesOut', times: 1 },
   countTimedOutAgain: { kind: 'timesOut', times: 2 },
+  countNamesLost: { kind: 'fails', times: 1 },
+  countNamesLostAgain: { kind: 'fails', times: 2 },
 };
 
 /** l10n's line for a lost count (#203791), here until sc-203792 puts it in the product's catalogue. */
@@ -51,6 +61,10 @@ export function countFailedLine(locale: string): string | undefined {
 
 export function isCountState(state: string | null): state is CountState {
   return COUNT_STATES.some((one) => one.key === state);
+}
+
+export function opensUnnamed(state: MessagesState | null): boolean {
+  return state === 'countNamesLost' || state === 'countNamesLostAgain';
 }
 
 export function countPlanOf(state: MessagesState | null): CountPlan | null {
@@ -75,12 +89,16 @@ export interface Counted {
   failed: boolean;
   /** The number To's chip may show: the last one only while the same pick is counted again. */
   onChip: number | null;
+  /** The number came from the check, which does not say who they are. */
+  unnamed: boolean;
+  namesLost: boolean;
 }
 
 interface Answered {
   key: string;
   pick: ToPick;
   count: number | null;
+  names: Names;
 }
 
 export interface CountHold {
@@ -103,28 +121,38 @@ export function useCounted(to: Audience | undefined, event: ToApi): Counted & Co
   const asking = key == null ? null : `${pick} ${key}`;
   const live = to == null ? null : countOf(to, groups, world);
   const lost = useRef(0);
+  const lastLost = useRef(false);
   const [asks, setAsks] = useState(0);
   const [held, setHeld] = useState(plan?.kind === 'held');
   const [got, setGot] = useState<Answered | null>(() =>
-    key == null || !event.countedAtOpen() || (plan != null && key === PLANNED)
+    key == null ||
+    !event.countedAtOpen() ||
+    (plan != null && key === PLANNED && !event.unnamedAtOpen)
       ? null
-      : { key, pick, count: live },
+      : { key, pick, count: live, names: event.unnamedAtOpen ? 'asking' : 'known' },
   );
   const [askedFor, setAskedFor] = useState(asking);
 
   if (askedFor !== asking) {
     setAskedFor(asking);
     if (got?.count == null) setGot(null);
+    else if (got.names === 'lost') setGot({ ...got, names: 'asking' });
   }
 
   const answer = useEffectEvent((asked: string, failed: boolean) => {
+    lastLost.current = failed;
     if (failed) lost.current += 1;
-    if (failed && got?.key === asked && got.count != null) return;
-    setGot({ key: asked, pick, count: failed ? null : live });
+    if (failed && got?.key === asked && got.count != null) {
+      if (got.names !== 'known') setGot({ ...got, names: 'lost' });
+      return;
+    }
+    setGot({ key: asked, pick, count: failed ? null : live, names: 'known' });
   });
 
   useEffect(() => {
     if (key == null) return;
+
+    lastLost.current = false;
 
     const planned = key === PLANNED ? plan : null;
 
@@ -143,6 +171,7 @@ export function useCounted(to: Audience | undefined, event: ToApi): Counted & Co
   const counting = key != null && !answered;
   const failed = answered && got.count == null;
   const unknown = counting || failed;
+  const unnamed = answered && got.count != null && got.names !== 'known';
   const last = got?.pick === pick ? got.count : null;
 
   return {
@@ -151,17 +180,28 @@ export function useCounted(to: Audience | undefined, event: ToApi): Counted & Co
     counting,
     failed,
     onChip: counting ? last : unknown ? null : live,
+    unnamed,
+    namesLost: unnamed && got.names === 'lost',
     held,
     letGo: () => setHeld(false),
     again: () => {
-      setGot(null);
+      setGot((was) => (was?.count == null ? null : { ...was, names: 'asking' }));
       setAsks((count) => count + 1);
     },
     learn: (asked) => {
       const of = countKeyOf(asked);
 
       if (of == null || asked.kind !== 'who') return;
-      setGot({ key: of, pick: asked.pick ?? 'who', count: countOf(asked, groups, world) });
+
+      const count = countOf(asked, groups, world);
+      const names = (count ?? 0) === 0 ? 'known' : 'asking';
+
+      setGot((was) =>
+        was?.key === of && was.count != null
+          ? was
+          : { key: of, pick: asked.pick ?? 'who', count, names },
+      );
+      if (names === 'asking' && lastLost.current) setAsks((asks) => asks + 1);
     },
   };
 }

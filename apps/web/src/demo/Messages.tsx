@@ -188,6 +188,8 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'countFailedAgain':
     case 'countTimedOut':
     case 'countTimedOutAgain':
+    case 'countNamesLost':
+    case 'countNamesLostAgain':
       return 'body';
     case 'check':
       return 'check';

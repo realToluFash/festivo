@@ -13,6 +13,7 @@ const tested = config();
 const SLOW = { timeout: 20000 };
 const WAIT = { timeout: 8000 };
 const FAILED = 'We could not count the guests for this audience.';
+const NAMES_LOST = 'The guest list did not load.';
 const REFUSED = 'Nobody matches these conditions, so there is no one to send it to.';
 const NOBODY = 'No guests chosen yet, so there is nobody to preview it as.';
 
@@ -63,6 +64,7 @@ const message = (): HTMLElement => screen.getByRole('textbox', { name: 'Message'
 
 function noFailure(): void {
   expect(screen.queryByText(FAILED)).toBeNull();
+  expect(screen.queryByText(NAMES_LOST)).toBeNull();
   expect(retry()).toBeNull();
 }
 
@@ -89,6 +91,37 @@ async function tryAgain(): Promise<void> {
   fireEvent.click(button);
   waiting();
   await vi.waitFor(() => expect(document.activeElement).toBe(preview()));
+}
+
+function unnamed(name = 'Hasn’t replied · 25'): void {
+  noFailure();
+  expect(chip().textContent).toBe(name);
+  expect(off()).toBe('true');
+  expect(screen.queryByText(NOBODY)).toBeNull();
+}
+
+function namesLost(name = 'Hasn’t replied · 25'): void {
+  expect(chip().textContent).toBe(name);
+  expect(screen.getByRole('alert').textContent).toContain(NAMES_LOST);
+  expect(screen.queryByText(FAILED)).toBeNull();
+  expect(screen.queryByText(NOBODY)).toBeNull();
+  expect(retry()).not.toBeNull();
+  expect(off()).toBe('true');
+}
+
+async function namesAgain(): Promise<void> {
+  const button = retry() as HTMLElement;
+
+  button.focus();
+  fireEvent.click(button);
+  unnamed();
+  await vi.waitFor(() => expect(document.activeElement).toBe(preview()));
+}
+
+async function sendAndChange(): Promise<void> {
+  send();
+  await ms(COUNTING_MS);
+  fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
 }
 
 function send(): void {
@@ -341,17 +374,89 @@ describe('New message while its guests are counted (sc-203614)', () => {
     expect(screen.getByRole('alertdialog')).toBeDefined();
   });
 
-  it('keeps the number the check found when the first count is lost after it', SLOW, async () => {
+  it('keeps the check’s number when the first count is lost after it', SLOW, async () => {
     await messages('state=countTimedOut');
     await ms(1000);
     waiting();
     send();
     await ms(COUNTING_MS);
     fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
-    counted25();
+    unnamed();
 
     await ms(COUNT_TIMES_OUT_MS);
+    namesLost();
+    await namesAgain();
+    await ms(COUNTING_MS);
     counted25();
+  });
+
+  it('asks once more by itself after the check found guests', SLOW, async () => {
+    await messages('state=countFailed');
+    await ms(COUNTING_MS);
+    lost();
+    await sendAndChange();
+    unnamed();
+    await ms(COUNTING_MS);
+    counted25();
+  });
+
+  it('says the list did not load when that ask is lost too, and asks no more', SLOW, async () => {
+    await messages('state=countFailedAgain');
+    await ms(COUNTING_MS);
+    lost();
+    await sendAndChange();
+    unnamed();
+    await ms(COUNTING_MS);
+    namesLost();
+    await ms(COUNT_TIMES_OUT_MS * 6);
+    namesLost();
+    await namesAgain();
+    await ms(COUNTING_MS);
+    counted25();
+    fireEvent.click(preview());
+    expect(await screen.findByRole('heading', { level: 3, name: /will see it$/u })).toBeDefined();
+  });
+
+  it('brings the line back when Try again does not find who they are', SLOW, async () => {
+    await messages('state=countNamesLostAgain');
+    await vi.waitFor(() => expect(document.activeElement).toBe(message()));
+    unnamed();
+    await ms(COUNTING_MS);
+    namesLost();
+    expect(document.activeElement).toBe(message());
+    await namesAgain();
+    await ms(COUNTING_MS);
+    namesLost();
+    expect(document.activeElement).toBe(preview());
+    await namesAgain();
+    await ms(COUNTING_MS);
+    counted25();
+  });
+
+  it('clears that line on a switch, and keeps the number for the same guests', SLOW, async () => {
+    await messages('state=countNamesLostAgain');
+    await ms(COUNTING_MS);
+    namesLost();
+    pickSaved('No reply yet');
+    unnamed('No reply yet · 25 guests');
+    await ms(COUNTING_MS);
+    namesLost('No reply yet · 25 guests');
+    pick('Coming');
+    noFailure();
+    await ms(COUNTING_MS);
+    expect(chip().textContent).toBe('Coming · 96');
+    expect(off()).toBe('false');
+  });
+
+  it.each([
+    ['es', 'No se ha podido cargar la lista de invitados.', 'Reintentar'],
+    ['fr', 'Impossible de charger la liste des invités.', 'Réessayer'],
+    ['pt', 'Não foi possível carregar a lista de convidados.', 'Tentar novamente'],
+  ])('says the list did not load in %s', SLOW, async (locale, line, action) => {
+    await messages(`state=countNamesLost&locale=${locale}`);
+    await ms(COUNTING_MS);
+    expect(screen.getByRole('alert').textContent).toContain(line);
+    expect(screen.getByRole('button', { name: action })).toBeDefined();
   });
 
   it.each([['countPendingNobody'], ['countFailedNobody']])(

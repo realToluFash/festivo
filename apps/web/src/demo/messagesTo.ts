@@ -6,7 +6,7 @@ import { POPULATION } from './messagesPopulation.ts';
 import { TW } from './messagesToWords.ts';
 import { MW } from './messagesWords.ts';
 import { type ChooseView, chooseSeedOf, isChooseState } from './messagesChoose.ts';
-import { type CountPlan, countPlanOf } from './messagesCount.ts';
+import { type CountPlan, countPlanOf, opensUnnamed } from './messagesCount.ts';
 
 /** Who gets it (sc-3957): conditions on the event's guests, counted live, saved under a name, and resolved when a message goes. */
 export { TW };
@@ -765,6 +765,7 @@ export interface ToApi {
   plan: CountPlan | null;
   /** Whether New message opens with To already counted, as a state's link shows it. */
   countedAtOpen: () => boolean;
+  unnamedAtOpen: boolean;
   refused: (audience: Audience | undefined) => string | null;
   viewed: () => void;
 }
@@ -799,6 +800,7 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
     world: worldOf(state),
     plan: countPlanOf(state),
     countedAtOpen,
+    unnamedAtOpen: opensUnnamed(state),
     refused,
     viewed,
   };
