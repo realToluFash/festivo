@@ -164,6 +164,13 @@ import {
   notCancelledOf,
 } from './messagesNotCancelled.ts';
 import {
+  type FollowCheckState,
+  FOLLOW_CHECK_GROUP,
+  FOLLOW_CHECK_STATES,
+  followCheckSeedOf,
+  isFollowCheckState,
+} from './messagesFollowCheck.ts';
+import {
   type Settles,
   UNCONFIRMED_GROUP,
   UNCONFIRMED_STATES,
@@ -491,6 +498,7 @@ export const MESSAGE_STATES = [
   ...CANNOT_TEXT_STATES,
   ...COUNT_STATES,
   ...UNCONFIRMED_STATES,
+  ...FOLLOW_CHECK_STATES,
   ...INVITE_COUNT_STATES,
   ...EDIT_COUNT_STATES,
 ] as const;
@@ -548,6 +556,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
         !isNotCancelledState(one.key) &&
         !isUnconfirmedState(one.key) &&
+        !isFollowCheckState(one.key) &&
         !isCancelledAwayState(one.key) &&
         !isStoppedState(one.key) &&
         !isCreditsWarningState(one.key) &&
@@ -775,6 +784,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: UNCONFIRMED_GROUP,
     states: UNCONFIRMED_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: FOLLOW_CHECK_GROUP,
+    states: FOLLOW_CHECK_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -4677,6 +4693,30 @@ function cannotTextInbox(base: Inbox, state: CannotTextState): Inbox {
   };
 }
 
+/** sc-204301: a follow-up to four guests, one of whom a text can reach, open on its check. */
+function followCheckInbox(base: Inbox, state: FollowCheckState): Inbox {
+  const { to } = cannotTextSeedOf('cannotTextNotSent');
+  const { ticks, closed, hour, credits } = followCheckSeedOf(state);
+  const first = { ...draftOf(to), ticks: EMAIL_ONLY, closed, hour };
+  const inbox: Inbox = {
+    ...base,
+    ...(credits ? {} : { balance: 0 }),
+    pane: { kind: 'compose' },
+    outs: [{ ...going(first), stage: 'sent', left: 0, handedOff: true }],
+  };
+
+  return {
+    ...inbox,
+    draft: {
+      ...draftOf(to, 'check', false, first.thread),
+      ...routesAfter(inbox.outs.at(-1)),
+      ...followUpOf(inbox, first.thread, GROUPS),
+      body: [{ kind: 'text', text: FOLLOW_UP }],
+      ticks,
+    },
+  };
+}
+
 function stateSeedOf(state: MessagesState | null): Inbox {
   const base: Inbox = {
     loading: false,
@@ -4720,6 +4760,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
   const none: Ticks = { email: false, sms: false, whatsApp: false };
 
   if (isCannotTextState(state)) return cannotTextInbox(base, state);
+  if (isFollowCheckState(state)) return followCheckInbox(base, state);
 
   switch (state) {
     case 'channelsWrite':

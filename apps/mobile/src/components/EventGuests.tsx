@@ -77,7 +77,7 @@ import { CHANGED, changeLine, filterMenuWidth } from '../kit/guestChanges.ts';
 import { remindOffered } from '../kit/guestReminder.ts';
 import { CAME_FROM } from '../kit/outsideEvent.ts';
 import { pasteBeside, pasteShown, waiting, whoseRows } from '../kit/pasteReply.ts';
-import { type GuestReplies, guestRepliesOf, guestReplyBy } from '../kit/replyBy.ts';
+import { type GuestReplies, guestRepliesOf, guestReplyBy, recordOffered } from '../kit/replyBy.ts';
 import { type ScreenOffline, useHandOffline, useOffline, usePullToRefresh } from '../offline.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -702,6 +702,8 @@ export function EventGuests({
       (tagged) => {
         setReopening({ busy: false, failed: false });
         showGuest(tagged);
+        if (openNow.current === guestId && !recordOffered(phase, manages))
+          setTimeout(() => moveScreenReaderFocus(guestName.current), FOCUS_AFTER_MS);
       },
       () => setReopening({ busy: false, failed: true }),
     );
@@ -1282,6 +1284,7 @@ function GuestRows({
                 shownReply(person.guest),
                 replies,
                 manages,
+                recordOffered(phase, manages),
                 timeZone,
                 locale,
                 t,

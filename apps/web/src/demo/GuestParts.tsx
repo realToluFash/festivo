@@ -27,6 +27,7 @@ import {
   GuestMessageComposer,
   GuestWrittenMessage,
 } from '../routes/guest/GuestMessageComposer.tsx';
+import { CoverWords } from '../routes/guest/CoverWords.tsx';
 import { HostMessage } from '../routes/guest/GuestHostMessages.tsx';
 import { Programme } from './GuestProgramme.tsx';
 import { WalletButton, WalletLine } from './Wallet.tsx';
@@ -191,7 +192,7 @@ export function Cover({
           <span key={piece} className={`gp-piece p${piece}`} aria-hidden="true" />
         ))}
       <div className={tagged ? 'gp-cover-inner has-tag' : 'gp-cover-inner'}>
-        <div className="gc-words">
+        <CoverWords>
           {tagged && shown != null && (
             <p className="gp-tag">
               <Mark answer={shown} size={20} cover />
@@ -200,7 +201,7 @@ export function Cover({
           )}
           {head}
           <p className="gp-cover-line">{line}</p>
-        </div>
+        </CoverWords>
       </div>
     </section>
   );

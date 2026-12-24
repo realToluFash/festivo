@@ -1,36 +1,4 @@
-/* ── sc-203779: the shade behind the cover's words ── */
-
-.gc-words {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  color: var(--colorInkOnDark);
-  overflow-wrap: anywhere;
-}
-
-/* Over the scrim's lightest 46%, 40% ink leaves white text about 6:1 on a pure white photo; under 24% it fails 4.5:1. */
-.gc-words::before {
-  position: absolute;
-  inset: calc(-1 * var(--gcFade)) -48px -46px;
-  z-index: -1;
-  background: color-mix(in srgb, var(--colorInk) 40%, transparent);
-  mask-image: linear-gradient(transparent, var(--colorInk) var(--gcFade));
-  content: '';
-  pointer-events: none;
-  backdrop-filter: blur(8px);
-}
-
-.gp .gp-cover {
-  --gcFade: 56px;
-}
-
-.gp .gc-words .gp-tag {
-  background: color-mix(in srgb, var(--colorInk) 40%, transparent);
-}
-
-/* Under the scrim: over it, a white piece behind a letter takes the text below 4.5:1. */
-.gp .gp-cover :is(.gp-piece, .ev-card-photo) {
+.gp .gp-cover .ev-card-photo {
   z-index: 0;
 }
 

@@ -166,6 +166,10 @@ class ScreenReaderFocusModule : Module() {
       appContext.findView<View>(viewTag)?.let { arrivalGuard.keep(it, strayId) }
     }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("keepFieldFocusFrom") { viewTag: Int, strayId: String ->
+      appContext.findView<View>(viewTag)?.let { arrivalGuard.keepField(it, strayId) }
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("holds") { viewTag: Int ->
       val view = appContext.findView<View>(viewTag) ?: return@AsyncFunction false
       FocusKeeper.focusedIn(view) != null

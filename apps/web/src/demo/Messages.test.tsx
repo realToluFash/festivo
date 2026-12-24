@@ -1697,6 +1697,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
           const box = within(check).queryByRole('checkbox', { name });
           if (box?.getAttribute('aria-checked') === 'true') fireEvent.click(box);
         }
+        await seconds(1);
         fireEvent.click(within(check).getByRole('button', { name: /^Send to 142/u }));
         await seconds(16);
 

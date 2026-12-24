@@ -831,12 +831,14 @@
   text-decoration: underline;
 }
 
-.mg-acts .desk-text[data-off] {
+.mg-acts .desk-text[data-off],
+.mg-check-acts .desk-text[data-off] {
   color: var(--colorInkTertiary);
   cursor: default;
 }
 
-.mg-acts .desk-text[data-off]:hover {
+.mg-acts .desk-text[data-off]:hover,
+.mg-check-acts .desk-text[data-off]:hover {
   text-decoration: none;
 }
 
@@ -1474,6 +1476,18 @@
 }
 
 .mg-check-ink {
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-recheck.is-empty {
+  position: absolute;
+}
+
+.mg-recheck-line {
+  display: flex;
+  gap: var(--spaceSm);
+  align-items: center;
+  color: var(--colorInkSecondary);
   font: 500 14px/1.45 var(--fontFamily);
 }
 

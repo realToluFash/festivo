@@ -13,6 +13,7 @@ const SECTIONS = [
   'Billing account',
   'Payment rail',
   'Payments and invoices',
+  'Cancellations',
   'Usage',
   'Credits',
   'Held messages',

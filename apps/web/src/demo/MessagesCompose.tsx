@@ -82,6 +82,8 @@ import { WaitBlock, WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { waitsCheckOf, waitsOf } from './messagesWaits.ts';
+import { FollowCheckStatus, FollowChecksHeld } from './MessagesFollowCheck.tsx';
+import { followCheckPlanOf, useFollowCheck } from './messagesFollowCheck.ts';
 
 import '../routes/app/events/scheduledEditFooter.css';
 
@@ -886,8 +888,13 @@ export function CheckCard({
   const check = inbox.balance === 0 ? waitsCheckOf(counted, draft.to, draft.ticks) : counted;
   const waits = inbox.balance === 0 ? waitsOf(check, draft.ticks) : null;
   const sentenceId = useId();
+  const recheckId = useId();
+  const recheck = useFollowCheck(followCheckPlanOf(to.state));
+  const follows = draft.follows != null;
+  const known = !follows || recheck.at === 'known';
   const listing = draft.seeAll === true && check.cantTell > 0;
   const waiting = draft.going === 'waiting';
+  const off = waiting || !known;
   const notSent =
     draft.going === 'offline' ? MW.failOffline : draft.going === 'refused' ? MW.failRefused : null;
 
@@ -896,7 +903,19 @@ export function CheckCard({
     focus(open ? 'see-all' : 'see-all-open');
   }
 
-  return (
+  function tick(ticks: Draft['ticks']): void {
+    act({ kind: 'draft', draft: follows ? { ticks, going: undefined } : { ticks } });
+    if (follows) recheck.ask(ticks);
+  }
+
+  function retry(): void {
+    const onRetry = document.activeElement?.closest('.mgi-list-failed') != null;
+
+    recheck.ask(draft.ticks);
+    if (onRetry) focus('check');
+  }
+
+  const card = (
     <div
       className="mg-check"
       role="alertdialog"
@@ -924,6 +943,11 @@ export function CheckCard({
           check={check}
           waits={waits}
           waiting={waiting}
+          known={known}
+          status={
+            follows ? <FollowCheckStatus id={recheckId} check={recheck} onRetry={retry} /> : null
+          }
+          onTicks={tick}
           onSeeAll={() => seeAll(true)}
           onGo={onGo}
         />
@@ -933,7 +957,8 @@ export function CheckCard({
           type="button"
           className="button button-primary mg-go"
           data-focus="go"
-          {...offButton(waiting)}
+          aria-describedby={known ? undefined : recheckId}
+          {...offButton(off)}
           onClick={() => (onGo == null ? act({ kind: 'press' }) : onGo())}
         >
           {many('sendTo', check.count)}
@@ -942,7 +967,8 @@ export function CheckCard({
           type="button"
           className="desk-text"
           data-focus="later"
-          {...offButton(waiting)}
+          aria-describedby={known ? undefined : recheckId}
+          {...offButton(off)}
           onClick={onLater}
         >
           {MW.later}
@@ -966,6 +992,15 @@ export function CheckCard({
         </p>
       )}
     </div>
+  );
+
+  return follows ? (
+    <>
+      {card}
+      <FollowChecksHeld check={recheck} />
+    </>
+  ) : (
+    card
   );
 }
 
@@ -1005,6 +1040,9 @@ function CheckBody({
   check,
   waits,
   waiting,
+  known,
+  status,
+  onTicks,
   onSeeAll,
   onGo,
 }: {
@@ -1012,15 +1050,17 @@ function CheckBody({
   check: Check;
   waits: ReturnType<typeof waitsOf> | null;
   waiting: boolean;
+  /** False while a follow-up's channels are checked again, or that check was lost: nothing it said before shows (sc-204301). */
+  known: boolean;
+  status: ReactNode;
+  onTicks: (ticks: Draft['ticks']) => void;
   onSeeAll: () => void;
   onGo?: (() => void) | undefined;
 }) {
-  const { act } = useInbox();
-
   return (
     <>
       <p className="mg-check-line">
-        {[MW.goesOnPage, check.told].filter((line) => line != null).join(' ')}
+        {[MW.goesOnPage, known ? check.told : null].filter((line) => line != null).join(' ')}
       </p>
       <div className="mg-ticks" role="group" aria-label={MW.letThemKnowBy}>
         {CHANNELS.map((channel) => (
@@ -1029,16 +1069,12 @@ function CheckBody({
             word={channelWord(channel)}
             on={draft.ticks[channel]}
             off={waiting}
-            onToggle={() =>
-              act({
-                kind: 'draft',
-                draft: { ticks: { ...draft.ticks, [channel]: !draft.ticks[channel] } },
-              })
-            }
+            onToggle={() => onTicks({ ...draft.ticks, [channel]: !draft.ticks[channel] })}
           />
         ))}
       </div>
-      {check.pills.length > 0 && (
+      {status}
+      {known && check.pills.length > 0 && (
         <ul className="mg-pills">
           {check.pills.map((pill) => (
             <li key={pill.channel}>
@@ -1049,10 +1085,22 @@ function CheckBody({
         </ul>
       )}
       {draft.closed == null ? (
-        <SmsReach line={check.sms} />
+        <SmsReach line={known ? check.sms : null} />
       ) : (
-        <SmsReachNamed line={check.sms} names={check.smsNames ?? []} />
+        <SmsReachNamed
+          line={known ? check.sms : null}
+          names={known ? (check.smsNames ?? []) : []}
+        />
       )}
+      {known && <CheckFigures check={check} onSeeAll={onSeeAll} />}
+      {known && waits != null && <WaitBlock waits={waits} off={waiting} onGo={onGo} />}
+    </>
+  );
+}
+
+function CheckFigures({ check, onSeeAll }: { check: Check; onSeeAll: () => void }) {
+  return (
+    <>
       {check.whatsApp != null && <WhatsAppReach line={check.whatsApp} />}
       <Instead line={check.instead} />
       {check.smsOff != null && <p className="mg-cant-head">{check.smsOff}</p>}
@@ -1076,7 +1124,6 @@ function CheckBody({
       )}
       {check.credits != null && <p className="mg-credits">{check.credits}</p>}
       <SmsWait line={check.wait} />
-      {waits != null && <WaitBlock waits={waits} off={waiting} onGo={onGo} />}
     </>
   );
 }

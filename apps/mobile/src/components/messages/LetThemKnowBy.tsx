@@ -154,7 +154,14 @@ export function SmsNames({
   return (
     <View style={styles.names} testID="messages.smsNames">
       {(more ? names.slice(0, 2) : names).map((name, index) => (
-        <Text key={index} size={13.5} weight="medium" wholeLines={1.45} style={styles.secondary}>
+        <Text
+          key={index}
+          size={13.5}
+          weight="medium"
+          wholeLines={1.45}
+          accessible
+          style={styles.secondary}
+        >
           {name}
         </Text>
       ))}
@@ -178,7 +185,7 @@ export function ReachLine({ channel, words }: { channel: 'sms' | 'wa'; words: st
       <View style={styles.markAt}>
         <MessageGlyph name={channel} size={MARK} ink={INK2} />
       </View>
-      <Text size={13.5} weight="medium" style={[styles.secondary, styles.words]}>
+      <Text size={13.5} weight="medium" accessible style={[styles.secondary, styles.words]}>
         {words}
       </Text>
     </View>
@@ -221,6 +228,7 @@ export function ReachLines({
         <Text
           size={13.5}
           weight="medium"
+          accessible
           style={[styles.secondary, styles.instead]}
           testID="messages.instead"
         >
