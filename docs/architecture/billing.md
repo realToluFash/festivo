@@ -440,7 +440,11 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   on that payment, and takes the notice from `notice_evidence`.
 - Anything not established keeps the route undated: a payment recorded before those were kept, a
   first payment never received, a report of a later day, a notice not shown to be on time outside
-  the EU and EEA, or a move to yearly there.
+  the UK, EU and EEA, or a move to yearly outside the EU and EEA. A later UK yearly renewal opens a
+  window of its own, and the route stays undated while an earlier payment could still end later.
+- In the UK a notice not shown to be on time keeps the route, undated, to the last London day of the
+  12 months beginning on the 14th day. A late notice counts its own day as day 1. Support's
+  `NoticeReading` keeps the same calendar.
 - In a country with several time zones the end is worked out in each and the last one stands, since
   one purchase can fall on two dates.
 - An EU or EEA buyer never sees a date. When the route ends, `invoices.cancellation_window` keeps

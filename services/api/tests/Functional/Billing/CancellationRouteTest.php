@@ -95,11 +95,44 @@ final class CancellationRouteTest extends ApiTestCase
             ['2026-12-25T22:59:59Z' => ['kind' => 'dated', 'day' => '2026-12-25', 'zone' => 'Africa/Lagos'], '2026-12-25T23:00:00Z' => null],
         ];
         yield 'a UK yearly renewal opens a window' => [[$yearBefore, $renewed], [[Kind::OnTime, null, 1]], ['2026-12-20T10:00:00Z' => self::LONDON, '2026-12-25T00:00:00Z' => null]];
-        yield 'a UK renewal with no notice shown stays undated after its estimate' => [[$yearBefore, $renewed], [$onTime], ['2026-12-20T10:00:00Z' => self::UNDATED, '2027-01-10T10:00:00Z' => self::UNDATED]];
+        yield 'a UK renewal with no notice shown runs 12 months from its fourteenth day' => [[$yearBefore, $renewed], [$onTime], ['2026-12-20T10:00:00Z' => self::UNDATED, '2027-12-23T23:59:59Z' => self::UNDATED, '2027-12-24T00:00:00Z' => null]];
+        $toFebruary = ['at' => '2027-02-15T10:00:00Z'];
+        $toLeapDay = ['at' => '2028-02-15T10:00:00Z'];
+        yield 'UK, no notice shown, fourteenth day on 1 March 2027' => [[$toFebruary], [], ['2027-03-02T10:00:00Z' => self::UNDATED, '2028-02-29T23:59:59Z' => self::UNDATED, '2028-03-01T00:00:00Z' => null]];
+        yield 'UK, notice missing, fourteenth day on 29 February 2028' => [[$toLeapDay], [[Kind::Missing, null, 0]], ['2029-02-28T23:59:59Z' => self::UNDATED, '2029-03-01T00:00:00Z' => null]];
+        yield 'a UK renewal with its fourteenth day on 1 March 2027' => [
+            [['at' => '2026-02-15T10:00:00Z', 'interval' => $year], [...$toFebruary, 'interval' => $year, 'origin' => $renewal]], [$onTime],
+            ['2028-02-29T23:59:59Z' => self::UNDATED, '2028-03-01T00:00:00Z' => null],
+        ];
+        yield 'a UK renewal with its fourteenth day on 29 February 2028' => [
+            [['at' => '2027-02-15T10:00:00Z', 'interval' => $year], [...$toLeapDay, 'interval' => $year, 'origin' => $renewal]], [$onTime],
+            ['2029-02-28T23:59:59Z' => self::UNDATED, '2029-03-01T00:00:00Z' => null],
+        ];
+        yield 'UK, a late notice counts its own day as the first' => [[$toFebruary], [[Kind::Late, '2027-05-10', 0]], ['2027-05-23T22:59:59Z' => self::UNDATED, '2027-05-23T23:00:00Z' => null]];
+        yield 'UK, a late notice on the day of buying leaves the fourteenth day' => [[$toFebruary], [[Kind::Late, '2027-02-15', 0]], ['2027-03-01T23:59:59Z' => self::UNDATED, '2027-03-02T00:00:00Z' => null]];
+        yield 'UK, a later day given extends a missing notice' => [[$toFebruary], [[Kind::LaterGiven, '2028-04-10', 0]], ['2028-04-10T22:59:59Z' => self::UNDATED, '2028-04-10T23:00:00Z' => null]];
+        yield 'UK, a later day reported and not verified' => [[$toFebruary], [[Kind::LaterReported, null, 0]], ['2036-01-01T10:00:00Z' => self::UNDATED]];
+        yield 'UK, no time of payment' => [[[...$toFebruary, 'paidAt' => null]], [], ['2036-01-01T10:00:00Z' => self::UNDATED]];
+        yield 'a late notice on the first UK payment can outlast the renewal\'s day' => [
+            [$yearBefore, $renewed], [[Kind::Late, '2026-12-15', 0], [Kind::OnTime, null, 1]],
+            ['2026-12-20T10:00:00Z' => self::UNDATED, '2026-12-28T23:59:59Z' => self::UNDATED, '2026-12-29T00:00:00Z' => null],
+        ];
         yield 'a monthly renewal opens none' => [[['at' => '2026-11-10T23:30:00Z'], [...$december, 'origin' => $renewal]], [$onTime], ['2026-12-12T10:00:00Z' => null]];
         yield 'a yearly renewal outside the UK opens none' => [[[...$yearBefore, 'country' => 'NG'], [...$renewed, 'country' => 'NG']], [$onTime, [Kind::OnTime, null, 1]], ['2026-12-12T10:00:00Z' => null]];
         yield 'an upgrade opens none' => [[['at' => '2026-11-20T09:00:00Z'], [...$december, 'origin' => $change]], [$onTime], ['2026-12-12T10:00:00Z' => null]];
-        yield 'a UK move to yearly is not settled' => [[['at' => '2026-11-10T09:00:00Z'], [...$december, 'interval' => $year, 'origin' => $change]], [$onTime, [Kind::OnTime, null, 1]], ['2027-03-01T10:00:00Z' => self::UNDATED]];
+        $moved = [['at' => '2025-11-10T09:00:00Z'], [...$yearBefore, 'origin' => $change]];
+        yield 'a UK move to yearly is not settled' => [$moved, [$onTime, [Kind::OnTime, null, 1]], ['2025-12-20T10:00:00Z' => self::UNDATED, '2036-01-01T10:00:00Z' => self::UNDATED]];
+        yield 'a move to yearly in Canada is not settled, renewed or not' => [
+            [['at' => '2025-11-10T09:00:00Z', 'country' => 'CA'], [...$yearBefore, 'country' => 'CA', 'origin' => $change], [...$renewed, 'country' => 'CA']],
+            [$onTime, [Kind::OnTime, null, 1], [Kind::OnTime, null, 2]], ['2025-12-30T10:00:00Z' => self::UNDATED, '2036-01-01T10:00:00Z' => self::UNDATED],
+        ];
+        yield 'a UK yearly renewal after a move has its own window' => [
+            [...$moved, $renewed], [$onTime, [Kind::OnTime, null, 1], [Kind::OnTime, null, 2]], ['2026-12-20T10:00:00Z' => self::LONDON, '2026-12-25T00:00:00Z' => null],
+        ];
+        yield 'a UK move whose late notice could outlast the renewal' => [
+            [...$moved, $renewed], [$onTime, [Kind::Late, '2026-12-15', 1], [Kind::OnTime, null, 2]],
+            ['2026-12-20T10:00:00Z' => self::UNDATED, '2026-12-28T23:59:59Z' => self::UNDATED, '2026-12-29T00:00:00Z' => null],
+        ];
         yield 'a later day the buyer was given replaces the fourteenth' => [
             [$december], [$onTime, [Kind::LaterGiven, '2027-01-24', 0]],
             ['2027-01-24T23:59:59Z' => ['kind' => 'dated', 'day' => '2027-01-24', 'zone' => 'Europe/London'], '2027-01-25T00:00:00Z' => null],

@@ -122,6 +122,27 @@ final readonly class CoolingOffDeadline
             : null;
     }
 
+    /** The same calendar as Support's `NoticeReading`: a late notice's day is day 1, and with none the last day of the 12 months beginning on the 14th day.
+     *
+     *  @return Deadline */
+    public function ukWithoutTimelyNotice(DateTimeImmutable $purchasedAt, ?string $receivedOn, ?string $confirmedLastDay = null): array
+    {
+        $zone = new DateTimeZone('Europe/London');
+        $purchaseDay = self::localDay($purchasedAt, $zone);
+        $fourteenth = $purchaseDay->modify('+' . self::WINDOW_DAYS . ' days');
+        $received = null === $receivedOn ? null : self::parseDay($receivedOn);
+        $day = $fourteenth->modify('+1 year')->modify('-1 day');
+        if (null !== $received && $received >= $purchaseDay) {
+            $afterLate = $received->modify('+' . (self::WINDOW_DAYS - 1) . ' days');
+            $day = $afterLate > $fourteenth ? $afterLate : $fourteenth;
+        }
+        $confirmed = null === $confirmedLastDay ? null : self::parseDay($confirmedLastDay);
+
+        return null !== $confirmed && $confirmed > $day
+            ? self::endOfDay($confirmed, $zone, 'confirmed')
+            : self::endOfDay($day, $zone, 'local');
+    }
+
     /**
      * @param Notice                                                                        $notice
      * @param ?array{startsOn: string, source: non-empty-string, version: non-empty-string} $coverage
