@@ -136,6 +136,8 @@ import { LEGAL_PAGES, REFUND_PAGES } from './legal.ts';
 import { FrontPage } from './FrontPage.tsx';
 import { FrontPricing } from './FrontPricing.tsx';
 import { FRONT_PAGES } from './frontPage.ts';
+import { PreviewReset, PreviewSignIn } from './PreviewSignIn.tsx';
+import { PREVIEW_SIGN_IN_PAGES } from './previewSignIn.ts';
 import { SignUpClosed } from './SignUpClosed.tsx';
 import { CLOSED_PAGES } from './signUpClosed.ts';
 import { PricingPage } from './Pricing.tsx';
@@ -388,6 +390,8 @@ export default function Demo() {
       <Route path="front-pricing" element={<FrontPricing />} />
       <Route path="front-page" element={<FrontPage />} />
       <Route path="sign-up-closed" element={<SignUpClosed />} />
+      <Route path="preview-sign-in" element={<PreviewSignIn />} />
+      <Route path="preview-reset" element={<PreviewReset />} />
       {/* Kept so a link to /demo/signed-in opens Today rather than the not-found page. */}
       <Route path="signed-in" element={<Navigate to="/demo/today" replace />} />
       <Route path="today" element={<Today />} />
@@ -1114,6 +1118,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             Sign-up closed while the site is in preview · desktop and a phone’s width (sc-202137)
           </h3>
           <BoardPages pages={CLOSED_PAGES} />
+          <h3>
+            Sign in and Reset your password in the same preview · desktop and a phone’s width
+            (sc-202137)
+          </h3>
+          <BoardPages pages={PREVIEW_SIGN_IN_PAGES} />
         </DemoPage>
       </HomeContext>
     </main>

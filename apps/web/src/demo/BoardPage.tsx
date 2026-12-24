@@ -157,6 +157,7 @@ export function Providers({
   apple = 'white',
   className = 'demo-providers',
   buttonClassName = 'demo-wide',
+  label,
 }: {
   busy: boolean;
   onChoose: (name: string) => void;
@@ -164,6 +165,8 @@ export function Providers({
   apple?: 'white' | 'black';
   className?: string;
   buttonClassName?: string;
+  /** The button's words in another language than the demo's English. */
+  label?: (name: string) => string;
 }) {
   return (
     <div className={className}>
@@ -176,7 +179,7 @@ export function Providers({
           onClick={() => onChoose(providerNames(['google']))}
         >
           <GoogleMark />
-          <span>{continueWith('google')}</span>
+          <span>{label?.('Google') ?? continueWith('google')}</span>
         </button>
       )}
       {only.includes('apple') && (
@@ -188,7 +191,7 @@ export function Providers({
           onClick={() => onChoose(providerNames(['apple']))}
         >
           <AppleMark onLight={apple === 'white'} />
-          <span>{continueWith('apple')}</span>
+          <span>{label?.('Apple') ?? continueWith('apple')}</span>
         </button>
       )}
     </div>
