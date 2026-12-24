@@ -45,7 +45,6 @@ import { HELD_MS } from '../people/PeopleSample.ts';
 import { SAMPLE } from '../samples.ts';
 import { SelectRow } from '../SelectRow.tsx';
 import { AdultConfirm } from '../staffAge/AdultConfirm.tsx';
-import { ADULT } from '../staffAge/staffAgeWords.ts';
 import { coverLine, WelcomeFrame } from '../Welcome.tsx';
 import { CameraStandIn } from './Camera.tsx';
 import {
@@ -53,7 +52,6 @@ import {
   eventLine,
   joinCodeProblem,
   nameProblem,
-  numberProblem,
   ORGANISATION,
   redeemed,
   TRIES_A_MINUTE,
@@ -85,6 +83,7 @@ import {
   PROVIDER_ORG,
   redeemStateOf,
   refusalOf,
+  sendCheck,
   signedOut,
   signedOutOnCode,
 } from './RedeemModel.ts';
@@ -475,7 +474,7 @@ function NameStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) 
   );
 }
 
-/** sc-4235's name and number; with the keys up, both stay above Send code whenever they fit, the refusal with them (sc-97734). The 18+ box is docked with Send code (sc-206778). */
+/** sc-4235's name and number; with the keys up, both stay above Send code whenever they fit, the refusal with them (sc-97734). The 18+ box is docked with Send code, and at the accessibility sizes scrolls with the fields, as docked it would leave them a strip (sc-206778). */
 function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) {
   const nameField = useRef<TextInputInstance>(null);
   const numberField = useRef<TextInputInstance>(null);
@@ -501,6 +500,7 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
   const [adultSaid, setAdultSaid] = useState(flow.adultSaid);
   const [attempt, setAttempt] = useState(0);
   const adultBox = useRef<ViewInstance>(null);
+  const [stoppedAtBox, setStoppedAtBox] = useState<object | null>(null);
   const [sending, setSending] = useState(flow.held);
   useReadOut(adultSaid, { answer: attempt });
   const over = useAccessibilitySizes();
@@ -539,45 +539,57 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
 
   function send(): void {
     if (sending) return;
-    const nameWrong = nameProblem(name.current);
-    const numberWrong = country == null ? W.numberBlank : numberProblem(number.current);
-    setNameSaid(nameWrong);
-    setNumberSaid(numberWrong);
-    setAdultSaid(adult ? null : ADULT.blank);
+    const check = sendCheck({
+      name: name.current,
+      number: number.current,
+      hasCountry: country != null,
+      adult,
+    });
+    setNameSaid(check.nameSaid);
+    setNumberSaid(check.numberSaid);
+    setAdultSaid(check.adultSaid);
     setAttempt((now) => now + 1);
-    if (nameWrong != null) {
-      focusChecked(nameField);
-      return;
+    switch (check.stop) {
+      case 'name':
+        focusChecked(nameField);
+        break;
+      case 'country':
+        focusPicker(picker);
+        break;
+      case 'number':
+        focusChecked(numberField);
+        break;
+      case 'adult':
+        Keyboard.dismiss();
+        setStoppedAtBox({});
+        setTimeout(() => moveScreenReaderFocus(adultBox.current), SETTLED_MS);
+        break;
+      case null:
+        setSending(true);
     }
-    if (numberWrong != null) {
-      if (country == null) focusPicker(picker);
-      else focusChecked(numberField);
-      return;
-    }
-    if (!adult) {
-      Keyboard.dismiss();
-      setTimeout(() => moveScreenReaderFocus(adultBox.current), SETTLED_MS);
-      return;
-    }
-    setSending(true);
   }
+
+  const confirm = (
+    <AdultConfirm
+      on={adult}
+      said={adultSaid}
+      busy={sending}
+      onChange={(on) => {
+        setAdult(on);
+        setAdultSaid(null);
+      }}
+      boxRef={adultBox}
+      stopped={stoppedAtBox}
+      testID="redeem.event.adult"
+    />
+  );
 
   return (
     <DemoScreen
       nav={<NavBar left="close" onLeft={() => go({ step: 'welcome' })} />}
       foot={
         <View style={styles.sendFoot}>
-          <AdultConfirm
-            on={adult}
-            said={adultSaid}
-            busy={sending}
-            onChange={(on) => {
-              setAdult(on);
-              setAdultSaid(null);
-            }}
-            boxRef={adultBox}
-            testID="redeem.event.adult"
-          />
+          {!over && confirm}
           <TurningButton
             label={W.sendCode}
             busy={sending}
@@ -655,6 +667,7 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
           {numberSaid != null && <Says words={numberSaid} />}
         </View>
       </FieldsAboveSend>
+      {over && <View style={styles.adultInScroll}>{confirm}</View>}
     </DemoScreen>
   );
 }
@@ -897,5 +910,6 @@ const styles = StyleSheet.create({
   ways: { marginTop: tokens.spaceLg, alignItems: 'flex-start' },
   inFoot: { gap: tokens.spaceXl },
   sendFoot: { gap: tokens.spaceMd },
+  adultInScroll: { marginTop: tokens.spaceLg },
   providers: { gap: tokens.spaceLg },
 });

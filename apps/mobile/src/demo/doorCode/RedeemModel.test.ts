@@ -35,6 +35,7 @@ import {
   type RedeemStep,
   redeemStateOf,
   refusalOf,
+  sendCheck,
   areasFor,
   isServiceLevel,
   moreAreas,
@@ -327,6 +328,8 @@ describe('a name and a number, then the phone code (sc-4235)', () => {
 });
 
 describe('18 or older, confirmed before a code is sent (sc-206778)', () => {
+  const redeem = readFileSync(join('src', 'demo', 'doorCode', 'Redeem.tsx'), 'utf8');
+
   it('starts clear, with a tick only in the states past it', () => {
     expect(freshFlow('event')).toMatchObject({ adult: false, adultSaid: null });
     expect(REDEEM_STATES.filter((state) => flowAt(state).adult)).toEqual([
@@ -351,8 +354,51 @@ describe('18 or older, confirmed before a code is sent (sc-206778)', () => {
     expect(flowAt('used-up').adult).toBe(false);
     expect(signedOutOnCode(flowAt('join-as').code).adult).toBe(false);
 
-    const redeem = readFileSync(join('src', 'demo', 'doorCode', 'Redeem.tsx'), 'utf8');
     expect(redeem).toMatch(/adult: false,\s*adultSaid: null,\s*\.\.\.next,/u);
+  });
+
+  const filled = { ...JOAO, hasCountry: true, adult: true };
+
+  it('sends only with a name, a number and the box ticked', () => {
+    expect(sendCheck(filled)).toEqual({
+      nameSaid: null,
+      numberSaid: null,
+      adultSaid: null,
+      stop: null,
+    });
+    expect(sendCheck({ ...filled, adult: false })).toEqual({
+      nameSaid: null,
+      numberSaid: null,
+      adultSaid: ADULT.blank,
+      stop: 'adult',
+    });
+  });
+
+  it('says every line at once and stops at the first of name, number, box', () => {
+    const blank = { name: '', number: '', hasCountry: true, adult: false };
+
+    expect(sendCheck(blank)).toEqual({
+      nameSaid: W.nameBlank,
+      numberSaid: W.numberBlank,
+      adultSaid: ADULT.blank,
+      stop: 'name',
+    });
+    expect(sendCheck({ ...blank, name: JOAO.name }).stop).toBe('number');
+    expect(sendCheck({ ...filled, hasCountry: false })).toMatchObject({
+      numberSaid: W.numberBlank,
+      stop: 'country',
+    });
+  });
+
+  it('is what Send code asks, sending on nothing else', () => {
+    expect(redeem).toMatch(/const check = sendCheck\(\{[^}]*\badult,\s*\}\);/u);
+    expect(redeem.match(/setSending\(true\)/gu)).toHaveLength(2);
+    expect(redeem).toMatch(/case null:\s*setSending\(true\);/u);
+  });
+
+  it('docks the box over Send code, and scrolls it with the fields at the accessibility sizes', () => {
+    expect(redeem).toMatch(/\{!over && confirm\}\s*<TurningButton\s*label=\{W\.sendCode\}/u);
+    expect(redeem).toMatch(/<\/FieldsAboveSend>\s*\{over && <View[^>]*>\{confirm\}<\/View>\}/u);
   });
 });
 

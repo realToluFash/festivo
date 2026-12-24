@@ -7,6 +7,8 @@ import {
   type CodeRole,
   DOOR,
   EVENT,
+  nameProblem,
+  numberProblem,
   type Redeemable,
 } from './DoorCodeModel.ts';
 import { tooShortFor, W } from './DoorCodeWords.ts';
@@ -185,6 +187,40 @@ export function freshFlow(step: RedeemStep = 'welcome'): Flow {
     providers: null,
     signedOut: false,
     notOn: null,
+  };
+}
+
+/** What a press on Send code meets: each failing field's line, and the first of them in the order name, number, box, where the press lands. The code goes only with nothing in the way (sc-206778). */
+export function sendCheck({
+  name,
+  number,
+  hasCountry,
+  adult,
+}: {
+  name: string;
+  number: string;
+  hasCountry: boolean;
+  adult: boolean;
+}): Pick<Flow, 'nameSaid' | 'numberSaid' | 'adultSaid'> & {
+  stop: 'name' | 'country' | 'number' | 'adult' | null;
+} {
+  const nameSaid = nameProblem(name);
+  const numberSaid = hasCountry ? numberProblem(number) : W.numberBlank;
+  const adultSaid = adult ? null : ADULT.blank;
+  const numberStop = hasCountry ? 'number' : 'country';
+
+  return {
+    nameSaid,
+    numberSaid,
+    adultSaid,
+    stop:
+      nameSaid != null
+        ? 'name'
+        : numberSaid != null
+          ? numberStop
+          : adultSaid != null
+            ? 'adult'
+            : null,
   };
 }
 

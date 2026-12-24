@@ -1,7 +1,9 @@
-import type { Ref } from 'react';
+import { type RefObject, useContext, useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { Glyph } from '../../components/Glyph.tsx';
+import { answerIntoView } from '../../components/intoView.ts';
+import { ScreenScroll } from '../../components/Screen.tsx';
+import { CheckMark } from '../../components/SecurityTwoFactor.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { ADULT } from './staffAgeWords.ts';
@@ -13,17 +15,31 @@ export function AdultConfirm({
   busy,
   onChange,
   boxRef,
+  stopped,
   testID,
 }: {
   on: boolean;
   said: string | null;
   busy: boolean;
   onChange: (on: boolean) => void;
-  boxRef: Ref<ViewInstance>;
+  boxRef: RefObject<ViewInstance | null>;
+  /** A new object for each press the box alone stopped: in a scroll, it comes into sight with its refusal. */
+  stopped: object | null;
   testID: string;
 }) {
+  const scroll = useContext(ScreenScroll);
+  const block = useRef<ViewInstance>(null);
+
+  useEffect(
+    () =>
+      scroll == null || stopped == null
+        ? undefined
+        : answerIntoView(scroll, () => block.current, stopped),
+    [scroll, stopped],
+  );
+
   return (
-    <View>
+    <View ref={block}>
       <Pressable
         ref={boxRef}
         style={styles.row}
@@ -36,8 +52,9 @@ export function AdultConfirm({
         accessibilityHint={said ?? undefined}
         testID={testID}
       >
-        <View style={[styles.box, on && styles.boxOn, said != null && styles.boxWrong]}>
-          {on && <Glyph name="tick" size={15} ink={tokens.colorInkOnDark} weight={3} />}
+        <View>
+          <CheckMark on={on} />
+          {said != null && <View style={styles.wrong} />}
         </View>
         <Text size={tokens.typeBody.size} weight="medium" accessible={false} style={styles.words}>
           {ADULT.confirm}
@@ -69,17 +86,12 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   words: { flex: 1, minWidth: 0 },
-  box: {
-    width: 24,
-    height: 24,
+  /** Over CheckMark's own border, so the box keeps its size. */
+  wrong: {
+    ...StyleSheet.absoluteFill,
     borderRadius: 7,
     borderWidth: 2,
-    borderColor: tokens.colorFieldBorder,
-    backgroundColor: tokens.colorCard,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderColor: tokens.colorBroken,
   },
-  boxOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccent },
-  boxWrong: { borderColor: tokens.colorBroken },
   said: { color: tokens.colorBrokenText },
 });
