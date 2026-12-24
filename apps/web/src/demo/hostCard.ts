@@ -123,7 +123,7 @@ export const HOST_CARD_WORDS = {
   off: 'Off',
   blurry: 'This photo is small, so it may look blurry.',
   accepted:
-    'JPEG, PNG, WebP or HEIC, up to 15 MB. A photo under 1200 × 675 pixels may look blurry.',
+    'JPEG, PNG, WebP or HEIC, up to 15 MB. Photos smaller than 1200 × 675 pixels may look blurry.',
   describeOn:
     'A screen reader reads this description aloud. Leave it blank and guests hear that it is your invitation card and that the event details are on their invitation page.',
   staleTitle: 'This card may show old details',
