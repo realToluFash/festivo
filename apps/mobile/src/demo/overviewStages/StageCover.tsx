@@ -1,0 +1,213 @@
+import { StyleSheet, View, type ViewStyle } from 'react-native';
+
+import { Glyph } from '../../components/Glyph.tsx';
+import type { CoverLayout } from '../../components/TodayCover.tsx';
+import { tokens } from '../../theme/tokens.ts';
+import { useMarkSize, Words } from './StageMarks.tsx';
+import type { Pill, PillMark, StageSample } from './overviewStagesSample.ts';
+import { BOARD } from './overviewStagesTokens.ts';
+
+const SHAPES = {
+  tall: [
+    { right: -34, bottom: -50, width: 124, height: 124, round: 62, sun: true, seen: 0.9 },
+    { right: 84, bottom: 0, width: 46, height: 23, flatSide: 'foot', seen: 0.95 },
+    { right: -20, top: -26, width: 58, height: 58, round: 29, seen: 0.75 },
+  ],
+  day: [
+    { right: -38, top: -40, width: 72, height: 72, round: 36, sun: true, seen: 0.9 },
+    { right: -26, bottom: -34, width: 52, height: 52, round: 26, seen: 0.75 },
+  ],
+  across: [
+    { right: -20, top: -46, width: 120, height: 120, round: 60, sun: true, seen: 0.9 },
+    { right: 86, top: 20, width: 44, height: 22, flatSide: 'top', seen: 0.95 },
+    { right: 150, top: 52, width: 9, height: 36, round: 5, bar: true, seen: 0.8 },
+    { right: 40, bottom: -30, width: 70, height: 70, round: 35, seen: 0.75 },
+  ],
+} as const satisfies Record<string, readonly Shape[]>;
+
+interface Shape {
+  right: number;
+  top?: number;
+  bottom?: number;
+  width: number;
+  height: number;
+  round?: number;
+  flatSide?: 'foot' | 'top';
+  sun?: boolean;
+  bar?: boolean;
+  seen: number;
+}
+
+function shapeStyle({ round, flatSide, sun, bar, seen, ...box }: Shape): ViewStyle {
+  return {
+    ...box,
+    position: 'absolute',
+    opacity: seen,
+    backgroundColor:
+      bar === true ? tokens.colorInkOnDark : sun === true ? BOARD.colorSun : BOARD.colorRose,
+    ...(round != null && { borderRadius: round }),
+    ...(flatSide === 'foot' && { borderTopLeftRadius: 23, borderTopRightRadius: 23 }),
+    ...(flatSide === 'top' && { borderBottomLeftRadius: 22, borderBottomRightRadius: 22 }),
+    ...(bar === true && { transform: [{ rotate: '24deg' }] }),
+  };
+}
+
+const ON_COVER = tokens.colorInkOnDark;
+const NAME_LINES = 3;
+
+export function StageCover({ event, layout }: { event: StageSample; layout: CoverLayout }) {
+  const phone = layout === 'phone';
+  const across = layout === 'landscape';
+  const day = event.stage === 'day';
+  const shapes = SHAPES[across ? 'across' : phone && day ? 'day' : 'tall'];
+  const place = day ? event.venue : `${event.when} · ${event.venue}`;
+
+  return (
+    <View style={styles.shadow}>
+      <View
+        style={[
+          styles.cover,
+          phone ? (day ? styles.phoneDay : styles.phone) : across ? styles.across : styles.upright,
+          !phone && !across && day && styles.uprightDay,
+        ]}
+        testID="demo.overviewStages.cover"
+      >
+        {shapes.map((shape, index) => (
+          <View key={index} style={shapeStyle(shape)} />
+        ))}
+        <View style={[styles.shade, across && styles.shadeAcross]} />
+        <View style={[styles.words, across && styles.grow]}>
+          <Words
+            size={across ? 26 : 24}
+            line={1.15}
+            weight="bold"
+            ink={ON_COVER}
+            tracking={-0.02}
+            accessible
+            accessibilityRole="header"
+            {...(day ? { numberOfLines: NAME_LINES } : {})}
+            style={!day && styles.name}
+          >
+            {event.name}
+          </Words>
+          {phone && !day && (
+            <>
+              <Words size={15} weight="semibold" ink={ON_COVER} accessible>
+                {event.when}
+              </Words>
+              <Words size={15} ink={ON_COVER} accessible>
+                {event.venue}
+              </Words>
+            </>
+          )}
+          {!phone && (
+            <Words size={16} weight="medium" ink={ON_COVER} accessible>
+              {place}
+            </Words>
+          )}
+        </View>
+        <View style={[styles.pills, across && styles.pillsAcross]}>
+          {event.pills.map((pill) => (
+            <CoverPill key={pill.word} pill={pill} />
+          ))}
+          {event.asOf != null && (
+            <Words
+              size={13}
+              weight="medium"
+              ink={ON_COVER}
+              figures
+              accessible
+              style={phone ? styles.asOfEnd : styles.asOf}
+            >
+              {`As of ${event.asOf}`}
+            </Words>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function CoverPill({ pill }: { pill: Pill }) {
+  return (
+    <View style={styles.pill} accessible accessibilityLabel={pill.word}>
+      {pill.mark != null && <CoverMark mark={pill.mark} />}
+      <Words size={13} line={1.2} weight="semibold" ink={ON_COVER}>
+        {pill.word}
+      </Words>
+    </View>
+  );
+}
+
+function CoverMark({ mark }: { mark: PillMark }) {
+  const dot = useMarkSize(9);
+  const ring = useMarkSize(10);
+  const tick = useMarkSize(12);
+
+  if (mark === 'finished') return <Glyph name="tick" size={tick} ink={ON_COVER} weight={3.2} />;
+  if (mark === 'draft')
+    return <View style={[styles.ring, { width: ring, height: ring, borderRadius: ring / 2 }]} />;
+
+  return (
+    <View
+      style={[
+        styles.dot,
+        { width: dot, height: dot, borderRadius: dot / 2 },
+        mark === 'now' && styles.now,
+      ]}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  shadow: { borderRadius: BOARD.radiusCover, boxShadow: BOARD.coverShadow },
+  cover: {
+    borderRadius: BOARD.radiusCover,
+    overflow: 'hidden',
+    backgroundColor: tokens.coverParty,
+    backgroundImage: BOARD.coverFill,
+  },
+  phone: { paddingVertical: tokens.spaceXl, paddingHorizontal: 18, gap: tokens.spaceLg },
+  phoneDay: { paddingVertical: tokens.spacePillEnd, paddingHorizontal: 18, gap: tokens.spaceMd },
+  upright: {
+    paddingVertical: tokens.spaceXl,
+    paddingHorizontal: tokens.space3xl,
+    gap: tokens.spaceLg,
+  },
+  uprightDay: { gap: tokens.spaceMd },
+  across: {
+    minHeight: 92,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceXxl,
+    paddingVertical: 18,
+    paddingHorizontal: tokens.space3xl,
+  },
+  shade: { ...StyleSheet.absoluteFill, backgroundImage: BOARD.coverShade },
+  shadeAcross: { backgroundImage: BOARD.coverShadeAcross },
+  words: { gap: tokens.spaceHair },
+  name: { marginBottom: tokens.spaceHair },
+  pills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+  },
+  pillsAcross: { marginRight: 150 },
+  pill: {
+    minHeight: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingLeft: 9,
+    paddingRight: 11,
+    borderRadius: tokens.spacePillEnd,
+    backgroundColor: BOARD.colorCoverPill,
+  },
+  asOfEnd: { marginLeft: 'auto' },
+  asOf: { marginLeft: tokens.spaceXs },
+  dot: { backgroundColor: ON_COVER },
+  now: { boxShadow: `0 0 0 3px ${BOARD.colorNowRing}` },
+  ring: { borderWidth: 2, borderStyle: 'dashed', borderColor: ON_COVER },
+});

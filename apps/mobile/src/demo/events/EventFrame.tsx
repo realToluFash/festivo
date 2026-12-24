@@ -598,7 +598,7 @@ function BackSlot({
   );
 }
 
-function MoreSheet({
+export function MoreSheet({
   open,
   onClose,
   area,
@@ -683,7 +683,7 @@ function MoreGlyph({ name, on }: { name: GlyphName; on: boolean }) {
 }
 
 /** The event's tab bar, its five labels at one size, stepped down to 10 where that keeps every word whole, and Messages' count on its tab (sc-71148). */
-function EventBar({
+export function EventBar({
   bottom,
   at,
   badge,
@@ -864,7 +864,7 @@ function AreaPills({
 }
 
 /** The event's own sidebar in the shell's place: back to the screen it was opened over, else Events, the event as a card, its ten areas, then Settings and you. */
-function EventSidebar({
+export function EventSidebar({
   event,
   now,
   area,
