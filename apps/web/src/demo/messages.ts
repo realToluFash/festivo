@@ -3940,6 +3940,8 @@ export interface Draft {
   goneSaid?: PersonId | undefined;
   /** Nobody was left in Preview as: Preview is not offered while To is this one. */
   nobodyLeft?: { name: string; to: Audience };
+  /** The confirmed Send was answered that this To reaches nobody, so nothing went (sc-203614). */
+  foundNobody?: Audience;
   /** sc-182975: the guest list did not load, and this many more Try agains fail too. */
   listFails?: number | undefined;
   seeAll?: boolean;
@@ -6154,7 +6156,7 @@ export type Change =
   | { kind: 'stage'; from: Stage; to: Stage }
   | { kind: 'tryAgain' }
   | { kind: 'answeredAgain' }
-  | { kind: 'asideAnswered'; thread: ConvoId }
+  | { kind: 'asideAnswered'; thread: ConvoId; nobody?: boolean }
   | { kind: 'reached'; of: ReachedOf; thread: ConvoId }
   | { kind: 'toldInPerson'; id: string; thread?: ConvoId }
   | { kind: 'undoTold'; id: string; thread: ConvoId }
@@ -6641,6 +6643,7 @@ function opened(inbox: Inbox, id: ConvoId): Inbox {
     pane: { kind: 'compose' },
     draft: {
       ...aside,
+      going: aside.foundNobody === aside.to ? undefined : aside.going,
       cancelled: undefined,
       wasCancelled: openedCancelled(aside),
       seed: (inbox.draft?.seed ?? 0) + 1,
@@ -6683,15 +6686,23 @@ export function backTo(inbox: Pick<Inbox, 'asides'>, id: ConvoId): string | null
   const aside = asideOf(inbox, id);
 
   if (aside == null) return null;
+  if (aside.foundNobody === aside.to) return 'refused';
   if (aside.going === 'waiting') return 'check';
 
   return aside.going == null ? 'body' : 'not-sent';
 }
 
-function asideAnswered(inbox: Inbox, thread: ConvoId): Inbox {
+function asideAnswered(inbox: Inbox, thread: ConvoId, nobody = false): Inbox {
   const aside = asideOf(inbox, thread);
 
   if (aside?.going !== 'waiting') return inbox;
+  if (nobody)
+    return {
+      ...inbox,
+      asides: asidesOf(inbox).map((one) =>
+        one === aside ? { ...aside, step: 'write', going: 'refused', foundNobody: aside.to } : one,
+      ),
+    };
 
   const { [thread]: fails, ...asideFails } = inbox.asideFails ?? {};
   const others = asidesOf(inbox).filter((one) => one !== aside);
@@ -7160,7 +7171,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     case 'answeredAgain':
       return answeredAgain(inbox);
     case 'asideAnswered':
-      return asideAnswered(inbox, change.thread);
+      return asideAnswered(inbox, change.thread, change.nobody);
     case 'reached':
       return {
         ...inbox,

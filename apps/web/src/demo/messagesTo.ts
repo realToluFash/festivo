@@ -812,7 +812,7 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
     view,
     addresses: state !== 'chooseNoAddresses',
     world: allReplied ? REPLIED_WORLD : worldOf(state),
-    plan: countPlanOf(state) ?? previewCountPlanOf(state),
+    plan: allReplied ? null : (countPlanOf(state) ?? previewCountPlanOf(state)),
     countedAtOpen,
     unnamedAtOpen: opensUnnamed(state),
     everyoneReplied: () => setAllReplied(true),

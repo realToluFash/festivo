@@ -7,6 +7,7 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
 import { resetInbox } from './messages.ts';
+import { ANSWER_MS } from './Messages.tsx';
 import { COUNTING_MS, COUNT_TIMES_OUT_MS } from './messagesCount.ts';
 
 const tested = config();
@@ -473,6 +474,48 @@ describe('New message while its guests are counted (sc-203614)', () => {
       fireEvent.click(document.querySelector('[data-focus="later"]') as HTMLElement);
       expect(screen.getByRole('dialog')).toBeDefined();
     }
+    await ms(COUNTING_MS);
+    refusedForNobody();
+  });
+
+  async function confirmedAsToEmpties(): Promise<void> {
+    await messages('state=countNamesLostNobody');
+    await ms(COUNTING_MS);
+    namesLost();
+    await namesAgain();
+    send();
+    fireEvent.click(screen.getByRole('button', { name: 'Send to 25 people' }));
+    await ms(COUNTING_MS);
+  }
+
+  it('leaves a confirmed Send to its own answer, which sends nothing to nobody', SLOW, async () => {
+    await confirmedAsToEmpties();
+    expect(screen.getByRole('alertdialog')).toBeDefined();
+    expect(screen.queryByText(REFUSED)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Send to 25 people' }).getAttribute('aria-disabled'),
+    ).toBe('true');
+
+    await ms(ANSWER_MS);
+    await ms(1);
+    refusedForNobody();
+    await ms(ANSWER_MS * 6);
+    refusedForNobody();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    pick('Coming');
+    expect(screen.queryByText(REFUSED)).toBeNull();
+  });
+
+  it('keeps that message as Not sent when the host has opened another', SLOW, async () => {
+    await confirmedAsToEmpties();
+    const list = within(screen.getByRole('region', { name: 'Messages' }));
+
+    fireEvent.click(list.getByRole('link', { name: /^Kwame Mensah/u }));
+    await ms(ANSWER_MS);
+
+    const row = list.getByRole('link', { name: /^New message, .*Not sent/u });
+
+    fireEvent.click(row);
     await ms(COUNTING_MS);
     refusedForNobody();
   });

@@ -128,16 +128,16 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     latest.current = draft;
   });
 
-  /** A count that finds nobody closes a check already open. */
+  /** A count that finds nobody closes an open check, unless its Send is confirmed: then the send's own answer decides. */
   function emptied(): void {
     const now = latest.current;
 
-    if (now?.step !== 'check') return;
-    latest.current = { ...now, step: 'write' };
+    if (now?.step !== 'check' || now.going === 'waiting') return;
+    latest.current = { ...now, step: 'write', going: undefined };
     setChecking(false);
     setLater(false);
     setRefused(refusalOf(now.to, event.book.groups, 0));
-    act({ kind: 'draft', draft: { step: 'write' } });
+    act({ kind: 'draft', draft: { step: 'write', going: undefined } });
     focus('refused');
   }
 
@@ -422,7 +422,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           <Composer
             draft={draft}
             tools={draft.step === 'write'}
-            refused={refused}
+            refused={refused ?? (draft.foundNobody === draft.to ? MW.nobodyLine : null)}
             wrong={wrong}
             follows={draft.follows}
             listFailed={

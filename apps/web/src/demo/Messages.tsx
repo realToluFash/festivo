@@ -43,6 +43,7 @@ import {
   outsIn,
   backTo,
   asideOf,
+  type Draft,
   asidesOf,
   cancelledFocus,
   dayWords,
@@ -80,7 +81,7 @@ import { IW } from './messagesInvite.ts';
 import { isNoticeState, readerOf } from './messagesNotice.ts';
 import { waitsTicksOf } from './messagesWaits.ts';
 import { InboxContext, type InboxApi } from './messagesContext.ts';
-import { type Group, type ToApi, useTo } from './messagesTo.ts';
+import { type Group, type ToApi, countOf, useTo } from './messagesTo.ts';
 import { LeadMark, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
 import { AssistantAside, AssistantProvider, useAssistantShared } from './AssistantPanel.tsx';
@@ -679,8 +680,22 @@ function Messages({
     return () => window.clearTimeout(timer);
   }, [back]);
 
+  const reachesNobody = (draft: Draft) =>
+    draft.invite == null && draft.follows == null && countOf(draft.to, groups, to.world) === 0;
+
   const answered = useEffectEvent(() => {
     const here = inDraft(inbox);
+    const draft = inbox.draft;
+
+    if (draft != null && reachesNobody(draft)) {
+      act({
+        kind: 'draft',
+        draft: { step: 'write', going: undefined, foundNobody: draft.to },
+      });
+      if (here) focus('refused');
+      return;
+    }
+
     const refused = lastGoesAt(inbox, 'check');
 
     act({ kind: 'go' });
@@ -719,6 +734,12 @@ function Messages({
     .join(' ');
   const asideAnswers = useRef(new Map<ConvoId, number>());
 
+  const onAsideAnswered = useEffectEvent((thread: ConvoId) => {
+    const aside = asidesOf(inbox).find((one) => one.thread === thread);
+
+    act({ kind: 'asideAnswered', thread, nobody: aside != null && reachesNobody(aside) });
+  });
+
   useEffect(() => {
     const timers = asideAnswers.current;
     const now = new Set(asidesWaiting === '' ? [] : (asidesWaiting.split(' ') as ConvoId[]));
@@ -734,10 +755,10 @@ function Messages({
           thread,
           window.setTimeout(() => {
             timers.delete(thread);
-            act({ kind: 'asideAnswered', thread });
+            onAsideAnswered(thread);
           }, ANSWER_MS),
         );
-  }, [asidesWaiting, act]);
+  }, [asidesWaiting]);
 
   useEffect(() => {
     const timers = asideAnswers.current;
