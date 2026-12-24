@@ -62,18 +62,6 @@ const PLANS: Record<CountState, CountPlan | null> = {
   countNamesLostNobody: { kind: 'fails', times: 1, thenNobody: true },
 };
 
-/** l10n's line for a lost count (#203791), here until sc-203792 puts it in the product's catalogue. */
-const COUNT_FAILED: Record<string, string> = {
-  en: 'We could not count the guests for this audience.',
-  es: 'No se ha podido contar a los invitados de este público.',
-  fr: 'Impossible de compter les invités de cette audience.',
-  pt: 'Não foi possível contar os convidados deste público.',
-};
-
-export function countFailedLine(locale: string): string | undefined {
-  return COUNT_FAILED[locale] ?? COUNT_FAILED.en;
-}
-
 export function isCountState(state: string | null): state is CountState {
   return COUNT_STATES.some((one) => one.key === state);
 }

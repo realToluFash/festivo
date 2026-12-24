@@ -6223,8 +6223,16 @@ export class ApiClient {
   }
 
   /** Who gets it's count and See who (sc-3957): refused 422 naming an unknown condition, or with none; 403 without messages.manage. */
-  audienceMatch(eventId: string, conditions: GuestCondition[]): Promise<AudienceMatch> {
-    return this.post<AudienceMatch>(`${this.messagesPath(eventId)}/audience`, { conditions });
+  audienceMatch(
+    eventId: string,
+    conditions: GuestCondition[],
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AudienceMatch> {
+    return this.post<AudienceMatch>(
+      `${this.messagesPath(eventId)}/audience`,
+      { conditions },
+      signal == null ? undefined : { signal },
+    );
   }
 
   audienceBook(

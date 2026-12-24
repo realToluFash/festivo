@@ -8829,6 +8829,7 @@
     "typedBraces": "Tudo o que escrever entre chavetas aparece tal como está. Para preencher algo para cada convidado, use Inserir.",
     "nothingToFill": "Não há nada a preencher, por isso todos os convidados recebem exatamente este texto.",
     "guestListFailed": "Não foi possível carregar a lista de convidados.",
+    "countFailed": "Não foi possível contar os convidados deste público.",
     "nobodyToPreview": "Ainda não escolheu convidados, por isso não há ninguém para a pré-visualização.",
     "whatSoirelySends": "O que a Soirely envia",
     "emailFrom": "E-mail · de {{organisation}} via Soirely",

@@ -5217,7 +5217,8 @@ describe('Write it once (sc-3960)', () => {
     }
     retryLoad.reply(json({ guests: typing ? [GUESTS[0]] : [] }));
 
-    expect(await screen.findByText(/No guests chosen yet/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('The guest list did not load.')).toBeNull());
+    expect(screen.queryByText(/No guests chosen yet/) == null).toBe(typing);
     expect(document.activeElement).toBe(
       typing ? field : screen.getByRole('button', { name: /^All guests/ }),
     );

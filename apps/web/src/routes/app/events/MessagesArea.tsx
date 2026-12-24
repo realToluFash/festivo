@@ -123,6 +123,7 @@ import {
   type Picked,
   type Quick,
   type Who,
+  changedFrom,
   QUICKS,
   asCondition,
   audienceRefusal,
@@ -220,6 +221,7 @@ import { DeliveryMark, type Mark } from './DeliveryMark.tsx';
 import { useDeskFocus } from './useDeskFocus.ts';
 import { useAtMostEvery } from './useAtMostEvery.ts';
 import { useHubTopics } from './useHubTopics.ts';
+import { useToCount } from './useToCount.ts';
 import {
   type FieldHandle,
   InsertMenu,
@@ -2876,15 +2878,14 @@ function ComposePane({
   const { guests, guestRetry, retryGuests, focus } = desk;
   const listFailed = first.follows == null && desk.guestListFailed;
   const retryButton = useRef<HTMLButtonElement>(null);
+  const previewButton = useRef<HTMLButtonElement>(null);
   const restoreRetryFocus = useRef(false);
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
   useEffect(() => onBook?.(book), [book, onBook]);
-  const counted = useAudienceMatch(
-    desk.event.id,
-    who.kind === 'conditions' ? who.conditions : null,
-  );
+  const counted = useToCount(desk.event.id, who, emptied);
   const groups = groupsOf(book, counted.match?.conditions ?? []);
-  const reach = useTextsReach(desk.event.id, who, first.follows != null, channels);
+  const textsReach = useTextsReach(desk.event.id, who, first.follows != null, channels);
+  const reach = counted.unknown || counted.count === 0 ? null : textsReach;
   const [previewing, setPreviewing] = useState(false);
   useEffect(() => onCover?.(previewing), [previewing, onCover]);
   const [gone, setGone] = useState<readonly string[]>([]);
@@ -2973,6 +2974,7 @@ function ComposePane({
     const audience = audienceRefusalOf(error);
 
     if (audience != null) {
+      if (audience.kind === 'nobody') counted.learn(0);
       setStep({ kind: 'write' });
       setRefused(refusalLine(audience, t));
       desk.focus('refused');
@@ -2999,11 +3001,7 @@ function ComposePane({
     setFailure(null);
 
     const refusals = refusalsOf(who, subject, message);
-    const why = audienceRefusal(
-      who,
-      deletedGroups(who, groups),
-      counted.counting ? null : (counted.match?.count ?? null),
-    );
+    const why = audienceRefusal(who, deletedGroups(who, groups), counted.count);
 
     setRefused(why == null ? null : refusalLine(why, t));
     if (firstRefused(refusals) != null) {
@@ -3039,6 +3037,7 @@ function ComposePane({
       .then((check) => {
         if (ask !== checked.current) return;
 
+        counted.learn(check.people);
         setStep({ kind: 'check', check, seeAll: false });
         shown?.();
       })
@@ -3185,8 +3184,21 @@ function ComposePane({
     desk.focus('send');
   }
 
+  /** A count that finds nobody closes an open check, unless its Send is confirmed: then the send's own answer decides. */
+  function emptied(): void {
+    if (first.follows != null || sending || step.kind === 'write') return;
+
+    const why = audienceRefusal(who, deletedGroups(who, groups), 0);
+
+    checked.current++;
+    setStep({ kind: 'write' });
+    setLater(null);
+    setRefused(why == null ? null : refusalLine(why, t));
+    desk.focus('refused');
+  }
+
   const chosen = who.kind === 'chosen' ? who.ids : [];
-  const matched = (counted.match?.guests ?? []).map((guest) => guest.id);
+  const matched = counted.count === 0 ? [] : (counted.match?.guests ?? []).map((guest) => guest.id);
   const people = (guests ?? [])
     .filter(
       (guest) =>
@@ -3194,21 +3206,26 @@ function ComposePane({
     )
     .filter((guest) => !gone.includes(guest.id))
     .sort((a, b) => a.name.localeCompare(b.name, currentLocale()));
+  const nobody =
+    !counted.unknown &&
+    people.length === 0 &&
+    ((counted.count ?? 0) === 0 ||
+      (matched.length > 0 && matched.every((id) => gone.includes(id))));
   const previewOff =
     nobodyLeft?.who === who
       ? t('eventMessages.nobodyLeft', { name: nobodyLeft.name })
-      : people.length === 0
+      : nobody
         ? t('eventMessages.nobodyToPreview')
         : null;
-  const previewUnavailable = listFailed || previewOff != null;
+  const previewUnavailable = listFailed || people.length === 0;
 
   useLayoutEffect(() => {
     if (guestRetry.pending || !restoreRetryFocus.current) return;
     restoreRetryFocus.current = false;
     if (step.kind !== 'write' || off || previewing) return;
     if (listFailed) retryButton.current?.focus();
-    else focus(previewUnavailable ? 'to-chip' : 'preview');
-  }, [focus, guestRetry.pending, listFailed, off, previewUnavailable, previewing, step.kind]);
+    else focus(previewOff == null ? 'preview' : 'to-chip');
+  }, [focus, guestRetry.pending, listFailed, off, previewOff, previewing, step.kind]);
 
   function preview(on: boolean): void {
     setPreviewing(on);
@@ -3552,6 +3569,7 @@ function ComposePane({
             {!off && (
               <button
                 type="button"
+                ref={previewButton}
                 className="desk-text mg-preview-tool"
                 aria-describedby={
                   listFailed || previewOff == null ? undefined : `${ids}-preview-off`
@@ -3593,6 +3611,19 @@ function ComposePane({
                   retryButton.current != null && document.activeElement === retryButton.current;
               })
             }
+          />
+        )}
+        {step.kind === 'write' && !off && !listFailed && (counted.failed || counted.namesLost) && (
+          <InviteGuestListFailure
+            checking={false}
+            message={t(
+              counted.namesLost ? 'eventMessages.guestListFailed' : 'eventMessages.countFailed',
+            )}
+            retryLabel={t('eventMessages.tryAgain')}
+            onRetry={() => {
+              previewButton.current?.focus();
+              counted.again();
+            }}
           />
         )}
         {step.kind === 'write' && !off && !listFailed && previewOff != null && guests != null && (
@@ -3792,11 +3823,7 @@ function InviteCompose({
   function send(): void {
     if (off) return;
 
-    const why = audienceRefusal(
-      who,
-      deletedGroups(who, groups),
-      counted.counting ? null : (counted.match?.count ?? null),
-    );
+    const why = audienceRefusal(who, deletedGroups(who, groups), counted.count);
 
     setPressed(true);
     if (who.kind === 'chosen' && who.ids.length === 0) {
@@ -4644,7 +4671,9 @@ function ToPopover({
             </label>
           )}
           {QUICKS.map((quick) => {
-            const count = quickCounts[quick].match?.count;
+            const picked = who.kind === 'conditions' && pick === quick;
+            const own = picked && (counted.count == null || !changedFrom(who, book.audiences));
+            const count = own ? counted.count : quickCounts[quick].count;
 
             return (
               <label key={quick} className="mg-radio-row">
