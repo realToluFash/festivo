@@ -1835,7 +1835,19 @@
     "use": "Usar esta fotografia",
     "saving": "A guardar…",
     "meshLine": "A capa da Soirely, com as cores deste evento. Se quiser, adicione uma fotografia sua.",
-    "removeLine": "A capa predefinida volta a aparecer."
+    "removeLine": "A capa predefinida volta a aparecer.",
+    "guestsCanOpen": "Guests can open the whole picture",
+    "guestsCanOpenLine": "Anyone with the image link can see and share the entire picture, including any phone numbers on it.",
+    "on": "On",
+    "off": "Off",
+    "describeCardHint": "What a screen reader says for the picture. Leave it blank and guests hear that it is your invitation card, and that the details are on the page.",
+    "staleTitle": "This card may show old details",
+    "stale": "The start, the end or the venue has changed since you added it. Guests who open it are told that the page has the latest.",
+    "replace": "Replace",
+    "stopShowing": "Stop showing it",
+    "staleRow": "The invitation card may show old details. Open Cover to replace it or stop showing it.",
+    "notSaved": "Not saved. Guests still see the cover you saved last. Try again.",
+    "rowGuestsCanOpen": "Cover · Guests can open the whole picture"
   },
   "eventLive": {
     "guestsBlocked": "Só é possível convidar pessoas depois de este evento ser publicado.",

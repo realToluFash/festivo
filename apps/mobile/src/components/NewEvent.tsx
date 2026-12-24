@@ -11,6 +11,8 @@ import {
   type ReadOnlyRefusal,
   type VenueDraft,
   addressLookup,
+  type CoverSize,
+  coverOpensWhole,
   coverTypeOf,
   currencyChoices,
   endMovedLine,
@@ -51,7 +53,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.ts';
 import { currentLocale, dateLocale } from '../i18n/index.ts';
 import { useFieldRefusal } from '../kit/fieldRefusal.ts';
-import { coverRefusalOf, pickedFile, pickedRefusal } from '../kit/coverUpload.ts';
+import { coverRefusalOf, coverSizeOf, pickedFile, pickedRefusal } from '../kit/coverUpload.ts';
 import {
   type EventErrors,
   type EventTyped,
@@ -123,7 +125,14 @@ const OPENING_MS = 1600;
 type ListOpen = 'type' | 'zone' | 'currency';
 
 type Photo =
-  { kind: 'none' } | { kind: 'chosen'; uri: string; width: number; upload: Promise<StagedCover> };
+  | { kind: 'none' }
+  | {
+      kind: 'chosen';
+      uri: string;
+      width: number;
+      size: CoverSize | null;
+      upload: Promise<StagedCover>;
+    };
 
 interface FocusOn {
   field: EventFormField;
@@ -186,7 +195,9 @@ export function NewEventScreen({
   const [coverRefused, setCoverRefused] = useState<string | null>(null);
   const [position, setPosition] = useState<Position>('middle');
   const [described, setDescribed] = useState('');
+  const [guestsCanOpen, setGuestsCanOpen] = useState(false);
   const [describeError, setDescribeError] = useState<string | null>(null);
+  const whole = photo.kind === 'chosen' && photo.size != null && coverOpensWhole(photo.size);
   const [focusDescribe, setFocusDescribe] = useState(0);
   const [seen, setSeen] = useState(NOTHING_SEEN);
   const [focusOn, setFocusOn] = useState<FocusOn | null>(null);
@@ -194,6 +205,8 @@ export function NewEventScreen({
   const [focusHost, setFocusHost] = useState<{ key: number } | null>(null);
   const readerOn = useScreenReaderOn();
   const staged = useRef<string | null>(null);
+  const uploading = useRef(false);
+  const settled = useRef({ photo, position, described, guestsCanOpen });
   const attempt = useRef(0);
   const nameInput = useRef<TextInputInstance>(null);
   const venueNameInput = useRef<TextInputInstance>(null);
@@ -408,8 +421,12 @@ export function NewEventScreen({
     }
 
     const mine = ++attempt.current;
+    // A pick that fails gives back what it replaced, as a pick over one still uploading does.
+    if (!uploading.current) settled.current = { photo, position, described, guestsCanOpen };
+    uploading.current = true;
     setPosition('middle');
     setDescribed('');
+    setGuestsCanOpen(false);
     setDescribeError(null);
     const file = pickedFile(chosen);
     const upload = (async (): Promise<StagedCover> => {
@@ -424,13 +441,19 @@ export function NewEventScreen({
           discardCoverUpload(organisation.id, signed.key);
           return null;
         }
+        uploading.current = false;
+        if (staged.current != null) discardCoverUpload(organisation.id, staged.current);
         staged.current = signed.key;
 
         return { key: signed.key };
       } catch (error) {
         const refused = coverRefusalOf(error, t);
         if (mine === attempt.current) {
-          setPhoto({ kind: 'none' });
+          uploading.current = false;
+          setPhoto(settled.current.photo);
+          setPosition(settled.current.position);
+          setDescribed(settled.current.described);
+          setGuestsCanOpen(settled.current.guestsCanOpen);
           setCoverRefused(refused);
         }
         return { refused };
@@ -438,16 +461,24 @@ export function NewEventScreen({
     })();
 
     setCoverRefused(null);
-    setPhoto({ kind: 'chosen', uri: chosen.uri, width: chosen.width, upload });
+    setPhoto({
+      kind: 'chosen',
+      uri: chosen.uri,
+      width: chosen.width,
+      size: coverSizeOf(chosen),
+      upload,
+    });
   }
 
   function removePhoto(): void {
     attempt.current += 1;
+    uploading.current = false;
     if (staged.current != null) discardCoverUpload(organisation.id, staged.current);
     staged.current = null;
     setPhoto({ kind: 'none' });
     setCoverRefused(null);
     setDescribed('');
+    setGuestsCanOpen(false);
     setDescribeError(null);
   }
 
@@ -536,6 +567,7 @@ export function NewEventScreen({
             uploadKey,
             position: POSITION_AT[position],
             description: described.trim() === '' ? null : described.trim(),
+            guestsCanOpen: guestsCanOpen && whole,
           }),
         (words) => markCoverRefused(created.id, words),
         (error) => coverRefusalOf(error, t),
@@ -881,23 +913,34 @@ export function NewEventScreen({
             meshKey={draft.type === '' ? 'new-event' : draft.type}
           />
           {photo.kind === 'chosen' ? (
-            <CoverPhotoFields
-              position={position}
-              onPosition={setPosition}
-              described={described}
-              onDescribed={(next) => {
-                setDescribed(next);
-                if (visibleLength(next) <= COVER_DESCRIPTION_MAXIMUM) setDescribeError(null);
-                edited();
-              }}
-              count={visibleLength(described)}
-              most={COVER_DESCRIPTION_MAXIMUM}
-              describeError={describeError}
-              describeRef={describeInput}
-              onChange={() => void choosePhoto()}
-              onRemove={removePhoto}
-              off={busy}
-            />
+            <>
+              {coverRefused != null && (
+                <EventNotice tone="broken" words={coverRefused} interrupts />
+              )}
+              <CoverPhotoFields
+                position={position}
+                onPosition={setPosition}
+                described={described}
+                onDescribed={(next) => {
+                  setDescribed(next);
+                  if (visibleLength(next) <= COVER_DESCRIPTION_MAXIMUM) setDescribeError(null);
+                  edited();
+                }}
+                count={visibleLength(described)}
+                most={COVER_DESCRIPTION_MAXIMUM}
+                describeError={describeError}
+                describeRef={describeInput}
+                whole={whole}
+                guestsCanOpen={guestsCanOpen}
+                onGuestsCanOpen={(on) => {
+                  setGuestsCanOpen(on);
+                  edited();
+                }}
+                onChange={() => void choosePhoto()}
+                onRemove={removePhoto}
+                off={busy}
+              />
+            </>
           ) : (
             <CoverUpload
               refused={coverRefused}

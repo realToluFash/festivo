@@ -13,7 +13,7 @@ const choose = cover.slice(
 
 describe('Cover in the app says a refused save in the top notice (sc-52652)', () => {
   it('hands a refused Use this photo to the shell’s notice above the preview', () => {
-    expect(use).toContain('setFailed(coverSaveRefusalOf(error, t));');
+    expect(use).toContain('setFailed(coverSaveRefusalOf(error, t, saved != null));');
     expect(use).not.toContain('setRefused(');
     expect(cover).toMatch(/<EditShell[^>]*failed=\{failed\}/su);
   });
