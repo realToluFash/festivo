@@ -1,7 +1,14 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import type { MessagesState } from './messages.ts';
-import { type Audience, type ToApi, type ToPick, REPLIED_WORLD, countOf } from './messagesTo.ts';
+import {
+  type Audience,
+  type Quick,
+  type ToApi,
+  type ToPick,
+  REPLIED_WORLD,
+  countOf,
+} from './messagesTo.ts';
 
 export const COUNT_STATES = [
   { key: 'countPending', name: 'Hasn’t replied, still being counted, then 25 guests' },
@@ -32,8 +39,10 @@ export const COUNTING_MS = 600;
 export const COUNT_TIMES_OUT_MS = 10_000;
 
 export type CountState = (typeof COUNT_STATES)[number]['key'];
-export type CountPlan =
-  { kind: 'held' } | { kind: 'fails' | 'timesOut'; times: number; thenNobody?: true };
+/** What happens to the count of one quick pick, `of` or PLANNED; a held one can fail once let through. */
+export type CountPlan = { of?: Quick } & (
+  { kind: 'held'; fails?: true } | { kind: 'fails' | 'timesOut'; times: number; thenNobody?: true }
+);
 
 /** Who a known number is: known, being asked for, or the ask was lost. */
 type Names = 'known' | 'asking' | 'lost';
@@ -88,7 +97,13 @@ export function countKeyOf(to: Audience | undefined): string | null {
   return to.conditions.join('|');
 }
 
-export const PLANNED = 'notReplied';
+export const PLANNED: Quick = 'notReplied';
+
+function losesOf(plan: CountPlan | null): number {
+  if (plan == null) return 0;
+
+  return plan.kind === 'held' ? (plan.fails === true ? 1 : 0) : plan.times;
+}
 
 export interface Counted {
   /** How many To reaches; null while that is not known, and with no condition added. */
@@ -123,8 +138,15 @@ export interface CountAsk {
 }
 
 /** To's guests, counted a moment after To changes, each answer kept only for the conditions it was asked for. */
-export function useCounted(to: Audience | undefined, event: ToApi): Counted & CountHold & CountAsk {
+export function useCounted(
+  to: Audience | undefined,
+  event: Pick<
+    ToApi,
+    'plan' | 'world' | 'book' | 'countedAtOpen' | 'unnamedAtOpen' | 'everyoneReplied'
+  >,
+): Counted & CountHold & CountAsk {
   const { plan, world } = event;
+  const of = plan?.of ?? PLANNED;
   const groups = event.book.groups;
   const key = countKeyOf(to);
   const pick = to?.kind === 'who' ? (to.pick ?? 'who') : 'who';
@@ -135,9 +157,7 @@ export function useCounted(to: Audience | undefined, event: ToApi): Counted & Co
   const [asks, setAsks] = useState(0);
   const [held, setHeld] = useState(plan?.kind === 'held');
   const [got, setGot] = useState<Answered | null>(() =>
-    key == null ||
-    !event.countedAtOpen() ||
-    (plan != null && key === PLANNED && !event.unnamedAtOpen)
+    key == null || !event.countedAtOpen() || (plan != null && key === of && !event.unnamedAtOpen)
       ? null
       : { key, pick, count: live, names: event.unnamedAtOpen ? 'asking' : 'known' },
   );
@@ -157,7 +177,7 @@ export function useCounted(to: Audience | undefined, event: ToApi): Counted & Co
       return;
     }
 
-    const emptied = !failed && asked === PLANNED && plan != null && 'thenNobody' in plan;
+    const emptied = !failed && asked === of && plan != null && 'thenNobody' in plan;
     const world = emptied ? REPLIED_WORLD : event.world;
 
     if (emptied) event.everyoneReplied();
@@ -174,18 +194,18 @@ export function useCounted(to: Audience | undefined, event: ToApi): Counted & Co
 
     lastLost.current = false;
 
-    const planned = key === PLANNED ? plan : null;
+    const planned = key === of ? plan : null;
 
     if (planned?.kind === 'held' && held) return;
 
-    const failed = planned != null && planned.kind !== 'held' && lost.current < planned.times;
+    const failed = lost.current < losesOf(planned);
     const timer = window.setTimeout(
       () => answer(key, failed),
-      failed && planned.kind === 'timesOut' ? COUNT_TIMES_OUT_MS : COUNTING_MS,
+      failed && planned?.kind === 'timesOut' ? COUNT_TIMES_OUT_MS : COUNTING_MS,
     );
 
     return () => window.clearTimeout(timer);
-  }, [key, pick, held, plan, asks]);
+  }, [key, pick, held, plan, of, asks]);
 
   const answered = key != null && got?.key === key;
   const counting = key != null && !answered;
@@ -203,23 +223,26 @@ export function useCounted(to: Audience | undefined, event: ToApi): Counted & Co
     unnamed,
     namesLost: unnamed && got.names === 'lost',
     held,
-    letGo: () => setHeld(false),
+    letGo: () => {
+      if (key !== of) lost.current += 1;
+      setHeld(false);
+    },
     again: () => {
       setGot((was) => (was?.count == null ? null : { ...was, names: 'asking' }));
       setAsks((count) => count + 1);
     },
     learn: (asked) => {
-      const of = countKeyOf(asked);
+      const known = countKeyOf(asked);
 
-      if (of == null || asked.kind !== 'who') return;
+      if (known == null || asked.kind !== 'who') return;
 
       const count = countOf(asked, groups, world);
       const names = (count ?? 0) === 0 ? 'known' : 'asking';
 
       setGot((was) =>
-        was?.key === of && was.count != null
+        was?.key === known && was.count != null
           ? was
-          : { key: of, pick: asked.pick ?? 'who', count, names },
+          : { key: known, pick: asked.pick ?? 'who', count, names },
       );
       if (names === 'asking' && lastLost.current) setAsks((asks) => asks + 1);
     },

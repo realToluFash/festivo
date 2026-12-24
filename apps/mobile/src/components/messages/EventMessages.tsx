@@ -356,6 +356,8 @@ const COUNTDOWN_SETTLES_MS = 4500;
 export interface PageBack {
   label: string;
   go: () => void;
+  /** The label is already the whole Back, heard as itself. */
+  plain?: boolean;
   /** The page draws its own one bar, as the demo's New message does on a phone: the frame draws no header and no tabs (sc-32077, ux on sc-93683's #117841). */
   ownBar: boolean;
 }
@@ -376,8 +378,8 @@ type Open =
   /** Who it reached of one message, `of` the conversation it is in. */
   | { kind: 'reached'; id: string; of: string }
   | { kind: 'sent'; row: AutomaticSendRow; resend?: GuestMessageChannel[] }
-  /** Waiting for credits (sc-3932). */
-  | { kind: 'held' };
+  /** Waiting for credits (sc-3932); `from` the sent message it was opened from, `of` that message's conversation (sc-203693). */
+  | { kind: 'held'; from?: { id: string; of: string } };
 
 type ListLoad =
   | { kind: 'loading' }
@@ -578,6 +580,17 @@ export function EventMessages({
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
   const heldRowRef = useRef<ViewInstance>(null);
+  /** Each sent message's own Waiting for credits, so Back from the queue lands on the one pressed. */
+  const [heldWayRefs] = useState(() => new Map<string, RefObject<ViewInstance | null>>());
+  const heldWayRefOf = (id: string) => {
+    const known = heldWayRefs.get(id);
+    if (known != null) return known;
+    const ref = createRef<ViewInstance>();
+    heldWayRefs.set(id, ref);
+
+    return ref;
+  };
+  const backFromQueue = useRef<string | null>(null);
   const [inbox, setInbox] = useState<ConversationRow[]>([]);
   const [open, setOpen] = useState<Open | null>(() =>
     opens == null
@@ -902,8 +915,9 @@ export function EventMessages({
     };
   }, [event.id, reads, ask]);
 
-  // With nothing waiting there is no list to stay on.
-  if (open?.kind === 'held' && held.length === 0 && list.kind === 'loaded') setOpen(null);
+  // With nothing waiting there is no list to stay on; opened from a message, the queue says it is empty (sc-203693).
+  if (open?.kind === 'held' && open.from == null && held.length === 0 && list.kind === 'loaded')
+    setOpen(null);
 
   useEffect(() => {
     if (!reads) return undefined;
@@ -937,12 +951,13 @@ export function EventMessages({
     open.kind === 'new' ||
     open.kind === 'automatic' ||
     open.kind === 'person' ||
-    open.kind === 'sent' ||
-    open.kind === 'held'
+    open.kind === 'sent'
       ? null
-      : open.kind === 'message'
-        ? (rows.find((row) => row.id === open.id)?.follows ?? open.id)
-        : open.id;
+      : open.kind === 'held'
+        ? (open.from?.of ?? null)
+        : open.kind === 'message'
+          ? (rows.find((row) => row.id === open.id)?.follows ?? open.id)
+          : open.id;
   const openConversation = conversations.find((one) => one.id === openId) ?? null;
   const newCountdown = open?.kind === 'message' ? open.newCountdown : undefined;
   const [newReadRetries] = useState(() => new WeakMap<GuestMessageDetails, number>());
@@ -968,7 +983,7 @@ export function EventMessages({
   const followToFolded = phone && followCheck != null;
   const pinsComposer = !composerInList && !followToFolded;
   const followIds =
-    open?.kind === 'message'
+    open?.kind === 'message' || open?.kind === 'held'
       ? (openConversation?.messages.slice(1) ?? []).map((one) => one.id).join(' ')
       : '';
   const [followed, setFollowed] = useState<{
@@ -1285,6 +1300,19 @@ export function EventMessages({
     setOpen({ kind: 'message', id });
   };
 
+  const openQueueFrom = (id: string) => {
+    lowerKeysBeside();
+    leaveWriting();
+    setOpen({ kind: 'held', from: { id, of: openId ?? id } });
+    again();
+  };
+  const backToQueued = ({ id, of }: { id: string; of: string }) => {
+    backFromQueue.current = id;
+    restoreFollowUp(of);
+    setOpen({ kind: 'message', id: of });
+  };
+
+  const queueFrom = open?.kind === 'held' ? open.from : undefined;
   const leavesReminder = leavesToGuest(reminder, open, openId);
   const back =
     open == null
@@ -1301,22 +1329,26 @@ export function EventMessages({
             ? editAgain
             : open.kind === 'reached'
               ? () => backFromReached(open.of)
-              : open.kind === 'automatic' || open.kind === 'held'
-                ? () => {
-                    const row = open.kind === 'automatic' ? autoRowRef : heldRowRef;
-                    setOpen(null);
-                    setTimeout(() => moveScreenReaderFocus(row.current), 350);
-                  }
-                : leavesReminder
-                  ? onLeaveReminder
-                  : () => {
-                      leaveWriting();
+              : queueFrom != null
+                ? () => backToQueued(queueFrom)
+                : open.kind === 'automatic' || open.kind === 'held'
+                  ? () => {
+                      const row = open.kind === 'automatic' ? autoRowRef : heldRowRef;
                       setOpen(null);
-                    };
+                      setTimeout(() => moveScreenReaderFocus(row.current), 350);
+                    }
+                  : leavesReminder
+                    ? onLeaveReminder
+                    : () => {
+                        leaveWriting();
+                        setOpen(null);
+                      };
   // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
   const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);
   const backLabel = t(
-    open?.kind === 'reached' || leavesReminder ? 'focusedScreen.back' : 'eventNav.messages',
+    open?.kind === 'reached' || queueFrom != null || leavesReminder
+      ? 'focusedScreen.back'
+      : 'eventNav.messages',
   );
   const backKey =
     open == null
@@ -1335,11 +1367,12 @@ export function EventMessages({
         ? {
             label: backLabel,
             go: () => latestBack.current?.(),
+            plain: queueFrom != null,
             ownBar,
           }
         : null,
     );
-  }, [goesBack, backKey, backLabel, ownBar, onBack]);
+  }, [goesBack, backKey, backLabel, queueFrom, ownBar, onBack]);
 
   useEffect(() => () => onBack(null), [onBack]);
 
@@ -1362,6 +1395,14 @@ export function EventMessages({
 
   const focusOnArrival = useCallback(
     (cancelled: () => boolean) => {
+      const queued = backFromQueue.current;
+      backFromQueue.current = null;
+      const way = queued == null ? null : heldWayRefs.get(queued)?.current;
+      if (way != null) {
+        moveScreenReaderFocus(way);
+        return;
+      }
+
       const body = focusBody.current;
       focusBody.current = false;
       if (body) {
@@ -1380,7 +1421,7 @@ export function EventMessages({
       }
       moveScreenReaderFocus(heading ?? chipRef.current);
     },
-    [focusConversationHeading, focusMessage],
+    [focusConversationHeading, focusMessage, heldWayRefs],
   );
 
   useEffect(() => {
@@ -3026,7 +3067,7 @@ export function EventMessages({
     draftRows.length === 0;
   const autoLine = entryLineOf(t, auto);
   const autoLit = kind === 'tabletLandscape' && open?.kind === 'automatic';
-  const heldLit = kind === 'tabletLandscape' && open?.kind === 'held';
+  const heldLit = kind === 'tabletLandscape' && open?.kind === 'held' && open.from == null;
   const heldLine = heldListLine(held, t);
 
   const titleSize = phone ? 30 : 26;
@@ -3448,6 +3489,17 @@ export function EventMessages({
           billing={organisation != null && roleHolds(organisation, 'billing.manage')}
           pushed={pushes}
           headRef={headRef}
+          back={
+            queueFrom == null || pushes ? null : (
+              <View style={styles.start}>
+                <Back
+                  label={shown == null ? t('eventNav.messages') : messageTitle(t, shown)}
+                  onPress={() => latestBack.current?.()}
+                  testID="messages.held.back"
+                />
+              </View>
+            )
+          }
           titleOf={(one) => {
             if (one.automatic != null)
               return t('eventMessages.held.fromAutomatic', {
@@ -3792,6 +3844,9 @@ export function EventMessages({
                         message={one}
                         notCancelled={wentLine(one.id)}
                         onWho={() => toWho(one.id)}
+                        queueRef={heldWayRefOf(one.id)}
+                        onQueue={held.length === 0 ? null : () => openQueueFrom(one.id)}
+                        wide={!phone}
                       />
                     ))
                   )}
@@ -4013,6 +4068,9 @@ export function EventMessages({
             message={shown}
             notCancelled={wentLine(shown.id)}
             onWho={() => setOpen({ kind: 'reached', id: shown.id, of: shown.id })}
+            queueRef={heldWayRefOf(shown.id)}
+            onQueue={held.length === 0 ? null : () => openQueueFrom(shown.id)}
+            wide={!phone}
           />
         ))
       );
@@ -4086,9 +4144,7 @@ export function EventMessages({
 
     const noRecipientsLeft = shown?.noRecipientsLeft === true;
     const reachedLine =
-      phone && open.kind === 'reached' && shown != null
-        ? reachedHeaderLine(t, shown, zone, locale)
-        : line;
+      open.kind === 'reached' && shown != null ? reachedHeaderLine(t, shown, zone, locale) : line;
     const reachedHead = phone ? (
       <View>
         <View style={styles.reachedTop}>
@@ -4115,12 +4171,19 @@ export function EventMessages({
         </View>
       </View>
     ) : (
-      <View style={styles.start}>
-        <Back
-          label={title === '' ? t('eventNav.messages') : title}
-          onPress={() => latestBack.current?.()}
-          testID="messages.back"
-        />
+      <View style={styles.reachedPane}>
+        <View style={styles.start}>
+          <Back
+            label={title === '' ? t('eventNav.messages') : title}
+            onPress={() => latestBack.current?.()}
+            testID="messages.back"
+          />
+        </View>
+        {reachedLine != null && (
+          <Text size={15} weight="medium" style={styles.secondary}>
+            {reachedLine}
+          </Text>
+        )}
       </View>
     );
 
@@ -5727,6 +5790,7 @@ const styles = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
+  reachedPane: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center' },
   bare: { padding: 0, gap: 0 },
