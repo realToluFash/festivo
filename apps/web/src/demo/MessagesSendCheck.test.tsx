@@ -308,6 +308,46 @@ describe.each(FLOWS)(
       ).toBeDefined();
     });
 
+    it.each([
+      ['Failed', COUNTING_MS],
+      ['TimedOut', COUNT_TIMES_OUT_MS],
+    ] as const)(
+      'stays open without a number for new guests in To, until they are counted, in %s',
+      SLOW,
+      async (opening, ms) => {
+        const check = await openAt(opening);
+        const card = within(check);
+        const uncounted = actions.map((name) => (name === SEND ? 'Send' : name));
+        const expectNoNumber = (why: string) => {
+          expect(card.getByText('Sending cannot be undone.')).toBeDefined();
+          expect(wordsOf(check)).not.toMatch(/\d/u);
+          for (const name of uncounted) {
+            const action = card.getByRole('button', { name });
+            const reason = document.getElementById(action.getAttribute('aria-describedby') ?? '');
+
+            expect(action.getAttribute('aria-disabled')).toBe('true');
+            expect(reason?.textContent).toContain(why);
+          }
+        };
+
+        fireEvent.click(document.querySelector('[data-focus="to-chip"]')!);
+        fireEvent.click(screen.getByRole('radio', { name: /^Hasn’t replied/u }));
+        expectNoNumber('Checking…');
+        await pass(ms + 100);
+        expect(card.getByRole('alert').textContent).toContain(FAILED);
+        if (prefix === 'inviteRecheck') expectNoNumber(FAILED);
+        else expect(card.getByRole('button', { name: /^Send to \d/u })).toBeDefined();
+
+        press('Try again');
+        await pass(COUNTING_MS + 100);
+        expect(card.queryByRole('alert')).toBeNull();
+        expect(card.getByText(/^Sending to \d+ people cannot be undone\.$/u)).toBeDefined();
+        expect(
+          card.getByRole('button', { name: /^Send to \d+ people$/u }).getAttribute('aria-disabled'),
+        ).toBe('false');
+      },
+    );
+
     it('sends once after a mixed check', SLOW, async () => {
       const check = await openAt('');
 
@@ -483,6 +523,24 @@ describe('An invitation’s send check with guests already invited (sc-204340)',
       expectCount('false');
     },
   );
+
+  it('says nothing of who already has theirs once To is for other guests', SLOW, async () => {
+    const check = await open('inviteRecheckAllHeld');
+    const card = within(check);
+
+    press('See all 87');
+    fireEvent.click(document.querySelector('[data-focus="to-chip"]')!);
+    fireEvent.click(screen.getByRole('radio', { name: /^Hasn’t replied/u }));
+    expect(card.queryByRole('button', { name: 'Back to the check' })).toBeNull();
+    expect(card.queryByText(/already ha/u)).toBeNull();
+    expect(card.getByText('Sending cannot be undone.')).toBeDefined();
+    tick('SMS');
+    expect(card.getByText('Sending cannot be undone.')).toBeDefined();
+    press('Let check 1 through');
+    expect(card.getByText('Sending cannot be undone.')).toBeDefined();
+    press('Let check 2 through');
+    expect(card.getByText(/^Sending to \d+ (person|people) cannot be undone\.$/u)).toBeDefined();
+  });
 
   it.each([
     ['inviteRecheckAllFailed', COUNTING_MS],

@@ -397,6 +397,15 @@ export function chipWords(
 }
 
 /** Refused for nobody only on a known zero: pass null while the count is not known. */
+/** To with no guest chosen, or no condition added yet. */
+export function nobodyIn(audience: Audience): boolean {
+  if (audience.kind !== 'who') return false;
+
+  return audience.pick === 'chosen'
+    ? (audience.chosen ?? []).length === 0
+    : audience.conditions.length === 0;
+}
+
 export function refusalOf(
   audience: Audience,
   groups: readonly Group[],

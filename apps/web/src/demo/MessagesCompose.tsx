@@ -72,6 +72,7 @@ import { PW } from './messagesPreviewWords.ts';
 import { StreamItems } from './MessagesStream.tsx';
 import { FollowHead, LockedTo } from './MessagesThread.tsx';
 import { ToPopover } from './MessagesTo.tsx';
+import { nobodyIn } from './messagesTo.ts';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsReachNamed, SmsShuts, SmsWait } from './MessagesSms.tsx';
 import { namedIn } from './cannotText.ts';
@@ -244,10 +245,13 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     recheck.ask(ticks);
   }
 
-  /** An answer still to come, or lost, was for the guests To had before. */
+  /** An open check was for the guests To had before, so it is asked again for these. */
   function pickTo(to: Draft['to']): void {
-    act({ kind: 'draft', draft: { to } });
-    if (current.step === 'check' && recheck.at !== 'known') recheck.ask(current.ticks);
+    if (current.step !== 'check' || checking) return act({ kind: 'draft', draft: { to } });
+    if (nobodyIn(to)) return act({ kind: 'draft', draft: { to, step: 'write' } });
+
+    act({ kind: 'draft', draft: { to, seeAll: false, going: undefined } });
+    recheck.ask(current.ticks, true);
   }
 
   function edit(): void {
@@ -261,6 +265,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     <CheckCard
       draft={draft}
       recheck={recheck}
+      uncounted={recheck.at !== 'known' && counted.unknown}
       onTicks={tick}
       onChange={edit}
       onLater={() => setLater(true)}
@@ -911,6 +916,7 @@ export function Composer({
 export function CheckCard({
   draft,
   recheck,
+  uncounted = false,
   onTicks,
   onChange,
   onLater,
@@ -918,6 +924,8 @@ export function CheckCard({
 }: {
   draft: Draft;
   recheck: SendCheck;
+  /** How many are in To is not known: no number is given in place of it. */
+  uncounted?: boolean;
   onTicks: (ticks: Draft['ticks']) => void;
   onChange: () => void;
   onLater: () => void;
@@ -968,7 +976,7 @@ export function CheckCard({
         <SmsClock hour={draft.hour} />
         <SmsShuts closed={draft.closed} closes={draft.closes} />
         <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-          {many('cannotUndo', check.count)}
+          {uncounted ? MW.cannotUndoUncounted : many('cannotUndo', check.count)}
         </p>
         {listing ? (
           <SeeAll check={check} onBack={() => seeAll(false)} />
@@ -994,7 +1002,7 @@ export function CheckCard({
             {...offButton(off)}
             onClick={() => (onGo == null ? act({ kind: 'press' }) : onGo())}
           >
-            {many('sendTo', check.count)}
+            {uncounted ? MW.send : many('sendTo', check.count)}
           </button>
           <button
             type="button"

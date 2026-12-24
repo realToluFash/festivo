@@ -52,7 +52,7 @@ import {
   whatsAppInvitationOf,
 } from './messagesInvite.ts';
 import type { OneGuest } from './messagesTo.ts';
-import { chipWords } from './messagesTo.ts';
+import { chipWords, nobodyIn } from './messagesTo.ts';
 import { CheckLoading, OnEscape, TickChip } from './MessagesCompose.tsx';
 import { COUNTING_MS, countKeyOf, useCounted } from './messagesCount.ts';
 import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
@@ -233,10 +233,15 @@ export function InviteCompose() {
     recheck.ask(ticks);
   }
 
-  /** An answer still to come, or lost, was for the guests To had before. */
+  /** An open check was for the guests To had before, so it is asked again for these. */
   function pickTo(to: Draft['to']): void {
-    act({ kind: 'draft', draft: { to } });
-    if (current.step === 'check' && recheck.at !== 'known') recheck.ask(current.ticks);
+    if (current.step !== 'check' || checking) return act({ kind: 'draft', draft: { to } });
+    if (nobodyIn(to)) return act({ kind: 'draft', draft: { to, step: 'write' } });
+
+    const { seeAll: _open, ...shut } = invite;
+
+    act({ kind: 'draft', draft: { to, invite: shut } });
+    recheck.ask(current.ticks, true);
   }
 
   function edit(): void {
@@ -707,7 +712,11 @@ function InviteCard({
       >
         <OnEscape then={listing == null ? back : () => seeAll(null)} />
         <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-          {refused == null ? many('cannotUndo', people) : refused.title}
+          {refused != null
+            ? refused.title
+            : recheck.others
+              ? MW.cannotUndoUncounted
+              : many('cannotUndo', people)}
         </p>
         <SmsClock hour={draft.hour} />
         {refused == null && <SmsShuts closed={draft.closed} closes={draft.closes} />}
@@ -722,6 +731,7 @@ function InviteCard({
               </p>
             ) : (
               check != null &&
+              !recheck.others &&
               check.already > 0 && (
                 <AlreadyInvited
                   check={check}
@@ -767,7 +777,7 @@ function InviteCard({
               {...offButton(!known)}
               onClick={onGo}
             >
-              {many('sendTo', people)}
+              {recheck.others ? MW.send : many('sendTo', people)}
             </button>
           )}
           <button type="button" className="desk-text" onClick={back}>
