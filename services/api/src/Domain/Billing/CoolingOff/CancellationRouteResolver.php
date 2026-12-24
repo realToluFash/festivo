@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\CoolingOff;
 
-use App\Domain\Billing\Cancellation\NoticeOutcome;
 use App\Domain\Billing\Tax\CountryTable;
 use App\Entity\Invoice;
-use App\Entity\NoticeEvidence;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\NoticeEvidenceKind as Kind;
@@ -22,9 +20,7 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-/** @phpstan-type Route array{kind: 'dated', day: string, zone: string}|array{kind: 'undated'}
- *
- *  @phpstan-import-type Notice from CoolingOffDeadline */
+/** @phpstan-type Route array{kind: 'dated', day: string, zone: string}|array{kind: 'undated'} */
 final readonly class CancellationRouteResolver
 {
     private const array UNDATED = ['kind' => 'undated'];
@@ -64,22 +60,21 @@ final readonly class CancellationRouteResolver
         $switches = self::yearlySwitches($payments);
         $qualifying = Iter\last($switches) ?? $first;
         $country = $qualifying->getPurchaseCountry();
-        $evidence = $this->noticeEvidenceRepository->findStandingOn($payments);
+        $notices = new PaymentNotices($this->noticeEvidenceRepository->findStandingOn($payments));
 
-        if (null === $country || '' === $country || Iter\any($evidence, static fn (NoticeEvidence $entry): bool => Kind::LaterReported === $entry->getKind())) {
+        if (null === $country || '' === $country || $notices->isLaterReported()) {
             return self::UNDATED;
         }
 
         return Iter\contains(CountryTable::EEA, $country)
-            ? $this->eea($qualifying, $country, $evidence)
-            : $this->elsewhere($country, $first, $payments, $switches, $evidence);
+            ? $this->eea($qualifying, $country, $notices)
+            : $this->elsewhere($country, $first, $payments, $switches, $notices);
     }
 
     /** @param non-empty-string $country
-     * @param list<NoticeEvidence> $evidence
      *
      *  @return ?Route */
-    private function eea(Invoice $purchase, string $country, array $evidence): ?array
+    private function eea(Invoice $purchase, string $country, PaymentNotices $notices): ?array
     {
         $transaction = $purchase->getProviderRef();
         $zones = Vec\map(DateTimeZone::listIdentifiers(DateTimeZone::PER_COUNTRY, $country), static fn (string $zone): DateTimeZone => new DateTimeZone($zone));
@@ -88,9 +83,9 @@ final readonly class CancellationRouteResolver
             null,
             null,
             [] === $zones ? [] : [$country => $zones],
-            [$transaction => self::noticeOn($purchase, $evidence)],
+            [$transaction => $notices->noticeOn($purchase)],
             $this->noticeCoverage,
-            [$transaction => self::givenOnAnyPayment($evidence)],
+            [$transaction => $notices->givenOnAnyPayment()],
         );
 
         if (null === $deadline || $this->clock->now() < $deadline['deadline']['endsAt']) {
@@ -117,11 +112,10 @@ final readonly class CancellationRouteResolver
     }
 
     /** @param list<Invoice> $payments
-     * @param list<Invoice>        $switches
-     * @param list<NoticeEvidence> $evidence
+     * @param list<Invoice> $switches
      *
      *  @return ?Route */
-    private function elsewhere(string $country, Invoice $first, array $payments, array $switches, array $evidence): ?array
+    private function elsewhere(string $country, Invoice $first, array $payments, array $switches, PaymentNotices $notices): ?array
     {
         $events = Vec\filter($payments, static fn (Invoice $payment): bool => $payment === $first
             || Iter\contains($switches, $payment)
@@ -132,12 +126,12 @@ final readonly class CancellationRouteResolver
             return self::UNDATED;
         }
 
-        $given = Iter\last(Vec\sort(Vec\map(self::givenOnAnyPayment($evidence), static fn (array $one): string => $one['at'])));
+        $given = Iter\last(Vec\sort(Vec\map($notices->givenOnAnyPayment(), static fn (array $one): string => $one['at'])));
         $newest = null;
         $latest = null;
 
         foreach ($events as $event) {
-            $newest = $this->windowOf($event, $country, self::outcomeOn($event, $evidence), $given);
+            $newest = $this->windowOf($event, $country, $notices->outcomeOn($event), $given);
 
             if (null === $newest) {
                 return self::UNDATED;
@@ -201,59 +195,6 @@ final readonly class CancellationRouteResolver
         }
 
         return $switches;
-    }
-
-    /** @param list<NoticeEvidence> $evidence
-     *
-     *  @return ?array{kind: Kind, on: ?string, source: non-empty-string} */
-    private static function outcomeOn(Invoice $payment, array $evidence): ?array
-    {
-        return NoticeOutcome::of(Vec\map(
-            Vec\filter($evidence, static fn (NoticeEvidence $entry): bool => $entry->getInvoice() === $payment),
-            static fn (NoticeEvidence $entry): array => ['kind' => $entry->getKind(), 'on' => $entry->getOnDay()?->format('Y-m-d'), 'source' => self::source($entry)],
-        ));
-    }
-
-    /** @param list<NoticeEvidence> $evidence
-     *
-     *  @return Notice */
-    private static function noticeOn(Invoice $payment, array $evidence): array
-    {
-        $outcome = self::outcomeOn($payment, $evidence);
-
-        if (null === $outcome) {
-            return [];
-        }
-
-        return match ($outcome['kind']) {
-            Kind::Late => ['late' => ['receivedOn' => $outcome['on'], 'source' => $outcome['source']]],
-            Kind::OnTime => ['timely' => $outcome['source']],
-            default => ['failed' => true],
-        };
-    }
-
-    /** @param list<NoticeEvidence> $evidence
-     *
-     *  @return list<array{at: string, source: non-empty-string}> */
-    private static function givenOnAnyPayment(array $evidence): array
-    {
-        $given = [];
-
-        foreach ($evidence as $entry) {
-            $day = $entry->getOnDay();
-
-            if (Kind::LaterGiven === $entry->getKind() && null !== $day) {
-                $given[] = ['at' => $day->format('Y-m-d'), 'source' => self::source($entry)];
-            }
-        }
-
-        return $given;
-    }
-
-    /** @return non-empty-string */
-    private static function source(NoticeEvidence $entry): string
-    {
-        return 'notice_evidence:' . $entry->getId()->toRfc4122();
     }
 
     /** @param array<string, mixed> $window */
