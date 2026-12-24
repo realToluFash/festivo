@@ -199,6 +199,7 @@ import {
   renewingSession,
   resumeBatch,
   runHeld,
+  finishBatch,
   KEPT_LOG_BYTES,
   trimMaestroLogs,
   maestroTarget,
@@ -8334,5 +8335,38 @@ describe('a renamed compose project (sc-182591)', () => {
     expect(composeProjectOverride(3, named('soirely-qa3b'))).toBe('soirely-qa3b');
     expect(() => composeProjectOverride('lan', named('x'))).toThrow(/lan/);
     expect(composeProjectOverride(3, named('soirely-qa3'))).toBeNull();
+  });
+});
+
+describe("finishing a batch's composed flows", () => {
+  const composed = () => {
+    const root = mkdtempSync(join(tmpdir(), 'batch-'));
+    const flows = join(root, '.batch');
+    const out = join(root, 'run');
+    mkdirSync(flows);
+    mkdirSync(out);
+    writeFileSync(join(flows, '_batch.yaml'), 'x');
+    return { root, flows, out };
+  };
+
+  it('prints the evidence line, then removes the flows once the batch passed', () => {
+    const { root, flows, out } = composed();
+    const said = [];
+    finishBatch(flows, out, {
+      passed: true,
+      say: (line) => said.push([line, existsSync(flows)]),
+    });
+    expect(said).toEqual([[`Evidence in ${out}`, true]]);
+    expect(existsSync(flows)).toBe(false);
+    expect(existsSync(out)).toBe(true);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('keeps them, stamped with when the run ended, when the batch failed', () => {
+    const { root, flows, out } = composed();
+    finishBatch(flows, out, { passed: false, say: () => {} });
+    expect(existsSync(join(flows, '_batch.yaml'))).toBe(true);
+    expect(existsSync(join(flows, '_ended'))).toBe(true);
+    rmSync(root, { recursive: true, force: true });
   });
 });

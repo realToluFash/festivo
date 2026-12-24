@@ -6921,7 +6921,7 @@ async function batch(args) {
   const gone = resumed.bundlerGone ? bundler : null;
   for (const line of batchSummary(ids, { passed, begun, crashed, unstarted, bundlerGone: gone }))
     console.log(`  ${line}`);
-  console.log(`Evidence in ${out}`);
+  finishBatch(flows, out, { passed: !failed.length });
   if (failed.length) {
     const failures = runs.filter((run) => !passed.has(runId(run)));
     console.log('Re-run each alone, cold:');
@@ -6929,6 +6929,14 @@ async function batch(args) {
       console.log(`  ${hint}`);
     process.exitCode = 1;
   }
+}
+
+// A batch that passed no longer needs the copy of the checks it composed. One that failed keeps
+// it, stamped with when it ended, for the daily sweep to clear a day later.
+export function finishBatch(flows, out, { passed, say = console.log }) {
+  say(`Evidence in ${out}`);
+  if (passed) rmSync(flows, { recursive: true, force: true });
+  else writeFileSync(join(flows, '_ended'), String(Date.now()));
 }
 
 export async function runHeld(

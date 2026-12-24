@@ -30,6 +30,8 @@ STACK_SECONDS = 30
 SIZE = re.compile(r"([\d.]+)\s*([kMGT]?B)", re.I)
 UNITS = {"b": 1e-9, "kb": 1e-6, "mb": 1e-3, "gb": 1, "tb": 1e3}
 SCRATCH_DAYS = 3
+BATCH_DAYS = 1
+BATCH_FLOWS = ".batch"
 SMALL_DAYS = 14
 SMALL_BYTES = 1_000_000
 RECENT_SECONDS = 60 * 60
@@ -413,7 +415,9 @@ def sweep_simulator_logs(say=print, look=simulator, system=sys.platform):
 def sweep_scratch(db, config, now=None, say=print, cwds=None):
     """Once a day, clears what testers left in `.qa/`: an entry whose stories have all passed
     QA or are Done, or one nothing has touched for three days, or fourteen for one under a
-    megabyte, unless its story is In QA under that tester. Then the worktrees (sweep_worktrees).
+    megabyte, unless its story is In QA under that tester. A composed batch in `.batch` goes
+    a day after its run last showed signs of life: the end stamp of a failed run, or the
+    newest file of the evidence folder beside it. Then the worktrees (sweep_worktrees).
     True when it swept."""
     now = now or time.time()
     period = int(now // SWEEP_SECONDS)
@@ -427,18 +431,37 @@ def sweep_scratch(db, config, now=None, say=print, cwds=None):
     for tester, scratch in scratch_folders(config):
         sweep_maestro_logs(scratch, now, say)
         held, freed, gone = held_stories(stories, tester), 0, 0
-        for entry in sweepable(scratch):
+        entries = list(sweepable(scratch))
+        alive = {}
+        for entry in entries:
+            if entry.parent.name == BATCH_FLOWS:
+                try:
+                    alive[entry.name] = footprint(scratch / entry.name)[0]
+                except OSError:
+                    pass
+        for entry in entries:
             numbers = set(STORY_NUMBER.findall(entry.name))
-            if entry.name.startswith((NEVER_SWEPT, ".")) or numbers & held:
+            composed = entry.parent.name == BATCH_FLOWS
+            if entry.name.startswith((NEVER_SWEPT, ".")) or (numbers & held and not composed):
                 continue
             try:
                 newest, size = footprint(entry)
             except OSError:
                 continue
-            days = SMALL_DAYS if size < SMALL_BYTES else SCRATCH_DAYS
-            if now - newest < days * SWEEP_SECONDS and \
-                    not finished(stories, numbers, EVIDENCE_DONE):
-                continue
+            if composed:
+                seen = alive.get(entry.name, 0)
+                if now - max(newest, seen) < BATCH_DAYS * SWEEP_SECONDS:
+                    if seen > newest:
+                        try:
+                            os.utime(entry, (seen, seen))
+                        except OSError:
+                            pass
+                    continue
+            else:
+                days = SMALL_DAYS if size < SMALL_BYTES else SCRATCH_DAYS
+                if now - newest < days * SWEEP_SECONDS and \
+                        not finished(stories, numbers, EVIDENCE_DONE):
+                    continue
             try:
                 if entry.is_dir() and not entry.is_symlink():
                     shutil.rmtree(entry)

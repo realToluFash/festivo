@@ -335,8 +335,53 @@ class Scratch(unittest.TestCase):
         self.sweep()
         self.assertTrue(all(path.exists() for path in kept))
 
+    def test_a_live_batch_composed_over_a_day_ago_keeps_its_flows(self):
+        flows, evidence = self.entry(".batch/sc10118", 2, size=10), self.entry("sc10118", 0)
+        self.sweep()
+        self.assertTrue(flows.exists())
+        self.assertTrue(evidence.exists())
+
+    def test_a_live_batch_keeps_its_flows_the_next_day_after_its_evidence_went(self):
+        store.put_story(self.db, {"id": 10118, "state": "Passsed QA", "done": False})
+        flows, evidence = self.entry(".batch/sc10118", 2, size=10), self.entry("sc10118", -0.5)
+        self.sweep(self.NOW + 0.99 * DAY)
+        self.assertFalse(evidence.exists())
+        self.assertTrue(flows.exists())
+        self.sweep(self.NOW + 1.01 * DAY)
+        self.assertTrue(flows.exists())
+
+    def test_the_evidence_going_first_in_a_sweep_does_not_take_a_live_batch_with_it(self):
+        store.put_story(self.db, {"id": 10118, "state": "Passsed QA", "done": False})
+        flows, evidence = self.entry(".batch/sc10118", 2, size=10), self.entry("sc10118", 0)
+        original = local.sweepable
+        first = lambda scratch: sorted(original(scratch), key=lambda e: e.parent.name == ".batch")
+        with mock.patch.object(local, "sweepable", first):
+            self.sweep()
+        self.assertTrue(flows.exists())
+
+    def test_a_batch_whose_last_sign_of_life_is_stale_loses_its_flows(self):
+        flows, evidence = self.entry(".batch/sc10118", 2, size=10), self.entry("sc10118", 1.5)
+        self.sweep()
+        self.assertFalse(flows.exists())
+
+    def test_flows_of_a_run_that_ended_under_a_day_ago_stay(self):
+        flows = self.entry(".batch/sc10118", 2, size=10)
+        ended = flows / "_ended"
+        ended.write_text("x")
+        os.utime(ended, (self.NOW - 0.6 * DAY, self.NOW - 0.6 * DAY))
+        self.sweep()
+        self.assertTrue(flows.exists())
+
+    def test_batch_flows_go_after_a_day_even_for_a_story_still_in_qa(self):
+        store.put_story(self.db, {"id": 10118, "state": "In QA", "done": False,
+                                  "comments": [{"text": "QA claim: qa3"}]})
+        old, recent = self.entry(".batch/sc10118", 2, size=10), self.entry(".batch/sc10200", 0.5)
+        self.sweep()
+        self.assertFalse(old.exists())
+        self.assertTrue(recent.exists())
+
     def test_old_batch_flows_go_and_recent_ones_and_the_folder_stay(self):
-        old, recent = self.entry(".batch/sc10118-ipad", 4), self.entry(".batch/sc10200", 1)
+        old, recent = self.entry(".batch/sc10118-ipad", 4), self.entry(".batch/sc10200", 0.5)
         self.sweep()
         self.assertFalse(old.exists())
         self.assertTrue(recent.exists())
