@@ -71,10 +71,6 @@
 
 /* ── The host's side: the cover's editor and New event ── */
 
-.ic-frame:has(.ic-art, .ev-photo) .ev-scrim {
-  display: none;
-}
-
 .ic-frame.is-photo:has(.ic-art, .ev-photo) {
   background: var(--colorInset);
 }

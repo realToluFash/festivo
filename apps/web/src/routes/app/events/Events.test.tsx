@@ -4636,6 +4636,7 @@ describe('The cover (sc-3590)', () => {
 
     expect(document.querySelector('.ev-new-cover')!.className).not.toBe(before);
     expect(document.querySelector('.ev-new-cover img')).toBeNull();
+    expect(document.querySelector('.ev-new-cover .ev-scrim')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Upload a photo' })).toBeDefined();
   });
 
@@ -4680,6 +4681,7 @@ describe('The cover (sc-3590)', () => {
     choose(file());
     await screen.findByRole('button', { name: 'Remove photo' });
     expect(document.querySelector('.ev-new-cover img')?.getAttribute('src')).toBe('blob:arch.jpg');
+    expect(document.querySelector('.ev-new-cover .ev-scrim')).toBeNull();
     expect(sent.map(({ line }) => line)).not.toContain('POST /api/orgs/org_1/event-cover-uploads');
 
     fireEvent.change(document.getElementById('event-name')!, { target: { value: 'Owambe' } });
