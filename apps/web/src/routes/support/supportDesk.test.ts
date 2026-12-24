@@ -28,6 +28,13 @@ describe('the staff support pages on the desk’s styles (sc-204721)', () => {
     expect(section[0]).toContain('18px');
   });
 
+  it('draws Billing’s quiet buttons with no box of the browser’s own, under every button class', () => {
+    const reset = cssRule(':where(.sb-page) button', BILLING);
+
+    expect(reset).toContain('border: 0;');
+    expect(reset).toContain('background: none;');
+  });
+
   it('centres Remove on the row of the field’s box, over the text button’s own alignment', () => {
     expect(cssRule('.desk-text', DESK)).toContain('align-self: flex-start;');
     expect(cssRule('.ct-contact', CONTRACT)).toContain('display: grid;');

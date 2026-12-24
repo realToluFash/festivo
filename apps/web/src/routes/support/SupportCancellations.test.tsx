@@ -1,13 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { TimeZoneOption } from '@soirely/api-client';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { api } from '../../api.ts';
+import { setLanguage } from '../../i18n/index.ts';
 import { __setSessionState } from '../../session.ts';
 import { membership } from '../../test-memberships.ts';
 import { atWideWidth } from '../../test-widths.ts';
+import { __forgetZoneCities } from '../../zoneCities.ts';
 import { routes } from '../index.tsx';
 
 type Json = Record<string, unknown>;
@@ -166,8 +170,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
+  await setLanguage(null);
+  __forgetZoneCities();
 });
 
 describe('Cancellations in the support console (sc-202823)', () => {
@@ -251,6 +257,46 @@ describe('Cancellations in the support console (sc-202823)', () => {
       ],
     ]);
     await waitFor(() => expect([times('cancellations'), times('invoices')]).toEqual([2, 2]));
+  });
+
+  it('names the zone’s city in the language shown, and keeps the zone and time chosen through a change of language', async () => {
+    const { sent } = await open({
+      'cancellations/question': () => json({ question: null }),
+      cancellations: () => json({ told: [{ code: 'recorded', params: {} }] }, 201),
+    });
+    vi.spyOn(api, 'timezones').mockImplementation(
+      async (language = 'en') =>
+        [
+          { id: 'Europe/London', city: language === 'en' ? 'London' : 'Londres' },
+        ] as TimeZoneOption[],
+    );
+    const dialog = await recordDialog();
+    type(dialog, { 'Date sent': '2026-11-09', 'Time sent': '09:15', 'Time zone': 'Europe/London' });
+    const zone = within(dialog).getByLabelText<HTMLSelectElement>('Time zone');
+    const readout = () => document.querySelector('.sx-case')?.textContent;
+    expect(zone.selectedOptions[0]?.textContent).toBe('London time');
+    expect(readout()).toContain('London time');
+
+    for (const [language, line] of [
+      ['es', 'Hora de Londres'],
+      ['fr', 'Heure de Londres'],
+      ['pt', 'Hora de Londres'],
+      ['en', 'London time'],
+    ] as const) {
+      await act(async () => {
+        await setLanguage(language);
+      });
+      await waitFor(() => expect(zone.selectedOptions[0]?.textContent).toBe(line));
+      expect(readout()).toContain(line);
+      expect(zone.value).toBe('Europe/London');
+    }
+
+    press(dialog, 'Record');
+    await waitFor(() =>
+      expect(sent.find(([path]) => path === 'cancellations')?.[1]).toMatchObject({
+        form: { date: '2026-11-09', time: '09:15', zone: 'Europe/London' },
+      }),
+    );
   });
 
   it('asks which cancellation the message is for when the API has to be told', async () => {

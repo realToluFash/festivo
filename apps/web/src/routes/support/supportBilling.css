@@ -10,6 +10,11 @@
   padding: var(--spaceXxl) var(--spaceLg);
 }
 
+:where(.sb-page) button {
+  border: 0;
+  background: none;
+}
+
 .sb-top {
   display: flex;
   flex-direction: column;
