@@ -175,6 +175,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Carte d’invitation et image de couverture** (sc-204385). Utilisez « carte d’invitation » pour
+  l’image que l’invité ouvre et « Image de couverture » pour la rubrique. L’interrupteur, la ligne
+  de couverture et le journal d’audit reprennent « Les invités peuvent ouvrir l’image entière ».
+
 - **Nombre d’invités joignables par SMS** (sc-204303, `web|mobile:eventMessages.smsReaches_*`).
   « Les SMS touchent {{count, number}} invité sur {{total, number}} » pour `one` (0 et 1),
   « invités » pour `other` et « d’invités » pour `many`.
