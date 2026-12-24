@@ -841,14 +841,14 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: flex-end;
   gap: 14px;
   min-height: 0;
   overflow-y: auto;
 }
 
-.mg-compose-body.is-top {
-  justify-content: flex-start;
+/* Not justify-content: flex-end, which puts what overflows above the top, where no scroll reaches it. */
+.mg-compose-body:not(.is-top) > :first-child {
+  margin-top: auto;
 }
 
 .mg-composer {
@@ -1061,6 +1061,11 @@ textarea.mg-field::placeholder {
   height: var(--sizeHit);
   border-radius: 50%;
   color: var(--colorAccent);
+}
+
+.mg-cond button[data-off] {
+  color: var(--colorInkSecondary);
+  cursor: default;
 }
 
 .mg-check {
@@ -1796,12 +1801,14 @@ textarea.mg-field::placeholder {
   justify-content: flex-end;
 }
 
+.mg-to-head .desk-text[data-off],
 .mg-acts .desk-text[data-off],
 .mg-check-acts .desk-text[data-off] {
   color: var(--colorInkTertiary);
   cursor: default;
 }
 
+.mg-to-head .desk-text[data-off]:hover,
 .mg-acts .desk-text[data-off]:hover,
 .mg-check-acts .desk-text[data-off]:hover {
   text-decoration: none;

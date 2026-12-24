@@ -538,6 +538,68 @@ describe('The invitation’s To while it is counted (sc-204243)', () => {
   });
 });
 
+describe('The invitation’s SMS and WhatsApp reach while its guests are counted (sc-204243)', () => {
+  const REACH = {
+    ...CHECK,
+    toldByWhatsApp: 1,
+    insteadOfTexts: 1,
+    cantBeToldByTexts: [
+      { guestId: 'g_ada', name: 'Ada Obi', reason: 'sms_destination_unavailable' },
+    ],
+    cantBeToldByWhatsApp: [{ guestId: 'g_ada', name: 'Ada Obi', reason: 'us_number' }],
+  };
+  const LINES = ['sms-reach', 'whatsapp-reach', 'instead-of-sms'];
+  const shown = (): string[] => LINES.filter((line) => screen.queryByTestId(line) != null);
+
+  async function reached(held: Held): Promise<void> {
+    const sent = open(held, { invite: 'notInvited' }, { check: () => json(REACH) });
+    await screen.findByRole('textbox', { name: /^Note for your guests/u });
+    for (const name of ['SMS', 'WhatsApp']) {
+      const box = screen.getByRole('checkbox', { name });
+      if (box.getAttribute('aria-checked') !== 'true') fireEvent.click(box);
+    }
+    await ms(1000);
+    expect(sent.filter(({ line }) => line.endsWith('/messages/check')).at(-1)?.body).toMatchObject({
+      channels: ['email', 'sms', 'whatsapp'],
+      kind: 'invitation',
+    });
+  }
+
+  it('shows no reach until the count is known', async () => {
+    const held = counts();
+    await reached(held);
+    waiting();
+    expect(shown()).toEqual([]);
+
+    await held.answer('notInvited', matching('notInvited', ['g_ada', 'g_bisi']));
+    await found();
+    expect(shown()).toEqual(LINES);
+  });
+
+  it('shows no reach once the count fails, until Try again finds it', async () => {
+    const held = counts();
+    await reached(held);
+    await held.answer('notInvited', unavailable);
+    const again = await lost();
+    expect(shown()).toEqual([]);
+
+    fireEvent.click(again);
+    await ms(1000);
+    expect(shown()).toEqual([]);
+    await held.answer('notInvited', matching('notInvited', ['g_ada', 'g_bisi']));
+    await found();
+    expect(shown()).toEqual(LINES);
+  });
+
+  it('shows no reach when the count is zero', async () => {
+    const held = counts();
+    await reached(held);
+    await held.answer('notInvited', matching('notInvited', []));
+    await nobody();
+    expect(shown()).toEqual([]);
+  });
+});
+
 describe('A scheduled edit while its guests are counted (sc-204243)', () => {
   it('saves the edits with the count lost', async () => {
     const held = counts();

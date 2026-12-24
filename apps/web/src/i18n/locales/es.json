@@ -8534,6 +8534,7 @@
     "cannotUndo_one": "El envío a {{count, number}} persona no se puede deshacer.",
     "cannotUndo_other": "El envío a {{count, number}} personas no se puede deshacer.",
     "cannotUndo_many": "El envío a {{count, number}} de personas no se puede deshacer.",
+    "cannotUndoUncounted": "El envío no se puede deshacer.",
     "goesOnPage": "Su mensaje aparece en la página de cada invitado.",
     "toldThere": "Soirely les avisa por {{channels}} de que lo tienen ahí.",
     "byEmail": "correo electrónico",

@@ -8534,6 +8534,7 @@
     "cannotUndo_one": "L’envoi à {{count, number}} personne ne pourra pas être annulé.",
     "cannotUndo_other": "L’envoi à {{count, number}} personnes ne pourra pas être annulé.",
     "cannotUndo_many": "L’envoi à {{count, number}} de personnes ne pourra pas être annulé.",
+    "cannotUndoUncounted": "L’envoi ne pourra pas être annulé.",
     "goesOnPage": "Votre message s’affiche sur la page de chaque invité.",
     "toldThere": "Soirely les en informe par {{channels}}.",
     "byEmail": "e-mail",

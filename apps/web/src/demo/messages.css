@@ -1195,12 +1195,7 @@
   overflow-y: auto;
 }
 
-/* Not flex-end, which the product's own rule sets: what overflows would sit above the top, where no scroll reaches it. */
-.mg-in > .mg-compose-body {
-  justify-content: flex-start;
-}
-
-.mg-in > .mg-compose-body:not(.is-top) > :first-child {
+.mg-compose-body:not(.is-top) > :first-child {
   margin-top: auto;
 }
 

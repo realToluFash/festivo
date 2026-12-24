@@ -8093,6 +8093,7 @@
     "checkName": "Check it before it goes",
     "cannotUndo_one": "Sending to {{count, number}} person cannot be undone.",
     "cannotUndo_other": "Sending to {{count, number}} people cannot be undone.",
+    "cannotUndoUncounted": "Sending cannot be undone.",
     "goesOnPage": "Your message goes on their page.",
     "toldThere": "Soirely tells them it is there by {{channels}}.",
     "byEmail": "email",
