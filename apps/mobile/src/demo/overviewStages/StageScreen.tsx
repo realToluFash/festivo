@@ -205,10 +205,17 @@ const FAILED = 'The event did not load. Check your connection and try again.';
 function Failed({ onRetry }: { onRetry: () => void }) {
   return (
     <ReadOut words={FAILED} style={styles.failedAt}>
-      <PlainCard testID="demo.overviewStages.failed">
+      <PlainCard radius={BOARD.radiusFailed} testID="demo.overviewStages.failed">
         <View style={styles.failed}>
           <JewelDisc jewel="ruby" glyph="failed" size={48} glyphSize={24} />
-          <Words size={17} line={1.4} weight="semibold" accessible style={styles.centred}>
+          <Words
+            size={17}
+            line={1.4}
+            weight="semibold"
+            accessible
+            textBreakStrategy="balanced"
+            style={styles.centred}
+          >
             {FAILED}
           </Words>
           <View style={styles.failedButton}>

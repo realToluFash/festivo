@@ -68,6 +68,7 @@ export const BOARD = {
   shadowChosen: '0 1px 3px rgba(13,13,18,0.12)',
   radiusCard: 18,
   radiusCover: 22,
+  radiusFailed: 22,
   gapCards: 16,
   gapTop: 12,
 } as const;

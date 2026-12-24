@@ -737,9 +737,17 @@ function TintButton({
   );
 }
 
-export function PlainCard({ children, testID }: { children: ReactNode; testID?: string }) {
+export function PlainCard({
+  children,
+  radius = BOARD.radiusCard,
+  testID,
+}: {
+  children: ReactNode;
+  radius?: number;
+  testID?: string;
+}) {
   return (
-    <View style={styles.plainCard} testID={testID}>
+    <View style={[styles.plainCard, { borderRadius: radius }]} testID={testID}>
       {children}
     </View>
   );
@@ -987,7 +995,6 @@ const styles = StyleSheet.create({
   plainCard: {
     borderWidth: 1,
     borderColor: BOARD.colorHairline,
-    borderRadius: BOARD.radiusCard,
     backgroundColor: tokens.colorCard,
     boxShadow: BOARD.shadowCard,
   },
