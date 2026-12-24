@@ -44,7 +44,7 @@ import {
   perHeadOf,
   headsOf,
   comparedCeilings,
-  planOf,
+  planFor,
   onlyErased,
   staffPayErased,
   totalsOf,
@@ -387,7 +387,7 @@ function AgainstPlan({
   onWashed: () => void;
 }) {
   const totals = totalsOf(m.lines);
-  const plan = planOf(m.ledger, totals);
+  const plan = planFor(m);
   const rows: [string, string, string | undefined, (string | undefined)?][] = [
     [
       W.planned,

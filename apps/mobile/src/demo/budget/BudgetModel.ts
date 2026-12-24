@@ -465,6 +465,20 @@ export function planOf(ledger: Ledger, totals: Totals = totalsOf()): Plan {
   };
 }
 
+const NO_QUOTES: Omit<Plan, 'planned'> = {
+  committed: 0,
+  paid: 0,
+  paidCount: 0,
+  stillToPay: 0,
+  scheduledCount: 0,
+  notScheduled: 0,
+};
+
+export function planFor(m: Pick<BudgetModel, 'ledger' | 'lines'>): Plan {
+  const plan = planOf(m.ledger, totalsOf(m.lines));
+  return onlyErased(m.lines) ? { ...plan, ...NO_QUOTES } : plan;
+}
+
 export function ledgerFor(state: BudgetState | null): Ledger {
   if (state === 'early_on')
     return { paid: {}, cancelled: [], unscheduled: PAYMENTS.map((payment) => payment.id) };

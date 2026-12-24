@@ -60,6 +60,7 @@ import {
   wholeState,
   LIVE_CHANGE,
   coveredLines,
+  planFor,
   onlyErased,
   staffPayErased,
 } from './BudgetModel.ts';
@@ -1037,5 +1038,10 @@ describe('every state the spec names has a link on the demo home', () => {
     for (const word of words) {
       expect(word).not.toMatch(/\b(AM|PM)\b|—/u);
     }
+  });
+
+  it('has no quotes or payments where Staff was the only cost', () => {
+    expect(planFor(startOf('staff_erased_only', ''))).toMatchObject({ committed: 0, paid: 0 });
+    expect(planFor(startOf('staff_erased', '')).committed).toBe(1890000);
   });
 });

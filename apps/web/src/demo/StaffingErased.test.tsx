@@ -239,6 +239,16 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     expect(screen.queryByText('Staff', { selector: '.py-pane .desk-row-name' })).toBeNull();
   });
 
+  it.each([
+    ['staff_erased', false],
+    ['staff_erased_no_line', true],
+  ])('%s offers See margin: %s', SLOW, async (state, offered) => {
+    await open(`?area=budget&state=${state}`);
+
+    expect(await screen.findByRole('button', { name: 'Add a cost' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'See margin' }) != null).toBe(offered);
+  });
+
   it.each(['staff_erased', 'staff_erased_no_line'])(
     'Add a cost does not offer Per staff hour in %s',
     SLOW,

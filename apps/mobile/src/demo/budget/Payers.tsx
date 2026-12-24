@@ -402,6 +402,7 @@ export function PayersPad({ m, locale, onSend, onWashed, onRetry }: PayersProps)
   const payers = payersOf(m.lines, list);
   const totals = totalsOf(m.lines);
   const gap = layout === 'landscape' ? tokens.space5xl : tokens.space3xl;
+  const erased = staffPayErased(m.lines);
   const none = onlyErased(m.lines);
   if (m.figures !== 'shown' || m.payers === 'none') return <PayersFirst m={m} onRetry={onRetry} />;
 
@@ -432,8 +433,10 @@ export function PayersPad({ m, locale, onSend, onWashed, onRetry }: PayersProps)
               <MoneyRow
                 title={W.hasAPayer}
                 line={withExcludes(
-                  none ? null : say.outOf(rangeOf(totals, (pence) => whole(pence, locale))),
-                  staffPayErased(m.lines) ? STAFF_ERASED.excludes : null,
+                  none
+                    ? null
+                    : `${say.outOf(rangeOf(totals, (pence) => whole(pence, locale)))}${erased ? '.' : ''}`,
+                  erased ? STAFF_ERASED.excludes : null,
                 )}
                 value={
                   none

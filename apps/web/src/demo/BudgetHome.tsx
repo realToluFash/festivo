@@ -593,7 +593,7 @@ export function BudgetHomeContent({
         <TextAction label="Add a cost" before="plus" onClick={() => setDialog('addCost')} />
         {!empty && (
           <>
-            {(enterprise || free) && holdsMargin && !readOnly && (
+            {(enterprise || free) && holdsMargin && !readOnly && !staffErased && (
               <TextAction
                 label={margin || marginLocked ? 'Hide margin' : 'See margin'}
                 onClick={() => setMarginFace((now) => !now)}
@@ -1874,11 +1874,13 @@ function AgainstPlan({
   lines: readonly CostLine[];
   payments: readonly Payment[];
 }) {
-  const figures = plan(lines, QUOTES, payments);
+  const figures = plan(lines, onlyErased(lines) ? [] : QUOTES, payments);
   const notPriced = lines.filter((one) => lineState(one) === 'notPriced').length;
-  const planned = lines.some((one) => one.erased)
-    ? STAFF_ERASED.planned(W.notPricedCount(notPriced))
-    : W.notPricedCount(notPriced);
+  const planned = onlyErased(lines)
+    ? STAFF_ERASED.excludes
+    : lines.some((one) => one.erased)
+      ? STAFF_ERASED.planned(W.notPricedCount(notPriced))
+      : W.notPricedCount(notPriced);
   const rows: readonly [string, string, number][] = [
     ['Planned', planned, figures.planned],
     ['Committed', 'What the vendors quoted', figures.committed],
