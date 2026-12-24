@@ -1,6 +1,5 @@
 import {
   ApiError,
-  type GuestCondition,
   type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDetails,
@@ -8,6 +7,7 @@ import {
   type PickableGuest,
 } from '@soirely/api-client';
 import {
+  type Who,
   formatEventClock,
   formatEventDate,
   formatEventMoment,
@@ -31,7 +31,7 @@ import { useZoneCity } from '../../../zoneCities.ts';
 import { SendCredits, SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
-import { useAudienceMatch } from './MessagesTo.tsx';
+import { InviteGuestListFailure } from './InviteGuestListFailure.tsx';
 import {
   type FieldHandle,
   InsertMenu,
@@ -42,6 +42,7 @@ import {
 import type { MessageRead } from './messagesArea.ts';
 import { gate } from './messagesGate.ts';
 import { zoneWords } from './messagesLater.ts';
+import { nobodyToPreview, useToCount } from './useToCount.ts';
 
 import './scheduledEditFooter.css';
 
@@ -606,9 +607,13 @@ export function EditBox({
   const [previewing, setPreviewing] = useState(false);
   const [gone, setGone] = useState<readonly string[]>([]);
   const now = useServerNow();
-  const counted = useAudienceMatch(held.eventId, conditionsAsked(message));
+  const previewButton = useRef<HTMLButtonElement>(null);
+  const counted = useToCount(held.eventId, whoCounted(message));
   const people = peopleOf(message, guests, counted.match?.guests ?? [], gone);
-  const previewOff = people.length === 0 ? t('eventMessages.nobodyToPreview') : null;
+  const previewOff = nobodyToPreview(counted, guests, people, gone)
+    ? t('eventMessages.nobodyToPreview')
+    : null;
+  const previewUnavailable = people.length === 0;
 
   function preview(on: boolean): void {
     setPreviewing(on);
@@ -807,12 +812,13 @@ export function EditBox({
         <div className="mg-tools is-editing">
           <InsertMenu onPick={(token) => field.current?.insert(token)} />
           <button
+            ref={previewButton}
             type="button"
             className="desk-text mg-preview-tool"
             aria-describedby={previewOff == null ? undefined : `${ids}-preview-off`}
             data-focus="preview"
-            {...offButton(previewOff != null)}
-            onClick={() => previewOff == null && preview(true)}
+            {...offButton(previewUnavailable)}
+            onClick={() => !previewUnavailable && preview(true)}
           >
             <Glyph name="eye" size={17} weight={2.2} />
             {t('eventMessages.preview')}
@@ -832,7 +838,18 @@ export function EditBox({
             </button>
           </span>
         </div>
-        {previewOff != null && guests != null && (
+        {counted.failed && (
+          <InviteGuestListFailure
+            checking={false}
+            message={t('eventMessages.countFailed')}
+            retryLabel={t('eventMessages.tryAgain')}
+            onRetry={() => {
+              previewButton.current?.focus();
+              counted.again();
+            }}
+          />
+        )}
+        {previewOff != null && (
           <p id={`${ids}-preview-off`} className="mg-why">
             <Glyph name="info" size={16} weight={2.2} />
             <span>{previewOff}</span>
@@ -861,12 +878,17 @@ export function EditBox({
   );
 }
 
-function conditionsAsked(message: GuestMessageDetails): GuestCondition[] | null {
-  if (message.audience !== 'conditions' || message.conditions == null) return null;
+/** Whom a Scheduled message's Preview has to count: only conditions are worked out, the rest is already known. */
+function whoCounted(message: GuestMessageDetails): Who {
+  if (message.audience !== 'conditions') return { kind: 'all' };
 
-  return message.conditions.map((shown) =>
-    shown.type === 'inGroup' ? { type: 'inGroup', groupId: shown.groupId } : shown,
-  );
+  return {
+    kind: 'conditions',
+    conditions: (message.conditions ?? []).map((shown) =>
+      shown.type === 'inGroup' ? { type: 'inGroup', groupId: shown.groupId } : shown,
+    ),
+    pick: 'who',
+  };
 }
 
 /** Who a Scheduled message would reach now, for its Preview: everyone, the guests its conditions match, or the guests it was written to. */
