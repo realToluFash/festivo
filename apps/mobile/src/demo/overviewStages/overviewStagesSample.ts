@@ -5,6 +5,7 @@ import {
   type Destination,
   type Figure,
   type NeedRow,
+  type Section,
   type Stage,
   type StageState,
   type Task,
@@ -69,6 +70,8 @@ export interface StageSample {
   replies: Replies | null;
   peopleStrong: string | null;
   peopleLine: string;
+  /** The cards of a board whose page stops short of the stage's own; null when it runs to the doors. */
+  drawn: readonly Section[] | null;
 }
 
 type Told = Omit<StageSample, 'stage'>;
@@ -116,6 +119,7 @@ function wedding(now: string, today: string, clock: string, draft = false) {
     hosts: HOSTS,
     replies: null,
     peopleStrong: null,
+    drawn: null,
   };
 }
 
@@ -342,6 +346,7 @@ const LONG_NAME: Told = {
   name: 'The Okonkwo-Adeyemi and Bakare families’ golden wedding anniversary weekend',
   startsAt: STARTS,
   endsAt: ENDS,
+  drawn: ['needs', 'run'],
 };
 
 function staged(told: Told): StageSample {
@@ -362,7 +367,7 @@ export const SAMPLES: Record<StageState, StageSample> = {
   longName: staged(LONG_NAME),
   loading: staged(PLANNING),
   failed: staged(PLANNING),
-  partFailed: staged({ ...DAY, needs: 'failed' }),
+  partFailed: staged({ ...DAY, needs: 'failed', drawn: ['needs', 'run', 'service'] }),
 };
 
 /** The sample as the app's own event card reads it, from the same start and end its stage comes from. */

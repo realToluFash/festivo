@@ -25,6 +25,7 @@ import {
   hrefOf,
   minutesLeft,
   needsTone,
+  pageOf,
   opensAtEnd,
   opensSentence,
   repliesWarning,
@@ -207,6 +208,23 @@ describe('the event overview by stage', () => {
     expect(doorsOf('planning')).toEqual(['about', 'settings']);
     expect(doorsOf('day')).toEqual(['people', 'about', 'settings']);
     expect(doorHref('people', 'setup')).toBe('/demo/overview-home-page?page=people&state=draft');
+  });
+
+  it('stops the page where its board stops it', () => {
+    expect(pageOf('day', null)).toEqual({
+      ...SECTIONS.day,
+      doors: ['people', 'about', 'settings'],
+    });
+    expect(pageOf('day', SAMPLES.longName.drawn)).toEqual({
+      phone: ['needs', 'run'],
+      left: ['needs', 'run'],
+      right: [],
+      doors: [],
+    });
+    expect(pageOf('day', SAMPLES.partFailed.drawn).phone).toEqual(['needs', 'run', 'service']);
+    for (const state of STAGE_STATES)
+      if (state !== 'longName' && state !== 'partFailed')
+        expect([state, SAMPLES[state].drawn]).toEqual([state, null]);
   });
 
   it('opens the demo’s own flows for the wedding and a stand-in page for the rest', () => {

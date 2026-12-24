@@ -29,12 +29,11 @@ import { StageToast } from './StageToast.tsx';
 import {
   type Door,
   LARGER_TEXT,
-  SECTIONS,
   type Section,
   type StageState,
   doorHref,
-  doorsOf,
   hrefOf,
+  pageOf,
 } from './overviewStagesRules.ts';
 import { SAMPLES, type StageSample, shownSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
@@ -107,7 +106,7 @@ function Loaded({ event, open, onRetry }: { event: StageSample; open: Open; onRe
   const across = layout === 'landscape';
   const { stage } = event;
   const openDoor = (door: Door) => router.push(doorHref(door, stage) as Href);
-  const order = SECTIONS[stage];
+  const page = pageOf(stage, event.drawn);
 
   const section = (key: Section) => {
     switch (key) {
@@ -151,14 +150,16 @@ function Loaded({ event, open, onRetry }: { event: StageSample; open: Open; onRe
         )}
       </View>
       {phone ? (
-        order.phone.map(section)
+        page.phone.map(section)
       ) : (
         <View style={[styles.columns, across && styles.columnsAcross]}>
-          <View style={[styles.column, across && styles.wide]}>{order.left.map(section)}</View>
-          <View style={[styles.column, across && styles.narrow]}>{order.right.map(section)}</View>
+          <View style={[styles.column, across && styles.wide]}>{page.left.map(section)}</View>
+          <View style={[styles.column, across && styles.narrow]}>{page.right.map(section)}</View>
         </View>
       )}
-      <DoorsCard doors={doorsOf(stage)} event={event} across={across} open={openDoor} />
+      {page.doors.length > 0 && (
+        <DoorsCard doors={page.doors} event={event} across={across} open={openDoor} />
+      )}
     </View>
   );
 }

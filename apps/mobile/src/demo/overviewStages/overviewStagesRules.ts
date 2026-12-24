@@ -346,6 +346,23 @@ export function doorsOf(stage: Stage): readonly Door[] {
     : ['people', 'about', 'settings'];
 }
 
+export interface StagePage {
+  phone: readonly Section[];
+  left: readonly Section[];
+  right: readonly Section[];
+  doors: readonly Door[];
+}
+
+/** A stage's cards and doors, or only the cards a board draws where its page stops short of them. */
+export function pageOf(stage: Stage, drawn: readonly Section[] | null): StagePage {
+  const all = SECTIONS[stage];
+  if (drawn == null) return { ...all, doors: doorsOf(stage) };
+
+  const kept = (keys: readonly Section[]) => keys.filter((key) => drawn.includes(key));
+
+  return { phone: kept(all.phone), left: kept(all.left), right: kept(all.right), doors: [] };
+}
+
 const WEDDING = '/demo/events/evt-wed-4';
 
 export const DESTINATIONS = {
