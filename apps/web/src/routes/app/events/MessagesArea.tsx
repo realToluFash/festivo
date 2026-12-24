@@ -422,6 +422,9 @@ interface Desk {
   cancels: OpenCancels;
   /** A follow-up's Cancel that ended with no certain answer, and how many have failed on it. */
   unanswered: (message: GuestMessageDetails, tries: number) => void;
+  /** A follow-up's Cancel is on its way, and its row stays until the answer or the end of the wait. */
+  asked: (message: GuestMessageDetails) => void;
+  answered: (id: string) => void;
 }
 
 /** Which message, its line, and how many Cancels have failed on it, so a repeat with the same words is said again. */
@@ -461,6 +464,7 @@ export function MessagesArea({
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const [missed, setMissed] = useState<ReadonlyMap<string, Missed>>(() => new Map());
   const cancels = useOpenCancels<Sent>(event.id);
+  const [asked, setAsked] = useState<ReadonlyMap<string, GuestMessageDetails>>(() => new Map());
   const [{ ask, refusedFollowUps }, setFollowUpReads] = useState<{
     ask: number;
     refusedFollowUps: ReadonlyMap<string, FollowUpRefusal>;
@@ -712,6 +716,8 @@ export function MessagesArea({
       const read = latestStream.current.get(message.id)?.message;
       if (read != null) cancelRead(read);
     },
+    asked: (message) => setAsked((was) => new Map(was).set(message.id, message)),
+    answered: (id) => setAsked((was) => new Map([...was].filter(([one]) => one !== id))),
   };
 
   function leaveCard(state?: typeof HANDLED_FOCUS): void {
@@ -1253,7 +1259,7 @@ export function MessagesArea({
               : null;
   const rows =
     list.kind === 'loaded'
-      ? withCancels(withStream(list.messages, list.readAt, stream), cancels).filter(
+      ? withCancels(withStream(list.messages, list.readAt, stream), cancels, asked).filter(
           (one) => !gone.has(one.id),
         )
       : [];
@@ -2051,18 +2057,22 @@ function changeTitle(changes: readonly ChangeKind[], t: TFunction): string {
 
 type Conversation = MessageConversation<GuestMessageRow>;
 
-/** A message whose Cancel is open keeps its row as it was sent, whatever the list's own read holds, until a read has it as sent. */
-function withCancels(rows: GuestMessageRow[], cancels: OpenCancels): GuestMessageRow[] {
-  const listedSent = new Set(rows.filter((row) => row.state === 'sent').map((row) => row.id));
+/** A message whose Cancel is on its way or open keeps its row, whatever the list's own read holds: counting down when the list has dropped it, then as it was sent, until a read has it as sent. */
+function withCancels(
+  rows: GuestMessageRow[],
+  cancels: OpenCancels,
+  asked: ReadonlyMap<string, GuestMessageDetails>,
+): GuestMessageRow[] {
+  const listed = new Map(rows.map((row) => [row.id, row.state]));
+  const open = [...cancels].flatMap(([id, one]) => {
+    const past = pastCountdown(one);
+    if (past == null) return listed.has(id) ? [] : [one.message];
 
-  return withMessages(
-    rows,
-    [...cancels].flatMap(([id, one]) => {
-      const message = pastCountdown(one);
+    return !isUnconfirmed(one) && listed.get(id) === 'sent' ? [] : [past];
+  });
+  const waiting = [...asked.values()].filter(({ id }) => !listed.has(id) && !cancels.has(id));
 
-      return message == null || (!isUnconfirmed(one) && listedSent.has(id)) ? [] : [message];
-    }),
-  );
+  return withMessages(rows, [...waiting, ...open]);
 }
 
 type PersonRow = Exclude<ConversationRow, { kind: 'message' }>;
@@ -5414,6 +5424,7 @@ function MessagePane({
     closeCancel(one.id);
     if (desk.missed.has(one.id)) desk.unmiss([one.id]);
     holdCountdown(one, countdownReads(one));
+    if (followUp) desk.asked(one);
     const stop = () => api.stopGuestMessageCountdown(desk.event.id, one.id);
     const cancelOutsideGate = one.kind === 'message' && one.goes !== 'later';
     const answer = cancelOutsideGate ? stop() : gate.write(stop);
@@ -5448,6 +5459,7 @@ function MessagePane({
       })
       .finally(() => {
         stopping.current.delete(one.id);
+        if (followUp) desk.answered(one.id);
       });
   }
 
