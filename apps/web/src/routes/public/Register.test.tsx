@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setConfig, config } from '../../config.ts';
+import { cssRule } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
 
 function at(path: string) {
@@ -105,6 +106,13 @@ describe('the way back from Create your account (sc-23277)', () => {
       '/sign-in',
     );
     expect(screen.queryByRole('button', { name: 'Back to sign in' })).toBeNull();
+  });
+
+  it('keeps the header button on one line beside its question', () => {
+    const rule = cssRule('.button.auth-new-button');
+
+    expect(rule, 'without these, Se connecter wraps from 320 to 352 px').toContain('flex: none;');
+    expect(rule).toContain('white-space: nowrap;');
   });
 
   it('opens Sign in from the header', async () => {

@@ -999,8 +999,10 @@ span {
 .button.auth-new-button {
   --buttonHit: var(--sizeControlDense);
 
+  flex: none;
   padding-block: 0;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .auth-footer {
