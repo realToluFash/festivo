@@ -7,6 +7,7 @@ import {
   type PlanPrice,
   RELEASE_FIXTURE,
   amountText,
+  amountsHeld,
   countryOptions,
   enterpriseView,
   introductoryPrice,
@@ -105,6 +106,16 @@ describe('The country’s row decides the currency, never the language', () => {
     expect(planPrice('free', rowOf('US'), null, true)?.month).toEqual({ value: 0, plus: null });
     expect(planPrice('enterprise', rowOf('GB'), 2000, false)).toBeNull();
     expect(taxLineShows(null, rowOf('GB'))).toBe(false);
+  });
+});
+
+describe('Euro prices held (sc-202137)', () => {
+  it('withholds every country billed in EUR, and no other', () => {
+    for (const country of ['FR', 'DE', 'IE']) {
+      expect(amountsHeld(rowOf(country), true)).toBe(true);
+      expect(amountsHeld(rowOf(country), false)).toBe(false);
+    }
+    for (const country of ['GB', 'US', 'NG']) expect(amountsHeld(rowOf(country), true)).toBe(false);
   });
 });
 
