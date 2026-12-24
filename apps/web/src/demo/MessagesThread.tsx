@@ -63,6 +63,12 @@ import {
   FOLLOW_REFUSED_FOCUS,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
+import { countKeyOf, useCounted } from './messagesCount.ts';
+import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
+import { Preview } from './MessagesPreview.tsx';
+import { PreviewBar } from './MessagesPreviewBar.tsx';
+import { isEditCountState } from './messagesPreviewCount.ts';
+import { useFooterWords } from './useFooterWords.ts';
 import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
 import { INVITE_WORLD } from './messagesInvite.ts';
 import { InviteCompose } from './MessagesInvite.tsx';
@@ -163,7 +169,7 @@ export function ConversationPane({
       ) : pane.kind === 'compose' ? (
         <ComposePane opening={state === 'to'} later={state === 'later'} />
       ) : pane.kind === 'reached' ? (
-        <ReachedView key={pane.thread} of={pane.of} thread={pane.thread} state={state} />
+        <ReachedView key={pane.at ?? pane.thread} of={pane.of} thread={pane.thread} state={state} />
       ) : pane.kind === 'convo' ? (
         <Thread key={pane.id} id={pane.id} state={state} onDone={onDone} onSortKey={onSortKey} />
       ) : (
@@ -1101,7 +1107,7 @@ function modeOf(state: MessagesState | null): SchedMode {
 
 /** A message scheduled for later (sc-3963): dashed until it goes, edited in the box, sent now through the check, or cancelled after asking. */
 function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState | null }) {
-  const { inbox, act, focus, say, tell, to: event } = useInbox();
+  const { inbox, act, focus, say, to: event } = useInbox();
   const [refused, setRefused] = useState(endedOf(sched) ? null : refusalOf(state));
   const [mode, setMode] = useState<SchedMode>(refused == null ? modeOf(state) : 'edit');
   const [words, setWords] = useState<Pick<Draft, 'subject' | 'body' | 'seed'>>({
@@ -1110,6 +1116,9 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
     seed: 0,
   });
   const [later, setLater] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const counted = useCounted(mode === 'edit' ? sched.to : undefined, event);
+  const footer = useFooterWords();
   const stop = useSendingStopped('composer', `sched:${sched.id}`);
   const ended = endedOf(sched);
   const ending = endLine(sched);
@@ -1123,8 +1132,26 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
     sched.outcome === 'sent' ? whoOf(inbox, 'sched', sched.id, event.book.groups).reach : null;
 
   function to(next: SchedMode, key: string): void {
+    setPreviewing(false);
     setMode(next);
     focus(key);
+  }
+
+  function preview(on: boolean): void {
+    setPreviewing(on);
+    focus(on ? 'preview-edit' : 'preview');
+  }
+
+  function save(): void {
+    setPreviewing(false);
+    if (refused != null) return focus('refused-save');
+    act({
+      kind: 'resched',
+      id: sched.id,
+      sched: { subject: words.subject, body: words.body },
+    });
+    say(MW.savedSaid);
+    to('waiting', 'edit');
   }
 
   return (
@@ -1132,7 +1159,11 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
       <Head
         lead={<LeadMark lead={{ kind: 'many' }} size={44} />}
         title={title}
-        line={[toLine(sched.to, event.book.groups), count, statusWord(sched)].join(' · ')}
+        line={[
+          toLine(sched.to, event.book.groups),
+          ...(isEditCountState(state) ? [] : [count]),
+          statusWord(sched),
+        ].join(' · ')}
       />
       <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={title}>
         <DayRule>{sched.day === CLOCK.slice(0, 10) ? NW.today : when.date}</DayRule>
@@ -1300,23 +1331,42 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
         )}
       </ol>
       <StoppedAbove stop={stop} />
-      {mode === 'edit' && !ended && (
+      {mode === 'edit' && !ended && !previewing && (
+        <CountHeld plan={event.plan} hold={counted} asking={countKeyOf(sched.to)} />
+      )}
+      {mode === 'edit' && !ended && previewing && (
+        <div className="mg-in is-compose">
+          <h2 className="desk-unseen">{MW.preview}</h2>
+          <div className="mg-compose-body is-top">
+            <Preview draft={{ ...draftOf(sched.to), ...words, ticks: sched.ticks }} />
+          </div>
+          <PreviewBar saves onEdit={() => preview(false)} onSend={save} />
+        </div>
+      )}
+      {mode === 'edit' && !ended && !previewing && (
         <Composer
           draft={words}
           tools
           refused={null}
           onDraft={(next) => setWords((now) => ({ ...now, ...next }))}
-          onPreview={() => tell(`${MW.preview} has its own design.`)}
-          onSend={() => {
-            if (refused != null) return focus('refused-save');
-            act({
-              kind: 'resched',
-              id: sched.id,
-              sched: { subject: words.subject, body: words.body },
-            });
-            say(MW.savedSaid);
-            to('waiting', 'edit');
-          }}
+          onPreview={() => preview(true)}
+          onSend={save}
+          previewWaits={counted.unknown}
+          previewOff={
+            !counted.unknown && counted.count === 0 ? (
+              <span lang={footer.lang}>{footer.nobodyToPreview}</span>
+            ) : null
+          }
+          listFailed={
+            counted.failed ? (
+              <CountLost
+                onRetry={() => {
+                  counted.again();
+                  focus('preview');
+                }}
+              />
+            ) : null
+          }
           editing={{ onChangeWhen: () => setLater(true) }}
         />
       )}

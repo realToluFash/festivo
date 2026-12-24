@@ -6,7 +6,8 @@ import { POPULATION } from './messagesPopulation.ts';
 import { TW } from './messagesToWords.ts';
 import { MW } from './messagesWords.ts';
 import { type ChooseView, chooseSeedOf, isChooseState } from './messagesChoose.ts';
-import { type CountPlan, countPlanOf } from './messagesCount.ts';
+import { type CountPlan, countPlanOf, opensUnnamed } from './messagesCount.ts';
+import { previewCountPlanOf } from './messagesPreviewCount.ts';
 
 /** Who gets it (sc-3957): conditions on the event's guests, counted live, saved under a name, and resolved when a message goes. */
 export { TW };
@@ -237,6 +238,13 @@ export const REPLIED_WORLD: World = {
     whoMatches(conditions, groups).filter((guest) => !waitedOn(guest)),
 };
 
+/** The same event once nobody is coming any more (sc-204243). */
+const NOBODY_COMING_WORLD: World = {
+  all: POPULATION.length,
+  matches: (conditions, groups) =>
+    whoMatches(conditions, groups).filter((guest) => guest.reply !== 'coming'),
+};
+
 export function worldOf(state: MessagesState | null): World {
   switch (state) {
     case 'countPendingNobody':
@@ -244,6 +252,10 @@ export function worldOf(state: MessagesState | null): World {
     case 'countSwitched':
     case 'countFailedNobody':
       return REPLIED_WORLD;
+    case 'editCountPendingNobody':
+    case 'editCountNobody':
+    case 'editCountFailedNobody':
+      return NOBODY_COMING_WORLD;
     default:
       return MESSAGES_WORLD;
   }
@@ -382,6 +394,27 @@ export function chipWords(
   const lead = (kept ? savedOf(book, pick)?.name : null) ?? MW.guestsWho;
 
   return count == null ? lead : `${lead} · ${countWords(count)}`;
+}
+
+/** To with no guest chosen, or no condition added yet. */
+export function nobodyIn(audience: Audience): boolean {
+  if (audience.kind !== 'who') return false;
+
+  return audience.pick === 'chosen'
+    ? (audience.chosen ?? []).length === 0
+    : audience.conditions.length === 0;
+}
+
+/** Whether both are the same guests, whatever To calls them: a name kept for the conditions changes nobody. */
+export function sameGuests(one: Audience, other: Audience): boolean {
+  if (one.kind === 'guest' && other.kind === 'guest') return one.guest.name === other.guest.name;
+  if (one.kind !== 'who' || other.kind !== 'who') return one.kind === other.kind;
+  if ((one.pick === 'chosen') !== (other.pick === 'chosen')) return false;
+
+  const partsOf = (to: typeof one) =>
+    [...new Set<string>(to.pick === 'chosen' ? to.chosen : to.conditions)].sort().join('|');
+
+  return partsOf(one) === partsOf(other);
 }
 
 /** Refused for nobody only on a known zero: pass null while the count is not known. */
@@ -763,8 +796,10 @@ export interface ToApi {
   addresses: boolean;
   world: World;
   plan: CountPlan | null;
-  /** Whether New message opens with To already counted, as a state's link shows it. */
+  /** Whether New message, Send invitations or Edit opens with To already counted, as a state's link shows it. */
   countedAtOpen: () => boolean;
+  unnamedAtOpen: boolean;
+  everyoneReplied: () => void;
   refused: (audience: Audience | undefined) => string | null;
   viewed: () => void;
 }
@@ -774,6 +809,7 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
   const [book, setBook] = useState(() => bookOf(state));
   const shown = useRef(false);
   const [seeded] = useState(writing);
+  const [allReplied, setAllReplied] = useState(false);
   const view = useCallback(() => (shown.current ? VIEW : viewOf(state, bookOf(state))), [state]);
   const refused = useCallback(
     (audience: Audience | undefined) =>
@@ -796,9 +832,11 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
       state !== 'manyDoneReadOnly',
     view,
     addresses: state !== 'chooseNoAddresses',
-    world: worldOf(state),
-    plan: countPlanOf(state),
+    world: allReplied ? REPLIED_WORLD : worldOf(state),
+    plan: allReplied ? null : (countPlanOf(state) ?? previewCountPlanOf(state)),
     countedAtOpen,
+    unnamedAtOpen: opensUnnamed(state),
+    everyoneReplied: () => setAllReplied(true),
     refused,
     viewed,
   };

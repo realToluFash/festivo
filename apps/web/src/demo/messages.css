@@ -831,12 +831,14 @@
   text-decoration: underline;
 }
 
+.mg-to-head .desk-text[data-off],
 .mg-acts .desk-text[data-off],
 .mg-check-acts .desk-text[data-off] {
   color: var(--colorInkTertiary);
   cursor: default;
 }
 
+.mg-to-head .desk-text[data-off]:hover,
 .mg-acts .desk-text[data-off]:hover,
 .mg-check-acts .desk-text[data-off]:hover {
   text-decoration: none;
@@ -1188,14 +1190,13 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: flex-end;
   gap: 14px;
   min-height: 0;
   overflow-y: auto;
 }
 
-.mg-compose-body.is-top {
-  justify-content: flex-start;
+.mg-compose-body:not(.is-top) > :first-child {
+  margin-top: auto;
 }
 
 .mg-composer {
@@ -1431,6 +1432,11 @@
   color: var(--colorAccent);
 }
 
+.mg-cond button[data-off] {
+  color: var(--colorInkSecondary);
+  cursor: default;
+}
+
 .mg-add-at .desk-text {
   font-size: 14px;
 }
@@ -1477,6 +1483,11 @@
 
 .mg-check-ink {
   font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-check .mg-check-sentence,
+.mg-check .mg-tick {
+  scroll-margin-block: var(--spaceLg);
 }
 
 .mg-recheck.is-empty {
@@ -1783,6 +1794,10 @@
 }
 
 .mg-preview-bar > .mg-send {
+  margin-left: auto;
+}
+
+.mg-preview-bar > .mg-save {
   margin-left: auto;
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { type UnsureSeen, unsureMoment } from '../../kit/unconfirmedSend.ts';
 import { sendWithout, waitsCheckOf } from './CheckWaits.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
 import {
@@ -25,7 +26,7 @@ import {
   type UnsureSendState,
   unsureLine,
 } from './UnsureSend.ts';
-import { type UnsureSeen, foundSaid, unsureMoment } from './UnsureSendSaid.ts';
+import { foundSaid } from './UnsureSendSaid.ts';
 
 const AT = { date: '2026-06-20', time: '09:00' };
 

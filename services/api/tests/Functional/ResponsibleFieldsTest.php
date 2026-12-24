@@ -29,6 +29,7 @@ use App\Entity\GuestDataHold;
 use App\Entity\GuestErasure;
 use App\Entity\GuestImport;
 use App\Entity\GuestMessage;
+use App\Entity\GuestMessageClosedAttempt;
 use App\Entity\GuestMessageTold;
 use App\Entity\GuestReplyLook;
 use App\Entity\GuestRequest;
@@ -153,6 +154,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         GuestImport::class . '::reversedBy' => self::HISTORY,
         GuestMessage::class . '::cancelledBy' => self::HISTORY,
         GuestMessage::class . '::createdBy' => self::HISTORY,
+        GuestMessageClosedAttempt::class . '::createdBy' => self::HISTORY,
         GuestMessageTold::class . '::markedBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
         GuestRequest::class . '::raisedBy' => self::HISTORY,

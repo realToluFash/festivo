@@ -4,16 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { pinched, zoomedIn, zoomedOut } from '../cardZoom.ts';
 import { HOLD_MS } from './guest.ts';
-import {
-  CARD_DESCRIPTION,
-  CARD_LOAD_MS,
-  CARD_REFRESH_MS,
-  GUEST_CARD_PAGES,
-  pinched,
-  zoomedIn,
-  zoomedOut,
-} from './guestCard.ts';
+import { CARD_DESCRIPTION, CARD_LOAD_MS, CARD_REFRESH_MS, GUEST_CARD_PAGES } from './guestCard.ts';
 
 const tested = config();
 const SEE = { name: 'See the invitation card' };

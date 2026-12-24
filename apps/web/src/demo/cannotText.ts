@@ -217,7 +217,7 @@ const ZONES: Readonly<Record<string, string>> = {
 };
 const EARLY = new Date('2026-11-03T08:20:00Z');
 
-function waitsFor(country: string): boolean {
+function waitsUntilNine(country: string): boolean {
   const zone = ZONES[country];
   if (zone == null) return false;
   const hour = Number(
@@ -227,6 +227,10 @@ function waitsFor(country: string): boolean {
   );
 
   return hour < 9 || hour >= 20;
+}
+
+export function waitingOf(countries: readonly string[], hour: Hour | undefined): number {
+  return hour === 'early' ? countries.filter(waitsUntilNine).length : 0;
 }
 
 export function goingOf(
@@ -241,7 +245,7 @@ export function goingOf(
 
   return {
     credits: textsCredits(countries.map((country) => ({ parts: 1, country }))),
-    waiting: hour === 'early' ? countries.filter(waitsFor).length : 0,
+    waiting: waitingOf(countries, hour),
   };
 }
 

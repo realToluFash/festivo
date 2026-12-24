@@ -4,6 +4,8 @@ import {
   COVER_MAX_BYTES,
   coverDimensionsRefusal,
   coverFileRefusal,
+  coverMayBlur,
+  coverOpensWhole,
   coverTypeOf,
   draggedPosition,
   coverRefusalWords,
@@ -37,6 +39,24 @@ describe('a cover photo (sc-3590)', () => {
     expect(coverDimensionsRefusal({ width: 1600, height: 674 })).toBe('dimensions');
     expect(coverDimensionsRefusal({ width: 1200, height: 675 })).toBeNull();
     expect(coverDimensionsRefusal(null)).toBeNull();
+  });
+
+  test.each([
+    { width: 1920, height: 1081, whole: false },
+    { width: 1616, height: 900, whole: false },
+    { width: 1617, height: 900, whole: true },
+    { width: 1080, height: 1920, whole: true },
+    { width: 3840, height: 2160, whole: false },
+    { width: 3232, height: 1800, whole: true },
+  ])('$width × $height opens whole: $whole, judged on the copy the API keeps', (size) => {
+    expect(coverOpensWhole(size)).toBe(size.whole);
+  });
+
+  test('a photo the frame must enlarge may look blurry', () => {
+    expect(coverMayBlur({ width: 1080, height: 1920 })).toBe(true);
+    expect(coverMayBlur({ width: 1600, height: 674 })).toBe(true);
+    expect(coverMayBlur({ width: 1200, height: 675 })).toBe(false);
+    expect(coverMayBlur({ width: 3840, height: 1200 })).toBe(true);
   });
 
   test('the slider names the part of the photo in the frame', () => {

@@ -597,6 +597,16 @@ export interface GuestPageSentMessage {
   text: string;
 }
 
+/** The hosts' own invitation card, whole (sc-203585): the largest copy of their cover. */
+export interface GuestPageCard {
+  url: string;
+  width: number | null;
+  height: number | null;
+  description: string | null;
+  /** The start, the end or the venue has changed since the card was made. */
+  outOfDate: boolean;
+}
+
 export interface GuestPage {
   guest: {
     fullName: string;
@@ -642,6 +652,8 @@ export interface GuestPage {
     /** The day to answer by, in `timeZone` (sc-3780); null when answers stay open until the start. */
     replyBy?: string | null;
   };
+  /** Null, or absent, unless the hosts let guests open it and the event is not called off. */
+  card?: GuestPageCard | null;
   /** The day this guest's answers closed by Reply by, in the event's zone; null while they may answer (sc-3780). */
   answersClosedOn?: string | null;
   /** After Not sure yet, while answers are open (sc-1363): the question with what qualifies today, the day saved, Don't ask me again, or nothing to show. */

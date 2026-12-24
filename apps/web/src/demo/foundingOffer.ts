@@ -132,9 +132,3 @@ export const STAFF_SAMPLES: Record<StaffState, StaffSample> = {
   founding_not_forty: sample({ ...FOUNDING, discount: '30' }),
   founding_none: sample(FIRST, { lastStart: null }),
 };
-
-export const CURRENCY_NAMES: Record<Currency, string> = {
-  USD: 'US dollars',
-  EUR: 'euros',
-  GBP: 'pounds sterling',
-};

@@ -11,6 +11,7 @@ use App\Domain\Messaging\ChangeNotices\UntoldChanges;
 use App\Domain\Messaging\Sms\EventSmsDestinations;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
+use App\Entity\User;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventPhase;
 use App\Enum\MailProviderReport;
@@ -73,10 +74,11 @@ final readonly class GuestMessageSerialiser
 
     /**
      * @param list<GuestMessage> $messages
+     * @param ?User              $viewer   told which send of theirs each of their own messages came from, as `attempt`
      *
      * @return list<array<string, mixed>>
      */
-    public function list(array $messages): array
+    public function list(array $messages, ?User $viewer = null): array
     {
         if ([] === $messages) {
             return [];
@@ -98,7 +100,7 @@ final readonly class GuestMessageSerialiser
 
         $names = $this->changeRecipientNames($messages);
 
-        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $channels, $dues, $isPresent, $names): array {
+        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $channels, $dues, $isPresent, $names, $viewer): array {
             [$message, $conditions] = $pair;
             $id = $message->getId()->toRfc4122();
 
@@ -110,6 +112,7 @@ final readonly class GuestMessageSerialiser
                 ...$this->summary($message, $conditions, $channels[$id]['channels'] ?? [], $dues[$id] ?? null, 0 < $recipients, $names),
                 ...$count,
                 'deliveries' => $recipients,
+                ...null !== $viewer && true === $message->getCreatedBy()?->getId()->equals($viewer->getId()) && null !== $message->getIdempotencyKey() ? ['attempt' => $message->getIdempotencyKey()] : [],
             ];
         });
     }

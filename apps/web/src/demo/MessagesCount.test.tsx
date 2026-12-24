@@ -7,13 +7,16 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
 import { resetInbox } from './messages.ts';
+import { ANSWER_MS } from './Messages.tsx';
 import { COUNTING_MS, COUNT_TIMES_OUT_MS } from './messagesCount.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
 const WAIT = { timeout: 8000 };
 const FAILED = 'We could not count the guests for this audience.';
+const NAMES_LOST = 'The guest list did not load.';
 const REFUSED = 'Nobody matches these conditions, so there is no one to send it to.';
+const REACHES = 'SMS reaches 9 of 25 · 16 have no mobile number';
 const NOBODY = 'No guests chosen yet, so there is nobody to preview it as.';
 
 async function messages(query: string): Promise<void> {
@@ -63,6 +66,7 @@ const message = (): HTMLElement => screen.getByRole('textbox', { name: 'Message'
 
 function noFailure(): void {
   expect(screen.queryByText(FAILED)).toBeNull();
+  expect(screen.queryByText(NAMES_LOST)).toBeNull();
   expect(retry()).toBeNull();
 }
 
@@ -91,6 +95,39 @@ async function tryAgain(): Promise<void> {
   await vi.waitFor(() => expect(document.activeElement).toBe(preview()));
 }
 
+function unnamed(name = 'Hasn’t replied · 25'): void {
+  noFailure();
+  expect(chip().textContent).toBe(name);
+  expect(off()).toBe('true');
+  expect(screen.queryByText(NOBODY)).toBeNull();
+  expect(screen.getByText(REACHES)).toBeDefined();
+}
+
+function namesLost(name = 'Hasn’t replied · 25'): void {
+  expect(chip().textContent).toBe(name);
+  expect(screen.getByRole('alert').textContent).toContain(NAMES_LOST);
+  expect(screen.queryByText(FAILED)).toBeNull();
+  expect(screen.queryByText(NOBODY)).toBeNull();
+  expect(retry()).not.toBeNull();
+  expect(off()).toBe('true');
+  expect(screen.getByText(REACHES)).toBeDefined();
+}
+
+async function namesAgain(): Promise<void> {
+  const button = retry() as HTMLElement;
+
+  button.focus();
+  fireEvent.click(button);
+  unnamed();
+  await vi.waitFor(() => expect(document.activeElement).toBe(preview()));
+}
+
+async function sendAndChange(): Promise<void> {
+  send();
+  await ms(COUNTING_MS);
+  fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+}
+
 function send(): void {
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 }
@@ -111,6 +148,16 @@ function nobody(): void {
   expect(off()).toBe('true');
   expect(screen.queryByText(/^SMS reaches/u)).toBeNull();
 }
+
+function refusedForNobody(): void {
+  nobody();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByText(REFUSED)).toBeDefined();
+  expect((document.activeElement as HTMLElement).dataset.focus).toBe('refused');
+}
+
+const seeWho = (): HTMLElement | null => screen.queryByRole('button', { name: 'See who' });
 
 describe('New message while its guests are counted (sc-203614)', () => {
   beforeEach(() => {
@@ -341,17 +388,218 @@ describe('New message while its guests are counted (sc-203614)', () => {
     expect(screen.getByRole('alertdialog')).toBeDefined();
   });
 
-  it('keeps the number the check found when the first count is lost after it', SLOW, async () => {
+  it('keeps the check’s number when the first count is lost after it', SLOW, async () => {
     await messages('state=countTimedOut');
     await ms(1000);
     waiting();
     send();
     await ms(COUNTING_MS);
     fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
-    counted25();
+    unnamed();
 
     await ms(COUNT_TIMES_OUT_MS);
+    namesLost();
+    await namesAgain();
+    await ms(COUNTING_MS);
     counted25();
+  });
+
+  it('asks once more by itself after the check found guests', SLOW, async () => {
+    await messages('state=countFailed');
+    await ms(COUNTING_MS);
+    lost();
+    await sendAndChange();
+    unnamed();
+    await ms(COUNTING_MS);
+    counted25();
+  });
+
+  it('says the list did not load when that ask is lost too, and asks no more', SLOW, async () => {
+    await messages('state=countFailedAgain');
+    await ms(COUNTING_MS);
+    lost();
+    await sendAndChange();
+    unnamed();
+    await ms(COUNTING_MS);
+    namesLost();
+    await ms(COUNT_TIMES_OUT_MS * 6);
+    namesLost();
+    await namesAgain();
+    await ms(COUNTING_MS);
+    counted25();
+    fireEvent.click(preview());
+    expect(await screen.findByRole('heading', { level: 3, name: /will see it$/u })).toBeDefined();
+  });
+
+  it('brings the line back when Try again does not find who they are', SLOW, async () => {
+    await messages('state=countNamesLostAgain');
+    await vi.waitFor(() => expect(document.activeElement).toBe(message()));
+    unnamed();
+    await ms(COUNTING_MS);
+    namesLost();
+    expect(document.activeElement).toBe(message());
+    await namesAgain();
+    await ms(COUNTING_MS);
+    namesLost();
+    expect(document.activeElement).toBe(preview());
+    await namesAgain();
+    await ms(COUNTING_MS);
+    counted25();
+  });
+
+  it('takes To to nobody when Try again finds that everyone has replied', SLOW, async () => {
+    await messages('state=countNamesLostNobody');
+    unnamed();
+    await ms(COUNTING_MS);
+    namesLost();
+    await namesAgain();
+    await ms(COUNTING_MS);
+    nobody();
+    expect(document.activeElement).toBe(preview());
+    send();
+    expect(screen.getByText(REFUSED)).toBeDefined();
+  });
+
+  it.each([
+    ['the check', false],
+    ['Send later', true],
+  ])('goes back to writing when Try again empties To with %s open', SLOW, async (_open, later) => {
+    await messages('state=countNamesLostNobody');
+    await ms(COUNTING_MS);
+    namesLost();
+    await namesAgain();
+    send();
+    expect(screen.getByRole('alertdialog')).toBeDefined();
+    if (later) {
+      fireEvent.click(document.querySelector('[data-focus="later"]') as HTMLElement);
+      expect(screen.getByRole('dialog')).toBeDefined();
+    }
+    await ms(COUNTING_MS);
+    refusedForNobody();
+  });
+
+  async function confirmedAsToEmpties(): Promise<void> {
+    await messages('state=countNamesLostNobody');
+    await ms(COUNTING_MS);
+    namesLost();
+    await namesAgain();
+    send();
+    fireEvent.click(screen.getByRole('button', { name: 'Send to 25 people' }));
+    await ms(COUNTING_MS);
+  }
+
+  it('leaves a confirmed Send to its own answer, which sends nothing to nobody', SLOW, async () => {
+    await confirmedAsToEmpties();
+    expect(screen.getByRole('alertdialog')).toBeDefined();
+    expect(screen.queryByText(REFUSED)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Send to 25 people' }).getAttribute('aria-disabled'),
+    ).toBe('true');
+
+    await ms(ANSWER_MS);
+    await ms(1);
+    refusedForNobody();
+    await ms(ANSWER_MS * 6);
+    refusedForNobody();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    pick('Coming');
+    expect(screen.queryByText(REFUSED)).toBeNull();
+  });
+
+  it('keeps that message as Not sent when the host has opened another', SLOW, async () => {
+    await confirmedAsToEmpties();
+    const list = within(screen.getByRole('region', { name: 'Messages' }));
+
+    fireEvent.click(list.getByRole('link', { name: /^Kwame Mensah/u }));
+    await ms(ANSWER_MS);
+
+    const row = list.getByRole('link', { name: /^New message, .*Not sent/u });
+
+    fireEvent.click(row);
+    await ms(COUNTING_MS);
+    refusedForNobody();
+  });
+
+  it('goes back to writing when the retry empties To while the check loads', SLOW, async () => {
+    await messages('assistant=beside&state=countNamesLostNobody');
+    fireEvent.click(screen.getByRole('button', { name: 'Use this draft' }));
+    await ms(COUNTING_MS);
+    lost();
+    fireEvent.click(retry() as HTMLElement);
+    send();
+    expect(screen.getByText('Loading the numbers')).toBeDefined();
+    await ms(COUNTING_MS);
+    refusedForNobody();
+    await ms(COUNTING_MS);
+    refusedForNobody();
+  });
+
+  it('offers See who only once the guests’ names are in', SLOW, async () => {
+    await messages('state=countNamesLost');
+    fireEvent.click(chip());
+    expect(seeWho()).toBeNull();
+    await ms(COUNTING_MS);
+    namesLost();
+    expect(seeWho()).toBeNull();
+    fireEvent.click(retry() as HTMLElement);
+    expect(seeWho()).toBeNull();
+    await ms(COUNTING_MS);
+    expect(seeWho()).not.toBeNull();
+  });
+
+  it('heads the Assistant’s draft with To’s number once everyone has replied', SLOW, async () => {
+    await messages('assistant=beside&state=countNamesLostNobody');
+    const headed = (count: number): HTMLElement[] =>
+      screen.queryAllByText(new RegExp(`^Draft for Hasn’t replied · ${count}$`, 'u'));
+
+    expect(headed(25)).not.toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Use this draft' }));
+    await ms(COUNTING_MS);
+    await tryAgain();
+    await ms(COUNTING_MS);
+    nobody();
+    expect(headed(25)).toHaveLength(0);
+    expect(headed(0)).not.toHaveLength(0);
+  });
+
+  it('opens the check from Send while the list is on its way, and after', SLOW, async () => {
+    await messages('state=countNamesLostAgain');
+    unnamed();
+    send();
+    expect(screen.getByRole('alertdialog')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+    await ms(COUNTING_MS);
+    namesLost();
+    send();
+    expect(screen.getByRole('alertdialog')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+    namesLost();
+  });
+
+  it('clears that line on a switch, and keeps the number for the same guests', SLOW, async () => {
+    await messages('state=countNamesLostAgain');
+    await ms(COUNTING_MS);
+    namesLost();
+    pickSaved('No reply yet');
+    unnamed('No reply yet · 25 guests');
+    await ms(COUNTING_MS);
+    namesLost('No reply yet · 25 guests');
+    pick('Coming');
+    noFailure();
+    await ms(COUNTING_MS);
+    expect(chip().textContent).toBe('Coming · 96');
+    expect(off()).toBe('false');
+  });
+
+  it.each([
+    ['es', 'No se ha podido cargar la lista de invitados.', 'Reintentar'],
+    ['fr', 'Impossible de charger la liste des invités.', 'Réessayer'],
+    ['pt', 'Não foi possível carregar a lista de convidados.', 'Tentar novamente'],
+  ])('says the list did not load in %s', SLOW, async (locale, line, action) => {
+    await messages(`state=countNamesLost&locale=${locale}`);
+    await ms(COUNTING_MS);
+    expect(screen.getByRole('alert').textContent).toContain(line);
+    expect(screen.getByRole('button', { name: action })).toBeDefined();
   });
 
   it.each([['countPendingNobody'], ['countFailedNobody']])(

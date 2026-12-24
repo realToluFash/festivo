@@ -80,6 +80,7 @@ import {
   type AskAgainWhen,
   type GuestAskAgain,
   type GuestPage,
+  type GuestPageCard,
   type GuestPageHostMessage,
   type GuestPageSentMessage,
   type GuestMeals,
@@ -184,6 +185,7 @@ import type {
   AutomaticSendDetails,
   GuestMessageEdit,
   GuestMessageList,
+  GuestMessageAttempt,
   GuestMessageSent,
   TrySmsCheck,
   GuestMessageWhatsApp,
@@ -1229,6 +1231,20 @@ export interface EventCover {
   position: number;
   description: string | null;
   sizes: { width: number; url: string }[];
+  /** The largest copy's size in pixels, on the hosts' own event alone (sc-203585); null until the server has measured an older cover. */
+  width?: number | null;
+  height?: number | null;
+  /** Guests can open the whole picture. */
+  guestsCanOpen?: boolean;
+  /** The start, the end or the venue differs from when the photo was saved, whether or not guests can open it. */
+  outOfDate?: boolean;
+}
+
+/** A photo uploaded and not yet saved, as a data URL, with the photo's own size. */
+export interface CoverUploadPreview {
+  url: string;
+  width: number;
+  height: number;
 }
 
 /** Where the browser PUTs the photo, with `contentType` as its Content-Type; `key` then names it to setEventCover. */
@@ -1242,6 +1258,8 @@ export interface CoverChange {
   uploadKey?: string;
   position: number;
   description: string | null;
+  /** Left out, it is off for a new photo and unchanged for the saved one (sc-203585). */
+  guestsCanOpen?: boolean;
 }
 
 export interface EventVenue {
@@ -6205,8 +6223,16 @@ export class ApiClient {
   }
 
   /** Who gets it's count and See who (sc-3957): refused 422 naming an unknown condition, or with none; 403 without messages.manage. */
-  audienceMatch(eventId: string, conditions: GuestCondition[]): Promise<AudienceMatch> {
-    return this.post<AudienceMatch>(`${this.messagesPath(eventId)}/audience`, { conditions });
+  audienceMatch(
+    eventId: string,
+    conditions: GuestCondition[],
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AudienceMatch> {
+    return this.post<AudienceMatch>(
+      `${this.messagesPath(eventId)}/audience`,
+      { conditions },
+      signal == null ? undefined : { signal },
+    );
   }
 
   audienceBook(
@@ -6261,6 +6287,20 @@ export class ApiClient {
       this.messagesPath(eventId),
       input.goes === 'countdown' ? { ...input, pressedAt: this.pressedAt() } : input,
       key == null ? undefined : { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  /** Looks up a send by the key and press it went with; it never sends (sc-203546). */
+  guestMessageAttempt(
+    eventId: string,
+    key: string,
+    pressedAt: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<GuestMessageAttempt> {
+    return this.post<GuestMessageAttempt>(
+      `${this.messagesPath(eventId)}/attempts`,
+      { key, pressedAt },
+      signal == null ? undefined : { signal },
     );
   }
 
@@ -9045,19 +9085,27 @@ export class ApiClient {
   }
 
   /** For a browser that cannot show the original (sc-13861); refused on `file` as setEventCover refuses it. */
-  async previewEventCoverUpload(organisationId: string, uploadKey: string): Promise<string> {
-    const body = await this.post<{ preview?: unknown }>(
+  async previewEventCoverUpload(
+    organisationId: string,
+    uploadKey: string,
+  ): Promise<CoverUploadPreview> {
+    const body = await this.post<{ preview?: unknown; width?: unknown; height?: unknown }>(
       `/api/orgs/${encodeURIComponent(organisationId)}/event-cover-uploads/preview`,
       { uploadKey },
     );
 
-    if (typeof body?.preview !== 'string' || !body.preview.startsWith('data:image/')) {
+    if (
+      typeof body?.preview !== 'string' ||
+      !body.preview.startsWith('data:image/') ||
+      typeof body.width !== 'number' ||
+      typeof body.height !== 'number'
+    ) {
       throw new Error(
         'The API answered a cover preview in a shape this client does not know. Check the event cover controller in services/api.',
       );
     }
 
-    return body.preview;
+    return { url: body.preview, width: body.width, height: body.height };
   }
 
   /** A photo uploaded and then not used, deleted so its original, metadata and all, is not kept. */
@@ -10930,7 +10978,10 @@ function refusalOf(raw: unknown): DeleteRefusal | null | undefined {
 function asEventCover(raw: unknown): EventCover | undefined {
   if (typeof raw !== 'object' || raw == null) return undefined;
 
-  const { position, description, sizes } = raw as Record<string, unknown>;
+  const { position, description, sizes, width, height, guestsCanOpen, outOfDate } = raw as Record<
+    string,
+    unknown
+  >;
   const parsed = Array.isArray(sizes)
     ? sizes.map((size: unknown) => {
         const { width, url } = (size ?? {}) as Record<string, unknown>;
@@ -10948,7 +10999,33 @@ function asEventCover(raw: unknown): EventCover | undefined {
   )
     return undefined;
 
-  return { position, description, sizes: parsed as EventCover['sizes'] };
+  return {
+    position,
+    description,
+    sizes: parsed as EventCover['sizes'],
+    ...(typeof guestsCanOpen === 'boolean'
+      ? {
+          width: typeof width === 'number' ? width : null,
+          height: typeof height === 'number' ? height : null,
+          guestsCanOpen,
+          outOfDate: outOfDate === true,
+        }
+      : {}),
+  };
+}
+
+function asGuestPageCard(raw: unknown): GuestPageCard | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { url, width, height, description, outOfDate } = raw as Record<string, unknown>;
+  if (typeof url !== 'string') return null;
+
+  return {
+    url,
+    width: typeof width === 'number' ? width : null,
+    height: typeof height === 'number' ? height : null,
+    description: typeof description === 'string' ? description : null,
+    outOfDate: outOfDate === true,
+  };
 }
 
 function asGuestPage(raw: unknown): GuestPage | null {
@@ -10956,6 +11033,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
   const {
     guest,
     event,
+    card,
     phase,
     started,
     onTheDay,
@@ -11059,6 +11137,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
       arrivalNote: typeof what.arrivalNote === 'string' ? what.arrivalNote : null,
       replyBy: typeof what.replyBy === 'string' ? what.replyBy : null,
     },
+    card: asGuestPageCard(card),
     answersClosedOn: typeof answersClosedOn === 'string' ? answersClosedOn : null,
     askAgain: asGuestAskAgain(askAgain),
     phase: shown,

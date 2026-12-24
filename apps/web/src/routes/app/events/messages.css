@@ -841,14 +841,14 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: flex-end;
   gap: 14px;
   min-height: 0;
   overflow-y: auto;
 }
 
-.mg-compose-body.is-top {
-  justify-content: flex-start;
+/* Not justify-content: flex-end, which puts what overflows above the top, where no scroll reaches it. */
+.mg-compose-body:not(.is-top) > :first-child {
+  margin-top: auto;
 }
 
 .mg-composer {
@@ -1063,6 +1063,11 @@ textarea.mg-field::placeholder {
   color: var(--colorAccent);
 }
 
+.mg-cond button[data-off] {
+  color: var(--colorInkSecondary);
+  cursor: default;
+}
+
 .mg-check {
   display: flex;
   flex-direction: column;
@@ -1084,6 +1089,18 @@ textarea.mg-field::placeholder {
 }
 
 .mg-check-line {
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-recheck.is-empty {
+  position: absolute;
+}
+
+.mg-recheck-line {
+  display: flex;
+  gap: var(--spaceSm);
+  align-items: center;
   color: var(--colorInkSecondary);
   font: 500 14px/1.45 var(--fontFamily);
 }
@@ -1712,10 +1729,14 @@ textarea.mg-field::placeholder {
   overflow-wrap: anywhere;
 }
 
+.mg-not-cancelled.is-unconfirmed {
+  --mgLineMark: var(--colorInkSecondary);
+}
+
 .mg-not-cancelled svg {
   flex: none;
   margin-top: 3px;
-  color: var(--colorAttention);
+  color: var(--mgLineMark, var(--colorAttention));
 }
 
 .mg-conds {
@@ -1780,12 +1801,16 @@ textarea.mg-field::placeholder {
   justify-content: flex-end;
 }
 
-.mg-acts .desk-text[data-off] {
+.mg-to-head .desk-text[data-off],
+.mg-acts .desk-text[data-off],
+.mg-check-acts .desk-text[data-off] {
   color: var(--colorInkTertiary);
   cursor: default;
 }
 
-.mg-acts .desk-text[data-off]:hover {
+.mg-to-head .desk-text[data-off]:hover,
+.mg-acts .desk-text[data-off]:hover,
+.mg-check-acts .desk-text[data-off]:hover {
   text-decoration: none;
 }
 
@@ -2062,6 +2087,11 @@ textarea.mg-field::placeholder {
   background: var(--colorAccentTint);
   box-shadow: none;
   color: var(--colorAccent);
+}
+
+.mg-check .mg-check-sentence,
+.mg-check .mg-tick {
+  scroll-margin-block: var(--spaceLg);
 }
 
 .mg-sms-named {

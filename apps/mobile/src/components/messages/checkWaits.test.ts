@@ -60,7 +60,7 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
       /if \(failed\.kind === 'notSent'\) \{\s*goingNow\(\{ notSent: failed\.words \}\);\s*return;/,
     );
     expect(card).toMatch(
-      /<\/View>\s*\{notSent != null && \(\s*<ReadOutAlertLine key=\{notSent\} text=\{notSent\} testID="messages\.check\.notSent" \/>/,
+      /<\/View>\s*\)\}\s*\{notSent != null && \(\s*<ReadOutAlertLine key=\{notSent\} text=\{notSent\} testID="messages\.check\.notSent" \/>/,
     );
   });
 
@@ -68,7 +68,10 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
     expect(page).toContain(
       "const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;",
     );
-    expect(page).toContain("kind: notSent != null ? 'pressFailed' : 'pressAgain',");
+    expect(page).toContain(
+      "const lineAtEnd = notSent ?? (unsureOf(draft) == null ? null : 'unsure');",
+    );
+    expect(page).toContain("kind: lineAtEnd != null ? 'pressFailed' : 'pressAgain',");
   });
 
   it('sends a press repeated after a failure with nothing changed under the same key, so it goes once', () => {

@@ -5,7 +5,7 @@ import { ChoosePanel } from './MessagesChoose.tsx';
 import { CHW, choseAudience, chosenIds, chw } from './messagesChoose.ts';
 import { MW, filled } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
-import { INVITE_WORLD } from './messagesInvite.ts';
+import { inviteWorldOf } from './messagesInvite.ts';
 import {
   type Audience,
   type Condition,
@@ -86,7 +86,7 @@ export function ToPopover({
   onNobody?: () => void;
   choosingFirst?: boolean;
   invite?: boolean;
-  /** New message's own count of To, which this list waits for too (sc-203614). */
+  /** The composer's own count of To, which this list waits for too (sc-203614). */
   counted?: Counted;
 }) {
   const { say, to: event } = useInbox();
@@ -110,7 +110,7 @@ export function ToPopover({
   const name = useId();
   const ids = useId();
   const groups = book.groups;
-  const world = invite ? INVITE_WORLD : event.world;
+  const world = invite ? inviteWorldOf(event.state) : event.world;
   const quicks = invite
     ? (['notInvited', 'coming', 'notReplied'] as const)
     : (['coming', 'notReplied'] as const);
@@ -128,7 +128,7 @@ export function ToPopover({
   const left = ADDABLE.filter((kind) =>
     kind === 'group' ? options.length > 0 : who?.includes(kind) !== true,
   );
-  const shown = !counting && count != null && count > 0;
+  const shown = !counting && counted?.unnamed !== true && count != null && count > 0;
 
   useEffect(() => {
     const target =

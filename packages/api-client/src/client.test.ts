@@ -3715,6 +3715,30 @@ describe('events (sc-1486)', () => {
     expect(bodies[2]).toMatchObject({ rates: 'sealed' });
   });
 
+  test('asks what became of a send by the key and press it went with (sc-203546)', async () => {
+    const asked: unknown[] = [];
+    const api = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      fetch: async (url, init) => {
+        asked.push(init?.method, new URL(String(url)).pathname, JSON.parse(String(init?.body)));
+
+        return new Response(JSON.stringify({ state: 'unknown' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+
+    await expect(api.guestMessageAttempt('e1', 'k1', '2026-12-24T09:00:00.000Z')).resolves.toEqual({
+      state: 'unknown',
+    });
+    expect(asked).toEqual([
+      'POST',
+      '/api/events/e1/messages/attempts',
+      { key: 'k1', pressedAt: '2026-12-24T09:00:00.000Z' },
+    ]);
+  });
+
   test.each([
     ['pauseEvent', 'pause', 'paused'],
     ['resumeEvent', 'resume', 'live'],

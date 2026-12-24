@@ -7,7 +7,7 @@ import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
 import { FOLLOW_UP, resetInbox } from './messages.ts';
 import { COUNTING_MS, COUNT_TIMES_OUT_MS } from './messagesCount.ts';
-import type { FollowCheckState } from './messagesFollowCheck.ts';
+import type { FollowCheckState } from './messagesSendCheck.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };

@@ -48,8 +48,9 @@ import {
   withoutCount,
 } from './SeatingModel.ts';
 import { AccessRequests } from './SeatingRequests.tsx';
-import { SeatingSectionButtons } from './SeatingSectionButtons.tsx';
+import { SeatingLinkHead } from '../../components/seating/SeatingLinkHead.tsx';
 import { Revealed } from '../../components/seating/SeatingReveal.tsx';
+import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
 import {
   FieldBox,
   Notice,
@@ -206,6 +207,7 @@ export function Legend() {
 }
 
 function Sections({ m, go }: { m: Seating; go: Go }) {
+  const words = useSeatingFrameWords();
   const write = editable(m);
   const rows = [
     ...m.sections.map((s) => ({
@@ -237,13 +239,18 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
   ];
   return (
     <View>
-      <Head
-        title={m.arrange === 'sectionLimit' ? say.sectionsCount(m.sections.length) : W.sections}
-        right={
+      <SeatingLinkHead
+        title={
+          m.arrange === 'sectionLimit'
+            ? words.sectionsAtLimit(m.sections.length)
+            : words.sections(m.sections.length)
+        }
+        link={
           write ? (
             <TextAction
-              label={W.addSection}
+              label={words.addASection}
               glyph="plus"
+              wraps
               onPress={() => go({ type: 'arrange', shows: 'sectionAdd' })}
               testID="seating.section.add"
             />
@@ -256,17 +263,19 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
 }
 
 function NothingChosen({ m, go }: { m: Seating; go: Go }) {
+  const words = useSeatingFrameWords();
   const write = editable(m);
   return (
     <>
       {m.arrange === 'sectionLimit' && <Notice words={W.sectionLimit} tone="red" />}
       <View>
-        <Head
-          title={W.room}
-          right={
+        <SeatingLinkHead
+          title={words.room}
+          link={
             write ? (
               <TextAction
-                label={W.roomSettings}
+                label={words.roomSettings}
+                wraps
                 onPress={() => go({ type: 'arrange', shows: 'roomSettings' })}
                 testID="seating.roomSettings"
               />
@@ -475,12 +484,13 @@ export function SectionButtons({ m, go }: { m: Seating; go: Go }) {
   const words = useSeatingFrameWords();
 
   return (
-    <SeatingSectionButtons
+    <SeatingSectionActions
       cancelLabel={words.cancel}
       addLabel={words.addSection}
       disabled={m.offline}
       onCancel={() => go({ type: 'arrange', shows: 'room' })}
       onAdd={() => go({ type: 'sectionAdd' })}
+      addTestID="seating.section.submit"
     />
   );
 }

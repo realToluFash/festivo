@@ -138,7 +138,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(183);
+    expect(SEATING_STATES).toHaveLength(184);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -3023,6 +3023,10 @@ describe('Add a section’s buttons at a large text size (sc-202773)', () => {
   it('lets Add section go under Cancel above the default text size, each label whole', () => {
     expect(buttons).toContain("pairWraps: { flexWrap: 'wrap' }");
     expect(buttons.match(/^ +grows$/gm)).toHaveLength(2);
+  });
+
+  it('gives each button the demo’s spaceXl sides, so French ends inside Name (sc-204195)', () => {
+    expect(buttons.match(/^ +sides=\{tokens\.spaceXl\}$/gm)).toHaveLength(2);
   });
 
   it('keeps the two in one row at the default text size in every language', () => {

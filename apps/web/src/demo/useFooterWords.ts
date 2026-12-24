@@ -6,7 +6,6 @@ import { leftOutWords } from '../routes/app/events/messagesArea.ts';
 
 import { type LeftOut, leftOutLine } from './guestsRemind.ts';
 import { CHW } from './messagesChoose.ts';
-import { countFailedLine } from './messagesCount.ts';
 import { PW } from './messagesPreviewWords.ts';
 import { MW } from './messagesWords.ts';
 
@@ -29,9 +28,10 @@ export function useFooterWords() {
     save: t('eventMessages.save', { lng }),
     noteHint: t('eventMessages.invite.noteHint', { lng }),
     noteForGuests: t('eventMessages.invite.noteForGuests', { lng }),
+    guestListFailed: t('eventMessages.guestListFailed', { lng }),
     optional: t('eventMessages.optional', { lng }),
     tryAgain: t('eventMessages.tryAgain', { lng }),
-    countFailed: countFailedLine(lng) ?? '',
+    countFailed: t('eventMessages.countFailed', { lng }),
     loadingNumbers: t('eventMessages.loadingNumbers', { lng }),
     nobodyToPreview:
       asked == null ? PW.nobodyToPreview : t('eventMessages.nobodyToPreview', { lng }),
