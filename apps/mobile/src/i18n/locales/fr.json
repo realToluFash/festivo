@@ -1845,7 +1845,7 @@
     "stale": "Le début, la fin ou le lieu de l’événement a changé depuis l’ajout de la carte. À l’ouverture, un avis renvoie les invités vers la page pour les informations à jour.",
     "replace": "Remplacer",
     "stopShowing": "Ne plus afficher",
-    "staleRow": "La carte d’invitation peut contenir des informations périmées. Ouvrez « Image de couverture » pour la remplacer ou ne plus l’afficher.",
+    "staleRow": "La carte d’invitation peut contenir des informations périmées. Ouvrez « Image de couverture » pour la remplacer ou ne plus l’afficher.",
     "notSaved": "Enregistrement impossible. Les invités voient toujours la dernière image de couverture enregistrée. Réessayez.",
     "rowGuestsCanOpen": "Image de couverture · Les invités peuvent ouvrir l’image entière"
   },
