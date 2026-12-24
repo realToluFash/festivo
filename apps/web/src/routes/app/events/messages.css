@@ -2082,6 +2082,11 @@ textarea.mg-field::placeholder {
   color: var(--colorAccent);
 }
 
+.mg-check .mg-check-sentence,
+.mg-check .mg-tick {
+  scroll-margin-block: var(--spaceLg);
+}
+
 .mg-sms-named {
   display: flex;
   flex-direction: column;

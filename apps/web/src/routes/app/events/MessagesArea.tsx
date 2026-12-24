@@ -222,7 +222,7 @@ import { useDeskFocus } from './useDeskFocus.ts';
 import { useAtMostEvery } from './useAtMostEvery.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import { SendCheckStatus } from './MessagesSendCheck.tsx';
-import { useToCount } from './useToCount.ts';
+import { COUNT_LOST_MS, useToCount } from './useToCount.ts';
 import {
   type FieldHandle,
   InsertMenu,
@@ -2775,8 +2775,6 @@ type Step =
   | { kind: 'recheck'; check: GuestMessageCheck; at: 'checking' | 'failed'; ask: number }
   | { kind: 'sending'; check: GuestMessageCheck };
 
-const RECHECK_LOST_MS = 10_000;
-
 function refusalWords(refusals: Refusals, t: TFunction): Partial<Record<Field, string>> {
   const words: Partial<Record<Field, string>> = {};
 
@@ -3007,6 +3005,10 @@ function ComposePane({
 
   function send(): void {
     if (off) return;
+    if (step.kind === 'recheck') {
+      desk.focus('check');
+      return;
+    }
     setFailure(null);
 
     const refusals = refusalsOf(who, subject, message);
@@ -3061,7 +3063,7 @@ function ComposePane({
       checked.current++;
       setStep({ kind: 'recheck', check: before, at: 'failed', ask });
     };
-    const timer = window.setTimeout(lose, RECHECK_LOST_MS);
+    const timer = window.setTimeout(lose, COUNT_LOST_MS);
 
     setStep({ kind: 'recheck', check: before, at: 'checking', ask });
     api

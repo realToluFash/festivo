@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setSessionState } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 
 const FAILED = 'We could not check who this message can reach.';
@@ -94,6 +95,12 @@ const MIXED = {
   peopleWaiting: 1,
   credits: { used: 2, after: 40 },
   rates: 'mixed',
+};
+const SHORT = {
+  ...MIXED,
+  toldByTexts: 3,
+  cantBeToldByTexts: abroad(1),
+  textsHeld: 2,
 };
 const NONE = {
   ...EMAIL,
@@ -298,6 +305,75 @@ describe('A follow-up’s send check while its channels change (sc-204301)', () 
     await pass(LOST_MS);
     expectMixed(check);
     expect(sends).toEqual([]);
+  });
+
+  it('hides the credits, the wait and Send without SMS while the channels are checked again', async () => {
+    const { check, sends, answer } = await onCheck();
+    tick('SMS');
+    await answer(1, json(SHORT));
+    expect(check.querySelector('.mg-credits')?.textContent).toMatch(/2 credits/u);
+    expect(check.querySelector('.mg-sms-wait')?.textContent).toMatch(/until 09:00/u);
+    expect(within(check).getByRole('button', { name: 'Send without SMS' })).toBeTruthy();
+    expect(within(check).getByRole('link', { name: 'Add credits' })).toBeTruthy();
+
+    const expectGone = () => {
+      expect(check.querySelector('.mg-credits, .mg-sms-wait, .mg-waits-past')).toBeNull();
+      expect(within(check).queryByRole('link', { name: 'Add credits' })).toBeNull();
+    };
+    tick('WhatsApp');
+    expectGone();
+    expectHeld(check, 'Checking…');
+    await answer(2, down());
+    expectGone();
+    expectHeld(check, FAILED);
+    expect(sends).toEqual([]);
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])(
+    'keeps a pending or lost check when the draft is sent with %o and Enter',
+    async (held) => {
+      const { check, checks, sends, answer } = await onCheck();
+      const press = async () => {
+        const box = screen.getByRole('textbox', { name: 'Message' });
+        box.focus();
+        fireEvent.keyDown(box, { key: 'Enter', ...held });
+        await waitFor(() => expect(document.activeElement).toBe(heading()));
+      };
+      tick('SMS');
+      await waitFor(() => expect(checks).toHaveLength(2));
+      await press();
+      expectHeld(check, 'Checking…');
+
+      await pass(LOST_MS);
+      expectHeld(check, FAILED);
+      await press();
+      expectHeld(check, FAILED);
+      expect(checks).toHaveLength(2);
+
+      fireEvent.click(within(check).getByRole('button', { name: 'Try again' }));
+      await answer(2, json(MIXED));
+      expectMixed(check);
+      expect(sends).toEqual([]);
+    },
+  );
+
+  it('gives a slow check the whole ten seconds', async () => {
+    const { check, answer } = await onCheck();
+    tick('SMS');
+    await pass(LOST_MS - 1_000);
+    expect(within(check).queryByRole('alert')).toBeNull();
+    expectHeld(check, 'Checking…');
+    await answer(1, json(MIXED));
+    expectMixed(check);
+  });
+
+  it('keeps the focused heading or channel clear of the pane’s edge when it scrolls', () => {
+    expect(
+      cssRule(
+        '.mg-check .mg-check-sentence,\n.mg-check .mg-tick',
+        stylesheet(import.meta.dirname, 'messages.css'),
+      ),
+    ).toContain('scroll-margin-block: var(--spaceLg);');
   });
 
   it('announces each check once, from a status already in the page', async () => {
