@@ -8,6 +8,7 @@ use App\Deletion\DeletionRecords;
 use App\Deletion\DeletionReplay;
 use App\Deletion\Pruner;
 use App\Deletion\Restorer;
+use App\Domain\Organisation\Http\MemberSerialiser;
 use App\Domain\Organisation\Invitations\InvitationSender;
 use App\Entity\Invitation;
 use App\Entity\Organisation;
@@ -272,6 +273,86 @@ final class UnacceptedInvitationErasureTest extends ApiTestCase
         self::assertSame($before, $entries());
     }
 
+    /** @return iterable<string, array{InvitationStatus, ?string}> */
+    public static function erasures(): iterable
+    {
+        yield 'expired' => [InvitationStatus::Pending, null];
+        yield 'declined' => [InvitationStatus::Declined, 'declined_at'];
+        yield 'withdrawn' => [InvitationStatus::Revoked, 'revoked_at'];
+    }
+
+    #[Test]
+    #[DataProvider('erasures')]
+    public function everyStoredEmailOfItGoesWithItAndNoOtherInvitationsDoes(InvitationStatus $status, ?string $endedColumn): void
+    {
+        $id = $this->ended($status, self::ENDED, $endedColumn);
+        $this->email($id, 'sent', '2027-02-22 03:56:01');
+        $this->email($id, 'failed', '2027-03-29 12:00:00');
+        $this->email($id, 'pending', null);
+        [$other] = self::invitationTo(self::RECIPIENT);
+        $this->db()->update('invitations', ['expires_at' => '2027-04-05 12:00:00'], ['id' => self::idOf($other)]);
+        $this->email(self::idOf($other), 'sent', '2027-03-29 12:00:00');
+
+        $this->runAt('2027-03-29 03:56:00');
+        self::assertSame([3, 3], $this->emailsOf($id));
+
+        $this->runAt('2027-03-30 03:56:00');
+        self::assertSame([0, 0], $this->emailsOf($id), 'the resend and the queued retry too');
+        self::assertSame([1, 1], $this->emailsOf(self::idOf($other)), 'to the same address, on its own clock');
+    }
+
+    #[Test]
+    public function thePurgeOfItsOrganisationTakesItsStoredEmailsEvenOneThatNamesNoOrganisation(): void
+    {
+        [$invitation] = self::invitationTo(self::RECIPIENT, $this->organisation);
+        $this->email(self::idOf($invitation), 'sent', '2027-03-01 12:00:00');
+        $this->deleteOrganisationAt('2027-03-01 12:00:00');
+
+        self::mockTime(new DateTimeImmutable('2027-03-31 12:00:00'));
+        self::service(Pruner::class)->prune();
+
+        self::assertSame([0, 0], $this->emailsOf(self::idOf($invitation)));
+    }
+
+    #[Test]
+    public function theFirstRunTakesTheEmailsOfAnInvitationErasedBeforeIt(): void
+    {
+        [$invitation] = self::invitationTo(self::RECIPIENT, $this->organisation);
+        $id = self::idOf($invitation);
+        $this->email($id, 'sent', '2027-03-01 12:00:00');
+        $this->db()->delete('invitations', ['id' => $id]);
+
+        $this->runAt('2027-03-02 03:56:00');
+
+        self::assertSame([0, 0], $this->emailsOf($id));
+    }
+
+    #[Test]
+    public function aRestoreErasesItsStoredEmailsAgainBeforeTheyCanBeSent(): void
+    {
+        $id = $this->ended(InvitationStatus::Declined, '2027-03-07 12:00:00', 'declined_at');
+        $backup = $this->db()->fetchOne('SELECT to_jsonb(i) FROM invitations i WHERE id = :id', ['id' => $id]);
+        $this->runAt('2027-03-30 03:56:00');
+        $this->db()->executeStatement('INSERT INTO invitations SELECT * FROM jsonb_populate_record(NULL::invitations, CAST(:held AS jsonb))', ['held' => $backup]);
+        $this->email($id, 'pending', null);
+
+        self::em()->clear();
+        self::service(DeletionReplay::class)->run();
+
+        self::assertSame([0, 0], $this->emailsOf($id));
+    }
+
+    #[Test]
+    public function theDateItWasLastSentOutlivesItsDeliveryRecord(): void
+    {
+        [$invitation] = self::invitationTo(self::RECIPIENT, $this->organisation);
+        $this->db()->update('invitations', ['created_at' => '2027-01-01 12:00:00', 'expires_at' => '2027-03-08 12:00:00'], ['id' => self::idOf($invitation)]);
+        self::em()->clear();
+        $kept = self::em()->find(Invitation::class, $invitation->getId()) ?? self::fail('erased');
+
+        self::assertSame('2027-03-01T12:00:00+00:00', MemberSerialiser::invitation($kept, new DateTimeImmutable('2027-03-31 12:00:00'))['sentAt']);
+    }
+
     private function ended(InvitationStatus $status, string $expiresAt, ?string $endedColumn): string
     {
         [$invitation] = self::invitationTo(self::RECIPIENT, $this->organisation);
@@ -301,6 +382,31 @@ final class UnacceptedInvitationErasureTest extends ApiTestCase
         self::assertSame(Command::SUCCESS, $tester->execute([]));
 
         return $tester->getDisplay();
+    }
+
+    private function email(string $invitation, string $status, ?string $finishedAt): void
+    {
+        $this->db()->executeStatement(
+            <<<'SQL'
+                WITH copy AS (
+                    INSERT INTO scheduled_notifications (id, type, cancellation_key, source_id, trigger, due_at, audience, payload, priority, status, created_at, finished_at)
+                    VALUES (gen_random_uuid(), 'mail.invitation', gen_random_uuid()::text, :invitation || ':' || gen_random_uuid(), '{}', '2027-02-22 03:56:00', '{}', '{}', 0, 'fanned_out', '2027-02-22 03:56:00', '2027-02-22 03:56:00')
+                    RETURNING id, type, source_id, due_at, created_at
+                )
+                INSERT INTO notification_deliveries (id, scheduled_notification_id, type, source_id, recipient_kind, recipient_id, channel, priority, status, due_at, next_attempt_at, attempts, created_at, finished_at)
+                SELECT gen_random_uuid(), id, type, source_id, 'person', gen_random_uuid(), 'email', 0, :status, due_at, due_at, 0, created_at, CAST(:finished AS timestamp)
+                FROM copy
+                SQL,
+            ['invitation' => $invitation, 'status' => $status, 'finished' => $finishedAt],
+        );
+    }
+
+    /** @return array{int, int} the queued rows and the delivery records */
+    private function emailsOf(string $invitation): array
+    {
+        $count = fn (string $table): int => Type\int()->coerce($this->db()->fetchOne('SELECT COUNT(*) FROM ' . $table . " WHERE split_part(source_id, ':', 1) = :id", ['id' => $invitation]));
+
+        return [$count('scheduled_notifications'), $count('notification_deliveries')];
     }
 
     private function exists(string $id): bool

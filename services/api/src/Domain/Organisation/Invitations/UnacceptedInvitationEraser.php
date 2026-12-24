@@ -26,6 +26,7 @@ final readonly class UnacceptedInvitationEraser implements PurgedRowRemoverInter
     public function __construct(
         private EntityManagerInterface $entityManager,
         private DeletionRecorder $deletionRecorder,
+        private InvitationMailEraser $invitationMailEraser,
         private ClockInterface $clock,
     ) {
     }
@@ -55,6 +56,8 @@ final readonly class UnacceptedInvitationEraser implements PurgedRowRemoverInter
                 ],
                 ['cutoff' => Types::DATETIME_IMMUTABLE],
             ));
+
+            $this->invitationMailEraser->eraseOrphaned();
 
             if ([] !== $ids) {
                 $this->deletionRecorder->deleted(RecordedDeletionKind::Invitation, Vec\map($ids, Uuid::fromString(...)), $now, null);
