@@ -108,7 +108,17 @@ export type CreditChannel = 'whatsapp' | 'sms' | 'ai_request';
 
 /** One line of the credits list (sc-99054): an entry, or a day's use of one channel summed. A refund adds to the balance when support credits back use, and takes away when a pack's payment is refunded; a move adds on the account the credits arrive at and takes away on the one they leave. */
 export type CreditLine = { key: string; at: string; credits: number } & (
-  | { kind: 'bought' | 'included' | 'lapsed' | 'refunded' | 'granted' | 'moved' }
+  | {
+      kind:
+        | 'bought'
+        | 'included'
+        | 'lapsed'
+        | 'refunded'
+        | 'granted'
+        | 'moved'
+        | 'reversed'
+        | 'restored';
+    }
   | { kind: 'used'; channel: CreditChannel; units: number }
 );
 
@@ -586,7 +596,16 @@ export interface ContractSetUp {
   reason: string;
 }
 
-const LINE_KINDS = ['bought', 'included', 'lapsed', 'refunded', 'granted', 'moved'] as const;
+const LINE_KINDS = [
+  'bought',
+  'included',
+  'lapsed',
+  'refunded',
+  'granted',
+  'moved',
+  'reversed',
+  'restored',
+] as const;
 const CHANNELS: readonly CreditChannel[] = ['whatsapp', 'sms', 'ai_request'];
 
 export function creditLinesOf(raw: unknown): CreditLine[] {

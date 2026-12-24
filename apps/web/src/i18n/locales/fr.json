@@ -10776,6 +10776,8 @@
       "lapsed": "Crédits inclus non reportés",
       "returned": "Crédits restitués pour des messages en échec",
       "packRefunded": "Pack de crédits remboursé",
+      "packReversed": "Paiement du pack de crédits annulé",
+      "packRestored": "Paiement du pack de crédits rétabli",
       "granted": "Ajoutés par l’assistance Soirely",
       "movedIn": "Crédits transférés depuis un autre compte de facturation",
       "movedOut": "Crédits transférés vers un autre compte de facturation",

@@ -19,6 +19,14 @@ class CreditPackPurchase
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $failedAt = null;
 
+    /** How many of its credits the refunds and reversals in force cover, taken back or already spent (sc-201663). */
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $creditsCovered = 0;
+
+    /** For reconciliation: the provider has not said how far a refund and a reversal of it overlap, so the larger counts. Its adjustments carry their references. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $overlapUnclear = false;
+
     public function __construct(
         #[ORM\Id]
         #[ORM\Column(type: Types::STRING, length: 64)]
@@ -67,6 +75,26 @@ class CreditPackPurchase
     public function getCredits(): int
     {
         return $this->credits;
+    }
+
+    public function getCreditsCovered(): int
+    {
+        return $this->creditsCovered;
+    }
+
+    public function setCreditsCovered(int $creditsCovered): void
+    {
+        $this->creditsCovered = $creditsCovered;
+    }
+
+    public function isOverlapUnclear(): bool
+    {
+        return $this->overlapUnclear;
+    }
+
+    public function setOverlapUnclear(bool $overlapUnclear): void
+    {
+        $this->overlapUnclear = $overlapUnclear;
     }
 
     public function getPaidAt(): ?DateTimeImmutable

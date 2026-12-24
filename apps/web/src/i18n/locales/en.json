@@ -10089,6 +10089,8 @@
       "lapsed": "Included credits not carried over",
       "returned": "Credits returned for failed messages",
       "packRefunded": "Credit pack refunded",
+      "packReversed": "Credit pack payment reversed",
+      "packRestored": "Credit pack payment restored",
       "granted": "Added by Soirely support",
       "movedIn": "Credits moved from another billing account",
       "movedOut": "Credits moved to another billing account",
