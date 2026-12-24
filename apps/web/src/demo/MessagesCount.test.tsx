@@ -15,6 +15,7 @@ const WAIT = { timeout: 8000 };
 const FAILED = 'We could not count the guests for this audience.';
 const NAMES_LOST = 'The guest list did not load.';
 const REFUSED = 'Nobody matches these conditions, so there is no one to send it to.';
+const REACHES = 'SMS reaches 9 of 25 · 16 have no mobile number';
 const NOBODY = 'No guests chosen yet, so there is nobody to preview it as.';
 
 async function messages(query: string): Promise<void> {
@@ -98,6 +99,7 @@ function unnamed(name = 'Hasn’t replied · 25'): void {
   expect(chip().textContent).toBe(name);
   expect(off()).toBe('true');
   expect(screen.queryByText(NOBODY)).toBeNull();
+  expect(screen.getByText(REACHES)).toBeDefined();
 }
 
 function namesLost(name = 'Hasn’t replied · 25'): void {
@@ -107,6 +109,7 @@ function namesLost(name = 'Hasn’t replied · 25'): void {
   expect(screen.queryByText(NOBODY)).toBeNull();
   expect(retry()).not.toBeNull();
   expect(off()).toBe('true');
+  expect(screen.getByText(REACHES)).toBeDefined();
 }
 
 async function namesAgain(): Promise<void> {
@@ -444,6 +447,21 @@ describe('New message while its guests are counted (sc-203614)', () => {
     expect(document.activeElement).toBe(preview());
     send();
     expect(screen.getByText(REFUSED)).toBeDefined();
+  });
+
+  it('heads the Assistant’s draft with To’s number once everyone has replied', SLOW, async () => {
+    await messages('assistant=beside&state=countNamesLostNobody');
+    const headed = (count: number): HTMLElement[] =>
+      screen.queryAllByText(new RegExp(`^Draft for Hasn’t replied · ${count}$`, 'u'));
+
+    expect(headed(25)).not.toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Use this draft' }));
+    await ms(COUNTING_MS);
+    await tryAgain();
+    await ms(COUNTING_MS);
+    nobody();
+    expect(headed(25)).toHaveLength(0);
+    expect(headed(0)).not.toHaveLength(0);
   });
 
   it('opens the check from Send while the list is on its way, and after', SLOW, async () => {

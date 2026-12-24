@@ -80,7 +80,7 @@ import { IW } from './messagesInvite.ts';
 import { isNoticeState, readerOf } from './messagesNotice.ts';
 import { waitsTicksOf } from './messagesWaits.ts';
 import { InboxContext, type InboxApi } from './messagesContext.ts';
-import { type Group, useTo, worldOf } from './messagesTo.ts';
+import { type Group, type ToApi, useTo } from './messagesTo.ts';
 import { LeadMark, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
 import { AssistantAside, AssistantProvider, useAssistantShared } from './AssistantPanel.tsx';
@@ -324,6 +324,8 @@ export function MessagesPage({
       : changed(opened, { kind: 'compose', draft: typed });
   });
 
+  const to = useTo(state, inbox.draft != null);
+
   useEffect(() => keepInbox(inbox), [inbox]);
 
   const shell = (
@@ -350,7 +352,7 @@ export function MessagesPage({
                 eventName={event.name}
                 tell={tell}
                 inert={covered}
-                world={worldOf(state)}
+                world={to.world}
                 composer={{
                   draft: inbox.pane.kind === 'compose' ? inbox.draft : null,
                   open: (draft) => act({ kind: 'compose', draft }),
@@ -378,6 +380,7 @@ export function MessagesPage({
           act={act}
           tell={tell}
           state={state}
+          to={to}
           mesh={event.mesh}
           auto={auto}
           linked={linked}
@@ -408,6 +411,7 @@ function Messages({
   act,
   tell,
   state,
+  to,
   mesh,
   auto,
   linked,
@@ -416,6 +420,7 @@ function Messages({
   act: Dispatch<Change>;
   tell: Tell;
   state: MessagesState | null;
+  to: ToApi;
   mesh: SampleEvent['mesh'];
   auto: AutoStateName | null;
   /** Now working in ‹name›. at the head of Messages until the person moves on: across both panes, or under the title when one pane shows (sc-133431). */
@@ -442,7 +447,6 @@ function Messages({
   }, []);
   const { stack } = useContext(LayersContext);
   const titleId = useId();
-  const to = useTo(state, inbox.draft != null);
   const groups = to.book.groups;
   const sections = useMemo(() => sectionsOf(inbox, groups), [inbox, groups]);
   const [automatic, setAutomatic] = useState<AutoState>(() =>
