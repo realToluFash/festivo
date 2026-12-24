@@ -51,7 +51,7 @@ import {
   VenueFields,
   useEditGap,
 } from './EventEdits.tsx';
-import { WholeCoverPreview, WholePictureFields } from './HostCardEdit.tsx';
+import { WholeCoverPreview } from './HostCardEdit.tsx';
 import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows } from './EventsSample.ts';
 import { currencyShown, zoneCityOf } from './readableLabels.ts';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
@@ -687,8 +687,8 @@ function Part({ head, children }: { head: string; children: ReactNode }) {
   );
 }
 
-const NO_PHOTO = { photo: false, position: 'middle', described: '' } as const;
-const CHOSEN = { photo: true, position: 'middle', described: '' } as const;
+const NO_PHOTO = { photo: false, position: 'middle', described: '', guests: false } as const;
+const CHOSEN = { photo: true, position: 'middle', described: '', guests: false } as const;
 
 type Cover = Pick<NewTyped, 'photo' | 'position' | 'described' | 'guests'>;
 
@@ -706,40 +706,24 @@ function CoverPart({
   describeRef: RefObject<TextInputInstance | null>;
   onCover: (cover: Partial<Cover>) => void;
 }) {
-  if (typed.whole === true && typed.photo)
-    return (
-      <>
+  const whole = typed.whole === true;
+
+  return (
+    <>
+      {whole && typed.photo ? (
         <WholeCoverPreview
-          card={{ whole: true, earlier: false }}
+          card={{ whole, earlier: false }}
           position={typed.position}
           meshKey="new-event"
           id="new-event-cover"
         />
-        <WholePictureFields
-          whole
-          draft={{
-            position: typed.position,
-            description: typed.described,
-            guests: typed.guests === true,
-          }}
-          onDraft={({ description, ...rest }) =>
-            onCover({ ...rest, ...(description == null ? {} : { described: description }) })
-          }
-          describeRef={describeRef}
-          off={off}
-          onChange={() => onCover({ ...CHOSEN, guests: false })}
-          onRemove={() => onCover({ ...NO_PHOTO, guests: false })}
+      ) : (
+        <CoverPreview
+          photo={typed.photo}
+          meshKey={typed.type === '' ? 'new-event' : typed.type}
+          id="new-event-cover"
         />
-      </>
-    );
-
-  return (
-    <>
-      <CoverPreview
-        photo={typed.photo}
-        meshKey={typed.type === '' ? 'new-event' : typed.type}
-        id="new-event-cover"
-      />
+      )}
       {typed.photo ? (
         <CoverPhotoFields
           position={typed.position}
@@ -750,6 +734,9 @@ function CoverPart({
           most={COVER_DESCRIPTION_MAXIMUM}
           describeError={error}
           describeRef={describeRef}
+          whole={whole}
+          guestsCanOpen={typed.guests === true}
+          onGuestsCanOpen={(guests) => onCover({ guests })}
           onChange={() => onCover(CHOSEN)}
           onRemove={() => onCover(NO_PHOTO)}
           off={off}

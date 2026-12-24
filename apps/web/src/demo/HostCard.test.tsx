@@ -281,6 +281,8 @@ describe('New event, with the hosts’ card chosen (sc-203585)', () => {
     await open('/demo/events/new?state=whole');
     const guests = screen.getByRole('switch', { name: C.guests });
 
+    expect(document.querySelector('.ev-new-cover .ic-art')).not.toBeNull();
+    expect(document.querySelector('.ev-new-cover .ev-scrim')).toBeNull();
     expect(guests.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(guests);
     expect(guests.getAttribute('aria-checked')).toBe('true');

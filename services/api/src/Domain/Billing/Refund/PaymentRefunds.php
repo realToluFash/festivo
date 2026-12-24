@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Refund;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Cancellation\CancellationRefunds;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Refund\Exception\RefundRefused;
@@ -64,6 +65,7 @@ final readonly class PaymentRefunds
         private Catalogue $catalogue,
         private Auditor $auditor,
         private RefundApprovalMailer $refundApprovalMailer,
+        private CancellationRefunds $cancellationRefunds,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
         private LoggerInterface $logger,
@@ -150,16 +152,17 @@ final readonly class PaymentRefunds
         return $this->catalogue->unitCosts()->refundApprovalAboveUsdCents;
     }
 
-    public function ask(Organisation $organisation, BillingAccount $account, User $staff, string $invoiceId, bool $full, string $amount, string $reason, ?IdempotencyKey $sent = null): PaymentRefund
+    /** @param false|string|null $for the cancellation it is for, null for something else, false when the agent was not asked (sc-202823) */
+    public function ask(Organisation $organisation, BillingAccount $account, User $staff, string $invoiceId, bool $full, string $amount, string $reason, ?IdempotencyKey $sent = null, false|string|null $for = false): PaymentRefund
     {
         $reason = Str\trim($reason);
         $typed = Str\trim($amount);
         $plain = Str\trim_right(Str\starts_with($typed, '.') ? '0' . $typed : $typed, '.');
         $key = null === $sent ? null : \hash('sha256', $sent->key);
 
-        return $this->holdingPayment($account, $invoiceId, function () use ($organisation, $account, $staff, $invoiceId, $full, $typed, $plain, $reason, $key, $sent): PaymentRefund {
+        return $this->holdingPayment($account, $invoiceId, function () use ($organisation, $account, $staff, $invoiceId, $full, $typed, $plain, $reason, $key, $sent, $for): PaymentRefund {
             try {
-                [$refund, $entry] = $this->entityManager->wrapInTransaction(function () use ($organisation, $account, $staff, $invoiceId, $full, $typed, $plain, $reason, $key, $sent): array {
+                [$refund, $entry] = $this->entityManager->wrapInTransaction(function () use ($organisation, $account, $staff, $invoiceId, $full, $typed, $plain, $reason, $key, $sent, $for): array {
                     $invoice = $this->lockPayment($account, $invoiceId);
                     $earlier = null === $key || null === $sent ? null : $this->paymentRefundRepository->findAskedWith($staff, $key);
 
@@ -176,6 +179,12 @@ final readonly class PaymentRefunds
 
                     $cents = $full ? $left : Money::minorOf($plain, $invoice->getCurrency());
                     $violations = [];
+                    $cancellation = $this->cancellationRefunds->caseFor($invoice);
+
+                    // Asked again when the case the form named has moved or settled since it opened.
+                    if (null === $cancellation ? \is_string($for) : false === $for || (null !== $for && $for !== $cancellation->getId()->toRfc4122())) {
+                        $violations[] = self::violation('what', 'validation.refund_what_blank');
+                    }
 
                     if (!$full) {
                         $violation = match (true) {
@@ -209,6 +218,10 @@ final readonly class PaymentRefunds
 
                     if (null !== $key && null !== $sent && null === $earlier) {
                         $refund->setAskedWith($key, $sent->fingerprint);
+                    }
+
+                    if (\is_string($for)) {
+                        $refund->setCancellation($cancellation);
                     }
 
                     $this->entityManager->persist($refund);

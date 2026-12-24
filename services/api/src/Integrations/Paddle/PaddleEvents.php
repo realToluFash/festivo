@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Integrations\Paddle;
 
+use App\Domain\Billing\Cancellation\CancellationShelf;
 use App\Domain\Billing\Contract\ContractPayments;
 use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Billing\FirstUsSubscriptionAlert;
@@ -11,9 +12,11 @@ use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\ProviderStates;
 use App\Domain\Billing\Refund\RefundSettlements;
 use App\Entity\BillingAccount;
+use App\Entity\Organisation;
 use App\Entity\Subscription;
 use App\Enum\PaymentMethodType;
 use App\Enum\Plan;
+use App\Enum\SubscriptionStatus;
 use App\Repository\BillingAccountMoveRepository;
 use App\Repository\ContractCardCancelRepository;
 use App\Repository\ContractInvoiceRepository;
@@ -21,6 +24,7 @@ use App\Repository\SubscriptionRepository;
 use Closure;
 use DateMalformedStringException;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
@@ -72,6 +76,7 @@ final readonly class PaddleEvents
         private ContractCardCancelRepository $contractCardCancelRepository,
         private ContractInvoiceRepository $contractInvoiceRepository,
         private FirstUsSubscriptionAlert $firstUsSubscriptionAlert,
+        private CancellationShelf $cancellationShelf,
     ) {
     }
 
@@ -193,6 +198,9 @@ final readonly class PaddleEvents
         $organisationId = self::organisationOf($data);
         $state = $this->paddleSubscriptions->state($data, 'subscription.created' === $type, $occurredAt);
 
+        // Paddle sends `subscription.updated` and `subscription.canceled` for one end, in either order, and applying the first clears the scheduled plan.
+        $end = null !== $organisationId && SubscriptionStatus::Cancelled === $state?->status ? $this->end($organisationId, $state->externalRef, $occurredAt, $data) : null;
+
         // A contract's term took over from it, and it no longer says how the organisation pays (sc-170199).
         if (null === $organisationId || null === $state || $this->contractCardCancelRepository->isCancelled($state->externalRef)) {
             return;
@@ -205,6 +213,29 @@ final readonly class PaddleEvents
             $state,
             ChangedBy::provider($eventId, $occurredAt),
         );
+
+        if (null !== $end) {
+            $this->cancellationShelf->afterPaddle($end);
+        }
+    }
+
+    /** Kept because the subscription's own row moves on to Free: a cancellation support records later still shows when its plan ended (sc-202823). */
+    private function end(Uuid $organisationId, string $subscriptionRef, DateTimeImmutable $occurredAt, mixed $data): ?Organisation
+    {
+        $cancelledAt = Type\shape(['canceled_at' => Type\optional(Type\nullable(Type\string()))], true)->coerce($data)['canceled_at'] ?? null;
+        $at = (null === $cancelledAt ? $occurredAt : new DateTimeImmutable($cancelledAt))->setTimezone(new DateTimeZone('UTC'));
+        $subscription = $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
+        $due = $subscription?->getScheduledAt();
+        $scheduled = $this->contractCardCancelRepository->isCancelled($subscriptionRef)
+            || (Plan::Free === $subscription?->getScheduledPlan() && null !== $due && $due <= $at);
+        // One statement, because both events can be handled at the same moment: the later waits for the earlier to commit, then finds the end kept.
+        $kept = $this->entityManager->getConnection()->executeStatement(
+            'INSERT INTO subscription_ends (subscription_ref, ended_at, scheduled) VALUES (:ref, :at, :scheduled) ON CONFLICT (subscription_ref) DO NOTHING',
+            ['ref' => $subscriptionRef, 'at' => $at, 'scheduled' => $scheduled],
+            ['at' => Types::DATETIME_IMMUTABLE, 'scheduled' => Types::BOOLEAN],
+        );
+
+        return 0 === $kept ? null : $this->entityManager->find(Organisation::class, $organisationId);
     }
 
     /** A pack's transaction is marked by its count (sc-3932): paid or completed adds the credits of the purchase Soirely opened for it, once, and a failed payment is said in the buyer's tab. */
@@ -266,7 +297,9 @@ final readonly class PaddleEvents
             'action' => Type\string(),
             'status' => Type\string(),
             'transaction_id' => Type\string(),
+            'totals' => Type\optional(Type\nullable(Type\shape(['total' => Type\optional(Type\numeric_string())], true))),
         ], true)->coerce($data);
+        $total = $adjustment['totals']['total'] ?? null;
         $settled = match ($adjustment['status']) {
             'approved' => true,
             'rejected' => false,
@@ -279,7 +312,7 @@ final readonly class PaddleEvents
 
         // One support asked for settles as Paddle says (sc-147456); any refund, theirs or one made in Paddle's dashboard, is read off the transaction below.
         if (isset($adjustment['id'])) {
-            $this->refundSettlements->settle($adjustment['id'], $adjustment['transaction_id'], $settled, $occurredAt);
+            $this->refundSettlements->settle($adjustment['id'], $adjustment['transaction_id'], $settled, $occurredAt->setTimezone(new DateTimeZone('UTC')), null === $total ? null : (int) $total);
         }
 
         if (!$settled) {
