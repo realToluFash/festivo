@@ -1,4 +1,3 @@
-import { ApiError } from '@soirely/api-client';
 import { PASSWORD_MINIMUM_LENGTH, meetsPasswordLength } from '@soirely/domain';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +9,6 @@ import type { TwoOpening } from '../components/SecurityDialogs.tsx';
 import { Ask, Dialog, Field, Note } from '../components/SettingsParts.tsx';
 import '../components/SecurityParts.css';
 import { changeRefusal } from '../securityRefusals.ts';
-import { PREVIEW_WRONG_CURRENT } from './security.ts';
 
 interface Problems {
   current?: string;
@@ -71,10 +69,9 @@ export function PreviewPasswordDialog({
       onChanged();
     } catch (error) {
       setBusy(false);
-      if (error instanceof ApiError && error.is('invalid_credentials'))
-        return show({ current: PREVIEW_WRONG_CURRENT });
       const refused = changeRefusal(error, t);
-      if (refused.field === 'newPassword') show({ next: refused.message });
+      if (refused.field === 'currentPassword') show({ current: refused.message });
+      else if (refused.field === 'newPassword') show({ next: refused.message });
       else setFailed(refused.message);
     }
   }

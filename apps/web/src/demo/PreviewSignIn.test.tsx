@@ -4,8 +4,18 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import es from '../i18n/locales/es.json';
+import fr from '../i18n/locales/fr.json';
+import pt from '../i18n/locales/pt.json';
 import { atWideWidth } from '../test-widths.ts';
-import { REFUSED, REVIEWER, previewResetPath, previewSignInPath } from './previewSignIn.ts';
+import {
+  REFUSED,
+  REVIEWER,
+  REVIEWER_CODES,
+  previewResetPath,
+  previewSignInPath,
+} from './previewSignIn.ts';
+import { TRIES } from './rules.ts';
 import { CLOSED_WORDS } from './signUpClosed.ts';
 
 const PAGES = [
@@ -193,4 +203,60 @@ describe('sign in while the site is in preview (sc-202137)', () => {
       expect(link.getAttribute('href')).toBe(previewSignInPath('fr'));
     },
   );
+
+  it('pauses after too many wrong codes with no way to a reset', async () => {
+    const router = open(previewSignInPath());
+    await send(REVIEWER_CODES.name, 'Sign in');
+    await screen.findByRole('heading', { level: 1, name: 'Enter your code' }, { timeout: 3000 });
+
+    for (let tried = 1; tried <= TRIES; tried += 1) {
+      fireEvent.click(screen.getByRole('button', { name: 'Demo: fill in a wrong code' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+      await screen.findByText(
+        tried < TRIES
+          ? 'That code did not work. Enter the code your app shows now.'
+          : 'Too many wrong codes',
+        undefined,
+        { timeout: 3000 },
+      );
+    }
+
+    expect(screen.getByRole('main').textContent).not.toMatch(/reset|not you|lost/iu);
+    fireEvent.click(screen.getByRole('button', { name: /^Try again at/u }));
+    expect(router.state.location.search).toBe('?state=code');
+  }, 15_000);
+
+  it.each([
+    { lang: 'en', title: 'Too many wrong codes', reset: 'Reset your password' },
+    { lang: 'es', title: es.twoFactor.pausedTitle, reset: es.twoFactor.resetPassword },
+    { lang: 'fr', title: fr.twoFactor.pausedTitle, reset: fr.twoFactor.resetPassword },
+    { lang: 'pt', title: pt.twoFactor.pausedTitle, reset: pt.twoFactor.resetPassword },
+  ] as const)('opens paused in $lang, with no reset', async ({ lang, title, reset }) => {
+    open(previewSignInPath(lang, 'code-paused'));
+    const notice = (await screen.findByText(title)).parentElement;
+
+    expect(notice?.getAttribute('role')).toBe('alert');
+    expect(screen.queryByText(reset)).toBeNull();
+    expect(screen.getByRole('main').querySelectorAll('a')).toHaveLength(0);
+  });
+
+  it('signs in with a valid code', async () => {
+    const router = open(previewSignInPath('en', 'code'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Demo: fill in the app’s code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/demo/today'), {
+      timeout: 3000,
+    });
+  });
+
+  it('asks for the sign-in again after a pause, then takes the code', async () => {
+    const router = open(previewSignInPath('en', 'code-timed-out'));
+    expect((await screen.findByText('That sign-in timed out')).parentElement?.role).toBe('status');
+    await send(REVIEWER_CODES.name, 'Sign in');
+
+    await waitFor(() => expect(router.state.location.search).toBe('?state=code'), {
+      timeout: 3000,
+    });
+  });
 });
