@@ -313,6 +313,18 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a follow-up, Cancel not yet confirmed, in Portuguese',
     'Ainda não é possível confirmar se a mensagem foi cancelada.',
   ],
+  twoReceipts: [
+    'a message and its follow-up, each with its own receipt',
+    'Reached 93 of 96, then 91 of 96; Who it reached opens the one it is under',
+  ],
+  twoReceiptsFirst: [
+    'who it reached, from the first of two messages',
+    'Tomás, Priyanka and Sophie; Fix email address, Send again, Resend to the 3',
+  ],
+  twoReceiptsFollowUp: [
+    'who it reached, from the follow-up',
+    'Tomás, Yuki, Amaka, Sophie and Joaquín; Resend to the 5',
+  ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
   matchPicker: ['who is this?', 'Camille Dubois picked, This is Camille Dubois'],
