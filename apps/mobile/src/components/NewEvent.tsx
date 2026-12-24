@@ -206,7 +206,11 @@ export function NewEventScreen({
   const readerOn = useScreenReaderOn();
   const staged = useRef<string | null>(null);
   const uploading = useRef(false);
+  const latest = useRef({ photo, position, described, guestsCanOpen });
   const settled = useRef({ photo, position, described, guestsCanOpen });
+  useEffect(() => {
+    latest.current = { photo, position, described, guestsCanOpen };
+  });
   const attempt = useRef(0);
   const nameInput = useRef<TextInputInstance>(null);
   const venueNameInput = useRef<TextInputInstance>(null);
@@ -421,8 +425,8 @@ export function NewEventScreen({
     }
 
     const mine = ++attempt.current;
-    // A pick that fails gives back what it replaced, as a pick over one still uploading does.
-    if (!uploading.current) settled.current = { photo, position, described, guestsCanOpen };
+    // Read after the picker: an upload can fail while it is open, and a failed pick gives back what it replaced.
+    if (!uploading.current) settled.current = latest.current;
     uploading.current = true;
     setPosition('middle');
     setDescribed('');

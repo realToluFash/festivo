@@ -890,7 +890,11 @@ function CoverEdit(props: PartEditProps) {
   const switchRef = useRef<ViewInstance>(null);
   const changeRef = useRef<ViewInstance>(null);
   const takeFocus = useLayout().kind === 'phone' ? moveFocusBack : moveKeysBack;
+  const latest = useRef({ photo, position, described, guestsCanOpen });
   const settled = useRef({ photo, position, described, guestsCanOpen });
+  useEffect(() => {
+    latest.current = { photo, position, described, guestsCanOpen };
+  });
   const staged = useRef<string | null>(null);
   const attempt = useRef(0);
   const has = photo.kind !== 'none';
@@ -933,8 +937,8 @@ function CoverEdit(props: PartEditProps) {
 
     const mine = ++attempt.current;
     const newSize = coverSizeOf(chosen);
-    // A pick that fails gives back what it replaced, as a pick over one still uploading does.
-    if (photo.kind !== 'uploading') settled.current = { photo, position, described, guestsCanOpen };
+    // Read after the picker: an upload can land or fail while it is open, and a failed pick gives back what it replaced.
+    if (latest.current.photo.kind !== 'uploading') settled.current = latest.current;
     setRefused(null);
     setPhoto({ kind: 'uploading', uri: chosen.uri, width: chosen.width, size: newSize });
     setPosition('middle');

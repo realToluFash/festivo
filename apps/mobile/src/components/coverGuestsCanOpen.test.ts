@@ -28,6 +28,18 @@ describe('Guests can open the whole picture, in the app (sc-203585)', () => {
       expect(failed).toContain(`set${kept}settled.current.`);
   });
 
+  it('keeps for a failed pick what the screen held once the picker closed, not when it opened', () => {
+    const kept = 'settled.current = latest.current;';
+    const picks = [choose, newEvent.slice(newEvent.indexOf('async function choosePhoto('))];
+
+    expect(choose).toContain(`if (latest.current.photo.kind !== 'uploading') ${kept}`);
+    expect(picks[1]).toContain(`if (!uploading.current) ${kept}`);
+    for (const pick of picks)
+      expect(pick.indexOf(kept)).toBeGreaterThan(pick.indexOf('await launchImageLibraryAsync('));
+    for (const screen of [cover, newEvent])
+      expect(screen).toContain('latest.current = { photo, position, described, guestsCanOpen };');
+  });
+
   it('warns only about the saved card, while guests can open it', () => {
     expect(cover).toContain(
       "const stale = photo.kind === 'saved' && guestsCanOpen && photo.cover.outOfDate === true;",
