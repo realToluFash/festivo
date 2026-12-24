@@ -397,8 +397,22 @@ describe('18 or older, confirmed before a code is sent (sc-206778)', () => {
   });
 
   it('docks the box over Send code, and scrolls it with the fields at the accessibility sizes', () => {
-    expect(redeem).toMatch(/\{!over && confirm\}\s*<TurningButton\s*label=\{W\.sendCode\}/u);
+    expect(redeem).toMatch(
+      /\{!over && confirm\}\s*<View style=\{styles\.sendAndPrivacy\}>\s*<TurningButton\s*label=\{W\.sendCode\}/u,
+    );
     expect(redeem).toMatch(/<\/FieldsAboveSend>\s*\{over && <View[^>]*>\{confirm\}<\/View>\}/u);
+  });
+});
+
+describe('Privacy before the code and the number are given (sc-206779)', () => {
+  const redeem = readFileSync(join('src', 'demo', 'doorCode', 'Redeem.tsx'), 'utf8');
+
+  it('sits straight under Continue and Send code, and on no other step', () => {
+    for (const id of ['redeem.enter.continue', 'redeem.event.send'])
+      expect(redeem).toMatch(
+        new RegExp(`testID="${id.replace(/\\./gu, '\\\\.')}"\\s*/>\\s*<PrivacyLink />`, 'u'),
+      );
+    expect(redeem.match(/<PrivacyLink \/>/gu)).toHaveLength(2);
   });
 });
 

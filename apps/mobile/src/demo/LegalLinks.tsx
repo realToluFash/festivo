@@ -58,6 +58,17 @@ export function LegalLinks({
   );
 }
 
+/** Privacy by itself, centred under the main button of a door code step (sc-206779). */
+export function PrivacyLink() {
+  const [room, setRoom] = useState(0);
+
+  return (
+    <View style={styles.line} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+      <LegalLink doc="privacy" appWords={false} room={room} />
+    </View>
+  );
+}
+
 const LINK = tokens.typeSmallStrong;
 const LINK_WEIGHT =
   (Object.keys(WEIGHTS) as WeightName[]).find((name) => WEIGHTS[name] === String(LINK.weight)) ??
@@ -72,7 +83,7 @@ function LegalLink({
   doc: LegalDoc;
   appWords: boolean;
   room: number;
-  onLayout: (event: LayoutChangeEvent) => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
 }) {
   const { t } = useTranslation();
 

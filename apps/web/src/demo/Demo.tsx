@@ -211,6 +211,7 @@ import { CANT_PAGES } from './cantMakeIt.ts';
 import { REDEEM_PAGES } from './redeem.ts';
 import { StaffSignIn } from './StaffSignIn.tsx';
 import { STAFF_SIGN_IN_PAGES } from './staffSignIn.ts';
+import { PRIVACY_LINK_PAGES } from './privacyLink.ts';
 import { Settings } from './Settings.tsx';
 import { SETTINGS_PAGES } from './settings.ts';
 import { SIGN_IN_RULES_PAGES } from './signInRules.ts';
@@ -952,6 +953,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={CHECK_IN_PAGES} />
           <h3>A staff link in the browser, signed out (sc-4235) · 390 first, one column wider</h3>
           <BoardPages pages={STAFF_SIGN_IN_PAGES} />
+          <h3>
+            Privacy on the staff link, the door code and Your cues, signed out (sc-206779) · phone
+            and desk
+          </h3>
+          <BoardPages pages={PRIVACY_LINK_PAGES} />
         </DemoPage>
 
         <DemoPage id="38" title="38 · AI assistance">

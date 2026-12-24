@@ -157,6 +157,7 @@ function CueLive({
           .map((one) => one.title)
           .filter((title) => card.on?.waiting.includes(title))}
         words={ON_WORDS[lang]}
+        lang={lang}
       />
     );
 

@@ -42,6 +42,7 @@ import { SETTLED_MS } from '../../components/intoView.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useKeyboardTop } from '../../components/keyboardWatch.ts';
 import { HELD_MS } from '../people/PeopleSample.ts';
+import { PrivacyLink } from '../LegalLinks.tsx';
 import { SAMPLE } from '../samples.ts';
 import { SelectRow } from '../SelectRow.tsx';
 import { AdultConfirm } from '../staffAge/AdultConfirm.tsx';
@@ -352,12 +353,15 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
     <DemoScreen
       nav={<NavBar onLeft={() => go({ step: 'welcome' })} />}
       foot={
-        <TurningButton
-          label={W.continue}
-          busy={sending}
-          onPress={send}
-          testID="redeem.enter.continue"
-        />
+        <>
+          <TurningButton
+            label={W.continue}
+            busy={sending}
+            onPress={send}
+            testID="redeem.enter.continue"
+          />
+          <PrivacyLink />
+        </>
       }
     >
       {flow.signedOut && <SignedOutLine />}
@@ -590,12 +594,15 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
       foot={
         <View style={styles.sendFoot}>
           {!over && confirm}
-          <TurningButton
-            label={W.sendCode}
-            busy={sending}
-            onPress={send}
-            testID="redeem.event.send"
-          />
+          <View style={styles.sendAndPrivacy}>
+            <TurningButton
+              label={W.sendCode}
+              busy={sending}
+              onPress={send}
+              testID="redeem.event.send"
+            />
+            <PrivacyLink />
+          </View>
         </View>
       }
     >
@@ -910,6 +917,7 @@ const styles = StyleSheet.create({
   ways: { marginTop: tokens.spaceLg, alignItems: 'flex-start' },
   inFoot: { gap: tokens.spaceXl },
   sendFoot: { gap: tokens.spaceMd },
+  sendAndPrivacy: { gap: tokens.spaceXs },
   adultInScroll: { marginTop: tokens.spaceLg },
   providers: { gap: tokens.spaceLg },
 });
