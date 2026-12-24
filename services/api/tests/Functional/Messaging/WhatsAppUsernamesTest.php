@@ -11,12 +11,16 @@ use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingWhatsAppSender;
+use App\Entity\CueTextNumber;
+use App\Entity\Event;
+use App\Entity\EventLink;
 use App\Entity\Guest;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\GuestChannel;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplySource;
+use App\Enum\LinkPurpose;
 use App\Enum\WhatsAppCategory;
 use App\Enum\WhatsAppConsentHow;
 use App\Enum\WhatsAppConsentSource;
@@ -290,6 +294,20 @@ final class WhatsAppUsernamesTest extends ApiTestCase
     }
 
     #[Test]
+    public function anAnswerMetaMayHaveSentIsNotGivenAgain(): void
+    {
+        $sender = self::service(RecordingWhatsAppSender::class);
+        $sender->refused = [self::ID];
+        $sender->refusedWith = 502;
+        $this->write('STOP');
+
+        $sender->refused = [];
+        $this->write('STOP', id: 'wamid.second');
+
+        self::assertSame([], $this->replies());
+    }
+
+    #[Test]
     public function aKeptStopIsAppliedByTheFirstReceiptBeforeAQueuedMessageGoes(): void
     {
         $this->guest('Emeka Nwosu', self::NUMBER);
@@ -318,6 +336,37 @@ final class WhatsAppUsernamesTest extends ApiTestCase
         $this->receipt($this->invite()['id']);
 
         self::assertNull($this->stoppedAt());
+    }
+
+    #[Test]
+    public function aKeptStopErasesTheCueTextNumbersFromBeforeItAndLeavesTheLater(): void
+    {
+        $this->guest('Emeka Nwosu', self::NUMBER);
+        $before = $this->cueNumber('ada', '2026-11-21T13:00:00', '2026-11-21T13:05:00');
+        $this->write('STOP');
+        $proved = $this->cueNumber('bisi', '2026-11-21T13:15:00', '2026-11-21T13:25:00');
+        $pending = $this->cueNumber('chidi', '2026-11-21T13:25:00', null);
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T14:00:00+00:00'));
+        $this->receipt($this->invite()['id']);
+
+        self::assertNotNull($this->stoppedAt());
+        self::assertSame([$proved, $pending], $this->cueNumbers(), $before . ' was on before the STOP');
+    }
+
+    #[Test]
+    public function aStopDeliveredAgainLeavesACueTextNumberProvedSince(): void
+    {
+        $this->guest('Emeka Nwosu', self::NUMBER);
+        $this->receipt($this->invite()['id']);
+        $sentAt = new DateTimeImmutable('2026-11-21T13:20:00+00:00');
+        $this->write('STOP', at: $sentAt);
+        $since = $this->cueNumber('ada', '2026-11-21T13:30:00', '2026-11-21T13:35:00');
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T14:00:00+00:00'));
+        $this->write('STOP', at: $sentAt);
+
+        self::assertSame([$since], $this->cueNumbers());
     }
 
     #[Test]
@@ -624,6 +673,28 @@ final class WhatsAppUsernamesTest extends ApiTestCase
             self::service(Connection::class)->fetchAllAssociative('SELECT user_id, number FROM whatsapp_identities ORDER BY user_id'),
             static fn (array $row): array => [$row['user_id'], $row['number']],
         );
+    }
+
+    private function cueNumber(string $owner, string $askedAt, ?string $provedAt): string
+    {
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $link = new EventLink($event, LinkPurpose::Cues, $owner, SecureRandom\string(32), SecureRandom\string(64));
+        $number = new CueTextNumber($link, self::NUMBER, 'NG', 'en');
+        $number->setVerifiedAt(null === $provedAt ? null : new DateTimeImmutable($provedAt . '+00:00'));
+        self::em()->persist($link);
+        self::em()->persist($number);
+        self::em()->flush();
+        $id = $number->getId()->toRfc4122();
+        self::service(Connection::class)->executeStatement('UPDATE cue_text_numbers SET created_at = ? WHERE id = ?', [$askedAt, $id]);
+        self::em()->clear();
+
+        return $id;
+    }
+
+    /** @return list<mixed> */
+    private function cueNumbers(): array
+    {
+        return self::service(Connection::class)->fetchFirstColumn('SELECT id FROM cue_text_numbers ORDER BY created_at');
     }
 
     private function rowsIn(string $table): int

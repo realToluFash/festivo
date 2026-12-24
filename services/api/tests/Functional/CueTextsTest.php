@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Webhook\WhatsAppStatusWebhook;
@@ -25,11 +26,14 @@ use App\Entity\User;
 use App\Enum\CataloguePart;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\RealtimeTopic;
 use App\Enum\TextPayer;
+use App\Http\AfterResponse;
 use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Billing\ScriptedSmsPriceList;
+use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Traits\LoadsRateCards;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\ReadsSentPhoneCodes;
@@ -552,6 +556,22 @@ final class CueTextsTest extends ApiTestCase
 
         self::assertNull($this->texts($token)['on']);
         self::assertSame(0, $this->numbers());
+    }
+
+    #[Test]
+    public function aStopAppliedInATransactionTellsTheScreensOnlyAfterTheCommit(): void
+    {
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        $hub = self::service(RecordingHub::class);
+        $hub->published = [];
+        $topic = RealtimeTopic::EventScreens->for($this->eventId);
+
+        self::service(Connection::class)->transactional(static fn () => self::service(WhatsAppConsents::class)->stopEverywhere(self::NIGERIAN));
+        self::assertSame(0, $this->numbers());
+        self::assertNull($hub->lastOn($topic));
+
+        self::service(AfterResponse::class)->run();
+        self::assertNotNull($hub->lastOn($topic));
     }
 
     #[Test]

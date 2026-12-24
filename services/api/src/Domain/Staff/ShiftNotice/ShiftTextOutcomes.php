@@ -14,6 +14,7 @@ use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\ShiftTextState;
 use App\Enum\SmsFailureReason;
+use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -95,7 +96,7 @@ final readonly class ShiftTextOutcomes implements NumberTextsInterface
         }
     }
 
-    public function stopped(string $number): void
+    public function stopped(string $number, ?DateTimeImmutable $at = null): void
     {
     }
 

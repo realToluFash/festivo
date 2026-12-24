@@ -58,6 +58,8 @@ final class Version20261224190000 extends AbstractMigration
         $this->addSql(<<<'SQL'
             CREATE FUNCTION whatsapp_identity_number_gone() RETURNS trigger AS $$
             BEGIN
+                -- Two transactions each removing one of a number's last two guests would otherwise both see the other's.
+                PERFORM pg_advisory_xact_lock(hashtextextended('whatsapp-number-gone:' || OLD.mobile, 0));
                 IF NOT EXISTS (SELECT 1 FROM guests WHERE mobile = OLD.mobile) THEN
                     DELETE FROM whatsapp_identities WHERE number = OLD.mobile;
                     UPDATE whatsapp_identity_changes SET number = NULL WHERE number = OLD.mobile;

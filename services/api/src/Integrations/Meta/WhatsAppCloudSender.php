@@ -7,6 +7,7 @@ namespace App\Integrations\Meta;
 use App\Domain\Messaging\Channel\WhatsAppPaymentRefusal;
 use App\Domain\Messaging\Interfaces\WhatsAppApprovalsInterface;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\User\Exception\WhatsAppRefused;
 use App\Domain\User\Interfaces\WhatsAppSenderInterface;
 use App\Enum\WhatsAppCategory;
 use Psl\Dict;
@@ -146,7 +147,7 @@ final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface, Wha
         if ($response->getStatusCode() >= 300) {
             $this->paymentRefusal->noticeAmong(null, self::errorsIn($response->getContent(false)));
 
-            throw new RuntimeException('WhatsApp refused the message with ' . $response->getStatusCode() . '.');
+            throw new WhatsAppRefused($response->getStatusCode());
         }
 
         return $response;

@@ -113,7 +113,7 @@ final readonly class WhatsAppConsents
     /**
      * STOP covers organisations that know the number, including sessions opened without consent (sc-3976).
      *
-     * @param ?DateTimeImmutable $at when it was sent, for one applied later (sc-206510): the guest's own agreement since then stands
+     * @param ?DateTimeImmutable $at when it was sent, for one applied later (sc-206510): what the guest agreed to or signed up for since then stands
      */
     public function stopEverywhere(string $number, ?DateTimeImmutable $at = null): void
     {
@@ -135,7 +135,7 @@ final readonly class WhatsAppConsents
         }
 
         foreach ($this->numberTexts as $texts) {
-            $texts->stopped($number);
+            $texts->stopped($number, $at);
         }
     }
 

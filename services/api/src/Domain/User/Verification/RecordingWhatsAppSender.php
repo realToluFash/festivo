@@ -6,6 +6,7 @@ namespace App\Domain\User\Verification;
 
 use App\Domain\Messaging\Interfaces\WhatsAppApprovalsInterface;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\User\Exception\WhatsAppRefused;
 use App\Domain\User\Interfaces\WhatsAppSenderInterface;
 use App\Enum\WhatsAppCategory;
 use Psl\Iter;
@@ -20,6 +21,8 @@ final class RecordingWhatsAppSender implements WhatsAppSenderInterface, WhatsApp
 
     /** @var list<string> */
     public array $refused = [];
+
+    public int $refusedWith = 400;
 
     /** @var list<array{to: string, message: WhatsAppTemplateMessage, id: string}> */
     public array $templates = [];
@@ -76,7 +79,7 @@ final class RecordingWhatsAppSender implements WhatsAppSenderInterface, WhatsApp
     public function replyToUserId(string $phoneNumberId, string $userId, string $text): string
     {
         if (Iter\contains($this->refused, $userId)) {
-            throw new RuntimeException('WhatsApp refused the message.');
+            throw new WhatsAppRefused($this->refusedWith);
         }
 
         $this->repliesToUserIds[] = ['from' => $phoneNumberId, 'userId' => $userId, 'text' => $text];

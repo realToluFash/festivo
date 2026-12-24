@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\WhatsApp\Identity;
 
 use App\Domain\Messaging\WhatsApp\Identity\Model\WhatsAppUserId;
+use App\Domain\User\Exception\WhatsAppRefused;
 use App\Domain\User\Interfaces\WhatsAppSenderInterface;
 use App\Http\AfterResponse;
 use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
-use RuntimeException;
-use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
+use Throwable;
 
 /** The one reply to a STOP Soirely cannot match to a guest (sc-206510): how to turn WhatsApp off themselves, on the number they wrote to, charged to no organisation. */
 final readonly class UnmatchedStopAnswerer
@@ -38,12 +38,13 @@ final readonly class UnmatchedStopAnswerer
 
             try {
                 $this->whatsAppSender->replyToUserId($phoneNumberId, $userId->id, $this->translator->trans(self::KEY, locale: $locale));
-            } catch (ExceptionInterface $unanswered) {
-                // It may have arrived: a second reply would be one too many.
-                $this->logger->warning('Meta did not say whether an unmatched STOP was answered.', ['exception_class' => $unanswered::class]);
-            } catch (RuntimeException $refused) {
-                $this->whatsAppIdentities->returnAnswer($userId);
-                $this->logger->warning('Meta refused the answer to an unmatched STOP.', ['exception_class' => $refused::class]);
+            } catch (Throwable $failed) {
+                // Anything but a 4xx may have arrived: a second reply would be one too many.
+                if ($failed instanceof WhatsAppRefused && $failed->wasNotSent()) {
+                    $this->whatsAppIdentities->returnAnswer($userId);
+                }
+
+                $this->logger->warning('An unmatched STOP was not answered, or Meta did not say so.', ['exception_class' => $failed::class]);
             }
         });
     }
