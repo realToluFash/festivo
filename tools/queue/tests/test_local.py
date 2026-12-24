@@ -488,10 +488,103 @@ class Scratch(unittest.TestCase):
             self.sweep()
         swept.assert_called_once_with(self.said.append)
 
+    def test_the_daily_sweep_covers_the_temp_folders_simulator_logs(self):
+        with mock.patch("soirely_queue.local.sweep_temp_simulator_logs") as swept:
+            self.sweep()
+            self.sweep()
+        swept.assert_called_once_with(self.NOW, self.said.append)
+
     def test_a_machine_without_testers_sweeps_nothing(self):
         (self.root / "soirely-ops").mkdir()
         self.sweep()
         self.assertEqual(self.said, [])
+
+
+class TempSimulatorLogs(unittest.TestCase):
+    NOW = 2_000_000_000
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.temp = pathlib.Path(folder.name)
+        self.said, self.open = [], {}
+
+    def make(self, name, hours, size=10):
+        path = self.temp / name
+        path.write_bytes(b"x" * size)
+        at = self.NOW - hours * 3600
+        os.utime(path, (at, at))
+        return path
+
+    def sweep(self, system="darwin", temp=None):
+        local.sweep_temp_simulator_logs(
+            self.NOW, self.said.append, system, temp or (lambda: self.temp),
+            lambda path: self.open.get(path.name, False))
+
+    def test_an_old_closed_log_goes_and_is_journalled_with_the_bytes_freed(self):
+        old = self.make("device-simulator123.log", 25, size=2_000_000)
+        self.sweep()
+        self.assertFalse(old.exists())
+        self.assertIn(f"swept {old} (2 MB)", self.said)
+        self.assertIn(f"swept 2 MB of Maestro simulator logs from {self.temp}: 1 logs", self.said)
+
+    def test_the_age_boundary_an_open_log_and_unknown_status_stay(self):
+        kept = [self.make("device-simulator1.log", 24), self.make("device-simulator2.log", 1),
+                self.make("device-simulator3.log", 48), self.make("device-simulator4.log", 48)]
+        self.open = {"device-simulator3.log": True, "device-simulator4.log": None}
+        self.sweep()
+        self.assertTrue(all(path.exists() for path in kept))
+        self.assertEqual(len(self.said), 1)
+        self.assertIn("warning: kept", self.said[0])
+        self.assertIn(str(kept[3]), self.said[0])
+
+    def test_other_names_links_folders_and_subfolders_stay(self):
+        other = [self.make("device-simulator.log", 48), self.make("device-simulator1.log.old", 48),
+                 self.make("maestro_xctestrunner_xcodebuild_output1", 48)]
+        target = self.make("target", 48)
+        link = self.temp / "device-simulator7.log"
+        link.symlink_to(target)
+        folder = self.temp / "device-simulator8.log"
+        folder.mkdir()
+        nested = self.temp / "sub" / "device-simulator9.log"
+        nested.parent.mkdir()
+        nested.write_bytes(b"x")
+        os.utime(nested, (self.NOW - 172800,) * 2)
+        self.sweep()
+        self.assertTrue(all(path.exists() for path in [*other, target, nested, folder]))
+        self.assertTrue(link.is_symlink())
+
+    def test_linux_and_a_missing_temp_folder_do_nothing(self):
+        old = self.make("device-simulator1.log", 48)
+        self.sweep(system="linux")
+        self.assertTrue(old.exists())
+        self.sweep(temp=lambda: None)
+        self.sweep(temp=lambda: self.temp / "gone")
+        self.assertEqual(self.said, [])
+
+    def test_a_failed_removal_is_named_and_the_next_log_is_still_swept(self):
+        first, second = self.make("device-simulator1.log", 48), self.make("device-simulator2.log", 48)
+        real = pathlib.Path.unlink
+
+        def unlink(path, *args, **kwargs):
+            if path == first:
+                raise PermissionError("denied")
+            return real(path, *args, **kwargs)
+        with mock.patch.object(pathlib.Path, "unlink", unlink):
+            self.sweep()
+        self.assertTrue(first.exists())
+        self.assertFalse(second.exists())
+        self.assertTrue(any(str(first) in line and "denied" in line for line in self.said))
+
+    def test_open_status_comes_from_lsof(self):
+        def run(code, out="", err=""):
+            return lambda *a, **k: subprocess.CompletedProcess(a, code, out, err)
+        path = pathlib.Path("/tmp/x")
+        self.assertTrue(local.held_open(path, run(0, "p12\n")))
+        self.assertFalse(local.held_open(path, run(1)))
+        self.assertIsNone(local.held_open(path, run(1, "", "lsof: WARNING")))
+        self.assertIsNone(local.held_open(path, run(2)))
+        self.assertIsNone(local.held_open(path, mock.Mock(side_effect=FileNotFoundError)))
 
 
 class SimulatorLogs(unittest.TestCase):
