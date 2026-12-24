@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { ADULT } from './adultStaff.ts';
 import { PRIVACY_LINK_PAGES } from './privacyLink.ts';
 
 const tested = config();
@@ -56,15 +57,30 @@ describe('Privacy before anyone gives their details (sc-206779)', () => {
       }
   }, 60000);
 
-  it('leaves the form as it was, nothing checked or sent', async () => {
-    const link = await open('/demo/redeem?state=event-blank');
+  it('sends nothing, and keeps what was typed', async () => {
+    const link = await open('/demo/redeem?state=event-adult-confirmed');
     const field = screen.getByLabelText('Your name') as HTMLInputElement;
 
-    fireEvent.change(field, { target: { value: 'João Pereira' } });
+    fireEvent.change(field, { target: { value: 'Kemi Adebayo' } });
     fireEvent.click(link);
 
-    expect(field.value).toBe('João Pereira');
+    expect(field.value).toBe('Kemi Adebayo');
     expect(button('Send code').getAttribute('aria-busy')).toBeNull();
+
+    fireEvent.submit(field.form!);
+    expect(button('Send code').getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('checks nothing', async () => {
+    const link = await open('/demo/redeem?state=event');
+    const adult = screen.getByRole('checkbox', { name: ADULT.confirm }) as HTMLInputElement;
+
+    fireEvent.click(link);
+
+    expect(screen.queryByText(ADULT.blank)).toBeNull();
+
+    fireEvent.submit(adult.form!);
+    expect(screen.getByText(ADULT.blank)).toBeTruthy();
   });
 
   it('is not on a step that asks for nothing', async () => {
