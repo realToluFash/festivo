@@ -1,0 +1,24 @@
+# sc-183017: the SMS top-up notice in Tell guests, per event. Needs ${METRO_URL}, ${EV1} (an event with an untold change and SMS held).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.untold\.tell'
+    timeout: 40000
+- tapOn:
+    id: 'messages\.untold\.tell'
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.tell\.send'
+    timeout: 15000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      text: '.*(top up|añada créditos|recharge|carregar créditos).*'
+    direction: DOWN
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    text: '.*(top up|añada créditos|recharge|carregar créditos).*'
+- takeScreenshot: held-1

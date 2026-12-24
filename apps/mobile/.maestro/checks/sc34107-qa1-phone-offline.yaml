@@ -1,0 +1,34 @@
+# sc-34107 (qa): on the phone, How it's going with the API stopped: the top and the strip, Pause the tray on ${T} refused with the connection line, then the API back, the line gone with nothing pressed. Shots as phone-offline-<part>-product. Needs ${METRO_URL}, ${HELPER_URL}, ${EV}, ${T}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- extendedWaitUntil:
+    { visible: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*', timeout: 75000 }
+- waitForAnimationToEnd
+- takeScreenshot: phone-offline-top-product
+- scrollUntilVisible:
+    { element: { id: 'going.pause.${T}' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- tapOn: { id: 'going.pause.${T}' }
+- scrollUntilVisible: { element: { id: 'going.refused' }, direction: UP, timeout: 15000 }
+- assertVisible: { id: 'going.refused' }
+- waitForAnimationToEnd
+- takeScreenshot: phone-offline-refused-product
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    { notVisible: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*', timeout: 75000 }
+- extendedWaitUntil: { notVisible: { id: 'going.refused' }, timeout: 5000 }
+- assertNotVisible: { id: 'going.refused' }
+- takeScreenshot: phone-online-again-product

@@ -1,0 +1,23 @@
+# sc-189255: with an app installed that handles webcal links, Open in calendar app on the loaded Subscribe panel leaves Soirely for that app. Needs ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: 'calendarFeed.open'
+- extendedWaitUntil:
+    visible:
+      id: 'calendarFeed.url'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: panel
+- tapOn:
+    id: 'calendarFeed.openInApp'
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- assertNotVisible:
+    id: 'calendarFeed.url'
+- takeScreenshot: handed
+- back
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }

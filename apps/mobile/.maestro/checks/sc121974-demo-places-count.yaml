@@ -1,0 +1,30 @@
+# sc-121974: the demo review's first Places for companions row with a two-digit count, at the current text size: −, count and + keep their place and the count is not cut.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/guests?state=review
+- extendedWaitUntil:
+    visible:
+      id: 'guests.review'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'guests.review.bimpe.email'
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- scrollUntilVisible:
+    element: 'Places for.*'
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- waitForAnimationToEnd
+- repeat:
+    times: 12
+    commands:
+      - tapOn:
+          text: 'More places.*'
+          index: 0
+- waitForAnimationToEnd
+- assertVisible: 'Places for companions, 12'
+- takeScreenshot: places-twelve

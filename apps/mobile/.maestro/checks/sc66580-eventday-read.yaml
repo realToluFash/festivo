@@ -1,0 +1,18 @@
+# sc-66580: Event day's description in the app's Notifications, opened and scrolled into view. Takes SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/notifications
+- extendedWaitUntil:
+    visible: { id: 'notifications\.event_day' }
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn: { id: 'notifications\.event_day' }
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: { id: 'notifications\.event_day\.push' }
+    timeout: 10000
+    centerElement: true
+- swipe: { start: '50%,40%', end: '50%,62%', duration: 800 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'notifications\.event_day\.push' }
+- takeScreenshot: ${SHOT}

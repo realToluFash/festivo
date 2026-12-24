@@ -1,0 +1,101 @@
+.gi-paste-open {
+  align-self: flex-start;
+}
+
+.gi-paste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.desk-box.gi-paste-box {
+  height: auto;
+  padding-block: var(--spaceMd);
+}
+
+.gi-paste-text {
+  flex: 1;
+  min-width: 0;
+  min-height: 200px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--colorInk);
+  font: 500 16px/1.45 var(--fontFamily);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+
+.desk .gi-paste-text:focus-visible {
+  box-shadow: none;
+}
+
+.gi-issue {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  padding-top: var(--spaceSm);
+  border-top: 1px solid var(--colorBorder);
+}
+
+.gi-issue .gi-done,
+.gi-issue .desk-line {
+  align-self: stretch;
+}
+
+.gi-issue.is-decided .gi-kind {
+  background: var(--colorInset);
+  color: var(--colorInkSecondary);
+}
+
+.gi-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--spaceSm) var(--spaceLg);
+  margin: 0;
+}
+
+.gi-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gi-field dt {
+  color: var(--colorInkSecondary);
+  font: 600 13px/1.4 var(--fontFamily);
+}
+
+.gi-field dd {
+  margin: 0;
+  font: 500 15px/1.4 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.gi-field dd.is-empty {
+  color: var(--colorInkSecondary);
+}
+
+.gi-pasted .gi-in-file-value {
+  white-space: pre-wrap;
+}
+
+@media (width <= 520px) {
+  .gi-paste .gi-foot {
+    flex-direction: column-reverse;
+  }
+
+  .gi-paste .gi-foot .desk-text {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .gi-fields {
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  }
+}

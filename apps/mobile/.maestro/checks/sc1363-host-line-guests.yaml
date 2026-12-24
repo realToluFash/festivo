@@ -1,0 +1,18 @@
+# sc-1363: the event's Guests in the app, each Not sure yet guest's line with its ask-again tail ("will be asked again", "asked again", "won't be asked again").
+# Needs ${METRO_URL}, ${EV} (the event's id), ${SIDE} (PORTRAIT or LANDSCAPE_LEFT), ${SHOT}, signed in as the event's owner; the event has a guest "Kemi Oyelaran".
+appId: host.exp.Exponent
+---
+- setOrientation: ${SIDE}
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: '.*Kemi Oyelaran.*', timeout: 30000 }
+- extendedWaitUntil: { notVisible: { id: 'events.page.refreshing' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: { text: 'Show all.*', optional: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: '.*Not sure yet.*', timeout: 10000 }
+- takeScreenshot: ${SHOT}
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: '.*Not sure yet.*', timeout: 10000 }
+- takeScreenshot: ${SHOT}-scrolled
