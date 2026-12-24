@@ -1,0 +1,48 @@
+# sc-202286: the closed sign-up screen in one language, from Welcome, Join and an open form, beside its demo.
+# Needs a stack with PADDLE_REVIEW_PREVIEW=1, signed out. ${LANG} ${NAME} ${T} ${B} ${S} ${I}
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/welcome
+- extendedWaitUntil: { visible: { id: 'welcome.register' }, timeout: 90000 }
+- tapOn: { id: 'language.open' }
+- extendedWaitUntil: { visible: { id: 'language.sheet' }, timeout: 10000 }
+- tapOn: { id: 'language.${LANG}' }
+- waitForAnimationToEnd
+- runFlow:
+    when: { visible: { id: 'language.done' } }
+    commands:
+      - tapOn: { id: 'language.done' }
+- tapOn: { id: 'welcome.register' }
+- extendedWaitUntil: { visible: { id: 'signupClosed.signIn' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: closed-${SIZE}-${LANG}-product
+- assertVisible: '${T}'
+- assertVisible: '${B}'
+- assertVisible: '${S}'
+- assertVisible: '${I}'
+- tapOn: { id: 'signupClosed.signIn' }
+- extendedWaitUntil: { visible: { id: 'signIn.email' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: signin-${SIZE}-${LANG}
+- runFlow:
+    when: { true: '${ENTRIES == "yes"}' }
+    commands:
+      - openLink: ${METRO_URL}/--/join/${TOKEN}
+      - extendedWaitUntil: { visible: { id: 'signupClosed.signIn' }, timeout: 30000 }
+      - assertVisible: '${T}'
+      - takeScreenshot: join-${SIZE}-${LANG}
+      - openLink: ${METRO_URL}/--/register
+      - extendedWaitUntil: { visible: { id: 'register.name' }, timeout: 30000 }
+      - tapOn: { id: 'register.name' }
+      - inputText: 'QA Tester'
+      - tapOn: { id: 'register.email' }
+      - inputText: 'qa4-202286-${LANG}@soirely.test'
+      - tapOn: { id: 'register.password' }
+      - inputText: 'correct-horse-battery-202286'
+      - hideKeyboard
+      - tapOn: { id: 'register.submit' }
+      - extendedWaitUntil: { visible: { id: 'signupClosed.signIn' }, timeout: 30000 }
+      - assertVisible: '${T}'
+      - assertVisible: '${B}'
+      - waitForAnimationToEnd
+      - takeScreenshot: refused-${SIZE}-${LANG}

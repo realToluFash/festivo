@@ -1,0 +1,16 @@
+# sc-202286: qa4-sc202286-one in all four languages. SIZE names the shots; ENTRIES=yes adds Join and the refused form.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT || 'PORTRAIT'}
+- runFlow:
+    file: qa4-sc202286-one.yaml
+    env: { LANG: en, T: 'Soirely is not open yet', B: 'You cannot create an account for now.', S: 'Questions. Email support@soirely.com', I: 'Sign in' }
+- runFlow:
+    file: qa4-sc202286-one.yaml
+    env: { LANG: es, T: 'Soirely aún no ha abierto', B: 'Por ahora, no puede crear una cuenta.', S: '.Alguna pregunta. Escriba a support@soirely.com', I: 'Iniciar sesión' }
+- runFlow:
+    file: qa4-sc202286-one.yaml
+    env: { LANG: fr, T: 'Soirely n.a pas encore ouvert', B: 'Vous ne pouvez pas créer de compte pour le moment.', S: 'Des questions.. Écrivez à support@soirely.com', I: 'Se connecter' }
+- runFlow:
+    file: qa4-sc202286-one.yaml
+    env: { LANG: pt, T: 'A Soirely ainda não abriu', B: 'De momento, não é possível criar uma conta.', S: 'Tem dúvidas. Escreva para support@soirely.com', I: 'Iniciar sessão' }
