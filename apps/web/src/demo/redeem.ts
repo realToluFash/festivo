@@ -162,6 +162,8 @@ export type Step =
       name: string;
       number: string;
       checked: boolean;
+      /** The 18+ box, unticked each time this step opens (sc-206778). */
+      adult: boolean;
       busy: Busy;
       usedUp: boolean;
       /** After the right phone code, the number is a verified alternative on an account (sc-4235). */
@@ -207,6 +209,8 @@ export const REDEEM_STATES = [
   'event',
   'event-blank',
   'event-short',
+  'event-adult-blank',
+  'event-adult-confirmed',
   'sending',
   'join-as',
   'join-as-long',
@@ -276,6 +280,7 @@ const event = (extra: Partial<Extract<Step, { kind: 'event' }>> = {}): Step => (
   kind: 'event',
   ...JOAO,
   checked: false,
+  adult: false,
   busy: 'no',
   usedUp: false,
   ...extra,
@@ -342,9 +347,13 @@ function startOf(state: RedeemState): { step: Step; number: string; name: string
     case 'event-blank':
       return { step: event({ name: '', number: '', checked: true }), ...joao };
     case 'event-short':
-      return { step: event({ number: '912 345', checked: true }), ...joao };
+      return { step: event({ number: '912 345', checked: true, adult: true }), ...joao };
+    case 'event-adult-blank':
+      return { step: event({ checked: true }), ...joao };
+    case 'event-adult-confirmed':
+      return { step: event({ adult: true }), ...joao };
     case 'sending':
-      return { step: event({ busy: 'held' }), ...joao };
+      return { step: event({ busy: 'held', adult: true }), ...joao };
     case 'join-as':
       return { step: { kind: 'joinAs', busy: 'no' }, name: KEMI, number: '' };
     case 'join-as-long':
@@ -372,7 +381,7 @@ function startOf(state: RedeemState): { step: Step; number: string; name: string
     case 'code-second-number':
       return { step: code({ digits: '71' }), ...RITA };
     case 'second-number':
-      return { step: event({ ...RITA, checked: true, secondNumber: true }), ...RITA };
+      return { step: event({ ...RITA, secondNumber: true }), ...RITA };
     case 'code-provider-only':
     case 'code-provider-only-apple':
     case 'code-provider-only-both':
@@ -450,12 +459,17 @@ export const REDEEM_PAGES: readonly { name: string; states: readonly DemoLink[] 
     ],
   },
   {
-    name: 'Joining · a name and a mobile number (once sc-4235 is built)',
+    name: 'Joining · a name, a mobile number and the 18+ box (sc-4235, sc-206778)',
     states: [
       redeem('browser-event', 'From the QR: the redeem page'),
-      redeem('event', 'The event, then a name and a number'),
+      redeem('event', 'The event, then a name and a number, the 18+ box not ticked'),
       redeem('event-blank', 'Send code, left blank'),
       redeem('event-short', 'A number too short'),
+      redeem(
+        'event-adult-blank',
+        'Send code, the 18+ box not ticked: nothing sent, both fields kept',
+      ),
+      redeem('event-adult-confirmed', 'The 18+ box ticked: Send code goes'),
       redeem('sending', 'Sending'),
     ],
   },

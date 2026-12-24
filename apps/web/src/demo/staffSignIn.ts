@@ -70,7 +70,15 @@ type Busy = 'no' | 'busy' | 'held';
 export type CodeStep = Extract<RedeemStep, { kind: 'code' }>;
 
 export type LinkStep =
-  | { kind: 'confirm'; busy: Busy; told: boolean; signedOut: boolean }
+  /** `adult`: the 18+ box, unticked each time this step opens; `pressed`: Send code was pressed (sc-206778). */
+  | {
+      kind: 'confirm';
+      busy: Busy;
+      told: boolean;
+      signedOut: boolean;
+      adult: boolean;
+      pressed: boolean;
+    }
   | { kind: 'noMobile' }
   | { kind: 'tooMany' }
   | { kind: 'wrongAccount' }
@@ -81,6 +89,8 @@ export type LinkStep =
 
 export const LINK_STATES = [
   'confirm',
+  'adult-blank',
+  'adult-confirmed',
   'sending',
   'not-your-number',
   'no-mobile',
@@ -115,11 +125,15 @@ export function linkStateOf(name: string | null): LinkState {
   return LINK_STATES.find((one) => one === name) ?? 'confirm';
 }
 
-const confirm = (extra: Partial<Extract<LinkStep, { kind: 'confirm' }>> = {}): LinkStep => ({
+export const freshConfirm = (
+  extra: Partial<Extract<LinkStep, { kind: 'confirm' }>> = {},
+): LinkStep => ({
   kind: 'confirm',
   busy: 'no',
   told: false,
   signedOut: false,
+  adult: false,
+  pressed: false,
   ...extra,
 });
 
@@ -170,10 +184,14 @@ export const refusedStep = (providers: readonly Provider[]): LinkStep => ({
 /** The step a state opens on, and what the account behind the number holds. */
 export function linkStart(state: LinkState): LinkStart {
   switch (state) {
+    case 'adult-blank':
+      return { step: freshConfirm({ pressed: true }), twoFactor: false };
+    case 'adult-confirmed':
+      return { step: freshConfirm({ adult: true }), twoFactor: false };
     case 'sending':
-      return { step: confirm({ busy: 'held' }), twoFactor: false };
+      return { step: freshConfirm({ busy: 'held', adult: true }), twoFactor: false };
     case 'not-your-number':
-      return { step: confirm({ told: true }), twoFactor: false };
+      return { step: freshConfirm({ told: true }), twoFactor: false };
     case 'no-mobile':
       return { step: { kind: 'noMobile' }, twoFactor: false };
     case 'code':
@@ -223,9 +241,9 @@ export function linkStart(state: LinkState): LinkStart {
     case 'too-many':
       return { step: { kind: 'tooMany' }, twoFactor: false };
     case 'signed-out':
-      return { step: confirm({ signedOut: true }), twoFactor: false };
+      return { step: freshConfirm({ signedOut: true }), twoFactor: false };
     default:
-      return { step: confirm(), twoFactor: false };
+      return { step: freshConfirm(), twoFactor: false };
   }
 }
 
@@ -246,7 +264,12 @@ export const STAFF_SIGN_IN_PAGES: readonly { name: string; states: readonly Demo
   {
     name: 'Staff link · opening it, signed out',
     states: [
-      at('confirm', 'Confirm it’s you: the event, the job, the masked number'),
+      at(
+        'confirm',
+        'Confirm it’s you: the event, the job, the masked number, the 18+ box not ticked',
+      ),
+      at('adult-blank', 'Send code, the 18+ box not ticked: nothing sent (sc-206778)'),
+      at('adult-confirmed', 'The 18+ box ticked: Send code goes (sc-206778)'),
       at('sending', 'Send code, sending'),
       at('not-your-number', 'Not your number?: ask the organiser, nothing sent'),
       at('no-mobile', 'No mobile number on the roster'),

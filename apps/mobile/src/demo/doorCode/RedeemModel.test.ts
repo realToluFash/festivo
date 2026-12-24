@@ -22,6 +22,7 @@ import {
   wrongCode,
   youreIn,
 } from './DoorCodeWords.ts';
+import { ADULT } from '../staffAge/staffAgeWords.ts';
 import {
   afterPhoneCode,
   flowAt,
@@ -63,6 +64,8 @@ describe('joining, every state (spec §5)', () => {
       event: 'event',
       'event-blank': 'event',
       'event-short': 'event',
+      'event-adult-blank': 'event',
+      'event-adult-confirmed': 'event',
       sending: 'event',
       'join-as': 'joinAs',
       member: 'member',
@@ -79,6 +82,7 @@ describe('joining, every state (spec §5)', () => {
       'event-keys-number': 'event',
       'event-keys-refused': 'event',
       'event-keys-failed': 'event',
+      'event-keys-adult-blank': 'event',
       'code-second-number': 'code',
       'second-number': 'event',
       'code-provider-only': 'code',
@@ -319,6 +323,36 @@ describe('a name and a number, then the phone code (sc-4235)', () => {
       number: '',
       keys: null,
     });
+  });
+});
+
+describe('18 or older, confirmed before a code is sent (sc-206778)', () => {
+  it('starts clear, with a tick only in the states past it', () => {
+    expect(freshFlow('event')).toMatchObject({ adult: false, adultSaid: null });
+    expect(REDEEM_STATES.filter((state) => flowAt(state).adult)).toEqual([
+      'event-short',
+      'event-adult-confirmed',
+      'sending',
+      'event-keys-failed',
+    ]);
+  });
+
+  it('refuses it blank with the name and number kept, with the keys up too', () => {
+    for (const state of ['event-adult-blank', 'event-keys-adult-blank'] as const)
+      expect(flowAt(state)).toMatchObject({ ...JOAO, adult: false, adultSaid: ADULT.blank });
+    expect(flowAt('event-blank').adultSaid).toBe(ADULT.blank);
+  });
+
+  it('asks again on every way back to the name and number', () => {
+    expect(afterPhoneCode(flowAt('code-second-number'))).toMatchObject({
+      step: 'event',
+      adult: false,
+    });
+    expect(flowAt('used-up').adult).toBe(false);
+    expect(signedOutOnCode(flowAt('join-as').code).adult).toBe(false);
+
+    const redeem = readFileSync(join('src', 'demo', 'doorCode', 'Redeem.tsx'), 'utf8');
+    expect(redeem).toMatch(/adult: false,\s*adultSaid: null,\s*\.\.\.next,/u);
   });
 });
 

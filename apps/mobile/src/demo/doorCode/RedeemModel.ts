@@ -11,6 +11,7 @@ import {
 } from './DoorCodeModel.ts';
 import { tooShortFor, W } from './DoorCodeWords.ts';
 import type { EventField } from '../../kit/fieldsAboveSend.ts';
+import { ADULT } from '../staffAge/staffAgeWords.ts';
 
 export const REDEEM_STATES = [
   'welcome',
@@ -29,6 +30,8 @@ export const REDEEM_STATES = [
   'event',
   'event-blank',
   'event-short',
+  'event-adult-blank',
+  'event-adult-confirmed',
   'sending',
   'join-as',
   'member',
@@ -45,6 +48,7 @@ export const REDEEM_STATES = [
   'event-keys-number',
   'event-keys-refused',
   'event-keys-failed',
+  'event-keys-adult-blank',
   'code-second-number',
   'second-number',
   'code-provider-only',
@@ -91,6 +95,9 @@ export interface Flow {
   number: string;
   nameSaid: string | null;
   numberSaid: string | null;
+  /** The 18+ box over Send code: ticked for this attempt only, so every way back to the step finds it clear (sc-206778). */
+  adult: boolean;
+  adultSaid: string | null;
   /** The code filled up while they typed: the right phone code meets sc-72's one refusal (sc-4235). */
   full: boolean;
   usedUp: boolean;
@@ -160,6 +167,8 @@ export function freshFlow(step: RedeemStep = 'welcome'): Flow {
     number: '',
     nameSaid: null,
     numberSaid: null,
+    adult: false,
+    adultSaid: null,
     full: false,
     usedUp: false,
     failed: false,
@@ -227,16 +236,27 @@ export function flowAt(state: RedeemState): Flow {
     case 'event':
       return { ...joao, step: 'event' };
     case 'event-blank':
-      return { ...plain, step: 'event', nameSaid: W.nameBlank, numberSaid: W.numberBlank };
+      return {
+        ...plain,
+        step: 'event',
+        nameSaid: W.nameBlank,
+        numberSaid: W.numberBlank,
+        adultSaid: ADULT.blank,
+      };
     case 'event-short':
       return {
         ...joao,
         step: 'event',
         number: '912 345',
         numberSaid: tooShortFor(EVENT.countryName),
+        adult: true,
       };
+    case 'event-adult-blank':
+      return { ...joao, step: 'event', adultSaid: ADULT.blank };
+    case 'event-adult-confirmed':
+      return { ...joao, step: 'event', adult: true };
     case 'sending':
-      return { ...joao, step: 'event', held: true };
+      return { ...joao, step: 'event', adult: true, held: true };
     case 'join-as':
       return { ...plain, step: 'joinAs', who: 'Kemi Okafor' };
     case 'member':
@@ -274,7 +294,9 @@ export function flowAt(state: RedeemState): Flow {
     case 'event-keys-refused':
       return { ...joao, step: 'event', usedUp: true, keys: 'name' };
     case 'event-keys-failed':
-      return { ...joao, step: 'event', failed: true, keys: 'name' };
+      return { ...joao, step: 'event', adult: true, failed: true, keys: 'name' };
+    case 'event-keys-adult-blank':
+      return { ...joao, step: 'event', adultSaid: ADULT.blank, keys: 'name' };
     case 'code-second-number':
       return { ...plain, ...RITA, step: 'code' };
     case 'second-number':

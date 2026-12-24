@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { ADULT } from './adultStaff.ts';
 import { SAMPLE } from './rules.ts';
 
 const tested = config();
@@ -27,6 +28,39 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+const adultBox = () => screen.getByRole('checkbox', { name: ADULT.confirm }) as HTMLInputElement;
+
+describe('the 18+ box over Send code (sc-206778)', () => {
+  it('starts unticked, and sends nothing until it is ticked', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open('/demo/staff-sign-in');
+
+    expect(adultBox().checked).toBe(false);
+    expect(screen.queryByText(ADULT.blank)).toBeNull();
+    press('Send code');
+    await wait(1000);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Confirm it’s you');
+    expect(document.activeElement).toBe(adultBox());
+    expect(adultBox().getAttribute('aria-invalid')).toBe('true');
+    const line = document.getElementById(adultBox().getAttribute('aria-describedby') ?? '');
+    expect(line?.textContent).toBe(ADULT.blank);
+
+    fireEvent.click(adultBox());
+    expect(screen.queryByText(ADULT.blank)).toBeNull();
+    press('Send code');
+    await wait(1000);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Check WhatsApp');
+  });
+
+  it('is asked after Sign out and continue, and not while signed in', async () => {
+    await open('/demo/staff-sign-in?state=wrong-account');
+    expect(screen.queryByRole('checkbox')).toBeNull();
+
+    press('Sign out and continue');
+    expect(adultBox().checked).toBe(false);
+  });
+});
 
 describe('Confirm it’s you on a staff link (sc-4235)', () => {
   it('shows the event, the job and the masked number, and nothing about the shift', async () => {
@@ -71,6 +105,7 @@ describe('the phone code, then the shift (sc-4235)', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const router = await open('/demo/staff-sign-in');
 
+    fireEvent.click(adultBox());
     press('Send code');
     expect(screen.getByRole('button', { name: 'Send code' }).getAttribute('aria-busy')).toBe(
       'true',
