@@ -11,6 +11,7 @@ import os
 import pathlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -308,6 +309,67 @@ def simulator(udid):
         return None
 
 
+TEMP_LOG = re.compile(r"device-simulator\d+\.log")
+
+
+def user_temp_dir(run=subprocess.run):
+    """The macOS per-user temporary folder, or None when it cannot be told."""
+    try:
+        out = run(["getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True,
+                  timeout=SIMCTL_SECONDS)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    folder = out.stdout.strip() if out.returncode == 0 else ""
+    return pathlib.Path(folder) if folder else None
+
+
+def held_open(path, run=subprocess.run):
+    """Whether a process has the file open: True or False, None when that cannot be told."""
+    try:
+        out = run(["lsof", "-F", "p", "--", str(path)], capture_output=True, text=True,
+                  timeout=SIMCTL_SECONDS)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode == 0 and out.stdout.strip():
+        return True
+    return False if out.returncode == 1 and not out.stdout.strip() and not out.stderr.strip() \
+        else None
+
+
+def sweep_temp_simulator_logs(now, say=print, system=sys.platform, temp=user_temp_dir,
+                              held=held_open):
+    """On a Mac, deletes the `device-simulator<number>.log` files over a day old at the top of
+    the user's temporary folder that no process holds open, which killed Maestro runs leave.
+    Anything else there stays, and a log whose status cannot be told stays too."""
+    if system != "darwin":
+        return
+    folder = temp()
+    if not folder:
+        return
+    try:
+        entries = sorted(folder.iterdir())
+    except OSError:
+        return
+    freed, gone = 0, 0
+    for log in entries:
+        if not TEMP_LOG.fullmatch(log.name):
+            continue
+        try:
+            found = log.lstat()
+            if not stat.S_ISREG(found.st_mode) or now - found.st_mtime <= SWEEP_SECONDS:
+                continue
+            if held(log) is not False:
+                continue
+            log.unlink()
+        except OSError as error:
+            say(f"warning: could not sweep {log}: {error}")
+            continue
+        freed, gone = freed + found.st_size, gone + 1
+        say(f"swept {log} ({amount(found.st_size)})")
+    if gone:
+        say(f"swept {amount(freed)} of Maestro simulator logs from {folder}: {gone} logs")
+
+
 def sweep_simulator_logs(say=print, look=simulator, system=sys.platform):
     """Empties the system log store of each iOS simulator that holds over 500 MB of it and is
     shut down when asked just before. The folder stays, for the next boot to log into. What
@@ -358,6 +420,7 @@ def sweep_scratch(db, config, now=None, say=print, cwds=None):
     stories = store.stories(db)
     sweep_maestro_runs(now, say)
     sweep_simulator_logs(say)
+    sweep_temp_simulator_logs(now, say)
     for tester, scratch in scratch_folders(config):
         sweep_maestro_logs(scratch, now, say)
         held, freed, gone = held_stories(stories, tester), 0, 0
