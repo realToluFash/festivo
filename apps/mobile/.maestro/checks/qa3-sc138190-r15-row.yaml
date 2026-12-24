@@ -1,0 +1,22 @@
+# sc-138190 (qa3, r15): the product's Staff area on a phone for EVENT, scrolled to the roster row ROW (a staff id); STATE labels the shot.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card|staff\.empty'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'staff\.row\.${ROW}'
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'staff\.row\.${ROW}'
+    timeout: 10000
+- takeScreenshot: r15-row-${STATE}

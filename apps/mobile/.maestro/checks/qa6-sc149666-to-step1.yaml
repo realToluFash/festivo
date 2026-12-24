@@ -1,0 +1,26 @@
+# sc-149666: Today's switcher on the iPad, Create an organisation, name field focused; a step of the checks below.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- tapOn:
+    id: 'tab-today|frame.home'
+    optional: true
+- tapOn:
+    id: 'frame.organisation|home.switchOrganisation'
+- extendedWaitUntil:
+    visible:
+      id: 'switcher.heading'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: 'switcher.tile.create'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'switcher.tile.create'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.name'
+    timeout: 10000

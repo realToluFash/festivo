@@ -1,0 +1,9 @@
+# sc-111057: a Can view reader on the future draft's page; the card offers no Make live (before its end is moved past, for the refusal).
+# Needs ${METRO_URL}, ${FUTURE}, signed in as a Can view Member of an organisation holding "Ended Draft", "Paused Gala" and a guest "Funke Bello" (README, sc-111057).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${FUTURE}
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertNotVisible: { id: 'events.card.step' }
+- takeScreenshot: future-page

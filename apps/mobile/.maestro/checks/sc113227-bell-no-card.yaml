@@ -1,0 +1,15 @@
+# After an answer from Settings, the bell shows no Turn on push? card (sc-113227).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 15000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: notifications.pushAsk
+- takeScreenshot: bell-after-answer
