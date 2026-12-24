@@ -1,4 +1,4 @@
-# sc-52652: an event with a cover; a photo picked as Can edit, then Can view: Use this photo's refusal shows in the top notice once and the photo and description stay; a bad pick shows under the preview; another upload clears the top notice; a failed upload shows under the preview.
+# sc-52652: an event with a cover; a photo picked as Can edit, then Can view: Save's refusal shows in the top notice once and the photo and description stay; a bad pick shows under the preview; another upload clears the top notice; a failed upload shows under the preview.
 appId: host.exp.Exponent
 ---
 - runScript:
