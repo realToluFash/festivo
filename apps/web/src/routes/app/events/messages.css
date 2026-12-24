@@ -1063,6 +1063,11 @@ textarea.mg-field::placeholder {
   color: var(--colorAccent);
 }
 
+.mg-cond button[data-off] {
+  color: var(--colorInkSecondary);
+  cursor: default;
+}
+
 .mg-check {
   display: flex;
   flex-direction: column;
@@ -1796,12 +1801,14 @@ textarea.mg-field::placeholder {
   justify-content: flex-end;
 }
 
+.mg-to-head .desk-text[data-off],
 .mg-acts .desk-text[data-off],
 .mg-check-acts .desk-text[data-off] {
   color: var(--colorInkTertiary);
   cursor: default;
 }
 
+.mg-to-head .desk-text[data-off]:hover,
 .mg-acts .desk-text[data-off]:hover,
 .mg-check-acts .desk-text[data-off]:hover {
   text-decoration: none;

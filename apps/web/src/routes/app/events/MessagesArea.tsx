@@ -3082,8 +3082,9 @@ function ComposePane({
 
   /** An open check was for the guests To had before, so it is asked again for these. */
   function pickWho(next: Who): void {
+    if (sending) return;
     setWho(next);
-    if (step.kind === 'write' || step.kind === 'sending' || sameAudience(who, next)) return;
+    if (step.kind === 'write' || sameAudience(who, next)) return;
     if (nobodyIn(next)) {
       latest.drop();
       setStep({ kind: 'write' });
@@ -3095,6 +3096,7 @@ function ComposePane({
   /** Send, or a Send without that leaves `without` out and moves nobody to another channel (sc-114844). */
   function go(check: GuestMessageCheck, without: GuestMessageChannel[] = []): void {
     setFailure(null);
+    setToOpen(false);
     setStep({ kind: 'sending', check });
     const at = Date.now();
     const input: GuestMessageInput = {
@@ -3164,6 +3166,7 @@ function ComposePane({
   }
 
   function schedule(at: string): void {
+    setToOpen(false);
     setLater({ refused: null, busy: true });
     const input: GuestMessageInput = {
       ...audienceOf(who),
@@ -3438,7 +3441,7 @@ function ComposePane({
                 setChoosing(false);
                 setToOpen((open) => !open);
               }}
-              {...offButton(off)}
+              {...offButton(off || sending)}
             >
               <span className="mg-to-words">{chipWords}</span>
               <Glyph name="chevdown" size={14} weight={2.6} />
@@ -3476,6 +3479,7 @@ function ComposePane({
           <ChosenChips
             ids={chosen}
             guests={guests}
+            off={sending}
             onPick={(next) => pickWho({ kind: 'chosen', ids: next })}
             onMore={() => {
               setChoosing(true);
@@ -3485,6 +3489,7 @@ function ComposePane({
           <LeftOutLine
             who={who}
             leftOut={first.leftOut}
+            off={sending}
             onChange={() => {
               setChoosing(true);
               setToOpen(true);
@@ -3754,6 +3759,7 @@ function InviteCompose({
   const ids = useId();
   const { guests, guestListFailed, guestRetry, retryGuests, focus } = desk;
   const off = desk.whyOff != null;
+  const sending = step?.kind === 'sending';
   const now = useServerNow();
   const counted = useAudienceMatch(
     desk.event.id,
@@ -3928,8 +3934,9 @@ function InviteCompose({
 
   /** An open check was for the guests To had before, and only its answer says which of these are already invited. */
   function pickWho(next: Who): void {
+    if (sending) return;
     setWho(next);
-    if (step == null || step.kind === 'sending' || sameAudience(who, next)) return;
+    if (step == null || sameAudience(who, next)) return;
     if (step.kind === 'checking' && !nobodyIn(next)) return count(channels, { to: next });
     setAgain(false);
     if (nobodyIn(next)) {
@@ -3977,6 +3984,7 @@ function InviteCompose({
   }
 
   function go(check: GuestMessageCheck, without: GuestMessageChannel[] = []): void {
+    setToOpen(false);
     setStep({ kind: 'sending', check });
     const at = Date.now();
     const input: GuestMessageInput = {
@@ -4127,7 +4135,7 @@ function InviteCompose({
               setChoosing(false);
               setToOpen((open) => !open);
             }}
-            {...offButton(off)}
+            {...offButton(off || sending)}
           >
             <span className="mg-to-words">{chipWords}</span>
             <Glyph name="chevdown" size={14} weight={2.6} />
@@ -4167,6 +4175,7 @@ function InviteCompose({
           <ChosenChips
             ids={chosen}
             guests={guests}
+            off={sending}
             onPick={(next) => pickWho({ kind: 'chosen', ids: next })}
             onMore={() => {
               setChoosing(true);
@@ -4180,12 +4189,7 @@ function InviteCompose({
             {whoWrong}
           </p>
         )}
-        <LetThemKnowBy
-          channels={channels}
-          onChange={tick}
-          disabled={off || step?.kind === 'sending'}
-          labelled
-        />
+        <LetThemKnowBy channels={channels} onChange={tick} disabled={off || sending} labelled />
         <SmsReach
           check={channels.includes('sms') ? reach : null}
           names={step == null ? 'all' : 'none'}
@@ -4392,7 +4396,17 @@ function nobodyIn(who: Who): boolean {
 
 /** The same guests, however To names them: a saved audience renamed is still the audience the check was for. */
 function sameAudience(one: Who, other: Who): boolean {
-  return JSON.stringify(audienceOf(one)) === JSON.stringify(audienceOf(other));
+  const partsOf = (who: Who): string =>
+    JSON.stringify([
+      who.kind,
+      ...(who.kind === 'conditions'
+        ? who.conditions.map((condition) => JSON.stringify(condition)).sort()
+        : who.kind === 'chosen'
+          ? [...who.ids].sort()
+          : []),
+    ]);
+
+  return partsOf(one) === partsOf(other);
 }
 
 function commandEnter(event: KeyboardEvent, then: () => void): void {
@@ -5130,11 +5144,13 @@ function ChoosePanel({
 function ChosenChips({
   ids,
   guests,
+  off,
   onPick,
   onMore,
 }: {
   ids: readonly string[];
   guests: PickableGuest[] | null;
+  off: boolean;
   onPick: (ids: string[]) => void;
   onMore: () => void;
 }) {
@@ -5152,6 +5168,7 @@ function ChosenChips({
           <button
             type="button"
             aria-label={t('eventMessages.remove', { name: guest.name })}
+            {...offButton(off)}
             onClick={() => onPick(ids.filter((id) => id !== guest.id))}
           >
             <Glyph name="clear" size={13} weight={2.6} />
@@ -5160,7 +5177,7 @@ function ChosenChips({
       ))}
       {left > 0 && (
         <li>
-          <button type="button" className="desk-text mgc-more" onClick={onMore}>
+          <button type="button" className="desk-text mgc-more" {...offButton(off)} onClick={onMore}>
             {t('eventMessages.more', { count: left })}
           </button>
         </li>
@@ -5173,10 +5190,12 @@ function ChosenChips({
 function LeftOutLine({
   who,
   leftOut,
+  off,
   onChange,
 }: {
   who: Who;
   leftOut: (LeftOut & { ids: readonly string[] }) | undefined;
+  off: boolean;
   onChange: () => void;
 }) {
   const { t } = useTranslation();
@@ -5198,7 +5217,13 @@ function LeftOutLine({
         <p className="mgc-left-line">
           <Glyph name="info" size={16} weight={2.4} />
           <span className="mgc-left-words">{said}</span>
-          <button type="button" className="desk-text" data-focus="left-out" onClick={onChange}>
+          <button
+            type="button"
+            className="desk-text"
+            data-focus="left-out"
+            {...offButton(off)}
+            onClick={onChange}
+          >
             {t('eventMessages.leftOutChange')}
           </button>
         </p>

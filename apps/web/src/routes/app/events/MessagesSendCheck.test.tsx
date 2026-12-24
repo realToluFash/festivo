@@ -130,7 +130,15 @@ const unreachable = (): Response =>
   );
 
 /** The page open in `flow`; from `hold()` on, each of the card's checks waits for the test to answer it. */
-function open(flow: Flow, answers: Reply = fourGuests) {
+function open(
+  flow: Flow,
+  answers: Reply = fourGuests,
+  {
+    arriving,
+    guests = GUESTS,
+    audiences = [],
+  }: { arriving?: object; guests?: typeof GUESTS; audiences?: object[] } = {},
+) {
   const organisation = membership({ id: 'org_1', name: 'Ìrè Events' });
   __setSessionState({
     status: 'signedIn',
@@ -154,6 +162,7 @@ function open(flow: Flow, answers: Reply = fourGuests) {
 
   const lines: string[] = [];
   const held: { asked: Asked; reply: (answer: Response) => void }[] = [];
+  const sends: ((answer: Response) => void)[] = [];
   let holding = false;
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -169,9 +178,9 @@ function open(flow: Flow, answers: Reply = fourGuests) {
       case 'GET /api/events/ev_1/conversations':
         return json({ waiting: 0, notMatched: 0, conversations: [] });
       case 'GET /api/events/ev_1/messages/guests':
-        return json({ guests: GUESTS });
+        return json({ guests });
       case 'GET /api/events/ev_1/messages/audiences':
-        return json({ audiences: [], groups: [] });
+        return json({ audiences, groups: [] });
       case 'POST /api/events/ev_1/messages/audience':
         return json({
           count: 4,
@@ -184,6 +193,8 @@ function open(flow: Flow, answers: Reply = fourGuests) {
 
         return new Promise<Response>((reply) => held.push({ asked, reply }));
       }
+      case SEND:
+        return new Promise<Response>((reply) => sends.push(reply));
       default:
         return json(
           line.includes('/messages/preview/')
@@ -198,7 +209,7 @@ function open(flow: Flow, answers: Reply = fourGuests) {
         initialEntries: [
           {
             pathname: '/app/events/ev_1/messages',
-            state: flow === 'invitation' ? { invite: 'notInvited' } : null,
+            state: arriving ?? (flow === 'invitation' ? { invite: 'notInvited' } : null),
           },
         ],
       })}
@@ -208,6 +219,13 @@ function open(flow: Flow, answers: Reply = fourGuests) {
   return {
     lines,
     held,
+    refuseSend: async () => {
+      await vi.waitFor(() => expect(sends).toHaveLength(1));
+      await act(async () => {
+        sends.pop()?.(refused());
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    },
     hold: () => {
       holding = true;
     },
@@ -723,6 +741,35 @@ describe('A send check whose guests change (sc-204340)', () => {
     },
   );
 
+  it('asks nothing again when the same guests are chosen in another order', SLOW, async () => {
+    const audience = (id: string, conditions: { type: string }[]) => ({
+      id,
+      name: id,
+      conditions,
+      version: 1,
+    });
+    const page = open('message', fourGuests, {
+      audiences: [
+        audience('First', [{ type: 'coming' }, { type: 'notInvited' }]),
+        audience('Second', [{ type: 'notInvited' }, { type: 'coming' }]),
+      ],
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    const box = await screen.findByRole('textbox', { name: 'Message' });
+    box.textContent = 'Bring your ticket';
+    fireEvent.input(box);
+    await changeTo(/^First/u);
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    await screen.findByRole('alertdialog');
+    await waitFor(() => expect(send().getAttribute('aria-disabled')).toBe('false'));
+    page.hold();
+    await changeTo(/^Second/u);
+    await pass(500);
+    expect(page.held).toHaveLength(0);
+    expectReady('message');
+  });
+
   describe.each(['message', 'invitation'] as const)('of a new %s', (flow) => {
     const kept = flow === 'message' ? 'Bring your ticket' : 'See you there';
     /** Once To itself is counted, a message says so; only the check's answer counts an invitation. */
@@ -847,6 +894,75 @@ describe('A send check whose guests change (sc-204340)', () => {
       expect(within(card()).getByRole('button', { name: action })).toBeTruthy();
     });
   });
+});
+
+describe('To while a send is on its way (sc-204340)', () => {
+  const eight = Array.from({ length: 8 }, (_, index) => ({
+    ...GUESTS[0]!,
+    id: `g_${index}`,
+    name: `Guest ${index}`,
+  }));
+  const ids = eight.map(({ id }) => id);
+
+  it.each(['message', 'invitation'] as const)(
+    'cannot be changed on a new %s until Soirely answers',
+    SLOW,
+    async (flow) => {
+      const page = open(flow, fourGuests, {
+        guests: eight,
+        arriving:
+          flow === 'message'
+            ? { write: 'chosen', ids, leftOut: { replied: 1, notInvited: 0 } }
+            : { invite: 'chosen', ids },
+      });
+      const remove = await screen.findByRole('button', { name: 'Remove Guest 0' });
+
+      if (flow === 'message') {
+        const box = screen.getByRole('textbox', { name: 'Message' });
+        box.textContent = 'Bring your ticket';
+        fireEvent.input(box);
+      }
+      fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+      await screen.findByRole('alertdialog');
+      await waitFor(() => expect(send().getAttribute('aria-disabled')).toBe('false'));
+
+      const to = document.querySelector<HTMLElement>('[data-focus="to-chip"]')!;
+      const controls = [
+        to,
+        remove,
+        document.querySelector<HTMLElement>('.mgc-more')!,
+        ...(flow === 'message'
+          ? [document.querySelector<HTMLElement>('[data-focus="left-out"]')!]
+          : []),
+      ];
+
+      openTo();
+      expect(screen.getByRole('dialog', { name: 'To' })).toBeTruthy();
+      fireEvent.click(send());
+      expect(screen.queryByRole('dialog', { name: 'To' })).toBeNull();
+      const asked = page.lines.filter((line) => line === CHECK).length;
+
+      for (const control of controls) {
+        expect(control.getAttribute('aria-disabled')).toBe('true');
+        expect(control.hasAttribute('disabled')).toBe(false);
+        control.focus();
+        expect(document.activeElement).toBe(control);
+        fireEvent.click(control);
+      }
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Remove Guest 0' })).toBe(remove);
+      expect(page.lines.filter((line) => line === CHECK)).toHaveLength(asked);
+
+      await page.refuseSend();
+      for (const control of controls) expect(control.getAttribute('aria-disabled')).toBe('false');
+      fireEvent.click(remove);
+      expect(screen.queryByRole('button', { name: 'Remove Guest 0' })).toBeNull();
+      if (flow === 'message')
+        await vi.waitFor(() =>
+          expect(page.lines.filter((line) => line === CHECK).length).toBeGreaterThan(asked),
+        );
+    },
+  );
 });
 
 describe('See all in a send check (sc-204340)', () => {
