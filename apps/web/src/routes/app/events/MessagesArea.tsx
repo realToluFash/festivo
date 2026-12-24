@@ -221,7 +221,7 @@ import { DeliveryMark, type Mark } from './DeliveryMark.tsx';
 import { useDeskFocus } from './useDeskFocus.ts';
 import { useAtMostEvery } from './useAtMostEvery.ts';
 import { useHubTopics } from './useHubTopics.ts';
-import { SendCheckStatus } from './SendCheckStatus.tsx';
+import { SendCheckStatus } from './MessagesSendCheck.tsx';
 import { useLatestCheck } from './useLatestCheck.ts';
 import { useToCount } from './useToCount.ts';
 import {

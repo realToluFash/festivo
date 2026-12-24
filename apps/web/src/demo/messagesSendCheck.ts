@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 
-import type { CheckStanding } from '../routes/app/events/SendCheckStatus.tsx';
 import { useLater } from '../useLater.ts';
 import { type Closed, ALL_CLOSED, TWO_CLOSED } from './cannotText.ts';
 import { COUNTING_MS, COUNT_TIMES_OUT_MS } from './messagesCount.ts';
@@ -139,7 +138,10 @@ export interface KeptCheck {
   came: 'counted' | 'late' | null;
 }
 
-export interface SendCheck extends CheckStanding {
+export interface SendCheck {
+  at: 'known' | 'checking' | 'failed';
+  /** Which check this is, so each one is announced once. */
+  id: number;
   kept: readonly KeptCheck[];
   ask: (ticks: Ticks) => void;
   letThrough: (id: number) => void;

@@ -26,7 +26,7 @@ import { WaysPast } from './MessagesWaysPast.tsx';
 import { WholeWords } from './WholeWords.tsx';
 import { remindersFigure, remindersTextsOffer, remindersWhatsAppOffer } from './makeLiveOffer.ts';
 import { RemindersTick } from './RemindersTick.tsx';
-import { SendCheckStatus } from './SendCheckStatus.tsx';
+import { SendCheckStatus } from './MessagesSendCheck.tsx';
 import { type InviteStep, type Unreachable, includedOf } from './messagesInvite.ts';
 import './messagesInvite.css';
 

@@ -1088,6 +1088,18 @@ textarea.mg-field::placeholder {
   font: 500 14px/1.45 var(--fontFamily);
 }
 
+.mg-recheck.is-empty {
+  position: absolute;
+}
+
+.mg-recheck-line {
+  display: flex;
+  gap: var(--spaceSm);
+  align-items: center;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
 .mg-pills {
   display: flex;
   flex-wrap: wrap;
@@ -1784,12 +1796,14 @@ textarea.mg-field::placeholder {
   justify-content: flex-end;
 }
 
-.mg-acts .desk-text[data-off] {
+.mg-acts .desk-text[data-off],
+.mg-check-acts .desk-text[data-off] {
   color: var(--colorInkTertiary);
   cursor: default;
 }
 
-.mg-acts .desk-text[data-off]:hover {
+.mg-acts .desk-text[data-off]:hover,
+.mg-check-acts .desk-text[data-off]:hover {
   text-decoration: none;
 }
 
@@ -2059,6 +2073,11 @@ textarea.mg-field::placeholder {
   color: var(--colorInkSecondary);
   font: 600 14px/1 var(--fontFamily);
   cursor: pointer;
+}
+
+.mg-check .mg-check-sentence,
+.mg-check .mg-tick {
+  scroll-margin-block: var(--spaceLg);
 }
 
 .mg-tick.is-on {

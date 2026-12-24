@@ -73,7 +73,7 @@ import {
 } from '../routes/app/events/InviteGuestListFailure.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { ToPopover } from './MessagesTo.tsx';
-import { SendCheckStatus } from '../routes/app/events/SendCheckStatus.tsx';
+import { SendCheckStatus } from '../routes/app/events/MessagesSendCheck.tsx';
 import { SendChecksHeld } from './MessagesSendCheck.tsx';
 import { type SendCheck, sendCheckSeedOf, useSendCheck } from './messagesSendCheck.ts';
 import { WaitBlock } from './MessagesWaits.tsx';
@@ -692,9 +692,9 @@ function InviteCard({
     if (!known) recheck.ask(draft.ticks);
   }
 
-  function retry(focused: boolean): void {
+  function retry(hadFocus: boolean): void {
     recheck.ask(draft.ticks);
-    if (focused) focus('check');
+    if (hadFocus) focus('check');
   }
 
   return (
@@ -736,7 +736,7 @@ function InviteCard({
         ) : (
           <InviteSeeAll head={listing.head} people={listing.people} onBack={() => seeAll(null)} />
         )}
-        <SendCheckStatus id={recheckId} check={recheck} onRetry={retry} lang={lang} />
+        <SendCheckStatus id={recheckId} check={recheck} lang={lang} onRetry={retry} />
         {listing == null && (
           <>
             {refused != null && refused.cantNames.length > 0 && (

@@ -1478,6 +1478,23 @@
   font: 500 14px/1.45 var(--fontFamily);
 }
 
+.mg-check .mg-check-sentence,
+.mg-check .mg-tick {
+  scroll-margin-block: var(--spaceLg);
+}
+
+.mg-recheck.is-empty {
+  position: absolute;
+}
+
+.mg-recheck-line {
+  display: flex;
+  gap: var(--spaceSm);
+  align-items: center;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
 .mg-pills {
   display: flex;
   flex-wrap: wrap;

@@ -2,29 +2,28 @@ import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { InviteGuestListFailure } from './InviteGuestListFailure.tsx';
-import './sendCheckStatus.css';
 
-export interface CheckStanding {
+export interface SendCheckAt {
   at: 'known' | 'checking' | 'failed';
   /** Which check this is, so each one is announced once. */
   id: number;
 }
 
-/** Where the check before a send stands (sc-204340): its status stays mounted so each check is announced. */
+/** Where the check before a send stands: its status stays mounted so each check is announced. */
 export function SendCheckStatus({
   id,
   check,
-  onRetry,
   lang,
+  onRetry,
 }: {
   id: string;
-  check: CheckStanding;
-  onRetry: (focused: boolean) => void;
+  check: SendCheckAt;
   /** The demo's `?locale=`; the page's own language without it. */
-  lang?: string;
+  lang?: string | undefined;
+  onRetry: (hadFocus: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const lng = lang == null ? {} : { lng: lang };
+  const words = lang == null ? {} : { lng: lang };
   const part = useRef<HTMLDivElement>(null);
 
   /** As much of the card as fits, its actions first, and never at the cost of what has the focus. */
@@ -47,14 +46,14 @@ export function SendCheckStatus({
         {check.at === 'checking' && (
           <p key={check.id} className="mg-recheck-line">
             <span className="pending-spinner desk-turning" aria-hidden="true" />
-            {t('status.checking', lng)}
+            {t('status.checking', words)}
           </p>
         )}
       </div>
       {check.at === 'failed' && (
         <InviteGuestListFailure
-          message={t('eventMessages.followUpCheckFailed', lng)}
-          retryLabel={t('eventMessages.tryAgain', lng)}
+          message={t('eventMessages.followUpCheckFailed', words)}
+          retryLabel={t('eventMessages.tryAgain', words)}
           checking={false}
           onRetry={() => onRetry(part.current?.contains(document.activeElement) === true)}
         />
