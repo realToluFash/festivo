@@ -445,21 +445,9 @@ export function SeatingTablet({
   const viewSwitch = (
     <SeatingSegments
       items={[
-        {
-          key: 'plan',
-          label: t('seating.floorPlan'),
-          mark: <SeatIcon name="map" size={17} ink={tokens.colorInk} />,
-        },
-        {
-          key: 'tables',
-          label: t('seating.tables'),
-          mark: <SeatIcon name="cards" size={17} ink={tokens.colorInk} />,
-        },
-        {
-          key: 'list',
-          label: t('seating.list'),
-          mark: <SeatIcon name="list" size={17} ink={tokens.colorInk} />,
-        },
+        { key: 'plan', label: t('seating.floorPlan'), icon: 'map' },
+        { key: 'tables', label: t('seating.tables'), icon: 'cards' },
+        { key: 'list', label: t('seating.list'), icon: 'list' },
       ]}
       on={view}
       onPick={pickView}

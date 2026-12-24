@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
+import { SeatIcon, type SeatIconName } from './SeatingMarks.tsx';
 
 const SEGMENT_MIN_SIZE = tokens.sizeHitPhonePrimary;
 const TRACK_PADDING = tokens.spaceXxs;
@@ -17,7 +17,7 @@ export function SeatingSegments<K extends string>({
   stacked = false,
   testID,
 }: {
-  items: readonly { key: K; label: string; mark?: ReactNode }[];
+  items: readonly { key: K; label: string; icon?: SeatIconName }[];
   on: K;
   onPick: (key: K) => void;
   /** Each segment as wide as its words rather than an equal share, so no label is cut (sc-138425). */
@@ -31,8 +31,9 @@ export function SeatingSegments<K extends string>({
       style={[styles.segments, fit && styles.segmentsFit, stacked && styles.segmentsStacked]}
       accessibilityRole="tablist"
     >
-      {items.map(({ key, label, mark }) => {
+      {items.map(({ key, label, icon }) => {
         const lit = key === on;
+        const ink = lit ? tokens.colorInk : tokens.colorInkSecondary;
 
         return (
           <Pressable
@@ -50,13 +51,8 @@ export function SeatingSegments<K extends string>({
             accessibilityLabel={label}
             testID={`${testID}.${key}`}
           >
-            {mark}
-            <Text
-              size={14}
-              weight="semibold"
-              accessible={false}
-              style={lit ? styles.ink : styles.secondary}
-            >
+            {icon != null && <SeatIcon name={icon} size={16} ink={ink} />}
+            <Text size={14} weight="semibold" accessible={false} style={{ color: ink }}>
               {label}
             </Text>
           </Pressable>
@@ -98,6 +94,4 @@ const styles = StyleSheet.create({
     ...tokens.elevationNative.card.ios,
     elevation: 1,
   },
-  ink: { color: tokens.colorInk },
-  secondary: { color: tokens.colorInkSecondary },
 });
