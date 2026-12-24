@@ -3027,7 +3027,6 @@ export class ApiClient {
     return asSupportHeld(await this.get<unknown>(this.supportBillingPath(organisationId, '/held')));
   }
 
-  /** The Overrides card (sc-147454): what the plan can lift, and the active and ended overrides. */
   async supportCancellations(organisationId: string): Promise<SupportCancellations> {
     return asSupportCancellations(
       await this.get<unknown>(this.supportBillingPath(organisationId, '/cancellations')),
@@ -3084,6 +3083,7 @@ export class ApiClient {
     );
   }
 
+  /** The Overrides card (sc-147454): what the plan can lift, and the active and ended overrides. */
   async supportOverrides(organisationId: string): Promise<SupportOverrides> {
     return asSupportOverrides(
       await this.get<unknown>(this.supportBillingPath(organisationId, '/overrides')),
