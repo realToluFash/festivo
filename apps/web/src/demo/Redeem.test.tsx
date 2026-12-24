@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { R } from './redeem.ts';
+import { ADULT } from './adultStaff.ts';
 import { SAMPLE } from './rules.ts';
 
 const tested = config();
@@ -26,6 +27,81 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+const adultBox = () => screen.getByRole('checkbox', { name: ADULT.confirm }) as HTMLInputElement;
+const confirmAdult = () => fireEvent.click(adultBox());
+
+describe('the 18+ box over Send code (sc-206778)', () => {
+  it('meets whoever types a door code, unticked, with the name and the number', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await redeem('enter');
+
+    press('Continue');
+    await wait(1000);
+
+    expect(screen.getByLabelText('Mobile number')).toBeDefined();
+    expect(adultBox().checked).toBe(false);
+    expect(adultBox().required).toBe(true);
+    expect(screen.queryByText(ADULT.blank)).toBeNull();
+  });
+
+  it('sends nothing unticked, keeps both fields, and says why on the box', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await redeem('event');
+
+    press('Send code');
+    await wait(1000);
+
+    expect(screen.queryByRole('heading', { name: 'Check WhatsApp' })).toBeNull();
+    expect((screen.getByLabelText('Your name') as HTMLInputElement).value).toBe('João Pereira');
+    expect((screen.getByLabelText('Mobile number') as HTMLInputElement).value).toBe('912 345 412');
+    expect(document.activeElement).toBe(adultBox());
+    expect(adultBox().getAttribute('aria-invalid')).toBe('true');
+    const line = document.getElementById(adultBox().getAttribute('aria-describedby') ?? '');
+    expect(line?.textContent).toBe(ADULT.blank);
+
+    confirmAdult();
+    expect(screen.queryByText(ADULT.blank)).toBeNull();
+    press('Send code');
+    await wait(1000);
+    expect(screen.getByRole('heading', { name: 'Check WhatsApp' })).toBeDefined();
+  });
+
+  it('says nothing on a box ticked and unticked again until the next press', async () => {
+    await redeem('event');
+    type('Your name', '');
+    confirmAdult();
+    press('Send code');
+    expect(screen.getByText('Enter your full name.')).toBeDefined();
+
+    confirmAdult();
+    expect(adultBox().checked).toBe(false);
+    expect(screen.queryByText(ADULT.blank)).toBeNull();
+
+    press('Send code');
+    expect(screen.getByText(ADULT.blank)).toBeDefined();
+  });
+
+  it('asks again once a phone code comes back to the number', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await redeem('code-second-number');
+
+    type('Code from WhatsApp', SAMPLE.code);
+    press('Verify');
+    await wait(1000);
+
+    expect(adultBox().checked).toBe(false);
+    expect(screen.queryByText(ADULT.blank)).toBeNull();
+  });
+
+  it('is not asked of someone already signed in', async () => {
+    await redeem('join-as');
+    expect(screen.queryByRole('checkbox')).toBeNull();
+
+    press('Sign out');
+    expect(adultBox().checked).toBe(false);
+  });
+});
 
 describe('typing a door code in the browser (sc-72)', () => {
   it('checks the code before anything is sent, then shows the event first', async () => {
@@ -79,12 +155,10 @@ describe('typing a door code in the browser (sc-72)', () => {
 });
 
 describe('signed out, a name and nothing else (sc-72, until sc-4235)', () => {
-  it('asks only a name once the code opens, then joins with it', async () => {
+  it('asks only a name, then joins with it', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    await redeem('enter');
+    await redeem('browser-name');
 
-    press('Continue');
-    await wait(1000);
     expect(screen.getByRole('heading', { level: 1, name: 'Joana & Rui’s wedding' })).toBeDefined();
     expect(screen.queryByLabelText('Mobile number')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send code' })).toBeNull();
@@ -142,6 +216,7 @@ describe('a name, a number and the phone code (sc-4235)', () => {
     ).toBeDefined();
     expect(document.activeElement).toBe(screen.getByLabelText('Mobile number'));
     type('Mobile number', '912 345 412');
+    confirmAdult();
     press('Send code');
     await wait(1000);
 
@@ -164,6 +239,7 @@ describe('a name, a number and the phone code (sc-4235)', () => {
 
     fireEvent.change(screen.getByLabelText('Country code'), { target: { value: 'GB' } });
     type('Mobile number', '7700 900123');
+    confirmAdult();
     press('Send code');
     await wait(1000);
 
@@ -348,6 +424,7 @@ describe('a member of an organisation that signs in with Google or Apple only (s
 
     type('Your name', 'Bisi');
     type('Mobile number', '915 604 117');
+    confirmAdult();
     press('Send code');
     await wait(1000);
     type('Code from WhatsApp', SAMPLE.code);
