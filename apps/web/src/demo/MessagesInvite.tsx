@@ -732,7 +732,13 @@ function InviteCard({
               )
             )}
             <InviteTicks draft={draft} onTicks={onTicks} />
-            <SendCheckStatus id={recheckId} check={recheck} onRetry={retry} />
+          </>
+        ) : (
+          <InviteSeeAll head={listing.head} people={listing.people} onBack={() => seeAll(null)} />
+        )}
+        <SendCheckStatus id={recheckId} check={recheck} onRetry={retry} />
+        {listing == null && (
+          <>
             {refused != null && refused.cantNames.length > 0 && (
               <CantLines
                 head={null}
@@ -750,8 +756,6 @@ function InviteCard({
               whatsAppReminders={{ ticked: whatsAppTicked, onTick: setWhatsAppTicked }}
             />
           </>
-        ) : (
-          <InviteSeeAll head={listing.head} people={listing.people} onBack={() => seeAll(null)} />
         )}
         <div className="mg-check-acts">
           {refused == null && (

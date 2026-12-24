@@ -405,11 +405,24 @@ describe.each(FLOWS)(
         expect(within(check).getByText('Email uses no credits.')).toBeDefined();
       });
 
-      it('gives no SMS reason while SMS is not ticked', SLOW, async () => {
+      it('gives no country reason while SMS is not ticked', SLOW, async () => {
         const check = await openAt('');
 
         expect(within(check).getByText('Sade Okafor · No email address')).toBeDefined();
         expect(within(check).getByText('Sending to 3 people cannot be undone.')).toBeDefined();
+      });
+
+      it('gives everyone a reason when no channel is ticked', SLOW, async () => {
+        const check = await openAt('');
+
+        tick('Email');
+        await pass(COUNTING_MS + 100);
+        expect(within(check).getByRole('alert').textContent).toBe(
+          'None of the 4 guests can be reached. Add an email address or a mobile number for them in Guests.',
+        );
+        expect(within(check).getByText('Ryan Cole · SMS is off')).toBeDefined();
+        expect(within(check).getByText('Tola Bakare · SMS is off')).toBeDefined();
+        expect(within(check).queryByText(/SMS unavailable/u)).toBeNull();
       });
 
       it('has no Later…', SLOW, async () => {
@@ -421,6 +434,8 @@ describe.each(FLOWS)(
 );
 
 describe('An invitation’s send check with guests already invited (sc-204340)', () => {
+  const reasonOf = (send: HTMLElement) =>
+    document.getElementById(send.getAttribute('aria-describedby') ?? '')?.textContent;
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     __setConfig({ ...tested, environment: 'development' });
@@ -466,6 +481,40 @@ describe('An invitation’s send check with guests already invited (sc-204340)',
       await pass(COUNTING_MS + 100);
       expect(within(check).queryByText('Checking…')).toBeNull();
       expectCount('false');
+    },
+  );
+
+  it.each([
+    ['inviteRecheckAllFailed', COUNTING_MS],
+    ['inviteRecheckAllTimedOut', COUNT_TIMES_OUT_MS],
+  ] as const)(
+    'keeps the check’s status and its way on while See all is open, in %s',
+    SLOW,
+    async (state, ms) => {
+      const check = await open(state);
+      const card = within(check);
+      const send = card.getByRole('button', { name: 'Send to 14 people' });
+
+      tick('SMS');
+      const status = card.getByText('Checking…').closest('[role="status"]');
+
+      press('See all 87');
+      expect(card.getByRole('button', { name: 'Back to the check' })).toBeDefined();
+      expect(card.getByText('Checking…').closest('[role="status"]')).toBe(status);
+      expect(send.getAttribute('aria-disabled')).toBe('true');
+      expect(reasonOf(send)).toContain('Checking…');
+
+      await pass(ms + 100);
+      expect(card.getByRole('alert').textContent).toContain(FAILED);
+      expect(reasonOf(send)).toContain(FAILED);
+
+      card.getByRole('button', { name: 'Try again' }).focus();
+      press('Try again');
+      expect(card.getByText('Checking…')).toBeDefined();
+      await waitFor(() => expect(document.activeElement).toBe(heading()), WAIT);
+      await pass(COUNTING_MS + 100);
+      expect(send.getAttribute('aria-disabled')).toBe('false');
+      expect(card.getByRole('button', { name: 'Back to the check' })).toBeDefined();
     },
   );
 });

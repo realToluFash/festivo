@@ -6,7 +6,6 @@ import { COUNTING_MS, COUNT_TIMES_OUT_MS } from './messagesCount.ts';
 import type { Ticks } from './messages.ts';
 import type { Hour } from './messagesSms.ts';
 
-/** What happens to the checks after the one the state opens on. */
 export type SendCheckPlan =
   { kind: 'held'; firstFails: boolean } | { kind: 'fails' | 'timesOut'; times: number };
 
@@ -110,7 +109,6 @@ export interface SendCheckSeed {
   credits: boolean;
 }
 
-/** What a send check state opens on; null for every other state. */
 export function sendCheckSeedOf(state: string | null): SendCheckSeed | null {
   for (const [flow, states, prefix] of FLOWS) {
     const key = states.find((one) => one.key === state)?.key;

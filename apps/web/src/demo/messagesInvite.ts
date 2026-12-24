@@ -553,7 +553,9 @@ function whyNot(guest: OneGuest, ticks: Ticks, wa?: Category): string[] {
     ...(guest.noText != null
       ? ticks.sms
         ? [guest.noText]
-        : []
+        : guest.email
+          ? [MW.smsIsOff]
+          : []
       : guest.mobile
         ? ticks.sms
           ? []
