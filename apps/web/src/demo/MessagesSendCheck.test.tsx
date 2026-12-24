@@ -390,6 +390,34 @@ describe.each(FLOWS)(
       },
     );
 
+    it(
+      'stays open when Send is pressed by keyboard before the new To is counted',
+      SLOW,
+      async () => {
+        const check = await openAt('Held');
+        const pressSend = () =>
+          fireEvent.keyDown(document.querySelector('[data-focus="body"]')!, {
+            key: 'Enter',
+            ctrlKey: true,
+          });
+
+        pickTo(/^Hasn’t replied/u);
+        pressSend();
+        expect(screen.getByRole('alertdialog')).toBe(check);
+        expect(within(check).getByText('Checking…')).toBeDefined();
+        for (const name of actions.map((one) => (one === SEND ? 'Send' : one)))
+          expect(within(check).getByRole('button', { name })).toBeDefined();
+
+        pickTo(/^All guests/u);
+        await pass(COUNTING_MS + 100);
+        press('Let check 1 through');
+        expect(within(check).getByText('Checking…')).toBeDefined();
+        press('Let check 2 through');
+        expect(within(check).queryByText('Checking…')).toBeNull();
+        expect(screen.getByRole('alertdialog')).toBe(check);
+      },
+    );
+
     it('checks nothing again when To keeps the same guests under a name', SLOW, async () => {
       const check = await openAt('Held');
 

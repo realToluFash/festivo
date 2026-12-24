@@ -199,9 +199,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
       focus(STOPPED_FOCUS);
       return;
     }
-    if (current.step !== 'check') recheck.open();
     act({ kind: 'draft', draft: { step: 'check' } });
     focus('check');
+    if (current.step === 'check') return;
+
+    recheck.open();
     setChecking(counted.unknown);
     if (counted.unknown) checkLater(COUNTING_MS, checkAnswered);
   }

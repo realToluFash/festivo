@@ -191,12 +191,14 @@ export function InviteCompose() {
       focus(STOPPED_FOCUS);
       return;
     }
-    if (current.step !== 'check') recheck.open();
     act({
       kind: 'draft',
       draft: { step: 'check', invite: { ...invite, wrong: false, pressed: true } },
     });
     focus('check');
+    if (current.step === 'check') return;
+
+    recheck.open();
     setChecking(counted.unknown);
     if (counted.unknown) later(COUNTING_MS, checkAnswered);
   }
