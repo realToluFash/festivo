@@ -67,7 +67,6 @@ import './billing.css';
 import './contract.css';
 import '../routes/support/staffContract.css';
 import '../routes/support/supportBilling.css';
-import './supportBilling.css';
 
 /** sc-3952: an organisation's billing in the support console, beside sc-613's contract form (SupportBilling.dc.html). */
 export function SupportBilling() {
@@ -423,8 +422,7 @@ function Account({ billing, state }: { billing: Billing; state: string }) {
             one.id === billing.organisation.id ? (
               <li key={one.id}>
                 <span>
-                  {one.name} ·{' '}
-                  <span className="ct-on sb-this">{t('support.billing.account.thisOne')}</span>
+                  {one.name} · <span className="ct-on">{t('support.billing.account.thisOne')}</span>
                 </span>
               </li>
             ) : (

@@ -1,4 +1,0 @@
-/* sc-205961: the fact's overflow-wrap: anywhere is inherited, and would split this marker inside a word. */
-.sb-this {
-  overflow-wrap: normal;
-}

@@ -146,7 +146,6 @@ describe('Billing in the support console (sc-3952)', () => {
     await open(`filled&org=${org}&lang=${lang}`);
 
     const marker = screen.getByText(lang === 'fr' ? 'Cette organisation' : 'This organisation');
-    expect(marker.classList.contains('sb-this')).toBe(true);
     const row = marker.closest('li');
     expect(row?.children).toHaveLength(1);
     expect(row?.firstElementChild?.textContent).toBe(`${name} · ${marker.textContent}`);
