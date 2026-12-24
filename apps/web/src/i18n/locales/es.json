@@ -11529,7 +11529,7 @@
           "reopenWhy": "Qué demuestran las pruebas",
           "whereKept": "Ubicación del documento",
           "matchLine": "Vincula un reembolso existente al expediente sin solicitar uno a Paddle.",
-          "matchOpens": "El expediente se cerró por error. Si se vincula un reembolso que le corresponde, volverá a abrirse.",
+          "matchOpens": "El expediente se cerró porque la cancelación se registró por error. Si se vincula un reembolso que le corresponde, volverá a abrirse.",
           "which": "Reembolso",
           "whichOther": "No figura en la lista. Paddle lo gestionó directamente",
           "outcome": "Qué hizo Paddle",

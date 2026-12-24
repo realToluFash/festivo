@@ -10504,7 +10504,7 @@
         "reload": "Reload the page to see where it stands.",
         "declineApproved": "This refund was already approved, so it was not declined.",
         "whatFor": "What it is for",
-        "whatCase": "Refund for this cancellation",
+        "whatCase": "The cancellation recorded on it",
         "whatCaseLine": "The refund status appears on the case",
         "whatOther": "Something else",
         "whatOtherLine": "This refund is tracked separately from the case",
@@ -10525,7 +10525,7 @@
           "closed": "Closed without a refund",
           "moved": "Moved"
         },
-        "stillOpen": "Why the case is still open",
+        "stillOpen": "Still open because",
         "settledLine": "The buyer was sent an acknowledgement. Paddle ended the plan and confirmed all refunds due.",
         "settledUnknown": "The buyer was sent an acknowledgement. Paddle ended the plan and refunded all payments in full. Add the sending date when evidence is available.",
         "closedLine": "{{name}}. Closing sent nothing to the buyer and changed no payment.",
@@ -10843,7 +10843,7 @@
           "silent": "Soirely did not answer, so this may not be saved."
         },
         "told": {
-          "recorded": "Cancellation recorded. The case stays open until the buyer is sent an acknowledgement, Paddle ends the plan and all refunds due are confirmed.",
+          "recorded": "Cancellation recorded. It stays open until it is acknowledged, ended and refunded.",
           "addedHere": "Added to the cancellation already recorded for this purchase. The first sending time is {{sent}}.",
           "added": "Added to the cancellation already recorded for invoice {{number}}. The first sending time is {{sent}}.",
           "alreadyHere": "This message is already on the case, so nothing changed.",
