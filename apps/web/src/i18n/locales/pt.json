@@ -8830,6 +8830,7 @@
     "nothingToFill": "Não há nada a preencher, por isso todos os convidados recebem exatamente este texto.",
     "guestListFailed": "Não foi possível carregar a lista de convidados.",
     "countFailed": "Não foi possível contar os convidados deste público.",
+    "followUpCheckFailed": "Não foi possível verificar a quem pode chegar esta mensagem.",
     "nobodyToPreview": "Ainda não escolheu convidados, por isso não há ninguém para a pré-visualização.",
     "whatSoirelySends": "O que a Soirely envia",
     "emailFrom": "E-mail · de {{organisation}} via Soirely",
