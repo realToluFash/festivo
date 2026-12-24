@@ -469,14 +469,22 @@ describe('Start from an earlier schedule: Add (sc-206154)', () => {
     expect(screen.queryByText(/items added\.$/)).toBeNull();
   });
 
-  it('knows its own items when the answer to the first Add was lost', async () => {
+  it.each<[string, Answer]>([
+    [
+      'was lost',
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+    ],
+    ['was a gateway’s 504', () => new Response('Gateway Timeout', { status: 504 })],
+  ])('knows its own items when the answer to the first Add %s', async (_, first) => {
     let rows: unknown[] = [];
     let tries = 0;
     await chosen({
       [SCHEDULE]: () => json(schedule(rows)),
       [ADD]: () => {
         rows = COPIED;
-        if ((tries += 1) === 1) throw new TypeError('Failed to fetch');
+        if ((tries += 1) === 1) return first();
 
         return problem(409, 'schedule_has_items');
       },

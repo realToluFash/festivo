@@ -7,7 +7,6 @@ import {
   type ScheduleSources,
   asEarlierSchedule,
 } from '@soirely/api-client';
-import { neverReached } from '@soirely/domain';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -217,7 +216,8 @@ export function StartScheduleArea({ event }: { event: OrganisationEvent }) {
       }
       if (!here.current) return;
       setAdding(false);
-      if (neverReached(error)) unanswered.current = sent;
+      const saidNo = refused != null && refused.status >= 400 && refused.status < 500;
+      if (!saidNo) unanswered.current = sent;
       const fresh =
         refused?.is('schedule_source_changed') === true
           ? asEarlierSchedule(refused.problem.preview)
