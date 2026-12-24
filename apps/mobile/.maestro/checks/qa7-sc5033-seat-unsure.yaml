@@ -1,0 +1,25 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Seat chosen, Also show Not sure yet and No reply turned on: the undecided guests are listed. Vars: METRO_URL, EV, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.tray' }, timeout: 10000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.unsure' }
+- tapOn: { id: 'seating\.unsure' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'seating\.search' }, timeout: 10000 }
+- takeScreenshot: unsure-on
+- tapOn: { id: 'seating\.unsure' }

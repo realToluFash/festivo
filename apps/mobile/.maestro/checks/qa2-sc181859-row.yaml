@@ -1,0 +1,45 @@
+# sc-181859 (qa2): Reminders to answer's Also by WhatsApp row on two live events, scrolled to the WhatsApp switch. Needs ${L1} (WhatsApp on), ${L2} (WhatsApp off, SMS on), ${LAYOUT}, ${METRO_URL}, signed in as their owner.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${L1}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-whatsAppOn-product
+- openLink: ${METRO_URL}/--/events/${L2}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-smsOnWhatsAppOff-product

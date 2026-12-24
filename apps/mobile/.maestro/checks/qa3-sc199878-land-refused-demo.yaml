@@ -1,0 +1,92 @@
+# sc-199878 (qa3): the demo's STATE (messagesStopped or numbersNotLoaded) on a phone on its side, the same steps and shots as qa3-sc199878-land-refused. Shots named by TAG.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini|send|body)'
+    timeout: 35000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefuseddemo-00-landed
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      notVisible:
+        id: messages.body
+    commands:
+      - tapOn:
+          id: messages.mini
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefuseddemo-0-opened
+- tapOn:
+    id: messages.body
+- inputText: See you all at 17:00
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefuseddemo-1-keysup
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible: 'never on screen'
+    timeout: 3000
+    optional: true
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefuseddemo-2-refused
+- swipe:
+    start: 60%,75%
+    end: 60%,35%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefuseddemo-3-dragged-up
+- tapOn:
+    id: messages.send
+    optional: true
+- extendedWaitUntil:
+    visible: 'never on screen'
+    timeout: 3000
+    optional: true
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefuseddemo-4-send-again
+- swipe:
+    start: 60%,45%
+    end: 60%,85%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefuseddemo-5-dragged-down
+- tapOn:
+    id: messages.subject
+    optional: true
+- extendedWaitUntil:
+    visible: 'never on screen'
+    timeout: 1200
+    optional: true
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefuseddemo-6-subject-tapped
+- tapOn:
+    id: messages.body
+- extendedWaitUntil:
+    visible: 'never on screen'
+    timeout: 1200
+    optional: true
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefuseddemo-7-message-tapped

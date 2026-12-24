@@ -1,0 +1,62 @@
+import { type Who, conditionsKey } from '@soirely/domain';
+import { useLayoutEffect, useRef, useState } from 'react';
+
+import type { AudienceMatch } from '@soirely/api-client';
+
+import { type Counted, useAudienceMatch } from './MessagesTo.tsx';
+
+export const COUNT_LOST_MS = 10_000;
+
+export interface ToCount extends Counted {
+  /** To is guests who match conditions, and whether that is anybody is not known. */
+  unknown: boolean;
+  /** The number is known from the check, but asking who they are was refused or never came. */
+  namesLost: boolean;
+  again: () => void;
+  /** Takes the number the check before sending came back with, and asks who they are once more if that was lost. */
+  learn: (count: number) => void;
+}
+
+/** New message's count of To (sc-203614): pending, known, or lost after a failure or ten seconds. */
+export function useToCount(eventId: string, who: Who, onNobody: () => void): ToCount {
+  const asked = who.kind === 'conditions' && who.conditions.length > 0 ? who : null;
+  const key = asked == null ? null : `${eventId} ${conditionsKey(asked.conditions)}`;
+  const found = useAudienceMatch(eventId, asked?.conditions ?? null, {
+    pick: asked?.pick,
+    lostAfterMs: COUNT_LOST_MS,
+    onNobody,
+  });
+  const { again, match } = found;
+  const [learned, setLearned] = useState<{
+    key: string;
+    count: number;
+    over: AudienceMatch | null;
+  } | null>(null);
+
+  if (learned != null && learned.key !== key) setLearned(null);
+
+  const known =
+    learned != null && learned.key === key && learned.over === match ? learned.count : null;
+  const count = known ?? found.count;
+  const latest = useRef({ key, match, lost: false });
+
+  useLayoutEffect(() => {
+    latest.current = { key, match, lost: found.failed && count == null };
+  }, [key, match, found.failed, count]);
+
+  return {
+    ...found,
+    count,
+    counting: found.counting && count == null,
+    failed: found.failed && count == null,
+    unknown: asked != null && count == null,
+    namesLost: found.failed && count != null && count > 0,
+    learn: (told) => {
+      const { match: over, lost, key: current } = latest.current;
+
+      if (key == null || current !== key) return;
+      setLearned(told > 0 && over != null ? null : { key, count: told, over });
+      if (told > 0 && lost) again();
+    },
+  };
+}

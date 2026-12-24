@@ -1,0 +1,8 @@
+# sc-614: switch to the organisation ORG through the switcher, leaving the app on it.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-switcher.yaml
+- tapOn:
+    text: '.*${ORG}.*'
+- waitForAnimationToEnd:
+    timeout: 3000

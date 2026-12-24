@@ -1,0 +1,19 @@
+# sc-158854: General, the organisation's country moved to Yemen: the not-sold line shows and Save keeps the organisation where it was. Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.country' }, timeout: 15000 }
+- tapOn: { id: 'organisation.country' }
+- extendedWaitUntil: { visible: { id: 'organisation.country.search' }, timeout: 15000 }
+- tapOn: { id: 'organisation.country.search' }
+- inputText: 'Yemen'
+- extendedWaitUntil: { visible: { id: 'organisation.country.YE' }, timeout: 15000 }
+- tapOn: { id: 'organisation.country.YE' }
+- extendedWaitUntil: { visible: { id: 'organisation.country' }, timeout: 15000 }
+- takeScreenshot: general-${LAYOUT}-change-product
+- tapOn: { id: 'organisation.details.save' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'organisation.country' }, timeout: 15000 }
+- takeScreenshot: general-${LAYOUT}-change-saved-product

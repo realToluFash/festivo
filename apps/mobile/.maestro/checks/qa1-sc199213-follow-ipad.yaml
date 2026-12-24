@@ -1,0 +1,82 @@
+# sc-199213 (qa1): as qa1-sc199213-follow, for the iPad's split view, which draws no conversation Back: in EV, open the sent message whose words match MSG, read the collapsed Write a follow-up row, open it, type a draft, Send for the check, then Change it; a shot at each step. TAG names the case.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: event.nav.messages
+    commands:
+      - tapOn:
+          id: event.nav.messages
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*${MSG}.*'
+    timeout: 40000
+- scrollUntilVisible:
+    element: '.*${MSG}.*'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- tapOn: '.*${MSG}.*'
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 20000
+- takeScreenshot: fui-${TAG}-sent
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- takeScreenshot: fui-${TAG}-composer-empty
+- tapOn:
+    id: messages.body
+- eraseText: 200
+- inputText: See you all at 17:00
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: fui-${TAG}-composer
+- runFlow:
+    when:
+      visible:
+        id: messages.send
+    commands:
+      - tapOn:
+          id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.change
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.change
+- takeScreenshot: fui-${TAG}-check
+- scrollUntilVisible:
+    element:
+      id: messages.check.change
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: messages.check.change
+- takeScreenshot: fui-${TAG}-check-foot
+- tapOn:
+    id: messages.check.change
+- extendedWaitUntil:
+    notVisible:
+      id: messages.check.go
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: fui-${TAG}-changeit
