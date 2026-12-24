@@ -1021,7 +1021,7 @@ function CoverEdit(edit: EditProps) {
   return (
     <Shell
       part="cover"
-      verb={W.useThisPhoto}
+      {...(photo && !event.photo ? { verb: W.useThisPhoto } : {})}
       changed={changed}
       failed={forbidden ? NOTE_WORDS.forbidden : null}
       onSave={() => {

@@ -84,13 +84,6 @@ export function withHostCard(event: SampleEvent, state: HostCardState): SampleEv
 }
 
 export const HOST_CARD_WORDS = {
-  guests: 'Guests can open the whole picture',
-  disclosure:
-    'Anyone with the image link can see and share the entire picture, including any phone numbers on it.',
-  on: 'On',
-  off: 'Off',
-  describeOn:
-    'What a screen reader says for the picture. Leave it blank and guests hear that it is your invitation card, and that the details are on the page.',
   staleTitle: 'This card may show old details',
   stale:
     'The start, the end or the venue has changed since you added it. Guests who open it are told that the page has the latest.',

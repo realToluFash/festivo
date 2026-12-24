@@ -1,31 +1,21 @@
 import { visibleLength } from '@soirely/domain';
-import { type RefObject, useRef, useState } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  type TextInputInstance,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { useRef, useState } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import {
+  CoverPhotoFields,
   CoverPreview,
   CoverUpload,
   EditShell,
-  EventField,
-  Hint,
   type Position,
   useEditTitle,
 } from '../../components/EventEdits.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { PhotoFill } from '../../components/EventThumb.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { BoxField } from '../../components/MomentPick.tsx';
-import { OnOffSwitch } from '../../components/OnOffSwitch.tsx';
 import { moveFocusBack, moveKeysBack } from '../../components/screenReaderFocus.ts';
 import { TextAction } from '../../components/Summary.tsx';
-import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { EditProps } from './EventEdits.tsx';
@@ -34,11 +24,6 @@ import { type HostCard, HOST_CARD_WORDS as C, cardDetails, cardIsStale } from '.
 
 const DESCRIBE_MOST = 250;
 const POSITIONS: readonly Position[] = ['top', 'middle', 'bottom'];
-const SHOWING: Record<Position, string> = {
-  top: W.showingTop,
-  middle: W.showingMiddle,
-  bottom: W.showingBottom,
-};
 
 const WIDTH = 500;
 const HEIGHT = 700;
@@ -130,173 +115,10 @@ export function WholeCoverPreview({
   );
 }
 
-/** The product's three stops, drawn again here so the switch can follow Describe the image. */
-function PositionStops({
-  position,
-  off,
-  onPosition,
-}: {
-  position: Position;
-  off: boolean;
-  onPosition: (position: Position) => void;
-}) {
-  const step = (by: number) => {
-    const next = POSITIONS[POSITIONS.indexOf(position) + by];
-    if (next != null && !off) onPosition(next);
-  };
-
-  return (
-    <View style={styles.slider}>
-      <Text size={14} weight="semibold">
-        {W.position}
-      </Text>
-      <View style={styles.track}>
-        <View
-          style={styles.track}
-          accessible
-          accessibilityRole="adjustable"
-          accessibilityLabel={W.position}
-          accessibilityValue={{ text: SHOWING[position] }}
-          accessibilityState={{ disabled: off }}
-          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-          onAccessibilityAction={(action) =>
-            step(action.nativeEvent.actionName === 'increment' ? 1 : -1)
-          }
-          testID="event.edit.cover.position"
-        >
-          <View style={styles.rail} />
-          <View style={styles.stops}>
-            {POSITIONS.map((one) => (
-              <View key={one} style={styles.stop}>
-                {one === position && <View style={styles.knob} />}
-              </View>
-            ))}
-          </View>
-        </View>
-        <View
-          style={styles.stops}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {POSITIONS.map((one) => (
-            <Pressable
-              key={one}
-              onPress={() => onPosition(one)}
-              disabled={off}
-              style={styles.stop}
-              testID={`event.edit.cover.position.${one}`}
-            />
-          ))}
-        </View>
-      </View>
-      <View style={styles.ends}>
-        <Text size={13.5} weight="medium" style={styles.secondary}>
-          {W.top}
-        </Text>
-        <Text size={13.5} weight="medium" style={styles.secondary}>
-          {W.bottom}
-        </Text>
-      </View>
-      <Hint words={SHOWING[position]} />
-    </View>
-  );
-}
-
-export interface WholeDraft {
+interface WholeDraft {
   position: Position;
   description: string;
   guests: boolean;
-}
-
-/** Change, Position, Description, the switch and Remove under a chosen photo; New event shows the same. */
-export function WholePictureFields({
-  whole,
-  draft,
-  onDraft,
-  describeRef,
-  switchRef,
-  changeRef,
-  off = false,
-  onChange,
-  onRemove,
-}: {
-  whole: boolean;
-  draft: WholeDraft;
-  onDraft: (next: Partial<WholeDraft>) => void;
-  describeRef?: RefObject<TextInputInstance | null>;
-  switchRef?: RefObject<ViewInstance | null>;
-  changeRef?: RefObject<ViewInstance | null>;
-  off?: boolean;
-  onChange: () => void;
-  onRemove: () => void;
-}) {
-  return (
-    <>
-      <TextAction
-        ref={changeRef}
-        label={W.changePhoto}
-        glyph="camera"
-        off={off}
-        onPress={onChange}
-        testID="event.edit.cover.change"
-      />
-      <PositionStops
-        position={draft.position}
-        off={off}
-        onPosition={(position) => onDraft({ position })}
-      />
-      <EventField
-        label={W.describe}
-        optional
-        error={null}
-        help={draft.guests && whole ? C.describeOn : W.describeHint}
-      >
-        <BoxField
-          {...(describeRef == null ? {} : { ref: describeRef })}
-          value={draft.description}
-          onChangeText={(typed) => onDraft({ description: typed.slice(0, DESCRIBE_MOST) })}
-          submitting={off}
-          multiline
-          accessibilityLabel={W.describe}
-          testID="event.edit.cover.describe"
-        />
-      </EventField>
-      <Text size={13.5} weight="medium" style={[styles.secondary, styles.figures]}>
-        {`${visibleLength(draft.description)} of ${DESCRIBE_MOST} characters`}
-      </Text>
-      {whole && (
-        <View style={styles.switchRow}>
-          <View style={styles.switchWords}>
-            <Text size={15} weight="semibold" accessible={false}>
-              {C.guests}
-            </Text>
-            <Text size={13.5} weight="medium" style={[styles.secondary, styles.lines]}>
-              {C.disclosure}
-            </Text>
-          </View>
-          <OnOffSwitch
-            ref={switchRef}
-            on={draft.guests}
-            words={{ on: C.on, off: C.off }}
-            label={C.guests}
-            hint={C.disclosure}
-            disabled={off}
-            steady
-            onChange={(guests) => onDraft({ guests })}
-            testID="event.edit.cover.guests"
-          />
-        </View>
-      )}
-      <TextAction
-        label={W.removePhoto}
-        removes
-        off={off}
-        consequence={W.removePhotoLine}
-        onPress={onRemove}
-        testID="event.edit.cover.remove"
-      />
-    </>
-  );
 }
 
 /** Under the Cover row until the host replaces the card or stops showing it. */
@@ -338,6 +160,11 @@ export function WholeCoverEdit(edit: EditProps) {
     picture != null &&
     !chosen &&
     cardIsStale({ guests: draft.guests, against: saved?.against ?? null }, event);
+
+  function redraft(next: Partial<WholeDraft>): void {
+    setDraft((was) => ({ ...was, ...next }));
+    setFailed(false);
+  }
 
   function pick(): void {
     setPicture({ whole: true, earlier: false });
@@ -422,13 +249,16 @@ export function WholeCoverEdit(edit: EditProps) {
       ) : (
         <>
           {refused && <EventNotice tone="broken" words={W.coverRefused} interrupts />}
-          <WholePictureFields
+          <CoverPhotoFields
+            position={draft.position}
+            onPosition={(position) => redraft({ position })}
+            described={draft.description}
+            onDescribed={(typed) => redraft({ description: typed.slice(0, DESCRIBE_MOST) })}
+            count={visibleLength(draft.description)}
+            most={DESCRIBE_MOST}
             whole={picture.whole}
-            draft={draft}
-            onDraft={(next) => {
-              setDraft((was) => ({ ...was, ...next }));
-              setFailed(false);
-            }}
+            guestsCanOpen={draft.guests}
+            onGuestsCanOpen={(guests) => redraft({ guests })}
             switchRef={switchRef}
             changeRef={changeRef}
             onChange={pick}
@@ -446,25 +276,5 @@ export function WholeCoverEdit(edit: EditProps) {
 }
 
 const styles = StyleSheet.create({
-  secondary: { color: tokens.colorInkSecondary },
-  figures: { fontVariant: ['tabular-nums'] },
-  lines: { lineHeight: 13.5 * 1.4 },
-  slider: { gap: tokens.spaceXs },
-  track: { height: tokens.sizeHit, justifyContent: 'center' },
-  rail: {
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: tokens.colorTrack,
-  },
-  stops: {
-    ...StyleSheet.absoluteFill,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  stop: { width: tokens.sizeHit, alignItems: 'center', justifyContent: 'center' },
-  knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: tokens.colorAccent },
-  ends: { flexDirection: 'row', justifyContent: 'space-between' },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
-  switchWords: { flex: 1, minWidth: 0, gap: tokens.spaceXs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXl },
 });
