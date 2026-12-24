@@ -29,6 +29,8 @@ export interface Run {
   clock: string;
   erased: boolean;
   refused: string | null;
+  /** The item someone else started since this page loaded, and when: the next Start on it is refused. */
+  startedElsewhere?: { id: string; at: string };
   tracks: readonly Track[];
 }
 
@@ -249,6 +251,16 @@ export function trackView(track: Track, clock: string): TrackView {
 }
 
 export function startItem(run: Run, trackId: string, itemId: string): Run {
+  if (run.startedElsewhere?.id === itemId) {
+    const { startedElsewhere, ...fresh } = run;
+
+    return change({ ...fresh, refused: RW.alreadyStarted }, trackId, itemId, (item) => ({
+      ...item,
+      phase: 'now',
+      started: startedElsewhere.at,
+    }));
+  }
+
   return change({ ...run, refused: null }, trackId, itemId, (item) => ({
     ...item,
     phase: 'now',
@@ -411,6 +423,11 @@ export const RUN_STATES = {
     clock: '18:55',
     marks: { arrive: ['18:02', '18:31'], dinner: ['18:42'] },
   },
+  skipped: {
+    name: 'Speeches skipped, First dance under way: Skipped, with its owner and no start time',
+    clock: '20:18',
+    marks: { ...DINED, speeches: 'skipped', dance: ['20:10'] },
+  },
   notStarted: {
     name: 'Nothing started yet: On time',
     clock: '17:20',
@@ -439,11 +456,11 @@ export const RUN_STATES = {
     erased: true,
   },
   ownersRefused: {
-    name: 'Owner names erased: Start refused, This item has already started.',
+    name: 'Owner names erased: Start on Last song is refused, because it had already started',
     clock: '10:15',
-    marks: { ...LEFT_AS_MARKED, lastSong: ['10:14'] },
+    marks: LEFT_AS_MARKED,
     erased: true,
-    refused: RW.alreadyStarted,
+    startedElsewhere: { id: 'lastSong', at: '10:14' },
   },
 } as const satisfies Record<string, RunState>;
 
@@ -452,7 +469,7 @@ interface RunState {
   clock: string;
   marks: Marks;
   erased?: true;
-  refused?: string;
+  startedElsewhere?: { id: string; at: string };
 }
 
 export type RunStateName = keyof typeof RUN_STATES;
@@ -468,7 +485,8 @@ export function runAt(raw: string | null | undefined): Run {
   return {
     clock: state.clock,
     erased: state.erased === true,
-    refused: state.refused ?? null,
+    refused: null,
+    ...(state.startedElsewhere == null ? {} : { startedElsewhere: state.startedElsewhere }),
     tracks: [
       { id: 'hall', name: 'Main hall', items: shown(marked(HALL, state.marks)) },
       {

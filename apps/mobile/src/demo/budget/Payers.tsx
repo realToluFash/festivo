@@ -13,6 +13,9 @@ import {
   canSend,
   heldSend,
   coverPart,
+  coveredLines,
+  onlyErased,
+  staffPayErased,
   linkWords,
   money,
   notPricedFor,
@@ -25,7 +28,15 @@ import {
   washes,
   whole,
 } from './BudgetModel.ts';
-import { type Cover, LINES, LONG_NAME, type LinkState, type PayerKey } from './BudgetSample.ts';
+import {
+  type Cover,
+  LINES,
+  LONG_NAME,
+  type LinkState,
+  type Payer,
+  type PayerKey,
+} from './BudgetSample.ts';
+import { STAFF_ERASED } from '../staffingErased.ts';
 import { PayerCard, PayersCard } from './BudgetCard.tsx';
 import { Wash } from './BudgetHome.tsx';
 import {
@@ -42,6 +53,15 @@ import {
 import { W, say } from './BudgetWords.ts';
 
 type Range = { settled: number; ifAll: number };
+
+const excludesOf = (m: BudgetModel, payer: Payer): string | null =>
+  staffPayErased(coveredLines(payer, m.lines)) ? STAFF_ERASED.excludes : null;
+
+const onlyStaff = (m: BudgetModel, payer: Payer): boolean =>
+  onlyErased(coveredLines(payer, m.lines));
+
+const withExcludes = (words: string | null, excludes: string | null): string | undefined =>
+  [words, excludes].filter((one) => one != null).join(' ') || undefined;
 
 function rangeOf(range: Range, format: (pence: number) => string): string {
   return say.range(format(range.settled), format(range.ifAll));
@@ -90,6 +110,7 @@ export function PayersList({ m, event, locale, onPayer, onWashed, onRetry }: Pay
   const payers = payersOf(m.lines, list);
   const totals = totalsOf(m.lines);
   const range = rangeOf(totals, (pence) => whole(pence, locale));
+  const none = onlyErased(m.lines);
   if (m.figures !== 'shown' || m.payers === 'none') return <PayersFirst m={m} onRetry={onRetry} />;
 
   if (m.payers === 'noCosts')
@@ -114,8 +135,11 @@ export function PayersList({ m, event, locale, onPayer, onWashed, onRetry }: Pay
       <PayersCard
         event={event}
         count={say.payers(list.length)}
-        has={rangeOf(payers.has, (pence) => whole(pence, locale))}
-        line={say.outOfNoPayer(range, whole(payers.noPayer, locale), payers.noPayerCosts)}
+        has={none ? STAFF_ERASED.notCounted : rangeOf(payers.has, (pence) => whole(pence, locale))}
+        line={
+          none ? null : say.outOfNoPayer(range, whole(payers.noPayer, locale), payers.noPayerCosts)
+        }
+        excludes={staffPayErased(m.lines) ? STAFF_ERASED.excludes : null}
       />
       <RowList
         items={list.map((payer) => {
@@ -133,7 +157,12 @@ export function PayersList({ m, event, locale, onPayer, onWashed, onRetry }: Pay
                 <MoneyRow
                   title={payer.name}
                   line={parts.join(' · ')}
-                  value={rangeOf(shareOf(payer, m.lines, list), (pence) => money(pence, locale))}
+                  more={excludesOf(m, payer) ?? undefined}
+                  value={
+                    onlyStaff(m, payer)
+                      ? STAFF_ERASED.notCounted
+                      : rangeOf(shareOf(payer, m.lines, list), (pence) => money(pence, locale))
+                  }
                   quiet
                   opens
                   onPress={() => onPayer(payer.key)}
@@ -201,6 +230,10 @@ function PayersFirst({ m, onRetry }: { m: BudgetModel; onRetry: () => void }) {
 function CoverRow({ m, cover, locale }: { m: BudgetModel; cover: Cover; locale: string }) {
   const line =
     m.lines.find((one) => one.key === cover.line) ?? LINES.find((one) => one.key === cover.line);
+  if (line?.erased)
+    return (
+      <MoneyRow title={line.name} line={STAFF_ERASED.pay} value={STAFF_ERASED.notCounted} quiet />
+    );
   const flagged = m.flagged.includes(cover.line);
   const unpriced = line != null && amountOf(line).kind === 'notPriced';
   const part = coverPart(cover, m.lines, m.payerList);
@@ -240,10 +273,13 @@ function PayerFigures({ m, keyOf, locale }: { m: BudgetModel; keyOf: PayerKey; l
             row: (
               <MoneyRow
                 title={W.stillToCome}
+                line={excludesOf(m, payer) ?? undefined}
                 value={
-                  still.ifAll === 0
-                    ? W.nothingStillToCome
-                    : rangeOf(still, (pence) => money(pence, locale))
+                  onlyStaff(m, payer)
+                    ? STAFF_ERASED.notCounted
+                    : still.ifAll === 0
+                      ? W.nothingStillToCome
+                      : rangeOf(still, (pence) => money(pence, locale))
                 }
                 quiet
               />
@@ -296,8 +332,13 @@ export function PayerPage({ m, event, locale, keyOf, onRetry }: PayersProps & { 
       <PayerCard
         event={event}
         note={payer.note}
-        share={rangeOf(share, (pence) => whole(pence, locale))}
-        line={fixed ? W.fixedShare : W.rangeLine}
+        share={
+          onlyStaff(m, payer)
+            ? STAFF_ERASED.notCounted
+            : rangeOf(share, (pence) => whole(pence, locale))
+        }
+        line={onlyStaff(m, payer) ? null : fixed ? W.fixedShare : W.rangeLine}
+        excludes={excludesOf(m, payer)}
         notPriced={notPricedFor(payer, m.lines)}
       />
       <PayerFigures m={m} keyOf={keyOf} locale={locale} />
@@ -361,6 +402,7 @@ export function PayersPad({ m, locale, onSend, onWashed, onRetry }: PayersProps)
   const payers = payersOf(m.lines, list);
   const totals = totalsOf(m.lines);
   const gap = layout === 'landscape' ? tokens.space5xl : tokens.space3xl;
+  const none = onlyErased(m.lines);
   if (m.figures !== 'shown' || m.payers === 'none') return <PayersFirst m={m} onRetry={onRetry} />;
 
   if (m.payers !== 'shown')
@@ -389,8 +431,15 @@ export function PayersPad({ m, locale, onSend, onWashed, onRetry }: PayersProps)
             row: (
               <MoneyRow
                 title={W.hasAPayer}
-                line={say.outOf(rangeOf(totals, (pence) => whole(pence, locale)))}
-                value={rangeOf(payers.has, (pence) => money(pence, locale))}
+                line={withExcludes(
+                  none ? null : say.outOf(rangeOf(totals, (pence) => whole(pence, locale))),
+                  staffPayErased(m.lines) ? STAFF_ERASED.excludes : null,
+                )}
+                value={
+                  none
+                    ? STAFF_ERASED.notCounted
+                    : rangeOf(payers.has, (pence) => money(pence, locale))
+                }
                 quiet
               />
             ),
@@ -461,9 +510,16 @@ function PadCard({
                   title={W.theirShare}
                   line={[
                     ...(unpriced > 0 ? [say.notPricedLine(unpriced)] : []),
-                    share.settled === share.ifAll ? W.fixedShare : W.rangeLine,
+                    ...(onlyStaff(m, payer)
+                      ? []
+                      : [share.settled === share.ifAll ? W.fixedShare : W.rangeLine]),
                   ].join(' ')}
-                  value={rangeOf(share, (pence) => money(pence, locale))}
+                  more={excludesOf(m, payer) ?? undefined}
+                  value={
+                    onlyStaff(m, payer)
+                      ? STAFF_ERASED.notCounted
+                      : rangeOf(share, (pence) => money(pence, locale))
+                  }
                   quiet
                 />
               </Wash>
@@ -475,10 +531,13 @@ function PadCard({
             row: (
               <MoneyRow
                 title={W.stillToCome}
+                line={excludesOf(m, payer) ?? undefined}
                 value={
-                  still.ifAll === 0
-                    ? W.nothingStillToCome
-                    : rangeOf(still, (pence) => money(pence, locale))
+                  onlyStaff(m, payer)
+                    ? STAFF_ERASED.notCounted
+                    : still.ifAll === 0
+                      ? W.nothingStillToCome
+                      : rangeOf(still, (pence) => money(pence, locale))
                 }
                 quiet
               />

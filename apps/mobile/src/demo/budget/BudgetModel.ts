@@ -10,6 +10,10 @@ import {
   type Cover,
   ERASED_CEILINGS,
   ERASED_LINES,
+  ERASED_ONLY_LINES,
+  ERASED_ONLY_PAYERS,
+  ERASED_PAYERS,
+  ERASED_PAYERS_LINES,
   EVENT_NAME,
   GALA,
   GALA_PAYMENTS,
@@ -74,6 +78,7 @@ export const BUDGET_STATES = [
   'reminder_due',
   'staff_erased',
   'staff_erased_range',
+  'staff_erased_only',
 ] as const;
 
 export const PAYERS_STATES = [
@@ -98,6 +103,12 @@ export const PAYERS_STATES = [
   'payer_paid_past',
   'payer_passphrase',
   'payer_all_revoked',
+  'payers_staff_erased',
+  'payers_staff_erased_only',
+  'payer_erased_fixed',
+  'payer_erased_only',
+  'payer_erased_zero',
+  'payer_erased_none',
 ] as const;
 
 export const DUE_NOW_STATES = [
@@ -123,8 +134,7 @@ export const BUDGET_DEMO_STATES = [...BUDGET_STATES, ...PAYERS_STATES, ...DUE_NO
 export type BudgetState = (typeof BUDGET_DEMO_STATES)[number];
 
 /** The event ended long before its staff pay goes, so its page never reads as still to come. */
-export const isStaffPayErased = (state: BudgetState | null) =>
-  state === 'staff_erased' || state === 'staff_erased_range';
+export const isStaffPayErased = (state: BudgetState | null) => state?.includes('erased') === true;
 
 export function budgetStateOf(value: string | undefined): BudgetState | null {
   return BUDGET_DEMO_STATES.find((state) => state === value) ?? null;
@@ -259,6 +269,13 @@ export function categoriesIn(lines: readonly Line[] = LINES): Category[] {
 }
 
 export const staffPayErased = (lines: readonly Line[]) => lines.some((line) => line.erased);
+
+/** Nothing is left to count once the only cost is erased staff pay. */
+export const onlyErased = (lines: readonly Line[]) =>
+  lines.length > 0 && lines.every((line) => line.erased);
+
+export const coveredLines = (payer: Payer, lines: readonly Line[]) =>
+  lines.filter((line) => payer.covers.some((cover) => cover.line === line.key));
 
 export type CeilingState = 'within' | 'close' | 'overIf' | 'over';
 
@@ -546,6 +563,7 @@ export function coverPart(
   lines: readonly Line[] = LINES,
   payers: readonly Payer[] = PAYERS,
 ): Share {
+  if (lines.some((line) => line.key === cover.line && line.erased)) return { settled: 0, ifAll: 0 };
   if (cover.fixed != null) return { settled: cover.fixed, ifAll: cover.fixed };
   if (cover.rest !== true) return coverAmount(cover.line, cover.share, lines);
   const amount = amountOf(lineOf(cover.line, lines));
@@ -737,10 +755,10 @@ export interface BudgetModel {
   reminder: ReminderKind | null;
 }
 
-const LINKS = Object.fromEntries(PAYERS.map((payer) => [payer.key, payer.link])) as Record<
-  PayerKey,
-  LinkState
->;
+const linksOf = (payers: readonly Payer[]) =>
+  Object.fromEntries(payers.map((payer) => [payer.key, payer.link])) as Record<PayerKey, LinkState>;
+
+const LINKS = linksOf(PAYERS);
 
 /** sc-91's flag, as the web board draws it: Cars falls to £350.00 under Aunt Funmi's £400.00 fixed, Mr and Mrs Obi covering the rest. */
 export const FLAG = { line: 'cars', now: 35000, fixed: 40000 } as const;
@@ -893,6 +911,16 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
     ...more,
   });
   const payer = (key: PayerKey): BudgetModel['view'] => ({ page: 'payer', key });
+  const erasedPayers = {
+    lines: ERASED_PAYERS_LINES,
+    payerList: ERASED_PAYERS,
+    links: linksOf(ERASED_PAYERS),
+  };
+  const erasedOnly = {
+    lines: ERASED_ONLY_LINES,
+    payerList: ERASED_ONLY_PAYERS,
+    links: linksOf(ERASED_ONLY_PAYERS),
+  };
 
   switch (state) {
     case 'scrolled':
@@ -900,11 +928,30 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
     case 'staff_erased':
       return {
         ...base,
+        ...erasedPayers,
         lines: withHeads(ERASED_LINES, GUESTS.coming),
         ceilings: ERASED_CEILINGS,
       };
     case 'staff_erased_range':
-      return { ...base, lines: ERASED_LINES, ceilings: ERASED_CEILINGS };
+      return { ...base, ...erasedPayers, lines: ERASED_LINES, ceilings: ERASED_CEILINGS };
+    case 'staff_erased_only':
+      return {
+        ...base,
+        ...erasedOnly,
+        ceilings: { ...ERASED_CEILINGS, categories: { Staffing: 160000 } },
+      };
+    case 'payers_staff_erased':
+      return { ...base, ...erasedPayers, view: { page: 'payers' } };
+    case 'payers_staff_erased_only':
+      return { ...base, ...erasedOnly, view: { page: 'payers' } };
+    case 'payer_erased_fixed':
+      return { ...base, ...erasedPayers, view: payer('obi') };
+    case 'payer_erased_only':
+      return { ...base, ...erasedPayers, view: payer('ifeoma') };
+    case 'payer_erased_zero':
+      return { ...base, ...erasedPayers, view: payer('bisi') };
+    case 'payer_erased_none':
+      return { ...base, ...erasedPayers, view: payer('bakare') };
     case 'one_figure':
       return { ...base, lines: LINES.filter((line) => line.basis !== 'perHead') };
     case 'loading':

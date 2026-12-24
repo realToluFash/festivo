@@ -8,6 +8,7 @@ export const STAFF_ERASED = {
   hidden: 'The hours are not shown, because they could show who worked.',
   pay: 'Staff pay was erased',
   excludes: 'Excludes staff pay.',
+  notCounted: 'Not counted',
   notCompared: 'Not compared with the costs, because staff pay was erased.',
   ceiling: (amount: string) => `Ceiling ${amount} · not compared`,
 };

@@ -657,6 +657,7 @@ export function quotesStart(
     case 'no_quotes':
     case 'early_on':
     case 'empty_no_quote':
+    case 'staff_erased_only':
       return { ...start, budget: { quotes: [], payments: [] } };
     case 'empty_add_quote':
       return {

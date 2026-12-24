@@ -45,6 +45,7 @@ import {
   headsOf,
   comparedCeilings,
   planOf,
+  onlyErased,
   staffPayErased,
   totalsOf,
   washes,
@@ -56,7 +57,6 @@ import {
   LEAD,
   LINES,
   type Line as CostLine,
-  PAYERS,
   PAYMENTS,
   TODAY,
   VENDORS,
@@ -193,6 +193,8 @@ function PerHead({
   const heads = headsOf(m.lines);
   const head = perHeadOf(totalsOf(m.lines), heads);
   const more = excludesOf(m.lines);
+  const each = (pence: number) =>
+    onlyErased(m.lines) ? STAFF_ERASED.notCounted : money(pence, locale);
   return (
     <Wash on={washes(m, 'perHead')} onDone={onWashed}>
       <RowList
@@ -204,7 +206,7 @@ function PerHead({
                 title={W.perHeadSettled}
                 line={say.coming(heads.settled)}
                 more={more}
-                value={money(head.settled, locale)}
+                value={each(head.settled)}
                 quiet
               />
             ),
@@ -216,7 +218,7 @@ function PerHead({
                 title={W.perHeadIfAll}
                 line={say.coming(heads.ifAll)}
                 more={more}
-                value={money(head.ifAll, locale)}
+                value={each(head.ifAll)}
                 quiet
               />
             ),
@@ -389,7 +391,7 @@ function AgainstPlan({
   const rows: [string, string, string | undefined, (string | undefined)?][] = [
     [
       W.planned,
-      money(plan.planned, locale),
+      onlyErased(m.lines) ? STAFF_ERASED.notCounted : money(plan.planned, locale),
       totals.notPriced > 0 ? say.notPriced(totals.notPriced) : undefined,
       excludesOf(m.lines),
     ],
@@ -435,13 +437,13 @@ function WhoIsPaying({
   locale: string;
   onPayers: () => void;
 }) {
-  const payers = payersOf(m.lines);
+  const payers = payersOf(m.lines, m.payerList);
   const line =
     m.payers === 'none'
       ? W.noPayersYet
-      : m.payers === 'noCosts'
-        ? say.payers(PAYERS.length)
-        : say.payersLine(PAYERS.length, whole(payers.noPayer, locale));
+      : m.payers === 'noCosts' || payers.noPayerCosts === 0
+        ? say.payers(m.payerList.length)
+        : say.payersLine(m.payerList.length, whole(payers.noPayer, locale));
 
   return (
     <Section title={W.whoIsPaying}>
@@ -607,6 +609,7 @@ export function BudgetHome({
       state={wholeState(ceilings, totals)}
       notPriced={totals.notPriced}
       excludes={excludesOf(m.lines) ?? null}
+      none={onlyErased(m.lines)}
       low={whole(totals.settled, locale)}
       high={whole(totals.ifAll, locale)}
       says={next?.words ?? null}

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { type Track, runAt, trackView } from './runView.ts';
 import { samplePlan } from './shifts.ts';
 
 const tested = config();
@@ -189,6 +190,55 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     },
   );
 
+  it('the Budget with only a Staff line counts nothing, and never £0', SLOW, async () => {
+    await open('?area=budget&state=staff_erased_only');
+
+    expect(main().querySelector('.bud-figure')?.textContent).toBe('Not counted');
+    const each = [...main().querySelectorAll('.bud-pair-figure')].map((one) => one.textContent);
+    expect(each).toEqual(['Not counted', 'Not counted']);
+    expect(words()).toContain('Excludes staff pay.');
+    expect(words()).not.toContain('Replies do not change this');
+  });
+
+  const payers = async (id: string) => {
+    await open(`?area=budget&state=payers_staff_erased&payer=${id}`);
+    const pane = main().querySelector<HTMLElement>('.py-pane') as HTMLElement;
+
+    return (title: string) =>
+      within(pane).getByText(title, { selector: '.desk-row-name' }).closest('.desk-row')
+        ?.textContent;
+  };
+
+  it('Who is paying leaves a fixed staff amount out and never shows it', SLOW, async () => {
+    const row = await payers('obi');
+
+    expect(row('Their share')).toContain('£10,620.00 to £12,285.00');
+    expect(row('Their share')).toContain('Excludes staff pay.');
+    expect(row('Staff')).toBe('StaffStaff pay was erasedNot counted');
+    expect(words()).not.toMatch(/£400|£100\.00|Needs new amounts|a fixed amount/u);
+  });
+
+  it('a payer who covered only staff has no figure for their share', SLOW, async () => {
+    const row = await payers('ifeoma');
+
+    expect(row('Their share')).toBe('Their shareExcludes staff pay.Not counted');
+    expect(row('Still to come')).toBe('Still to comeExcludes staff pay.Not counted');
+  });
+
+  it('a payer with a cost worth nothing keeps a true £0', SLOW, async () => {
+    const row = await payers('bisi');
+
+    expect(row('Their share')).toMatch(/Excludes staff pay\.£0\.00$/u);
+    expect(row('Candles, lent')).toMatch(/£0\.00$/u);
+  });
+
+  it('a payer with no staff pay keeps the usual words', SLOW, async () => {
+    const row = await payers('bakare');
+
+    expect(row('Their share')).not.toContain('Excludes');
+    expect(screen.queryByText('Staff', { selector: '.py-pane .desk-row-name' })).toBeNull();
+  });
+
   it.each(['staff_erased', 'staff_erased_no_line'])(
     'Add a cost does not offer Per staff hour in %s',
     SLOW,
@@ -201,6 +251,17 @@ describe('An event whose staffing was erased (sc-206777)', () => {
       expect(screen.queryByText('The budget already has a staff-time cost.')).toBeNull();
     },
   );
+});
+
+describe('A skipped item in the run view (sc-206777)', () => {
+  it('reads Skipped on an ordinary event, with its owner and no start time', () => {
+    const run = runAt('skipped');
+    const hall = run.tracks.find((one) => one.id === 'hall') as Track;
+    const row = trackView(hall, run.clock).rows.find((one) => one.item.id === 'speeches');
+
+    expect(row?.item).toMatchObject({ phase: 'skipped', owner: 'Ifeoma Nduka' });
+    expect(row?.second).toBeNull();
+  });
 });
 
 describe('The next run on Delete guest data after an event, with staffing (sc-206777)', () => {
@@ -293,6 +354,25 @@ describe('A budget link opened after staff pay was erased (sc-206777)', () => {
     expect(figure()).toBe('Not counted');
     expect(sentence()).toBe('Excludes staff pay.');
     expect(words()).not.toContain('£');
+  });
+
+  it.each(['whole?state=whole_erased_alone', 'payer?state=payer_erased_alone'])(
+    '%s has nothing left to count, so it shows no amount',
+    SLOW,
+    async (path) => {
+      await share(path);
+
+      expect(figure()).toBe('Not counted');
+      expect(sentence()).toBe('Excludes staff pay.');
+      expect(words()).not.toContain('£');
+    },
+  );
+
+  it('a payer link with a cost worth nothing shows a true £0', SLOW, async () => {
+    await share('payer?state=payer_erased_zero');
+
+    expect(figure()).toBe('£0');
+    expect(sentence()).toContain('Excludes staff pay.');
   });
 
   it('a link with no staff pay in it keeps its words', SLOW, async () => {

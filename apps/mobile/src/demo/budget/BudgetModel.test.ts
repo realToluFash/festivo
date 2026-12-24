@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SAMPLE_GUESTS } from '../events/GuestCounts.ts';
 import { TO_FIGURES } from '../messages/MessagesSample.ts';
 import { sampleOnEvent } from '../people/PeopleSample.ts';
+import { type PayerKey } from './BudgetSample.ts';
 import { BUDGET_BOARDS } from './BudgetBoards.ts';
 import {
   AS_OF,
@@ -58,6 +59,9 @@ import {
   whole,
   wholeState,
   LIVE_CHANGE,
+  coveredLines,
+  onlyErased,
+  staffPayErased,
 } from './BudgetModel.ts';
 import {
   CEILINGS,
@@ -961,7 +965,43 @@ const SPEC_STATES = [
   // sc-206777, 24 Dec: the event's staffing erased, its Staff line counting nothing.
   'staff_erased',
   'staff_erased_range',
+  'staff_erased_only',
+  'payers_staff_erased',
+  'payers_staff_erased_only',
+  'payer_erased_fixed',
+  'payer_erased_only',
+  'payer_erased_zero',
+  'payer_erased_none',
 ] as const;
+
+describe('Who is paying once staff pay is erased (sc-206777)', () => {
+  const m = startOf('payers_staff_erased', '');
+  const share = (key: PayerKey) => shareOf(payerOf(key, m.payerList), m.lines, m.payerList);
+
+  it('leaves a fixed staff amount out of the share and keeps the other costs', () => {
+    expect(share('obi')).toEqual(shareOf(payerOf('obi')));
+    expect(share('bakare')).toEqual(shareOf(payerOf('bakare')));
+  });
+
+  it('counts nothing for the payer who covered only staff', () => {
+    expect(share('ifeoma')).toEqual({ settled: 0, ifAll: 0 });
+    expect(onlyErased(coveredLines(payerOf('ifeoma', m.payerList), m.lines))).toBe(true);
+  });
+
+  it('tells a true £0 apart: the candles are priced, and still counted', () => {
+    const bisi = coveredLines(payerOf('bisi', m.payerList), m.lines);
+
+    expect(share('bisi')).toEqual({ settled: 0, ifAll: 0 });
+    expect(onlyErased(bisi)).toBe(false);
+    expect(staffPayErased(bisi)).toBe(true);
+  });
+
+  it('adds up without staff pay', () => {
+    const { has, noPayer } = payersOf(m.lines, m.payerList);
+
+    expect(has.settled + noPayer).toBe(totalsOf(m.lines).settled);
+  });
+});
 
 describe('every state the spec names has a link on the demo home', () => {
   it('lists the app’s states, and only those', () => {

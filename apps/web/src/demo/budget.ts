@@ -43,6 +43,10 @@ export const COST_LINES: readonly CostLine[] = [
   { id: 'shuttle', name: 'Guest shuttle', category: 'transport', basis: 'fixed', rate: null },
 ];
 
+/** Nothing is left to count once the only cost is erased staff pay. */
+export const onlyErased = (lines: readonly CostLine[]): boolean =>
+  lines.length > 0 && lines.every((line) => line.erased);
+
 export type LineState = 'priced' | 'notPriced' | 'nothingYet';
 
 export function lineState(line: CostLine): LineState {

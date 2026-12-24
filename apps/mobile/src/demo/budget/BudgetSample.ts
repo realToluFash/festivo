@@ -110,20 +110,30 @@ const LAST_PRICED: Readonly<Record<string, Partial<Line>>> = {
   shuttle: { rate: 48000 },
 };
 
+const STAFF_LINE_ERASED: Line = {
+  key: 'staff',
+  name: 'Staff',
+  category: 'Staffing',
+  basis: 'fixed',
+  rate: null,
+  settled: 0,
+  ifAll: 0,
+  source: '',
+  erased: true,
+};
+
+export const ERASED_ONLY_LINES: readonly Line[] = [STAFF_LINE_ERASED];
+
 /** The wedding's costs a year on, every one priced, and its Staff line with the pay erased (sc-206777). */
 export const ERASED_LINES: readonly Line[] = [
   ...LINES.map((line) => ({ ...line, ...LAST_PRICED[line.key] })),
-  {
-    key: 'staff',
-    name: 'Staff',
-    category: 'Staffing',
-    basis: 'fixed',
-    rate: null,
-    settled: 0,
-    ifAll: 0,
-    source: '',
-    erased: true,
-  },
+  STAFF_LINE_ERASED,
+];
+
+/** A cost with a price of nothing, so a payer's share can be a true £0. */
+export const ERASED_PAYERS_LINES: readonly Line[] = [
+  ...ERASED_LINES,
+  fixed('candles', 'Candles, lent', 'Other', 0),
 ];
 
 /** sc-90's ceilings: the whole event's, and the categories that have one. */
@@ -189,7 +199,7 @@ export const PAID_BEFORE: Readonly<Record<string, { on: string; by: string }>> =
   'bloom-deposit': { on: '2026-10-06', by: 'Folake Adeyemi' },
 };
 
-export type PayerKey = 'couple' | 'obi' | 'bakare' | 'funmi';
+export type PayerKey = 'couple' | 'obi' | 'bakare' | 'funmi' | 'ifeoma' | 'bisi';
 export type LinkState = 'notSent' | 'sent' | 'opened' | 'revoked';
 
 /** A part of a cost: a fraction of it, a fixed amount in pence, or what is left after the fixed amounts (sc-91). */
@@ -247,6 +257,39 @@ export const PAYERS: readonly Payer[] = [
     covers: [{ line: 'cars', share: 1 }],
     link: 'notSent',
   },
+];
+
+const STAFF_PAYER: Payer = {
+  key: 'ifeoma',
+  name: 'Ifeoma Bakare',
+  note: 'Covering the staff',
+  covers: [{ line: 'staff', share: 1, rest: true }],
+  link: 'sent',
+};
+
+/** A year on, staff pay erased (sc-206777): Mr and Mrs Obi and Aunt Bisi had each fixed an amount towards it, and Ifeoma Bakare covered the rest. */
+export const ERASED_PAYERS: readonly Payer[] = [
+  ...PAYERS.map((payer) =>
+    payer.key === 'obi'
+      ? { ...payer, covers: [...payer.covers, { line: 'staff', share: 1 as const, fixed: 40000 }] }
+      : payer,
+  ),
+  STAFF_PAYER,
+  {
+    key: 'bisi',
+    name: 'Aunt Bisi',
+    note: 'Lending the candles',
+    covers: [
+      { line: 'candles', share: 1 },
+      { line: 'staff', share: 1, fixed: 10000 },
+    ],
+    link: 'sent',
+  },
+];
+
+/** The same with staff pay the budget's only cost. */
+export const ERASED_ONLY_PAYERS: readonly Payer[] = [
+  { ...STAFF_PAYER, covers: [{ line: 'staff', share: 1 }] },
 ];
 
 /** Paid credited in proportion (sc-91): each vendor's payments to whoever covers its lines. */

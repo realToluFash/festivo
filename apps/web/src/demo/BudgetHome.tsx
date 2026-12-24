@@ -31,6 +31,7 @@ import {
   dueList,
   LOCALE,
   lineState,
+  onlyErased,
   money,
   overdue,
   owed,
@@ -100,6 +101,8 @@ import {
 } from './menuLine.ts';
 import { MenuLine } from './MenuLine.tsx';
 import { STAFF_OPENED, StaffLine } from './StaffLine.tsx';
+import { ERASED_BOOK, ERASED_ONLY_BOOK, served } from './payers.ts';
+import { toMinor } from '../routes/app/events/payersArea.ts';
 import { STAFF_ERASED } from './staffingErased.ts';
 import {
   type SwitchRefusal,
@@ -241,6 +244,7 @@ const LISTED = [
   'staff_erased',
   'staff_erased_range',
   'staff_erased_no_line',
+  'staff_erased_only',
 ];
 const MARGIN_HOME = [
   'margin',
@@ -579,6 +583,7 @@ export function BudgetHomeContent({
   const wholeCeiling =
     ceilings.whole == null ? null : ceilingOf('whole', ceilings.whole, plain, heads);
   const staffErased = lines.some((one) => one.erased);
+  const staffOnly = onlyErased(lines);
   const due = dueList(payments, vendorName);
   const next = due[0] ?? null;
 
@@ -655,6 +660,7 @@ export function BudgetHomeContent({
           step={live && !readOnly}
           early={payments.length === 0 && sum.notPriced > 0}
           staffErased={staffErased}
+          staffOnly={staffOnly}
           ceilingLine={
             staffErased || wholeCeiling == null || ceilings.whole == null
               ? null
@@ -783,7 +789,7 @@ export function BudgetHomeContent({
                   onChange={() => setDialog('ceiling')}
                 />
                 <AgainstPlan lines={plain} payments={payments} />
-                <WhoIsPaying />
+                <WhoIsPaying erased={staffErased} none={staffOnly} />
                 {vendorsQuoted}
                 <FromOtherEvents onSave={() => setDialog('save')} />
               </>
@@ -939,6 +945,7 @@ function SummaryCard({
   step,
   early,
   staffErased,
+  staffOnly,
   ceilingLine,
   onMark,
   onPrice,
@@ -953,6 +960,7 @@ function SummaryCard({
   step: boolean;
   early: boolean;
   staffErased: boolean;
+  staffOnly: boolean;
   ceilingLine: string | null;
   onMark: (payment: Payment) => void;
   onPrice: () => void;
@@ -967,12 +975,16 @@ function SummaryCard({
   ];
 
   const coming = (n: number) => (staffErased ? STAFF_ERASED.coming(n) : `${n} coming`);
+  const perHeadOf = (minor: number, heads: number) =>
+    staffOnly ? STAFF_ERASED.notCounted : whole(Math.round(minor / heads));
 
   return (
     <BudgetCard event={event} label={W.budget}>
       <GlassTags tags={tags} washed={tagsWashed} />
-      <Figure flash={washed}>{wholeRange(sum.settled, sum.ifAll)}</Figure>
-      <OnCard>{figureLine(sum.settled, sum.ifAll)}</OnCard>
+      <Figure flash={washed}>
+        {staffOnly ? STAFF_ERASED.notCounted : wholeRange(sum.settled, sum.ifAll)}
+      </Figure>
+      {!staffOnly && <OnCard>{figureLine(sum.settled, sum.ifAll)}</OnCard>}
       {staffErased && <OnCard>{STAFF_ERASED.excludes}</OnCard>}
       <CardPairs
         pairs={[
@@ -980,12 +992,12 @@ function SummaryCard({
             ? { label: 'Per head, settled', figure: 'No figure yet', sub: 'Nobody has said yes' }
             : {
                 label: 'Per head, settled',
-                figure: whole(Math.round(sum.settled / heads.coming)),
+                figure: perHeadOf(sum.settled, heads.coming),
                 sub: coming(heads.coming),
               },
           {
             label: 'Per head, if all come',
-            figure: whole(Math.round(sum.ifAll / heads.ifAllCome)),
+            figure: perHeadOf(sum.ifAll, heads.ifAllCome),
             sub: coming(heads.ifAllCome),
           },
         ]}
@@ -1882,7 +1894,15 @@ function AgainstPlan({
             <BudgetRow
               title={name}
               lines={[said]}
-              end={<Amount value={whole(amount)} />}
+              end={
+                <Amount
+                  value={
+                    name === 'Planned' && onlyErased(lines)
+                      ? STAFF_ERASED.notCounted
+                      : whole(amount)
+                  }
+                />
+              }
               to={budgetAt('plan')}
             />
           </li>
@@ -1892,8 +1912,10 @@ function AgainstPlan({
   );
 }
 
-function WhoIsPaying() {
-  const none = noPayer();
+function WhoIsPaying({ erased, none }: { erased: boolean; none: boolean }) {
+  const read = erased ? served(none ? ERASED_ONLY_BOOK : ERASED_BOOK, [], false) : null;
+  const count = read?.payers.length ?? PAYERS.length;
+  const without = read == null ? noPayer().amount : toMinor(read.noPayer.confirmed, 'GBP');
 
   return (
     <Block title="Who is paying">
@@ -1901,8 +1923,10 @@ function WhoIsPaying() {
         <li>
           <BudgetRow
             title="Who is paying"
-            lines={[`${PAYERS.length} payers · ${money(none.amount)} has no payer yet`]}
-            to={budgetAt('payers')}
+            lines={[none ? '1 payer' : `${count} payers · ${money(without)} has no payer yet`]}
+            to={budgetAt(
+              none ? 'payers_staff_erased_only' : erased ? 'payers_staff_erased' : 'payers',
+            )}
           />
         </li>
       </Rows>

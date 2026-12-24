@@ -421,6 +421,11 @@ export const RUN_STATES = {
     clock: '18:55',
     marks: { arrive: ['18:02', '18:31'], dinner: ['18:42'] },
   },
+  skipped: {
+    name: 'Speeches skipped, First dance under way: Skipped, with its owner and no start time',
+    clock: '20:18',
+    marks: { ...DINED, speeches: 'skipped', dance: ['20:10'] },
+  },
   notStarted: {
     name: 'Nothing started yet: On time',
     clock: '17:20',

@@ -35,6 +35,7 @@ import {
   lineState,
   totals,
 } from './budget.ts';
+import { linesOf } from './budgetHome.ts';
 import { type DemoGroup, type LinkState, PAYERS as SAMPLE, budgetAt } from './budgetSample.ts';
 
 /** The demo's stand-in for the server's Who is paying (sc-91): its sample costs, payers and splits, read as the API reads them, so the demo draws the product's own screen. */
@@ -92,7 +93,7 @@ const fixedSum = (split: Split): number =>
   split.kind === 'fixed' ? sum(split.amounts.map((one) => one.value)) : 0;
 
 function isFlagged(line: CostLine, split: Split | undefined): boolean {
-  return split?.kind === 'fixed' && rangeOf(line)[0] < fixedSum(split);
+  return !line.erased && split?.kind === 'fixed' && rangeOf(line)[0] < fixedSum(split);
 }
 
 const inOrder = (parts: readonly Part[], payers: readonly PayerEntry[]): Part[] => {
@@ -141,9 +142,10 @@ function partsOf(
 const mine = (book: Book, line: CostLine, payerId: string) => {
   const split = book.splits[line.id];
 
-  return split == null
-    ? undefined
-    : partsOf(line, split, book.payers).find((one) => one.payerId === payerId);
+  if (split == null) return undefined;
+  const found = partsOf(line, split, book.payers).find((one) => one.payerId === payerId);
+
+  return line.erased && found != null ? { ...found, part: [0, 0] as const } : found;
 };
 
 function shareOf(book: Book, payerId: string): Range {
@@ -484,6 +486,58 @@ export const SAMPLE_BOOK: Book = {
   splits: SAMPLE_SPLITS,
 };
 
+export const STAFF_PAYER: PayerEntry = {
+  id: 'ifeoma',
+  name: 'Ifeoma Bakare',
+  note: 'Covering the staff',
+  link: 'sent',
+};
+
+export const CANDLES: CostLine = {
+  id: 'candles',
+  name: 'Candles, lent',
+  category: 'other',
+  basis: 'fixed',
+  rate: 0,
+};
+
+export const CANDLES_PAYER: PayerEntry = {
+  id: 'bisi',
+  name: 'Aunt Bisi',
+  note: 'Lending the candles',
+  link: 'sent',
+};
+
+/** A year on, staff pay erased (sc-206777): Mr and Mrs Obi and Aunt Bisi had each fixed an amount towards it, and Ifeoma Bakare covered the rest. */
+export const ERASED_BOOK: Book = {
+  lines: [...linesOf('staff_erased_range'), CANDLES],
+  payers: [...SAMPLE_PAYERS, STAFF_PAYER, CANDLES_PAYER],
+  splits: {
+    ...SAMPLE_SPLITS,
+    candles: { kind: 'one', payerId: 'bisi' },
+    staff: {
+      kind: 'fixed',
+      amounts: [
+        { payerId: 'obi', value: 40000 },
+        { payerId: 'bisi', value: 10000 },
+      ],
+      restId: 'ifeoma',
+    },
+  },
+};
+
+/** The same with staff pay the budget's only cost. */
+export const ERASED_ONLY_BOOK: Book = {
+  lines: linesOf('staff_erased_only'),
+  payers: [STAFF_PAYER],
+  splits: { staff: { kind: 'one', payerId: 'ifeoma' } },
+};
+
+export const PAYERS_ERASED_STATES: readonly string[] = [
+  'payers_staff_erased',
+  'payers_staff_erased_only',
+];
+
 const FLAGGED: Book = {
   lines: COST_LINES.map((line) => (line.id === 'cars' ? { ...line, rate: 35000 } : line)),
   payers: SAMPLE_PAYERS,
@@ -802,6 +856,31 @@ export const PAYERS_PAGES: readonly DemoGroup[] = [
         name: 'Several costs: two choices and the note (choose_several)',
       },
       { to: at('send_busy'), name: 'Sending to Adaeze and Tunde (send_busy)' },
+    ],
+  },
+  {
+    name: 'Staff pay erased (sc-206777)',
+    states: [
+      {
+        to: budgetAt('payers_staff_erased'),
+        name: 'Mr and Mrs Obi: a fixed amount towards staff, and other costs (payers_staff_erased)',
+      },
+      {
+        to: budgetAt('payers_staff_erased', { payer: 'ifeoma' }),
+        name: 'A payer who covered only staff: Not counted',
+      },
+      {
+        to: budgetAt('payers_staff_erased', { payer: 'bakare' }),
+        name: 'A payer with no staff pay: unchanged',
+      },
+      {
+        to: budgetAt('payers_staff_erased', { payer: 'bisi' }),
+        name: 'A payer whose other cost is worth £0',
+      },
+      {
+        to: budgetAt('payers_staff_erased_only'),
+        name: 'Staff the budget’s only cost: nothing counted (payers_staff_erased_only)',
+      },
     ],
   },
   {
