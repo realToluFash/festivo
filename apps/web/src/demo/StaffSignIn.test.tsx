@@ -53,6 +53,19 @@ describe('the 18+ box over Send code (sc-206778)', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Check WhatsApp');
   });
 
+  it('says nothing on a box ticked and unticked again until the next press', async () => {
+    await open('/demo/staff-sign-in?state=adult-blank');
+    expect(screen.getByText(ADULT.blank)).toBeDefined();
+
+    fireEvent.click(adultBox());
+    fireEvent.click(adultBox());
+    expect(adultBox().checked).toBe(false);
+    expect(screen.queryByText(ADULT.blank)).toBeNull();
+
+    press('Send code');
+    expect(screen.getByText(ADULT.blank)).toBeDefined();
+  });
+
   it('is asked after Sign out and continue, and not while signed in', async () => {
     await open('/demo/staff-sign-in?state=wrong-account');
     expect(screen.queryByRole('checkbox')).toBeNull();

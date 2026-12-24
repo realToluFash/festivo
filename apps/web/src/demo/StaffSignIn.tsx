@@ -150,14 +150,14 @@ function LinkPage({ state, landing }: { state: LinkState; landing: string }) {
             <p className="rd-intro ss-send">{S.sendTo(MASKED)}</p>
             <AdultConfirm
               on={step.adult}
-              wrong={step.pressed && !step.adult}
+              wrong={step.adultWrong}
               busy={step.busy !== 'no'}
-              onChange={(adult) => setStep({ ...step, adult })}
+              onChange={(adult) => setStep({ ...step, adult, adultWrong: false })}
             />
             <Primary
               busy={step.busy !== 'no'}
               onClick={() => {
-                setStep({ ...step, pressed: true, busy: step.adult ? 'busy' : 'no' });
+                setStep({ ...step, adultWrong: !step.adult, busy: step.adult ? 'busy' : 'no' });
                 if (!step.adult) document.getElementById(ADULT_ID)?.focus();
               }}
             >

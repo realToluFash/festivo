@@ -127,6 +127,7 @@ function RedeemPage({ state }: { state: RedeemState }) {
             number: '',
             checked: false,
             adult: false,
+            adultWrong: false,
             busy: 'no',
             usedUp: false,
           },
@@ -181,6 +182,7 @@ function RedeemPage({ state }: { state: RedeemState }) {
               number,
               checked: false,
               adult: false,
+              adultWrong: false,
               busy: 'no',
               usedUp: false,
               secondNumber: true,
@@ -241,6 +243,7 @@ function RedeemPage({ state }: { state: RedeemState }) {
         number: '',
         checked: false,
         adult: false,
+        adultWrong: false,
         busy: 'no',
         usedUp: false,
         signedOut: true,
@@ -291,10 +294,10 @@ function RedeemPage({ state }: { state: RedeemState }) {
               if (step.secondNumber === true) setStep({ ...step, secondNumber: false });
             }}
             onCountry={setCountry}
-            onAdult={(adult) => setStep({ ...step, adult })}
+            onAdult={(adult) => setStep({ ...step, adult, adultWrong: false })}
             onSend={() => {
               const lines = eventLines(name, number, country);
-              setStep({ ...step, checked: true });
+              setStep({ ...step, checked: true, adultWrong: !step.adult });
               if (lines.name != null || lines.number != null) {
                 document.getElementById(lines.name != null ? 'rd-name' : 'rd-number')?.focus();
                 return;
@@ -775,7 +778,7 @@ function EventStep({
       </div>
       <AdultConfirm
         on={step.adult}
-        wrong={step.checked && !step.adult}
+        wrong={step.adultWrong}
         busy={step.busy !== 'no'}
         onChange={onAdult}
       />

@@ -164,6 +164,8 @@ export type Step =
       checked: boolean;
       /** The 18+ box, unticked each time this step opens (sc-206778). */
       adult: boolean;
+      /** Send code was pressed with the box unticked; any change to the box clears it, until the next press. */
+      adultWrong: boolean;
       busy: Busy;
       usedUp: boolean;
       /** After the right phone code, the number is a verified alternative on an account (sc-4235). */
@@ -281,6 +283,7 @@ const event = (extra: Partial<Extract<Step, { kind: 'event' }>> = {}): Step => (
   ...JOAO,
   checked: false,
   adult: false,
+  adultWrong: false,
   busy: 'no',
   usedUp: false,
   ...extra,
@@ -345,11 +348,11 @@ function startOf(state: RedeemState): { step: Step; number: string; name: string
     case 'event':
       return { step: event(), ...joao };
     case 'event-blank':
-      return { step: event({ name: '', number: '', checked: true }), ...joao };
+      return { step: event({ name: '', number: '', checked: true, adultWrong: true }), ...joao };
     case 'event-short':
       return { step: event({ number: '912 345', checked: true, adult: true }), ...joao };
     case 'event-adult-blank':
-      return { step: event({ checked: true }), ...joao };
+      return { step: event({ checked: true, adultWrong: true }), ...joao };
     case 'event-adult-confirmed':
       return { step: event({ adult: true }), ...joao };
     case 'sending':

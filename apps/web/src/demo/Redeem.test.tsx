@@ -67,6 +67,21 @@ describe('the 18+ box over Send code (sc-206778)', () => {
     expect(screen.getByRole('heading', { name: 'Check WhatsApp' })).toBeDefined();
   });
 
+  it('says nothing on a box ticked and unticked again until the next press', async () => {
+    await redeem('event');
+    type('Your name', '');
+    confirmAdult();
+    press('Send code');
+    expect(screen.getByText('Enter your full name.')).toBeDefined();
+
+    confirmAdult();
+    expect(adultBox().checked).toBe(false);
+    expect(screen.queryByText(ADULT.blank)).toBeNull();
+
+    press('Send code');
+    expect(screen.getByText(ADULT.blank)).toBeDefined();
+  });
+
   it('asks again once a phone code comes back to the number', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await redeem('code-second-number');

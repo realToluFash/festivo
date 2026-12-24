@@ -70,14 +70,14 @@ type Busy = 'no' | 'busy' | 'held';
 export type CodeStep = Extract<RedeemStep, { kind: 'code' }>;
 
 export type LinkStep =
-  /** `adult`: the 18+ box, unticked each time this step opens; `pressed`: Send code was pressed (sc-206778). */
+  /** `adult`: the 18+ box, unticked each time this step opens; `adultWrong`: Send code was pressed with it unticked; any change to the box clears it, until the next press (sc-206778). */
   | {
       kind: 'confirm';
       busy: Busy;
       told: boolean;
       signedOut: boolean;
       adult: boolean;
-      pressed: boolean;
+      adultWrong: boolean;
     }
   | { kind: 'noMobile' }
   | { kind: 'tooMany' }
@@ -133,7 +133,7 @@ export const freshConfirm = (
   told: false,
   signedOut: false,
   adult: false,
-  pressed: false,
+  adultWrong: false,
   ...extra,
 });
 
@@ -185,7 +185,7 @@ export const refusedStep = (providers: readonly Provider[]): LinkStep => ({
 export function linkStart(state: LinkState): LinkStart {
   switch (state) {
     case 'adult-blank':
-      return { step: freshConfirm({ pressed: true }), twoFactor: false };
+      return { step: freshConfirm({ adultWrong: true }), twoFactor: false };
     case 'adult-confirmed':
       return { step: freshConfirm({ adult: true }), twoFactor: false };
     case 'sending':
