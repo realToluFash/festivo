@@ -6,7 +6,7 @@ import { POPULATION } from './messagesPopulation.ts';
 import { TW } from './messagesToWords.ts';
 import { MW } from './messagesWords.ts';
 import { type ChooseView, chooseSeedOf, isChooseState } from './messagesChoose.ts';
-import { type CountPlan, countPlanOf } from './messagesCount.ts';
+import { type CountPlan, countPlanOf, opensUnnamed } from './messagesCount.ts';
 import { previewCountPlanOf } from './messagesPreviewCount.ts';
 
 /** Who gets it (sc-3957): conditions on the event's guests, counted live, saved under a name, and resolved when a message goes. */
@@ -777,6 +777,8 @@ export interface ToApi {
   plan: CountPlan | null;
   /** Whether New message, Send invitations or Edit opens with To already counted, as a state's link shows it. */
   countedAtOpen: () => boolean;
+  unnamedAtOpen: boolean;
+  everyoneReplied: () => void;
   refused: (audience: Audience | undefined) => string | null;
   viewed: () => void;
 }
@@ -786,6 +788,7 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
   const [book, setBook] = useState(() => bookOf(state));
   const shown = useRef(false);
   const [seeded] = useState(writing);
+  const [allReplied, setAllReplied] = useState(false);
   const view = useCallback(() => (shown.current ? VIEW : viewOf(state, bookOf(state))), [state]);
   const refused = useCallback(
     (audience: Audience | undefined) =>
@@ -808,9 +811,11 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
       state !== 'manyDoneReadOnly',
     view,
     addresses: state !== 'chooseNoAddresses',
-    world: worldOf(state),
-    plan: countPlanOf(state) ?? previewCountPlanOf(state),
+    world: allReplied ? REPLIED_WORLD : worldOf(state),
+    plan: allReplied ? null : (countPlanOf(state) ?? previewCountPlanOf(state)),
     countedAtOpen,
+    unnamedAtOpen: opensUnnamed(state),
+    everyoneReplied: () => setAllReplied(true),
     refused,
     viewed,
   };

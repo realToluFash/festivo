@@ -34,14 +34,14 @@ export function CountHeld({
   );
 }
 
-/** Beside Preview when To's guests could not be counted, in the page's language (sc-203792). */
-export function CountLost({ onRetry }: { onRetry: () => void }) {
+/** Beside Preview when To's guests could not be counted, or were but not who they are (`names`), in the page's language (sc-203792). */
+export function CountLost({ names = false, onRetry }: { names?: boolean; onRetry: () => void }) {
   const words = useFooterWords();
 
   return (
     <div lang={words.lang}>
       <InviteGuestListFailure
-        message={words.countFailed}
+        message={names ? words.guestListFailed : words.countFailed}
         retryLabel={words.tryAgain}
         checking={false}
         onRetry={onRetry}

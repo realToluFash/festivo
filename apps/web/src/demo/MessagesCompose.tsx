@@ -112,7 +112,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const byId = useId();
   const whoId = useId();
   const toWords = useToRowWords();
-  const counted = useCounted(draft?.to, event);
+  const counted = useCounted(draft?.to, event, emptied);
   const pill = draft == null ? '' : toWords.pill(draft.to, event.book, event.world, counted.onChip);
   const tight = useToRowTight(toRow, `${pill} ${toWords.lang} ${draft?.step ?? ''}`);
   const listLater = useLater();
@@ -128,6 +128,19 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   useEffect(() => {
     latest.current = draft;
   });
+
+  /** A count that finds nobody closes an open check, unless its Send is confirmed: then the send's own answer decides. */
+  function emptied(): void {
+    const now = latest.current;
+
+    if (now?.step !== 'check' || now.going === 'waiting') return;
+    latest.current = { ...now, step: 'write', going: undefined };
+    setChecking(false);
+    setLater(false);
+    setRefused(refusalOf(now.to, event.book.groups, 0));
+    act({ kind: 'draft', draft: { step: 'write', going: undefined } });
+    focus('refused');
+  }
 
   if (draft == null) return null;
 
@@ -432,7 +445,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           <Composer
             draft={draft}
             tools={draft.step === 'write'}
-            refused={refused}
+            refused={refused ?? (draft.foundNobody === draft.to ? MW.nobodyLine : null)}
             wrong={wrong}
             follows={draft.follows}
             listFailed={
@@ -445,8 +458,9 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                   checking={listChecking}
                   onRetry={loadList}
                 />
-              ) : counted.failed ? (
+              ) : counted.failed || counted.namesLost ? (
                 <CountLost
+                  names={counted.namesLost}
                   onRetry={() => {
                     counted.again();
                     focus('preview');
@@ -461,7 +475,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                 <span lang={words.lang}>{words.nobodyToPreview}</span>
               ) : null
             }
-            previewWaits={counted.unknown}
+            previewWaits={counted.unknown || counted.unnamed}
             onDraft={(next) => {
               if (next.subject != null) fixed('subject', next);
               if (next.body != null) fixed('body', next);

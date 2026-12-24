@@ -43,6 +43,7 @@ import {
   outsIn,
   backTo,
   asideOf,
+  type Draft,
   asidesOf,
   cancelledFocus,
   dayWords,
@@ -80,7 +81,7 @@ import { IW } from './messagesInvite.ts';
 import { isNoticeState, readerOf } from './messagesNotice.ts';
 import { waitsTicksOf } from './messagesWaits.ts';
 import { InboxContext, type InboxApi } from './messagesContext.ts';
-import { type Group, useTo, worldOf } from './messagesTo.ts';
+import { type Group, type ToApi, countOf, useTo } from './messagesTo.ts';
 import { LeadMark, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
 import { AssistantAside, AssistantProvider, useAssistantShared } from './AssistantPanel.tsx';
@@ -192,6 +193,9 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'countFailedAgain':
     case 'countTimedOut':
     case 'countTimedOutAgain':
+    case 'countNamesLost':
+    case 'countNamesLostAgain':
+    case 'countNamesLostNobody':
       return 'body';
     case 'check':
       return 'check';
@@ -336,6 +340,8 @@ export function MessagesPage({
       : changed(opened, { kind: 'compose', draft: typed });
   });
 
+  const to = useTo(state, inbox.draft != null);
+
   useEffect(() => keepInbox(inbox), [inbox]);
 
   const shell = (
@@ -362,7 +368,7 @@ export function MessagesPage({
                 eventName={event.name}
                 tell={tell}
                 inert={covered}
-                world={worldOf(state)}
+                world={to.world}
                 composer={{
                   draft: inbox.pane.kind === 'compose' ? inbox.draft : null,
                   open: (draft) => act({ kind: 'compose', draft }),
@@ -390,6 +396,7 @@ export function MessagesPage({
           act={act}
           tell={tell}
           state={state}
+          to={to}
           mesh={event.mesh}
           auto={auto}
           linked={linked}
@@ -420,6 +427,7 @@ function Messages({
   act,
   tell,
   state,
+  to,
   mesh,
   auto,
   linked,
@@ -428,6 +436,7 @@ function Messages({
   act: Dispatch<Change>;
   tell: Tell;
   state: MessagesState | null;
+  to: ToApi;
   mesh: SampleEvent['mesh'];
   auto: AutoStateName | null;
   /** Now working in ‹name›. at the head of Messages until the person moves on: across both panes, or under the title when one pane shows (sc-133431). */
@@ -454,7 +463,6 @@ function Messages({
   }, []);
   const { stack } = useContext(LayersContext);
   const titleId = useId();
-  const to = useTo(state, inbox.draft != null);
   const groups = to.book.groups;
   const sections = useMemo(() => sectionsOf(inbox, groups), [inbox, groups]);
   const [automatic, setAutomatic] = useState<AutoState>(() =>
@@ -666,8 +674,22 @@ function Messages({
     return () => window.clearTimeout(timer);
   }, [back]);
 
+  const reachesNobody = (draft: Draft) =>
+    draft.invite == null && draft.follows == null && countOf(draft.to, groups, to.world) === 0;
+
   const answered = useEffectEvent(() => {
     const here = inDraft(inbox);
+    const draft = inbox.draft;
+
+    if (draft != null && reachesNobody(draft)) {
+      act({
+        kind: 'draft',
+        draft: { step: 'write', going: undefined, foundNobody: draft.to },
+      });
+      if (here) focus('refused');
+      return;
+    }
+
     const refused = lastGoesAt(inbox, 'check');
 
     act({ kind: 'go' });
@@ -706,6 +728,12 @@ function Messages({
     .join(' ');
   const asideAnswers = useRef(new Map<ConvoId, number>());
 
+  const onAsideAnswered = useEffectEvent((thread: ConvoId) => {
+    const aside = asidesOf(inbox).find((one) => one.thread === thread);
+
+    act({ kind: 'asideAnswered', thread, nobody: aside != null && reachesNobody(aside) });
+  });
+
   useEffect(() => {
     const timers = asideAnswers.current;
     const now = new Set(asidesWaiting === '' ? [] : (asidesWaiting.split(' ') as ConvoId[]));
@@ -721,10 +749,10 @@ function Messages({
           thread,
           window.setTimeout(() => {
             timers.delete(thread);
-            act({ kind: 'asideAnswered', thread });
+            onAsideAnswered(thread);
           }, ANSWER_MS),
         );
-  }, [asidesWaiting, act]);
+  }, [asidesWaiting]);
 
   useEffect(() => {
     const timers = asideAnswers.current;
