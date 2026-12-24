@@ -35,7 +35,15 @@ class SheetTurnFocusView(context: Context, appContext: AppContext) : ExpoView(co
   private var focusedId: String? = null
   private var turn: Turn? = null
   private var observer: ViewTreeObserver? = null
+  private var holdingHeading = false
   private val restore = Runnable { restoreFocus() }
+  private val endHold = Runnable { stopHolding() }
+  private val returnToHeading = Runnable {
+    stopHolding()
+    if (watching && hasWindowFocus() && FocusKeeper.talkBackOn(context)) {
+      focusedId = restoreSheetFocus(this, null, headingId)
+    }
+  }
   private val beforeDraw = ViewTreeObserver.OnPreDrawListener {
     val pending = turn
     // The native configuration arrives before React has committed the rotated sheet.
@@ -83,8 +91,10 @@ class SheetTurnFocusView(context: Context, appContext: AppContext) : ExpoView(co
     if (watching) observeOrientation(resources.configuration.orientation)
     if (watching && turn == null) {
       when (event.eventType) {
-        AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
-        AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED -> focusedId = currentStopId()
+        AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED ->
+          if (holdingHeading) returnFromStray() else focusedId = currentStopId()
+        AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED ->
+          if (!holdingHeading) focusedId = currentStopId()
       }
     }
     return super.requestSendAccessibilityEvent(child, event)
@@ -117,6 +127,7 @@ class SheetTurnFocusView(context: Context, appContext: AppContext) : ExpoView(co
     val pending = turn ?: Turn(focusedId)
     pending.laidOut = false
     turn = pending
+    stopHolding()
     removeCallbacks(restore)
     invalidate()
   }
@@ -131,11 +142,34 @@ class SheetTurnFocusView(context: Context, appContext: AppContext) : ExpoView(co
     focusedId = null
     if (!watching || !FocusKeeper.talkBackOn(context)) return
     focusedId = restoreSheetFocus(this, pending.stopId, headingId)
+    if (focusedId == headingId && pending.stopId != headingId) holdHeading()
+  }
+
+  /** TalkBack can recover from the missing stop by itself and move on to the next one just after our move (sc-203043). */
+  private fun holdHeading() {
+    holdingHeading = true
+    postDelayed(endHold, HOLD_MS)
+  }
+
+  private fun returnFromStray() {
+    if (currentStopId() == headingId) return
+    removeCallbacks(endHold)
+    removeCallbacks(returnToHeading)
+    postOnAnimation(returnToHeading)
+  }
+
+  private fun stopHolding() {
+    if (!holdingHeading) return
+    holdingHeading = false
+    removeCallbacks(endHold)
+    removeCallbacks(returnToHeading)
+    focusedId = currentStopId()
   }
 
   private fun cancelRestore() {
     turn = null
     removeCallbacks(restore)
+    stopHolding()
   }
 
   private fun currentStopId(): String? {
@@ -149,6 +183,11 @@ class SheetTurnFocusView(context: Context, appContext: AppContext) : ExpoView(co
   }
 
   private data class Turn(val stopId: String?, var laidOut: Boolean = false)
+
+  private companion object {
+    // TalkBack's own swipes never reach the app as input, so a longer hold would undo a person's swipe.
+    const val HOLD_MS = 300L
+  }
 }
 
 internal fun restoreSheetFocus(root: View, previousId: String?, headingId: String): String? {

@@ -111,6 +111,68 @@ class SheetTurnFocusTest {
   }
 
   @Test
+  fun `the heading takes focus back once when TalkBack moves on by itself`() = withTurnView {
+    fallBackToHeading()
+    focus(french)
+    finishFrame()
+    assertEquals(2, heading.actions.size)
+
+    focus(heading)
+    focus(french)
+    finishFrame()
+    assertEquals(2, heading.actions.size)
+  }
+
+  @Test
+  fun `a move after the hold keeps its place`() = withTurnView {
+    fallBackToHeading()
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+    focus(french)
+    finishFrame()
+    assertEquals(1, heading.actions.size)
+  }
+
+  @Test
+  fun `user input ends the hold on the heading`() = withTurnView {
+    fallBackToHeading()
+    view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB))
+    focus(french)
+    finishFrame()
+    assertEquals(1, heading.actions.size)
+  }
+
+  @Test
+  fun `closing the sheet cancels the return to the heading`() = withTurnView {
+    fallBackToHeading()
+    focus(french)
+    view.watching = false
+    finishFrame()
+    assertEquals(1, heading.actions.size)
+  }
+
+  @Test
+  fun `a turn while TalkBack has strayed goes back to the heading`() = withTurnView {
+    fallBackToHeading()
+    focus(french)
+    turnTo(ORIENTATION_PORTRAIT)
+    view.landscape = false
+    draw()
+    finishFrame()
+    assertEquals(2, heading.actions.size)
+    assertEquals(emptyList<Int>(), french.actions)
+  }
+
+  @Test
+  fun `a restored stop is not held`() = withTurnView {
+    postLandscapeRestore()
+    finishFrame()
+    focus(spanish)
+    focus(french)
+    finishFrame()
+    assertRestoredSpanish()
+  }
+
+  @Test
   fun `an Android layout pass keeps the list where React Native put it`() = withTurnView {
     val exactly = { size: Int -> View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY) }
     fun place(child: View, top: Int, bottom: Int) {
@@ -243,6 +305,17 @@ class SheetTurnFocusTest {
       focus(null)
       view.landscape = true
       draw()
+    }
+
+    fun fallBackToHeading() {
+      turnTo(ORIENTATION_LANDSCAPE)
+      focus(null)
+      view.removeView(spanish)
+      view.landscape = true
+      draw()
+      finishFrame()
+      assertEquals(listOf(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS), heading.actions)
+      focus(heading)
     }
 
     fun draw() {
