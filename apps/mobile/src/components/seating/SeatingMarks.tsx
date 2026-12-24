@@ -236,6 +236,8 @@ const ICONS = {
   ],
 } as const;
 
+export type SeatIconName = keyof typeof ICONS;
+
 export function SeatIcon({
   name,
   shape,
@@ -243,7 +245,7 @@ export function SeatIcon({
   ink,
   weight = 2.1,
 }: {
-  name?: keyof typeof ICONS;
+  name?: SeatIconName;
   shape?: TableShape | 'row' | 'seat';
   size?: number;
   ink: string;
