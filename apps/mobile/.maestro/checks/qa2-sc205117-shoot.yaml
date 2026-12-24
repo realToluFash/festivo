@@ -7,7 +7,13 @@ appId: host.exp.Exponent
 - runFlow:
     when: { true: "${LINE == 'yes'}" }
     commands:
-      - scrollUntilVisible: { element: { id: messages.check.quiet }, direction: DOWN, timeout: 10000, visibilityPercentage: 100 }
+      - scrollUntilVisible:
+          {
+            element: { id: messages.check.quiet },
+            direction: DOWN,
+            timeout: 10000,
+            visibilityPercentage: 100,
+          }
 - scrollUntilVisible: { element: { id: messages.check.change }, direction: DOWN, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - runFlow:
