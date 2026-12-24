@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { Unsure } from '../../kit/guestMessages.ts';
 import { type UnsureSeen, unsureLine, unsureMoment } from '../../kit/unconfirmedSend.ts';
-import { readOut, sayThenMove } from '../ReadOut.tsx';
+import { moveThenSay, readOut } from '../ReadOut.tsx';
 
 const MOVE_MS = 350;
 
@@ -29,7 +29,7 @@ export function useUnconfirmedSend({
     if (moment == null) return undefined;
     if (unsure != null)
       return moment === 'appeared'
-        ? sayThenMove(unsureLine(unsure, t), toStatus)
+        ? moveThenSay(unsureLine(unsure, t), toStatus)
         : readOut(unsureLine(unsure, t));
     // The check's own line says why it was not sent.
     const timer = setTimeout(toSend, MOVE_MS);
