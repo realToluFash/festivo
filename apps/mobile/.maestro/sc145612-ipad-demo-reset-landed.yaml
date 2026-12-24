@@ -1,0 +1,13 @@
+# sc-145612: from the demo's Welcome, Sign in with email with Email focused and left empty, then Forgot your password?:
+# Reset your password lands with Email focused and the keys up. Vars: SHOT.
+appId: host.exp.Exponent
+---
+- tapOn: 'Sign in with email'
+- extendedWaitUntil: { visible: { id: 'demo.forgot' }, timeout: 30000 }
+- tapOn: { id: 'demo.email', index: 0 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: ${SHOT}-signin-keys-up
+- tapOn: { id: 'demo.forgot' }
+- extendedWaitUntil: { visible: { id: 'demo.sendLink' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}-reset-landed

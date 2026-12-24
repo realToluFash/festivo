@@ -1,0 +1,54 @@
+# sc-4027: ${EV}'s Seating at the device's text size with ${GUEST} picked and the tray folded: ${TABLE}'s row with n of m, Seat here and Seats under its line, then the List's foot above the bar.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.summary'
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: 'seating\.without'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'seating.without'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'seating\.party\.${GUEST}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'seating\.party\.${GUEST}'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'seating\.bar'
+- scrollUntilVisible:
+    element:
+      id: 'seating\.without'
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: 'seating.without'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'seating\.bar'
+- takeScreenshot: folded
+- repeat:
+    times: 25
+    commands:
+      - swipe:
+          start: 50%, 45%
+          end: 50%, 15%
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'seating\.bar'
+- takeScreenshot: picked-foot
+- swipe:
+    start: 50%, 30%
+    end: 50%, 50%
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'seating\.bar'
+- takeScreenshot: picked-foot-up

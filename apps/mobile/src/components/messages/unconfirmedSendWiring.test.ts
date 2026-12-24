@@ -1,0 +1,95 @@
+import { readFileSync } from 'node:fs';
+import { URL } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const page = read('./EventMessages.tsx');
+const thread = read('./Thread.tsx');
+const between = (from: string, to: string) => {
+  const start = page.indexOf(from);
+  expect(start, from).toBeGreaterThan(-1);
+
+  return page.slice(start, page.indexOf(to, start));
+};
+
+describe('New’s unconfirmed send, on the page (sc-203546)', () => {
+  it('looks up without sending, one lookup at a time', () => {
+    const lookup = between('const checkStatus = () => {', 'const send = (written');
+
+    expect(lookup).toContain('if (lookingUp.current.has(request.key)) return;');
+    expect(lookup).toContain('.finally(() => lookingUp.current.delete(request.key))');
+    expect(lookup).not.toMatch(/sendGuestMessage|messageRequest|request\.attempt/u);
+  });
+
+  it('keeps an attempt before it leaves, and a lost answer before any refusal is read', () => {
+    const send = between('const send = (written', 'const cancelUnconfirmed =');
+
+    expect(send).toContain('sendKept(deviceOnline, keep, request.attempt)');
+    expect(send.indexOf('mayBeAccepted(error)')).toBeLessThan(
+      send.indexOf("settled({ state: 'refused'"),
+    );
+  });
+
+  it('says the first status behind the move to Check status, in the app and the demo', () => {
+    expect(read('./useUnconfirmedSend.ts')).toMatch(
+      /moment === 'appeared'\s*\? moveThenSay\(unsureLine\(unsure, t\), toStatus\)/u,
+    );
+    expect(read('../../demo/messages/useUnsureSend.ts')).toMatch(
+      /moment === 'appeared'\s*\? moveThenSay\(words, /u,
+    );
+  });
+
+  it('says what a finished record came to before focus moves to its title', () => {
+    expect(between('const newWent = (', 'setOpen({')).toMatch(
+      /if \(opening\) \{\s*if \(message != null && !counts\) \{\s*setDetail\(message\);\s*const words = foundLine\(message, t,/u,
+    );
+    expect(between('const focusOnArrival =', 'focusConversationHeading, focusMessage')).toMatch(
+      /visible\.current\.id === said\.id\)\s*sayThenMove\(said\.words, land\);\s*else land\(\);/u,
+    );
+  });
+
+  it('leaves the conversation being read alone when the lookup ends after a move to it', () => {
+    expect(between('const checkStatus = () => {', 'const send = (written')).not.toContain(
+      'setDetail(',
+    );
+  });
+
+  it('takes the answer of a send from a page since left, and never its own twice', () => {
+    const elsewhere = between('const settledElsewhere =', 'const checkStatus = () => {');
+
+    expect(elsewhere).toContain('if (outcome.by === thisPage) return;');
+    expect(elsewhere).toContain('newWent(id, message, sendsAt != null, request);');
+    expect(elsewhere).toContain('withGoing(was, { notSent: outcome.notSent })');
+    expect(elsewhere).toContain('watchAttempts(accountId, event.id,');
+  });
+
+  it('drops every saved message once a lookup finds access lost', () => {
+    expect(page).toMatch(
+      /found\.state === 'forbidden'\) \{\s*setDraft\(null\);\s*setWaitingNews\(\[\]\);\s*setList\(\{ kind: 'forbidden' \}\);/u,
+    );
+  });
+
+  it('reopens an unconfirmed row without moving focus off its status', () => {
+    expect(between('const focusOnArrival =', 'focusConversationHeading, focusMessage')).toContain(
+      'unsureOf(currentDraft.current) != null) return;',
+    );
+    expect(page).toContain(
+      "if (stepKind !== 'check' || unsureOf(currentDraft.current) != null) return undefined;",
+    );
+  });
+
+  it('starts another message from New rather than reopening the unconfirmed one', () => {
+    expect(between('const startNew =', 'leaveWriting();')).toMatch(
+      /latestWaitingNew\(\s*waitingNews\.filter\(\(row\) => unsureOf\(row\.draft\) == null\),?\s*\)/u,
+    );
+  });
+
+  it('puts Check status in place of Send, Later… and Change it, with no costs above it', () => {
+    const card = thread.slice(thread.indexOf('export function CheckCard'));
+
+    expect(card).toMatch(/unsure != null \? \(\s*<UnconfirmedSend/u);
+    expect(card).toContain('waysPast != null && unsure == null');
+    expect(card).toContain('!onlyPages && unsure == null ? creditLines');
+  });
+});

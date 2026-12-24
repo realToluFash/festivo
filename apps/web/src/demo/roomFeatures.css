@@ -1,0 +1,212 @@
+/* sc-4010: the room's features under the furniture, hatched in ink so the plan prints in black and white. */
+.rf-hatch-ground {
+  fill: var(--colorCard);
+}
+
+.rf-hatch-line {
+  stroke: var(--stGridFive);
+  stroke-width: 2;
+}
+
+.rf-shape {
+  fill: url('#rf-hatch');
+  stroke: var(--colorInk);
+  stroke-width: 1.5;
+}
+
+.rf-shape.is-area {
+  stroke-dasharray: 6 4;
+}
+
+.rf-shape.is-exit {
+  fill: var(--colorInk);
+}
+
+.rf-feature {
+  cursor: grab;
+}
+
+.rf-feature:focus {
+  outline: none;
+}
+
+.rf-lit {
+  fill: none;
+  stroke: var(--colorAccent);
+  stroke-width: 2.5;
+}
+
+.rf-chip rect {
+  fill: var(--colorCard);
+  stroke: var(--colorBorder);
+  stroke-width: 1;
+}
+
+.rf-chip text {
+  fill: var(--colorInk);
+  font: 600 12px/1 var(--fontFamily);
+  pointer-events: none;
+}
+
+.rf-glyph {
+  fill: none;
+  stroke: var(--colorInk);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.4;
+}
+
+.rf-glyph circle {
+  fill: var(--colorInk);
+  stroke: none;
+}
+
+.rf-handle {
+  fill: var(--colorCard);
+  stroke: var(--colorAccent);
+  stroke-width: 2;
+  cursor: nwse-resize;
+}
+
+.rf-space {
+  fill: var(--colorCard);
+  stroke: var(--stTaken);
+  stroke-dasharray: 3 2;
+  stroke-width: 1.4;
+}
+
+.rf-space.is-taken {
+  fill: var(--stTaken);
+  stroke-dasharray: none;
+}
+
+.rf-space.is-near {
+  stroke-width: 2;
+}
+
+.rf-space-mark .rf-glyph {
+  stroke: var(--stTaken);
+  pointer-events: none;
+}
+
+.rf-space-mark .rf-glyph circle {
+  fill: var(--stTaken);
+}
+
+.rf-space-mark.is-on-dark .rf-glyph {
+  stroke: var(--colorCard);
+}
+
+.rf-space-mark.is-on-dark .rf-glyph circle {
+  fill: var(--colorCard);
+}
+
+.rf-add {
+  bottom: 80px;
+  left: var(--spaceLg);
+  border-radius: 26px;
+  box-shadow: var(--stShadow);
+}
+
+.rf-menu.rf-menu,
+.rf-name.rf-name {
+  bottom: 140px;
+}
+
+.rf-add-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--sizeHit);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--colorAccent);
+  color: var(--colorInkOnDark);
+  font: 600 14px/1 var(--fontFamily);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rf-add-pill.is-on {
+  background: var(--colorAccentHover);
+}
+
+.rf-menu-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.rf-name.rf-name {
+  left: var(--spaceLg);
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  width: 360px;
+  box-sizing: border-box;
+  padding: var(--spaceLg);
+  border-radius: 18px;
+  background: var(--colorCard);
+  box-shadow: var(--stLift);
+}
+
+.rf-name-title {
+  margin: 0;
+  color: var(--colorInk);
+  font: 700 17px/1.3 var(--fontFamily);
+}
+
+.rf-count {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.4 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.rf-count.is-over {
+  color: var(--colorBroken);
+}
+
+.rf-shapes {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rf-radio {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rf-shapes label:has(.rf-radio:focus-visible) {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+.rf-ink {
+  border-color: var(--colorInk);
+  color: var(--colorInk);
+}
+
+.rf-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  padding: var(--spaceLg);
+  border: 1px solid var(--colorBorder);
+  border-radius: var(--radiusRow);
+  background: var(--stSurface);
+}
+
+.rf-ask h3 {
+  margin: 0;
+}
+
+.rf-guest {
+  display: block;
+  font-weight: 700;
+}

@@ -1,0 +1,15 @@
+# sc-175197: signed out, Register opened with a name, a new address and a password too short typed, keyboard hidden, for a TalkBack pass of a repeated password-rule refusal. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- runFlow: ../sign-out.yaml
+- openLink: ${METRO_URL}/--/register
+- extendedWaitUntil: { visible: { id: 'register.name' }, timeout: 30000 }
+- tapOn: { id: 'register.name' }
+- inputText: 'Ada Test'
+- tapOn: { id: 'register.email' }
+- inputText: 'qa6-reg-175197@soirely.test'
+- tapOn: { id: 'register.password' }
+- inputText: 'abc'
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'register.password' }, timeout: 10000 }
+- takeScreenshot: register-short

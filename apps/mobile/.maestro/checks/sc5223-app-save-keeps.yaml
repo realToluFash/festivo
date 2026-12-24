@@ -1,0 +1,42 @@
+# sc-5223: saving a household guest from the app's form keeps Invited as a household as the web set it.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.search'
+    timeout: 30000
+- tapOn:
+    id: 'guests.search'
+- inputText: ${K_NAME}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${K_ID}'
+    timeout: 15000
+- tapOn:
+    id: 'guests.row.${K_ID}'
+- extendedWaitUntil:
+    visible: '.*{{t:guestList.answeredAsHousehold}}.*'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'guest.edit'
+    direction: DOWN
+- tapOn:
+    id: 'guest.edit'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.form.email'
+    timeout: 15000
+- tapOn:
+    id: 'guest.form.email'
+- inputText: 'amaka.eze@soirely.test'
+- hideKeyboard
+- tapOn:
+    id: 'guest.form.save'
+- extendedWaitUntil:
+    notVisible:
+      id: 'guest.form.save'
+    timeout: 20000
+- takeScreenshot: saved
