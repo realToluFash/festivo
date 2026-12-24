@@ -1,4 +1,5 @@
 import { StyleSheet, View, type ViewStyle } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import type { CoverLayout } from '../../components/TodayCover.tsx';
@@ -146,7 +147,19 @@ function CoverMark({ mark }: { mark: PillMark }) {
 
   if (mark === 'finished') return <Glyph name="tick" size={tick} ink={ON_COVER} weight={3.2} />;
   if (mark === 'draft')
-    return <View style={[styles.ring, { width: ring, height: ring, borderRadius: ring / 2 }]} />;
+    return (
+      <Svg width={ring} height={ring} viewBox="0 0 10 10">
+        <Circle
+          cx={5}
+          cy={5}
+          r={4}
+          fill="none"
+          stroke={ON_COVER}
+          strokeWidth={2}
+          strokeDasharray="3 2.03"
+        />
+      </Svg>
+    );
 
   return (
     <View
@@ -209,5 +222,4 @@ const styles = StyleSheet.create({
   asOf: { marginLeft: tokens.spaceXs },
   dot: { backgroundColor: ON_COVER },
   now: { boxShadow: `0 0 0 3px ${BOARD.colorNowRing}` },
-  ring: { borderWidth: 2, borderStyle: 'dashed', borderColor: ON_COVER },
 });
