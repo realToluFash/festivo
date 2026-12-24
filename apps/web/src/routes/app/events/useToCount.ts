@@ -5,7 +5,7 @@ import type { AudienceMatch, PickableGuest } from '@soirely/api-client';
 
 import { type Counted, useAudienceMatch } from './MessagesTo.tsx';
 
-const COUNT_LOST_MS = 10_000;
+export const COUNT_LOST_MS = 10_000;
 
 export interface ToCount extends Counted {
   /** To is guests who match conditions, and whether that is anybody is not known. */

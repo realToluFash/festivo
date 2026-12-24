@@ -82,7 +82,8 @@ import { WaitBlock, WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { waitsCheckOf, waitsOf } from './messagesWaits.ts';
-import { SendCheckStatus, SendChecksHeld } from './MessagesSendCheck.tsx';
+import { SendCheckStatus } from '../routes/app/events/MessagesSendCheck.tsx';
+import { SendChecksHeld } from './MessagesSendCheck.tsx';
 import { type SendCheck, sendCheckSeedOf, useSendCheck } from './messagesSendCheck.ts';
 
 import '../routes/app/events/scheduledEditFooter.css';
@@ -930,6 +931,7 @@ export function CheckCard({
   const waits = inbox.balance === 0 ? waitsOf(check, draft.ticks) : null;
   const sentenceId = useId();
   const recheckId = useId();
+  const { lang } = useFooterWords();
   const known = recheck.at === 'known';
   const listing = draft.seeAll === true && check.cantTell > 0;
   const waiting = draft.going === 'waiting';
@@ -942,11 +944,9 @@ export function CheckCard({
     focus(open ? 'see-all' : 'see-all-open');
   }
 
-  function retry(): void {
-    const onRetry = document.activeElement?.closest('.mgi-list-failed') != null;
-
+  function retry(hadFocus: boolean): void {
     recheck.ask(draft.ticks);
-    if (onRetry) focus('check');
+    if (hadFocus) focus('check');
   }
 
   return (
@@ -979,7 +979,7 @@ export function CheckCard({
             waits={waits}
             waiting={waiting}
             known={known}
-            status={<SendCheckStatus id={recheckId} check={recheck} onRetry={retry} />}
+            status={<SendCheckStatus id={recheckId} check={recheck} lang={lang} onRetry={retry} />}
             onTicks={onTicks}
             onSeeAll={() => seeAll(true)}
             onGo={onGo}
