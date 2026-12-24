@@ -86,7 +86,7 @@ export function withHostCard(event: SampleEvent, state: HostCardState): SampleEv
 export const HOST_CARD_WORDS = {
   staleTitle: 'This card may show old details',
   stale:
-    'The start, the end or the venue has changed since you added it. Guests who open it are told that the page has the latest.',
+    'The start, end or venue has changed since you added this card. Guests who open it will see a notice directing them to the page for the latest details.',
   replace: 'Replace',
   stop: 'Stop showing it',
   staleRow:

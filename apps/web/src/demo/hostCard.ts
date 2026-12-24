@@ -118,17 +118,17 @@ export function withHostCard(event: SampleEvent, state: HostCardState): SampleEv
 export const HOST_CARD_WORDS = {
   guests: 'Guests can open the whole picture',
   disclosure:
-    'Anyone with the image link can see and share the entire picture, including any phone numbers on it.',
+    'Anyone with the image link can see and share the whole image, including any phone numbers on it.',
   on: 'On',
   off: 'Off',
   blurry: 'This photo is small, so it may look blurry.',
   accepted:
     'JPEG, PNG, WebP or HEIC, up to 15 MB. A photo under 1200 × 675 pixels may look blurry.',
   describeOn:
-    'What a screen reader says for the picture. Leave it blank and guests hear that it is your invitation card, and that the details are on the page.',
+    'A screen reader reads this description aloud. Leave it blank and guests hear that it is your invitation card and that the event details are on their invitation page.',
   staleTitle: 'This card may show old details',
   stale:
-    'The start, the end or the venue has changed since you added it. Guests who open it are told that the page has the latest.',
+    'The start, end or venue has changed since you added this card. Guests who open it will see a notice directing them to the page for the latest details.',
   replace: 'Replace',
   stop: 'Stop showing it',
   staleRow:
