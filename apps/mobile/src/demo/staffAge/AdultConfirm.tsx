@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { answerIntoView } from '../../components/intoView.ts';
 import { ScreenScroll } from '../../components/Screen.tsx';
-import { CheckMark } from '../../components/SecurityTwoFactor.tsx';
+import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { ADULT } from './staffAgeWords.ts';
@@ -52,9 +52,8 @@ export function AdultConfirm({
         accessibilityHint={said ?? undefined}
         testID={testID}
       >
-        <View>
-          <CheckMark on={on} />
-          {said != null && <View style={styles.wrong} />}
+        <View style={[styles.box, on && styles.boxOn, said != null && styles.boxWrong]}>
+          {on && <Glyph name="tick" size={15} ink={tokens.colorInkOnDark} weight={3} />}
         </View>
         <Text size={tokens.typeBody.size} weight="medium" accessible={false} style={styles.words}>
           {ADULT.confirm}
@@ -86,12 +85,18 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   words: { flex: 1, minWidth: 0 },
-  /** Over CheckMark's own border, so the box keeps its size. */
-  wrong: {
-    ...StyleSheet.absoluteFill,
+  /** CheckMark's box: the build gives CheckMark a `wrong` and uses it. Its file loads expo-clipboard, which Welcome.test.tsx cannot. */
+  box: {
+    width: 24,
+    height: 24,
     borderRadius: 7,
     borderWidth: 2,
-    borderColor: tokens.colorBroken,
+    borderColor: tokens.colorFieldBorder,
+    backgroundColor: tokens.colorCard,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  boxOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccent },
+  boxWrong: { borderColor: tokens.colorBroken },
   said: { color: tokens.colorBrokenText },
 });
