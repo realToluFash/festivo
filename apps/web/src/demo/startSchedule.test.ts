@@ -13,7 +13,6 @@ import {
   previewDays,
   ranMinutes,
   rebased,
-  settledWall,
   sourceGroups,
   sourceOf,
 } from './startSchedule.ts';
@@ -34,13 +33,10 @@ describe('starts, on the new event’s clock (sc-206154 AC 5)', () => {
     expect(line('late').starts).toBe('2026-11-07T00:30');
   });
 
-  it('moves a skipped 02:30 on to 03:30, and leaves a repeated hour as it reads', () => {
+  it('moves a skipped 02:30 on to 03:30', () => {
     expect(
       rebased('2026-06-06T23:30', '2026-06-06T18:00', '2027-03-27T21:00', 'Europe/Madrid'),
     ).toBe('2027-03-28T03:30');
-    expect(settledWall('2027-10-31T02:30', 'Europe/Madrid')).toBe('2027-10-31T02:30');
-    expect(settledWall('2027-03-28T04:30', 'Europe/Madrid')).toBe('2027-03-28T04:30');
-    expect(settledWall('2027-03-14T02:30', 'America/New_York')).toBe('2027-03-14T03:30');
   });
 });
 

@@ -1,3 +1,5 @@
+import { savedWallClock } from '@soirely/domain';
+
 import { ruleBrokenBy } from './runningOrder.ts';
 import {
   type Item,
@@ -262,38 +264,15 @@ const SOURCES: readonly Source[] = [
 
 export const sourceOf = (id: SourceId): Source => SOURCES.find((one) => one.id === id) as Source;
 
-const offsetAt = (instant: number, zone: string): number => {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: zone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(instant);
-  const of = (type: string) => parts.find((one) => one.type === type)?.value ?? '';
-
-  return utc(`${of('year')}-${of('month')}-${of('day')}T${of('hour')}:${of('minute')}`) - instant;
-};
-
-/** A wall time a zone skips moves on by the gap, read at the offset before it (RFC 5545 §3.3.5); any other stands. */
-export function settledWall(wall: string, zone: string): string {
-  const dayBefore = offsetAt(utc(wall) - 86_400_000, zone);
-  const instant = utc(wall) - dayBefore;
-  const after = offsetAt(instant, zone);
-  const stands = offsetAt(utc(wall) - after, zone) === after;
-
-  return stands ? wall : wallAt((instant + after) / 60_000);
-}
-
 export function rebased(
   starts: string,
   source: string,
   destination = DESTINATION_STARTS,
   zone = EVENT_ZONE,
 ): string {
-  return settledWall(wallAt(minutesAt(destination) + minutesAt(starts) - minutesAt(source)), zone);
+  const wall = wallAt(minutesAt(destination) + minutesAt(starts) - minutesAt(source));
+
+  return savedWallClock(wall.slice(0, 10), wall.slice(11), zone) ?? wall;
 }
 
 /** How long a Done item really ran, in whole minutes, only where the presses can be trusted (AC 7). */
