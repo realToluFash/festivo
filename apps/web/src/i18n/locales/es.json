@@ -11331,7 +11331,8 @@
           "renewal": "The refund is in full: this payment is a renewal. Ask Legal whether Paddle may keep a share.",
           "noProof": "The refund is in full until the proof is on the case.",
           "most_one": "{{amount}} at most: {{count, number}} full day of {{of, number}}, each 24 hours from the start of the period to the message.",
-          "most_other": "{{amount}} at most: {{count, number}} full days of {{of, number}}, each 24 hours from the start of the period to the message."
+          "most_other": "{{amount}} at most: {{count, number}} full days of {{of, number}}, each 24 hours from the start of the period to the message.",
+          "most_many": "{{amount}} at most: {{count, number}} full days of {{of, number}}, each 24 hours from the start of the period to the message."
         },
         "proofOn": "Proof on the case: {{information}}; {{request}}",
         "history": {

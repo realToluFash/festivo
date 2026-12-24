@@ -415,7 +415,7 @@ final readonly class CaseChecks
             '' === $typed => ['amount' => [self::KEY . 'amount_blank']],
             null === $cents => ['amount' => [self::KEY . 'amount_like']],
             $cents <= 0 => ['amount' => [self::KEY . 'amount_more']],
-            $cents > $most => ['amount' => [self::KEY . $tooMuch, ['most' => $this->wording->money($most, $payment['currency'])]]],
+            $cents > $most => ['amount' => [self::KEY . $tooMuch, ['amount' => $this->wording->money($most, $payment['currency'])]]],
             default => [],
         };
     }
