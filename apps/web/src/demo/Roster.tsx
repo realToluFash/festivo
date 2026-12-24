@@ -1277,6 +1277,7 @@ function PersonForm({
             {failed}
           </p>
         )}
+        {!editing && <p className="desk-line is-ink">{RW.adults}</p>}
         <div className="desk-field">
           <label htmlFor={FIELD_IDS.name} className="desk-label">
             {RW.person}

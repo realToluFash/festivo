@@ -917,6 +917,7 @@
     "invitation.sms_no_date": "{hosts}: {greeting}, you're invited to {event} on {date}. Please reply at {link}",
     "invitation.whatsapp.ask": "Please reply by {replyBy}. The button below opens your own page, where you can answer. The page is yours alone, so please do not forward this message.",
     "invitation.whatsapp.ask_no_date": "Please reply when you can. The button below opens your own page, where you can answer. The page is yours alone, so please do not forward this message.",
+    "whatsapp.unmatched_stop": "Soirely could not match this WhatsApp account to a guest record.\n\nOpen your invitation page and choose ‘Choose how … can reach you’. In ‘Your messages’, turn off WhatsApp.\n\nIf you cannot open the page or find that option, use ‘Block’ in this WhatsApp chat.",
     "whatsapp_tap.confirmed_no": "Thank you. We have told {hosts} that you are not coming.",
     "whatsapp_tap.confirmed_maybe": "Thank you. We have told {hosts} that you are not sure yet.",
     "whatsapp_tap.change": "If you change your mind, the buttons in the invitation still work.",

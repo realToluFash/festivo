@@ -330,6 +330,31 @@ describe('Billing in the support console (sc-3952)', () => {
     }
   });
 
+  it.each([
+    ['Hospitality and Events Collectives of Greater Manchester Ltd', 'en', 'This organisation'],
+    ['Hospitality and Events Collectives of Greater Manchester Ltd', 'fr', 'Cette organisation'],
+    ['OmotolaCelebrationsAndHospitalityLagosNG', 'en', 'This organisation'],
+    ['OmotolaCelebrationsAndHospitalityLagosNG', 'fr', 'Cette organisation'],
+  ])('runs the marker on from the name for %s in %s (sc-205961)', async (name, lang, words) => {
+    signedIn();
+    answering({
+      ...ENTERPRISE,
+      account: {
+        ...ENTERPRISE.account,
+        organisations: [
+          { id: ORG, name },
+          { id: 'org-other', name: 'Ìrè Events' },
+        ],
+      },
+    });
+    await i18next.changeLanguage(lang);
+    open();
+
+    const row = (await screen.findByText(words)).closest('li');
+    expect(row?.children).toHaveLength(1);
+    expect(row?.firstElementChild?.textContent).toBe(`${name} · ${words}`);
+  });
+
   it('shows a Free organisation on manual with each empty card in one line', async () => {
     signedIn();
     answering(FREE);

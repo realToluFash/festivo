@@ -4,6 +4,8 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { Brand } from '../components/Brand.tsx';
 import { Toast } from '../components/Toast.tsx';
 import { BUSY_MS, HOLD_MS } from './doorCode.ts';
+import { AdultConfirm } from './AdultConfirm.tsx';
+import { ADULT_ID } from './adultStaff.ts';
 import { CodeStep, Field, Primary, Says, SignOutLine, Title } from './Redeem.tsx';
 import { Providers } from './BoardPage.tsx';
 import { PROVIDER_ORG, providerOnlyLine, providerOnlyTitle } from './providerOnly.ts';
@@ -22,6 +24,7 @@ import {
   landingOf,
   authenticatorLine,
   freshCode,
+  freshConfirm,
   freshTwoFactor,
   linkStart,
   linkStateOf,
@@ -41,11 +44,12 @@ export function StaffSignIn() {
   return <LinkPage key={state} state={state} landing={landingOf(params.get('then'))} />;
 }
 
-type Want = 'title' | 'field' | 'select' | null;
+type Want = 'title' | 'field' | 'select' | 'adult' | null;
 
 /** Focus starts in the field being typed in, on the heading otherwise, and nowhere on "Signed out." (a status). */
 function firstFocus(state: LinkState): Want {
   if (state === 'signed-out') return null;
+  if (state === 'adult-blank') return 'adult';
   if (state === 'code-wrong' || state === 'two-factor-wrong') return 'select';
   if (state === 'code-expired' || state === 'code-exhausted') return 'title';
   if (state.startsWith('code') || state.startsWith('two-factor')) return 'field';
@@ -63,7 +67,13 @@ function LinkPage({ state, landing }: { state: LinkState; landing: string }) {
   const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const to = want.to === 'title' ? title.current : want.to == null ? null : field.current;
+    const to = {
+      title: title.current,
+      field: field.current,
+      select: field.current,
+      adult: document.getElementById(ADULT_ID),
+      none: null,
+    }[want.to ?? 'none'];
     to?.focus();
     if (want.to === 'select') field.current?.select();
   }, [want]);
@@ -138,7 +148,19 @@ function LinkPage({ state, landing }: { state: LinkState; landing: string }) {
             <Title titleRef={title}>{S.confirm}</Title>
             <LinkCard />
             <p className="rd-intro ss-send">{S.sendTo(MASKED)}</p>
-            <Primary busy={step.busy !== 'no'} onClick={() => setStep({ ...step, busy: 'busy' })}>
+            <AdultConfirm
+              on={step.adult}
+              wrong={step.adultWrong}
+              busy={step.busy !== 'no'}
+              onChange={(adult) => setStep({ ...step, adult, adultWrong: false })}
+            />
+            <Primary
+              busy={step.busy !== 'no'}
+              onClick={() => {
+                setStep({ ...step, adultWrong: !step.adult, busy: step.adult ? 'busy' : 'no' });
+                if (!step.adult) document.getElementById(ADULT_ID)?.focus();
+              }}
+            >
               {S.sendCode}
             </Primary>
             <button
@@ -176,9 +198,7 @@ function LinkPage({ state, landing }: { state: LinkState; landing: string }) {
             <Title titleRef={title}>{S.linkFor(ROSTER_NAME)}</Title>
             <LinkCard />
             <p className="rd-intro">{S.signedInAs(OTHER_ACCOUNT)}</p>
-            <Primary
-              onClick={() => go({ kind: 'confirm', busy: 'no', told: false, signedOut: true })}
-            >
+            <Primary onClick={() => go(freshConfirm({ signedOut: true }))}>
               {S.signOutContinue}
             </Primary>
           </>

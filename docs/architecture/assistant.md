@@ -17,7 +17,8 @@ outside reads it too; `/api/orgs/{organisationId}/assistant` stays for members (
 
 A turn is always asked within an organisation, so every row from 5 Dec 2026 names one
 (sc-127459). The ids are bare columns with no foreign key: the row outlives the
-organisation and the event, because billing reads its counts.
+event, because the meter reads its counts, and goes when its organisation is purged
+([How long the row is kept](#how-long-the-row-is-kept)).
 
 ## What the organiser is looking at
 
@@ -104,8 +105,8 @@ proposal narrows that further with the route default **`ProposalAcceptance::FOR`
 one tool whose call it accepts and the route parameter that call's argument of the same
 name must equal. Create event declares `['propose_event', 'enquiryId']`, so only the draft
 made for that enquiry counts, not another enquiry's nor another propose tool's call from
-the same organisation (sc-170796). A call whose arguments were erased after 30 days can no
-longer say what it was for, and is refused on such a route. Anything else is refused 400
+the same organisation (sc-170796). A call older than 30 days no longer says whose it was
+(sc-206829), so it is refused on every route. Anything else is refused 400
 `bad_request` with `assistant.call_unknown`, before the route changes anything. A request
 without the header is a change by hand, audited as it always was.
 
@@ -251,20 +252,40 @@ The text of a turn is `systemPrompt`, `userPrompt`, `resourceContext` and `respo
 can hold a guest's name, the organiser's own words and anything else on the screen, so it
 is kept for **30 days**, then erased (GDPR Art. 5(1)(e), sc-127459). `app:erase-assistant-text`
 runs daily at 03:52 UTC (`config/crontab`) and sets the four columns to null and
-`textErasedAt` to when it did. Everything else on the row stays as it was.
+`textErasedAt` to when it did. The same run sets `actorId` and `actorLabel` to null, and a
+tool call's `arguments` and `actorId`, on every row older than 30 days, one whose text was
+erased earlier included; that row keeps its first `textErasedAt` (sc-206829). Everything
+else on the row stays as it was. A restore runs the job before the API opens
+(`deploy/restore.sh`).
 
 `InteractionEraser` erases early, at once and whatever the age:
 
 - `eraseForEvent()`: every row recorded against that event;
 - `eraseForOrganisation()`: every row recorded against that organisation.
 
+Neither touches the actor, which goes when the row is 30 days old.
+
 A guest's erasure (sc-30193), the retention run and a deleted organisation's purge
 (sc-30194) call these. A row erased once keeps its first `textErasedAt`, so any of the
 three runs twice safely. Rows recorded before sc-127459 name no organisation or event and
 are reached only by the 30-day job.
 
+## How long the row is kept
+
+What is left of a turn or a tool call once its text has gone is kept until its organisation
+is permanently deleted, when its usage records go too (GDPR Art. 5(1)(e), sc-207056).
+`UnownedRecordRemover` runs with every `app:prune-deleted`, daily at 03:30 UTC, and deletes
+from `assistant_interactions` and `assistant_tool_calls`:
+
+- every row whose organisation is no longer there, whatever its age, one purged before
+  sc-207056 included. An organisation inside its restore window is still there, so its rows
+  stay;
+- every row that names no organisation, once it is more than 30 days old.
+
+A restore replays the deletions and runs the prune before the API opens.
+
 ## Who reads it
 
 No product screen reads interactions, and no route returns them. Reading one outside the
 erasure job is operator database access only. `UsageCountedOnlyByTheMeterTest` fails for
-any class outside the meter, the recorder and the eraser that names the table.
+any class outside the meter, the recorder, the eraser and the remover that names the table.

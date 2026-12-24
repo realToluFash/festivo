@@ -30,5 +30,12 @@ interface WhatsAppSenderInterface
     /** @param non-empty-string $to E.164 */
     public function sendSessionText(string $to, string $text): string;
 
+    /**
+     * Free text to a WhatsApp ID, for a sender whose number Meta left out (sc-206510), from the Soirely number they wrote to.
+     *
+     * @return string the provider's message id
+     */
+    public function replyToUserId(string $phoneNumberId, string $userId, string $text): string;
+
     public function markRead(string $messageId): void;
 }

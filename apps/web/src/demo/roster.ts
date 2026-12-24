@@ -1,5 +1,6 @@
 import { emailProblem, phoneE164, phoneLengthProblem, staffLinkOwed } from '@soirely/domain';
 
+import { ADULT } from './adultStaff.ts';
 import type { BriefingStart } from './briefing.ts';
 import { bisiShifts, lineOf } from './cantMakeIt.ts';
 import { countryName, sampleFields } from './rules.ts';
@@ -80,6 +81,7 @@ export const RW = {
   nameHelp: 'As they would like to be called. At most 200 characters.',
   mobileHelp: 'Their link is sent to this number.',
   addCta: 'Add',
+  adults: ADULT.guidance as string,
   addAnyway: 'Add anyway',
   saveChanges: 'Save changes',
   saveAnyway: 'Save anyway',

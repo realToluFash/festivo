@@ -1,6 +1,6 @@
 import type { PricingLang } from './pricing.ts';
 import { SAMPLE } from './rules.ts';
-import type { DemoLink } from './settings.ts';
+import { type DemoLink, VIEWERS, settingsPath } from './settings.ts';
 
 const SIGN_IN = '/demo/preview-sign-in';
 const RESET = '/demo/preview-reset';
@@ -14,6 +14,12 @@ export interface Attempt {
 export const REVIEWER: Attempt = {
   name: 'the prepared reviewer',
   email: 'reviewer@example.com',
+  password: SAMPLE.password,
+};
+
+export const REVIEWER_CODES: Attempt = {
+  name: 'the prepared reviewer, with two-factor on',
+  email: 'reviewer.codes@example.com',
   password: SAMPLE.password,
 };
 
@@ -32,10 +38,21 @@ export const COMES_BACK: readonly { as: ComesBack; name: string }[] = [
   { as: 'reviewer', name: 'the prepared reviewer' },
 ];
 
-export type PreviewState = 'refused' | 'provider-refused';
+const STATES = ['refused', 'provider-refused', 'code', 'code-paused', 'code-timed-out'] as const;
+export type PreviewState = (typeof STATES)[number];
+
+export function previewStateOf(name: string | null): PreviewState | null {
+  return STATES.find((state) => state === name) ?? null;
+}
 
 export function signsIn(email: string, password: string): boolean {
   return email.trim().toLowerCase() === REVIEWER.email && password === REVIEWER.password;
+}
+
+export function asksCode(email: string, password: string): boolean {
+  return (
+    email.trim().toLowerCase() === REVIEWER_CODES.email && password === REVIEWER_CODES.password
+  );
 }
 
 export function previewSignInPath(lang: PricingLang = 'en', state?: PreviewState): string {
@@ -65,6 +82,12 @@ const LANGUAGES: readonly { lang: PricingLang; name: string }[] = [
   { lang: 'pt', name: 'Portuguese' },
 ];
 
+const inSettings = (section: 'security' | 'general', state: string): readonly DemoLink[] =>
+  LANGUAGES.map(({ lang, name }) => ({
+    to: `${settingsPath(section, VIEWERS.folake, state)}${lang === 'en' ? '' : `&lang=${lang}`}`,
+    name,
+  }));
+
 export const PREVIEW_SIGN_IN_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'Sign in, with no Forgot your password?',
@@ -82,7 +105,41 @@ export const PREVIEW_SIGN_IN_PAGES: readonly { name: string; states: readonly De
     })),
   },
   {
+    name: 'Enter your code, with no Lost your authenticator and your recovery codes?',
+    states: LANGUAGES.map(({ lang, name }) => ({ to: previewSignInPath(lang, 'code'), name })),
+  },
+  {
+    name: 'Enter your code: too many wrong codes, with no Reset your password',
+    states: LANGUAGES.map(({ lang, name }) => ({
+      to: previewSignInPath(lang, 'code-paused'),
+      name,
+    })),
+  },
+  {
+    name: 'Sign in again after a pause: that sign-in timed out',
+    states: LANGUAGES.map(({ lang, name }) => ({
+      to: previewSignInPath(lang, 'code-timed-out'),
+      name,
+    })),
+  },
+  {
     name: 'Reset your password, opened directly',
     states: LANGUAGES.map(({ lang, name }) => ({ to: previewResetPath(lang), name })),
+  },
+  {
+    name: 'Settings, Change password: a wrong current password',
+    states: inSettings('security', 'previewChangeWrong'),
+  },
+  {
+    name: 'Settings, Confirm it’s you: a wrong password',
+    states: inSettings('security', 'previewConfirmWrong'),
+  },
+  {
+    name: 'Settings, Sign out everywhere else: a wrong password',
+    states: inSettings('security', 'previewEverywhereWrong'),
+  },
+  {
+    name: 'Settings, Transfer ownership: a wrong password',
+    states: inSettings('general', 'previewTransferWrong'),
   },
 ];

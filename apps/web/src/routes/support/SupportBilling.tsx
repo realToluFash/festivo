@@ -382,7 +382,9 @@ function Account({
           {account.organisations.map((one) =>
             one.id === organisationId ? (
               <li key={one.id}>
-                {one.name} · <span className="ct-on">{t('support.billing.account.thisOne')}</span>
+                <span>
+                  {one.name} · <span className="ct-on">{t('support.billing.account.thisOne')}</span>
+                </span>
               </li>
             ) : (
               <li key={one.id}>

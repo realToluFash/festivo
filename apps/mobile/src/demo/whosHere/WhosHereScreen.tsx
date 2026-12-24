@@ -27,6 +27,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { SelectRow } from '../SelectRow.tsx';
 import { COUNTRIES, type Country } from '../countries.ts';
+import { AdultGuidance } from '../staffAge/AdultConfirm.tsx';
 import {
   EVENT,
   JOBS,
@@ -672,6 +673,7 @@ function DoorForm({
 
   return (
     <View style={styles.form}>
+      {!f.refused && <AdultGuidance testID="wh.door.adults" />}
       <Field label={W.name} error={shown.name}>
         <TextField
           ref={nameField}

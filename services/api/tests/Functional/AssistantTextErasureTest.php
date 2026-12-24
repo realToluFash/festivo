@@ -6,13 +6,16 @@ namespace App\Tests\Functional;
 
 use App\AI\InteractionEraser;
 use App\Entity\AssistantInteraction;
+use App\Entity\AssistantToolCall;
 use App\Enum\Actor;
 use App\Enum\AssistantContext;
+use App\Enum\ToolCallOutcome;
 use App\Tests\ApiTestCase;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Uid\Uuid;
 
@@ -109,6 +112,130 @@ final class AssistantTextErasureTest extends ApiTestCase
         self::assertErased($this->reload($aboutNoEvent));
         self::assertWhole($this->reload($other));
         self::assertWhole($this->reload($unfiled));
+    }
+
+    #[Test]
+    public function theJobClearsTheActorOfEveryOverdueRowAndKeepsAnEarlierErasureTime(): void
+    {
+        $actor = Uuid::v7();
+        $unerased = $this->aTurnBy($actor, '-31 days');
+        $erasedBefore = $this->aTurnBy($actor, '-60 days', erasedAt: '2026-01-01 03:52:00');
+        $anonymous = $this->aTurnBy(null, '-60 days', erasedAt: '2026-01-02 03:52:00');
+        $labelOnly = $this->aTurnBy(null, '-60 days', erasedAt: '2026-01-03 03:52:00', label: 'Ada Obi');
+        $recent = $this->aTurnBy($actor, '-29 days');
+        $call = $this->aCallBy($actor, '-31 days');
+        $callErasedBefore = $this->aCallBy($actor, '-60 days', erasedAt: '2026-01-01 03:52:00');
+        $recentCall = $this->aCallBy($actor, '-29 days');
+
+        $this->runTheJob();
+
+        $cleared = ['actor_id' => null, 'actor_label' => null];
+        self::assertSame($cleared, $this->identityOf($unerased));
+        self::assertErased($this->reload($unerased));
+        self::assertSame($cleared, $this->identityOf($erasedBefore));
+        self::assertEquals(new DateTimeImmutable('2026-01-01 03:52:00'), $this->reload($erasedBefore)->getTextErasedAt());
+        self::assertSame($cleared, $this->identityOf($anonymous));
+        self::assertEquals(new DateTimeImmutable('2026-01-02 03:52:00'), $this->reload($anonymous)->getTextErasedAt());
+        self::assertSame($cleared, $this->identityOf($labelOnly));
+        self::assertEquals(new DateTimeImmutable('2026-01-03 03:52:00'), $this->reload($labelOnly)->getTextErasedAt());
+        self::assertSame(['actor_id' => $actor->toRfc4122(), 'actor_label' => 'Ada Obi'], $this->identityOf($recent));
+        self::assertWhole($this->reload($recent));
+
+        self::assertNull($this->reloadCall($call)->getActorId());
+        self::assertNull($this->reloadCall($call)->getArguments());
+        self::assertNotNull($this->reloadCall($call)->getArgumentsErasedAt());
+        self::assertNull($this->reloadCall($callErasedBefore)->getActorId());
+        self::assertEquals(new DateTimeImmutable('2026-01-01 03:52:00'), $this->reloadCall($callErasedBefore)->getArgumentsErasedAt());
+        self::assertEquals($actor, $this->reloadCall($recentCall)->getActorId());
+        self::assertSame(['guest' => 'Ada Obi'], $this->reloadCall($recentCall)->getArguments());
+
+        self::assertSame(0, self::service(InteractionEraser::class)->eraseDue(), 'a retry finds nothing left to clear');
+    }
+
+    #[Test]
+    public function aRowExactlyThirtyDaysOldKeepsItsActorAndOneASecondOlderDoesNot(): void
+    {
+        $actor = Uuid::v7();
+        $now = new DateTimeImmutable('2026-12-24 03:52:00');
+        $boundary = $this->aTurnBy($actor, '2026-11-24 03:52:00');
+        $boundaryCall = $this->aCallBy($actor, '2026-11-24 03:52:00');
+        $older = $this->aTurnBy($actor, '2026-11-24 03:51:59');
+        $olderCall = $this->aCallBy($actor, '2026-11-24 03:51:59');
+
+        self::assertSame(2, new InteractionEraser($this->em, new MockClock($now))->eraseDue());
+
+        self::assertSame(['actor_id' => $actor->toRfc4122(), 'actor_label' => 'Ada Obi'], $this->identityOf($boundary));
+        self::assertWhole($this->reload($boundary));
+        self::assertEquals($actor, $this->reloadCall($boundaryCall)->getActorId());
+        self::assertSame(['actor_id' => null, 'actor_label' => null], $this->identityOf($older));
+        self::assertNull($this->reloadCall($olderCall)->getActorId());
+    }
+
+    #[Test]
+    public function aTurnErasedEarlyWithItsEventLosesItsActorOnceItIsThirtyDaysOld(): void
+    {
+        $actor = Uuid::v7();
+        $event = Uuid::v7();
+        $turn = $this->aTurn(daysAgo: 10, event: $event);
+        $this->update('assistant_interactions', $turn, ['actor_id' => $actor->toRfc4122(), 'actor_label' => 'Ada Obi']);
+
+        self::service(InteractionEraser::class)->eraseForEvent($event);
+        self::assertSame(['actor_id' => $actor->toRfc4122(), 'actor_label' => 'Ada Obi'], $this->identityOf($turn));
+
+        $this->update('assistant_interactions', $turn, ['occurred_at' => new DateTimeImmutable('-31 days')->format('Y-m-d H:i:s')]);
+        self::assertSame(1, self::service(InteractionEraser::class)->eraseDue());
+        self::assertSame(['actor_id' => null, 'actor_label' => null], $this->identityOf($turn));
+    }
+
+    private function aTurnBy(?Uuid $actor, string $at, ?string $erasedAt = null, ?string $label = null): Uuid
+    {
+        $turn = $this->aTurn(daysAgo: 0);
+        $this->update('assistant_interactions', $turn, [
+            'occurred_at' => new DateTimeImmutable($at)->format('Y-m-d H:i:s'),
+            'actor_id' => $actor?->toRfc4122(),
+            'actor_label' => $label ?? (null === $actor ? null : 'Ada Obi'),
+        ]);
+
+        if (null !== $erasedAt) {
+            $this->update('assistant_interactions', $turn, ['system_prompt' => null, 'user_prompt' => null, 'resource_context' => null, 'response' => null, 'text_erased_at' => $erasedAt]);
+        }
+
+        return $turn;
+    }
+
+    private function aCallBy(Uuid $actor, string $at, ?string $erasedAt = null): Uuid
+    {
+        $call = new AssistantToolCall(Actor::User, $actor, 'session-abc', 'call-1', Uuid::v7(), null, 'move_guest', ['guest' => 'Ada Obi'], ToolCallOutcome::Answered);
+        $this->em->persist($call);
+        $this->em->flush();
+        $this->update('assistant_tool_calls', $call->getId(), ['occurred_at' => new DateTimeImmutable($at)->format('Y-m-d H:i:s')]);
+
+        if (null !== $erasedAt) {
+            $this->update('assistant_tool_calls', $call->getId(), ['arguments' => null, 'arguments_erased_at' => $erasedAt]);
+        }
+
+        return $call->getId();
+    }
+
+    /** @param array<string, ?string> $columns */
+    private function update(string $table, Uuid $id, array $columns): void
+    {
+        $this->em->getConnection()->update($table, $columns, ['id' => $id->toRfc4122()]);
+    }
+
+    /** @return array<string, mixed>|false */
+    private function identityOf(Uuid $id): array|false
+    {
+        return $this->em->getConnection()->fetchAssociative('SELECT actor_id, actor_label FROM assistant_interactions WHERE id = :id', ['id' => $id->toRfc4122()]);
+    }
+
+    private function reloadCall(Uuid $id): AssistantToolCall
+    {
+        $this->em->clear();
+        $call = $this->em->find(AssistantToolCall::class, $id);
+        self::assertInstanceOf(AssistantToolCall::class, $call);
+
+        return $call;
     }
 
     private function aTurn(int $daysAgo, ?Uuid $organisation = null, ?Uuid $event = null): Uuid

@@ -144,7 +144,13 @@ Hard deletion happens on a schedule after the window, or on an explicit erasure 
 A purge takes rows by the foreign keys' cascade, and the files the cascade cannot reach
 through a `PurgedFileRemoverInterface`: the events' cover photos, and the organisation's
 export files (`PurgedExportRemover`). Anything new kept in the object store for an
-organisation or an event needs one.
+organisation or an event needs one. A row that holds an organisation's id with no foreign key
+goes through a `PurgedRowRemoverInterface`, as the assistant's do (`UnownedRecordRemover`).
+
+**A team invitation nobody accepted** goes within 30 days of its link expiring, of the
+decline or of the withdrawal, or with its organisation's purge if that comes first
+(sc-206888, UK GDPR Art. 5(1)(e)). `UnacceptedInvitationEraser` deletes the row 28 days
+after, so one failed night still leaves a run inside the limit. An accepted one is kept.
 
 ### What outlives a purge
 

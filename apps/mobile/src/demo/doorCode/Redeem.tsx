@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Provider } from '@soirely/api-client';
 import Svg, { Path } from 'react-native-svg';
 import {
+  Keyboard,
   Platform,
   StyleSheet,
   type TextInputInstance,
@@ -38,10 +39,12 @@ import { DemoScreen, NavBar } from '../DemoScreen.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
 import { FieldsAboveSend } from '../../components/FieldsAboveSend.tsx';
 import { SETTLED_MS } from '../../components/intoView.ts';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useKeyboardTop } from '../../components/keyboardWatch.ts';
 import { HELD_MS } from '../people/PeopleSample.ts';
 import { SAMPLE } from '../samples.ts';
 import { SelectRow } from '../SelectRow.tsx';
+import { AdultConfirm } from '../staffAge/AdultConfirm.tsx';
 import { coverLine, WelcomeFrame } from '../Welcome.tsx';
 import { CameraStandIn } from './Camera.tsx';
 import {
@@ -49,7 +52,6 @@ import {
   eventLine,
   joinCodeProblem,
   nameProblem,
-  numberProblem,
   ORGANISATION,
   redeemed,
   TRIES_A_MINUTE,
@@ -81,6 +83,7 @@ import {
   PROVIDER_ORG,
   redeemStateOf,
   refusalOf,
+  sendCheck,
   signedOut,
   signedOutOnCode,
 } from './RedeemModel.ts';
@@ -90,7 +93,7 @@ type Go = (next: Partial<Flow>) => void;
 const PORTUGAL = COUNTRIES.find((one) => one.code === EVENT.country) ?? null;
 const NEXT_STEP_MS = 500;
 
-/** Joining with a door code (sc-72, sc-4235): the welcome or the camera, the code, the event and a name, then inside the event; the number and phone code wait for sc-4235. */
+/** Joining with a door code (sc-72, sc-4235): the welcome or the camera, the code, the event and a name, a number and the 18+ box (sc-206778), then inside the event. */
 export function RedeemRoute() {
   const { state } = useLocalSearchParams<{ state?: string }>();
   const name = redeemStateOf(state);
@@ -103,7 +106,15 @@ function RedeemFlow({ start }: { start: Flow }) {
   const [visit, setVisit] = useState(0);
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const go = useCallback<Go>((next) => {
-    setFlow((now) => ({ ...now, held: false, more: false, signedOut: false, ...next }));
+    setFlow((now) => ({
+      ...now,
+      held: false,
+      more: false,
+      signedOut: false,
+      adult: false,
+      adultSaid: null,
+      ...next,
+    }));
     setVisit((now) => now + 1);
   }, []);
   const signOut = () => go(signedOut());
@@ -113,7 +124,11 @@ function RedeemFlow({ start }: { start: Flow }) {
     case 'welcome':
       return <Welcome onJoinCode={() => go({ step: 'enter', typed: '', said: null })} />;
     case 'camera':
-      return <CameraStandIn onChip={() => go({ step: 'named', code: flow.code })} />;
+      return (
+        <CameraStandIn
+          onChip={() => go({ ...freshFlow('event'), code: flow.code, role: flow.code.role })}
+        />
+      );
     case 'enter':
       return <EnterStep key={step} flow={flow} go={go} />;
     case 'tooMany':
@@ -301,13 +316,10 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
         const found = redeemed(typed.current);
         if (found != null) {
           go({
-            step: 'named',
+            ...freshFlow('event'),
             code: found,
             role: found.role,
             typed: typed.current,
-            said: null,
-            name: '',
-            number: '',
           });
           return;
         }
@@ -379,7 +391,7 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
   );
 }
 
-/** Signed out, the device-held grant asks a name and nothing else (sc-72, until sc-4235). */
+/** Signed out, the device-held grant asked a name and nothing else (sc-72, until sc-4235): reached by link only. */
 function NameStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) {
   const field = useRef<TextInputInstance>(null);
   const name = useRef(flow.name);
@@ -462,7 +474,7 @@ function NameStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) 
   );
 }
 
-/** sc-4235's name and number; with the keys up, both stay above Send code whenever they fit, the refusal with them (sc-97734). */
+/** sc-4235's name and number; with the keys up, both stay above Send code whenever they fit, the refusal with them (sc-97734). The 18+ box is docked with Send code, and at the accessibility sizes scrolls with the fields, as docked it would leave them a strip (sc-206778). */
 function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) {
   const nameField = useRef<TextInputInstance>(null);
   const numberField = useRef<TextInputInstance>(null);
@@ -484,7 +496,13 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
   const [country, setCountry] = useState(PORTUGAL);
   const [nameSaid, setNameSaid] = useState(flow.nameSaid);
   const [numberSaid, setNumberSaid] = useState(flow.numberSaid);
+  const [adult, setAdult] = useState(flow.adult);
+  const [adultSaid, setAdultSaid] = useState(flow.adultSaid);
+  const [attempt, setAttempt] = useState(0);
+  const adultBox = useRef<ViewInstance>(null);
+  const [stoppedAtBox, setStoppedAtBox] = useState<object | null>(null);
   const [sending, setSending] = useState(flow.held);
+  useReadOut(adultSaid, { answer: attempt });
   const over = useAccessibilitySizes();
 
   // Mobile number is reached as the product reaches it, Next from Your name once the keys have settled: focused as the step mounts, the dock and the lift measured it half arrived (qa #98882).
@@ -521,32 +539,64 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
 
   function send(): void {
     if (sending) return;
-    const nameWrong = nameProblem(name.current);
-    const numberWrong = country == null ? W.numberBlank : numberProblem(number.current);
-    setNameSaid(nameWrong);
-    setNumberSaid(numberWrong);
-    if (nameWrong != null) {
-      focusChecked(nameField);
-      return;
+    const check = sendCheck({
+      name: name.current,
+      number: number.current,
+      hasCountry: country != null,
+      adult,
+    });
+    setNameSaid(check.nameSaid);
+    setNumberSaid(check.numberSaid);
+    setAdultSaid(check.adultSaid);
+    setAttempt((now) => now + 1);
+    switch (check.stop) {
+      case 'name':
+        focusChecked(nameField);
+        break;
+      case 'country':
+        focusPicker(picker);
+        break;
+      case 'number':
+        focusChecked(numberField);
+        break;
+      case 'adult':
+        Keyboard.dismiss();
+        setStoppedAtBox({});
+        setTimeout(() => moveScreenReaderFocus(adultBox.current), SETTLED_MS);
+        break;
+      case null:
+        setSending(true);
     }
-    if (numberWrong != null) {
-      if (country == null) focusPicker(picker);
-      else focusChecked(numberField);
-      return;
-    }
-    setSending(true);
   }
+
+  const confirm = (
+    <AdultConfirm
+      on={adult}
+      said={adultSaid}
+      busy={sending}
+      onChange={(on) => {
+        setAdult(on);
+        setAdultSaid(null);
+      }}
+      boxRef={adultBox}
+      stopped={stoppedAtBox}
+      testID="redeem.event.adult"
+    />
+  );
 
   return (
     <DemoScreen
       nav={<NavBar left="close" onLeft={() => go({ step: 'welcome' })} />}
       foot={
-        <TurningButton
-          label={W.sendCode}
-          busy={sending}
-          onPress={send}
-          testID="redeem.event.send"
-        />
+        <View style={styles.sendFoot}>
+          {!over && confirm}
+          <TurningButton
+            label={W.sendCode}
+            busy={sending}
+            onPress={send}
+            testID="redeem.event.send"
+          />
+        </View>
       }
     >
       {flow.signedOut && <SignedOutLine />}
@@ -617,6 +667,7 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
           {numberSaid != null && <Says words={numberSaid} />}
         </View>
       </FieldsAboveSend>
+      {over && <View style={styles.adultInScroll}>{confirm}</View>}
     </DemoScreen>
   );
 }
@@ -858,5 +909,7 @@ const styles = StyleSheet.create({
   notOnWords: { flex: 1, minWidth: 0 },
   ways: { marginTop: tokens.spaceLg, alignItems: 'flex-start' },
   inFoot: { gap: tokens.spaceXl },
+  sendFoot: { gap: tokens.spaceMd },
+  adultInScroll: { marginTop: tokens.spaceLg },
   providers: { gap: tokens.spaceLg },
 });

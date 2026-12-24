@@ -40,7 +40,7 @@ class AssistantInteraction
     #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
     private ?string $sessionId;
 
-    /** Bare ids, not relations: the row outlives the organisation and the event it concerned, for the meter. */
+    /** Bare ids, not relations: the row outlives the event it concerned, for the meter, and goes with the organisation's purge (sc-207056). */
     #[ORM\Column(type: 'uuid', nullable: true)]
     private ?Uuid $organisationId;
 

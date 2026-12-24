@@ -498,9 +498,17 @@ function Messages({
   const opened = useRef('title');
   const listAt = useRef(0);
 
+  const saying = useRef<number[]>([]);
   const say = useCallback((words: string) => {
-    window.setTimeout(() => setSaid(''), 0);
-    window.setTimeout(() => setSaid(words), 60);
+    saying.current.push(
+      window.setTimeout(() => setSaid(''), 0),
+      window.setTimeout(() => setSaid(words), 60),
+    );
+  }, []);
+  useEffect(() => {
+    const pending = saying.current;
+
+    return () => pending.forEach((timer) => window.clearTimeout(timer));
   }, []);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const focus = useCallback((key: string) => {
