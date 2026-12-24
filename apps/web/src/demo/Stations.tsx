@@ -449,7 +449,13 @@ function StationsView({
                         {SW.nameHelp}
                       </p>
                     </div>
-                    <p className="mn-quiet">{panel.id == null ? SW.addNote : SW.renameNote}</p>
+                    <p className="mn-quiet">
+                      {panel.id != null
+                        ? SW.renameNote
+                        : first.erased
+                          ? SW.addNoteErased
+                          : SW.addNote}
+                    </p>
                   </div>
                   <PanelFoot
                     cta={panel.id == null ? SW.addCta : SW.saveName}

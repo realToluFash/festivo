@@ -100,6 +100,7 @@ export const SW = {
   name: 'Name',
   nameHelp: 'At most 60 characters. Each station on this event has its own name.',
   addNote: 'It starts with nobody on it and serves nothing.',
+  addNoteErased: 'It starts with nothing to serve.',
   renameNote: 'The new name shows on the roster, on each person’s shift and on every tray.',
   addCta: 'Add place',
   saveName: 'Save name',

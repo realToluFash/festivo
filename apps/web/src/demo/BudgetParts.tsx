@@ -444,7 +444,7 @@ export function OpenedActions({
   );
 }
 
-/** A line whose cost comes from elsewhere, opened by its name: its sentence, no rate, no Save; Cancel and Remove, Escape cancels. */
+/** A line whose cost comes from elsewhere, opened by its name: its sentence, no rate, no Save; Cancel and Remove, or Close alone where it cannot be removed. Escape closes it. */
 export function OpenedFixedLine({
   name,
   sentence,
@@ -456,7 +456,7 @@ export function OpenedFixedLine({
   sentence: string;
   whoPays?: string;
   onCancel: () => void;
-  onRemove: () => void;
+  onRemove?: () => void;
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -493,8 +493,12 @@ export function OpenedFixedLine({
           </Rows>
         )}
         <div className="bud-opened-actions">
-          <TextAction ref={cancel} label={W.cancel} onClick={onCancel} />
-          <TextAction label={W.remove} onClick={onRemove} />
+          <TextAction
+            ref={cancel}
+            label={onRemove == null ? W.close : W.cancel}
+            onClick={onCancel}
+          />
+          {onRemove != null && <TextAction label={W.remove} onClick={onRemove} />}
         </div>
       </div>
     </Opened>

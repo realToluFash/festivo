@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -143,6 +143,8 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     await open('/staff/stations?state=staffErased');
 
     fireEvent.click(screen.getByRole('button', { name: 'Add a place' }));
+    expect(screen.getByText('It starts with nothing to serve.')).toBeTruthy();
+    expect(words()).not.toMatch(/nobody/iu);
     fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
       target: { value: 'Cloakroom' },
     });
@@ -253,6 +255,12 @@ describe('An event whose staffing was erased (sc-206777)', () => {
       );
       expect(within(line).queryByText('Choose who pays')).toBeNull();
       expect(line.textContent).not.toContain('£');
+      const buttons = within(line).getAllByRole('button');
+      expect(buttons.map((button) => button.textContent)).toEqual(['Close']);
+
+      fireEvent.click(buttons[0] as HTMLElement);
+      expect(within(line).queryByText('Who pays')).toBeNull();
+      expect(line.textContent).toContain('Not counted');
     },
   );
 
@@ -264,6 +272,73 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     await payers(id);
 
     expect(screen.queryByRole('button', { name: 'Remove' }) != null).toBe(offered);
+  });
+
+  const erasedStill = () => {
+    expect(within(main()).getByRole('button', { name: /^Ifeoma/ }).textContent).toContain(
+      'Not counted',
+    );
+    expect(words()).not.toMatch(/Chidi and Ngozi Obi|null/u);
+  };
+  const type = (label: string, value: string) =>
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(label), {
+      target: { value },
+    });
+  const press = (name: string) =>
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+  const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  it('Edit opens the payer that was pressed, and saves on the erased event', SLOW, async () => {
+    await payers('ifeoma');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByDisplayValue('Ifeoma Bakare')).toBeTruthy();
+    expect(within(dialog).getByDisplayValue('Covering the staff')).toBeTruthy();
+
+    type('Name', 'Ifeoma Bakare-Cole');
+    press('Save');
+    await closed();
+    expect(screen.getByRole('heading', { level: 2, name: 'Ifeoma Bakare-Cole' })).toBeTruthy();
+    erasedStill();
+  });
+
+  it('closing Edit changes nothing', SLOW, async () => {
+    await payers('ifeoma');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await screen.findByRole('dialog');
+    press('Cancel');
+    await closed();
+    expect(screen.getByRole('heading', { level: 2, name: 'Ifeoma Bakare' })).toBeTruthy();
+    erasedStill();
+  });
+
+  it('Add a payer, then Remove and Undo, stay on the erased event', SLOW, async () => {
+    await payers('ifeoma');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a payer' }));
+    await screen.findByRole('dialog');
+    type('Name', 'Uncle Kayode');
+    press('Add');
+    await closed();
+    const added = { level: 2, name: 'Uncle Kayode' };
+    expect(screen.getByRole('heading', added)).toBeTruthy();
+    erasedStill();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.queryByRole('heading', added)).toBeNull();
+    expect(screen.getByText('Uncle Kayode removed.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('heading', added)).toBeTruthy();
+    erasedStill();
+  });
+
+  it('Remove is refused by name for a payer who covers other costs', SLOW, async () => {
+    await payers('bakare');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Mr and Mrs Bakare covers 2 costs. Choose who pays for them first.',
+    );
+    erasedStill();
   });
 
   it('a payer with a cost worth nothing keeps a true £0', SLOW, async () => {

@@ -1,8 +1,9 @@
 import { type EventPayers, type Payer } from '@soirely/api-client';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 
+import { Glyph } from '../components/Glyph.tsx';
 import {
   CardStep,
   Chevron,
@@ -14,9 +15,14 @@ import {
 import { dateLocale } from '../i18n/index.ts';
 import { minorMoney, wholeMoney } from '../routes/app/events/budgetArea.ts';
 import { Amount, Rows } from '../routes/app/events/QuoteParts.tsx';
-import { PayersScreen } from '../routes/app/events/PayersArea.tsx';
+import {
+  type PayersNotice,
+  PayersScreen,
+  type PayersStart,
+} from '../routes/app/events/PayersArea.tsx';
 import {
   type ChooseStart,
+  coveredBy,
   howWords,
   moneyRange,
   openFirst,
@@ -29,9 +35,11 @@ import {
   type Book,
   ERASED_BOOK,
   ERASED_ONLY_BOOK,
+  addPayer,
   applyChoice,
   bookSource,
   chosen,
+  editPayer,
   served,
 } from './payers.ts';
 import { useSending } from './Payers.tsx';
@@ -39,6 +47,12 @@ import { ERASED_CLOCK, STAFF_ERASED } from './staffingErased.ts';
 
 const NOTHING_LEFT = 'only';
 type Staffing = 'none' | 'some' | typeof NOTHING_LEFT;
+type Form = NonNullable<PayersStart['form']>;
+type Notice =
+  | Extract<PayersNotice, { kind: 'refused' }>
+  | { kind: 'removed'; id: string; name: string; before: Book };
+
+const NEW_PAYER: Form = { id: null, name: '', note: '', error: null, noteError: null };
 
 const isErased = (book: Book, lineId: string) =>
   book.lines.some((line) => line.id === lineId && line.erased);
@@ -53,7 +67,6 @@ function staffingOf(book: Book, payer: Payer): Staffing {
 export function PayersErasedPage({ event, state }: { event: SampleEvent; state: string }) {
   const { t } = useTranslation();
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const [book, setBook] = useState(
     state === 'payers_staff_erased_only' ? ERASED_ONLY_BOOK : ERASED_BOOK,
   );
@@ -62,18 +75,45 @@ export function PayersErasedPage({ event, state }: { event: SampleEvent; state: 
       ? { ticked: ['dj', 'cars'], mode: 'one', payer: 'couple' }
       : null,
   );
+  const [form, setForm] = useState<Form | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [heard, setHeard] = useState('');
   const title = useRef<HTMLHeadingElement>(null);
   const left = useRef(false);
   const payers = served(book, PAYMENTS, true);
   const [openId, setOpenId] = useState(params.get('payer') ?? openFirst(payers.payers, null));
   const { rowLine, pane } = useSending(event, book);
   const open = payers.payers.find((one) => one.id === openId) ?? payers.payers[0];
-  const go = (to: string) => () => void navigate(budgetAt(to));
+  const choose = (start: ChooseStart) => {
+    setNotice(null);
+    setChoosing(start);
+  };
 
   useEffect(() => {
-    if (choosing == null && left.current) title.current?.focus();
+    if (choosing == null && left.current && form == null) title.current?.focus();
     left.current = choosing != null;
-  }, [choosing]);
+  }, [choosing, form]);
+
+  function removePressed(payer: Payer): void {
+    const lineIds = coveredBy(payers, payer.id);
+    if (lineIds.length > 0) {
+      setNotice({ kind: 'refused', name: payer.name, lineIds, count: lineIds.length });
+
+      return;
+    }
+    setBook({ ...book, payers: book.payers.filter((one) => one.id !== payer.id) });
+    setNotice({ kind: 'removed', id: payer.id, name: payer.name, before: book });
+    setOpenId(openFirst(payers.payers, null));
+    title.current?.focus();
+  }
+
+  function undo({ id, name, before }: Extract<Notice, { kind: 'removed' }>): void {
+    setBook(before);
+    setNotice(null);
+    setOpenId(id);
+    setHeard(t('payers.back', { name }));
+    title.current?.focus();
+  }
 
   if (choosing != null)
     return (
@@ -83,7 +123,10 @@ export function PayersErasedPage({ event, state }: { event: SampleEvent; state: 
         start={choosing}
         onBook={setBook}
         onBack={() => setChoosing(null)}
-        onAdd={go('add_payer')}
+        onAdd={() => {
+          setChoosing(null);
+          setForm(NEW_PAYER);
+        }}
       />
     );
 
@@ -95,27 +138,55 @@ export function PayersErasedPage({ event, state }: { event: SampleEvent; state: 
     >
       {() => (
         <>
+          <div aria-live="polite" aria-atomic="true" className="visually-hidden">
+            {heard}
+          </div>
           <div className="bt-title-row">
             <h1 ref={title} className="bt-title" tabIndex={-1}>
               {t('payers.title')}
             </h1>
             <div className="bt-title-actions">
-              <TextAction label={t('payers.addAPayer')} before="plus" onClick={go('add_payer')} />
+              <TextAction
+                label={t('payers.addAPayer')}
+                before="plus"
+                onClick={() => setForm(NEW_PAYER)}
+              />
               {!onlyErased(book.lines) && (
                 <TextAction
                   label={t('payers.chooseWhoPays')}
-                  onClick={() => setChoosing({ ticked: [], mode: 'one' })}
+                  onClick={() => choose({ ticked: [], mode: 'one' })}
                 />
               )}
             </div>
           </div>
+          {notice?.kind === 'refused' && (
+            <div className="py-refused">
+              <div className="bt-alert" role="alert">
+                <Glyph name="alert" size={16} weight={2.3} />
+                <p>{t('payers.coversCosts', { name: notice.name, count: notice.count })}</p>
+              </div>
+              <TextAction
+                label={t('payers.chooseWhoPays')}
+                onClick={() => choose({ ticked: notice.lineIds, mode: 'one' })}
+              />
+            </div>
+          )}
+          {notice?.kind === 'removed' && (
+            <div className="bt-undo" role="status">
+              <span className="bt-undo-words">{t('payers.removed', { name: notice.name })}</span>
+              <button type="button" className="bt-undo-do" onClick={() => undo(notice)}>
+                <Glyph name="undo" size={16} weight={2.4} />
+                {t('budget.undo')}
+              </button>
+            </div>
+          )}
           <div className="ev-columns">
             <div className="ev-left">
               <ErasedCard
                 event={event}
                 payers={payers}
                 none={onlyErased(book.lines)}
-                onChoose={(lineId) => setChoosing({ ticked: [lineId], mode: 'one' })}
+                onChoose={(lineId) => choose({ ticked: [lineId], mode: 'one' })}
               />
               <Rows>
                 {payers.payers.map((one) => {
@@ -134,7 +205,7 @@ export function PayersErasedPage({ event, state }: { event: SampleEvent; state: 
                         <RowWords
                           title={one.name}
                           lines={[
-                            `${one.note} · ${rowLine(one)}`,
+                            [one.note, rowLine(one)].filter((part) => part != null).join(' · '),
                             ...(staffing === 'none' ? [] : [STAFF_ERASED.excludes]),
                           ]}
                         />
@@ -155,15 +226,78 @@ export function PayersErasedPage({ event, state }: { event: SampleEvent; state: 
                   payers={payers}
                   payer={open}
                   send={pane(open)}
-                  onEdit={go('payer_edit')}
-                  onRemove={go('remove_refused')}
+                  onEdit={() =>
+                    setForm({ ...NEW_PAYER, id: open.id, name: open.name, note: open.note ?? '' })
+                  }
+                  onRemove={() => removePressed(open)}
                 />
               )}
             </div>
           </div>
+          {form != null && (
+            <ErasedForm
+              event={event}
+              book={book}
+              form={form}
+              onSaved={(next, id) => {
+                setBook(next);
+                setNotice(null);
+                setOpenId(id);
+                setHeard(t('budget.saved'));
+              }}
+              onClose={() => setForm(null)}
+            />
+          )}
         </>
       )}
     </BudgetShell>
+  );
+}
+
+/** Add a payer and Edit on the product's own dialog, over the erased book. */
+function ErasedForm({
+  event,
+  book,
+  form,
+  onSaved,
+  onClose,
+}: {
+  event: SampleEvent;
+  book: Book;
+  form: Form;
+  onSaved: (book: Book, id: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [source] = useState(() => {
+    const inner = bookSource(book, PAYMENTS, true);
+
+    return {
+      ...inner,
+      add: (typed: Parameters<typeof inner.add>[0]) => {
+        const added = addPayer(book, typed.name, typed.note ?? '');
+        onSaved(added.book, added.id);
+
+        return inner.add(typed);
+      },
+      change: (...[id, typed]: Parameters<typeof inner.change>) => {
+        onSaved(editPayer(book, id, typed.name, typed.note ?? ''), id);
+
+        return inner.change(id, typed);
+      },
+    };
+  });
+
+  return (
+    <PayersScreen
+      source={source}
+      writes
+      home={budgetAt()}
+      titleTail={[t('budget.title'), event.name]}
+      start={{ form }}
+      renderCard={() => null}
+      renderFrame={({ dialog }) => dialog ?? <Leave then={onClose} />}
+    />
   );
 }
 

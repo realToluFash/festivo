@@ -1207,12 +1207,11 @@ function Costs({
                               onlyErased(lines) ? ERASED_ONLY_BOOK : ERASED_BOOK,
                             ),
                           }
-                        : {})}
+                        : { onRemove: removeOf(one) })}
                       onCancel={() => {
                         setBackTo(one.id);
                         onClose();
                       }}
-                      onRemove={removeOf(one)}
                     />
                   ) : one.basis === 'perStaffHour' ? (
                     <StaffLine
