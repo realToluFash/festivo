@@ -88,6 +88,13 @@ function keepScreenReaderFocusFrom(view: ScreenReaderTarget, strayId: string): v
     void screenReaderFocusModule?.keepFocusFrom?.(tag, strayId).catch(() => undefined);
 }
 
+/** Keeps TalkBack on the field being typed in as the keyboard opens, if it would go to the control with `strayId` instead. */
+export function keepFieldFocusFrom(field: TextInputInstance | null, strayId: string): void {
+  const tag = field == null || !field.isConnected ? null : findNodeHandle(field);
+  if (tag != null)
+    void screenReaderFocusModule?.keepFieldFocusFrom?.(tag, strayId).catch(() => undefined);
+}
+
 export function watchFocusHandoff(
   view: ScreenReaderTarget | null,
   key: string,
