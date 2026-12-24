@@ -533,6 +533,16 @@ export const ERASED_ONLY_BOOK: Book = {
   splits: { staff: { kind: 'one', payerId: 'ifeoma' } },
 };
 
+/** Who was to pay the erased Staff line: names only, never an amount. */
+export const erasedPayerNames = (book: Book): string =>
+  new Intl.ListFormat('en-GB').format(
+    book.payers
+      .filter((payer) =>
+        book.lines.some((line) => line.erased && mine(book, line, payer.id) != null),
+      )
+      .map((payer) => payer.name),
+  );
+
 export const PAYERS_ERASED_STATES: readonly string[] = [
   'payers_staff_erased',
   'payers_staff_erased_only',

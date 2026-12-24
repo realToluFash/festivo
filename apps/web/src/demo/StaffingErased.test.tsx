@@ -237,11 +237,41 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     expect(row('Still to come')).toBe('Still to comeExcludes staff pay.Not counted');
   });
 
+  it.each([
+    ['staff_erased', 'Mr and Mrs Obi, Ifeoma Bakare and Aunt Bisi'],
+    ['staff_erased_only', 'Ifeoma Bakare'],
+  ])(
+    'the opened Staff line in %s names who was to pay, and offers no change',
+    SLOW,
+    async (state, names) => {
+      await open(`?area=budget&state=${state}`);
+      const line = main().querySelector<HTMLElement>('[data-line="staff"]') as HTMLElement;
+      fireEvent.click(within(line).getAllByRole('button')[0] as HTMLElement);
+
+      expect(within(line).getByText('Who pays').closest('.desk-row')?.textContent).toBe(
+        `Who pays${names}`,
+      );
+      expect(within(line).queryByText('Choose who pays')).toBeNull();
+      expect(line.textContent).not.toContain('£');
+    },
+  );
+
+  it.each([
+    ['obi', false],
+    ['ifeoma', false],
+    ['bakare', true],
+  ])('%s can be removed: %s', SLOW, async (id, offered) => {
+    await payers(id);
+
+    expect(screen.queryByRole('button', { name: 'Remove' }) != null).toBe(offered);
+  });
+
   it('a payer with a cost worth nothing keeps a true £0', SLOW, async () => {
     const row = await payers('bisi');
 
     expect(row('Their share')).toMatch(/Excludes staff pay\.£0\.00$/u);
     expect(row('Candles, lent')).toMatch(/£0\.00$/u);
+    expect(row('Still to come')).toBe('Still to comeExcludes staff pay.Nothing still to come');
   });
 
   it('a payer with no staff pay keeps the usual words', SLOW, async () => {
@@ -410,6 +440,9 @@ describe('A budget link opened after staff pay was erased (sc-206777)', () => {
 
     expect(figure()).toBe('£0');
     expect(sentence()).toContain('Excludes staff pay.');
+    expect(within(main()).getByText('Still to come').closest('.sh-row')?.textContent).toBe(
+      'Still to comeExcludes staff pay.Nothing still to come',
+    );
   });
 
   it('a link with no staff pay in it keeps its words', SLOW, async () => {

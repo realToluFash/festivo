@@ -448,11 +448,13 @@ export function OpenedActions({
 export function OpenedFixedLine({
   name,
   sentence,
+  whoPays,
   onCancel,
   onRemove,
 }: {
   name: string;
   sentence: string;
+  whoPays?: string;
   onCancel: () => void;
   onRemove: () => void;
 }) {
@@ -483,6 +485,13 @@ export function OpenedFixedLine({
       <div ref={box} className="bud-opened-cost" role="group" aria-label={name}>
         <p className="bud-opened-name">{name}</p>
         <p className="desk-note">{sentence}</p>
+        {whoPays != null && (
+          <Rows>
+            <li>
+              <BudgetRow title="Who pays" lines={[whoPays]} />
+            </li>
+          </Rows>
+        )}
         <div className="bud-opened-actions">
           <TextAction ref={cancel} label={W.cancel} onClick={onCancel} />
           <TextAction label={W.remove} onClick={onRemove} />

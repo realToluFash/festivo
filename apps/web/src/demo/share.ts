@@ -554,7 +554,9 @@ export function sharedView(
             {
               title: r.w.stillToCome,
               line: erased == null ? null : r.w.excludesStaffPay,
-              value: total(moneyRange(stillLow, stillHigh, r)),
+              value: total(
+                stillHigh === 0 ? r.w.nothingStillToCome : moneyRange(stillLow, stillHigh, r),
+              ),
             },
           ],
         },

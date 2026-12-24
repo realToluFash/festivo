@@ -394,7 +394,7 @@ function ErasedPane({
       {send}
       <div className="py-actions">
         <TextAction label={t('payers.edit')} onClick={onEdit} />
-        <TextAction label={t('payers.remove')} red onClick={onRemove} />
+        {staffing === 'none' && <TextAction label={t('payers.remove')} red onClick={onRemove} />}
       </div>
     </section>
   );

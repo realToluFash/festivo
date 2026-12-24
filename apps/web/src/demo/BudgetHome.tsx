@@ -101,7 +101,7 @@ import {
 } from './menuLine.ts';
 import { MenuLine } from './MenuLine.tsx';
 import { STAFF_OPENED, StaffLine } from './StaffLine.tsx';
-import { ERASED_BOOK, ERASED_ONLY_BOOK, served } from './payers.ts';
+import { ERASED_BOOK, ERASED_ONLY_BOOK, erasedPayerNames, served } from './payers.ts';
 import { toMinor } from '../routes/app/events/payersArea.ts';
 import { STAFF_ERASED } from './staffingErased.ts';
 import {
@@ -1201,6 +1201,13 @@ function Costs({
                             ? STAFF_ERASED.line
                             : STAFF_OPENED
                       }
+                      {...(one.erased
+                        ? {
+                            whoPays: erasedPayerNames(
+                              onlyErased(lines) ? ERASED_ONLY_BOOK : ERASED_BOOK,
+                            ),
+                          }
+                        : {})}
                       onCancel={() => {
                         setBackTo(one.id);
                         onClose();
@@ -1437,7 +1444,12 @@ function OpenedCost({
                         : `${payers.map((one) => one.name).join(' and ')}, half each`}
                   </span>
                 </span>
-                <Link className="desk-text" to={budgetAt('choose_one')}>
+                <Link
+                  className="desk-text"
+                  to={budgetAt(
+                    lines.some((one) => one.erased) ? 'choose_staff_erased' : 'choose_one',
+                  )}
+                >
                   Choose who pays
                 </Link>
               </div>
