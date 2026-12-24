@@ -18,15 +18,6 @@ export interface ListWidths {
   pill: number;
 }
 
-export const NO_LIST_WIDTHS: ListWidths = {
-  room: 0,
-  name: 0,
-  section: 0,
-  seats: 0,
-  seated: 0,
-  pill: 0,
-};
-
 /** `under` puts Name on a line of its own, with the other three columns on the line below it. */
 export interface ListColumns {
   under: boolean;

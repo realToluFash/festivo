@@ -1,9 +1,19 @@
-import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   type LayoutChangeEvent,
   Pressable,
   ScrollView,
+  type StyleProp,
   StyleSheet,
+  type TextStyle,
   View,
   type ViewInstance,
   type ViewStyle,
@@ -19,9 +29,11 @@ import { useShell } from '../../components/settingsShell.ts';
 import { Sheet } from '../../components/Sheet.tsx';
 import { TextAction, TurningMark } from '../../components/SummaryRows.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
-import { Text } from '../../components/Text.tsx';
+import { Text, TitleCap } from '../../components/Text.tsx';
+import { MeasuredWords } from '../../components/Title.tsx';
 import { countryName } from '../../kit/createWalk.ts';
 import { breakableName } from '../../kit/nameBreaks.ts';
+import { capUnderTitle } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type Action, LIST_EMPTY } from './SeatingActs.ts';
 import {
@@ -98,7 +110,6 @@ import {
   LIST_GAP,
   LIST_SHARES,
   type ListWidths,
-  NO_LIST_WIDTHS,
   listColumns,
   onePerLine,
 } from './seatingListColumns.ts';
@@ -482,9 +493,9 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
   const party = partyOf(m, m.picked);
   const shown = listed(m.items, m.listTab);
   const words = useSeatingFrameWords();
-  const [widths, setWidths] = useState(NO_LIST_WIDTHS);
   const pilled = party != null && seatable(m);
-  const columns = beside ? null : listColumns(pilled ? widths : { ...widths, pill: 0 });
+  const { widths, measure, onRoom } = useListWidths(m, shown, words, pilled);
+  const columns = beside ? null : listColumns(widths);
   const under = columns?.under === true;
   const cell = (i: number) =>
     columns == null ? { flex: LIST_SHARES[i] } : { width: columns.widths[under ? i - 1 : i] };
@@ -530,17 +541,8 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
           </View>
         )}
         {!beside && (
-          <View
-            style={[styles.header, under && styles.headerUnder]}
-            onLayout={(e) => setWidths(laid('room', e.nativeEvent.layout.width))}
-          >
-            <ColumnMeasure
-              m={m}
-              shown={shown}
-              words={words}
-              pilled={pilled}
-              onWidth={(part, width) => setWidths(laid(part, width))}
-            />
+          <View style={[styles.header, under && styles.headerUnder]} onLayout={onRoom}>
+            {measure}
             {under && (
               <Text size={12.5} weight="semibold" style={styles.secondary}>
                 {words.columns[0]}
@@ -889,78 +891,109 @@ const sectionIn = (m: Seating, it: Item, words: SeatingFrameWords): string =>
 const seatedIn = (it: Item, words: SeatingFrameWords): string =>
   filled(it) === 0 ? words.nobodyYet : seatedWords(it);
 
-/** A change of a point or less is rounding, and is dropped so the columns never swing between two layouts. */
-const laid = (part: keyof ListWidths, width: number) => (now: ListWidths) =>
-  Math.abs(now[part] - width) <= 1 ? now : { ...now, [part]: width };
-
 function Cells({ under, children }: { under: boolean; children: ReactNode }) {
   return under ? <View style={styles.cells}>{children}</View> : children;
 }
 
-/** Each column's words one to a line, drawn unseen at the size they show at, so its width is its widest word's; and the row's Seat here. */
-function ColumnMeasure({
-  m,
-  shown,
-  words,
-  pilled,
-  onWidth,
-}: {
-  m: Seating;
-  shown: readonly Item[];
-  words: SeatingFrameWords;
-  pilled: boolean;
-  onWidth: (part: keyof ListWidths, width: number) => void;
-}) {
+/** The List's width and each column's widest word, from the column's words measured hidden, one to a line, at the size they show at; and the row's Seat here. A column is 0 until all its words are measured. */
+function useListWidths(
+  m: Seating,
+  shown: readonly Item[],
+  words: SeatingFrameWords,
+  pilled: boolean,
+): { widths: ListWidths; measure: ReactNode; onRoom: (event: LayoutChangeEvent) => void } {
+  const cap = useContext(TitleCap);
+  const [drawn, setDrawn] = useState<Readonly<Record<string, number>>>({});
+  // A change of a point or less is rounding, and is dropped so the columns never swing between two layouts.
+  const keep = (key: string, width: number) =>
+    setDrawn((now) => (Math.abs((now[key] ?? 0) - width) <= 1 ? now : { ...now, [key]: width }));
   const [name, section, seats, seated] = words.columns;
-  const widthOf = (part: keyof ListWidths, more = 0) => ({
-    onLayout: (e: LayoutChangeEvent) => onWidth(part, e.nativeEvent.layout.width + more),
-  });
-  const heading = (word: string) => (
-    <Text size={12.5} weight="semibold" accessible={false}>
-      {onePerLine([word])}
-    </Text>
-  );
-  return (
-    <View
-      style={styles.measure}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <View {...widthOf('name', TILE + tokens.spaceMd)}>
-        {heading(name)}
-        <Text size={15} weight="semibold" accessible={false}>
-          {onePerLine(shown.map((it) => it.name))}
-        </Text>
-        <Text size={12.5} weight="medium" accessible={false}>
-          {onePerLine(shown.map(words.shape))}
-        </Text>
-      </View>
-      <View {...widthOf('section')}>
-        {heading(section)}
-        <Text size={14} weight="medium" accessible={false}>
-          {onePerLine(shown.map((it) => sectionIn(m, it, words)))}
-        </Text>
-      </View>
-      <View {...widthOf('seats')}>
-        {heading(seats)}
-        <Text size={14.5} weight="semibold" accessible={false} style={styles.figures}>
-          {onePerLine(shown.map((it) => words.of(filled(it), usable(it))))}
-        </Text>
-      </View>
-      <View {...widthOf('seated')}>
-        {heading(seated)}
-        <Text size={14} weight="medium" accessible={false}>
-          {onePerLine(shown.map((it) => seatedIn(it, words)))}
-        </Text>
-      </View>
-      {pilled && (
-        <View {...widthOf('pill')}>
-          <Pill label={W.seatHere} full={false} height={tokens.sizeHit} />
-        </View>
-      )}
-    </View>
-  );
+  const heading = { size: 12.5, weight: 'semibold' } as const;
+  const looks = {
+    name: [
+      { ...heading, key: 'name', texts: [name] },
+      { key: 'names', size: 15, weight: 'semibold', texts: shown.map((it) => it.name) },
+      { key: 'shapes', size: 12.5, weight: 'medium', texts: shown.map(words.shape) },
+    ],
+    section: [
+      { ...heading, key: 'section', texts: [section] },
+      {
+        key: 'sections',
+        size: 14,
+        weight: 'medium',
+        texts: shown.map((it) => sectionIn(m, it, words)),
+      },
+    ],
+    seats: [
+      { ...heading, key: 'seats', texts: [seats] },
+      {
+        key: 'counts',
+        size: 14.5,
+        weight: 'semibold',
+        style: styles.figures,
+        texts: shown.map((it) => words.of(filled(it), usable(it))),
+      },
+    ],
+    seated: [
+      { ...heading, key: 'seated', texts: [seated] },
+      { key: 'guests', size: 14, weight: 'medium', texts: shown.map((it) => seatedIn(it, words)) },
+    ],
+  } satisfies Record<string, readonly ListLook[]>;
+  const widest = (column: readonly ListLook[]) => {
+    const each = column.filter(({ texts }) => texts.length > 0).map(({ key }) => drawn[key] ?? 0);
+    return each.includes(0) ? 0 : Math.max(...each);
+  };
+  const names = widest(looks.name);
+
+  return {
+    widths: {
+      room: drawn.room ?? 0,
+      name: names === 0 ? 0 : names + TILE + tokens.spaceMd,
+      section: widest(looks.section),
+      seats: widest(looks.seats),
+      seated: widest(looks.seated),
+      pill: pilled ? (drawn.pill ?? 0) : 0,
+    },
+    onRoom: (event) => keep('room', event.nativeEvent.layout.width),
+    measure: (
+      <>
+        {Object.values<readonly ListLook[]>(looks)
+          .flat()
+          .filter(({ texts }) => texts.length > 0)
+          .map(({ key, texts, size, ...look }) => (
+            <MeasuredWords
+              key={key}
+              words={[onePerLine(texts)]}
+              size={size}
+              {...look}
+              // MeasuredWords leaves the title's cap out, and the List draws under it.
+              maxFontSizeMultiplier={cap == null ? undefined : capUnderTitle(cap, size)}
+              onWidth={(_, width) => keep(key, width)}
+            />
+          ))}
+        {pilled && (
+          <View
+            style={styles.measure}
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <View onLayout={(event) => keep('pill', event.nativeEvent.layout.width)}>
+              <Pill label={W.seatHere} full={false} height={tokens.sizeHit} />
+            </View>
+          </View>
+        )}
+      </>
+    ),
+  };
+}
+
+interface ListLook {
+  key: string;
+  size: number;
+  weight: 'medium' | 'semibold';
+  style?: StyleProp<TextStyle>;
+  texts: readonly string[];
 }
 
 const TILE = 32;

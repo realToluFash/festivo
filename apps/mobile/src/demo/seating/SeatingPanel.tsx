@@ -253,7 +253,7 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
       <LinkHead
         title={
           m.arrange === 'sectionLimit'
-            ? say.sectionsCount(m.sections.length)
+            ? words.sectionsAtLimit(m.sections.length)
             : words.sections(m.sections.length)
         }
         link={

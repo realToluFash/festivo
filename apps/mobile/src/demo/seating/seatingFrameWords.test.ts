@@ -104,6 +104,45 @@ describe('the side panel’s headings and the List follow the frame’s locale (
   });
 });
 
+describe('the side panel’s headings give their link a row before they split a word (sc-204943)', () => {
+  const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
+  const body = (name: string) =>
+    new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`, 'u').exec(panel)?.[0] ?? '';
+  const style = (name: string) =>
+    new RegExp(`\\n {2}${name}: \\{([^}]*)\\}`, 'u').exec(panel)?.[1] ?? '';
+
+  it('wraps the row, and never shrinks the heading below its words', () => {
+    expect(body('LinkHead')).toContain('style={[styles.head, styles.linkHead]}');
+    expect(body('LinkHead')).toContain('style={styles.linkTitle}');
+    expect(style('linkHead')).toContain("flexWrap: 'wrap'");
+    expect(style('linkTitle')).toContain('flexShrink: 0');
+    expect(style('linkTitle')).toContain("maxWidth: '100%'");
+    expect(style('linkTitle'), 'flex: 1 starts it from no width').not.toMatch(/\bflex:/u);
+  });
+
+  it.each([
+    ['Sections', 'words.addASection'],
+    ['NothingChosen', 'words.roomSettings'],
+  ] as const)('heads %s with it, its link wrapping between words', (part, label) => {
+    const link = /<LinkHead\b[\s\S]*?(<TextAction\b[\s\S]*?\/>)/u.exec(body(part))?.[1] ?? '';
+
+    expect(body(part)).toContain('<LinkHead');
+    expect(body(part)).not.toMatch(/<Head\b/u);
+    expect(link).toContain(`label={${label}}`);
+    expect(link).toMatch(/\n\s+wraps\n/u);
+  });
+
+  it.each([
+    ['en', 'Sections · 30'],
+    ['es', 'Zonas · 30'],
+    ['fr', 'Zones · 30'],
+    ['pt', 'Zonas · 30'],
+  ] as const)('counts the sections at the limit in the %s frame', (lang, heading) => {
+    expect(seatingFrameWordsOf(lang, i18n.getFixedT(lang)).sectionsAtLimit(30)).toBe(heading);
+    expect(body('Sections')).toContain('words.sectionsAtLimit(m.sections.length)');
+  });
+});
+
 describe('Add a section’s buttons inside Name’s edges (sc-204195)', () => {
   const buttons = readFileSync(
     join(__dirname, '..', '..', 'components', 'seating', 'SeatingSectionActions.tsx'),
