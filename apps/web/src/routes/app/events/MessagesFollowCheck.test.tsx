@@ -370,10 +370,10 @@ describe('A follow-up’s send check while its channels change (sc-204301)', () 
   it('keeps whatever has the focus clear of the pane’s edge when it scrolls', () => {
     expect(
       cssRule(
-        '.mg-check :is(a, button, input, [tabindex])',
+        ':is(.mg-stream, .mg-compose-body, .mg-reached-body):has(.mg-check)',
         stylesheet(import.meta.dirname, 'messages.css'),
       ),
-    ).toContain('scroll-margin-block: var(--spaceLg);');
+    ).toContain('scroll-padding-block: var(--spaceLg);');
   });
 
   it('announces each check once, from a status already in the page', async () => {
