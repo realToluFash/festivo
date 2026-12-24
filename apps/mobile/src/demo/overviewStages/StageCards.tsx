@@ -63,7 +63,7 @@ export function FiguresCard({
 
   return (
     <View style={styles.figuresShadow}>
-      <View style={styles.figures} accessibilityLabel="This event now">
+      <View style={styles.figures}>
         {lines.map((line, index) => (
           <View
             key={line.map((figure) => figure.key).join()}
