@@ -227,7 +227,7 @@ function open(flow: Flow, answers: Reply = fourGuests) {
 const card = () => screen.getByRole('alertdialog');
 const heading = () => document.querySelector('[data-focus="check"]') as HTMLElement;
 const chip = (name: string) => within(card()).getByRole('checkbox', { name });
-const send = () => within(card()).getByRole('button', { name: /^Send to/u });
+const send = () => within(card()).getByRole('button', { name: /^Send(?: to .+)?$/u });
 const actions = (flow: Flow) =>
   flow === 'message' ? [send(), within(card()).getByRole('button', { name: 'Later…' })] : [send()];
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -263,6 +263,11 @@ async function checked(flow: Flow, answers?: Reply) {
 function says(count: number): void {
   expect(heading().textContent).toBe(`Sending to ${count} people cannot be undone.`);
   expect(send().textContent).toBe(`Send to ${count} people`);
+}
+
+function saysNoNumber(): void {
+  expect(heading().textContent).toBe('Sending cannot be undone.');
+  expect(send().textContent).toBe('Send');
 }
 
 function knowsNothing(): void {
@@ -574,6 +579,42 @@ describe('An invitation to guests of whom some are already invited (sc-204340)',
     expectReady('invitation');
   });
 
+  it('drops the list and the choice when To changes', SLOW, async () => {
+    const page = await checked('invitation', everyone);
+
+    fireEvent.click(within(card()).getByRole('radio', { name: 'Send again' }));
+    await page.answer(['email']);
+    says(101);
+    fireEvent.click(within(card()).getByRole('button', { name: 'See all 87' }));
+    expect(within(card()).getAllByRole('listitem')).toHaveLength(87);
+
+    await changeTo(/^Coming/u);
+    saysNoNumber();
+    expect(within(card()).queryByRole('radio')).toBeNull();
+    expect(card().textContent).not.toMatch(/already have|Guest \d/u);
+    await vi.waitFor(() => expect(page.held.at(-1)?.asked.again).toBe(false));
+
+    await page.answer(['email'], refused);
+    saysNoNumber();
+    expect(card().textContent).not.toContain('already have');
+    fireEvent.click(retry());
+    await page.answer(['email']);
+    says(14);
+    expect(
+      (within(card()).getByRole('radio', { name: 'Leave them out' }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expectReady('invitation');
+  });
+
+  it('refuses when nobody new can be reached', SLOW, async () => {
+    const page = await checked('invitation', everyone);
+
+    await changeTo(/^Coming/u);
+    await page.answer(['email'], unreachable);
+    expect(heading().textContent).toBe('The invitations cannot be sent yet.');
+    expect(within(card()).queryByRole('button', { name: /^Send/u })).toBeNull();
+  });
+
   it('keeps See all open, with the failure as Send’s reason', SLOW, async () => {
     const page = await checked('invitation', everyone);
 
@@ -596,6 +637,12 @@ const openTo = () =>
 async function pickTo(name: RegExp): Promise<void> {
   openTo();
   fireEvent.click(await screen.findByRole('radio', { name }));
+}
+
+/** Picks and closes To, so that any dialog still open is one a send or Later… opened. */
+async function changeTo(name: RegExp): Promise<void> {
+  await pickTo(name);
+  openTo();
 }
 
 describe('A send check whose guests change (sc-204340)', () => {
@@ -663,39 +710,143 @@ describe('A send check whose guests change (sc-204340)', () => {
 
       tick('SMS');
       await vi.waitFor(() => expect(page.held).toHaveLength(1));
-      await pickTo(/^All guests/u);
+      await changeTo(/^All guests/u);
+      saysNoNumber();
       await vi.waitFor(() => expect(page.held).toHaveLength(2));
       expect(page.held.map(({ asked }) => asked.audience)).toEqual(['conditions', 'all']);
       await page.answer(['email', 'sms'], reaching(4));
-      expect(screen.queryByRole('alertdialog')).toBeNull();
+      saysNoNumber();
+      expectRefuses('invitation', page, 'Checking…');
       await page.answer(['email', 'sms'], reaching(7));
       says(7);
       expectReady('invitation');
     },
   );
 
-  it.each(['message', 'invitation'] as const)(
-    'gives the %s back when nothing answers for its new guests in ten seconds',
-    SLOW,
-    async (flow) => {
+  describe.each(['message', 'invitation'] as const)('of a new %s', (flow) => {
+    const kept = flow === 'message' ? 'Bring your ticket' : 'See you there';
+    /** Once To itself is counted, a message says so; only the check's answer counts an invitation. */
+    const saysWhatToKnows = () => (flow === 'message' ? says(4) : saysNoNumber());
+
+    it.each([
+      ['answered', async () => {}],
+      ['held', async () => tick('SMS')],
+      [
+        'failed',
+        async (page: Awaited<ReturnType<typeof checked>>) => {
+          tick('SMS');
+          await page.answer(['email', 'sms'], refused);
+        },
+      ],
+      [
+        'timed out',
+        async () => {
+          tick('SMS');
+          await pass(LOST_MS + 100);
+        },
+      ],
+    ])('stays open and asks for the new guests once %s', SLOW, async (_state, arrive) => {
+      const page = await checked(flow);
+      await arrive(page);
+      const { channels } = page.held.at(-1)?.asked ?? { channels: ['email'] };
+      const ticked = chip('SMS').getAttribute('aria-checked') === 'true';
+
+      await changeTo(/^Coming/u);
+      saysNoNumber();
+      knowsNothing();
+      expect(screen.queryByText(FAILED)).toBeNull();
+      expect(screen.queryByText('Loading the numbers')).toBeNull();
+      expectRefuses(flow, page, 'Checking…');
+
+      await vi.waitFor(() =>
+        expect(page.held.at(-1)?.asked).toMatchObject({
+          conditions: [{ type: 'coming' }],
+          channels: ticked ? ['email', 'sms'] : ['email'],
+        }),
+      );
+      await pass(500);
+      saysWhatToKnows();
+      expectRefuses(flow, page, 'Checking…');
+
+      while (page.held.length > 1) {
+        await page.answer(channels, reaching(9));
+        saysWhatToKnows();
+        expectRefuses(flow, page, 'Checking…');
+      }
+      await page.answer(ticked ? ['email', 'sms'] : ['email'], reaching(3));
+      says(3);
+      expectReady(flow);
+    });
+
+    it('fails, times out and tries again for the new guests', SLOW, async () => {
       const page = await checked(flow);
 
-      tick('SMS');
-      await pickTo(/^Coming/u);
+      await changeTo(/^Coming/u);
+      await page.answer(['email'], refused);
+      expectRefuses(flow, page, FAILED);
+      knowsNothing();
+      await pass(500);
+      saysWhatToKnows();
+
+      retry().focus();
+      fireEvent.click(retry());
+      await waitFor(() => expect(document.activeElement).toBe(heading()));
+      saysWhatToKnows();
+      expectRefuses(flow, page, 'Checking…');
+      await pass(LOST_MS + 100);
+      expectRefuses(flow, page, FAILED);
+      await page.answer(['email'], reaching(9));
+      saysWhatToKnows();
+      expectRefuses(flow, page, FAILED);
+
+      fireEvent.click(retry());
       await vi.waitFor(() =>
         expect(page.held.at(-1)?.asked.conditions).toEqual([{ type: 'coming' }]),
       );
+      await page.answer(['email'], reaching(3));
+      says(3);
+      expectReady(flow);
+      expect(document.activeElement).toBe(heading());
+      expect(document.body.innerHTML).toContain(kept);
+    });
+
+    it('gives up ten seconds after To changes', SLOW, async () => {
+      const page = await checked(flow);
+
+      await changeTo(/^Coming/u);
       await pass(LOST_MS - 500);
-      expect(screen.getByText('Loading the numbers')).toBeTruthy();
+      expectRefuses(flow, page, 'Checking…');
       await pass(600);
-      expect(screen.queryByText('Loading the numbers')).toBeNull();
-      expect(document.activeElement).toBe(document.querySelector('[data-focus="refused"]'));
+      expectRefuses(flow, page, FAILED);
+      saysWhatToKnows();
+    });
+
+    it('closes and keeps the words when To is left with nobody', SLOW, async () => {
+      const page = await checked(flow);
+
+      tick('SMS');
+      await changeTo(/^Coming/u);
+      await pickTo(/^Choose guests/u);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
       await page.answer(['email', 'sms']);
       await page.answer(['email', 'sms']);
       expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(document.body.innerHTML).toContain(kept);
       expect(page.lines).not.toContain(SEND);
-    },
-  );
+    });
+
+    it.each([
+      ['es', 'El envío no se puede deshacer.', 'Enviar'],
+      ['fr', 'L’envoi ne pourra pas être annulé.', 'Envoyer'],
+      ['pt', 'O envio não pode ser anulado.', 'Enviar'],
+    ])('says it without a number in %s', SLOW, async (locale, undone, action) => {
+      await checked(flow);
+      await changeTo(/^Coming/u);
+      await act(() => i18next.changeLanguage(locale));
+      expect(heading().textContent).toBe(undone);
+      expect(within(card()).getByRole('button', { name: action })).toBeTruthy();
+    });
+  });
 });
 
 describe('See all in a send check (sc-204340)', () => {

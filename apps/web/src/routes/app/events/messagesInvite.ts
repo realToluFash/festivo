@@ -16,16 +16,17 @@ export interface Unreachable {
   guests: InvitationRefusedGuest[];
 }
 
-/** Who an invitation is for whichever channels it goes by: `people` leaves out those already invited unless it goes to them again. */
+/** Who an invitation is for whichever channels it goes by: `people` leaves out those already invited unless it goes to them again, and is null until a check answers for them. */
 export interface Included {
-  people: number;
+  people: number | null;
   already: readonly AlreadyInvited[];
   choice: boolean;
 }
 
+export const UNCOUNTED: Included = { people: null, already: [], choice: false };
+
 export type InviteStep =
-  /** `limited` once To changed under an open check: no answer in ten seconds then closes it, as a failure does. */
-  | { kind: 'checking'; limited?: boolean }
+  | { kind: 'checking' }
   /** An open check asked again (sc-204340): it says nothing of the channels until it answers. */
   | {
       kind: 'recheck';
@@ -54,7 +55,7 @@ export function includedOf(step: InviteStep | null): Included {
       choice: step.check.alreadyInvitedChoice === true,
     };
 
-  return { people: 0, already: [], choice: false };
+  return UNCOUNTED;
 }
 
 /** SMS's reach line for a refusal, which reaches nobody. */

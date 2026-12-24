@@ -266,6 +266,7 @@ import {
   INVITE_CHANNELS,
   type Included,
   type InviteStep,
+  UNCOUNTED,
   includedOf,
   refusedReach,
   unreachableOf,
@@ -2777,11 +2778,10 @@ function FollowLine({
 
 type Step =
   | { kind: 'write' }
-  /** `limited` once To changed under an open check: no answer in ten seconds then closes it, as a failure does. */
-  | { kind: 'checking'; limited?: boolean }
+  | { kind: 'checking' }
   | { kind: 'check'; check: GuestMessageCheck; seeAll: boolean; notSent?: string }
-  /** An open check asked again (sc-204340): `people` is everyone in To, and nothing the last one said of its channels is kept. */
-  | { kind: 'recheck'; at: 'checking' | 'failed'; id: number; people: number }
+  /** An open check asked again (sc-204340): `people` is what the last one counted, null once To changed, and nothing it said of its channels is kept. */
+  | { kind: 'recheck'; at: 'checking' | 'failed'; id: number; people: number | null }
   | { kind: 'sending'; check: GuestMessageCheck };
 
 function refusalWords(refusals: Refusals, t: TFunction): Partial<Record<Field, string>> {
@@ -2977,7 +2977,7 @@ function ComposePane({
   }
 
   /** `lost` is where a recheck that says nothing of the message itself ends up, in place of the box. */
-  function fromApi(error: unknown, lost?: () => void): void {
+  function fromApi(error: unknown, lost?: () => void, to = who): void {
     if (followRefused(error)) return;
     if (readOnly.refuse(error)) {
       setStep({ kind: 'write' });
@@ -2991,7 +2991,7 @@ function ComposePane({
     const audience = audienceRefusalOf(error);
 
     if (audience != null) {
-      if (audience.kind === 'nobody') counted.learn(0);
+      if (audience.kind === 'nobody') counted.learn(0, to);
       setStep({ kind: 'write' });
       setRefused(refusalLine(audience, t));
       desk.focus('refused');
@@ -3046,15 +3046,10 @@ function ComposePane({
 
   function count(
     ticked: GuestMessageChannel[],
-    {
-      shown,
-      again,
-      limited = false,
-      to = who,
-    }: { shown?: () => void; again?: number; limited?: boolean; to?: Who } = {},
+    { shown, again, to = who }: { shown?: () => void; again?: number | null; to?: Who } = {},
   ): void {
     const lost =
-      again == null
+      again === undefined
         ? undefined
         : () => setStep((was) => (was.kind === 'recheck' ? { ...was, at: 'failed' } : was));
     const id = latest.ask(
@@ -3066,22 +3061,21 @@ function ComposePane({
         }),
       {
         answered: (check) => {
-          counted.learn(check.people);
+          counted.learn(check.people, to);
           setStep({ kind: 'check', check, seeAll: false });
           shown?.();
         },
-        failed: (error) => fromApi(error, lost),
-        lost: lost ?? (limited ? () => fromApi(null) : undefined),
+        failed: (error) => fromApi(error, lost, to),
+        lost,
       },
     );
 
-    if (again != null) setStep({ kind: 'recheck', at: 'checking', id, people: again });
+    if (again !== undefined) setStep({ kind: 'recheck', at: 'checking', id, people: again });
   }
 
   /** Counts an open check again for `ticked`: nothing the last one said shows meanwhile, and nothing can be sent. */
   function recount(ticked: GuestMessageChannel[]): void {
-    if (step.kind === 'checking')
-      count(ticked, { shown: () => desk.focus('check'), limited: step.limited === true });
+    if (step.kind === 'checking') count(ticked, { shown: () => desk.focus('check') });
     if (step.kind === 'check') count(ticked, { again: step.check.people });
     if (step.kind === 'recheck') count(ticked, { again: step.people });
   }
@@ -3095,12 +3089,7 @@ function ComposePane({
       setStep({ kind: 'write' });
       return;
     }
-
-    const people =
-      next.kind === 'chosen' ? next.ids.length : next.kind === 'all' ? guests?.length : undefined;
-
-    if (people == null) setStep({ kind: 'checking', limited: true });
-    count(channels, { to: next, ...(people == null ? { limited: true } : { again: people }) });
+    count(channels, step.kind === 'checking' ? { to: next } : { to: next, again: null });
   }
 
   /** Send, or a Send without that leaves `without` out and moves nobody to another channel (sc-114844). */
@@ -3256,6 +3245,12 @@ function ComposePane({
   }
 
   const chosen = who.kind === 'chosen' ? who.ids : [];
+  const inTo =
+    who.kind === 'chosen'
+      ? who.ids.length
+      : who.kind === 'all'
+        ? (guests?.length ?? null)
+        : counted.count;
   const matched = counted.count === 0 ? [] : (counted.match?.guests ?? []).map((guest) => guest.id);
   const people = (guests ?? [])
     .filter(
@@ -3379,6 +3374,7 @@ function ComposePane({
   const check = step.kind !== 'write' && (
     <CheckCard
       step={step}
+      inTo={inTo}
       onSeeAll={(seeAll) => {
         if (step.kind === 'check') setStep({ ...step, seeAll });
         desk.focus(seeAll ? 'see-all' : 'see-all-open');
@@ -3884,13 +3880,11 @@ function InviteCompose({
     {
       shown,
       recheck,
-      limited = false,
       sendAgain = again,
       to = who,
     }: {
       shown?: () => void;
       recheck?: Included;
-      limited?: boolean;
       sendAgain?: boolean;
       to?: Who;
     } = {},
@@ -3917,7 +3911,7 @@ function InviteCompose({
           shown?.();
         },
         failed: (error) => fromApi(error, lost),
-        lost: lost ?? (limited ? () => fromApi(null) : undefined),
+        lost,
       },
     );
 
@@ -3927,7 +3921,8 @@ function InviteCompose({
         at: 'checking',
         id,
         included: recheck,
-        seeAll: was?.kind === 'recheck' && was.at === 'failed' && was.seeAll,
+        seeAll:
+          recheck.people != null && was?.kind === 'recheck' && was.at === 'failed' && was.seeAll,
       }));
   }
 
@@ -3935,13 +3930,14 @@ function InviteCompose({
   function pickWho(next: Who): void {
     setWho(next);
     if (step == null || step.kind === 'sending' || sameAudience(who, next)) return;
+    if (step.kind === 'checking' && !nobodyIn(next)) return count(channels, { to: next });
+    setAgain(false);
     if (nobodyIn(next)) {
       latest.drop();
       setStep(null);
       return;
     }
-    setStep({ kind: 'checking', limited: true });
-    count(channels, { to: next, limited: true });
+    count(channels, { to: next, sendAgain: false, recheck: UNCOUNTED });
   }
 
   function send(): void {
@@ -4023,11 +4019,7 @@ function InviteCompose({
   function tick(next: GuestMessageChannel[]): void {
     setChannels(next);
     if (step == null || step.kind === 'sending') return;
-    if (step.kind === 'checking')
-      return count(next, {
-        shown: () => desk.focus('check'),
-        limited: step.limited === true,
-      });
+    if (step.kind === 'checking') return count(next, { shown: () => desk.focus('check') });
     count(next, { recheck: includedOf(step) });
   }
 
@@ -4238,7 +4230,10 @@ function InviteCompose({
               count(channels, {
                 sendAgain: next,
                 recheck: {
-                  people: people + (next === again ? 0 : (next ? 1 : -1) * already.length),
+                  people:
+                    people == null || next === again
+                      ? people
+                      : people + (next ? 1 : -1) * already.length,
                   already,
                   choice,
                 },
@@ -4468,6 +4463,7 @@ function providerWords(state: DeliveryState, code: string | null, t: TFunction):
 
 function CheckCard({
   step,
+  inTo,
   onSeeAll,
   onGo,
   onLater,
@@ -4478,6 +4474,8 @@ function CheckCard({
   event,
 }: {
   step: Exclude<Step, { kind: 'write' }>;
+  /** How many To itself says it is, null while that is not known. */
+  inTo: number | null;
   onRetry: (focused: boolean) => void;
   onSeeAll: (open: boolean) => void;
   onGo: (check: GuestMessageCheck, without?: GuestMessageChannel[]) => void;
@@ -4520,7 +4518,7 @@ function CheckCard({
       </div>
     );
 
-  const people = step.kind === 'recheck' ? step.people : step.check.people;
+  const people = step.kind === 'recheck' ? (step.people ?? inTo) : step.check.people;
   const off = check == null || waiting;
   const described = check == null ? recheckId : undefined;
   const cant = check?.cantBeTold ?? [];
@@ -4548,7 +4546,9 @@ function CheckCard({
       aria-describedby={sentenceId}
     >
       <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-        {t('eventMessages.cannotUndo', { count: people })}
+        {people == null
+          ? t('eventMessages.cannotUndoUncounted')
+          : t('eventMessages.cannotUndo', { count: people })}
       </p>
       {listing ? (
         <div className="mg-all">
@@ -4649,7 +4649,7 @@ function CheckCard({
           {...offButton(off)}
           onClick={() => check != null && onGo(check)}
         >
-          {t('eventMessages.sendTo', { count: people })}
+          {people == null ? t('eventMessages.send') : t('eventMessages.sendTo', { count: people })}
         </button>
         <button
           type="button"

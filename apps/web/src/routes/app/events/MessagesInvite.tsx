@@ -260,7 +260,7 @@ export function InviteCard({
   const check = step.kind === 'check' || step.kind === 'sending' ? step.check : null;
   const { people, already, choice } = includedOf(step);
   const cant = check?.cantBeTold ?? [];
-  const goesTo = people - cant.length;
+  const goesTo = people == null ? null : people - cant.length;
   const sending = step.kind === 'sending';
   const untoldRefused = (one: Unreachable['guests'][number]) =>
     untold({
@@ -290,9 +290,11 @@ export function InviteCard({
       aria-describedby={sentenceId}
     >
       <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-        {refused == null
-          ? t('eventMessages.cannotUndo', { count: goesTo })
-          : t('eventMessages.invite.cannotSend', { count: refused.count })}
+        {refused != null
+          ? t('eventMessages.invite.cannotSend', { count: refused.count })
+          : goesTo == null
+            ? t('eventMessages.cannotUndoUncounted')
+            : t('eventMessages.cannotUndo', { count: goesTo })}
       </p>
       {open == null ? (
         <>
@@ -408,7 +410,9 @@ export function InviteCard({
             {...offButton(check == null || sending)}
             onClick={() => check != null && onGo(check)}
           >
-            {t('eventMessages.sendTo', { count: goesTo })}
+            {goesTo == null
+              ? t('eventMessages.send')
+              : t('eventMessages.sendTo', { count: goesTo })}
           </button>
         )}
         <button type="button" className="desk-text" onClick={onChange}>

@@ -8534,6 +8534,7 @@
     "cannotUndo_one": "O envio a {{count, number}} pessoa não pode ser anulado.",
     "cannotUndo_other": "O envio a {{count, number}} pessoas não pode ser anulado.",
     "cannotUndo_many": "O envio a {{count, number}} de pessoas não pode ser anulado.",
+    "cannotUndoUncounted": "O envio não pode ser anulado.",
     "goesOnPage": "A sua mensagem aparece na página de cada convidado.",
     "toldThere": "A Soirely avisa-os por {{channels}}.",
     "byEmail": "e-mail",
