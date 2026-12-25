@@ -14,4 +14,5 @@ enum RecordedDeletionKind: string
     case Companion = 'companion';
     case Invitation = 'invitation';
     case StaffMember = 'staff_member';
+    case OrganisationExport = 'organisation_export';
 }

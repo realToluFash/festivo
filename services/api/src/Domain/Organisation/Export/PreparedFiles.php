@@ -10,12 +10,15 @@ use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
 use App\Storage\ObjectStore;
 use App\Storage\ReadProgress;
+use AsyncAws\S3\Exception\NoSuchKeyException;
 use Psl\Filesystem;
 use Psl\Str;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /** How a PreparedFile is written, kept, refused and handed over; neither the file nor its download is ever held in memory whole. */
 final readonly class PreparedFiles
@@ -25,6 +28,7 @@ final readonly class PreparedFiles
     public function __construct(
         private ObjectStore $objectStore,
         private ClockInterface $clock,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -76,6 +80,16 @@ final readonly class PreparedFiles
         $this->objectStore->discardKept($key);
     }
 
+    /** For a file app:prune-prepared-exports deletes on its next run if the store refuses now. */
+    public function discardUnfinished(string $key): void
+    {
+        try {
+            $this->discard($key);
+        } catch (Throwable $e) {
+            $this->logger->error('A prepared export file could not be deleted; the next prune tries again.', ['key' => $key, 'exception' => $e::class]);
+        }
+    }
+
     /**
      * Anyone but the person who asked is told it isn't there, and nothing is given before the file is ready.
      *
@@ -107,10 +121,14 @@ final readonly class PreparedFiles
         }
     }
 
-    /** @return iterable<string> the kept file in pieces; asking for it already fails for a file that is not kept */
-    public function chunks(PreparedFile $file): iterable
+    /** @return iterable<string> the kept file in pieces; asking for it is already refused as expired for a file no longer kept */
+    public function chunks(PreparedFile $file, string $expired): iterable
     {
-        return $this->objectStore->streamKept($file->getFileKey() ?? throw new RuntimeException('The prepared file has no key.'));
+        try {
+            return $this->objectStore->streamKept($file->getFileKey() ?? throw new RuntimeException('The prepared file has no key.'));
+        } catch (NoSuchKeyException) {
+            throw new ApiException(ErrorCode::ExportExpired, $expired);
+        }
     }
 
     /** @param iterable<string> $chunks */

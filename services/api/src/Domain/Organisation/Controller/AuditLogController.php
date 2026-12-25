@@ -149,7 +149,7 @@ final readonly class AuditLogController
         $format = $export->getFormat();
         $name = $this->fileName($organisation, $export->getAskedAt(), $format, $this->userMailer->localeFor($user, $request->getLocale()));
 
-        return $this->preparedFiles->response($this->preparedFiles->chunks($export), AuditExports::contentType($format), $name, 'audit-log.' . $format);
+        return $this->preparedFiles->response($this->preparedFiles->chunks($export, 'audit.export_expired'), AuditExports::contentType($format), $name, 'audit-log.' . $format);
     }
 
     private function fileName(Organisation $organisation, DateTimeImmutable $askedAt, string $format, string $locale): string
