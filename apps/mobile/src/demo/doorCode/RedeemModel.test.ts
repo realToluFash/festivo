@@ -18,6 +18,7 @@ import {
   providerOnlyLine,
   providerOnlyTitle,
   tryAgainAt,
+  twoFactorIntro,
   W,
   wrongCode,
   youreIn,
@@ -26,13 +27,19 @@ import { ADULT } from '../staffAge/staffAgeWords.ts';
 import {
   afterPhoneCode,
   flowAt,
+  flowOn,
   freshFlow,
+  KEMI,
+  openedBy,
+  stateAfterAuthenticator,
   signedOut,
   signedOutOnCode,
   JOAO,
   phoneTitle,
   REDEEM_STATES,
   type RedeemStep,
+  recoveredTo,
+  redeemKey,
   redeemStateOf,
   refusalOf,
   sendCheck,
@@ -69,6 +76,8 @@ describe('joining, every state (spec §5)', () => {
       'event-adult-confirmed': 'event',
       sending: 'event',
       'join-as': 'joinAs',
+      'join-as-stopped': 'joinAs',
+      'join-as-refused': 'joinAs',
       member: 'member',
       code: 'code',
       'code-texted': 'code',
@@ -86,6 +95,12 @@ describe('joining, every state (spec §5)', () => {
       'event-keys-adult-blank': 'event',
       'code-second-number': 'code',
       'second-number': 'event',
+      'code-two-factor': 'code',
+      'code-two-factor-stopped': 'code',
+      'two-factor': 'twoFactor',
+      'two-factor-wrong': 'twoFactor',
+      'two-factor-stopped': 'twoFactor',
+      'two-factor-refused': 'enter',
       'code-provider-only': 'code',
       'code-provider-only-apple': 'code',
       'code-provider-only-both': 'code',
@@ -401,6 +416,79 @@ describe('18 or older, confirmed before a code is sent (sc-206778)', () => {
       /\{!over && confirm\}\s*<View style=\{styles\.sendAndPrivacy\}>\s*<TurningButton\s*label=\{W\.sendCode\}/u,
     );
     expect(redeem).toMatch(/<\/FieldsAboveSend>\s*\{over && \(\s*<View[^>]*>\s*\{confirm\}/u);
+  });
+});
+
+describe('two-factor on the way in, back to the same door code (sc-209382)', () => {
+  const cloakroom = redeemed('M4TB 7KQ8') ?? BAR;
+
+  it('asks the authenticator after the right phone code, and nobody else for it', () => {
+    expect(afterPhoneCode(flowAt('code-two-factor')).step).toBe('twoFactor');
+    expect(afterPhoneCode(flowAt('code')).step).toBe('in');
+  });
+
+  it('lands on Join as with the account’s name, on the code the person came with', () => {
+    const at = { ...flowAt('two-factor'), code: cloakroom };
+    const back = flowOn(stateAfterAuthenticator(at), at.code);
+
+    expect(cloakroom.job).toBe('Cloakroom');
+    expect(back).toMatchObject({
+      step: 'joinAs',
+      who: KEMI.account,
+      code: cloakroom,
+      role: cloakroom.role,
+      stops: null,
+    });
+    expect(flowAt('two-factor').name).toBe(KEMI.typed);
+  });
+
+  it('meets the one refusal in place of Join as when the code was stopped meanwhile', () => {
+    const at = afterPhoneCode(flowAt('code-two-factor-stopped'));
+    const back = flowOn(stateAfterAuthenticator(at), cloakroom);
+
+    expect(at).toMatchObject({ step: 'twoFactor', stops: 'verifying' });
+    expect(back).toMatchObject({ step: 'enter', said: W.refused, typed: cloakroom.code });
+    expect(openedBy(back, cloakroom.code)).toBeNull();
+    expect(openedBy(back, BAR.code)).toEqual(BAR);
+    expect(openedBy(flowAt('enter'), BAR.code)).toEqual(BAR);
+  });
+
+  it('refuses Join as on a code stopped once it shows', () => {
+    expect(flowAt('join-as')).toMatchObject({ stops: null, joinRefused: false });
+    expect(flowAt('join-as-stopped')).toMatchObject({ stops: 'joining', joinRefused: false });
+    expect(flowAt('join-as-refused')).toMatchObject({ stops: 'joining', joinRefused: true });
+  });
+
+  it('says the app’s own two-factor words', () => {
+    const { twoFactor } = JSON.parse(
+      readFileSync(join('src', 'i18n', 'locales', 'en.json'), 'utf8'),
+    ) as { twoFactor: Record<string, string> };
+
+    expect(W.twoFactorTitle).toBe(twoFactor.title);
+    expect(W.twoFactorWrong).toBe(twoFactor.codeWrong);
+    expect(twoFactorIntro(KEMI.email)).toBe(twoFactor.intro?.replace('{{email}}', KEMI.email));
+  });
+});
+
+describe('the return from the recovery step (sc-209382)', () => {
+  it('starts the flow again on a second return in the same visit', () => {
+    const first = recoveredTo('join-as', BAR.code, 1);
+    const second = recoveredTo('join-as', BAR.code, 2);
+
+    expect(redeemKey(second)).not.toBe(redeemKey(first));
+  });
+
+  it('carries the state and the door code it goes back to', () => {
+    expect(recoveredTo('join-as', BAR.code, 1)).toMatchObject({ state: 'join-as', code: BAR.code });
+    expect(recoveredTo('join-as', undefined, 1)).not.toHaveProperty('code');
+  });
+
+  it('is what the recovery step sends and the route restarts on', () => {
+    const recovery = readFileSync(join('app', 'demo', '(steps)', 'recovery.tsx'), 'utf8');
+    const redeem = readFileSync(join('src', 'demo', 'doorCode', 'Redeem.tsx'), 'utf8');
+
+    expect(recovery).toContain('recoveredTo(door, doorCode, Date.now())');
+    expect(redeem).toContain('key={redeemKey(params)}');
   });
 });
 
