@@ -29,7 +29,6 @@ use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Enum\SubscriptionSource;
 use App\Enum\SupportPermission;
-use App\Locale\LocaleNumbers;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
@@ -307,19 +306,26 @@ final class SupportOverrideTest extends ApiTestCase
         self::assertSame(['endsOn' => $translator->trans('validation.override_ends_late', ['last' => $last, 'days' => 30], null, $language)], $late);
     }
 
-    #[Test]
-    public function thePlansLimitInARefusalIsWrittenInThePagesLanguage(): void
+    /** @return iterable<string, array{string, string, string}> */
+    public static function limits(): iterable
     {
-        $translator = self::service(TranslatorInterface::class);
-        $numbers = self::service(LocaleNumbers::class);
+        yield 'en-GB' => ['en-GB', '100,000', '100 GB'];
+        yield 'pt-PT' => ['pt-PT', "100\u{A0}000", '100 GB'];
+        yield 'pt-BR, numbers follow the language on the page too' => ['pt-BR', "100\u{A0}000", '100 GB'];
+        yield 'es-ES' => ['es-ES', '100.000', '100 GB'];
+        yield 'fr-FR' => ['fr-FR', "100\u{202F}000", "100\u{202F}Go"];
+    }
 
-        foreach (['en-GB' => 'en', 'pt-PT' => 'pt', 'pt-BR' => 'pt', 'es-ES' => 'es', 'fr-FR' => 'fr'] as $browser => $language) {
-            foreach ([CatalogueLimit::Email, CatalogueLimit::StorageBytes] as $limit) {
-                $plan = $this->planValue($limit);
-                $written = CatalogueLimit::StorageBytes === $limit ? $numbers->size($plan, $language) : $numbers->decimal($plan, locale: $language);
-                $refused = $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['limit' => $limit->value, 'value' => (string) $plan]), $browser));
-                self::assertSame(['value' => $translator->trans('validation.override_value_above', ['plan' => $written], null, $language)], $refused, $browser . ' ' . $limit->value);
-            }
+    #[Test]
+    #[DataProvider('limits')]
+    public function thePlansLimitInARefusalIsWrittenAsTheValueHelpWritesIt(string $browser, string $emails, string $storage): void
+    {
+        self::service(PlanChanger::class)->change($this->organisation, Plan::Enterprise, 'Ada Okafor', 'Signed');
+
+        foreach ([[CatalogueLimit::Email, $emails], [CatalogueLimit::StorageBytes, $storage]] as [$limit, $written]) {
+            $refused = $this->violations($this->as($this->staff, 'POST', $this->path(), ['limit' => $limit->value, 'value' => '1', 'endsOn' => '2026-12-18', 'reason' => 'Wedding on Saturday'], $browser));
+            self::assertResponseStatusCodeSame(422);
+            self::assertSame(['value' => self::service(TranslatorInterface::class)->trans('validation.override_value_above', ['plan' => $written], null, Str\slice($browser, 0, 2))], $refused, $limit->value);
         }
     }
 
