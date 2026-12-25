@@ -1351,6 +1351,20 @@ describe('Add a section on a tablet (sc-184323)', () => {
   });
 });
 
+describe('a section’s row on a tablet (sc-209767)', () => {
+  it.each([
+    [100, true],
+    [900, false],
+  ])('puts a word %i wide with Edit in its row: %s', async (width, beside) => {
+    seen.wordWidth = width;
+    await open('tabletLandscape', plan);
+    const row = shown('seating.section.s1');
+
+    expect(shown('seating.section.s1.edit')).not.toBeNull();
+    expect(row?.contains(shown('seating.section.s1.edit'))).toBe(beside);
+  });
+});
+
 describe('a form open on a tablet as the connection drops (#154690)', () => {
   it('Add a section keeps what was typed, goes off, and is live again back online', async () => {
     await open('tabletLandscape', plan);

@@ -43,6 +43,7 @@ import {
 } from '../../kit/seatingArrange.ts';
 import { type ListRow, listRows } from '../../kit/seatingList.ts';
 import { namedOn } from '../../kit/seatingPresence.ts';
+import { SECTION_INSET, SECTION_SWATCH } from '../../kit/seatingRowRoom.ts';
 import { SELECT_CHEVRON, SELECT_SIZE } from '../../kit/seatingValueRoom.ts';
 import {
   kindWords,
@@ -61,7 +62,7 @@ import { ReadOut } from '../ReadOut.tsx';
 import { focusScreenReaderWithFallback, moveKeys } from '../screenReaderFocus.ts';
 import { screenReaderNow } from '../screenReaderNow.ts';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
-import { Row, RowList, TextAction } from '../SummaryRows.tsx';
+import { RowList, TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
 import { SeatingLinkHead } from './SeatingLinkHead.tsx';
@@ -69,6 +70,7 @@ import { ChairMark, SECTION_INK } from './SeatingMarks.tsx';
 import { SelectPair, SnapRow } from './SeatingPanelFit.tsx';
 import { ColleagueNote } from './SeatingPresence.tsx';
 import { SeatingSectionActions } from './SeatingSectionActions.tsx';
+import { SeatingSectionRow } from './SeatingSectionRow.tsx';
 import { SeatingSwatch } from './SeatingSwatch.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
 import type { SeatingArrange } from './useSeatingArrange.ts';
@@ -81,8 +83,6 @@ const SHAPE_KEY: Record<TableShape, string> = {
 };
 const ROTATIONS = Array.from({ length: 360 / SEATING_LIMITS.rotationStep }, (_, i) => i * 15);
 const CHOICE_SWATCH = 16;
-const ROW_SWATCH = 20;
-const ROW_INSET = ROW_SWATCH + tokens.spaceLg;
 
 /** All that someone who cannot change the plan sees in Arrange. */
 const ROOM = { kind: 'room' } as const;
@@ -197,40 +197,41 @@ export function SeatingArrangePanel({
     );
   const side = (cm: number) => sideWords(t, dateLocale(), cm, seating.measurementSystem);
   const { tables, rows, singleSeats } = plan.withoutSection;
-  const sections = plan.sections.map((section) => ({
-    key: section.id,
-    inset: ROW_INSET,
-    row: (
-      <Row
-        title={section.name}
+  const sections = plan.sections.map((section) => {
+    const row = (
+      <SeatingSectionRow
+        name={section.name}
         line={sectionLine(t, section)}
-        lead={<SeatingSwatch ink={SECTION_INK[section.colour]} side={ROW_SWATCH} />}
-        trail={
-          editable ? (
-            <View style={styles.edit}>
-              <TextAction
-                label={t('seating.edit')}
-                accessibilityLabel={t('seating.editNamed', { name: section.name })}
-                hit={tokens.sizeHitPhonePrimary}
-                onPress={() => arrange.setShows({ kind: 'sectionEdit', id: section.id })}
-                testID={`seating.section.${section.id}.edit`}
-              />
-            </View>
-          ) : undefined
+        swatch={<SeatingSwatch ink={SECTION_INK[section.colour]} side={SECTION_SWATCH} />}
+        edit={
+          editable
+            ? {
+                label: t('seating.edit'),
+                said: t('seating.editNamed', { name: section.name }),
+                onPress: () => arrange.setShows({ kind: 'sectionEdit', id: section.id }),
+                testID: `seating.section.${section.id}.edit`,
+              }
+            : undefined
         }
         testID={`seating.section.${section.id}`}
       />
-    ),
-  }));
+    );
+
+    return {
+      key: section.id,
+      inset: SECTION_INSET,
+      row: row,
+    };
+  });
   if (tables + rows + singleSeats > 0)
     sections.push({
       key: 'none',
-      inset: ROW_INSET,
+      inset: SECTION_INSET,
       row: (
-        <Row
-          title={t('seating.noSection')}
+        <SeatingSectionRow
+          name={t('seating.noSection')}
           line={noSectionLine(t, plan.withoutSection)}
-          lead={<SeatingSwatch ink={null} side={ROW_SWATCH} />}
+          swatch={<SeatingSwatch ink={null} side={SECTION_SWATCH} />}
           testID="seating.section.none"
         />
       ),
@@ -1508,8 +1509,6 @@ const styles = StyleSheet.create({
   offInk: { color: tokens.colorInkTertiary },
   pressed: { opacity: tokens.opacityPressed },
   head: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
-  // The taller tap target adds nothing to the row's height.
-  edit: { marginVertical: (tokens.sizeHit - tokens.sizeHitPhonePrimary) / 2 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: tokens.spaceSm },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   two: { flexDirection: 'row', gap: tokens.spaceMd },

@@ -1,15 +1,14 @@
-import { useContext, useState } from 'react';
+import { type ReactNode, useContext, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Row, TextAction } from '../../components/SummaryRows.tsx';
-import { TitleCap } from '../../components/Text.tsx';
-import { MeasuredWords } from '../../components/Title.tsx';
 import { breakableName } from '../../kit/nameBreaks.ts';
 import { onePerLine } from '../../kit/seatingListColumns.ts';
+import { SECTION_INSET, editBeside } from '../../kit/seatingRowRoom.ts';
 import { capUnderTitle } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Swatch } from './SeatingParts.tsx';
-import { SECTION_INSET, SECTION_SWATCH, editBeside } from './seatingRowRoom.ts';
+import { Row, TextAction } from '../SummaryRows.tsx';
+import { TitleCap } from '../Text.tsx';
+import { MeasuredWords } from '../Title.tsx';
 
 const NAME_SIZE = 16;
 const LINE_SIZE = 14;
@@ -29,26 +28,33 @@ function useWidth(): [number, (width: number) => void] {
 }
 
 /** A section's swatch, name and counts with Edit beside them, and on the line under them once it would split a word of either (sc-209767). */
-export function SectionRow({
+export function SeatingSectionRow({
   name,
   line,
-  hex,
+  swatch,
   edit,
+  testID,
 }: {
   name: string;
   line: string;
-  hex: string | null;
+  /** Drawn SECTION_SWATCH wide. */
+  swatch: ReactNode;
   edit?: Edit | undefined;
+  testID?: string | undefined;
 }) {
   const cap = useContext(TitleCap);
   const [row, setRow] = useWidth();
   const [nameWord, setNameWord] = useWidth();
   const [lineWord, setLineWord] = useWidth();
   const [label, setLabel] = useWidth();
-  const lead = <Swatch hex={hex} side={SECTION_SWATCH} />;
-  const words = { title: breakableName(name), line: breakableName(line) };
+  const shown = {
+    title: breakableName(name),
+    line: breakableName(line),
+    lead: swatch,
+    testID,
+  };
 
-  if (edit == null) return <Row {...words} lead={lead} />;
+  if (edit == null) return <Row {...shown} />;
 
   const beside = editBeside({ row, word: Math.max(nameWord, lineWord), edit: label });
   const measured = [
@@ -85,7 +91,7 @@ export function SectionRow({
           onWidth={(_, width) => onWidth(width)}
         />
       ))}
-      <Row {...words} lead={lead} trail={beside ? action : undefined} />
+      <Row {...shown} trail={beside ? action : undefined} />
       {!beside && action}
     </View>
   );

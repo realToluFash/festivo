@@ -50,6 +50,7 @@ import { SeatingLinkHead } from '../../components/seating/SeatingLinkHead.tsx';
 import { SelectPair, SnapRow } from '../../components/seating/SeatingPanelFit.tsx';
 import { RevealContext, Revealed } from '../../components/seating/SeatingReveal.tsx';
 import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
+import { SeatingSectionRow } from '../../components/seating/SeatingSectionRow.tsx';
 import {
   FieldBox,
   Notice,
@@ -70,8 +71,7 @@ import {
   VENUE,
 } from './SeatingSample.ts';
 import { sectionIn } from './seatingFrameWords.ts';
-import { SectionRow } from './SeatingSectionRow.tsx';
-import { SECTION_INSET } from './seatingRowRoom.ts';
+import { SECTION_INSET, SECTION_SWATCH } from '../../kit/seatingRowRoom.ts';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
@@ -215,10 +215,10 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
   const rows = [
     ...m.sections.map((s) => {
       const row = (
-        <SectionRow
+        <SeatingSectionRow
           name={s.name}
           line={words.sectionLine(s.colour, sectionContents(m, s.key))}
-          hex={hexOf(s.colour)}
+          swatch={<Swatch hex={hexOf(s.colour)} side={SECTION_SWATCH} />}
           edit={
             write
               ? {
@@ -249,10 +249,10 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
       key: 'none',
       inset: SECTION_INSET,
       row: (
-        <SectionRow
+        <SeatingSectionRow
           name={words.noSection}
           line={words.noSectionLine(sectionContents(m, null))}
-          hex={null}
+          swatch={<Swatch hex={null} side={SECTION_SWATCH} />}
         />
       ),
     },
