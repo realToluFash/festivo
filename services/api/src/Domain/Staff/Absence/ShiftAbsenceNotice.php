@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Staff\Absence;
 
+use App\Domain\Messaging\Interfaces\NamesPeopleInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
@@ -24,7 +25,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Each Can't make it and each I can make it after all, at once, to the members who manage the event's staff (sc-112434); by push alone, and Mute this event does not hold it. */
-final readonly class ShiftAbsenceNotice implements NotificationTypeInterface
+final readonly class ShiftAbsenceNotice implements NotificationTypeInterface, NamesPeopleInterface
 {
     public const string NAME = 'staff.shift_absence';
 
@@ -51,6 +52,11 @@ final readonly class ShiftAbsenceNotice implements NotificationTypeInterface
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function nameKeys(): array
+    {
+        return ['name'];
     }
 
     public function audienceKind(): NotificationAudienceKind
