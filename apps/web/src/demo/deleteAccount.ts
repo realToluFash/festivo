@@ -539,8 +539,8 @@ function receiptView(who: Who): View {
     ],
     link: who.apple
       ? {
-          before: 'If Soirely still shows in your Apple Account, follow',
-          label: 'Apple’s steps for removing access',
+          before: 'If Soirely still appears in your Apple Account,',
+          label: 'follow Apple’s steps to remove it',
           to: 'apple',
         }
       : null,

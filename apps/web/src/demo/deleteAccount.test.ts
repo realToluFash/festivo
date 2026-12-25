@@ -81,6 +81,17 @@ describe('deleting an account', () => {
     expect(offering).toEqual(STATES.filter((state) => flowOf(state).step.at === 'apple'));
   });
 
+  it('gives every Apple-linked receipt Apple’s steps, and no other receipt', () => {
+    const apple = (state: Parameters<typeof flowOf>[0]) => viewOf(flowOf(state)).link;
+    for (const state of ['receipt-apple', 'receipt-apple-blocked'] as const)
+      expect(apple(state)).toEqual({
+        before: 'If Soirely still appears in your Apple Account,',
+        label: 'follow Apple’s steps to remove it',
+        to: 'apple',
+      });
+    expect(apple('receipt')).toBeNull();
+  });
+
   it('names the Terms on the last question for a phone-only account that accepted them', () => {
     const kept = (state: 'phone-confirm' | 'phone-confirm-terms') =>
       viewOf(flowOf(state)).lines.join(' ');

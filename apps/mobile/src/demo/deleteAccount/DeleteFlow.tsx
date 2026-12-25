@@ -211,19 +211,16 @@ export function StepLink({ view, onPrivacy }: { view: Step; onPrivacy: () => voi
   if (link == null) return null;
 
   return (
-    <View>
-      {link.to === 'apple' && <Line text={`${link.before}:`} />}
-      <TextAction
-        label={link.to === 'privacy' ? `${link.before} ${link.label}.` : link.label}
-        wraps
-        onPress={() =>
-          link.to === 'privacy'
-            ? onPrivacy()
-            : void Linking.openURL(APPLE_STEPS).catch(() => undefined)
-        }
-        testID={`delete.link.${link.to}`}
-      />
-    </View>
+    <TextAction
+      label={`${link.before} ${link.label}.`}
+      wraps
+      onPress={() =>
+        link.to === 'privacy'
+          ? onPrivacy()
+          : void Linking.openURL(APPLE_STEPS).catch(() => undefined)
+      }
+      testID={`delete.link.${link.to}`}
+    />
   );
 }
 
