@@ -11005,7 +11005,7 @@
         "cancellations": "Impossible de charger les résiliations."
       },
       "loading": {
-        "page": "Loading billing…",
+        "page": "Chargement de la facturation…",
         "subscription": "Chargement de l’abonnement…",
         "account": "Chargement du compte de facturation…",
         "rail": "Chargement du circuit de paiement…",
