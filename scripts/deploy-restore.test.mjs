@@ -73,16 +73,17 @@ describe('the restore (sc-30204)', () => {
     );
   });
 
-  it('replays the record of erasures before the API serves, a step the scheduler never runs', () => {
-    const { calls } = restore(['postgres', 'api']);
-    const run = calls.findIndex((call) => call.includes('app:replay-guest-erasures'));
+  it.each(['app:replay-guest-erasures', 'app:replay-staffing-erasures'])(
+    'runs %s before the API serves, a step the scheduler never runs',
+    (replay) => {
+      const { calls } = restore(['postgres', 'api']);
+      const run = calls.findIndex((call) => call.includes(replay));
 
-    expect(run).toBeGreaterThan(-1);
-    expect(calls.findIndex((call) => call.includes(' up -d --wait'))).toBeGreaterThan(run);
-    expect(readFileSync('services/api/config/crontab', 'utf8')).not.toContain(
-      'app:replay-guest-erasures',
-    );
-  });
+      expect(run).toBeGreaterThan(-1);
+      expect(calls.findIndex((call) => call.includes(' up -d --wait'))).toBeGreaterThan(run);
+      expect(readFileSync('services/api/config/crontab', 'utf8')).not.toContain(replay);
+    },
+  );
 
   it('replays the record of deletions before any prune, a step the scheduler never runs (sc-156088)', () => {
     const { calls } = restore(['postgres', 'api']);

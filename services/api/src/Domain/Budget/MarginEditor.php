@@ -10,7 +10,9 @@ use App\Entity\BudgetMarkup;
 use App\Entity\Event;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Enum\CostBasis;
 use App\Enum\CostCategory;
+use App\Repository\BudgetLineRepository;
 use App\Repository\BudgetMarkupRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,6 +29,7 @@ final readonly class MarginEditor
     public function __construct(
         private EntityManagerInterface $entityManager,
         private BudgetMarkupRepository $budgetMarkupRepository,
+        private BudgetLineRepository $budgetLineRepository,
         private BudgetPublisher $budgetPublisher,
         private Auditor $auditor,
     ) {
@@ -37,6 +40,12 @@ final readonly class MarginEditor
     {
         $this->entityManager->wrapInTransaction(function () use ($event, $category, $tenths, $by): void {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            $staffTime = $this->budgetLineRepository->findOnlyLine($event, CostBasis::PerStaffHour);
+
+            if (null !== $staffTime) {
+                BudgetEditor::refuseErased($staffTime);
+            }
+
             $held = $this->budgetMarkupRepository->findFor($event, $category);
 
             if (null === $tenths) {
@@ -67,6 +76,7 @@ final readonly class MarginEditor
         $this->entityManager->wrapInTransaction(function () use ($event, $line, $markupTenths, $priceMinor, $by): void {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
 
+            BudgetEditor::refuseErased($line);
             match (true) {
                 null !== $priceMinor => $line->chargeAt($priceMinor),
                 null !== $markupTenths => $line->chargeWithMarkup($markupTenths),

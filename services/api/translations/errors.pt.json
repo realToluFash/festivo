@@ -230,6 +230,7 @@
     "item_not_run_out": "Esse item não está esgotado.",
     "item_not_for_guest": "Uma indicação registada para este convidado exclui esse item.",
     "staff_shift_started": "Este turno já começou.",
+    "staffing_erased": "Os dados da equipa deste evento foram eliminados.",
     "billing_manage_required": "Precisa de gerir a faturação em ambas as organizações para fazer isto.",
     "already_on_account": "Esta organização já está numa conta de faturação ou prestes a juntar-se a uma.",
     "on_contract": "Uma organização que paga por fatura ao abrigo de um contrato não pode partilhar uma conta de faturação.",

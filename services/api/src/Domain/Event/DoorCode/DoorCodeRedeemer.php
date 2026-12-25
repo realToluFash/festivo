@@ -7,6 +7,7 @@ namespace App\Domain\Event\DoorCode;
 use App\Audit\Auditor;
 use App\Domain\Event\People\EventPeople;
 use App\Domain\Staff\Attendance\JoinCodeShift;
+use App\Domain\Staff\Erasure\StaffingWriteListener;
 use App\Domain\Staff\StaffRosterPublisher;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\DoorCode;
@@ -65,6 +66,7 @@ final readonly class DoorCodeRedeemer
         }
 
         $doorCode = null === $code ? null : $this->doorCodeRepository->findOneByCode($code);
+        StaffingWriteListener::refuse($doorCode?->getEvent());
 
         if (null !== $doorCode && null !== $reader && null !== $this->doorCodeRedemptionRepository->findOneFor($doorCode, $reader)) {
             if (null !== $this->eventPersonRepository->findLiveOutside($doorCode->getEvent()->getId(), $reader, $this->clock->now())) {

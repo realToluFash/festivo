@@ -107,8 +107,8 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
 
         $page = $this->as($this->owner, 'GET', $this->path());
         self::assertSame(['free', 365], [$page['plan'], $page['periodDays']]);
-        self::assertSame($firstRun->format(\DATE_ATOM), Type\shape(['at' => Type\string()], true)->coerce($page['nextRun'])['at']);
-        self::assertSame([], $this->nextRunIds($page));
+        self::assertSame($firstRun->modify('+7 days')->format(\DATE_ATOM), Type\shape(['at' => Type\string()], true)->coerce($page['nextRun'])['at'], 'its first run erases nothing, so the page shows the one after, before its notice goes');
+        self::assertSame([$old], $this->nextRunIds($page));
         self::assertSame([], $this->notices());
 
         self::mockTime($firstRun);

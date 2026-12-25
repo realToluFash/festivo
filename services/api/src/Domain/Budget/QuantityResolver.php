@@ -54,6 +54,7 @@ final readonly class QuantityResolver
             HeadcountCalculator::ifAllCome($counts),
             $staff->totalMinor,
             $this->menuCosting->of($event, $counts),
+            $event->isStaffingErased(),
         );
     }
 

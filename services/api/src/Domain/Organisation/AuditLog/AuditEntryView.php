@@ -61,7 +61,7 @@ final readonly class AuditEntryView
         ServiceQueues::BUILT => ['section'],
         GuestDataRetentions::HELD => ['event', 'reason'],
         GuestDataRetentions::RELEASED => ['event', 'reason'],
-        GuestDataRetentions::RAN => ['eventCount', 'guestCount'],
+        GuestDataRetentions::RAN => ['eventCount', 'guestCount', 'staffingEventCount'],
     ];
 
     /** What every support credit correction records beside its amount and balance: the asker's reason, and a decline's own (sc-169428). */
@@ -360,7 +360,7 @@ final readonly class AuditEntryView
                 'format' => \is_string($value) ? $this->format($value, $locale) : null,
                 'filters' => $this->filters(\is_array($value) ? $value : [], $locale),
                 'rows', 'guestRecords', 'eventsCovered' => \is_int($value) ? $this->translator->trans('audit.entries', ['count' => $value], 'messages', $locale) : null,
-                'eventCount', 'guestCount' => \is_int($value) ? $this->localeNumbers->decimal($value, locale: $locale) : null,
+                'eventCount', 'guestCount', 'staffingEventCount' => \is_int($value) ? $this->localeNumbers->decimal($value, locale: $locale) : null,
                 'table' => $this->servingPlaceNames->named($value, $locale),
                 'endsOn' => \is_string($value) && Regex\matches($value, self::DAY) ? $this->day($value, $locale, 'yMMMd') : null,
                 default => \is_string($value) && '' !== Str\trim($value) ? $value : null,

@@ -72,6 +72,7 @@ final class BudgetWhatIfTest extends ApiTestCase
 
         self::assertSame([
             'currency' => 'GBP',
+            'staffPayExcluded' => false,
             'confirmed' => ['from' => '2900.50', 'to' => '2900.50', 'delta' => '0.00'],
             'potential' => ['from' => '2900.50', 'to' => '3000.50', 'delta' => '100.00'],
             'fullCostKnown' => true,
@@ -141,7 +142,7 @@ final class BudgetWhatIfTest extends ApiTestCase
     public function noChangesOrChangesThatCancelOutAnswerNoChange(): void
     {
         $this->add(self::CENTREPIECES);
-        $nothing = ['currency' => 'GBP', 'confirmed' => ['from' => '0.00', 'to' => '0.00', 'delta' => '0.00'], 'potential' => ['from' => '0.00', 'to' => '0.00', 'delta' => '0.00'], 'fullCostKnown' => true, 'lines' => [], 'ceiling' => null];
+        $nothing = ['currency' => 'GBP', 'staffPayExcluded' => false, 'confirmed' => ['from' => '0.00', 'to' => '0.00', 'delta' => '0.00'], 'potential' => ['from' => '0.00', 'to' => '0.00', 'delta' => '0.00'], 'fullCostKnown' => true, 'lines' => [], 'ceiling' => null];
 
         self::assertSame($nothing, $this->ask([]));
         self::assertSame($nothing, $this->ask([['change' => 'tables', 'by' => 2], ['change' => 'tables', 'by' => -2]]));

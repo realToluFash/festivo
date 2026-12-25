@@ -184,7 +184,7 @@ final readonly class RunningOrderProposer
                 'lengthMinutes' => $one['lengthMinutes'],
                 'title' => Str\trim($one['title']),
                 'place' => $text('place') ?? '',
-                'ownerName' => $text('ownerName') ?? '',
+                'ownerName' => $event->isStaffingErased() ? '' : $text('ownerName') ?? '',
                 'ownerRole' => $text('ownerRole') ?? '',
                 'wasStartsAt' => '',
                 'wasLengthMinutes' => self::NO_LENGTH,

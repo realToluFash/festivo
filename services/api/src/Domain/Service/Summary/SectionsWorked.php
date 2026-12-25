@@ -101,6 +101,10 @@ final readonly class SectionsWorked
      */
     private function people(Night $night, Closure $at, array $plates, array $requests): array
     {
+        if ($night->event->isStaffingErased()) {
+            return [];
+        }
+
         $accountOf = $this->rosterNames->accountOf($night->event);
         $nameOf = $this->rosterNames->of($night->event);
         $names = [];

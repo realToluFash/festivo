@@ -81,7 +81,7 @@ final class OrganisationExportTest extends ApiTestCase
         'members' => ['id', 'name', 'email', 'role', 'state', 'joined_at'],
         'invitations' => ['id', 'email', 'role', 'status', 'invited_by', 'created_at', 'expires_at', 'accepted_at', 'declined_at', 'revoked_at'],
         'requests_to_join' => ['id', 'name', 'email', 'message', 'asked_at', 'expires_at'],
-        'events' => ['id', 'name', 'type', 'status', 'starts_at', 'ends_at', 'time_zone', 'currency', 'venue_name', 'venue_address', 'reply_by', 'created_at'],
+        'events' => ['id', 'name', 'type', 'status', 'starts_at', 'ends_at', 'time_zone', 'currency', 'venue_name', 'venue_address', 'reply_by', 'created_at', 'staffing_erased_at', 'kept_worked_minutes'],
         'event_people' => ['event_id', 'held_by', 'member_id', 'name', 'address', 'address_kind', 'role', 'job_label'],
         'guests' => ['id', 'event_id', 'host_id', 'full_name', 'email', 'mobile', 'reply', 'replied_at', 'guest_group_id', 'allergens', 'diets', 'access_needs', 'needs_note', 'created_at'],
         'guest_groups' => ['id', 'event_id', 'name', 'created_at'],
@@ -115,7 +115,7 @@ final class OrganisationExportTest extends ApiTestCase
         'staff_jobs' => ['id', 'event_id', 'name', 'access', 'position', 'created_at'],
         'staff_shifts' => ['id', 'job_id', 'starts_at', 'ends_at', 'needed'],
         'staff_shift_people' => ['shift_id', 'staff_id'],
-        'staff_attendance' => ['shift_id', 'staff_id', 'removed_name', 'clocked_in_at', 'clocked_out_at', 'corrected_in_at', 'in_corrected_by', 'corrected_out_at', 'out_corrected_by'],
+        'staff_attendance' => ['shift_id', 'staff_id', 'removed_name', 'removed_pay', 'removed_amount_minor', 'removed_amount_currency', 'clocked_in_at', 'clocked_out_at', 'corrected_in_at', 'in_corrected_by', 'corrected_out_at', 'out_corrected_by'],
         'staff_rates' => ['id', 'event_id', 'job_id', 'staff_id', 'pay', 'amount_minor', 'amount_currency', 'set_at'],
         'staff_stations' => ['id', 'event_id', 'kind', 'name', 'section_id', 'lead_id', 'position', 'walk_position'],
         'staff_item_stations' => ['course_id', 'item_key', 'station_id'],
@@ -480,7 +480,7 @@ final class OrganisationExportTest extends ApiTestCase
         self::assertSame([[$shift, $job, '2026-11-14T15:00:00Z', '2026-11-14T22:30:00Z', 3]], Vec\map($table('staff_shifts'), static fn (array $row): array => Vec\values($row)));
         self::assertSame([[$shift, $staff]], Vec\map($table('staff_shift_people'), static fn (array $row): array => Vec\values($row)));
         self::assertSame(
-            [[$shift, $staff, null, '2026-11-14T15:02:00Z', '2026-11-14T22:41:00Z', '2026-11-14T15:00:00Z', 'Folake Adeyemi', '2026-11-14T22:30:00Z', 'Folake Adeyemi']],
+            [[$shift, $staff, null, null, null, null, '2026-11-14T15:02:00Z', '2026-11-14T22:41:00Z', '2026-11-14T15:00:00Z', 'Folake Adeyemi', '2026-11-14T22:30:00Z', 'Folake Adeyemi']],
             Vec\map($table('staff_attendance'), static fn (array $row): array => Vec\values($row)),
         );
         self::assertSame([[$rate, $eventId, $job, null, 'hourly', 150000, $currency, '2026-10-16T09:30:00Z']], Vec\map($table('staff_rates'), static fn (array $row): array => Vec\values($row)));

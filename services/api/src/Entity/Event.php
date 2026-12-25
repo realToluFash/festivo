@@ -185,6 +185,14 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: 'uuid', nullable: true)]
     private ?Uuid $madeFromEnquiryId = null;
 
+    /** Set by the fixed retention run (sc-206777): its staff, their hours and pay, and who was named on its schedule are gone, and none may be written again. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $staffingErasedAt = null;
+
+    /** The minutes everyone worked together, kept through that erasure only where they cannot say who worked them. */
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    private ?int $keptWorkedMinutes = null;
+
     /** Moved by CalendarChangeListener only when what a guest's calendar shows changes, so a pause leaves a subscribed calendar as it was (sc-3627). */
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $calendarSequence = 0;
@@ -478,6 +486,21 @@ class Event implements SoftDeletableInterface
     public function setBeforeYouComeTexts(bool $on): void
     {
         $this->beforeYouComeTexts = $on;
+    }
+
+    public function isStaffingErased(): bool
+    {
+        return null !== $this->staffingErasedAt;
+    }
+
+    public function getStaffingErasedAt(): ?DateTimeImmutable
+    {
+        return $this->staffingErasedAt;
+    }
+
+    public function getKeptWorkedMinutes(): ?int
+    {
+        return $this->keptWorkedMinutes;
     }
 
     public function getCalendarSequence(): int
