@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Doctrine\Interfaces\ServiceAttributionInterface;
 use App\Enum\RequestKind;
 use App\Enum\RequestOutcome;
 use DateTimeImmutable;
@@ -15,7 +16,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity]
 #[ORM\Table(name: 'guest_requests')]
 #[ORM\Index(name: 'idx_guest_request_event', columns: ['event_id'])]
-class GuestRequest
+class GuestRequest implements ServiceAttributionInterface
 {
     public const int WORDS_MAX = 200;
 
@@ -41,8 +42,8 @@ class GuestRequest
     private string $words;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
-    private User $raisedBy;
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?User $raisedBy;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $openedAt;
@@ -206,5 +207,18 @@ class GuestRequest
         $this->reason = $reason;
         $this->closedBy = $by;
         $this->closedAt = $at;
+    }
+
+    /** Still taken once whoever took it is erased (sc-207713), so nobody takes it again over its time; one whose taker's account was deleted is free to take. */
+    public function isTaken(): bool
+    {
+        return null !== $this->takenBy || (null !== $this->takenAt && $this->event->isServiceAttributionErased());
+    }
+
+    public function clearAttribution(): void
+    {
+        $this->raisedBy = null;
+        $this->takenBy = null;
+        $this->closedBy = null;
     }
 }

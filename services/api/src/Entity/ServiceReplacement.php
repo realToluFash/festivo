@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Doctrine\Interfaces\ServiceAttributionInterface;
 use App\Doctrine\Type\MillisecondDateTimeType;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
@@ -15,7 +16,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'service_replacements')]
 #[ORM\Index(name: 'idx_service_replacement_event', columns: ['event_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_service_replacement', columns: ['course_id', 'guest_id', 'item_key'])]
-class ServiceReplacement
+class ServiceReplacement implements ServiceAttributionInterface
 {
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -64,7 +65,7 @@ class ServiceReplacement
     private ?User $by;
 
     /** @param list<string> $plates */
-    public function __construct(MenuCourse $course, Guest $guest, string $itemKey, ?string $withKey, ?string $withName, array $plates, bool $bulk, bool $byGuest, DateTimeImmutable $at, User $by)
+    public function __construct(MenuCourse $course, Guest $guest, string $itemKey, ?string $withKey, ?string $withName, array $plates, bool $bulk, bool $byGuest, DateTimeImmutable $at, ?User $by)
     {
         $this->id = Uuid::v7();
         $this->event = $course->getEvent();
@@ -137,7 +138,7 @@ class ServiceReplacement
     }
 
     /** @param list<string> $plates */
-    public function chooseAgain(?string $withKey, ?string $withName, array $plates, bool $byGuest, DateTimeImmutable $at, User $by): void
+    public function chooseAgain(?string $withKey, ?string $withName, array $plates, bool $byGuest, DateTimeImmutable $at, ?User $by): void
     {
         $this->withKey = $withKey;
         $this->withName = $withName;
@@ -146,5 +147,15 @@ class ServiceReplacement
         $this->byGuest = $byGuest;
         $this->at = $at;
         $this->by = $by;
+    }
+
+    public function getEvent(): Event
+    {
+        return $this->event;
+    }
+
+    public function clearAttribution(): void
+    {
+        $this->by = null;
     }
 }

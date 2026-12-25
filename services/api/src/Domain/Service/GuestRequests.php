@@ -109,8 +109,8 @@ final readonly class GuestRequests
             $request->changePlate($at['guest'], $change->dish, $change->variant);
         }
 
-        $this->entityManager->persist($request);
-        $this->entityManager->flush();
+        // In one transaction, so ErasedServiceAttributionListener's lock on the event holds until the request is written.
+        $this->entityManager->wrapInTransaction(fn () => $this->entityManager->persist($request));
         $this->nudge($event);
 
         return $request;
@@ -165,7 +165,7 @@ final readonly class GuestRequests
                 throw new ApiException(ErrorCode::RequestNotTaken, 'service.request_moment');
             }
 
-            if (null !== $request->getTakenBy() || $request->isClosed()) {
+            if ($request->isTaken() || $request->isClosed()) {
                 throw new ApiException(ErrorCode::RequestNotTaken, 'service.request_taken');
             }
 
@@ -291,7 +291,7 @@ final readonly class GuestRequests
                     'reason' => $request->getReason(),
                 ],
                 'plate' => $plate,
-                'canTake' => !$request->isClosed() && null === $taker && RequestKind::Moment !== $request->getKind(),
+                'canTake' => !$request->isClosed() && !$request->isTaken() && RequestKind::Moment !== $request->getKind(),
                 'canDone' => null === ($plate['blocked'] ?? null) && $this->mayClose($request, $viewer, $closesMoments, $manage, needsManageWhenUntaken: true),
                 'canDecline' => $this->mayClose($request, $viewer, $closesMoments, $manage, needsManageWhenUntaken: false),
             ];
@@ -372,7 +372,7 @@ final readonly class GuestRequests
         return $closed;
     }
 
-    /** A moment is closed by whoever closes moments. Otherwise its taker closes it, anyone with service.manage closes any, and one nobody has taken is declined by anyone working the floor and marked Done only with service.manage. */
+    /** A moment is closed by whoever closes moments. Otherwise its taker closes it, anyone with service.manage closes any, one whose taker is erased (sc-207713) is closed by anyone working the floor, and one nobody has taken is declined by anyone working the floor and marked Done only with service.manage. */
     private function mayClose(GuestRequest $request, User $user, bool $closesMoments, bool $manage, bool $needsManageWhenUntaken): bool
     {
         if ($request->isClosed()) {
@@ -389,7 +389,7 @@ final readonly class GuestRequests
             return true;
         }
 
-        return $manage || (null === $taker && !$needsManageWhenUntaken);
+        return $manage || (null === $taker && ($request->isTaken() || !$needsManageWhenUntaken));
     }
 
     private function floorLead(Event $event): ?StaffMember

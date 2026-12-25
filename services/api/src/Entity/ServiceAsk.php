@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Doctrine\Interfaces\ServiceAttributionInterface;
 use App\Doctrine\Type\MillisecondDateTimeType;
 use App\Enum\AskEnd;
 use DateTimeImmutable;
@@ -16,7 +17,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'service_asks')]
 #[ORM\Index(name: 'idx_service_ask_event', columns: ['event_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_service_ask', columns: ['course_id', 'guest_id', 'item_key', 'run_out_at'])]
-class ServiceAsk
+class ServiceAsk implements ServiceAttributionInterface
 {
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -54,7 +55,7 @@ class ServiceAsk
     #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: AskEnd::class)]
     private ?AskEnd $ended = null;
 
-    public function __construct(ServiceItem $item, Guest $guest, DateTimeImmutable $runOutAt, DateTimeImmutable $askedAt, User $askedBy)
+    public function __construct(ServiceItem $item, Guest $guest, DateTimeImmutable $runOutAt, DateTimeImmutable $askedAt, ?User $askedBy)
     {
         $this->id = Uuid::v7();
         $this->event = $item->getEvent();
@@ -117,11 +118,21 @@ class ServiceAsk
         $this->endedAt = $at;
     }
 
-    public function reopen(DateTimeImmutable $at, User $by): void
+    public function reopen(DateTimeImmutable $at, ?User $by): void
     {
         $this->askedAt = $at;
         $this->askedBy = $by;
         $this->ended = null;
         $this->endedAt = null;
+    }
+
+    public function getEvent(): Event
+    {
+        return $this->event;
+    }
+
+    public function clearAttribution(): void
+    {
+        $this->askedBy = null;
     }
 }

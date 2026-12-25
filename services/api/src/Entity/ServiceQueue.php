@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Doctrine\Interfaces\ServiceAttributionInterface;
 use App\Doctrine\Type\MillisecondDateTimeType;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
@@ -13,7 +14,7 @@ use Symfony\Component\Uid\Uuid;
 /** The order a section's tables get their trays (sc-36033), by serving-table key. A key no longer in the section is passed over, and one not here joins the end. */
 #[ORM\Entity]
 #[ORM\Table(name: 'service_queues')]
-class ServiceQueue
+class ServiceQueue implements ServiceAttributionInterface
 {
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -103,5 +104,10 @@ class ServiceQueue
     public function getChangedAt(): ?DateTimeImmutable
     {
         return $this->changedAt;
+    }
+
+    public function clearAttribution(): void
+    {
+        $this->changedBy = null;
     }
 }

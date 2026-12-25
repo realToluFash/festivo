@@ -74,7 +74,7 @@ final readonly class ServiceRead
         $carriedBy = [];
 
         foreach ($onTrays as $plate) {
-            $carriedBy[$plate->getGuest()->getId()->toRfc4122()][] = $plate->getTray()?->getWaiter()->getId()->toRfc4122();
+            $carriedBy[$plate->getGuest()->getId()->toRfc4122()][] = $plate->getTray()?->getWaiter()?->getId()->toRfc4122();
         }
 
         $isYou = null === $viewer ? static fn (StaffMember $one): bool => false : $this->rosterNames->isTheirs($event, $viewer['user']);

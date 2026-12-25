@@ -10,6 +10,7 @@ use App\Entity\MenuCourse;
 use App\Entity\ServicePlate;
 use App\Entity\ServiceTray;
 use App\Entity\StaffMember;
+use App\Entity\User;
 use App\Enum\PlateStage;
 use App\Enum\ServicePhase;
 use App\Repository\MenuCourseRepository;
@@ -72,7 +73,7 @@ final readonly class HowItsGoing
                 'leftEach' => 0 === $people ? null : (int) Math\ceil($left / $people),
                 'waiters' => Vec\map($one['people'], static function (StaffMember $person) use ($trays, $plates, $accountOf, $nameOf): array {
                     $account = $accountOf($person);
-                    $theirs = null === $account ? [] : Vec\filter($trays, static fn (ServiceTray $tray): bool => $tray->getWaiter()->getId()->equals($account->getId()));
+                    $theirs = null === $account ? [] : Vec\filter($trays, static fn (ServiceTray $tray): bool => $tray->getWaiter() === $account);
 
                     return [
                         'id' => $person->getId()->toRfc4122(),
@@ -124,7 +125,10 @@ final readonly class HowItsGoing
         });
     }
 
-    /** @param list<ServicePlate> $plates */
+    /**
+     * @param list<ServicePlate>    $plates
+     * @param Closure(User): string $nameOf
+     */
     private static function tray(ServiceTray $tray, array $plates, Closure $nameOf): array
     {
         $on = Vec\filter($plates, static fn (ServicePlate $plate): bool => $plate->getTray() === $tray);
@@ -138,7 +142,7 @@ final readonly class HowItsGoing
             'expected' => Dict\from_entries(Vec\map($on, static fn (ServicePlate $plate): array => [$plate->getId()->toRfc4122(), $plate->getStage()->value])),
             'stage' => (Iter\first($open) ?? Iter\first($on))?->getStage()->value,
             'paused' => null !== $pause,
-            'waiter' => ['id' => $tray->getWaiter()->getId()->toRfc4122(), 'name' => $nameOf($tray->getWaiter())],
+            'waiter' => TrayRead::person($tray->getWaiter(), $nameOf),
         ];
     }
 
