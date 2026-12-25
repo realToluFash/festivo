@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useEffect, useRef } from 'react';
+import { type ReactNode, useRef } from 'react';
 import {
   Platform,
   Pressable,
@@ -48,7 +48,7 @@ import {
 import { AccessRequests } from './SeatingRequests.tsx';
 import { SeatingLinkHead } from '../../components/seating/SeatingLinkHead.tsx';
 import { SelectPair, SnapRow } from '../../components/seating/SeatingPanelFit.tsx';
-import { RevealContext, Revealed } from '../../components/seating/SeatingReveal.tsx';
+import { RefusalInSight, Revealed } from '../../components/seating/SeatingReveal.tsx';
 import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
 import { SeatingSectionRow } from '../../components/seating/SeatingSectionRow.tsx';
 import {
@@ -520,18 +520,6 @@ export function SectionColour({ m, go }: { m: Seating; go: Go }) {
   );
 }
 
-/** Close can refuse a name with the error below the panel's foot, where the tap seems to do nothing. */
-function RefusalInSight({ error, children }: { error: string | null; children: ReactNode }) {
-  const reveal = useContext(RevealContext);
-  const field = useRef<ViewInstance>(null);
-  useEffect(() => {
-    if (error == null) return undefined;
-    const frame = requestAnimationFrame(() => reveal(field.current, field.current));
-    return () => cancelAnimationFrame(frame);
-  }, [error, reveal]);
-  return <View ref={field}>{children}</View>;
-}
-
 function SectionForm({ m, go, docked }: { m: Seating; go: Go; docked: boolean }) {
   const f = m.sectionForm;
   const adding = m.arrange === 'sectionAdd';
@@ -546,7 +534,7 @@ function SectionForm({ m, go, docked }: { m: Seating; go: Go; docked: boolean })
         line={adding ? undefined : W.appliesOnLeaveOrColour}
         onClose={() => go({ type: 'arrange', shows: 'room' })}
       />
-      <RefusalInSight error={f.error}>
+      <RefusalInSight refusal={f.error}>
         <FieldBox
           label={W.name}
           value={f.name}

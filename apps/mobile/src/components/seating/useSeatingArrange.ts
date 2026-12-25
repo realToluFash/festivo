@@ -5,7 +5,7 @@ import type {
   TableShape,
 } from '@soirely/api-client';
 import { type FloorItem, overlappingIds } from '@soirely/domain';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../api.ts';
@@ -21,6 +21,7 @@ import {
   snapper,
 } from '../../kit/seatingArrange.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
+import { sectionNameRefused } from '../../kit/seatingSectionName.ts';
 import { type WriterHooks, newestOf, seatingWriter } from '../../kit/seatingWrites.ts';
 import { placeName } from '../../kit/seatingWords.ts';
 
@@ -30,6 +31,24 @@ export type PanelShows =
   | { kind: 'roomSettings' }
   | { kind: 'sectionAdd' }
   | { kind: 'sectionEdit'; id: string };
+
+/** Edit section's Name: what was typed, null until something is, and the last name sent or refused, which leaving does not try again. */
+interface SectionName {
+  typed: string | null;
+  tried: string | null;
+}
+
+const UNTYPED: SectionName = { typed: null, tried: null };
+const ADDED_SECTION = 'section';
+
+/** The key a section's form keeps its refusal under. */
+export const sectionField = (id: string | null) =>
+  id == null ? ADDED_SECTION : `${ADDED_SECTION}.${id}`;
+
+function formField(shows: PanelShows): string | null {
+  if (shows.kind === 'sectionAdd') return sectionField(null);
+  return shows.kind === 'sectionEdit' ? sectionField(shows.id) : null;
+}
 
 export interface Said {
   words: string;
@@ -42,6 +61,7 @@ export function useSeatingArrange({
   event,
   seating,
   rows,
+  editable,
   offline,
   adopt,
   reload,
@@ -52,6 +72,7 @@ export function useSeatingArrange({
   event: OrganisationEvent;
   seating: Seating | null;
   rows: readonly ListRow[];
+  editable: boolean;
   /** Placing stops, and a drag the drop interrupted sends nothing when it ends (sc-5034). */
   offline: boolean;
   adopt: (seating: Seating) => void;
@@ -70,6 +91,9 @@ export function useSeatingArrange({
   if (offline && placing != null) setPlacing(null);
   const [another, setAnother] = useState(false);
   const [shows, setShows] = useState<PanelShows>({ kind: 'room' });
+  const [sectionName, setSectionName] = useState(UNTYPED);
+  /** The section whose form just closed, which its list brings into view once. */
+  const [backToSection, setBackToSection] = useState<string | null>(null);
   const [refusals, setRefusals] = useState<Record<string, { words: string }>>({});
   const system = seating?.measurementSystem ?? 'metric';
   const plan = seating?.plan ?? null;
@@ -85,6 +109,19 @@ export function useSeatingArrange({
       return rest;
     });
 
+  const show = (next: PanelShows) => {
+    const left = formField(shows);
+    if (left != null) clearRefusal(left);
+    setShows(next);
+    setSectionName(UNTYPED);
+    setBackToSection(null);
+  };
+  const openField = formField(shows);
+  const editingSection = useRef(false);
+  useLayoutEffect(() => {
+    editingSection.current = shows.kind === 'sectionEdit';
+  }, [shows]);
+
   const [writer] = useState(() => seatingWriter(quiet));
   useEffect(
     () =>
@@ -92,12 +129,14 @@ export function useSeatingArrange({
         adopt,
         saveLine: savingListener(setSave, onSaving),
         changed: (error, item) => {
+          setSectionName((now) => ({ ...now, tried: null }));
           tell({ tone: 'amber', words: refusedStepWords(t, error.problem.changedBy, item) });
           reload();
         },
         refused: (error, field) => {
           const said = Object.values(error.fieldErrors())[0] ?? t('seating.notSaved');
-          if (field != null) refuse(field, said);
+          const formClosed = field?.startsWith(ADDED_SECTION) === true && field !== openField;
+          if (field != null && !formClosed) refuse(field, said);
           else tell({ tone: 'amber', words: said });
         },
         accepted: (field) => {
@@ -105,9 +144,42 @@ export function useSeatingArrange({
         },
       }),
 
-    [writer, adopt, reload, tell, onSaving, t],
+    [writer, adopt, reload, tell, onSaving, openField, t],
   );
   useEffect(() => writer.seen(seating), [writer, seating]);
+
+  /** Saves the name typed in Edit section. False where it is refused, once: the same name is let go the next time (sc-209767). */
+  const applySectionName = (): boolean => {
+    if (shows.kind !== 'sectionEdit' || sectionName.typed == null || !editable) return true;
+    const section = plan?.sections.find((one) => one.id === shows.id);
+    const name = sectionName.typed.trim();
+    if (plan == null || section == null || name === section.name || name === sectionName.tried)
+      return true;
+    setSectionName((now) => ({ ...now, tried: name }));
+    const refused = sectionNameRefused(t, plan.sections, section.id, name);
+    if (refused != null) {
+      refuse(sectionField(section.id), refused);
+      return false;
+    }
+    void writer.write(
+      (latest) =>
+        api.changeSeatingSection(
+          event.id,
+          section.id,
+          { name },
+          latest?.plan?.sections.find((one) => one.id === section.id)?.version ?? section.version,
+        ),
+      { field: sectionField(section.id) },
+    );
+    return true;
+  };
+  /** A tap on the plan never takes the focus out of Name, so every way out of Edit section asks first. */
+  const leaveSection = (): boolean => {
+    if (shows.kind !== 'sectionEdit') return true;
+    if (!applySectionName()) return false;
+    show({ kind: 'room' });
+    return true;
+  };
 
   const step = (item: FloorItem, change: Parameters<typeof arranged>[2], field?: string) => {
     if (plan == null || offline) return;
@@ -148,9 +220,11 @@ export function useSeatingArrange({
 
     void writer.add(made, (now, id) => {
       const added = findRow(now, id);
-      setChoice(itemChosen(id));
-      setShows({ kind: 'room' });
-      onAdded();
+      if (!editingSection.current) {
+        setChoice(itemChosen(id));
+        show({ kind: 'room' });
+        onAdded();
+      }
       if (added == null) return null;
       if (at == null || now.plan == null) {
         tell({ tone: 'done', words: t('seating.addedNearest', { name: floorItemName(t, added) }) });
@@ -170,16 +244,20 @@ export function useSeatingArrange({
   return {
     chosen,
     chosenRow,
-    choose: (id: string | null) => {
+    /** False where Edit section keeps its form open on a refused name. */
+    choose: (id: string | null): boolean => {
+      if (!leaveSection()) return false;
       setChoice(itemChosen(id));
       setRefusals({});
-      setShows({ kind: 'room' });
+      show({ kind: 'room' });
+      return true;
     },
     chair,
     chooseChair: (id: string, seat: number) => {
+      if (!leaveSection()) return;
       setChoice(chairChosen(choice, id, seat));
       setRefusals({});
-      setShows({ kind: 'room' });
+      show({ kind: 'room' });
     },
     snap,
     snapOn,
@@ -187,30 +265,47 @@ export function useSeatingArrange({
     save,
     tryAgain: writer.tryAgain,
     placing,
-    startPlacing: (shape: TableShape) => {
+    startPlacing: (shape: TableShape): boolean => {
+      if (!leaveSection()) return false;
       setChoice(itemChosen(null));
       setPlacing({ kind: 'table', shape });
+      return true;
     },
     stopPlacing: () => setPlacing(null),
     another,
     setAnother,
     placeAt: (at: [number, number]) => {
-      if (placing != null) add({ shape: placing.shape }, at);
+      if (placing != null && (another || leaveSection())) add({ shape: placing.shape }, at);
     },
     placeCentre: () => {
-      if (placing != null) add({ shape: placing.shape }, null);
+      if (placing != null && leaveSection()) add({ shape: placing.shape }, null);
     },
-    addRow: () => add('row', null),
-    addSeat: () => add('seat', null),
+    addRow: () => {
+      if (leaveSection()) add('row', null);
+    },
+    addSeat: () => {
+      if (leaveSection()) add('seat', null);
+    },
     shows,
-    setShows,
+    setShows: show,
+    sectionName: sectionName.typed,
+    typeSectionName: (typed: string) => {
+      setSectionName({ typed, tried: null });
+      if (openField != null) clearRefusal(openField);
+    },
+    applySectionName,
+    closeSection: () => {
+      if (shows.kind !== 'sectionEdit' || !leaveSection()) return;
+      setBackToSection(shows.id);
+    },
+    backToSection,
     refusals,
     refuse,
     clearRefusal,
     overlaps,
     write: writer.write,
     move: (row: ListRow, at: [number, number]) => {
-      setChoice((now) => (now.chosen === row.id ? now : itemChosen(row.id)));
+      if (leaveSection()) setChoice((now) => (now.chosen === row.id ? now : itemChosen(row.id)));
       step(row.item, { xCm: at[0], yCm: at[1] });
     },
     resize: (row: ListRow, size: { widthCm: number; lengthCm: number }) => step(row.item, size),

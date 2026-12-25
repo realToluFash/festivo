@@ -58,6 +58,18 @@ export function Revealed({
   );
 }
 
+/** Leaving a form can refuse its field with the error below the panel's foot, where the tap seems to do nothing: each new `refusal` brings the field and its error into sight. */
+export function RefusalInSight({ refusal, children }: { refusal: unknown; children: ReactNode }) {
+  const reveal = useContext(RevealContext);
+  const field = useRef<ViewInstance>(null);
+  useEffect(() => {
+    if (refusal == null) return undefined;
+    const frame = requestAnimationFrame(() => reveal(field.current, field.current));
+    return () => cancelAnimationFrame(frame);
+  }, [refusal, reveal]);
+  return <View ref={field}>{children}</View>;
+}
+
 /** What a scroll view needs to reveal: its ref, its offset as its onScroll keeps it, and the reveal its context carries; `top` is what floats over its first lines, and the keys, while up, are its foot. A `column` around it scrolls first. */
 export function useReveal(top: number, column: ListColumn | null = null) {
   const scroller = useRef<ScrollViewInstance>(null);
