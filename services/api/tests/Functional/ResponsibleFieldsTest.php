@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Organisation\Handover\ResponsibleFields;
+use App\Entity\AccountDeletion;
+use App\Entity\AppleAuthorisation;
 use App\Entity\AuditExport;
 use App\Entity\BudgetShareLink;
 use App\Entity\BudgetTemplate;
@@ -119,6 +121,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
 
     /** Every other field naming a person, and why it is not work a departing member hands over. */
     private const array NOT_WORK = [
+        AccountDeletion::class . '::user' => self::ACCOUNT,
+        AppleAuthorisation::class . '::user' => self::ACCOUNT,
         AuditExport::class . '::askedBy' => self::REQUEST,
         BudgetShareLink::class . '::createdBy' => self::HISTORY,
         BudgetTemplate::class . '::savedBy' => self::HISTORY,

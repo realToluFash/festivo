@@ -25,7 +25,7 @@ final readonly class HttpAppleGrants implements AppleGrantsInterface
         #[SensitiveParameter]
         private AppleClientSecret $appleClientSecret,
         #[Autowire(env: 'OAUTH_APPLE_TOKEN_URI')]
-        private string $tokenEndpoint,
+        private string $redemptionEndpoint,
         #[Autowire(env: 'OAUTH_APPLE_REVOKE_URI')]
         private string $revocationEndpoint,
         #[Autowire(env: 'OAUTH_APPLE_WEB_CLIENT_ID')]
@@ -50,7 +50,7 @@ final readonly class HttpAppleGrants implements AppleGrantsInterface
         }
 
         try {
-            $response = $this->httpClient->request('POST', $this->tokenEndpoint, [
+            $response = $this->httpClient->request('POST', $this->redemptionEndpoint, [
                 'timeout' => self::TIMEOUT_SECONDS,
                 'body' => [
                     'grant_type' => 'authorization_code',

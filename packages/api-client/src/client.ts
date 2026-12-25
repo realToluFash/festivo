@@ -2185,7 +2185,6 @@ export class ApiClient {
     );
   }
 
-  /** For an answer that was lost: null when that proof deleted nothing. */
   async deletionReceipt(proof: string): Promise<AccountDeletionReceipt | null> {
     try {
       return asDeletionReceipt(
