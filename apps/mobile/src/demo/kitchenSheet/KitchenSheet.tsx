@@ -107,7 +107,7 @@ export function KitchenSheetPage({
   }, []);
 
   const heading = (
-    <View>
+    <View style={layout === 'phone' && styles.underBack}>
       <Text size={15} style={styles.secondary}>
         {event.name}
       </Text>
@@ -203,15 +203,17 @@ function FinalNumbers({ s, go, event, lang, locale, give }: Here & { give: Butto
           )}
           {!s.asking && <Status {...{ s, go, event, lang, locale }} />}
           {s.manages && (
-            <View style={layout === 'portrait' && !large ? styles.giveFit : styles.giveFull}>
-              <PrimaryButton
-                ref={give}
-                label={w.give}
-                off={!canGive(s) && s.attempt !== 'making'}
-                onPress={() => go({ type: 'ask' })}
-                {...(unknown ? { accessibilityHint: w.why } : {})}
-                testID="kitchen.give"
-              />
+            <View style={styles.give}>
+              <View style={layout === 'portrait' && !large ? styles.giveFit : null}>
+                <PrimaryButton
+                  ref={give}
+                  label={w.give}
+                  off={!canGive(s) && s.attempt !== 'making'}
+                  onPress={() => go({ type: 'ask' })}
+                  {...(unknown ? { accessibilityHint: w.why } : {})}
+                  testID="kitchen.give"
+                />
+              </View>
               {unknown && (
                 <Text size={14} style={styles.secondary} testID="kitchen.why">
                   {w.why}
@@ -558,7 +560,7 @@ export function KitchenMenu({
 
   return (
     <>
-      <View>
+      <View style={layout === 'phone' && styles.underBack}>
         <Text size={15} style={styles.secondary}>
           {event.name}
         </Text>
@@ -625,6 +627,7 @@ const styles = StyleSheet.create({
   accent: { color: tokens.colorAccentText },
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
+  underBack: { paddingTop: tokens.spaceSm },
   titleRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -678,8 +681,8 @@ const styles = StyleSheet.create({
   status: { gap: tokens.spaceSm },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   lineMark: { marginTop: tokens.spaceHair },
-  giveFull: { gap: tokens.spaceXs },
-  giveFit: { alignSelf: 'flex-start', minWidth: 280, gap: tokens.spaceXs },
+  give: { gap: tokens.spaceXs },
+  giveFit: { alignSelf: 'flex-start', minWidth: 280 },
   copy: {
     paddingTop: tokens.spaceLg,
     paddingBottom: tokens.spaceXs,
@@ -704,7 +707,7 @@ const styles = StyleSheet.create({
   bar: { height: 14, borderRadius: 7, backgroundColor: tokens.colorInset },
   courses: { gap: tokens.spaceMd },
   coursesTwo: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceMd },
-  half: { flexGrow: 1, flexBasis: '45%' },
+  half: { flexBasis: '48%', flexGrow: 0 },
   sharing: {
     ...StyleSheet.absoluteFill,
     zIndex: 50,

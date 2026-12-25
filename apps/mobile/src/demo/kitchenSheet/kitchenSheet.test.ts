@@ -15,6 +15,7 @@ import {
   canGive,
   copyLine,
   dueDay,
+  kitchenAreaOf,
   kitchenMilestones,
   kitchenOf,
   kitchenStateOf,
@@ -226,10 +227,12 @@ describe('the state links', () => {
       expect(href.includes('area=menu')).toBe(
         !state.startsWith('kitchenOverview') && state !== 'kitchenSecondEvent',
       );
+      expect(kitchenAreaOf(state)).toBe(href.includes('area=menu') ? 'menu' : null);
       expect(kitchenOf(state).open != null).toBe(
         href.includes('area=menu') && !state.startsWith('kitchenMenu'),
       );
     }
     expect(kitchenStateOf('menu')).toBeNull();
+    expect(kitchenAreaOf(null)).toBeNull();
   });
 });

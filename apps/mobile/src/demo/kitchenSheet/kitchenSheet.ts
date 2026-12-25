@@ -578,9 +578,14 @@ export function kitchenOf(state: KitchenState | null): Kitchen {
     : { ...START, ...kitchenStart(state).start };
 }
 
+/** The area a state link opens by itself, so a link without ?area= still lands on its page. */
+export function kitchenAreaOf(state: KitchenState | null): 'menu' | null {
+  return state == null || kitchenStart(state).on === 'overview' ? null : 'menu';
+}
+
 export const KITCHEN_SHEET_BOARDS = (Object.keys(KITCHEN_STATES) as KitchenState[]).map((state) => {
-  const { title, what, on, event = 'evt-wed-4', lang } = kitchenStart(state);
-  const area = on === 'overview' ? '' : 'area=menu&';
+  const { title, what, event = 'evt-wed-4', lang } = kitchenStart(state);
+  const area = kitchenAreaOf(state) == null ? '' : 'area=menu&';
 
   return {
     state,

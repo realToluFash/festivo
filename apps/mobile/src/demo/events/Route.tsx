@@ -30,7 +30,7 @@ import { autoStateOf } from '../messages/AutomaticModel.ts';
 import { CopyCut, copyCutOf } from '../messages/CopyCut.ts';
 import { messagesStateOf } from '../messages/MessagesModel.ts';
 import { seatingStateOf } from '../seating/SeatingModel.ts';
-import { kitchenStateOf } from '../kitchenSheet/kitchenSheet.ts';
+import { kitchenAreaOf, kitchenStateOf } from '../kitchenSheet/kitchenSheet.ts';
 import { kitchenLangOf } from '../kitchenSheet/kitchenWords.ts';
 import { shareStart, shareStateOf } from '../shareTables/shareTables.ts';
 import { guestsFromOf, guestsStateOf } from '../guests/GuestsModel.ts';
@@ -231,7 +231,8 @@ export function EventRoute() {
     refreshing: params.refreshing === '1',
     bell: params.bell === 'open',
   };
-  const area = areaOf(params.area);
+  const kitchen = kitchenStateOf(params.state);
+  const area = areaOf(params.area) ?? kitchenAreaOf(kitchen);
   const staff = area === 'staff' ? rosterStateOf(params.staff) : null;
   const briefing = area === 'staff' ? briefingStateOf(params.briefing) : null;
   const shift = area === 'staff' ? shiftStateOf(params.shift) : null;
@@ -246,7 +247,6 @@ export function EventRoute() {
   const messages = area === 'messages' ? messagesStateOf(params.state) : null;
   const auto = area === 'messages' && params.auto != null ? autoStateOf(params.auto) : null;
   const share = shareStateOf(params.state);
-  const kitchen = kitchenStateOf(params.state);
   const shareOpens = shareStart(share);
   const seating = shareOpens.plan ?? (area === 'seating' ? seatingStateOf(params.state) : null);
   // Without seating.read the event has no Seating, as Budget and Staff without theirs (sc-209020).
