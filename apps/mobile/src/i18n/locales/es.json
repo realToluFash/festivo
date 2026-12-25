@@ -3283,13 +3283,13 @@
     "lasts": "Duración",
     "item": "Elemento",
     "owner": "Responsable",
-    "role": "Role",
+    "role": "Función",
     "start": "Empezar",
     "finish": "Terminar",
     "startNamed": "Empezar «{{title}}»",
     "finishNamed": "Terminar «{{title}}»",
     "markFailed": "No se ha guardado. Compruebe la conexión y vuelva a intentarlo.",
-    "alreadyStarted": "This item has already started.",
+    "alreadyStarted": "Este elemento ya ha empezado.",
     "now": "Ahora",
     "next": "A continuación",
     "then": "Después",
@@ -5262,10 +5262,10 @@
     "emptyLine": "Las horas aparecerán aquí cuando haya personas asignadas a turnos."
   },
   "staffingErased": {
-    "title": "Staff details were erased",
-    "line": "Names, hours for each person and pay for this event were erased after it ended. They can’t come back.",
-    "worked": "{{hours}} worked in all",
-    "hidden": "The hours are not shown, because they could show who worked."
+    "title": "Se eliminaron los datos del personal",
+    "line": "Se eliminaron los nombres, las horas y la remuneración de cada persona tras el evento. Estos datos no se pueden recuperar.",
+    "worked": "Total de horas trabajadas: {{hours}}",
+    "hidden": "No se muestran las horas porque podrían revelar quién trabajó."
   },
   "stations": {
     "saidOffLead": "{{name}} ha dejado {{station}}, que ahora no tiene responsable."
@@ -6623,7 +6623,7 @@
     },
     "notPriced": "Sin precio",
     "notCounted": "Sin contar",
-    "staffPayErased": "Staff pay was erased",
+    "staffPayErased": "Se eliminaron los pagos al personal",
     "excludesStaffPay": "No incluye los pagos al personal.",
     "noPriceYet": "Aún sin precio",
     "nothingYet": "Todavía nada",
@@ -6702,7 +6702,7 @@
     "ceiling": {
       "title": "Tope",
       "row": "Todo el evento · {{amount}}",
-      "notCompared": "Ceiling {{amount}} · not compared",
+      "notCompared": "Tope de {{amount}} · sin comparar",
       "state": {
         "within": "Dentro",
         "close": "Cerca",
@@ -6715,7 +6715,7 @@
         "ifAll": "Si vienen todos, el total sería de {{ifAll}}, frente a un tope de {{ceiling}}.",
         "nothingYet": "Aquí aún no se ha calculado ningún coste.",
         "nothingAllowed": "Aquí no hay ningún coste calculado; cualquier importe superaría el tope.",
-        "notCompared": "Not compared with the costs, because staff pay was erased."
+        "notCompared": "No se compara con los costes porque se eliminaron los pagos al personal."
       }
     },
     "payers": {
