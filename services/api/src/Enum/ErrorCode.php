@@ -138,6 +138,7 @@ enum ErrorCode: string
     case ContactInvalid = 'contact_invalid';
     case CheckInClosed = 'check_in_closed';
     case StaffNumberShared = 'staff_number_shared';
+    case StaffBatchChanged = 'staff_batch_changed';
     case StaffJobStaffed = 'staff_job_staffed';
     case StaffJobWorked = 'staff_job_worked';
     case StaffShiftWorked = 'staff_shift_worked';
@@ -298,7 +299,7 @@ enum ErrorCode: string
             self::PreconditionRequired => 428,
             self::MessagesStopped => 409,
             self::EventCurrencyInUse, self::EventStateInvalid, self::EventConcluded, self::EventPaused, self::EventHostRequired, self::EventCallOffFirst, self::EnquiryHasEvent, self::EnquiryNotOpen => 409,
-            self::StaffShiftStarted, self::StaffingErased => 409,
+            self::StaffShiftStarted, self::StaffingErased, self::StaffBatchChanged => 409,
             self::BudgetHasCosts, self::BudgetHasNoCosts, self::BudgetChangedSinceDraft, self::VendorAlreadyQuoted, self::QuoteUnchanged, self::PaymentsAlreadyScheduled, self::VendorOwed, self::PaymentAlreadyPaid, self::PaymentCancelled, self::PayerLimit, self::PayerCoversCosts => 409,
             self::PlanLimitReached, self::DraftingOff, self::EventCapacityReached, self::PlanRequired, self::BillingReadOnly => 403,
             self::PlanSoldByContract, self::PlanNotPriced, self::NothingPaidThroughProvider, self::PlanChangeUnavailable, self::PlanRenewing, self::PaymentRefused => 409,

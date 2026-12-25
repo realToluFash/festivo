@@ -145,6 +145,7 @@ final readonly class StaffingEraser
                 SQL,
             [...$now, 'cancelled' => NotificationDeliveryStatus::Cancelled->value, 'staff' => NotificationAudienceKind::Staff->value],
         );
+        $run('DELETE FROM staff_batches WHERE event_id IN (:events)');
         $run('DELETE FROM staff_members WHERE event_id IN (:events)');
         $run('DELETE FROM phone_sign_ins WHERE door_code_id IN (SELECT id FROM door_codes WHERE event_id IN (:events))');
         $run('DELETE FROM door_code_redemptions WHERE door_code_id IN (SELECT id FROM door_codes WHERE event_id IN (:events))');

@@ -17,6 +17,7 @@ use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\EventPhase;
 use App\Enum\RecordedDeletionKind;
+use App\Enum\StaffSource;
 use App\Http\Exception\ApiException;
 use App\Repository\StaffMemberRepository;
 use App\Repository\StaffShiftRepository;
@@ -26,7 +27,7 @@ use Psl\Iter;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** The audit holds who and when only: no name or contact detail outlives the erasure. */
+/** The audit holds who, when and how they were added only: no name or contact detail outlives the erasure. */
 final readonly class StaffRoster
 {
     public const string ADDED = 'staff.added';
@@ -64,7 +65,7 @@ final readonly class StaffRoster
             $entry = new StaffMember($event, $details->fullName, $details->mobile, $details->email, $this->rosterMemberMatch->of($event->getOrganisation(), $details));
             $entry->setJob($job);
             $this->entityManager->persist($entry);
-            $this->audit(self::ADDED, $entry, $by);
+            self::recordAdded($this->auditor, $entry, $by, StaffSource::Typed);
 
             if (null !== $shift) {
                 $this->staffPlan->assignWithin($shift, $entry, $by);
@@ -159,6 +160,11 @@ final readonly class StaffRoster
         }
 
         return $theirs;
+    }
+
+    public static function recordAdded(Auditor $auditor, StaffMember $entry, User $by, StaffSource $source): void
+    {
+        $auditor->record(self::ADDED, 'StaffMember', $entry->getId(), Actor::User, $by->getId(), $by->getName(), ['source' => [null, $source->value]]);
     }
 
     private function audit(string $action, StaffMember $entry, User $by): void
