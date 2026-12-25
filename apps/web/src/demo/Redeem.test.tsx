@@ -67,6 +67,25 @@ describe('the 18+ box over Send code (sc-206778)', () => {
     expect(screen.getByRole('heading', { name: 'Check WhatsApp' })).toBeDefined();
   });
 
+  it('keeps focus on the box when the press beats the page’s first focus', async () => {
+    const router = createMemoryRouter(routes, { initialEntries: ['/demo/redeem?state=event'] });
+    const pressed = new Promise<void>((done) => {
+      const watch = new MutationObserver(() => {
+        const send = screen.queryByRole('button', { name: 'Send code' });
+        if (send == null) return;
+        watch.disconnect();
+        fireEvent.click(send);
+        done();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+    render(<RouterProvider router={router} />);
+    await pressed;
+
+    await screen.findByText(ADULT.blank);
+    expect(document.activeElement).toBe(adultBox());
+  });
+
   it('says nothing on a box ticked and unticked again until the next press', async () => {
     await redeem('event');
     type('Your name', '');
