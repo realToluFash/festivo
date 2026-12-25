@@ -121,8 +121,9 @@ final readonly class RecentProof
                 }
             } catch (ApiException $refusal) {
                 $members = [...$refusal->members, 'pendingProof' => $plain];
-                if (ErrorCode::TwoFactorRequired === $refusal->errorCode && null !== $vouched) {
-                    $members['providerEmail'] = $vouched;
+                if (ErrorCode::TwoFactorRequired === $refusal->errorCode) {
+                    $members['factors'] = $this->secondFactors->askable($user);
+                    $members += null === $vouched ? [] : ['providerEmail' => $vouched];
                 }
 
                 throw new ApiException(

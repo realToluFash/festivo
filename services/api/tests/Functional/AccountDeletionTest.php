@@ -230,6 +230,7 @@ final class AccountDeletionTest extends ApiTestCase
         $asked = $this->send('POST', '/api/account-deletion/start', ['email' => self::ADDRESS, 'password' => self::PASSWORD]);
         self::assertSame(ErrorCode::TwoFactorRequired->type(), $asked['type'] ?? null);
         self::assertArrayNotHasKey('accessToken', $asked);
+        self::assertSame(['app' => true, 'passkeys' => false], $asked['factors'] ?? null);
 
         $opened = $this->send('POST', '/api/account-deletion/two-factor', ['pendingProof' => $asked['pendingProof'], 'code' => $this->codeNow()]);
         self::assertSame(200, $this->statusCode(), Json\encode($opened));
