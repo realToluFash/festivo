@@ -11071,7 +11071,7 @@
         "billing_account": "Compte de facturation"
       },
       "changeNone": "Aucune valeur",
-      "changeTo": "→",
+      "changeTo": "à",
       "agentLine": "Par {{name}} · Motif : {{reason}}",
       "account": {
         "currency": "Devise",

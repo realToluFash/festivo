@@ -11070,7 +11070,7 @@
         "scheduled_plan": "Plano a partir do próximo período",
         "billing_account": "Conta de faturação"
       },
-      "changeNone": "Nenhum",
+      "changeNone": "Nenhum valor",
       "changeTo": "para",
       "agentLine": "Por {{name}} · Motivo: {{reason}}",
       "account": {
