@@ -7251,13 +7251,13 @@
       "keepSharing": "Continuer le partage",
       "readOnly": "Vous pouvez consulter ce partage. Pour le modifier, il faut l’autorisation de gérer le plan de table.",
       "notSharedText": "Tables non partagées",
-      "sharing": "Sharing tables…",
-      "stopping": "Stopping sharing…",
-      "stopFailed": "We could not stop sharing the tables. Check your connection and try again.",
-      "unsure": "We could not confirm whether the tables are shared with guests.",
-      "still": "We still cannot confirm whether the tables are shared with guests.",
-      "check": "Check status",
-      "checking": "Checking status…"
+      "sharing": "Partage des tables…",
+      "stopping": "Arrêt du partage…",
+      "stopFailed": "Impossible d’arrêter le partage des tables. Vérifiez votre connexion et réessayez.",
+      "unsure": "Impossible de confirmer si les tables sont partagées avec les invités.",
+      "still": "Nous ne pouvons toujours pas confirmer si les tables sont partagées avec les invités.",
+      "check": "Vérifier l’état",
+      "checking": "Vérification…"
     }
   },
   "seatingPrint": {
