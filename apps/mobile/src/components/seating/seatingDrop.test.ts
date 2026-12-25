@@ -756,6 +756,39 @@ describe('Arrange, Snap to grid and Add table at large text on a tablet (sc-2056
     },
   );
 
+  it('upright keeps 14 between the drawing card and Arrange and Seat', async () => {
+    seen.largeText = true;
+    await open('tabletPortrait', plan);
+    const content = Object.assign(
+      {},
+      ...[drawn.get('seating.pageScroll')?.contentContainerStyle].flat(3),
+    ) as Record<string, unknown>;
+
+    expect(content.gap).toBe(14);
+    expect(shown('seating.roomArea')?.nextElementSibling?.contains(shown('seating.tab'))).toBe(
+      true,
+    );
+  });
+
+  it('keeps the placing words 160 wide, with both actions together after them', async () => {
+    seen.largeText = true;
+    await open('tabletLandscape', plan);
+    await call('seating.addTable', 'onPress');
+    await call('seating.add.cocktail', 'onPress');
+    const actions = shown('seating.placing.actions');
+
+    expect(styled('seating.placing').flexWrap).toBe('wrap');
+    expect(styled('seating.placing.actions')).toMatchObject({
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+    });
+    expect((actions?.previousElementSibling as HTMLElement).style.minWidth).toBe('160px');
+    expect([...(actions?.children ?? [])]).toEqual([
+      shown('seating.placeCentre'),
+      shown('seating.stopPlacing'),
+    ]);
+  });
+
   it('keeps both inside the drawing below those sizes', async () => {
     await open('tabletLandscape', plan);
     expect(shown('seating.foot')).toBeNull();

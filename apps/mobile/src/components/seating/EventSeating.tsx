@@ -49,6 +49,7 @@ import {
   undoRefusal,
 } from '../../kit/seatingActs.ts';
 import { barOnSave } from '../../kit/seatingArrange.ts';
+import { BAR_WORDS_WRAP_WIDTH } from '../../kit/seatingWordRoom.ts';
 import { openAfterView, pickBar, toggledRow } from '../../kit/seatingListOpen.ts';
 import {
   type SeatingOpens,
@@ -153,7 +154,6 @@ const TAB_KEY = {
 const NO_FILTER: TrayFilter = { unsure: false, search: '', groups: [] };
 const NO_PLAN_SIZE = 17;
 const NO_PLAN_LINE_HEIGHT = NO_PLAN_SIZE * 1.4;
-const BAR_WORDS_WRAP_WIDTH = 160;
 const BAR_SPACE = tokens.space6xl * 2;
 const NO_RINGS: readonly ColleagueRing[] = [];
 const NO_ROOM_RINGS: Readonly<Record<string, readonly ColleagueRing[]>> = {};
