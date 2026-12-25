@@ -1113,7 +1113,7 @@
     "audit.field.event": "Evento",
     "audit.field.eventCount": "Eventos",
     "audit.field.guestCount": "Convidados",
-    "audit.field.staffingEventCount": "Events with staff details erased",
+    "audit.field.staffingEventCount": "Eventos com dados da equipa eliminados",
     "audit.field.section": "Zona",
     "audit.field.table": "Mesa",
     "audit.field.place": "Lugar na fila",

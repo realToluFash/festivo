@@ -3283,13 +3283,13 @@
     "lasts": "Duração",
     "item": "Item",
     "owner": "Responsável",
-    "role": "Role",
+    "role": "Função",
     "start": "Começar",
     "finish": "Concluir",
     "startNamed": "Começar «{{title}}»",
     "finishNamed": "Concluir «{{title}}»",
     "markFailed": "Não foi guardado. Verifique a ligação e tente novamente.",
-    "alreadyStarted": "This item has already started.",
+    "alreadyStarted": "Este item já começou.",
     "now": "Agora",
     "next": "A seguir",
     "then": "Depois",
@@ -5262,10 +5262,10 @@
     "emptyLine": "As horas aparecem aqui quando houver pessoas atribuídas a turnos."
   },
   "staffingErased": {
-    "title": "Staff details were erased",
-    "line": "Names, hours for each person and pay for this event were erased after it ended. They can’t come back.",
-    "worked": "{{hours}} worked in all",
-    "hidden": "The hours are not shown, because they could show who worked."
+    "title": "Os dados da equipa foram eliminados",
+    "line": "Os nomes, as horas e a remuneração de cada membro da equipa foram eliminados após o evento. Estes dados não podem ser recuperados.",
+    "worked": "Total de horas trabalhadas: {{hours}}",
+    "hidden": "As horas não são apresentadas porque poderiam revelar quem trabalhou."
   },
   "stations": {
     "saidOffLead": "{{name}} saiu do posto {{station}}, que fica sem responsável."
@@ -6623,7 +6623,7 @@
     },
     "notPriced": "Sem preço",
     "notCounted": "Não contado",
-    "staffPayErased": "Staff pay was erased",
+    "staffPayErased": "Remuneração da equipa eliminada",
     "excludesStaffPay": "Não inclui a remuneração da equipa.",
     "noPriceYet": "Ainda sem preço",
     "nothingYet": "Ainda nada",
@@ -6702,7 +6702,7 @@
     "ceiling": {
       "title": "Teto",
       "row": "Todo o evento · {{amount}}",
-      "notCompared": "Ceiling {{amount}} · not compared",
+      "notCompared": "Teto de {{amount}} · sem comparação",
       "state": {
         "within": "Dentro",
         "close": "Perto",
@@ -6715,7 +6715,7 @@
         "ifAll": "Se vierem todos, o total seria de {{ifAll}}, para um teto de {{ceiling}}.",
         "nothingYet": "Ainda não há custos calculados aqui.",
         "nothingAllowed": "Não há custos calculados aqui; qualquer montante ultrapassa o teto.",
-        "notCompared": "Not compared with the costs, because staff pay was erased."
+        "notCompared": "A comparação com os custos está indisponível porque a remuneração da equipa foi eliminada."
       }
     },
     "payers": {

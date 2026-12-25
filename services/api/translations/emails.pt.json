@@ -282,7 +282,7 @@
     "retentionNotice.whatMixed": "Nos eventos assinalados com «Dados dos convidados» ou «Dados dos convidados e da equipa», eliminaremos o nome e os dados de contacto de cada convidado desse evento. As respostas e os lugares mantêm-se, e os convidados continuam a contar para os totais. Mantêm-se também os restantes custos do evento.",
     "retentionNotice.whatStaff": "Nos eventos assinalados com «Dados da equipa» ou «Dados dos convidados e da equipa», eliminaremos os nomes dos membros da equipa, as horas e a remuneração de cada pessoa e os nomes das pessoas responsáveis pelos itens do programa desse evento. O total de horas trabalhadas só será conservado se não permitir identificar quem trabalhou.",
     "retentionNotice.gone": "Os dados eliminados não podem ser recuperados.",
-    "retentionNotice.exportStaffAdmin": "To keep staff records first, ask an owner of {organisation} to export all data before {instant}. Only an owner can.",
+    "retentionNotice.exportStaffAdmin": "Para guardar os registos da equipa, peça a um proprietário da organização {organisation} que exporte todos os dados antes de {instant}. Só os proprietários o podem fazer.",
     "retentionNotice.footer": "Recebe esta mensagem porque é proprietário ou administrador de {organisation}.",
     "planEnquiry.trialEnds": "A organização está num teste do Enterprise até {day}."
 }
