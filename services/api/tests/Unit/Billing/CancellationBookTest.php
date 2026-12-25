@@ -16,6 +16,7 @@ use App\Domain\Billing\Cancellation\RetainedShare;
 use App\Enum\NoticeEvidenceKind as Kind;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psl\Iter;
 use Psl\Str;
@@ -283,6 +284,17 @@ final class CancellationBookTest extends TestCase
         self::assertSame(['b'], self::book([self::case('c', 'a', self::sent('2028-11-20', '10:00'))], [$sameDay, $purchase])->laterCharges(self::case('c', 'a', self::sent('2028-11-20', '10:00'))));
         self::assertFalse(self::book([], [$sameDay, $purchase])->isSentBefore(self::sent('2028-11-20', ''), 'b'));
         self::assertTrue(self::book([], [$sameDay, $purchase])->isSentBefore(self::sent('2028-11-19', ''), 'b'));
+    }
+
+    #[Test]
+    #[TestWith(['pt-PT', '25/11/2026', "12\u{a0}390,50\u{a0}£", 'Londres'])]
+    #[TestWith(['pt-BR', '25 de nov. de 2026', "12\u{a0}390,50\u{a0}£", 'Londres'])]
+    #[TestWith(['es-MX', '25 nov 2026', "12.390,50\u{a0}GBP", 'Londres'])]
+    public function daysFollowTheRegionAndAmountsAndCitiesTheLanguage(string $tag, string $day, string $amount, string $city): void
+    {
+        $wording = new CancellationWording($tag);
+
+        self::assertSame([$day, $amount, $city], [$wording->day('2026-11-25'), $wording->money(1239050, 'GBP'), $wording->city('Europe/London')]);
     }
 
     #[Test]

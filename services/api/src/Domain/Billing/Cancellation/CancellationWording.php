@@ -11,9 +11,8 @@ use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
-use MessageFormatter;
 
-/** Days, times and amounts inside a refusal, as the reader's language writes them. */
+/** Days and times inside a refusal in the reader's region, amounts in their language, as the page writes both. */
 final readonly class CancellationWording
 {
     public function __construct(
@@ -33,12 +32,12 @@ final readonly class CancellationWording
 
     public function city(string $zone): string
     {
-        return TimeZoneList::cityIn($zone, $this->locale);
+        return TimeZoneList::cityIn($zone, SupportedLocales::narrow($this->locale));
     }
 
     public function money(int $minor, string $currency): string
     {
-        return (string) MessageFormatter::formatMessage(SupportedLocales::dates($this->locale), '{0,number,::currency/' . $currency . ' precision-currency-standard}', [$minor / 10 ** Money::minorDigits($currency)]);
+        return Money::inLocale($minor, $currency, $this->locale);
     }
 
     private function formatted(string $at, string $skeleton): string
