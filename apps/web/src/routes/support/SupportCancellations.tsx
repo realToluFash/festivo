@@ -214,6 +214,9 @@ function Case({ one, onAsk }: { one: SupportCancellation; onAsk: (act: Cancellat
             {offered('close')}
           </div>
         )}
+        {one.standing === 'settled' && one.acts.includes('match') && (
+          <div className="sx-foot">{offered('match')}</div>
+        )}
         {one.standing === 'closed' && (
           <div className="sx-foot">
             {offered('reopen')}
