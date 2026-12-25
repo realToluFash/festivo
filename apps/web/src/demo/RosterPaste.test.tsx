@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { LISTS } from './rosterPaste.ts';
+import { CW, LISTS } from './rosterPaste.ts';
 
 const tested = config();
 const ROSTER = '/demo/events/evt-wed-4/staff/roster';
@@ -89,6 +89,32 @@ describe('the paste box', () => {
     expect(screen.getAllByRole('group', { name: 'No name' })).toHaveLength(2);
   });
 
+  it('says before reading that a changed list starts a new check', async () => {
+    await open('/paste?state=back');
+    expect(screen.queryByText(CW.changed)).toBeNull();
+    paste(`${LISTS.noName}\nChioma Okafor`);
+    expect(screen.getByText(CW.changed, { selector: '.desk-help' })).toBeTruthy();
+    expect(live()).toBe(CW.changed);
+    paste(LISTS.noName);
+    expect(screen.queryByText(CW.changed, { selector: '.desk-help' })).toBeNull();
+  });
+
+  it('keeps a list over 200 lines in the field, and reads it once it is cut to 200', async () => {
+    await open('/paste');
+    paste(LISTS.tooMany);
+    press('Read the list');
+    expect(screen.getByRole('alert').textContent).toBe(
+      'That list has 230 lines. Paste up to 200 at a time.',
+    );
+    expect(document.activeElement).toBe(box());
+    expect(box().value).toBe(LISTS.tooMany);
+    expect(title()).toBe('Paste a list');
+    paste(LISTS.tooMany.split('\n').slice(0, 200).join('\n\n'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    press('Read the list');
+    expect(title()).toBe('Check 200 people');
+  });
+
   it('Cancel goes back to the roster with nobody added, and the text is gone', async () => {
     const router = await open('/paste');
     paste(LISTS.crew);
@@ -106,14 +132,32 @@ describe('the paste box', () => {
 describe('the rows', () => {
   it('refuses Add while a row needs a look, with focus on it', async () => {
     await open('/paste?state=noCode');
-    press('Add 3 people');
+    press('Add 5 people');
     expect(screen.getByRole('alert').textContent).toBe(
-      'Nobody was added. 2 rows need a look first.',
+      'Nobody was added. 4 rows need a look first.',
     );
     expect(document.activeElement?.id).toBe('rp-2-noCode');
     press('Add +44: Ben Carter');
-    expect(live()).toBe('1 row needs a look.');
+    expect(live()).toBe('3 rows need a look.');
     expect(document.activeElement?.textContent).toBe('Ben Carter');
+    press('Add +44 to 2 more rows');
+    expect(live()).toBe('+44 added to 2 more rows. 1 row needs a look.');
+    expect(screen.queryByRole('button', { name: /more row/ })).toBeNull();
+  });
+
+  it('closes a fine row to one line; Edit opens it and only Done closes it', async () => {
+    await open('/paste?state=noName');
+    const ada = () => person('Adaeze Nwankwo');
+    expect(ada().queryByLabelText('Name')).toBeNull();
+    expect(ada().getByText('+44 7700 900521')).toBeTruthy();
+    press('Edit: Adaeze Nwankwo');
+    await vi.waitFor(() => expect(document.activeElement).toBe(ada().getByLabelText('Name')));
+    press('Done: Adaeze Nwankwo');
+    await vi.waitFor(() => expect(document.activeElement).toBe(button('Edit: Adaeze Nwankwo')));
+    expect(button('Done: Row 2')).toBeNull();
+    fireEvent.change(person('No name').getByLabelText('Name'), { target: { value: 'Ben Carter' } });
+    expect(person('Ben Carter').getByLabelText('Name')).toBeTruthy();
+    expect(button('Done: Ben Carter')).toBeTruthy();
   });
 
   it.each(['tooFew', 'staleJob'])(
@@ -152,12 +196,17 @@ describe('the rows', () => {
       target: { value: 'Waiter|17:00 to 00:00' },
     });
     expect(person('Adaeze Nwankwo').getByText('Waiter · 17:00 to 00:00')).toBeTruthy();
-    press('Change job or shift: Adaeze Nwankwo');
-    fireEvent.change(screen.getByLabelText('Job, Adaeze Nwankwo'), { target: { value: 'Runner' } });
-    expect(person('Adaeze Nwankwo').getByText(/17:00 to 00:00 was cleared/)).toBeTruthy();
-    press('Leave without a shift: Adaeze Nwankwo');
-    expect(person('Adaeze Nwankwo').queryByText(/was cleared/)).toBeNull();
-    press('Use the job and shift for everyone: Adaeze Nwankwo');
+    press('Edit: Adaeze Nwankwo');
+    const job = () => screen.getByLabelText('Job, Adaeze Nwankwo') as HTMLSelectElement;
+    expect(job().selectedOptions[0]?.textContent).toBe('As everyone (Waiter)');
+    fireEvent.change(job(), { target: { value: 'Runner' } });
+    expect(person('Adaeze Nwankwo').getByText(/17:00 to 00:00 is a Waiter shift/)).toBeTruthy();
+    press('Confirm no shift: Adaeze Nwankwo');
+    expect(person('Adaeze Nwankwo').queryByText(/is a Waiter shift/)).toBeNull();
+    expect(person('Adaeze Nwankwo').getAllByText('Set on this row')).toHaveLength(2);
+    fireEvent.change(job(), { target: { value: 'everyone' } });
+    expect(person('Adaeze Nwankwo').queryByText('Set on this row')).toBeNull();
+    press('Done: Adaeze Nwankwo');
     expect(person('Adaeze Nwankwo').getByText('Waiter · 17:00 to 00:00')).toBeTruthy();
   });
 });
@@ -193,9 +242,10 @@ describe('Add', () => {
 
   it('stays in place when it does not go through, and the next press adds everyone', async () => {
     await open('/paste?state=check');
-    press('It does not go through');
+    press('No answer comes back');
     add('Add 15 people');
-    expect(screen.getByRole('alert').textContent).toContain('What you checked is still here.');
+    expect(screen.getByRole('alert').textContent).toContain('It is safe to press Add again');
+    expect(document.activeElement?.id).toBe('rp-refused');
     add('Add 15 people');
     await screen.findByRole('table', { name: 'Roster' });
     expect(screen.getAllByRole('rowheader')).toHaveLength(12 + 15);

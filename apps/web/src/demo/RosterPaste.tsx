@@ -1,4 +1,4 @@
-import { callingCode } from '@soirely/domain';
+import { callingCode, formatPhone } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
@@ -19,6 +19,7 @@ import {
   type CrewPlan,
   type CrewRow,
   type Issue,
+  LINES_MAX,
   LISTS,
   type Outcome,
   type Pair,
@@ -32,15 +33,20 @@ import {
   chooseJob,
   chooseRowJob,
   chooseShift,
+  codeRest,
   editRow,
   everyoneIssue,
   followEveryone,
-  isOwn,
   jobOfRow,
   kept,
+  likeCoded,
+  linesOf,
+  mobileOfRow,
   needsLook,
   offered,
   openRows,
+  openWrong,
+  orgCode,
   pasteStart,
   readCrew,
   refuse,
@@ -99,6 +105,8 @@ export function RosterPastePage() {
   );
 }
 
+type Settle = (next: Review, focus: string, first?: string) => void;
+
 const rowTitle = (id: number) => `rp-row-${id}`;
 
 function RosterPaste({
@@ -114,9 +122,9 @@ function RosterPaste({
 }) {
   const navigate = useNavigate();
   const [text, setText] = useState(first.text);
-  const [nothing, setNothing] = useState(first.nothing);
+  const [wrong, setWrong] = useState(first.wrong);
   const [review, setReview] = useState<Review | null>(first.review);
-  const [checking, setChecking] = useState(first.review != null);
+  const [checking, setChecking] = useState(first.review != null && !first.back);
   const [world, setWorld] = useState(() =>
     from == null ? first.world : { ...first.world, entries: from },
   );
@@ -124,6 +132,7 @@ function RosterPaste({
   const [refused, setRefused] = useState<string | null>(
     first.refused == null ? null : CW[first.refused],
   );
+  const [early, setEarly] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState({ text: '', said: 0 });
   const focusAfter = useRef<string | null>(null);
@@ -149,28 +158,43 @@ function RosterPaste({
     });
   }
 
+  const changed = review != null && review.text !== text;
+
+  function type(typed: string) {
+    setText(typed);
+    setWrong(null);
+    if (review != null && !changed && typed !== review.text) say(CW.changed);
+  }
+
   function read() {
-    if (text.trim() === '') {
-      setNothing(true);
+    const lines = linesOf(text).length;
+    if (lines === 0 || lines > LINES_MAX) {
+      setWrong(lines === 0 ? CW.nothing : CW.tooMany(lines));
       return;
     }
-    const next = review?.text === text ? review : readCrew(text);
+    const next = review != null && !changed ? review : openWrong(readCrew(text), world);
     setReview(next);
     setChecking(true);
     setRefused(null);
+    setEarly(null);
     const open = openRows(next, plan, entries).length;
     say(CW.readSaid(next.rows.length, open, everyoneIssue(next, plan) != null));
     focusAfter.current = 'rp-title';
   }
 
   function change(next: Review) {
-    setReview(next);
+    setReview(openWrong(next, world));
     setRefused(null);
+    setEarly(null);
   }
 
-  function settle(next: Review, focus: string) {
+  function settle(next: Review, focus: string, first = '') {
     change(next);
-    say(CW.settled(openRows(next, plan, entries).length, everyoneIssue(next, plan) != null));
+    const left = CW.settled(
+      openRows(next, plan, entries).length,
+      everyoneIssue(next, plan) != null,
+    );
+    say(`${first} ${left}`.trim());
     focusAfter.current = focus;
   }
 
@@ -178,12 +202,14 @@ function RosterPaste({
     if (review == null || busy) return;
     const open = openRows(review, plan, entries).length;
     if (open > 0 || everyoneIssue(review, plan) != null) {
-      setRefused(open > 0 ? CW.stopped(open) : CW.stoppedShared);
+      setRefused(null);
+      setEarly(open > 0 ? CW.stopped(open) : CW.stoppedShared);
       focusAfter.current = 'first-wrong';
       return;
     }
     setBusy(true);
     setRefused(null);
+    setEarly(null);
     say(CW.adding);
     timer.current = window.setTimeout(() => {
       setBusy(false);
@@ -195,10 +221,11 @@ function RosterPaste({
       setOutcome('ok');
       if (outcome === 'fails') {
         setRefused(CW.failed);
+        focusAfter.current = 'rp-refused';
         return;
       }
       const after = refuse(review, world, outcome);
-      setReview(after.review);
+      setReview(openWrong(after.review, after.world));
       setWorld(after.world);
       setRefused(CW.stale);
       focusAfter.current = 'first-wrong';
@@ -222,28 +249,20 @@ function RosterPaste({
             </header>
             <GuestImportPasteBox
               text={text}
-              nothing={nothing}
+              nothing={wrong != null}
               focusBox
               words={{
                 label: CW.label,
-                nothing: CW.nothing,
-                hint: CW.hint,
+                nothing: wrong ?? '',
+                hint: changed ? CW.changed : CW.hint,
                 useFile: CW.cancel,
                 read: CW.read,
               }}
-              onText={(typed) => {
-                setText(typed);
-                if (typed.trim() !== '') setNothing(false);
-              }}
+              onText={type}
               onRead={read}
               onFile={() => leave({})}
             >
-              <DemoLists
-                onPick={(list) => {
-                  setText(list);
-                  setNothing(false);
-                }}
-              />
+              <DemoLists onPick={type} />
             </GuestImportPasteBox>
           </section>
         ) : (
@@ -252,6 +271,7 @@ function RosterPaste({
             plan={plan}
             entries={entries}
             refused={refused}
+            early={early}
             busy={busy}
             outcome={outcome}
             onChange={change}
@@ -260,6 +280,7 @@ function RosterPaste({
             onBack={() => {
               setChecking(false);
               setRefused(null);
+              setEarly(null);
             }}
             onCancel={() => leave({})}
             onAdd={add}
@@ -310,6 +331,7 @@ function DemoLists({ onPick }: { onPick: (text: string) => void }) {
           [
             ['Fifteen waiters', LISTS.crew],
             ['A message as it comes', LISTS.mixed],
+            ['230 lines', LISTS.tooMany],
             ['Only spaces', '   \n  '],
           ] as const
         ).map(([name, list]) => (
@@ -328,7 +350,7 @@ const OUTCOMES: readonly [Outcome, string][] = [
   ['shiftGone', 'The shift was removed'],
   ['jobGone', 'The job was removed'],
   ['match', 'A number joined the roster'],
-  ['fails', 'It does not go through'],
+  ['fails', 'No answer comes back'],
 ];
 
 function Check({
@@ -336,6 +358,7 @@ function Check({
   plan,
   entries,
   refused,
+  early,
   busy,
   outcome,
   onChange,
@@ -349,10 +372,11 @@ function Check({
   plan: CrewPlan;
   entries: readonly Entry[];
   refused: string | null;
+  early: string | null;
   busy: boolean;
   outcome: Outcome;
   onChange: (next: Review) => void;
-  onSettle: (next: Review, focus: string) => void;
+  onSettle: Settle;
   onOutcome: (next: Outcome) => void;
   onBack: () => void;
   onCancel: () => void;
@@ -371,6 +395,12 @@ function Check({
         </h1>
         <p className="desk-line">{n === 0 ? CW.nobody : line}</p>
       </header>
+      {refused != null && (
+        <p id="rp-refused" className="gi-failed" role="alert" tabIndex={-1}>
+          <Glyph name="alert" size={18} weight={2.2} />
+          {refused}
+        </p>
+      )}
       <div className="rp-check" inert={busy}>
         {n > 0 && <Everyone review={review} plan={plan} onChange={onChange} onSettle={onSettle} />}
         <ul className="gi-rows">
@@ -388,34 +418,36 @@ function Check({
           ))}
         </ul>
       </div>
-      {refused != null && (
-        <p className="gi-failed" role="alert">
-          <Glyph name="alert" size={18} weight={2.2} />
-          {refused}
-        </p>
-      )}
-      <div className="gi-foot">
-        <button type="button" className="desk-text" disabled={busy} onClick={onCancel}>
-          {CW.cancel}
-        </button>
-        <button
-          type="button"
-          className="gs-pill is-secondary gi-pill"
-          disabled={busy}
-          onClick={onBack}
-        >
-          {CW.back}
-        </button>
-        {n > 0 && (
+      <div className="rp-dock">
+        {early != null && (
+          <p className="gi-failed" role="alert">
+            <Glyph name="alert" size={18} weight={2.2} />
+            {early}
+          </p>
+        )}
+        <div className="gi-foot">
+          <button type="button" className="desk-text" disabled={busy} onClick={onCancel}>
+            {CW.cancel}
+          </button>
           <button
             type="button"
-            className="gs-pill is-primary gi-pill"
-            aria-busy={busy || undefined}
-            onClick={onAdd}
+            className="gs-pill is-secondary gi-pill"
+            disabled={busy}
+            onClick={onBack}
           >
-            {busy ? CW.adding : CW.go(n)}
+            {CW.back}
           </button>
-        )}
+          {n > 0 && (
+            <button
+              type="button"
+              className="gs-pill is-primary gi-pill"
+              aria-busy={busy || undefined}
+              onClick={onAdd}
+            >
+              {busy ? CW.adding : CW.go(n)}
+            </button>
+          )}
+        </div>
       </div>
       {n > 0 && (
         <div className="gi-demo-only">
@@ -448,7 +480,7 @@ function Everyone({
   review: Review;
   plan: CrewPlan;
   onChange: (next: Review) => void;
-  onSettle: (next: Review, focus: string) => void;
+  onSettle: Settle;
 }) {
   const { everyone } = review;
   const issue = everyoneIssue(review, plan);
@@ -493,10 +525,14 @@ function Everyone({
   );
 }
 
+const AS_EVERYONE = 'everyone';
+
 function PairFields({
   id,
   whose,
   pair,
+  row,
+  everyone,
   plan,
   issue,
   asked,
@@ -506,6 +542,8 @@ function PairFields({
   id: string;
   whose?: string;
   pair: Pair;
+  row?: CrewRow;
+  everyone?: Pair;
   plan: CrewPlan;
   issue: Issue | null;
   asked: number;
@@ -516,7 +554,7 @@ function PairFields({
   const shifts = offered(plan, pair.job, pair.shift);
   const jobLost = pair.lost?.why === 'jobGone';
   const label = (word: string) => (whose == null ? {} : { label: `${word}, ${whose}` });
-  const told = issue == null ? {} : { describedBy: `${id}-issue` };
+  const told = issue == null ? null : `${id}-issue`;
   const help =
     pair.job === ''
       ? null
@@ -525,22 +563,36 @@ function PairFields({
         : shift != null && asked <= shift.open
           ? CW.open(shift.open)
           : null;
+  const allJob = CW.asEveryone(everyone?.job || RW.noJob);
+  const allShift = CW.asEveryone(shiftAt(plan, everyone?.shift ?? '')?.words ?? RW.noShift);
+  const jobAll = row != null && row.job == null;
+  const shiftAll = row != null && row.shift == null;
+  const ownJob = row != null && !jobAll;
+  const ownShift = row != null && !shiftAll;
+  const about = (...ids: (string | false | null)[]) => {
+    const said = ids.filter(Boolean).join(' ');
+    return said === '' ? {} : { describedBy: said };
+  };
 
   return (
     <div className="rp-pair">
       <div className="desk-field">
-        <label htmlFor={`${id}-job`} className="desk-label">
-          {RW.job}
-        </label>
+        <div className="rp-pair-label">
+          <label htmlFor={`${id}-job`} className="desk-label">
+            {RW.job}
+          </label>
+          {ownJob && <Own id={`${id}-job-own`} />}
+        </div>
         <Select
           id={`${id}-job`}
           {...label(RW.job)}
-          value={pair.job}
-          shown={pair.job === '' ? RW.noJob : pair.job}
+          value={jobAll ? AS_EVERYONE : pair.job}
+          shown={jobAll ? allJob : pair.job === '' ? RW.noJob : pair.job}
           wrong={jobLost}
-          {...(jobLost ? told : {})}
+          {...about(jobLost && told, ownJob && `${id}-job-own`)}
           onChange={onJob}
           options={[
+            ...(row == null ? [] : [{ value: AS_EVERYONE, label: allJob }]),
             { value: '', label: RW.noJob },
             ...plan.jobs.map((one) => ({ value: one, label: one })),
           ]}
@@ -548,18 +600,22 @@ function PairFields({
       </div>
       {pair.job !== '' && (
         <div className="desk-field">
-          <label htmlFor={`${id}-shift`} className="desk-label">
-            {RW.shift}
-          </label>
+          <div className="rp-pair-label">
+            <label htmlFor={`${id}-shift`} className="desk-label">
+              {RW.shift}
+            </label>
+            {ownShift && <Own id={`${id}-shift-own`} />}
+          </div>
           <Select
             id={`${id}-shift`}
             {...label(RW.shift)}
-            value={pair.shift}
-            shown={shift?.words ?? RW.noShift}
+            value={shiftAll ? AS_EVERYONE : pair.shift}
+            shown={shiftAll ? allShift : (shift?.words ?? RW.noShift)}
             wrong={issue != null && !jobLost}
-            {...told}
+            {...about(told, ownShift && `${id}-shift-own`)}
             onChange={onShift}
             options={[
+              ...(jobAll ? [{ value: AS_EVERYONE, label: allShift }] : []),
               { value: '', label: RW.noShift },
               ...shifts.map((one) => ({ value: one.id, label: one.words })),
             ]}
@@ -568,6 +624,14 @@ function PairFields({
         </div>
       )}
     </div>
+  );
+}
+
+function Own({ id }: { id: string }) {
+  return (
+    <span id={id} className="gs-optional">
+      {CW.own}
+    </span>
   );
 }
 
@@ -626,9 +690,8 @@ function Row({
   plan: CrewPlan;
   entries: readonly Entry[];
   onChange: (next: Review) => void;
-  onSettle: (next: Review, focus: string) => void;
+  onSettle: Settle;
 }) {
-  const [opened, setOpened] = useState(isOwn(row));
   const at = `rp-${row.id}`;
   const name = row.name.trim();
   const whose = name === '' ? CW.row(row.id) : name;
@@ -676,6 +739,71 @@ function Row({
       </li>
     );
 
+  const alike = review.codedOn === row.id ? likeCoded(review).length : 0;
+  const more = alike > 0 && (
+    <div className="gi-fixes">
+      <button
+        type="button"
+        className="gs-pill is-secondary gi-pill"
+        onClick={() => onSettle(codeRest(review), title, CW.addedMore(orgCode(), alike))}
+      >
+        {CW.addMore(orgCode(), alike)}
+      </button>
+    </div>
+  );
+  const remove = (
+    <button
+      type="button"
+      className="desk-text is-red"
+      aria-label={`${CW.remove}: ${whose}`}
+      onClick={() => settle({ removed: true })}
+    >
+      {CW.remove}
+    </button>
+  );
+
+  if (!row.open) {
+    const mobile = mobileOfRow(row);
+    const contacts = [mobile == null ? '' : formatPhone(mobile), row.email.trim()].filter(Boolean);
+    const own = row.job != null || row.shift != null;
+
+    return (
+      <li className="gi-row rp-row is-closed">
+        <div className="rp-line" role="group" aria-labelledby={title}>
+          <div className="rp-line-who">
+            {head}
+            {pasted}
+          </div>
+          <div className="rp-line-what">
+            <p>{contacts.length === 0 ? CW.noContactShort : contacts.join(' · ')}</p>
+            <p>
+              <span className="visually-hidden">{CW.assigned} </span>
+              {job === '' ? RW.noJob : `${job} · ${shiftAt(plan, shift)?.words ?? RW.noShift}`}
+              {own && <span className="gs-optional">{CW.own}</span>}
+            </p>
+          </div>
+          <div className="gi-fixes">
+            <button
+              id={`${at}-edit`}
+              type="button"
+              className="desk-text"
+              aria-label={`${CW.edit}: ${whose}`}
+              onClick={() => {
+                edit({ open: true });
+                window.setTimeout(() => document.getElementById(`${at}-name`)?.focus(), 0);
+              }}
+            >
+              {CW.edit}
+            </button>
+            {remove}
+          </div>
+        </div>
+        {check.member != null && <Member name={check.member} />}
+        {more}
+      </li>
+    );
+  }
+
   return (
     <li className={needsLook(check) ? 'gi-row rp-row is-look' : 'gi-row rp-row'}>
       <div className="rp-group" role="group" aria-labelledby={title}>
@@ -706,89 +834,61 @@ function Row({
             </button>
           </div>
         ))}
-        {check.member != null && (
-          <p className="rp-member">
-            <Glyph name="users" size={17} weight={2.2} />
-            {CW.member(check.member)}
-          </p>
-        )}
-        {opened || paired != null ? (
-          <>
-            <PairFields
-              id={`${at}-own`}
-              whose={whose}
-              pair={{ job, shift, lost: row.lost }}
-              plan={plan}
-              issue={paired}
-              asked={askedFor(review, shift)}
-              onJob={(next) => {
-                setOpened(true);
-                onChange(chooseRowJob(review, plan, row, next));
-              }}
-              onShift={(next) => {
-                setOpened(true);
-                edit({ shift: next, lost: null });
-              }}
-            />
-            {paired != null && (
-              <IssueBlock
-                id={`${at}-own-issue`}
-                issue={paired}
-                whose={whose}
-                onAct={(what) => {
-                  setOpened(true);
-                  onSettle(act(review, entries, row, what), title);
-                }}
-              />
-            )}
-          </>
-        ) : (
-          <p className="rp-assigned">
-            <span className="gi-in-file-word">{CW.assigned}</span>
-            <span>
-              {job === '' ? RW.noJob : `${job} · ${shiftAt(plan, shift)?.words ?? RW.noShift}`}
-            </span>
-          </p>
+        {more}
+        {check.member != null && <Member name={check.member} />}
+        <PairFields
+          id={`${at}-own`}
+          whose={whose}
+          pair={{ job, shift, lost: row.lost }}
+          row={row}
+          everyone={review.everyone}
+          plan={plan}
+          issue={paired}
+          asked={askedFor(review, shift)}
+          onJob={(next) =>
+            onChange(
+              next === AS_EVERYONE
+                ? followEveryone(review, row.id)
+                : chooseRowJob(review, plan, row, next),
+            )
+          }
+          onShift={(next) => edit({ shift: next === AS_EVERYONE ? null : next, lost: null })}
+        />
+        {paired != null && (
+          <IssueBlock
+            id={`${at}-own-issue`}
+            issue={paired}
+            whose={whose}
+            onAct={(what) => onSettle(act(review, entries, row, what), title)}
+          />
         )}
         <div className="gi-fixes">
-          {!opened && paired == null && (
-            <button
-              id={`${at}-change`}
-              type="button"
-              className="desk-text"
-              aria-label={`${CW.change}: ${whose}`}
-              onClick={() => {
-                setOpened(true);
-                window.setTimeout(() => document.getElementById(`${at}-own-job`)?.focus(), 0);
-              }}
-            >
-              {CW.change}
-            </button>
-          )}
-          {isOwn(row) && (
+          {!needsLook(check) && (
             <button
               type="button"
-              className="desk-text"
-              aria-label={`${CW.same}: ${whose}`}
+              className="gs-pill is-secondary gi-pill"
+              aria-label={`${CW.done}: ${whose}`}
               onClick={() => {
-                setOpened(false);
-                onSettle(followEveryone(review, row.id), title);
+                edit({ open: false });
+                window.setTimeout(() => document.getElementById(`${at}-edit`)?.focus(), 0);
               }}
             >
-              {CW.same}
+              {CW.done}
             </button>
           )}
-          <button
-            type="button"
-            className="desk-text is-red"
-            aria-label={`${CW.remove}: ${whose}`}
-            onClick={() => settle({ removed: true })}
-          >
-            {CW.remove}
-          </button>
+          {remove}
         </div>
       </div>
     </li>
+  );
+}
+
+function Member({ name }: { name: string }) {
+  return (
+    <p className="rp-member">
+      <Glyph name="users" size={17} weight={2.2} />
+      {CW.member(name)}
+    </p>
   );
 }
 

@@ -15,15 +15,19 @@ import {
   chooseJob,
   chooseRowJob,
   chooseShift,
+  codeRest,
   crewPlan,
   editRow,
   everyoneIssue,
   followEveryone,
   jobOfRow,
+  likeCoded,
+  linesOf,
   mobileOfRow,
   needsLook,
   offered,
   openRows,
+  openWrong,
   readCrew,
   refuse,
   shiftOfRow,
@@ -61,6 +65,22 @@ describe('reading a crew list (sc-209812)', () => {
     expect(review.rows.map(mobileOfRow)).toEqual(CREW.map((one) => one.mobile));
   });
 
+  it('counts only nonblank lines', () => {
+    const two = Array.from({ length: 200 }, (_, at) => `Person ${at}`).join('\n  \n\n');
+    expect(linesOf(two)).toHaveLength(200);
+    expect(readCrew(two).rows).toHaveLength(200);
+    expect(linesOf(LISTS.tooMany)).toHaveLength(230);
+  });
+
+  it('opens a row that needs a look, and leaves it open once settled', () => {
+    const world = { plan, entries: roster };
+    const read = openWrong(readCrew(LISTS.noName), world);
+    expect(read.rows.map((one) => one.open)).toEqual([false, true]);
+    const named = openWrong(editRow(read, 2, { name: 'Ben Carter' }), world);
+    expect(needsLook(check(named, 2))).toBe(false);
+    expect(row(named, 2).open).toBe(true);
+  });
+
   it('never copies the mobile into a missing name', () => {
     const review = readCrew('+44 7700 900522');
     expect(row(review, 1).name).toBe('');
@@ -92,6 +112,32 @@ describe('mobile numbers', () => {
     expect(row(typed, 1).country).toBe('NG');
     expect(mobileOfRow(row(typed, 1))).toBe('+2348031234567');
     expect(needsLook(check(typed, 1))).toBe(false);
+  });
+
+  it('adds the code to the other local numbers it is valid with, and to nothing else', () => {
+    const text = [
+      'Ben Carter 07700 900522',
+      'Dayo Martins 07700 900524',
+      'Chioma Okafor 0803 123 4567',
+      'Efe Omoregie 07700 900525 / 07700 900526',
+      'Femi Cole 07700 900527',
+      'Gloria Mensah 07700 900528',
+      'Kay Ajayi 07700 900509',
+      'Hassan Bello +1 212 555 0123',
+    ].join('\n');
+    const read = readCrew(text);
+    const blank = act(read, roster, row(read, 5), 'blank');
+    const gone = editRow(blank, 6, { removed: true });
+    const one = act(gone, roster, row(gone, 1), 'code');
+    expect(one.codedOn).toBe(1);
+    expect(likeCoded(one).map((each) => each.id)).toEqual([2, 7]);
+    const all = codeRest(one);
+    expect(likeCoded(all)).toEqual([]);
+    expect([3, 4, 5, 6, 8].map((id) => row(all, id))).toEqual(
+      [3, 4, 5, 6, 8].map((id) => row(one, id)),
+    );
+    expect(mobileOfRow(row(all, 2))).toBe('+447700900524');
+    expect(parts(all, 7)).toEqual(['shared']);
   });
 
   it('leaves the mobile blank only when asked, and can put it back', () => {
@@ -157,12 +203,17 @@ describe('lines that may not be one person', () => {
 describe('shared numbers', () => {
   it('names the person on the roster, whatever the spacing', () => {
     const review = readCrew('Kay Ajayi +44 77 00 90 05 09');
-    expect(check(review, 1).issues[0]?.lines).toEqual(['Kunle Ajayi already uses this number']);
+    expect(check(review, 1).issues[0]?.lines).toEqual([
+      'Kunle Ajayi already uses this number. They are on the roster.',
+    ]);
   });
 
   it('flags both rows of a number twice in the paste, each confirmed by itself', () => {
     const review = readCrew(LISTS.sharedTwice);
     expect([2, 3].map((id) => parts(review, id))).toEqual([['shared'], ['shared']]);
+    expect(check(review, 2).issues[0]?.lines).toEqual([
+      'Bola Carter already uses this number. They are row 3 of this list.',
+    ]);
     const one = act(review, roster, row(review, 2), 'anyway');
     expect([2, 3].map((id) => parts(one, id))).toEqual([[], ['shared']]);
     const both = act(one, roster, row(one, 3), 'anyway');
@@ -222,7 +273,9 @@ describe('jobs, shifts and places', () => {
     const all = waiters(readCrew(LISTS.crew));
     const bar = chooseJob(all, plan, 'Bar');
     expect(bar.everyone.shift).toBe('');
-    expect(everyoneIssue(bar, plan)?.lines[0]).toContain('17:00 to 00:00 was cleared');
+    expect(everyoneIssue(bar, plan)?.lines[0]).toBe(
+      '17:00 to 00:00 is a Waiter shift, so it was cleared when the job changed to Bar. Choose a Bar shift, or confirm no shift.',
+    );
     expect(everyoneIssue(chooseShift(bar, ''), plan)).toBeNull();
 
     const own = editRow(all, 3, { shift: LATE });
@@ -294,7 +347,7 @@ describe('Add', () => {
       'jobGone',
     );
     const next = chooseJob(review, world.plan, 'Runner');
-    expect(everyoneIssue(next, world.plan)?.lines[0]).toContain('17:00 to 00:00 was cleared');
+    expect(everyoneIssue(next, world.plan)?.lines[0]).toContain('17:00 to 00:00 is a Waiter shift');
   });
 });
 
