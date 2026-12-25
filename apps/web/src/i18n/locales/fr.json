@@ -5682,11 +5682,11 @@
   "scheduleStart": {
     "title": "Reprendre un programme antérieur",
     "intro": "Copiez des éléments aux dates et heures de cet événement. Vérifiez votre sélection avant de l’ajouter.",
-    "noType": "Cet événement est de type « Autre ». Tous les programmes des événements passés sont affichés, du plus récent au plus ancien.",
+    "noType": "Cet événement est de type « Autre ». Tous les programmes des événements qui commencent avant celui-ci sont affichés, du plus récent au plus ancien.",
     "listLoading": "Chargement des programmes antérieurs…",
     "listFailed": "Impossible de charger les programmes. Vérifiez votre connexion et réessayez.",
     "none": "Aucun programme antérieur à reprendre",
-    "noneLine": "Aucun événement passé auquel vous avez accès n’a de programme. Ajoutez le premier élément dans Programme.",
+    "noneLine": "Aucun des événements antérieurs auxquels vous avez accès n’a de programme. Ajoutez le premier élément dans Programme.",
     "back": "Retour au programme",
     "choose": "Choisissez un événement pour voir son programme aux dates et heures de cet événement-ci.",
     "previewLoading": "Chargement du programme…",
