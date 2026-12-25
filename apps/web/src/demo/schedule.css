@@ -771,6 +771,12 @@
     background: none;
   }
 
+  .ro-refused.mn-panel {
+    position: static;
+    width: 100%;
+    max-height: none;
+  }
+
   .ro-panel .mn-panel-top {
     flex-direction: column;
     align-items: flex-start;

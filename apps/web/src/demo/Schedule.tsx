@@ -1017,6 +1017,7 @@ function ScheduleView({
           </div>
           {refused && (
             <RefusedPanel
+              className="ro-refused"
               title={editing == null ? RW.addItem : RW.editItem}
               onClose={closeRefused}
             />

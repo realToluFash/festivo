@@ -20,9 +20,17 @@ export function SaveRefused() {
   );
 }
 
-export function RefusedPanel({ title, onClose }: { title: string; onClose: () => void }) {
+export function RefusedPanel({
+  title,
+  className = '',
+  onClose,
+}: {
+  title: string;
+  className?: string;
+  onClose: () => void;
+}) {
   return (
-    <aside className="mn-panel" aria-labelledby="sn-panel-title">
+    <aside className={`mn-panel ${className}`.trim()} aria-labelledby="sn-panel-title">
       <PanelTop title={title} onClose={onClose} />
       <div className="mn-panel-body">
         <SaveRefused />
