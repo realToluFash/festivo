@@ -45,8 +45,8 @@ class ServiceStep
     private array $made;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
-    private User $by;
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $by;
 
     #[ORM\Column(type: MillisecondDateTimeType::NAME)]
     private DateTimeImmutable $at;
@@ -99,7 +99,7 @@ class ServiceStep
         return $this->made;
     }
 
-    public function getBy(): User
+    public function getBy(): ?User
     {
         return $this->by;
     }

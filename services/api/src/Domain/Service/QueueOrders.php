@@ -142,8 +142,8 @@ final readonly class QueueOrders implements SectionsFollowerInterface
     }
 
     /**
-     * @param list<ServingTable>    $places
-     * @param Closure(User): string $nameOf
+     * @param list<ServingTable>     $places
+     * @param Closure(?User): string $nameOf
      *
      * @return QueueRead
      */

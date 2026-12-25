@@ -20,6 +20,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationHold;
 use App\Enum\ScheduledNotificationStatus;
 use App\Enum\SmsFailureReason;
+use App\Locale\FormerMember;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -69,6 +70,7 @@ final readonly class GuestMessageSerialiser
         private ChangeNoticeWording $changeNoticeWording,
         private UntoldChanges $untoldChanges,
         private LocaleSwitcher $locale,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -525,7 +527,7 @@ final readonly class GuestMessageSerialiser
             'wentAt' => $message->getWentAt()?->format(DateTimeInterface::ATOM),
             'paused' => self::SCHEDULED === $state && EventPhase::Paused === $phase,
             'tooLateAfterHours' => GuestMessageDue::TOO_LATE_AFTER_HOURS,
-            'cancelledBy' => self::CANCELLED === $state ? $message->getCancelledByName() : null,
+            'cancelledBy' => self::CANCELLED === $state ? $this->formerMember->named($message->getCancelledByName()) : null,
             'reason' => GuestMessage::EVENT_FINISHED === $outcome || GuestMessage::MESSAGES_STOPPED === $outcome ? $outcome : null,
             'endedAt' => Iter\contains([self::CANCELLED, self::TOO_LATE, self::NOBODY_MATCHED], $state) ? $endedAt?->format(DateTimeInterface::ATOM) : null,
             'version' => $message->getVersion(),
@@ -605,7 +607,7 @@ final readonly class GuestMessageSerialiser
             'channels' => [] === $channels && !$message->isChange()
                 ? Vec\values(Vec\filter($message->getChannels(), static fn (string $channel): bool => !Iter\contains($message->getDroppedChannels(), $channel)))
                 : $channels,
-            'sentBy' => $message->getCreatedByName(),
+            'sentBy' => $this->formerMember->named($message->getCreatedByName()),
             'sentAt' => $message->getCreatedAt()->format(DateTimeInterface::ATOM),
             'follows' => $message->getFollows()?->getId()->toRfc4122(),
         ];

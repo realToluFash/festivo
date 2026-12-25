@@ -123,7 +123,7 @@ final readonly class TeamBoard
         $byWaiter = [];
 
         foreach ($this->serviceTrayRepository->findOpenOn($event) as $tray) {
-            $byWaiter[$tray->getWaiter()->getId()->toRfc4122()] ??= $tray;
+            $byWaiter[$tray->getWaiterId()] ??= $tray;
         }
 
         return $byWaiter;

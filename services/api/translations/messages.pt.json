@@ -868,5 +868,6 @@
     "billing.trial_none": "Esta organização não tem um teste em curso.",
     "validation.trial_reason_blank": "Indique um motivo.",
     "front_page_card.title": "A sua lista de convidados em dia",
-    "front_page_card.description": "Os convidados respondem na sua própria página, sem que tenha de voltar a escrever as respostas."
+    "front_page_card.description": "Os convidados respondem na sua própria página, sem que tenha de voltar a escrever as respostas.",
+    "account.former_member": "Former member"
 }

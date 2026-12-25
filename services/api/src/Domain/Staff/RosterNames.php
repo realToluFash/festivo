@@ -10,6 +10,7 @@ use App\Entity\Event;
 use App\Entity\PhoneNumber;
 use App\Entity\StaffMember;
 use App\Entity\User;
+use App\Locale\FormerMember;
 use App\Repository\EmailAddressRepository;
 use App\Repository\PhoneNumberRepository;
 use App\Repository\StaffMemberRepository;
@@ -25,10 +26,11 @@ final readonly class RosterNames
         private StaffMemberRepository $staffMemberRepository,
         private PhoneNumberRepository $phoneNumberRepository,
         private EmailAddressRepository $emailAddressRepository,
+        private FormerMember $formerMember,
     ) {
     }
 
-    /** @return Closure(User): string */
+    /** @return Closure(?User): string nobody is somebody whose account was deleted */
     public function of(Event $event): Closure
     {
         $roster = $this->staffMemberRepository->findOnEvent($event);
@@ -43,7 +45,7 @@ final readonly class RosterNames
             }
         }
 
-        return static fn (User $user): string => $names[$user->getId()->toRfc4122()] ?? $user->getName();
+        return fn (?User $user): string => null === $user ? $this->formerMember->name() : $names[$user->getId()->toRfc4122()] ?? $user->getName();
     }
 
     /** @return Closure(StaffMember): bool whether an entry of the event's roster is the user's, as ServiceTables::isTheirs has it */

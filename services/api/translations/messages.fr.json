@@ -868,5 +868,6 @@
     "billing.trial_none": "Cette organisation n’a pas d’essai en cours.",
     "validation.trial_reason_blank": "Indiquez un motif.",
     "front_page_card.title": "La liste d’invités qui reste à jour",
-    "front_page_card.description": "Les invités répondent sur leur propre page, ce qui vous évite de ressaisir leurs réponses."
+    "front_page_card.description": "Les invités répondent sur leur propre page, ce qui vous évite de ressaisir leurs réponses.",
+    "account.former_member": "Former member"
 }

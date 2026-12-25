@@ -70,7 +70,7 @@ final readonly class TrayRead
     }
 
     /**
-     * @param Closure(User): string $nameOf
+     * @param Closure(?User): string $nameOf
      *
      * @return array{at: string, by: array{id: string, name: string}}|null
      */
@@ -86,7 +86,7 @@ final readonly class TrayRead
     }
 
     /**
-     * @param Closure(User): string $nameOf
+     * @param Closure(?User): string $nameOf
      *
      * @return array{at: string, by: array{id: string, name: string}}|null who gave the tray to its waiter, for "Given to you by {lead}" on Next (sc-34107)
      */
@@ -99,15 +99,15 @@ final readonly class TrayRead
 
     /**
      * @param array{at: string, by: string, ...} $step
-     * @param Closure(User): string              $nameOf
+     * @param Closure(?User): string             $nameOf
      *
      * @return array{at: string, by: array{id: string, name: string}}
      */
     private function step(ServiceTray $tray, array $step, Closure $nameOf): array
     {
-        $by = $tray->getWaiter()->getId()->toRfc4122() === $step['by'] ? $tray->getWaiter() : $this->userRepository->find(Uuid::fromString($step['by']));
+        $by = $tray->getWaiterId() === $step['by'] ? $tray->getWaiter() : $this->userRepository->find(Uuid::fromString($step['by']));
 
-        return ['at' => $step['at'], 'by' => ['id' => $step['by'], 'name' => null === $by ? '' : $nameOf($by)]];
+        return ['at' => $step['at'], 'by' => ['id' => $step['by'], 'name' => $nameOf($by)]];
     }
 
     /**
@@ -115,7 +115,7 @@ final readonly class TrayRead
      * @param non-empty-list<array{id: string, name: string}> $stops
      * @param array<string, string>                           $stopOf
      * @param array<string, list<string>>                     $cooks   from cooksByStop
-     * @param Closure(User): string                           $nameOf
+     * @param Closure(?User): string                          $nameOf
      */
     public function tray(ServiceTray $tray, array $onTrays, array $stops, array $stopOf, array $cooks, string $passId, Closure $nameOf): array
     {
@@ -133,7 +133,7 @@ final readonly class TrayRead
             'id' => $tray->getId()->toRfc4122(),
             'courseId' => $tray->getCourse()->getId()->toRfc4122(),
             'table' => $tray->getTableKey(),
-            'waiter' => ['id' => $tray->getWaiter()->getId()->toRfc4122(), 'name' => $nameOf($tray->getWaiter())],
+            'waiter' => ['id' => $tray->getWaiterId(), 'name' => $nameOf($tray->getWaiter())],
             'plates' => Vec\map($plates, static fn (ServicePlate $plate): string => $plate->getId()->toRfc4122()),
             'stops' => Vec\map(
                 Vec\filter($stops, static fn (array $stop): bool => $stop['id'] === $passId || isset($marks[$stop['id']])),

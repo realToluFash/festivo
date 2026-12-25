@@ -128,7 +128,7 @@ final readonly class ServiceExpectations
         $this->plates($event, $expected, null === $plate ? [] : [$plate]);
     }
 
-    /** @param Closure(User): string $nameOf */
+    /** @param Closure(?User): string $nameOf */
     private function lastBy(ServicePlate $plate, Closure $nameOf): ?string
     {
         $steps = $plate->getSteps();

@@ -20,6 +20,7 @@ use App\Entity\SeatingTable;
 use App\Enum\GuestReply;
 use App\Enum\MeasurementSystem;
 use App\Enum\NeedKind;
+use App\Locale\FormerMember;
 use App\Repository\GuestRepository;
 use App\Repository\SeatAssignmentRepository;
 use App\Repository\SeatingFeatureRepository;
@@ -50,6 +51,7 @@ final readonly class SeatingSerialiser
         private TableSharingRepository $tableSharingRepository,
         private SeatingFeatureRepository $seatingFeatureRepository,
         private ProposalReader $proposalReader,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -154,7 +156,7 @@ final readonly class SeatingSerialiser
         }
 
         return [
-            'by' => $standing['proposal']->getProposedByName(),
+            'by' => $this->formerMember->named($standing['proposal']->getProposedByName()),
             'at' => $standing['proposal']->getProposedAt()->setTimezone(new DateTimeZone($event->getTimeZone()))->format(\DATE_ATOM),
             'tables' => Vec\map($standing['tables'], static fn (array $one): array => [
                 'tableId' => $one['table']->getId()->toRfc4122(),

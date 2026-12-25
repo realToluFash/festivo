@@ -42,8 +42,8 @@ class OwnerClaim
     private Organisation $organisation;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
-    private User $claimant;
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $claimant;
 
     #[ORM\Column(type: Types::STRING, length: 253)]
     private string $domain;
@@ -102,7 +102,7 @@ class OwnerClaim
         return $this->organisation;
     }
 
-    public function getClaimant(): User
+    public function getClaimant(): ?User
     {
         return $this->claimant;
     }

@@ -868,5 +868,6 @@
     "billing.trial_none": "This organisation is not on a trial.",
     "validation.trial_reason_blank": "Enter a reason.",
     "front_page_card.title": "The guest list that keeps up",
-    "front_page_card.description": "Guests answer on their own page, so you don't retype their replies."
+    "front_page_card.description": "Guests answer on their own page, so you don't retype their replies.",
+    "account.former_member": "Former member"
 }

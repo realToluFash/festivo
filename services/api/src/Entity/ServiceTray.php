@@ -43,8 +43,8 @@ class ServiceTray
     private string $tableKey;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
-    private User $waiter;
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $waiter;
 
     /** @var list<array{step: string, at: string, by: string, from?: string, to?: string}> */
     #[ORM\Column(type: Types::JSON)]
@@ -80,7 +80,13 @@ class ServiceTray
         return $this->tableKey;
     }
 
-    public function getWaiter(): User
+    /** Empty once their account is deleted: the tray stays on the event's record without them. */
+    public function getWaiterId(): string
+    {
+        return $this->waiter?->getId()->toRfc4122() ?? '';
+    }
+
+    public function getWaiter(): ?User
     {
         return $this->waiter;
     }
@@ -108,7 +114,7 @@ class ServiceTray
 
     public function give(User $to, DateTimeImmutable $at, User $by): void
     {
-        $this->steps[] = ['step' => self::GIVE, 'at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122(), 'from' => $this->waiter->getId()->toRfc4122(), 'to' => $to->getId()->toRfc4122()];
+        $this->steps[] = ['step' => self::GIVE, 'at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122(), 'from' => $this->getWaiterId(), 'to' => $to->getId()->toRfc4122()];
         $this->waiter = $to;
     }
 
@@ -117,7 +123,7 @@ class ServiceTray
     {
         foreach (Vec\reverse($this->steps) as $step) {
             if (self::GIVE === $step['step']) {
-                return ($step['to'] ?? null) === $this->waiter->getId()->toRfc4122() ? $step : null;
+                return ($step['to'] ?? null) === $this->getWaiterId() ? $step : null;
             }
         }
 
@@ -129,7 +135,7 @@ class ServiceTray
     {
         $id = $user->getId()->toRfc4122();
 
-        return $id !== $this->waiter->getId()->toRfc4122()
+        return $id !== $this->getWaiterId()
             && Iter\any($this->steps, static fn (array $step): bool => self::GIVE === $step['step'] && ($step['from'] ?? null) === $id);
     }
 

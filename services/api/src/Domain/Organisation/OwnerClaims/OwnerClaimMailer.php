@@ -78,7 +78,7 @@ final readonly class OwnerClaimMailer
         $claimant = $claim->getClaimant();
         $named = [
             '{claimant}' => OwnerClaimDescriber::named($claimant),
-            '{email}' => $claimant->getPrimaryEmailAddress()?->getAddress() ?? '',
+            '{email}' => $claimant?->getPrimaryEmailAddress()?->getAddress() ?? '',
             '{organisation}' => $claim->getOrganisation()->getName(),
             '{domain}' => $claim->getDomain(),
         ];

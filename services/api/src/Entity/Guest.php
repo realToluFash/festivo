@@ -23,6 +23,8 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'guests')]
 #[ORM\Index(name: 'idx_guest_mobile', columns: ['mobile'])]
 #[ORM\Index(name: 'idx_guests_removal', columns: ['removal_id'])]
+#[ORM\Index(name: 'idx_guest_reply_recorded_by', columns: ['reply_recorded_by_id'], options: ['where' => '(reply_recorded_by_id IS NOT NULL)'])]
+#[ORM\Index(name: 'idx_guest_replies_reopened_by', columns: ['replies_reopened_by_id'], options: ['where' => '(replies_reopened_by_id IS NOT NULL)'])]
 #[ORM\UniqueConstraint(name: 'uniq_guest_check_in_code', columns: ['check_in_code'])]
 #[ORM\UniqueConstraint(name: 'uniq_guest_add_key', columns: ['event_id', 'added_by_id', 'add_key'], options: ['where' => '(add_key IS NOT NULL)'])]
 class Guest
@@ -97,6 +99,9 @@ class Guest
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $replyRecordedBy = null;
 
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $replyRecordedById = null;
+
     #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: GuestReplyHow::class)]
     private ?GuestReplyHow $replyRecordedHow = null;
 
@@ -140,6 +145,9 @@ class Guest
 
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $repliesReopenedBy = null;
+
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $repliesReopenedById = null;
 
     /** Somebody holding the link said it reached the wrong person; replacing the link clears it. */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
@@ -361,16 +369,17 @@ class Guest
     }
 
     /** Replaces the reply; the same answer from the same hand changes nothing and keeps its date, while the guest's own answer always replaces one a host recorded. False when nothing changed. */
-    public function reply(GuestReply $reply, DateTimeImmutable $at, GuestReplySource $source, ?string $recordedBy = null, ?GuestReplyHow $how = null): bool
+    public function reply(GuestReply $reply, DateTimeImmutable $at, GuestReplySource $source, ?User $recordedBy = null, ?GuestReplyHow $how = null): bool
     {
-        if ($reply === $this->reply && $recordedBy === $this->replyRecordedBy && $how === $this->replyRecordedHow) {
+        if ($reply === $this->reply && $recordedBy?->getName() === $this->replyRecordedBy && $how === $this->replyRecordedHow) {
             return false;
         }
 
         $this->reply = $reply;
         $this->repliedAt = $at;
         $this->replySource = $source;
-        $this->replyRecordedBy = $recordedBy;
+        $this->replyRecordedBy = $recordedBy?->getName();
+        $this->replyRecordedById = $recordedBy?->getId();
         $this->replyRecordedHow = $how;
         $this->forgetAskAgain();
 
@@ -419,10 +428,11 @@ class Guest
         return $this->repliesReopenedBy;
     }
 
-    public function setRepliesReopened(DateTimeImmutable $at, string $by): void
+    public function setRepliesReopened(DateTimeImmutable $at, User $by): void
     {
         $this->repliesReopenedAt = $at;
-        $this->repliesReopenedBy = $by;
+        $this->repliesReopenedBy = $by->getName();
+        $this->repliesReopenedById = $by->getId();
     }
 
     public function isInvited(): bool

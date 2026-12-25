@@ -267,7 +267,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $paused, $expected, $by, $grants, $saw): void {
             if (null === $saw) {
                 $this->requireTray($tray, $grants, $by, whilePaused: true);
-            } elseif ($tray->getWaiter()->getId()->toRfc4122() !== $saw) {
+            } elseif ($tray->getWaiterId() !== $saw) {
                 throw $this->given($tray);
             }
 
@@ -291,7 +291,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         $section = $this->servingTables->find($tray->getEvent(), $tray->getTableKey())?->section;
         $accountOf = $this->rosterNames->accountOf($tray->getEvent());
         $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $to, $saw, $section, $accountOf, $by): void {
-            if ($tray->getWaiter()->getId()->toRfc4122() !== $saw || null === $tray->pausedSince()) {
+            if ($tray->getWaiterId() !== $saw || null === $tray->pausedSince()) {
                 throw $this->given($tray);
             }
 
@@ -303,7 +303,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
             $waiter = Iter\search(
                 Vec\filter_nulls(Vec\map($this->serviceTables->onSection($section), $accountOf)),
-                static fn (User $one): bool => $one->getId()->toRfc4122() === $to && !$one->getId()->equals($tray->getWaiter()->getId()),
+                static fn (User $one): bool => $one->getId()->toRfc4122() === $to && $one->getId()->toRfc4122() !== $tray->getWaiterId(),
             ) ?? throw $this->invalid('to', 'service.give_to_not_on_section');
 
             $before = ServiceUndo::before(trays: [$tray]);
@@ -515,7 +515,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
                 throw new ApiException(ErrorCode::UndoExpired, 'service.undo_expired');
             }
 
-            if (!$step->getBy()->getId()->equals($by->getId()) && !$grants->holds(Permission::ServiceManage)) {
+            if (true !== $step->getBy()?->getId()->equals($by->getId()) && !$grants->holds(Permission::ServiceManage)) {
                 throw ApiException::permissionRequired(Permission::ServiceManage);
             }
 
@@ -565,7 +565,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
     {
         $tray = $plate->getTray();
 
-        if (null !== $tray && $tray->getWaiter()->getId()->equals($by->getId()) && !$tray->wasGivenAwayFrom($by)) {
+        if (null !== $tray && $tray->getWaiterId() === $by->getId()->toRfc4122() && !$tray->wasGivenAwayFrom($by)) {
             $grants->requireServiceAt(ServicePlace::Floor);
 
             return;
@@ -586,10 +586,10 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
             throw new ApiException(ErrorCode::PlateStageInvalid, 'service.tray_paused');
         }
 
-        if (!$tray->getWaiter()->getId()->equals($by->getId()) && !$grants->holds(Permission::ServiceManage)) {
+        if ($tray->getWaiterId() !== $by->getId()->toRfc4122() && !$grants->holds(Permission::ServiceManage)) {
             $name = $this->rosterNames->of($tray->getEvent())($tray->getWaiter());
 
-            throw new ApiException(ErrorCode::TrayNotYours, 'service.tray_not_yours', members: ['waiter' => ['id' => $tray->getWaiter()->getId()->toRfc4122(), 'name' => $name]], parameters: ['{name}' => $name]);
+            throw new ApiException(ErrorCode::TrayNotYours, 'service.tray_not_yours', members: ['waiter' => ['id' => $tray->getWaiterId(), 'name' => $name]], parameters: ['{name}' => $name]);
         }
     }
 
@@ -602,7 +602,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         $lead = null === $give ? null : $this->entityManager->find(User::class, $give['by']);
 
         return new ApiException(ErrorCode::TrayGiven, 'service.tray_given', members: [
-            'waiter' => ['id' => $tray->getWaiter()->getId()->toRfc4122(), 'name' => $name],
+            'waiter' => ['id' => $tray->getWaiterId(), 'name' => $name],
             'givenBy' => null === $lead ? null : ['id' => $lead->getId()->toRfc4122(), 'name' => $nameOf($lead)],
         ], parameters: ['{name}' => $name]);
     }
