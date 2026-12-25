@@ -189,6 +189,26 @@ Nothing named may come back. A route that would write a name, an hour or a rate 
 the row itself. The staff cost is unknown from then on, never 0: a figure that covers it says
 `staffPayExcluded`, or is null when nothing else is in it.
 
+The same run erases who did what during service (sc-207713). `ServiceAttributionEraser` clears
+every link to a person on the event's service records, and every one inside their JSON, the
+copies `service_steps.before` keeps included. It deletes the event's `service_plates_per_trip`
+rows and sets `events.service_attribution_erased_at`. Times, reasons, outcomes and totals stay.
+Each erasure has its own mark, since an event can lose its staffing in one run and this in a
+later one.
+
+A late write is kept here, not refused: `ErasedServiceAttributionListener` clears who did it
+from the row before it is saved, so the action keeps its outcome and time and names nobody. An
+answer `ServiceTaps` kept before the run is replayed with the same names cleared.
+
+A new service table, or a new column on one, that says who did something joins this by hand,
+and nothing fails if it does not:
+
+- its entity implements `ServiceAttributionInterface`, so a late write is cleared;
+- its column joins `LINKS`, or `COPIES` and `cleared()` when the person is inside JSON;
+- it joins `LEFT_TO_ERASE`, so an event with only that left is still due;
+- a statement for it joins `SOURCES` in `ServiceAttributionErasureTest`;
+- a new field naming a person in a service answer joins `ACTORS` or `ROSTERED` in `ServiceTaps`.
+
 ## Audit
 
 One call, through `Auditor::record()`. It picks up the request's correlation id and IP

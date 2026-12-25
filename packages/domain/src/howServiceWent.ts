@@ -5,6 +5,8 @@ import type { ServingPlace } from './servingPlaceName.ts';
 export interface HowServiceWentRead {
   startedAt: string;
   endedAt: string;
+  /** The fixed retention run cleared who did what (sc-207713): every name is null, and no section has people. */
+  staffErased: boolean;
   firstDay: string;
   courses: WentCourse[];
   sentBack: WentSentBack[];
@@ -301,6 +303,29 @@ export function declinedCells(row: WentDeclined, words: WentWords): WentCells {
     clock(row.at, words),
     row.by ?? words.say('none'),
   ];
+}
+
+/** Once staff names are erased nobody can be named under Declined by, so its column goes. */
+export function declinedTable(
+  read: Pick<HowServiceWentRead, 'staffErased' | 'declined'>,
+  words: WentWords,
+): { columns: string[]; rows: WentCells[] } {
+  const end = read.staffErased ? WENT_COLUMNS.declined.indexOf('declinedBy') : undefined;
+
+  return {
+    columns: wentColumns('declined', words).slice(0, end),
+    rows: read.declined.map((row) => declinedCells(row, words).slice(0, end)),
+  };
+}
+
+/** Whether to say nobody worked a section: never where it has figures, since whoever made them is erased. */
+export function nobodyWorked(
+  read: Pick<HowServiceWentRead, 'staffErased'>,
+  section: WentSection,
+): boolean {
+  const did = [section.served, section.trays, section.done, section.declined];
+
+  return !read.staffErased && section.people.length === 0 && did.every((figure) => figure === 0);
 }
 
 /** "Started 19:32 · ended 22:05 · 3 of 4 courses fired". */

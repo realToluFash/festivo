@@ -4,7 +4,9 @@ import {
   type WentWords,
   courseCells,
   declinedCells,
+  declinedTable,
   flagCells,
+  nobodyWorked,
   ranOutCells,
   requestCells,
   requestTotal,
@@ -137,6 +139,33 @@ describe('how service went', () => {
         words,
       ),
     ).toEqual(['quoted(None left)', 'kind.table', 'none', '20:10', 'none']);
+  });
+
+  it('drops Declined by, heading and cell, once staff names are erased (sc-207713)', () => {
+    const declined = [
+      {
+        reason: 'None left',
+        kind: 'table' as const,
+        table: { kind: 'table', name: 'Table 7', seats: [] },
+        at: '2026-11-28T20:48:00+01:00',
+        by: null,
+      },
+    ];
+    const kept = declinedTable({ staffErased: false, declined }, words);
+    const erased = declinedTable({ staffErased: true, declined }, words);
+
+    expect(erased.columns).toEqual(kept.columns.slice(0, -1));
+    expect(erased.rows).toEqual([kept.rows[0]?.slice(0, -1)]);
+    expect(erased.rows[0]?.join()).toContain('None left');
+  });
+
+  it('says nobody worked a section only where nothing was done and nobody was erased', () => {
+    const none = { tables: 3, served: 0, trays: 0, done: 0, declined: 0 };
+    const section = { id: 's1', name: 'Terrace', ...none, medianWait: null, people: [] };
+
+    expect(nobodyWorked({ staffErased: false }, section)).toBe(true);
+    expect(nobodyWorked({ staffErased: true }, section)).toBe(false);
+    expect(nobodyWorked({ staffErased: false }, { ...section, served: 4 })).toBe(false);
   });
 
   it('says the time on the day service ended and the day after that, in the event’s zone', () => {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Doctrine\Interfaces\ServiceAttributionInterface;
 use App\Doctrine\Type\MillisecondDateTimeType;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
@@ -14,7 +15,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity]
 #[ORM\Table(name: 'service_firings')]
 #[ORM\UniqueConstraint(name: 'uniq_service_firing', columns: ['course_id', 'table_key'])]
-class ServiceFiring
+class ServiceFiring implements ServiceAttributionInterface
 {
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -76,5 +77,10 @@ class ServiceFiring
     public function getFiredBy(): ?User
     {
         return $this->firedBy;
+    }
+
+    public function clearAttribution(): void
+    {
+        $this->firedBy = null;
     }
 }

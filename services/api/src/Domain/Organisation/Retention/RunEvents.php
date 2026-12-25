@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\Retention;
 
 use App\Domain\Organisation\Retention\Model\RunEvent;
+use App\Domain\Staff\Erasure\ServiceAttributionEraser;
 use App\Domain\Staff\Erasure\StaffingEraser;
 use App\Entity\GuestDataRetention;
 use App\Entity\Organisation;
@@ -17,7 +18,7 @@ use Doctrine\DBAL\Types\Types;
 use Psl\Type;
 use Psl\Vec;
 
-/** Which events a run takes (sc-30194): those whose end plus the period is at or before its instant, less any held back, and only while a guest of theirs, or on the fixed period their staffing (sc-206777), is still to erase. A deleted one is left to its purge. */
+/** Which events a run takes (sc-30194): those whose end plus the period is at or before its instant, less any held back, and only while a guest of theirs, or on the fixed period their staffing (sc-206777) or who did what during service (sc-207713), is still to erase. A deleted one is left to its purge. */
 final readonly class RunEvents
 {
     private const string UNHELD = 'NOT EXISTS (SELECT 1 FROM guest_data_holds h WHERE h.event_id = e.id)';
@@ -30,11 +31,12 @@ final readonly class RunEvents
     }
 
     /** @return list<RunEvent> */
-    public function of(Organisation $organisation, int $periodDays, DateTimeImmutable $runAt, bool $staffing): array
+    public function of(Organisation $organisation, int $periodDays, DateTimeImmutable $runAt, bool $fixed): array
     {
         return $this->events(
             self::GUESTS,
-            $staffing ? StaffingEraser::LEFT_TO_ERASE : 'FALSE',
+            $fixed ? StaffingEraser::LEFT_TO_ERASE : 'FALSE',
+            $fixed ? ServiceAttributionEraser::LEFT_TO_ERASE : 'FALSE',
             'e.organisation_id = :organisation AND e.closes_at <= :cutoff',
             ['organisation' => $organisation->getId()->toRfc4122(), 'cutoff' => self::cutoff($periodDays, $runAt)],
             ['cutoff' => Types::DATETIME_IMMUTABLE],
@@ -47,9 +49,10 @@ final readonly class RunEvents
         return $this->events(
             'e.id IN (:guests) AND ' . self::GUESTS,
             'e.id IN (:staffing) AND ' . StaffingEraser::LEFT_TO_ERASE,
-            'e.id IN (:either)',
+            'e.id IN (:service) AND ' . ServiceAttributionEraser::LEFT_TO_ERASE,
+            'e.id IN (:any)',
             self::ids($retention),
-            ['guests' => ArrayParameterType::STRING, 'staffing' => ArrayParameterType::STRING, 'either' => ArrayParameterType::STRING],
+            ['guests' => ArrayParameterType::STRING, 'staffing' => ArrayParameterType::STRING, 'service' => ArrayParameterType::STRING, 'any' => ArrayParameterType::STRING],
         );
     }
 
@@ -63,6 +66,12 @@ final readonly class RunEvents
     public function staffingDue(GuestDataRetention $retention, DateTimeImmutable $runAt): array
     {
         return $retention->hasFixedPeriod() ? $this->due($retention, $retention->getRunStaffingEventIds(), $runAt, StaffingEraser::LEFT_TO_ERASE) : [];
+    }
+
+    /** @return list<string> the events its notice named for who did what during service with any left to erase, on the same terms */
+    public function serviceDue(GuestDataRetention $retention, DateTimeImmutable $runAt): array
+    {
+        return $retention->hasFixedPeriod() ? $this->due($retention, $retention->getRunServiceEventIds(), $runAt, ServiceAttributionEraser::LEFT_TO_ERASE) : [];
     }
 
     /**
@@ -89,13 +98,14 @@ final readonly class RunEvents
         );
     }
 
-    /** @return array{guests: list<string>, staffing: list<string>, either: list<string>} */
+    /** @return array{guests: list<string>, staffing: list<string>, service: list<string>, any: list<string>} */
     private static function ids(GuestDataRetention $retention): array
     {
         $guests = $retention->getRunEventIds();
         $staffing = $retention->getRunStaffingEventIds();
+        $service = $retention->getRunServiceEventIds();
 
-        return ['guests' => $guests, 'staffing' => $staffing, 'either' => Vec\unique([...$guests, ...$staffing])];
+        return ['guests' => $guests, 'staffing' => $staffing, 'service' => $service, 'any' => Vec\unique([...$guests, ...$staffing, ...$service])];
     }
 
     /**
@@ -104,20 +114,21 @@ final readonly class RunEvents
      *
      * @return list<RunEvent>
      */
-    private function events(string $guests, string $staffing, string $where, array $parameters, array $types): array
+    private function events(string $guests, string $staffing, string $service, string $where, array $parameters, array $types): array
     {
         $unheld = self::UNHELD;
         $rows = $this->connection->fetchAllAssociative(
             <<<SQL
-                SELECT due.id, due.name, due.closes_at, due.guests, due.staffing
+                SELECT due.id, due.name, due.closes_at, due.guests, due.staffing, due.service,
+                       EXISTS (SELECT 1 FROM service_runs r WHERE r.event_id = due.id) AS service_report
                 FROM (
-                    SELECT e.id, e.name, e.closes_at, COALESCE({$guests}, FALSE) AS guests, COALESCE({$staffing}, FALSE) AS staffing
+                    SELECT e.id, e.name, e.closes_at, COALESCE({$guests}, FALSE) AS guests, COALESCE({$staffing}, FALSE) AS staffing, COALESCE({$service}, FALSE) AS service
                     FROM   events e
                     WHERE  {$where} AND {$unheld}
                       AND  e.deleted_at IS NULL
                       AND  e.closes_at IS NOT NULL
                 ) due
-                WHERE  due.guests OR due.staffing
+                WHERE  due.guests OR due.staffing OR due.service
                 ORDER BY due.closes_at, due.name, due.id
                 SQL,
             $parameters,
@@ -130,6 +141,8 @@ final readonly class RunEvents
             new DateTimeImmutable(Type\string()->coerce($row['closes_at']), new DateTimeZone('UTC')),
             Type\bool()->coerce($row['guests']),
             Type\bool()->coerce($row['staffing']),
+            Type\bool()->coerce($row['service']),
+            Type\bool()->coerce($row['service_report']),
         ));
     }
 

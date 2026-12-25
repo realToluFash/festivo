@@ -1964,7 +1964,7 @@ function Panel({
             <View key={tray.id} style={styles.wrap}>
               <Text size={14}>
                 {t('service.floor.tray', {
-                  waiter: tray.waiter,
+                  waiter: tray.waiter ?? t('service.unnamed'),
                   plates: t('service.floor.plates', { count: tray.plates }),
                   stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
                 })}

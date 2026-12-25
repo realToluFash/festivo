@@ -173,7 +173,12 @@ final readonly class QueueBoard
                 continue;
             }
 
-            $id = $tray->getWaiter()->getId()->toRfc4122();
+            $id = $tray->getWaiter()?->getId()->toRfc4122();
+
+            if (null === $id) {
+                continue;
+            }
+
             $carrying[$id] ??= ['table' => $tray->getTableKey(), 'plates' => Iter\count(Vec\filter($plates, static fn (ServicePlate $one): bool => $one->getTray() === $tray && self::isCarried($one, $stateOf($one))))];
         }
 
