@@ -63,7 +63,7 @@ export interface Told {
   waiting: number | null;
   tasks: readonly Task[];
   picksClose: string | null;
-  arrived: number;
+  arrived: number | null;
   staff: readonly Staffer[];
   run: Run | null;
   service: string | null;
@@ -96,6 +96,7 @@ export const MANAGER: Reader = {
   messages: true,
   actsOnDates: true,
   seating: true,
+  checkIn: true,
   covers: true,
 };
 
@@ -106,6 +107,7 @@ export const VIEWER: Reader = {
   messages: false,
   actsOnDates: false,
   seating: true,
+  checkIn: true,
   covers: false,
 };
 
@@ -531,29 +533,28 @@ function dateOf(day: string): string {
   return dayWords(day).split(' ').slice(1).join(' ');
 }
 
+function arrivedOf(told: Told, to: Figure['to']): Figure[] {
+  if (told.arrived == null || !told.reader.checkIn) return [];
+
+  return [
+    {
+      key: 'arrived',
+      label: 'Arrived',
+      value: String(told.arrived),
+      line: `of ${told.guests.coming}`,
+      to,
+    },
+  ];
+}
+
 function figuresOf(told: Told, stage: Stage): Figure[] {
   const { guests, reader } = told;
   const seated = told.unseated != null && reader.seating;
   if (stage === 'setup') return [];
-  if (stage === 'finished')
-    return [
-      {
-        key: 'arrived',
-        label: 'Arrived',
-        value: String(told.arrived),
-        line: `of ${guests.coming}`,
-        to: null,
-      },
-    ];
+  if (stage === 'finished') return arrivedOf(told, null);
   if (stage === 'day')
     return [
-      {
-        key: 'arrived',
-        label: 'Arrived',
-        value: String(told.arrived),
-        line: `of ${guests.coming}`,
-        to: 'checkIn',
-      },
+      ...arrivedOf(told, 'checkIn'),
       ...(told.staff.length === 0
         ? []
         : [

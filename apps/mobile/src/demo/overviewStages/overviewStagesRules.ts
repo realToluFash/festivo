@@ -47,6 +47,7 @@ export interface Reader {
   messages: boolean;
   actsOnDates: boolean;
   seating: boolean;
+  checkIn: boolean;
   covers: boolean;
 }
 
@@ -82,12 +83,12 @@ export interface Dated {
   zone: string;
 }
 
-/** The one place the day ends: On the day runs through the end's own instant, and the event is Finished after it. */
+/** The one place the day ends: On the day runs from the start until the end, and the event is Finished from the end's own instant, as the app's phase is. */
 export function stageOf(event: Omit<Dated, 'zone'>, now: string): Stage {
   const at = Date.parse(now);
   if (event.draft) return 'setup';
   if (at < Date.parse(event.startsAt)) return 'planning';
-  return at <= Date.parse(event.endsAt) ? 'day' : 'finished';
+  return at < Date.parse(event.endsAt) ? 'day' : 'finished';
 }
 
 export type PillMark = 'draft' | 'live' | 'now' | 'finished';

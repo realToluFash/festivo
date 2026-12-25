@@ -152,19 +152,55 @@ describe('the event overview by stage', () => {
       expect(stageOf(WEDDING, '2026-11-05T17:59:59.999Z')).toBe('planning');
       expect(stageOf(WEDDING, '2026-11-05T18:00:00Z')).toBe('day');
       expect(stageOf(WEDDING, '2026-11-07T14:59:59.999Z')).toBe('day');
-      expect(stageOf(WEDDING, '2026-11-07T15:00:00Z')).toBe('day');
+      expect(stageOf(WEDDING, '2026-11-07T15:00:00Z')).toBe('finished');
       expect(stageOf(WEDDING, '2026-11-07T15:00:00.001Z')).toBe('finished');
     });
   });
 
-  it('keeps Arrived a way in through the end’s instant and only read after it', () => {
+  it('turns at the start and at the end with the app’s own phase, whatever zone the event is in', () => {
+    const turns = [
+      ['2026-11-05T17:59:59.999Z', 'planning'],
+      [WEDDING.startsAt, 'day'],
+      ['2026-11-07T14:59:59.999Z', 'day'],
+      [WEDDING.endsAt, 'finished'],
+      ['2026-11-07T15:00:00.001Z', 'finished'],
+    ] as const;
+
+    onEveryDevice(() => {
+      for (const timeZone of ['Europe/London', 'America/Los_Angeles', 'Asia/Tokyo']) {
+        for (const [now, stage] of turns) {
+          const told = { ...TOLD.day, event: { ...TOLD.day.event, timeZone }, now };
+
+          expect([timeZone, now, staged(told).stage]).toEqual([timeZone, now, stage]);
+          expect([now, STAGE_OF_PHASE[shownSample(told).phase]]).toEqual([now, stage]);
+        }
+      }
+    });
+  });
+
+  it('is Finished at the end’s own instant, where Arrived is only read, by a reader of Check-in who has the totals', () => {
+    const before = staged({ ...TOLD.day, now: '2026-11-07T14:59:59.999Z' });
     const atTheEnd = staged({ ...TOLD.day, now: WEDDING.endsAt });
     const after = staged({ ...TOLD.day, now: '2026-11-07T15:00:00.001Z' });
+    const noCheckIn = { ...TOLD.day, reader: { ...MANAGER, checkIn: false } };
 
-    expect([atTheEnd.stage, atTheEnd.figures[0]?.to]).toEqual(['day', 'checkIn']);
-    expect(atTheEnd.pills.map((pill) => pill.word)).toEqual(['Happening now', 'Day 3 of 3']);
-    expect([after.stage, after.figures[0]?.to]).toEqual(['finished', null]);
-    expect(after.pills.map((pill) => pill.word)).toEqual(['Finished']);
+    expect([before.stage, before.figures[0]?.to]).toEqual(['day', 'checkIn']);
+    expect(before.pills.map((pill) => pill.word)).toEqual(['Happening now', 'Day 3 of 3']);
+    for (const seen of [atTheEnd, after]) {
+      expect(seen.stage).toBe('finished');
+      expect(seen.pills.map((pill) => pill.word)).toEqual(['Finished']);
+      expect(seen.figures).toEqual([
+        { key: 'arrived', label: 'Arrived', value: '41', line: 'of 118', to: null },
+      ]);
+      expect(seen.figures.map((figure) => heardFigure(figure))).toEqual(['Arrived: 41 of 118.']);
+    }
+    expect(staged({ ...TOLD.day, arrived: 0, now: WEDDING.endsAt }).figures[0]?.value).toBe('0');
+    expect(staged({ ...TOLD.day, arrived: null, now: WEDDING.endsAt }).figures).toEqual([]);
+    expect(staged({ ...noCheckIn, now: WEDDING.endsAt }).figures).toEqual([]);
+    expect(staged(noCheckIn).figures.map((figure) => figure.key)).toEqual([
+      'staffHere',
+      'withSeat',
+    ]);
   });
 
   it('gives each sample the stage its own start and end give the app’s card', () => {
@@ -677,8 +713,9 @@ describe('On the day', () => {
     ).toBe(dinner.service);
     expect(tables.reduce((sum, table) => sum + table.covers, 0)).toBe(dinner.guests.coming);
     expect(seats.filter((seat) => seat.state === 'Not here yet')).toHaveLength(
-      dinner.guests.coming - dinner.arrived,
+      dinner.guests.coming - (dinner.arrived ?? 0),
     );
+    expect(dinner.arrived).not.toBeNull();
     expect(tables.filter(isBehind)).toEqual([]);
     expect(alertsOf(tables, sitting.now).map((alert) => alert.title)).toEqual([
       'A request open 5 min',
