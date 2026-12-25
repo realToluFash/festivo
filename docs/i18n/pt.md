@@ -1209,3 +1209,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   A «confirmação de receção» acusa a chegada do pedido. O apoio «encaminha o pedido» para
   a Paddle, que termina a subscrição e confirma os reembolsos. Use «comprovativo do aviso»
   e «prazo de cancelamento».
+
+- **25 dez. 2026. Partir de um programa anterior** (sc-207077). O **evento de origem** é o
+  evento anterior escolhido. Use **duração prevista** para a duração do plano e **duração real**
+  para a duração registada. O aviso de conflito menciona a nova pré-visualização quando está
+  disponível.
