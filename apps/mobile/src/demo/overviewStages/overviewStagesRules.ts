@@ -1,6 +1,7 @@
 import { wallDay, wallDayNumber } from '@soirely/domain';
 
 import { daysFrom } from '../../kit/today.ts';
+import { W } from '../whosHere/WhosHereModel.ts';
 
 export const STAGE_STATES = [
   'setup',
@@ -15,6 +16,7 @@ export const STAGE_STATES = [
   'day',
   'dayAll',
   'dayOffline',
+  'dayCoverOffline',
   'dayCovered',
   'dayUndoLate',
   'dayUndoStale',
@@ -205,7 +207,7 @@ export const WORDS = {
   saved: 'Saved',
   nothingNeedsYou: 'Nothing needs you',
   nothingComing: 'Nothing coming up. Every date on this event has passed.',
-  needsConnection: 'Needs a connection to move anyone.',
+  needsConnection: W.needsConnection,
   onNoStation: 'On no station',
   loading: 'Loading the event…',
   failed: 'The event did not load. Check your connection and try again.',

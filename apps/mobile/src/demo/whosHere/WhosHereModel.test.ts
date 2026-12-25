@@ -27,6 +27,7 @@ import {
   mobileAnswer,
   moveChosen,
   moveInStations,
+  movesNow,
   notHere,
   numberProblem,
   openCover,
@@ -380,6 +381,18 @@ describe('a Cover that fails', () => {
       'Nothing was changed. Grace Okon was not moved. Try again.',
     );
     expect(moveChosen(failed).sheet).toBeNull();
+  });
+});
+
+describe('Cover with the connection lost', () => {
+  it('moves nobody and keeps nothing to send, and moves once when the connection is back', () => {
+    const lost = choose(openCover(seed('stale'), 4), 5);
+    const back = moveChosen({ ...lost, system: 'live' });
+
+    expect([movesNow(lost), movesNow(seed('populated'))]).toEqual([false, true]);
+    expect(moveChosen(lost)).toBe(lost);
+    expect([lost.toast, lost.sheet?.kind]).toEqual([null, 'cover']);
+    expect([back.sheet, back.toast?.kind]).toEqual([null, 'moved']);
   });
 });
 

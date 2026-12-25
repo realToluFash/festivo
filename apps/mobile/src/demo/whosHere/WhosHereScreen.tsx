@@ -13,8 +13,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field, focusChecked, TextField } from '../../components/Field.tsx';
 import { Notice } from '../../components/Notice.tsx';
-import { readOut } from '../../components/ReadOut.tsx';
+import { readOut, useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
+import { ServiceOfflineNotice } from '../../components/ServiceOffline.tsx';
 import { Sheet, SheetActions, SheetScrollView } from '../../components/Sheet.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { PageToast } from '../../components/Summary.tsx';
@@ -57,6 +58,7 @@ import {
   loseLead,
   mobileAnswer,
   moveChosen,
+  movesNow,
   moveInStations,
   notHere,
   numberProblem,
@@ -910,6 +912,7 @@ function CoverForm({
   const people = coverCandidates(s, t.station);
   const chosen = people.find((p) => p.id === sheet.chosen) ?? null;
   const none = people.length === 0;
+  const online = movesNow(s);
 
   return (
     <View style={styles.form}>
@@ -955,9 +958,11 @@ function CoverForm({
           {sheet.failed && chosen != null && (
             <Notice tone="broken" mark="!" body={W.coverFailed(chosen.name)} announce />
           )}
+          {!online && <NoConnection />}
           <SheetActions>
             <PrimaryButton
               label={W.moveTo(t.station, chosen?.name ?? null)}
+              off={!online}
               onPress={() => {
                 const next = moveChosen(s);
                 if (next.sheet?.kind === 'cover' && next.sheet.failed) {
@@ -976,6 +981,16 @@ function CoverForm({
           </SheetActions>
         </>
       )}
+    </View>
+  );
+}
+
+function NoConnection() {
+  useReadOut(W.needsConnection);
+
+  return (
+    <View testID="wh.cover.needsConnection">
+      <ServiceOfflineNotice line={W.needsConnection} />
     </View>
   );
 }

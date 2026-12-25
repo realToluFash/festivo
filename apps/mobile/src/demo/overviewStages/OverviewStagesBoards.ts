@@ -86,6 +86,11 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     href: stagesHref('dayOffline'),
   },
   {
+    title: 'On the day, Cover open and the connection lost',
+    what: 'Cover’s sheet is open on Bar with Ifeoma Nduka chosen; its button is off under the app’s sentence, a row can still be chosen and nothing is kept to send later (boards 81, 82 and 83)',
+    href: stagesHref('dayCoverOffline'),
+  },
+  {
     title: 'On the day, after Bar is covered',
     what: 'The station’s row has gone and the dark bar has Undo, which puts Ifeoma Nduka back on no station (boards 13, 29 and 45)',
     href: stagesHref('dayCovered'),

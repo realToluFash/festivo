@@ -603,6 +603,7 @@ export const W = {
   door: 'Someone’s at the door',
   live: (t: string) => `Live · updated ${t}`,
   stale: (t: string) => `Not live · last updated ${t}. Reconnecting.`,
+  needsConnection: 'Needs a connection to move anyone.',
   notHere: (n: number) => `Not here yet (${n})`,
   notHereEmpty: (t: string) => `Everyone due by ${t} has clocked in.`,
   here: (n: number) => `Here (${n})`,
@@ -820,8 +821,13 @@ export function choose(s: WhState, id: number): WhState {
   return { ...s, sheet: { ...s.sheet, chosen: id, tried: false, failed: false } };
 }
 
+/** A move goes only over a live connection: without one nobody is moved and nothing is kept to send later. */
+export function movesNow(s: WhState): boolean {
+  return s.system === 'live';
+}
+
 export function moveChosen(s: WhState): WhState {
-  if (s.sheet?.kind !== 'cover') return s;
+  if (s.sheet?.kind !== 'cover' || !movesNow(s)) return s;
   const { target, chosen } = s.sheet;
   const t = byId(s, target);
   const mover = chosen == null ? undefined : byId(s, chosen);

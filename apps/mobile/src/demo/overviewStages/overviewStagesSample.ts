@@ -447,6 +447,7 @@ export const TOLD: Record<StageState, Told> = {
   day: DAY,
   dayAll: DAY,
   dayOffline: { ...DAY, offlineAsOf: '18:07' },
+  dayCoverOffline: { ...DAY, offlineAsOf: '18:12' },
   dayCovered: COVERED,
   dayUndoLate: { ...DAY, staff: changed(ROSTER, 'ifeoma', { station: 'Main hall' }) },
   dayUndoStale: COVERED,
@@ -524,6 +525,11 @@ export const BARS: Partial<Record<StageState, BarStart>> = {
 };
 
 export const OPENS_ALL: readonly StageState[] = ['dayAll'];
+
+/** The states that open with Cover's sheet already open, on a station and with somebody chosen. */
+export const COVERING: Partial<Record<StageState, { station: string; chosen: string }>> = {
+  dayCoverOffline: { station: 'Bar', chosen: 'ifeoma' },
+};
 
 function dateOf(day: string): string {
   return dayWords(day).split(' ').slice(1).join(' ');

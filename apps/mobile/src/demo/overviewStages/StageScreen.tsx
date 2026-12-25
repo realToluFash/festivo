@@ -36,7 +36,7 @@ import { DoorsCard, GuestsCard } from './StageDoors.tsx';
 import { StageFrame } from './StageFrame.tsx';
 import { Grown, JewelDisc, Words } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
-import { coverSheetOf, movedIn } from './overviewStagesCover.ts';
+import { chosenIn, coverSheetOf, movedIn, sheetOn } from './overviewStagesCover.ts';
 import {
   type Door,
   SECTIONS,
@@ -56,6 +56,7 @@ import {
   ASKED,
   BARS,
   type BarStart,
+  COVERING,
   OPENS_ALL,
   type StageSample,
   TOLD,
@@ -98,7 +99,7 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
   const [bar, setBar] = useState<BarStart | null>(() => BARS[state] ?? null);
   const [barHeight, setBarHeight] = useState<number | null>(null);
   const [loads, setLoads] = useState(0);
-  const [covering, setCovering] = useState<Covering | null>(null);
+  const [covering, setCovering] = useState<Covering | null>(() => startCover(state));
   const [form, setForm] = useState<{ part: EditPart; round: number; open: boolean } | null>(null);
   const event = useMemo(() => staged(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
@@ -113,6 +114,7 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
   });
   const phone = layout === 'phone';
   const loaded = told.load === 'loaded';
+  const connected = told.offlineAsOf == null;
 
   useEffect(() => {
     seenAs(state, told);
@@ -144,7 +146,13 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
   };
 
   const onCover = (station: string) => {
-    const sheet = coverSheetOf(told.staff, station, told.now, { ...told.event, zone: event.zone });
+    const sheet = coverSheetOf(
+      told.staff,
+      station,
+      told.now,
+      { ...told.event, zone: event.zone },
+      connected,
+    );
     if (sheet != null) setCovering({ station, sheet });
   };
   const moved = (after: WhState) => {
@@ -254,7 +262,7 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
       />
       {covering != null && (
         <CoverSheet
-          s={covering.sheet}
+          s={sheetOn(covering.sheet, connected)}
           opener={opener}
           apply={(sheet) => setCovering({ ...covering, sheet })}
           close={() => setCovering({ ...covering, sheet: closeSheet(covering.sheet) })}
@@ -263,6 +271,18 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
       )}
     </Grown.Provider>
   );
+}
+
+function startCover(state: StageState): Covering | null {
+  const start = COVERING[state];
+  if (start == null) return null;
+  const { staff, now, event, offlineAsOf } = TOLD[state];
+  const zone = event.timeZone;
+  const sheet = coverSheetOf(staff, start.station, now, { ...event, zone }, offlineAsOf == null);
+
+  return sheet == null
+    ? null
+    : { station: start.station, sheet: chosenIn(staff, sheet, start.chosen) };
 }
 
 function Loaded({
