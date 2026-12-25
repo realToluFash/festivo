@@ -50,6 +50,8 @@ import {
   questionOf,
   reasonFault,
   released,
+  runGuidance,
+  runLines,
   turnedOff,
   withPeriod,
 } from './dataSettings.ts';
@@ -113,6 +115,7 @@ export function DataSettings({
   const kept = keptOnLeaving(page);
   const card = cardOf(page, viewer, zone, locale);
   const changes = viewer.owns && enterprise;
+  const guidance = runGuidance(page.run);
   const toSaid = () =>
     focusWhenFree(() => document.querySelector<HTMLElement>('.desk-main .desk-said-lines'));
   const backToPeriod = () => focusWhenFree(() => period.current);
@@ -179,15 +182,12 @@ export function DataSettings({
             }
           />
           {page.run.length > 0 && !fixed && <p className="desk-foot">{W.holdFoot}</p>}
-          {fixed && page.run.some((one) => one.due !== 'staff') && (
-            <p className="desk-foot">{W.exportFirst}</p>
-          )}
-          {fixed && page.run.some((one) => one.due === 'staff' || one.due === 'both') && (
+          {fixed && guidance.guests && <p className="desk-foot">{W.exportFirst}</p>}
+          {fixed && guidance.staffing && <p className="desk-foot">{W.staffGone}</p>}
+          {fixed && guidance.service && <p className="desk-foot">{W.serviceGone}</p>}
+          {fixed && guidance.report && <p className="desk-foot">{W.serviceExport}</p>}
+          {fixed && guidance.staffing && (
             <>
-              <p className="desk-foot">
-                {page.serviceToo === true ? W.staffServiceGone : W.staffGone}
-              </p>
-              {page.serviceToo === true && <p className="desk-foot">{W.serviceExport}</p>}
               <p className="desk-foot">{viewer.owns ? W.staffOwner : W.staffAdmin}</p>
               {viewer.owns && (
                 <Link className="desk-text" to={dataControlPath('export', viewer)}>
@@ -396,14 +396,18 @@ function NextRun({
   return (
     <ul className="desk-rows">
       {run.map((event) => (
-        <li key={event.id} className="desk-row">
-          <RowWords
-            title={event.name}
-            lines={[
-              endedWords(event, zone, locale),
-              ...(event.due == null ? [] : [W.due[event.due]]),
-            ]}
-          />
+        <li key={event.id} className="desk-row data-run">
+          <RowWords title={event.name} lines={runLines(event, zone, locale)} />
+          {event.service === 'ready' && (
+            <Link
+              className="desk-text"
+              aria-label={`${W.serviceReport}, ${event.name}`}
+              to="/demo/how-service-went"
+            >
+              {W.serviceReport}
+              <Glyph name="chevron" size={16} weight={2.4} />
+            </Link>
+          )}
           {onHold != null && (
             <button
               type="button"

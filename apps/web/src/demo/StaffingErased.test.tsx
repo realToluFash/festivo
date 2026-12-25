@@ -574,21 +574,52 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
     expect(screen.queryByText(EXPORT)).toBeNull();
   });
 
-  it('says staff data takes in who acted during service (sc-207713)', SLOW, async () => {
-    await at('state=rt_staff_service_mixed');
+  const reports = () => within(main()).queryAllByRole('link', { name: /^How service went, / });
+  const archive = () => within(main()).queryByRole('link', { name: 'Export all data' });
 
+  it.each(['folake', 'julien'])(
+    'sends %s to the report of each event with service names due (sc-207713)',
+    SLOW,
+    async (as) => {
+      await at(`state=rt_staff_service_mixed&as=${as}`);
+
+      expect(reports().map((one) => one.getAttribute('aria-label'))).toEqual([
+        'How service went, Ada & Kunle’s engagement',
+        'How service went, Kemi & Dayo’s wedding',
+      ]);
+      expect(screen.getByText('How service went is available once service ends.')).toBeTruthy();
+      expect(screen.getByText(/Overview › How service went and choose Download CSV/)).toBeTruthy();
+      expect(screen.getByText(/who handled requests, plates, trays and run-outs/)).toBeTruthy();
+      expect(screen.getByText(/^To keep staff records first/)).toBeTruthy();
+      expect(archive() != null).toBe(as === 'folake');
+    },
+  );
+
+  it.each(['folake', 'julien'])(
+    'never points %s to Export all data for service names alone',
+    SLOW,
+    async (as) => {
+      await at(`state=rt_staff_service_only&as=${as}`);
+
+      expect(reports()).toHaveLength(1);
+      expect(screen.getByText('From its staff data, only who acted during service')).toBeTruthy();
+      expect(words()).not.toMatch(/export all data|individual pay|Guests page/i);
+    },
+  );
+
+  it.each([
+    ['rt_staff_service_not_ended', 'How service went is available once service ends.'],
+    [
+      'rt_staff_service_never_started',
+      'Service never started, so there is no How service went to download.',
+    ],
+  ])('%s says why there is no report, with no link', SLOW, async (state, why) => {
+    await at(`state=${state}`);
+
+    expect(screen.getByText(why)).toBeTruthy();
     expect(screen.getByText(/who handled requests, plates, trays and run-outs/)).toBeTruthy();
-    expect(screen.getByText(/use Download CSV on the event’s How service went page/)).toBeTruthy();
-    expect(within(main()).getByRole('link', { name: 'Export all data' })).toBeTruthy();
-  });
-
-  it('says the same to an admin of a run for staff data alone', SLOW, async () => {
-    await at('state=rt_staff_service_only&as=julien');
-
-    expect(screen.getByText('Staff data')).toBeTruthy();
-    expect(screen.queryByText('Guest data')).toBeNull();
-    expect(screen.getByText(/who handled requests, plates, trays and run-outs/)).toBeTruthy();
-    expect(within(main()).queryByRole('link', { name: 'Export all data' })).toBeNull();
+    expect(reports()).toHaveLength(0);
+    expect(words()).not.toMatch(/Download CSV/);
   });
 
   it('gives no export guidance for an empty run', SLOW, async () => {

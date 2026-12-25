@@ -27,9 +27,15 @@ export interface PastEvent {
   endedAt: string;
   /** What a fixed run erases for it (sc-206777). Unset: the notice named guests alone. */
   due?: Due;
+  /** Names of who acted during service are still to erase (sc-207713), and whether How service went can be read for them. */
+  service?: ServiceReport;
+  /** Its staff data is those service names alone: its staffing went in an earlier run, or it never had any. */
+  serviceOnly?: true;
 }
 
 export type Due = 'guests' | 'staff' | 'both';
+
+export type ServiceReport = 'ready' | 'notEnded' | 'neverStarted';
 
 export interface Hold {
   event: PastEvent;
@@ -63,6 +69,23 @@ export const STAFFED_EVENTS: readonly PastEvent[] = [
     ...one,
     due: one.id === 'kemi' ? 'both' : 'guests',
   })),
+];
+
+/** The same run with service names due (sc-207713): with the rest of the staff data, alone, and alone with no report to download yet. */
+export const SERVED_EVENTS: readonly PastEvent[] = [
+  ...STAFFED_EVENTS.map((one): PastEvent => {
+    if (one.due === 'staff') return { ...one, service: 'ready', serviceOnly: true };
+
+    return one.due === 'both' ? { ...one, service: 'ready' } : one;
+  }),
+  {
+    id: 'lagoon',
+    name: 'Lagoon supper club',
+    endedAt: '2025-09-20T22:00:00+01:00',
+    due: 'staff',
+    service: 'notEnded',
+    serviceOnly: true,
+  },
 ];
 
 const HELD_EVENT: PastEvent = {
@@ -127,6 +150,39 @@ export function endedWords(event: PastEvent, zone: ReaderZone, locale: string): 
   return `Ended ${dayWords(event.endedAt, zone, locale, true)}`;
 }
 
+/** The lines under an event in the next run: when it ended, what of it goes, and why a report is not there to download. */
+export function runLines(event: PastEvent, zone: ReaderZone, locale: string): string[] {
+  const lines = [endedWords(event, zone, locale)];
+
+  if (event.due != null) lines.push(DATA_WORDS.due[event.due]);
+  if (event.service != null)
+    lines.push(event.serviceOnly === true ? DATA_WORDS.serviceOnly : DATA_WORDS.service);
+  if (event.service != null && event.service !== 'ready')
+    lines.push(DATA_WORDS.serviceNotReady[event.service]);
+
+  return lines;
+}
+
+export interface RunGuidance {
+  guests: boolean;
+  /** Names, hours and pay, which Export all data holds. */
+  staffing: boolean;
+  service: boolean;
+  report: boolean;
+}
+
+/** What the foot of a fixed run explains: service names are not in Export all data, so a run of those alone never points there (sc-207713). */
+export function runGuidance(run: readonly PastEvent[]): RunGuidance {
+  return {
+    guests: run.some((one) => one.due !== 'staff'),
+    staffing: run.some(
+      (one) => (one.due === 'staff' || one.due === 'both') && one.serviceOnly !== true,
+    ),
+    service: run.some((one) => one.service != null),
+    report: run.some((one) => one.service === 'ready'),
+  };
+}
+
 export function nextRunLine(runAt: string, zone: ReaderZone, locale: string): string {
   return `Next run · ${instantWords(runAt, zone, locale)}`;
 }
@@ -175,10 +231,17 @@ export const DATA_WORDS = {
   } satisfies Record<Due, string>,
   staffGone:
     'Staff data is names, hours for each person, individual pay and the names on schedule items. An hours total stays only where it can’t show who worked.',
-  staffServiceGone:
-    'Staff data is names, hours for each person, individual pay, the names on schedule items, and who handled requests, plates, trays and run-outs during service. An hours total stays only where it can’t show who worked. What happened during service stays, with its times and reasons.',
+  service: 'Includes who acted during service',
+  serviceOnly: 'From its staff data, only who acted during service',
+  serviceGone:
+    'Staff data includes who handled requests, plates, trays and run-outs during service. What happened stays, with its times and reasons.',
+  serviceReport: 'How service went',
+  serviceNotReady: {
+    notEnded: 'How service went is available once service ends.',
+    neverStarted: 'Service never started, so there is no How service went to download.',
+  } satisfies Record<Exclude<ServiceReport, 'ready'>, string>,
   serviceExport:
-    'To keep a record of who did what during service, use Download CSV on the event’s How service went page before the run.',
+    'To keep the names shown in a service report, open the event’s Overview › How service went and choose Download CSV before the run.',
   staffOwner:
     'To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.',
   staffAdmin: 'To keep staff records first, ask an owner to export all data before the run.',
@@ -248,8 +311,6 @@ export interface DataPage {
   said: string | null;
   /** sc-206777: the fixed run erases staffing as well as guests. */
   staffToo?: boolean;
-  /** sc-207713: staff data takes in who acted during service. */
-  serviceToo?: boolean;
 }
 
 /** Turning it on or changing the period sends the notice now, so the run is 7 × 24 hours from now and replaces any noticed before. */
@@ -472,6 +533,14 @@ function fixedPage(events: readonly PastEvent[], staffToo = false): DataPage {
   };
 }
 
+/** One event with nothing left to erase but who acted during its service. */
+function servicePage(service: ServiceReport): DataPage {
+  const id = service === 'ready' ? 'engagement' : 'lagoon';
+  const due = SERVED_EVENTS.filter((one) => one.id === id).map((one) => ({ ...one, service }));
+
+  return fixedPage([...PAST_EVENTS, ...due], true);
+}
+
 /** Drawn as Julien, an admin: rt_refused_owner_page is an owner demoted in another tab, so the page redraws as an admin's. */
 export const AS_ADMIN = ['not_owner', 'rt_refused_owner_page'];
 
@@ -518,6 +587,8 @@ export const DATA_STATES = [
   'rt_staff_empty',
   'rt_staff_service_mixed',
   'rt_staff_service_only',
+  'rt_staff_service_not_ended',
+  'rt_staff_service_never_started',
   'rt_refused_owner',
   'rt_refused_plan',
   'rt_refused_owner_page',
@@ -614,11 +685,13 @@ export function dataStart(state: string, viewer: Pick<Viewer, 'key'>, locale: st
     case 'rt_staff_empty':
       return { ...rest, page: fixedPage(PAST_EVENTS, true) };
     case 'rt_staff_service_mixed':
-    case 'rt_staff_service_only': {
-      const { page } = dataStart(state.replace('_service', ''), viewer, locale);
-
-      return { ...rest, page: { ...page, serviceToo: true } };
-    }
+      return { ...rest, page: fixedPage([...PAST_EVENTS, ...SERVED_EVENTS], true) };
+    case 'rt_staff_service_only':
+      return { ...rest, page: servicePage('ready') };
+    case 'rt_staff_service_not_ended':
+      return { ...rest, page: servicePage('notEnded') };
+    case 'rt_staff_service_never_started':
+      return { ...rest, page: servicePage('neverStarted') };
     case 'rt_refused_owner':
       return { ...rest, page: OFF_PAGE, asking: '90 days', refusal: 'owner_required' };
     case 'rt_refused_plan':
