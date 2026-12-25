@@ -425,6 +425,15 @@ RESTORE_KEY=… RESTORE_SECRET=… RESTORE_PROJECT=soirely-qa RESTORE_COMPOSE_FI
 
 The identity file must be under a path Docker can mount (on Docker Desktop, not `/tmp`).
 
+**A QA stack on the shared Postgres server.** Such a stack (its database on `soirely-shared`)
+has no `postgres` service of its own, so the command above refuses before it closes anything.
+Never point `RESTORE_PROJECT` or `RESTORE_COMPOSE_FILE` at `soirely-shared`: there
+`$POSTGRES_DB` is the server's own `postgres` database, and the restore would drop it.
+Rehearse in a throwaway compose project that has its own `postgres`, `storage` and the
+services the script closes, load it with a `pg_dump -Fc` of the stack's database, then run the
+rehearsal above against that project (`RESTORE_PROJECT=<throwaway>`), and take the project
+down with its volumes afterwards. Restores took 68 to 94 s this way.
+
 ## Writing the scripts
 
 - Never pipe a command into `grep -q` under `set -o pipefail`. `grep -q` exits at its
