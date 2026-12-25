@@ -45,6 +45,7 @@ import { tabletChoiceOf } from '../../kit/seatingPresence.ts';
 import { type PanelTab, adding, building } from '../../kit/seatingTap.ts';
 import { type ControlWidths, NO_WIDTHS, stripShown, widthLaid } from '../../kit/seatingStrip.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
+import { BAR_WORDS_WRAP_WIDTH } from '../../kit/seatingWordRoom.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
@@ -789,7 +790,7 @@ export function SeatingTablet({
         <ScrollView
           ref={columnScroll}
           style={styles.grow}
-          contentContainerStyle={{ paddingBottom: barRoom }}
+          contentContainerStyle={[styles.upright, { paddingBottom: barRoom }]}
           scrollEnabled={!held}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
@@ -1306,17 +1307,23 @@ function PlacingBar({
 
   return (
     <View style={[styles.bar, styles.barTint]} testID="seating.placing">
-      <ReadOut words={words} style={styles.grow}>
+      <ReadOut words={words} style={styles.barWords}>
         <Text size={14.5} weight="semibold">
           {words}
         </Text>
       </ReadOut>
-      <TextAction
-        label={t('seating.placeCentre')}
-        onPress={onCentre}
-        testID="seating.placeCentre"
-      />
-      <TextAction label={t('seating.stopPlacing')} onPress={onStop} testID="seating.stopPlacing" />
+      <View style={styles.barActions} testID="seating.placing.actions">
+        <TextAction
+          label={t('seating.placeCentre')}
+          onPress={onCentre}
+          testID="seating.placeCentre"
+        />
+        <TextAction
+          label={t('seating.stopPlacing')}
+          onPress={onStop}
+          testID="seating.stopPlacing"
+        />
+      </View>
     </View>
   );
 }
@@ -1750,6 +1757,8 @@ const styles = StyleSheet.create({
     borderRadius: tokens.spaceXl,
   },
   barTint: { backgroundColor: tokens.colorAccentTint },
+  barWords: { flex: 1, minWidth: BAR_WORDS_WRAP_WIDTH },
+  barActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18 },
   saveLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   notSavedMark: {
     width: 16,
