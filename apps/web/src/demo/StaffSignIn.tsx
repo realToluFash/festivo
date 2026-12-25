@@ -8,6 +8,7 @@ import { AdultConfirm } from './AdultConfirm.tsx';
 import { ADULT_ID } from './adultStaff.ts';
 import { CodeStep, Field, Primary, Says, SignOutLine, Title } from './Redeem.tsx';
 import { Providers } from './BoardPage.tsx';
+import { PrivacyLink } from './PrivacyLink.tsx';
 import { PROVIDER_ORG, providerOnlyLine, providerOnlyTitle } from './providerOnly.ts';
 import { MESH, phoneCodeLine, rightPhoneCode } from './redeem.ts';
 import { TRIES } from './rules.ts';
@@ -163,6 +164,7 @@ function LinkPage({ state, landing }: { state: LinkState; landing: string }) {
             >
               {S.sendCode}
             </Primary>
+            <PrivacyLink className="is-column" />
             <button
               type="button"
               className="rd-quiet is-centre"

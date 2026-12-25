@@ -54,6 +54,7 @@ import './redeem.css';
 import { AdultConfirm } from './AdultConfirm.tsx';
 import { ADULT_ID } from './adultStaff.ts';
 import { PasteCode } from './PasteCode.tsx';
+import { PrivacyLink } from './PrivacyLink.tsx';
 import { usePasteCode } from './usePasteCode.ts';
 
 /** The redeem page in a browser, signed out, for someone without the app: 390 first, one centred column wider (sc-72). */
@@ -638,6 +639,7 @@ function EnterStep({
       <Primary submit busy={busy}>
         {R.continue}
       </Primary>
+      <PrivacyLink className="is-column" />
     </form>
   );
 }
@@ -785,6 +787,7 @@ function EventStep({
       <Primary submit busy={step.busy !== 'no'}>
         {R.sendCode}
       </Primary>
+      <PrivacyLink className="is-column" />
     </form>
   );
 }
