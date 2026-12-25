@@ -9,6 +9,8 @@ import {
   EVENT,
   nameProblem,
   numberProblem,
+  plainCode,
+  redeemed,
   type Redeemable,
 } from './DoorCodeModel.ts';
 import { tooShortFor, W } from './DoorCodeWords.ts';
@@ -36,6 +38,8 @@ export const REDEEM_STATES = [
   'event-adult-confirmed',
   'sending',
   'join-as',
+  'join-as-stopped',
+  'join-as-refused',
   'member',
   'code',
   'code-texted',
@@ -53,6 +57,12 @@ export const REDEEM_STATES = [
   'event-keys-adult-blank',
   'code-second-number',
   'second-number',
+  'code-two-factor',
+  'code-two-factor-stopped',
+  'two-factor',
+  'two-factor-wrong',
+  'two-factor-stopped',
+  'two-factor-refused',
   'code-provider-only',
   'code-provider-only-apple',
   'code-provider-only-both',
@@ -79,6 +89,7 @@ export type RedeemStep =
   | 'joinAs'
   | 'member'
   | 'code'
+  | 'twoFactor'
   | 'providerOnly'
   | 'in'
   | 'inside'
@@ -121,6 +132,11 @@ export interface Flow {
   more: boolean;
   /** The providers linked to the number's account, when its organisation signs in with Google or Apple only (sc-94849). */
   providers: readonly Provider[] | null;
+  /** The organiser stops the code while the authenticator step is open, or once Join as shows (sc-209382). */
+  stops: 'verifying' | 'joining' | null;
+  authenticatorWrong: boolean;
+  /** Join as was pressed on a stopped code: the one refusal above it. */
+  joinRefused: boolean;
   /** Just signed out: "Signed out." above "Enter a door code", until the next step (sc-4235). */
   signedOut: boolean;
   /** The code's shift was not joined: You're in says why (sc-234). */
@@ -133,6 +149,16 @@ export const RITA = { name: 'Rita Sousa', number: '916 480 233' } as const;
 
 export const isSecondNumber = (number: string) =>
   number.replace(/\D/gu, '') === RITA.number.replace(/\D/gu, '');
+
+/** An account with two-factor on: what she types is hers until the right codes, then the account's own name shows (sc-209382). */
+export const KEMI = {
+  typed: 'Kemi',
+  account: 'Kemi Okafor',
+  email: 'kemi.okafor@example.com',
+  number: '914 220 365',
+} as const;
+
+const isKemi = (number: string) => number.replace(/\D/gu, '') === KEMI.number.replace(/\D/gu, '');
 
 /** A member of Ìrè Events, Google linked: what she types is hers until the right code, then forgotten (sc-94849). */
 export const BISI = { typed: 'Bisi', account: 'Bisi Adeyemi', number: '915 604 117' } as const;
@@ -185,6 +211,9 @@ export function freshFlow(step: RedeemStep = 'welcome'): Flow {
     tries: 0,
     more: false,
     providers: null,
+    stops: null,
+    authenticatorWrong: false,
+    joinRefused: false,
     signedOut: false,
     notOn: null,
   };
@@ -241,6 +270,7 @@ export function redeemStateOf(name: string | undefined): RedeemState {
 export function flowAt(state: RedeemState): Flow {
   const plain = freshFlow();
   const joao = { ...plain, name: JOAO.name, number: JOAO.number };
+  const kemi = { ...plain, name: KEMI.typed, number: KEMI.number };
 
   switch (state) {
     case 'welcome':
@@ -294,7 +324,17 @@ export function flowAt(state: RedeemState): Flow {
     case 'sending':
       return { ...joao, step: 'event', adult: true, held: true };
     case 'join-as':
-      return { ...plain, step: 'joinAs', who: 'Kemi Okafor' };
+      return { ...plain, step: 'joinAs', who: KEMI.account };
+    case 'join-as-stopped':
+      return { ...plain, step: 'joinAs', who: KEMI.account, stops: 'joining' };
+    case 'join-as-refused':
+      return {
+        ...plain,
+        step: 'joinAs',
+        who: KEMI.account,
+        stops: 'joining',
+        joinRefused: true,
+      };
     case 'member':
       return { ...plain, step: 'member' };
     case 'code':
@@ -337,6 +377,25 @@ export function flowAt(state: RedeemState): Flow {
       return { ...plain, ...RITA, step: 'code' };
     case 'second-number':
       return { ...plain, ...RITA, step: 'event', numberSaid: W.secondNumber };
+    case 'code-two-factor':
+      return { ...kemi, step: 'code' };
+    case 'code-two-factor-stopped':
+      return { ...kemi, step: 'code', stops: 'verifying' };
+    case 'two-factor':
+      return { ...kemi, step: 'twoFactor' };
+    case 'two-factor-wrong':
+      return { ...kemi, step: 'twoFactor', authenticatorWrong: true };
+    case 'two-factor-stopped':
+      return { ...kemi, step: 'twoFactor', stops: 'verifying' };
+    case 'two-factor-refused':
+      return {
+        ...plain,
+        step: 'enter',
+        typed: BAR.code,
+        said: W.refused,
+        stops: 'verifying',
+        who: KEMI.account,
+      };
     case 'code-provider-only':
     case 'code-provider-only-apple':
     case 'code-provider-only-both':
@@ -368,7 +427,7 @@ export function flowAt(state: RedeemState): Flow {
   }
 }
 
-/** The step a phone code ends on: back to the number for a second number, Google or Apple only for a member whose organisation asks it (nothing typed kept), the one refusal for a code that filled meanwhile, else You're in. */
+/** The step a phone code ends on: the authenticator for an account with two-factor on, back to the number for a second number, Google or Apple only for a member whose organisation asks it (nothing typed kept), the one refusal for a code that filled meanwhile, else You're in. */
 export function afterPhoneCode(flow: Flow): Flow {
   const providers = providersFor(flow);
   if (providers != null)
@@ -391,10 +450,49 @@ export function afterPhoneCode(flow: Flow): Flow {
       phone: 'entering',
       held: false,
     };
+  if (isKemi(flow.number))
+    return { ...flow, step: 'twoFactor', digits: '', phone: 'entering', held: false };
 
   return flow.full
     ? { ...flow, step: 'event', usedUp: true, digits: '', phone: 'entering', held: false }
     : { ...flow, step: 'in', who: flow.name.trim() === '' ? flow.who : flow.name.trim() };
+}
+
+/** The state the authenticator step ends on (sc-209382): Join as, or the one refusal on Enter a door code when the code was stopped meanwhile. */
+export function stateAfterAuthenticator(flow: Pick<Flow, 'stops'>): RedeemState {
+  if (flow.stops === 'verifying') return 'two-factor-refused';
+
+  return flow.stops === 'joining' ? 'join-as-stopped' : 'join-as';
+}
+
+export interface RedeemParams {
+  state?: string;
+  code?: string;
+  back?: string;
+}
+
+/** The route's params on a return from the recovery step; `back` is new each time, so a second return in one visit starts the flow again (sc-209382). */
+export function recoveredTo(state: string, code: string | undefined, at: number): RedeemParams {
+  return { state, ...(code != null && { code }), back: String(at) };
+}
+
+export function redeemKey({ state, code, back }: RedeemParams): string {
+  const door = code == null ? null : redeemed(code);
+
+  return [redeemStateOf(state), door?.code ?? '', back ?? ''].join('-');
+}
+
+export function flowOn(state: RedeemState, code: Redeemable): Flow {
+  const flow = flowAt(state);
+
+  return { ...flow, code, role: code.role, typed: flow.typed === '' ? '' : code.code };
+}
+
+/** What a typed code opens: nothing for the one the organiser stopped, tried again (sc-209382). */
+export function openedBy(flow: Pick<Flow, 'stops' | 'code'>, typed: string): Redeemable | null {
+  const stopped = flow.stops != null && plainCode(typed) === plainCode(flow.code.code);
+
+  return stopped ? null : redeemed(typed);
 }
 
 export function phoneTitle(texted: boolean): string {
