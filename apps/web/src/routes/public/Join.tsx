@@ -40,6 +40,7 @@ import {
   switchOrganisation,
   useSessionState,
 } from '../../session.ts';
+import { inPreview } from '../../sitePreview.ts';
 import { useStepFocus } from '../../stepFocus.ts';
 import { useSignOut } from '../../signOut.ts';
 
@@ -544,9 +545,11 @@ function EmailTaken({ token }: { token: string }) {
       >
         {t('join.signInToAccept')}
       </button>
-      <Link className="link-button" to="/forgot-password">
-        {t('join.forgotPassword')}
-      </Link>
+      {!inPreview() && (
+        <Link className="link-button" to="/forgot-password">
+          {t('join.forgotPassword')}
+        </Link>
+      )}
     </>
   );
 }

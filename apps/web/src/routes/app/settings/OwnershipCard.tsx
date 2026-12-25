@@ -31,7 +31,8 @@ import {
 import { refreshAccount, useSession } from '../../../session.ts';
 import { LeaveHandover } from './LeaveHandover.tsx';
 import { ownsAndManages } from './organisationDetails.ts';
-import { focusStep, useFocusOnceShown } from '../../../stepFocus.ts';
+import { inPreview } from '../../../sitePreview.ts';
+import { focusStep, useFocusOnceShown, useRefusalInView } from '../../../stepFocus.ts';
 
 type Opener = 'transfer' | 'leave' | 'delete';
 
@@ -295,11 +296,12 @@ function Transfer({
           }
         : null,
   );
+  const passwordInput = useRef<HTMLInputElement>(null);
+  useRefusalInView(passwordInput, refused?.field === 'password' ? refused.message : undefined);
   const [vouched, setVouched] = useState<Vouched | null>(null);
   // The five minutes from Google's or Apple's sign-in ran out before the press: back to Continue, the owner kept.
   const [expired, setExpired] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const passwordInput = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<string | null>(null);
   const chosen = candidates.find((one) => one.id === picked) ?? null;
   const exchanged = useRef(false);
@@ -417,7 +419,10 @@ function Transfer({
         flushSync(() => setCodeAsked(true));
         land('transfer-code');
       } else if (error.is('invalid_credentials')) {
-        setRefused({ field: 'password', message: t('ownership.passwordWrong') });
+        setRefused({
+          field: 'password',
+          message: t(inPreview() ? 'ownership.passwordWrongPreview' : 'ownership.passwordWrong'),
+        });
         land('transfer-password');
       } else if (error.is('two_factor_code_invalid') || error.is('recovery_code_used')) {
         setRefused({ field: 'code', message: error.problem.title });

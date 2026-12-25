@@ -30,7 +30,7 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
@@ -84,6 +84,7 @@ import { MoveDialog, MoveSteps } from './RunMove.tsx';
 import { useRunMove } from './useRunMove.tsx';
 import { DROP_START, type MoveMark, dropPlace, moveMark } from './runMove.ts';
 import { useDeskTop } from '../../../deskTop.ts';
+import { type StartArrival, arrivalOf, startSchedulePath } from './scheduleStart.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -104,6 +105,9 @@ const FIELD_IDS: Record<Field, string> = {
   note: 'ro-note',
 };
 
+/** A status said in the moment focus lands is lost under what the focus reads. */
+const SAY_AFTER_MS = 100;
+
 function readerZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
@@ -120,6 +124,17 @@ export function ScheduleArea({
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const answeredAgain = useAnsweredAgain();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [arrival] = useState(() => arrivalOf(location.state));
+
+  useEffect(() => {
+    if (arrivalOf(location.state) == null) return;
+    void navigate(
+      { pathname: location.pathname, search: location.search },
+      { replace: true, state: null },
+    );
+  }, [location, navigate]);
 
   usePageTitle(pageTitle(t, [t('schedule.title'), event.name]));
 
@@ -165,6 +180,7 @@ export function ScheduleArea({
         event={event}
         night={night}
         schedule={load.schedule}
+        arrival={arrival}
         onSchedule={(schedule) => setLoad({ kind: 'loaded', schedule })}
       />
     );
@@ -250,11 +266,13 @@ function ScheduleView({
   event,
   night,
   schedule,
+  arrival,
   onSchedule,
 }: {
   event: OrganisationEvent;
   night: boolean;
   schedule: Schedule;
+  arrival: StartArrival | null;
   onSchedule: (schedule: Schedule) => void;
 }) {
   const { t } = useTranslation();
@@ -263,7 +281,9 @@ function ScheduleView({
   const main = t('schedule.main');
   const items = schedule.items;
   const days = daysOf(event.startsAt, schedule);
-  const [chosenDay, setDay] = useState<string>(() => days[0] ?? '');
+  const [chosenDay, setDay] = useState<string>(
+    () => (arrival?.kind === 'added' ? arrival.day : days[0]) ?? '',
+  );
   const [panel, setPanel] = useState<Panel>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [pressed, setPressed] = useState(false);
@@ -320,6 +340,35 @@ function ScheduleView({
     document.getElementById(focusAfter.current)?.focus();
     focusAfter.current = null;
   });
+
+  useEffect(() => {
+    if (arrival == null) return undefined;
+    document
+      .getElementById(arrival.kind === 'added' ? 'ro-page-title' : 'ro-copy-refused')
+      ?.focus();
+    if (arrival.kind !== 'added') return undefined;
+    const say = window.setTimeout(
+      () => setSaid(t('scheduleStart.added', { count: arrival.count })),
+      SAY_AFTER_MS,
+    );
+
+    return () => window.clearTimeout(say);
+  }, [arrival, t]);
+
+  const mayStart = manage && items.length === 0;
+  const [earlier, setEarlier] = useState(false);
+  useEffect(() => {
+    if (!mayStart) return undefined;
+    let current = true;
+    api.scheduleSources(event.id).then(
+      (read) => current && setEarlier(read.groups.some((group) => group.sources.length > 0)),
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [mayStart, event.id]);
 
   const day = days.includes(chosenDay) ? chosenDay : (days[0] ?? '');
   const editing =
@@ -694,6 +743,17 @@ function ScheduleView({
             </>
           )}
         </p>
+        {arrival?.kind === 'filled' && (
+          <div
+            id="ro-copy-refused"
+            className="sn-alert ro-gone ro-chrome"
+            role="alert"
+            tabIndex={-1}
+          >
+            <Glyph name="warn" size={18} weight={2.2} />
+            <p>{t('scheduleStart.filled')}</p>
+          </div>
+        )}
         {unrestored != null && (
           <p id="ro-unsaid" className="ro-limit ro-unsaid ro-chrome" role="alert" tabIndex={-1}>
             <Broken />
@@ -753,9 +813,16 @@ function ScheduleView({
                 <h2 id="ro-empty">{t('schedule.empty')}</h2>
                 <p className="mn-sub">{t('schedule.emptyLine')}</p>
                 {manage && (
-                  <button type="button" className="gs-pill is-primary" onClick={openAdd}>
-                    {t('schedule.addItem')}
-                  </button>
+                  <div className="ro-empty-acts">
+                    <button type="button" className="gs-pill is-primary" onClick={openAdd}>
+                      {t('schedule.addItem')}
+                    </button>
+                    {mayStart && earlier && (
+                      <Link className="gs-pill is-secondary" to={startSchedulePath(event.id)}>
+                        {t('scheduleStart.title')}
+                      </Link>
+                    )}
+                  </div>
                 )}
               </section>
             ) : (
@@ -1180,7 +1247,10 @@ function PlaceTable({
                 </td>
                 <td className="ro-wide ro-owner">
                   {one.ownerName == null ? (
-                    <span className="ro-quiet">{t('schedule.noOwner')}</span>
+                    <>
+                      <span className="ro-quiet">{t('schedule.noOwner')}</span>
+                      {one.ownerRole != null && <span className="ro-quiet">{one.ownerRole}</span>}
+                    </>
                   ) : (
                     <>
                       <span className="ro-owner-name">

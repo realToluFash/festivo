@@ -54,6 +54,7 @@ import {
   RowWords,
   TextAction,
 } from '../components/SettingsParts.tsx';
+import { useRefusalInView } from '../stepFocus.ts';
 import { useLater } from '../useLater.ts';
 import { ZonePicker } from './ZonePicker.tsx';
 import { changeLine } from './notAvailable.ts';
@@ -360,6 +361,7 @@ export function TransferDialog({
   const group = useRef<HTMLDivElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
+  useRefusalInView(passwordRef, problems.password);
   const changes = [
     owner !== opening.owner,
     password !== opening.password,

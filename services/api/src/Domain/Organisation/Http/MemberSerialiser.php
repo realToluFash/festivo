@@ -14,6 +14,7 @@ use Closure;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Psl\Iter;
+use Psl\Str;
 use Psl\Vec;
 
 /** Settings > Organisation > Members (sc-67): what an administrator reads. Of delivery, only that an invitation did not arrive (sc-46109); why is support's. */
@@ -53,7 +54,7 @@ final readonly class MemberSerialiser
             'since' => self::at($last?->getOccurredAt()),
             'removesAt' => null === $removesAt ? null : ['at' => self::at($removesAt), 'written' => $written($removesAt)],
             'invitedBy' => null === $invitation ? null : self::person($invitation->getInvitedBy()),
-            'invitedAt' => self::at(null === $invitation ? null : $sentAt[$invitation->getId()->toRfc4122()] ?? $invitation->getCreatedAt()),
+            'invitedAt' => self::at(null === $invitation ? null : $sentAt[$invitation->getId()->toRfc4122()] ?? self::lastQueued($invitation)),
             'self' => $user->getId()->equals($caller->getId()),
             'alsoMemberOf' => $alsoMemberOf,
             'history' => Vec\map($history, static fn (MembershipTransition $step): array => [
@@ -82,13 +83,19 @@ final readonly class MemberSerialiser
             'role' => null === $role ? null : self::role($role),
             'invitedBy' => self::person($invitation->getInvitedBy()),
             'status' => $invitation->getStatusAt($now)->value,
-            'sentAt' => self::at($sentAt ?? $invitation->getCreatedAt()),
+            'sentAt' => self::at($sentAt ?? self::lastQueued($invitation)),
             'undelivered' => $undelivered,
             'expiresAt' => self::at($invitation->getExpiresAt()),
             'acceptedAt' => self::at($invitation->getAcceptedAt()),
             'declinedAt' => self::at($invitation->getDeclinedAt()),
             'revokedAt' => self::at($invitation->getRevokedAt()),
         ];
+    }
+
+    /** Each send renews the link's seven days, so this still dates the last one once its delivery record is erased (sc-207053). */
+    private static function lastQueued(Invitation $invitation): DateTimeImmutable
+    {
+        return $invitation->getExpiresAt()->modify(Str\format('-%d days', Invitation::LIFETIME_DAYS));
     }
 
     /** @return array{id: string, seededAs: string} named by its key, which each client words */

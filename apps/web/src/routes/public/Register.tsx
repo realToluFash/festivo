@@ -14,6 +14,7 @@ import { config } from '../../config.ts';
 import { HaveAccount } from '../../components/Onboarding.tsx';
 import { SignupClosedContent } from '../../components/SignupClosedContent.tsx';
 import { goToClosedSignup, isSignupClosed } from '../../signupClosed.ts';
+import { inPreview } from '../../sitePreview.ts';
 import { AuthPage } from '../../components/AuthPage.tsx';
 import { PasswordField } from '../../components/PasswordField.tsx';
 import { PasswordRuleLine } from '../../components/PasswordRule.tsx';
@@ -47,11 +48,10 @@ export type Carried = {
 
 export function Register() {
   const { state } = useLocation();
-  const settings = config();
-  if (settings.paddleReviewPreview === true || state?.signupClosed === true) {
+  if (inPreview() || state?.signupClosed === true) {
     return (
       <AuthPage bare end={<HaveAccount />}>
-        <SignupClosedContent pricing="/pricing" address={settings.supportAddress} />
+        <SignupClosedContent pricing="/pricing" address={config().supportAddress} />
       </AuthPage>
     );
   }

@@ -11,6 +11,7 @@ import {
   keepProviderReturn,
   returnPurpose,
 } from '../../providerSignIn.ts';
+import { isPreviewRefusal } from '../../sitePreview.ts';
 import { ssoRequiredBy } from '../../session.ts';
 import { landAfterSignIn } from '../../signedIn.ts';
 
@@ -47,6 +48,11 @@ export function OAuthCallback({ provider }: { provider: Provider }) {
       .catch((error: unknown) => {
         if (isSignupClosed(error)) {
           goToClosedSignup(navigate);
+          return;
+        }
+
+        if (isPreviewRefusal(error)) {
+          navigate('/sign-in', { replace: true, state: { notOpen: true } });
           return;
         }
 

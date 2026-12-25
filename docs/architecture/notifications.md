@@ -299,6 +299,22 @@ un-stops every address on the list and nothing holds the addresses to hash again
 `APP_SECRET` leaves the list as it was. Locally, POST
 Postmark's JSON with the stack's credentials to stand in for the provider.
 
+## How long an account email is kept
+
+The stored copy of an account email (`AccountMail`) is its scheduled row, which holds the
+address and the words, and the delivery beneath it. `app:erase-account-mail` deletes both, every
+night, 28 days after the send ended: sent, failed, cancelled, superseded or too late (sc-207053,
+UK GDPR Art. 5(1)(e)). That is two days inside the 30-day limit, so one failed night still leaves
+a run in time. The count is from `finished_at`, which a provider's report never moves, and one
+still waiting or being retried is kept. A report that arrives after the erasure finds no delivery
+and writes none; the address's suppression is still recorded. An invitation's copies go with the
+invitation if that is sooner (`docs/architecture/database.md`).
+
+A caller that must send something once, ever, cannot rely on the idempotency key past those 28
+days: it keeps its own mark, as `Contract::renewalRemindedAt` does.
+
+Guests' messages are not covered: they stay with their event.
+
 ## A WhatsApp sender with no number
 
 Meta leaves the number out for some people with a username and sends a WhatsApp ID (sc-206510).
