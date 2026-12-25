@@ -160,7 +160,7 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
 
     public function updateContact(BillingAccount $account): void
     {
-        $this->answer(__FUNCTION__, $account->getContactEmail());
+        $this->answer(__FUNCTION__ . ' ' . $account->getContactEmail(), '');
     }
 
     public function invoicePdf(string $invoiceRef): string

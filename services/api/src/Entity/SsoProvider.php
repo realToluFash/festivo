@@ -16,6 +16,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity]
 #[ORM\Table(name: 'organisation_sso_providers')]
 #[ORM\UniqueConstraint(name: 'uniq_sso_provider_standing', columns: ['organisation_id', 'standing'])]
+#[ORM\Index(name: 'idx_sso_provider_tested_by', columns: ['tested_by_id'])]
 class SsoProvider
 {
     public const int NAME_MAX = 40;
@@ -86,6 +87,11 @@ class SsoProvider
 
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $testedName = null;
+
+    /** Who ran it: the address it signed in may be anybody's at the provider, so only this says whose test it was (sc-206806). */
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $testedBy = null;
 
     /** The provider's own words from the last test that did not work; cleared by one that does. */
     #[ORM\Column(type: Types::STRING, length: 500, nullable: true)]
@@ -273,6 +279,16 @@ class SsoProvider
     public function setTestedEmail(?string $testedEmail): void
     {
         $this->testedEmail = $testedEmail;
+    }
+
+    public function getTestedBy(): ?User
+    {
+        return $this->testedBy;
+    }
+
+    public function setTestedBy(?User $testedBy): void
+    {
+        $this->testedBy = $testedBy;
     }
 
     public function getTestedName(): ?string

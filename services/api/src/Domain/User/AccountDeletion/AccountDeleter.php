@@ -11,10 +11,9 @@ use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\Model\AccountDeletionAccepted;
 use App\Domain\User\SignInMethods\RecentProof;
 use App\Domain\User\TokenIssuer;
+use App\Domain\User\VerifiedContacts;
 use App\Entity\AccountDeletion;
-use App\Entity\EmailAddress;
 use App\Entity\Membership;
-use App\Entity\PhoneNumber;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\AppleRevocation;
@@ -91,7 +90,7 @@ final readonly class AccountDeleter
             $this->entityManager->persist($deletion);
             $this->auditor->record(self::ACCEPTED, 'User', $user->getId(), Actor::User, $user->getId(), $user->getName());
             $this->leaveEverywhere($user);
-            $this->eventDispatcher->dispatch(new AccountDeletionAccepted($user));
+            $this->eventDispatcher->dispatch(new AccountDeletionAccepted($user, VerifiedContacts::emailsOf($user)));
             $this->entityManager->flush();
             $this->close($user, $now);
             $this->deletionRecorder->deleted(RecordedDeletionKind::AccountClosing, [$user->getId()], $now, $user->getId());
@@ -116,7 +115,7 @@ final readonly class AccountDeleter
         $user->setDeletionAcceptedAt($acceptedAt);
         $this->entityManager->persist($deletion);
         $this->leaveEverywhere($user, quietly: true);
-        $this->eventDispatcher->dispatch(new AccountDeletionAccepted($user));
+        $this->eventDispatcher->dispatch(new AccountDeletionAccepted($user, VerifiedContacts::emailsOf($user)));
         $this->entityManager->flush();
         $this->close($user, $acceptedAt);
     }
@@ -190,14 +189,10 @@ final readonly class AccountDeleter
             $connection->executeStatement(Str\format('DELETE FROM %s WHERE user_id = :user', $table), ['user' => $id]);
         }
 
-        $emails = Vec\map($user->getEmailAddresses(), static fn (EmailAddress $email): string => $email->getAddress());
-        $numbers = Vec\filter_nulls(Vec\map($user->getPhoneNumbers(), static fn (PhoneNumber $phone): ?string => $phone->getNumber()));
-        $verified = [
-            ...Vec\map(Vec\filter($user->getEmailAddresses(), static fn (EmailAddress $email): bool => $email->isVerified()), static fn (EmailAddress $email): string => $email->getAddress()),
-            ...Vec\filter_nulls(Vec\map(Vec\filter($user->getPhoneNumbers(), static fn (PhoneNumber $phone): bool => $phone->isVerified()), static fn (PhoneNumber $phone): ?string => $phone->getNumber())),
-        ];
+        $emails = VerifiedContacts::emailsOf($user);
+        $numbers = VerifiedContacts::numbersOf($user);
         $connection->executeStatement('UPDATE staff_members SET account_id = NULLIF(account_id, :user), member_id = NULLIF(member_id, :user) WHERE account_id = :user OR member_id = :user', ['user' => $id]);
-        $connection->executeStatement('DELETE FROM event_people WHERE address IN (:contacts)', ['contacts' => $verified], ['contacts' => ArrayParameterType::STRING]);
+        $connection->executeStatement('DELETE FROM event_people WHERE address IN (:contacts)', ['contacts' => [...$emails, ...$numbers]], ['contacts' => ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM phone_sign_ins WHERE number IN (:numbers)', ['numbers' => $numbers], ['numbers' => ArrayParameterType::STRING]);
         $this->cancelWaiting($id, $emails, $numbers, $now);
     }

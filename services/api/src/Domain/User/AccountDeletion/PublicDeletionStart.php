@@ -12,7 +12,6 @@ use App\Domain\User\EmailAddressNormaliser;
 use App\Domain\User\Model\DeletionSession;
 use App\Domain\User\Password\PasswordResolver;
 use App\Domain\User\PhoneSignIn\PhoneSignIns;
-use App\Domain\User\Provider\ProviderClaims;
 use App\Domain\User\SignInAttempts;
 use App\Domain\User\SignInMethods\RecentProof;
 use App\Domain\User\TokenIssuer;
@@ -81,7 +80,7 @@ final readonly class PublicDeletionStart
     public function withProvider(IdentityProvider $provider, #[SensitiveParameter] array $signIn): DeletionSession
     {
         [$claims, $grant] = $this->deletionProof->read($provider, $signIn);
-        $user = $this->ownerOf($provider, $claims) ?? throw self::noAccount();
+        $user = $this->providerIdentityRepository->findOneBySubject($provider, $claims->subject)?->getUser() ?? throw self::noAccount();
         $this->signInRules->refuseUnderSingleSignOn($user->getPrimaryEmailAddress()?->getAddress(), $user);
         $this->deletionProof->keepApple($user, $claims, $grant);
 
@@ -128,20 +127,6 @@ final readonly class PublicDeletionStart
         [$token, $expiresAt] = $this->tokenIssuer->issueForDeletion($user);
 
         return new DeletionSession($token, $expiresAt, $proof[0], $proof[1]);
-    }
-
-    /** As ProviderSignIn finds them: an identity seen before, or the account that proved the address the provider vouches for. */
-    private function ownerOf(IdentityProvider $provider, ProviderClaims $claims): ?User
-    {
-        $known = $this->providerIdentityRepository->findOneBySubject($provider, $claims->subject);
-
-        if (null !== $known) {
-            return $known->getUser();
-        }
-
-        $owner = null === $claims->email || !$claims->emailVerified ? null : $this->userRepository->findOneByPrimaryEmailAddress($claims->email);
-
-        return true === $owner?->getPrimaryEmailAddress()?->isVerified() ? $owner : null;
     }
 
     private function refuseLikeAPassword(User $user): void

@@ -9,9 +9,8 @@ use App\Deletion\DeletionRecorder;
 use App\Domain\Organisation\Invitations\InvitationMailEraser;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\Model\DeletionNotice;
+use App\Domain\User\VerifiedContacts;
 use App\Entity\AccountDeletion;
-use App\Entity\EmailAddress;
-use App\Entity\PhoneNumber;
 use App\Entity\User;
 use App\Enum\AppleRevocation;
 use App\Enum\InvitationStatus;
@@ -25,6 +24,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -61,11 +61,20 @@ final readonly class AccountRemover
         ['service_queues', 'places'],
         ['service_plates', 'steps'],
         ['service_plates', 'marks'],
+        ['service_plates', 'sent_back'],
+        ['service_plates', 'changes'],
+        ['service_items', 'run_outs'],
+        ['service_items', 'standing'],
+        ['service_taps', 'answer'],
+        ['service_taps', 'refused'],
         ['owner_claims', 'told'],
         ['credits_warnings', 'sends'],
+        ['audit_exports', 'filters'],
+        ['scheduled_notifications', 'audience'],
+        ['scheduled_notifications', 'payload'],
     ];
 
-    private const array UNLINKED = [['events', 'deleted_by'], ['organisations', 'deleted_by']];
+    private const array UNLINKED = [['events', 'deleted_by'], ['organisations', 'deleted_by'], ['billing_account_moves', 'chosen_by']];
 
     private const array FILES = [
         ['organisation_exports', 'archive_key'],
@@ -84,6 +93,7 @@ final readonly class AccountRemover
         private UserMailer $userMailer,
         private ObjectStore $objectStore,
         private EntityManagerInterface $entityManager,
+        private ManagerRegistry $managerRegistry,
         private Connection $connection,
         private LoggerInterface $logger,
         private ClockInterface $clock,
@@ -100,7 +110,8 @@ final readonly class AccountRemover
             } catch (Throwable $e) {
                 $this->logger->error('An account could not be removed; the next run tries again.', ['deletion' => $id->toRfc4122(), 'exception' => $e::class]);
             } finally {
-                $this->entityManager->clear();
+                // A transaction that failed closed the manager, and every one after it would be refused.
+                $this->entityManager->isOpen() ? $this->entityManager->clear() : $this->managerRegistry->resetManager();
             }
         }
 
@@ -141,8 +152,8 @@ final readonly class AccountRemover
     public function erase(User $user): void
     {
         $id = $user->getId()->toRfc4122();
-        $emails = Vec\map($user->getEmailAddresses(), static fn (EmailAddress $email): string => $email->getAddress());
-        $numbers = Vec\filter_nulls(Vec\map($user->getPhoneNumbers(), static fn (PhoneNumber $phone): ?string => $phone->getNumber()));
+        $emails = VerifiedContacts::emailsOf($user);
+        $numbers = VerifiedContacts::numbersOf($user);
         $this->removeFiles($id);
         $this->removeInvitations($id, $emails);
         $this->removeMail($id, $emails, $numbers);
@@ -163,6 +174,7 @@ final readonly class AccountRemover
             $this->connection->executeStatement(Str\format('UPDATE %1$s SET %2$s = NULL WHERE %2$s = :user', $table, $column), ['user' => $id]);
         }
 
+        $this->connection->executeStatement('UPDATE organisation_sso_providers SET tested_email = NULL, tested_name = NULL WHERE tested_by_id = :user', ['user' => $id]);
         $this->connection->executeStatement('DELETE FROM phone_sign_ins WHERE number IN (:numbers)', ['numbers' => $numbers], ['numbers' => ArrayParameterType::STRING]);
         $this->connection->executeStatement('DELETE FROM pending_registrations WHERE email IN (:emails)', ['emails' => $emails], ['emails' => ArrayParameterType::STRING]);
         $this->connection->executeStatement('DELETE FROM users WHERE id = :user', ['user' => $id]);

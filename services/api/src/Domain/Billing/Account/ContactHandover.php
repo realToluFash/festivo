@@ -7,7 +7,6 @@ namespace App\Domain\Billing\Account;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\User\Model\AccountDeletionAccepted;
 use App\Entity\BillingAccount;
-use App\Entity\EmailAddress;
 use App\Entity\User;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
@@ -15,6 +14,7 @@ use App\Http\AfterResponse;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
@@ -30,6 +30,7 @@ final readonly class ContactHandover
     public function __construct(
         private Connection $connection,
         private EntityManagerInterface $entityManager,
+        private ManagerRegistry $managerRegistry,
         private PaymentProviderInterface $paymentProvider,
         private AfterResponse $afterResponse,
         private LoggerInterface $logger,
@@ -42,7 +43,7 @@ final readonly class ContactHandover
         // The memberships it ended, which the queries below read.
         $this->entityManager->flush();
         $user = $accepted->user;
-        $emails = Vec\map($user->getEmailAddresses(), static fn (EmailAddress $email): string => $email->getAddress());
+        $emails = $accepted->emails;
 
         if ([] === $emails) {
             return;
@@ -61,18 +62,34 @@ final readonly class ContactHandover
     {
         $sent = 0;
 
-        foreach ($this->entityManager->getRepository(BillingAccount::class)->findBy(['contactOwed' => true]) as $account) {
+        foreach ($this->owed() as $id) {
             try {
+                $account = $this->entityManager->find(BillingAccount::class, $id);
+
+                if (null === $account) {
+                    continue;
+                }
+
+                // accepted() changed it in SQL, behind an account this request may have loaded.
+                $this->entityManager->refresh($account);
                 $this->paymentProvider->updateContact($account);
                 $account->setContactOwed(false);
                 $this->entityManager->flush();
                 ++$sent;
             } catch (Throwable $refused) {
-                $this->logger->error('A billing contact could not be changed at the payment provider; it is tried again.', ['billingAccount' => $account->getId()->toRfc4122(), 'reason' => $refused->getMessage()]);
+                $this->logger->error('A billing contact could not be changed at the payment provider; it is tried again.', ['billingAccount' => $id, 'reason' => $refused->getMessage()]);
+                // A transaction that failed closed the manager, and every one after it would be refused.
+                $this->entityManager->isOpen() ? $this->entityManager->clear() : $this->managerRegistry->resetManager();
             }
         }
 
         return $sent;
+    }
+
+    /** @return list<string> */
+    private function owed(): array
+    {
+        return Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn('SELECT id FROM billing_accounts WHERE contact_owed ORDER BY id'));
     }
 
     /** @param non-empty-list<string> $emails */

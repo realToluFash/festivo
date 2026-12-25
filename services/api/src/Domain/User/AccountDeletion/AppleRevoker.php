@@ -14,9 +14,11 @@ use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
+use Throwable;
 
 /** Tells Apple the account is going, again and again while Apple does not answer, and gives up in time for the removal to keep its day. */
 final readonly class AppleRevoker
@@ -31,6 +33,7 @@ final readonly class AppleRevoker
         private AppleGrantsInterface $appleGrants,
         private SecretBox $secretBox,
         private EntityManagerInterface $entityManager,
+        private ManagerRegistry $managerRegistry,
         private LoggerInterface $logger,
         private ClockInterface $clock,
     ) {
@@ -42,7 +45,14 @@ final readonly class AppleRevoker
         $revoked = 0;
 
         foreach ($this->accountDeletionRepository->findIdsWaitingOnApple($this->clock->now()->sub(new DateInterval(self::TRY_AGAIN_AFTER))) as $id) {
-            $revoked += AppleRevocation::Revoked === $this->revoke($id) ? 1 : 0;
+            try {
+                $revoked += AppleRevocation::Revoked === $this->revoke($id) ? 1 : 0;
+            } catch (Throwable $e) {
+                $this->logger->error('An Apple authorisation could not be tried; the next run tries again.', ['deletion' => $id->toRfc4122(), 'exception' => $e::class]);
+            } finally {
+                // A transaction that failed closed the manager, and every one after it would be refused.
+                $this->entityManager->isOpen() ? $this->entityManager->clear() : $this->managerRegistry->resetManager();
+            }
         }
 
         return $revoked;
