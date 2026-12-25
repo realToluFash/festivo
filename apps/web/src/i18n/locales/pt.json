@@ -6739,7 +6739,7 @@
     "holdsSeating": "As mesas de cada evento: o plano, as zonas, mesas, filas e lugares, quem se senta onde e quando as mesas foram partilhadas",
     "holdsMenu": "O menu de cada evento: os serviços, com a hora de servir, e os pratos, com variantes, perguntas e opções; e a biblioteca de pratos, incluindo os arquivados",
     "holdsRunOfShow": "O alinhamento de cada evento: de cada item, o título, hora, duração, espaço, responsável e nota, se os convidados o veem, e quando começou e terminou",
-    "holdsStaff": "Para cada evento, os nomes da equipa, números de telemóvel, endereços de e-mail, membros da organização associados, funções, horas trabalhadas, tarifas individuais à hora e valores fixos. O ficheiro inclui também todas as funções do evento e os respetivos turnos, com os horários, o número de pessoas necessárias e quem foi escalado.",
+    "holdsStaff": "Para cada evento, os nomes da equipa, números de telemóvel, endereços de e-mail, membros da organização associados, funções, horas trabalhadas, tarifas individuais à hora e valores fixos. O arquivo inclui também todas as funções do evento e os respetivos turnos, com os horários, o número de pessoas necessárias e quem foi escalado.",
     "holdsCostLines": "As linhas de custo de cada evento: o que é cada uma, a categoria, a base de cálculo, a tarifa ou o montante, e a nota",
     "holdsVendors": "Os fornecedores da organização: de cada um, nome, categoria, contacto, endereço de e-mail, número de telefone, site, morada e nota, incluindo os arquivados",
     "holdsEnquiries": "Os pedidos: de cada um, nome, número de telefone e endereço de e-mail do cliente, o evento que tem em mente, a quem está atribuído, se está aberto, ganho ou perdido, e as notas",
@@ -13107,7 +13107,7 @@
     "noServiceReport": "Não há relatório do serviço para transferir. Ainda assim, apagaremos os nomes da equipa registados neste evento.",
     "openServiceReport": "Como correu o serviço",
     "openServiceReportLabel": "Como correu o serviço, {{event}}",
-    "staffOwner": "Para guardar os registos da equipa, exporte todos os dados antes da eliminação. Pode descarregar o ficheiro uma só vez, nas 24 horas seguintes à sua preparação.",
+    "staffOwner": "Para guardar os registos da equipa, exporte todos os dados antes da eliminação. O arquivo só pode ser transferido uma vez, no prazo de 24 horas após ficar pronto.",
     "staffAdmin": "Para guardar os registos da equipa, peça a um proprietário que exporte todos os dados antes da eliminação."
   },
   "howServiceWent": {
