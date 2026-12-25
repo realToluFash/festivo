@@ -37,7 +37,7 @@ import {
   type RefFor,
 } from '../../components/EventOverview.tsx';
 import { EventNeedsCard } from '../../components/EventNeeds.tsx';
-import type { DatesLoad, EventNeed } from '../../kit/eventNeeds.ts';
+import type { DatesLoad } from '../../kit/eventNeeds.ts';
 import {
   AreaPage,
   AreaTitle,
@@ -163,7 +163,7 @@ import {
   kitchenStart,
 } from '../kitchenSheet/kitchenSheet.ts';
 import type { KitchenLang } from '../kitchenSheet/kitchenWords.ts';
-import { NeedsCard, type OpenNeed } from '../shareTables/NeedsCard.tsx';
+import { NeedsCard, type OpenNeed } from '../kitchenSheet/NeedsCard.tsx';
 import { SharingContext, useSharing } from '../shareTables/Sharing.tsx';
 import {
   SHARE_WORDS,
@@ -256,8 +256,6 @@ const KITCHEN_BESIDE: readonly Milestone[] = [
     action: null,
   },
 ];
-
-const isShareRow = (need: EventNeed) => need.key.endsWith(`|${SHARE_WORDS.milestone}`);
 
 const HOST = ['events.read', 'events.create', 'events.manage', 'guests.manage'];
 const VIEWER = ['events.read'];
@@ -818,22 +816,27 @@ export function EventScreen({
           event.timeZone,
           dateLocale(),
           t,
+        ).map((need) =>
+          need.key.endsWith(`|${SHARE_WORDS.milestone}`)
+            ? { ...need, opens: 'seating' as const }
+            : need,
         )
       : [];
   const needsMessages =
     sharingReader !== 'noMessages' && canActOnMessages(needsReader, m)
       ? messagesReadOf(m, messagesHere, messagesLoad)
       : null;
+  const openSeating = () => {
+    setToShare(true);
+    setAt('seating');
+  };
   const opens = needs.flatMap((need): OpenNeed[] => {
-    if (isShareRow(need))
+    if (need.opens === 'seating')
       return [
         {
           key: need.key,
           glyph: 'seating',
-          onOpen: () => {
-            setToShare(true);
-            setAt('seating');
-          },
+          onOpen: openSeating,
           testID: 'event.needsYou.shareTables',
         },
       ];
@@ -851,7 +854,7 @@ export function EventScreen({
       : [];
   });
   const needsYou =
-    opens.length > 0 ? (
+    kitchen != null && needs.some(isKitchenRow) ? (
       <NeedsCard
         rows={needs}
         opens={opens}
@@ -867,6 +870,7 @@ export function EventScreen({
         onRetryDates={() => setNeedsDates('loaded')}
         onRetryMessages={() => setMessagesLoad('loaded')}
         onOpenMessages={() => setAt('messages')}
+        onOpenSeating={openSeating}
         t={t}
       />
     );

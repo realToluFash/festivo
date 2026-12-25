@@ -5,7 +5,7 @@ import {
   type RedeemedDoorCode,
 } from '@soirely/api-client';
 import { listFormat, phoneLengthProblem } from '@soirely/domain';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -119,16 +119,20 @@ async function signedInAs(): Promise<Account | null> {
   return 'account' in me ? me.account : null;
 }
 
-/** Who this device is signed in as, then where the code leads for them. */
-async function opening(typed: string): Promise<Opened> {
+/** Where the code leads for whoever this device is signed in as. */
+async function leadsTo(typed: string): Promise<Opening> {
   const normal = normalCode(typed);
-  const account = await signedInAs();
-  const to = await api.openDoorCode(normal).then(
+
+  return api.openDoorCode(normal).then(
     (answer) => openedTo(normal, answer),
     (error: unknown) => refusedTo(error),
   );
+}
 
-  return { account, to };
+async function opening(typed: string): Promise<Opened> {
+  const account = await signedInAs();
+
+  return { account, to: await leadsTo(typed) };
 }
 
 /** Where the number starts: the event's country, or the device's when the opening names none. */
@@ -216,13 +220,22 @@ export function Redeem({ code, signedOut = false }: { code: string; signedOut?: 
     }
     const { outcome, redeemed } = leave.signedIn;
     if ('challenge' in outcome) {
-      // Two-factor is asked before the grant: its code screen, then the door code again as the account.
-      router.push(await nextAfterSignIn(outcome));
+      // Two-factor is asked before the grant: its code screens over the name and number, then the door code opened again as the account, to join (sc-209382).
+      const next = await nextAfterSignIn(outcome, { resume: (who) => resumed(at.code, who) });
+      router.push(next);
+      go(back);
       return;
     }
     await reloadSignedIn().catch(() => undefined);
     setAccount(outcome.account);
     if (redeemed != null) joined(redeemed, at.opened.event);
+  }
+
+  /** Opened again rather than shown from before, so a code stopped meanwhile is refused where it is typed. */
+  async function resumed(code: string, who: Account): Promise<() => void> {
+    const [to] = await Promise.all([leadsTo(code), reloadSignedIn().catch(() => undefined)]);
+
+    return () => opened(code, { account: who, to });
   }
 
   // A code that put them on its shift ends on My night over the event's Overview, where they clock in and out (sc-234).
@@ -523,6 +536,8 @@ function EventStep({
   );
   const signedIn = account != null;
   const { event } = step.opened;
+  // Set under the two-factor screens, its title waits for the way back to take the screen reader's focus (sc-209382).
+  const inFront = useIsFocused();
 
   function refused(error: unknown): void {
     const refusal = joinRefusal(error);
@@ -659,7 +674,11 @@ function EventStep({
     >
       {step.signedOut === true && !signedIn && <SignedOutLine ref={status} />}
       <EventTile id={event.id} />
-      <Heading title={event.name} intro={eventLine(t, step.opened, dateLocale())} answer={step} />
+      <Heading
+        title={event.name}
+        intro={eventLine(t, step.opened, dateLocale())}
+        answer={inFront ? step : undefined}
+      />
       <FieldsAboveSend refs={blocks} style={styles.fields}>
         {trouble != null && (
           <View ref={refusalBlock}>

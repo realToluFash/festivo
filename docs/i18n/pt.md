@@ -50,6 +50,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Verificar a partilha das mesas** (sc-209491). Use «Verificar estado» e
+  «A verificar o estado…». Os dois avisos deixam em aberto se as mesas estão partilhadas
+  com os convidados. Quando a tentativa de deixar de partilhar falha, peça para verificar
+  a ligação e tentar novamente.
+
 - **Cartão de convite e capa** (sc-204385). Use «cartão de convite» para a imagem que o convidado
   abre e «Capa» para a secção de edição. O interruptor, a linha de Capa e o registo de auditoria
   usam «Os convidados podem abrir a imagem completa».
@@ -1227,3 +1232,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   equipa serão apagados na mesma. Se faltar o nome de quem levava um tabuleiro
   em pausa, use «O tabuleiro está em pausa». No histórico, use «Alguém» quando
   não for possível mostrar o nome.
+
+- **Eliminar uma conta** (sc-207050). Use «eliminar definitivamente» para
+  o fim do prazo de restauro e «sob forma codificada» para os dados de
+  contacto conservados para impedir novos envios. A ligação aponta para o
+  «Aviso de privacidade».

@@ -13,7 +13,9 @@ import {
   pickedParty,
   seatedAt,
   seatingName,
+  sharedCounts,
   bringsNewGuests,
+  wallDay,
   withoutAccessRequests,
 } from '@soirely/domain';
 import {
@@ -77,6 +79,7 @@ import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
 import { type PlanHeard, withHeard } from '../../kit/seatingLive.ts';
 import { afterFailedRead, keepPlan, rekeepPlan } from '../../kit/seatingKept.ts';
 import { seatingSend } from '../../kit/seatingSend.ts';
+import type { ShareStep } from '../../kit/tableSharing.ts';
 import { type ScreenOffline, useHandOffline, useOffline, usePullToRefresh } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -85,6 +88,7 @@ import { EventsFailed } from '../Events.tsx';
 import { OverTabs } from '../FrameOverlay.tsx';
 import { sidebarCardOf } from '../../kit/eventTop.ts';
 import { useOfflineAsOf } from '../useOfflineAsOf.ts';
+import { useServerNow } from '../../kit/serverNow.ts';
 import { SeatBar, useSeatBarRoom } from '../assistant/SeatCard.tsx';
 import { shareSeating, useSeatProposalShared } from '../assistant/seatProposalStore.ts';
 import { proposedSeatsOf } from '../../kit/seatingProposed.ts';
@@ -109,7 +113,9 @@ import { SeatingSegments } from './SeatingSegments.tsx';
 import { type RoomChoice, SeatingTablet } from './SeatingTablet.tsx';
 import { SeatingTabletList } from './SeatingTabletList.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
+import { type SharePlace, ShareTablesAsk, ShareTablesCard } from './ShareTables.tsx';
 import { usePlanLive } from './usePlanPresence.ts';
+import { type TableSharing, useShareSend } from './useTableSharing.ts';
 
 type Load =
   | { kind: 'loading' }
@@ -158,6 +164,11 @@ const BAR_SPACE = tokens.space6xl * 2;
 const NO_RINGS: readonly ColleagueRing[] = [];
 const NO_ROOM_RINGS: Readonly<Record<string, readonly ColleagueRing[]>> = {};
 
+/** A plan Soirely answered with, whether to a read or to a write, says whether its tables are shared. */
+function sharingRead({ plan }: Seating): ShareStep {
+  return { type: 'read', shared: plan == null ? null : plan.sharing.sharedAt != null };
+}
+
 /** An event's Seating: on a phone the summary, the room card, Without a seat and the List (sc-4027); on a tablet the room by finger (sc-5033). */
 export function EventSeating({
   event,
@@ -165,6 +176,7 @@ export function EventSeating({
   titleRef,
   opens,
   onOpened,
+  sharing,
   onOffline,
   refreshStatus,
   switched = null,
@@ -175,6 +187,7 @@ export function EventSeating({
   titleRef: RefObject<TextHandle | null>;
   opens: SeatingOpens | null;
   onOpened: () => void;
+  sharing: TableSharing;
   onOffline: (offline: ScreenOffline) => void;
   refreshStatus?: ReactNode;
   /** Now working in ‹name›. under the title, once a link from another organisation moved the account here (sc-133431). */
@@ -214,6 +227,8 @@ export function EventSeating({
   const seatBar = useSeatBarRoom();
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const { standing, step: stepShare } = sharing;
+  const today = wallDay(useServerNow(), event.timeZone);
   const { watch, freshen, keep, stale, refreshing } = useOffline({
     loaded: load.kind === 'loaded',
     reload,
@@ -261,6 +276,7 @@ export function EventSeating({
         }
         keepPlan(event.id, { seating, numbers });
         setLoad({ kind: 'loaded', seating, numbers });
+        stepShare(sharingRead(seating));
       },
       (error: unknown) => {
         if (!isCurrent()) return;
@@ -274,13 +290,25 @@ export function EventSeating({
               ? { kind: 'loaded', seating: kept.seating, numbers: kept.numbers }
               : { kind: 'failed' },
         );
+        stepShare({ type: 'readFailed' });
       },
     );
 
     return () => {
       live = false;
     };
-  }, [event.id, attempt, watch, keep, reload]);
+  }, [event.id, attempt, watch, keep, reload, stepShare]);
+
+  // Any read of the plan checks an answer that was lost: a pull, a return to the app, or Check status.
+  useEffect(() => {
+    if (refreshing) stepShare({ type: 'check' });
+  }, [refreshing, stepShare]);
+
+  // The question goes with the plan it was about, so a new plan never opens it again. One being sent waits for its answer.
+  const planGone = load.kind === 'loaded' && load.seating.plan == null;
+  useEffect(() => {
+    if (planGone && standing.stage !== 'sending') stepShare({ type: 'keep' });
+  }, [planGone, standing.stage, stepShare]);
 
   useEffect(() => {
     if (load.kind === 'loaded')
@@ -291,6 +319,7 @@ export function EventSeating({
   const adopt = (seating: Seating) => {
     const version = ++writeVersion.current;
     setLoad((was) => (was.kind === 'loaded' ? { ...was, seating } : was));
+    stepShare(sharingRead(seating));
     api.seatingNumbers(event.id).then(
       (numbers) => {
         if (version !== writeVersion.current) return;
@@ -299,6 +328,16 @@ export function EventSeating({
       () => undefined,
     );
   };
+
+  const share = useShareSend({
+    eventId: event.id,
+    sharing,
+    adopt,
+    dropReads: () => {
+      writeVersion.current += 1;
+    },
+    reread: reload,
+  });
 
   const loaded = load.kind === 'loaded' ? load.seating : null;
   const shownSeating = useMemo(
@@ -765,6 +804,41 @@ export function EventSeating({
       />
     );
 
+  const counts = plan == null ? null : sharedCounts(plan);
+  const shareCard = (place: SharePlace, onHeight?: (height: number) => void) =>
+    plan == null || counts == null ? null : (
+      <ShareTablesCard
+        standing={standing}
+        sharedOn={plan.sharing.sharedAt?.slice(0, 10) ?? null}
+        by={plan.sharing.shareBy}
+        today={today}
+        unseated={counts.unseated}
+        readOnly={!manages}
+        offline={offline}
+        place={place}
+        arriving={sharing.arriving}
+        onArrived={() => sharing.setArriving(false)}
+        setAction={share.setAction}
+        onAsk={(act) => stepShare({ type: 'ask', act })}
+        onCheck={() => {
+          stepShare({ type: 'check' });
+          reload();
+        }}
+        onHeight={onHeight}
+      />
+    );
+  const shareAsk = counts != null && (
+    <ShareTablesAsk
+      standing={standing}
+      seated={counts.seated}
+      unseated={counts.unseated}
+      offline={offline}
+      opener={share.opener}
+      onKeep={() => stepShare({ type: 'keep' })}
+      onConfirm={(sendingSaid) => void share.send(sendingSaid)}
+    />
+  );
+
   const body = (() => {
     if (load.kind === 'loading')
       return (
@@ -803,6 +877,7 @@ export function EventSeating({
     return (
       <>
         {summary}
+        {shareCard('phone')}
         <SeatingRoomCard
           plan={plan}
           rows={rows}
@@ -1092,6 +1167,7 @@ export function EventSeating({
                 </View>
               )
             }
+            share={shareCard}
             titleRef={titleRef}
             sheets={sheetsWith}
             choice={roomChoice}
@@ -1106,6 +1182,7 @@ export function EventSeating({
             card={sidebarCardOf(event, phase)}
           />
           {printSheet}
+          {shareAsk}
         </View>
       </ProposedSeatsContext>
     );
@@ -1182,6 +1259,7 @@ export function EventSeating({
         </OverTabs>
         {sheetsWith(NO_ROOM_RINGS)}
         {printSheet}
+        {shareAsk}
       </View>
     </ProposedSeatsContext>
   );

@@ -239,12 +239,12 @@ describe('the wiring', () => {
     expect(card).toContain('useReadOut(status, { quietAtMount: true });');
   });
 
-  it('leaves Needs you to the app’s own card, with its all-clear line, when no row opens anything', () => {
+  it('leaves Needs you to the app’s own card, with its all-clear line, when no row is the kitchen’s', () => {
     expect(isKitchenRow({ key: 'menu|2026-11-04T23:59:00Z|Give final numbers' })).toBe(true);
     expect(isKitchenRow({ key: 'budget|2026-11-04T23:59:00Z|Pay the band' })).toBe(false);
     expect(needsSummary(0, 'loaded', null, i18n.t).allClear).toBe(true);
     expect(read('events/EventPage.tsx')).toMatch(
-      /const needsYou =\s+opens\.length > 0 \? \(\s+<NeedsCard/,
+      /const needsYou =\s+kitchen != null && needs\.some\(isKitchenRow\) \? \(\s+<NeedsCard/,
     );
   });
 
