@@ -1,4 +1,4 @@
-/* sc-147456: Payments and invoices on Billing in the support console, with Refund and each refund's status. At 40rem and under each row stacks. */
+/* sc-147456: Payments and invoices on Billing in the support console, with Refund and each refund's status. At 48rem and under each row stacks. */
 
 .sr-payment {
   grid-template-columns: minmax(8rem, 1fr) 8rem minmax(6rem, 1fr) minmax(11rem, 1.4fr) auto;
@@ -52,7 +52,7 @@
   color: var(--colorInkSecondary);
 }
 
-@media (width <= 40rem) {
+@media (width <= 48rem) {
   .sr-payment {
     grid-template-columns: minmax(0, 1fr) auto;
     padding: var(--spaceSm) 0;
