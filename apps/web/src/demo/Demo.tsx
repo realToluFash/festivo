@@ -175,6 +175,8 @@ import { SHIFT_CLOCK_PAGES } from './shiftClock.ts';
 import { BRIEFING_PAGES, NOTICE_PAGES } from './briefing.ts';
 import { RosterPage } from './Roster.tsx';
 import { ROSTER_PAGES } from './roster.ts';
+import { RosterPastePage } from './RosterPaste.tsx';
+import { ROSTER_PASTE_PAGES } from './rosterPaste.ts';
 import { JOBS_PAGES } from './shifts.ts';
 import { RunViewPage } from './RunView.tsx';
 import { RoomScreenPage } from './RoomScreen.tsx';
@@ -428,6 +430,7 @@ export default function Demo() {
       <Route path="events/:id/staff" element={<Navigate to="roster" replace />} />
       <Route path="events/:id/staff/stations" element={<StationsPage />} />
       <Route path="events/:id/staff/roster" element={<RosterPage />} />
+      <Route path="events/:id/staff/roster/paste" element={<RosterPastePage />} />
       <Route path="events/:id/staff/jobs" element={<JobsShiftsPage />} />
       <Route path="events/:id/staff/hours" element={<StaffHoursPage />} />
       <Route path="events/:id/service" element={<ServiceInEventPage />} />
@@ -824,6 +827,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="34" title="34 · Staffing">
           <h3>The roster: who works the event, without making them members (sc-3906) · desktop</h3>
           <BoardPages pages={ROSTER_PAGES} />
+          <h3>Paste a list: the crew’s message onto the roster in one go (sc-209812) · desktop</h3>
+          <BoardPages pages={ROSTER_PASTE_PAGES} />
           <h3>
             The briefing: house rules and everyone’s shift, sent with one tap (sc-3917) · desktop
             and narrow web

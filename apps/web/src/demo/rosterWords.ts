@@ -95,6 +95,7 @@ const R = fr.roster;
 const RW_FR: typeof RW = {
   ...RW,
   ...productWords(fr),
+  paste: '[Coller une liste]',
   adults: 'Ajoutez et invitez uniquement du personnel âgé de 18 ans ou plus.',
   emailShape:
     '[Cette adresse e-mail ne semble pas valide. Vérifiez qu’elle contient un @ et un domaine.]',
@@ -160,6 +161,7 @@ const FR: RosterWords = {
 interface Samples {
   rw: Pick<
     typeof RW,
+    | 'paste'
     | 'adults'
     | 'emailShape'
     | 'phoneLength'
@@ -184,6 +186,7 @@ interface Samples {
 
 const SAMPLES_ES: Samples = {
   rw: {
+    paste: '[Pegar una lista]',
     adults: 'Añada e invite solo a miembros del equipo de 18 años o más.',
     emailShape:
       '[Esa dirección de correo electrónico no parece válida. Compruebe que tenga una @ y un dominio.]',
@@ -223,6 +226,7 @@ const SAMPLES_ES: Samples = {
 
 const SAMPLES_PT: Samples = {
   rw: {
+    paste: '[Colar uma lista]',
     adults: 'Adicione e convide apenas membros da equipa com 18 ou mais anos.',
     emailShape: '[Este endereço de e-mail não parece válido. Verifique se tem um @ e um domínio.]',
     phoneLength: (problem, country) =>

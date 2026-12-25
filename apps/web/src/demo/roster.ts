@@ -3,6 +3,7 @@ import { emailProblem, phoneE164, phoneLengthProblem, staffLinkOwed } from '@soi
 import { ADULT } from './adultStaff.ts';
 import type { BriefingStart } from './briefing.ts';
 import { bisiShifts, lineOf } from './cantMakeIt.ts';
+import { CREW, WAITER_SHIFT } from './crew.ts';
 import { countryName, sampleFields } from './rules.ts';
 import type { DemoLink } from './settings.ts';
 import { type Trail, NOW_AT, SAMPLE_LINK, YOU } from './staffLink.ts';
@@ -63,6 +64,7 @@ export const RW = {
   sub: 'Who works the event, where they work, and what each station serves.',
   roster: 'Roster',
   add: 'Add a person',
+  paste: 'Paste a list',
   empty: 'Nobody on the staff yet',
   emptySub: 'Add the people working this event. They are not made members of the organisation.',
   person: 'Name',
@@ -452,6 +454,8 @@ export interface RosterStart {
   pressed: boolean;
   warning: string | null;
   bar: string[] | null;
+  /** Where focus lands on arriving from another page. */
+  focus: string | null;
   failed: string | null;
   /** What the demo's Copy link gets back: a link on the clipboard, no link issued, or a link the browser would not copy. */
   copy: 'works' | 'notIssued' | 'refused';
@@ -485,6 +489,7 @@ function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): Ro
     pressed: false,
     warning: null,
     bar: null,
+    focus: null,
     failed: null,
     copy: 'works',
     held: null,
@@ -528,6 +533,11 @@ function docked(name: string, lang: Partial<RosterStart>): RosterStart {
     ...lang,
   });
 }
+const pastedCrew = () =>
+  CREW.map((one, at) =>
+    entry(`crew${at}`, one.name, 'Waiter', null, WAITER_SHIFT, one.mobile, 'none'),
+  );
+
 const IN_LANG = {
   en: { lang: 'en', noShift: RW.noShift },
   fr: FRENCH,
@@ -1321,6 +1331,14 @@ const STATES = {
       note: 'Open it at 1280 × 800: in the Roster the Name column widens and the frame scrolls; in the details the word breaks at the panel’s edge.',
       entries: [...sample(), LONG],
       panel: { kind: 'details', id: 'long' },
+    }),
+  crewAdded: () =>
+    start({
+      name: 'Fifteen people added from a pasted list',
+      note: 'Focus is on Paste a list, and the number added is said once.',
+      entries: [...sample(), ...pastedCrew()],
+      bar: [`${CREW.length} people added to the roster.`],
+      focus: 'rs-paste',
     }),
   cantMakeIt: () =>
     start({

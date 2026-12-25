@@ -163,6 +163,17 @@ a.sn-tab {
   font: var(--typeTitleSection);
 }
 
+.sn-card-top .desk-text + .desk-text {
+  margin-inline-start: 0;
+}
+
+.rs-empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spaceMd);
+}
+
 .rs-facts {
   display: flex;
   flex-direction: column;
