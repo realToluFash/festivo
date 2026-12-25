@@ -80,7 +80,7 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
     expect(block(card, 'SeatBanner')).toMatch(/assistant\?\.form !== 'panel'/u);
     expect(block(card, 'SeatBanner')).toMatch(/t\('seatAssist\.banner'\)/u);
     expect(tablet).toMatch(
-      /\{head\}\s*\{summary\}\s*<View[^\n]*\{share\('side'\)\}<\/View>\s*<View onLayout=\{seatingKeyboard\.measureBanner\}>\s*<SeatBanner \/>\s*<\/View>/u,
+      /\{head\}\s*\{summary\}\s*\{!strip && <View[^\n]*\{share\('side'\)\}<\/View>\}\s*<View onLayout=\{seatingKeyboard\.measureBanner\}>\s*<SeatBanner \/>\s*<\/View>/u,
     );
     expect(block(parts, 'AssistantButton')).toMatch(
       /assistant\.form === 'panel' && assistant\.seats\.people > 0/u,

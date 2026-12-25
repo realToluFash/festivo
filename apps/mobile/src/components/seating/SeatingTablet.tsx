@@ -51,6 +51,7 @@ import { BAR_WORDS_WRAP_WIDTH } from '../../kit/seatingWordRoom.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -255,6 +256,8 @@ export function SeatingTablet({
   );
   const [roomTop, setRoomTop] = useState(0);
   const [shareHeight, setShareHeight] = useState(0);
+  const [sharePassed, setSharePassed] = useState(0);
+  const reduced = useReducedMotion();
   const [panelNeed, setPanelNeed] = useState(0);
   const [viewsEnd, setViewsEnd] = useState(0);
   const [printStart, setPrintStart] = useState(0);
@@ -266,6 +269,14 @@ export function SeatingTablet({
     setWidths((now) => widthLaid(now, part, width));
   };
   const strip = plan != null && stripShown(fontScale, widths);
+  const passShare = useEffectEvent(() =>
+    columnScroll.current?.scrollTo({ y: sharePassed, animated: !reduced }),
+  );
+  const asks =
+    strip && pinned && sharePassed > 0 ? (party?.lead.id ?? arrange.placing?.shape ?? null) : null;
+  useEffect(() => {
+    if (asks != null) passShare();
+  }, [asks]);
   const pageScrolls = strip || atAccessibilitySizes(fontScale);
   // The room gives up the sharing strip's height, so the panel under it stays where it was; a page that scrolls has room for both.
   const uprightMost =
@@ -555,8 +566,6 @@ export function SeatingTablet({
   );
   const drawing = (
     <View
-      ref={pinned ? columnFirst : undefined}
-      collapsable={false}
       style={plan == null || view !== 'plan' ? styles.drawing : undefined}
       testID="seating.drawing"
     >
@@ -565,8 +574,6 @@ export function SeatingTablet({
   );
   const roomArea = (frame: object, height?: object) => (
     <View
-      ref={strip && !pinned ? columnFirst : undefined}
-      collapsable={false}
       style={[styles.room, frame, !strip && height]}
       onLayout={(e) => laid('room', e)}
       testID="seating.roomArea"
@@ -583,6 +590,15 @@ export function SeatingTablet({
           testID="seating.roomScroll"
         >
           {controls}
+          <View
+            ref={columnFirst}
+            collapsable={false}
+            style={styles.shareUnderStrip}
+            onLayout={(e) => setSharePassed(e.nativeEvent.layout.height)}
+            testID="seating.shareBox"
+          >
+            {share('phone')}
+          </View>
           {drawing}
         </ScrollView>
       ) : (
@@ -772,7 +788,7 @@ export function SeatingTablet({
       >
         {head}
         {summary}
-        <View style={seatingKeyboard.cover > 0 && styles.hidden}>{share('side')}</View>
+        {!strip && <View style={seatingKeyboard.cover > 0 && styles.hidden}>{share('side')}</View>}
         <View onLayout={seatingKeyboard.measureBanner}>
           <SeatBanner />
         </View>
@@ -813,7 +829,16 @@ export function SeatingTablet({
           scrollEventThrottle={16}
           testID="seating.pageScroll"
         >
-          {plan != null && <View style={styles.uprightCard}>{share('upright')}</View>}
+          {plan != null && (
+            <View
+              ref={columnFirst}
+              collapsable={false}
+              style={styles.uprightCard}
+              testID="seating.shareBox"
+            >
+              {share('upright')}
+            </View>
+          )}
           {roomArea(styles.uprightFrame, { height: uprightMost })}
           <RevealContext.Provider value={revealInPage}>
             <View style={styles.uprightPanel}>{panel}</View>
@@ -1693,6 +1718,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     padding: tokens.spaceXl,
   },
+  shareUnderStrip: { paddingHorizontal: tokens.spaceXl, paddingBottom: tokens.spaceSm },
   drawing: { height: DRAWING_HEIGHT, overflow: 'hidden' },
   uprightFrame: { marginHorizontal: tokens.space3xl, borderRadius: tokens.spaceXxl },
   uprightCard: { paddingHorizontal: tokens.space3xl },
