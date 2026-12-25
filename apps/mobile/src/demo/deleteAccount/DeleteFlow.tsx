@@ -214,7 +214,7 @@ export function StepLink({ view, onPrivacy }: { view: Step; onPrivacy: () => voi
     <View>
       {link.to === 'apple' && <Line text={`${link.before}:`} />}
       <TextAction
-        label={link.to === 'privacy' ? `${link.before} ${link.label}` : link.label}
+        label={link.to === 'privacy' ? `${link.before} ${link.label}.` : link.label}
         wraps
         onPress={() =>
           link.to === 'privacy'

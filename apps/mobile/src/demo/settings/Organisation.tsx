@@ -226,6 +226,7 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
         open={onlyOwnerDelete}
         organisation={ORGANISATION.name}
         mistyped={start.deleteMistyped ? MISTYPED : null}
+        uncounted={start.deleteUncounted}
         opener={transferOpener}
         onClose={() => setOnlyOwnerDelete(false)}
         onDeleted={() => router.replace('/demo/today')}

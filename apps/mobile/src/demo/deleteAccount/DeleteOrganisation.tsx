@@ -1,15 +1,26 @@
 import { typedNameMatches } from '@soirely/domain';
-import { type RefObject, useRef, useState } from 'react';
-import { type TextInputInstance, View } from 'react-native';
+import { type RefObject, useEffect, useRef, useState } from 'react';
+import { StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Field, FieldError, TextField, focusChecked } from '../../components/Field.tsx';
+import { Glyph } from '../../components/Glyph.tsx';
 import { PasswordField } from '../../components/PasswordField.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
-import { ChoiceRow, FocusedScreen, Line, RowList, SectionHead } from '../../components/Summary.tsx';
+import {
+  ChoiceRow,
+  FocusedScreen,
+  Line,
+  RowList,
+  SectionHead,
+  TextAction,
+} from '../../components/Summary.tsx';
+import { Text } from '../../components/Text.tsx';
 import { currentLocale } from '../../i18n/index.ts';
+import { tokens } from '../../theme/tokens.ts';
 import { CANDIDATES, DELETE_COUNTS, restoreDeadline } from '../settings/OrganisationModel.ts';
 import { W } from './deleteAccountModel.ts';
+import { RETRY_MS } from './useDeletion.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 
@@ -19,6 +30,7 @@ export function OnlyOwnerDelete({
   organisation,
   goes,
   mistyped = null,
+  uncounted = false,
   opener,
   onClose,
   onDeleted,
@@ -28,6 +40,8 @@ export function OnlyOwnerDelete({
   /** What goes with it, counted; the demo's own organisation otherwise. */
   goes?: string;
   mistyped?: string | null;
+  /** The counts did not load; the restore warning stays. */
+  uncounted?: boolean;
   opener: Opener;
   onClose: () => void;
   onDeleted: () => void;
@@ -38,6 +52,9 @@ export function OnlyOwnerDelete({
   const mismatch = t('ownership.deleteMismatch', { organisation });
   const [says, setSays] = useState<string | null>(mistyped == null ? null : mismatch);
   const [tries, setTries] = useState(0);
+  const [held, setHeld] = useState<'counted' | 'counting' | 'uncounted'>(
+    uncounted ? 'uncounted' : 'counted',
+  );
   const counts =
     goes ??
     t('ownership.deleteCounts', {
@@ -46,6 +63,13 @@ export function OnlyOwnerDelete({
       members: t('ownership.members', { count: DELETE_COUNTS.members }),
     });
   const [closes] = useState(() => restoreDeadline(new Date(), currentLocale()));
+
+  useEffect(() => {
+    if (held !== 'counting') return;
+    const timer = setTimeout(() => setHeld('counted'), RETRY_MS);
+
+    return () => clearTimeout(timer);
+  }, [held]);
 
   function remove(): void {
     if (typedNameMatches(typed.current, organisation)) {
@@ -75,7 +99,27 @@ export function OnlyOwnerDelete({
     >
       <View>
         <SectionHead title={t('ownership.deleteWarningTitle')} />
-        <Line text={`${counts} ${t('ownership.deleteWindow', { deadline: closes })}`} />
+        {held === 'counted' && (
+          <Line text={`${counts} ${t('ownership.deleteWindow', { deadline: closes })}`} />
+        )}
+        {held === 'counting' && <Line text={t('ownership.deleteLoading')} />}
+        {held === 'uncounted' && (
+          <>
+            <View style={styles.uncounted} testID="delete.organisation.uncounted">
+              <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <Glyph name="alert" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
+              </View>
+              <Text size={15} weight="medium" style={styles.grow}>
+                {t('ownership.deleteUncounted')}
+              </Text>
+            </View>
+            <TextAction
+              label={t('ownership.deleteRetry')}
+              onPress={() => setHeld('counting')}
+              testID="delete.organisation.retry"
+            />
+          </>
+        )}
       </View>
       <Line quiet={false} text={`${W.restore} ${W.restoreOnly}`} />
       <Field
@@ -208,3 +252,8 @@ export function TransferFirst({
     </FocusedScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  uncounted: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  grow: { flex: 1, minWidth: 0, lineHeight: 15 * 1.45 },
+});

@@ -44,6 +44,14 @@ describe('Delete your account in the app', () => {
       for (const { state } of statesAt(place)) expect(press(flowOf(state), 'keep')).toBeNull();
   });
 
+  it('names the Terms on the last question for a phone-only account that accepted them', () => {
+    const kept = (state: 'phone-confirm' | 'phone-confirm-terms') =>
+      viewOf(flowOf(state)).lines.join(' ');
+    expect(kept('phone-confirm')).not.toContain('Terms');
+    expect(kept('phone-confirm-terms')).toContain('proof that you accepted the Terms');
+    expect(kept('phone-confirm-terms')).toBe(viewOf(flowOf('delete-confirm')).lines.join(' '));
+  });
+
   it('opens each state only on the page that holds it', () => {
     expect(deleteStart('delete-confirm')?.step.at).toBe('confirm');
     expect(deleteStart('phone-confirm')).toBeNull();

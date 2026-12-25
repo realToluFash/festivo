@@ -341,7 +341,7 @@ function NumberStep({
           <span className="mark mark-attention" aria-hidden="true">
             !
           </span>
-          <p className="notice-body del-strong">Too many codes asked for. Try again later.</p>
+          <p className="notice-body del-strong">{PUBLIC.tooMany}</p>
         </div>
       )}
       <form className="demo-form" noValidate onSubmit={send}>

@@ -142,9 +142,10 @@ export const OWNERSHIP_WORDS = {
   deleteWarningTitle: 'Everything in it goes',
   deleteWindow: (deadline: string) =>
     `This deletes it for everybody now. Soirely support can restore it until ${deadline}; after that it is gone for good.`,
-  restoreNeeds: 'A restore needs an active owner.',
+  restoreNeeds:
+    'Support can restore an organisation within 30 days of its deletion only if it still has an active owner.',
   restoreOnly:
-    'You are the only owner, so once you delete your own Soirely account, support can’t restore it.',
+    'You are the only owner. Once your account deletion starts, support cannot restore this organisation.',
   deleteCounting: 'Counting what it holds…',
   deleteUncounted:
     'We could not count what it holds. Deleting it still deletes every event, guest and member in it, for everybody, now. Soirely support can restore it for 30 days.',
@@ -258,6 +259,7 @@ export const GENERAL_STATES = [
   'deleteUncounted',
   'deleteOnlyOwner',
   'deleteOnlyOwnerMistyped',
+  'deleteOnlyOwnerUncounted',
   'domainBoth',
   'countryNotAvailable',
   'countryNotAvailableSaved',
@@ -462,13 +464,14 @@ export function generalStart(
     case 'deleteUncounted':
     case 'deleteOnlyOwner':
     case 'deleteOnlyOwnerMistyped':
+    case 'deleteOnlyOwnerUncounted':
       return owner
         ? {
             ...page,
             dialog: 'delete',
             deleteMistyped: name === 'delete' || name === 'deleteOnlyOwnerMistyped',
             deleteOnlyOwner: name.startsWith('deleteOnlyOwner'),
-            counted: name !== 'deleteUncounted',
+            counted: name !== 'deleteUncounted' && name !== 'deleteOnlyOwnerUncounted',
           }
         : page;
   }
@@ -915,6 +918,7 @@ export const GENERAL_PAGES: readonly { name: string; states: readonly DemoLink[]
       general('deleteUncounted', 'Delete, not counted'),
       general('deleteOnlyOwner', 'Delete, the only owner'),
       general('deleteOnlyOwnerMistyped', 'Delete, the only owner, the name mistyped'),
+      general('deleteOnlyOwnerUncounted', 'Delete, the only owner, not counted'),
     ],
   },
 ];

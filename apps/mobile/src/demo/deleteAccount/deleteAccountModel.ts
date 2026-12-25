@@ -29,6 +29,8 @@ export interface Who {
   second: 'none' | 'app' | 'passkey';
   member: boolean;
   leads: boolean;
+  /** Accepted the Terms for an organisation, now or before, so its work and that proof stay. */
+  terms: boolean;
   blocked: boolean;
 }
 
@@ -142,9 +144,10 @@ export const W = {
   loadFailed: 'Your organisations could not be loaded.',
   tryAgain: 'Try again',
   linkedPage: 'Privacy notice',
-  restore: 'A restore needs an active owner.',
+  restore:
+    'Support can restore an organisation within 30 days of its deletion only if it still has an active owner.',
   restoreOnly:
-    'You are the only owner, so once you delete your own Soirely account, support can’t restore it.',
+    'You are the only owner. Once your account deletion starts, support cannot restore this organisation.',
   frontPage: 'Go to the front page',
   welcome: 'Go to Welcome',
   signOut: 'Sign out',
@@ -390,16 +393,16 @@ export function facts(who: Who): string[] {
   return [
     'Your access ends straight away, on every device.',
     ...(who.member ? ['Your membership of each organisation ends.'] : []),
-    ...(who.leads ? ['The events you lead go to the organisation’s owners.'] : []),
+    ...(who.leads ? ['The remaining owners take over the events you lead.'] : []),
     'Your account is permanently deleted within 30 days.',
     'This can’t be undone.',
   ];
 }
 
 export function keptLine(who: Who): string {
-  return who.member
-    ? 'The organisation keeps its work, hosts keep their staff records, and Soirely keeps security records and proof that you accepted the Terms, each for its own period.'
-    : 'Hosts keep their staff records, and Soirely keeps security records, each for its own period.';
+  return who.terms
+    ? 'Organisations keep shared work, hosts keep their staff records and Soirely keeps security records and proof that you accepted the Terms. These records are kept for different periods.'
+    : 'Hosts keep their staff records and Soirely keeps security records. These records are kept for different periods.';
 }
 
 function confirmView(who: Who, step: Extract<Step, { at: 'confirm' }>): View {
@@ -408,10 +411,14 @@ function confirmView(who: Who, step: Extract<Step, { at: 'confirm' }>): View {
     title: 'Delete your account?',
     facts: facts(who),
     lines: [keptLine(who)],
-    link: { before: 'See how long we keep it in the', label: W.linkedPage, to: 'privacy' },
+    link: {
+      before: 'See how long we keep these records in the',
+      label: W.linkedPage,
+      to: 'privacy',
+    },
     notice:
       step.trouble === 'offline'
-        ? told('You’re offline.', 'Nothing was deleted. Try again when you’re back online.')
+        ? told('You’re offline.', 'Nothing was deleted. Try again when you are back online.')
         : step.trouble === 'failed'
           ? told('That didn’t go through.', 'Nothing was deleted. Try again.')
           : null,
@@ -619,9 +626,16 @@ const FOLAKE: Who = {
   second: 'none',
   member: true,
   leads: false,
+  terms: true,
   blocked: false,
 };
-const GRACE: Who = { ...FOLAKE, way: 'phone', contact: '+44 ••• ••• 3456', member: false };
+const GRACE: Who = {
+  ...FOLAKE,
+  way: 'phone',
+  contact: '+44 ••• ••• 3456',
+  member: false,
+  terms: false,
+};
 const ADE: Who = { ...FOLAKE, way: 'sso', contact: 'a•••@ire.events' };
 
 const IRE: Owned = {
@@ -937,6 +951,13 @@ export const DRAWN = {
     step: code(null, true, false),
   },
   'phone-confirm': { place: 'staff', name: 'The last question', from: GRACE, step: AT.confirm },
+  'phone-confirm-terms': {
+    place: 'staff',
+    name: 'The last question, accepted the Terms before',
+    from: GRACE,
+    who: { terms: true },
+    step: AT.confirm,
+  },
   'phone-receipt': { place: 'staff', name: 'Receipt', from: GRACE, step: { at: 'receipt' } },
   'phone-receipt-blocked': {
     place: 'staff',

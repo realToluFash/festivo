@@ -364,6 +364,16 @@ describe('General at a desk (sc-30063)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/demo/today'), WAIT);
   });
 
+  it('keeps the only owner’s restore warning when the counts do not load', async () => {
+    await general('/demo/settings/general?state=deleteOnlyOwnerUncounted');
+    const dialog = screen.getByRole('dialog', { name: 'Delete Ire Events?' });
+
+    expect(within(dialog).getByRole('alert').textContent).toContain(
+      'We could not count what it holds.',
+    );
+    expect(within(dialog).getByText(/support cannot restore this organisation\.$/u)).toBeDefined();
+  });
+
   it('says deleting still takes everything when it could not count, and counts again', async () => {
     await general('/demo/settings/general?state=deleteUncounted');
     const dialog = screen.getByRole('dialog', { name: 'Delete Ire Events?' });

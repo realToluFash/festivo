@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { type Act, type Flow, type Typed, press } from './deleteAccountModel.ts';
 
 const SEND_MS = 900;
-const RETRY_MS = 700;
+export const RETRY_MS = 700;
 
 /** The flow in hand, the presses that moved it, and the waits while it loads or sends. */
 export function useDeletion(start: Flow | null) {

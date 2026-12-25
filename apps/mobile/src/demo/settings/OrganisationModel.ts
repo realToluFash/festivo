@@ -38,6 +38,7 @@ export const ORGANISATION_STATES = [
   'delete',
   'deleteOnlyOwner',
   'deleteOnlyOwnerMistyped',
+  'deleteOnlyOwnerUncounted',
   'domainBoth',
   'transferGoogle',
   'transferApple',
@@ -123,6 +124,7 @@ export interface OrganisationStart {
   deleteMistyped: boolean;
   /** Delete with what a restore needs, for the only owner (sc-206806). */
   onlyOwnerDelete: boolean;
+  deleteUncounted: boolean;
   /** Joining's domains also proved in Email domains (sc-560), which carry the Proved tag. */
   proved: readonly string[];
   /** Leave's handover (sc-614): where its Ask opens, and whether the one leaving leads anything in this state's sample. */
@@ -193,6 +195,7 @@ const AT_REST: Omit<OrganisationStart, 'role'> = {
   transferPicked: false,
   deleteMistyped: false,
   onlyOwnerDelete: false,
+  deleteUncounted: false,
   proved: [],
   leaving: null,
   leadsAny: true,
@@ -282,7 +285,13 @@ export function organisationStart(
       return { ...page, role: 'Admin', said: { kind: 'transferred', to: TRANSFERRED_TO } };
     case 'deleteOnlyOwner':
     case 'deleteOnlyOwnerMistyped':
-      return { ...page, onlyOwnerDelete: true, deleteMistyped: state !== 'deleteOnlyOwner' };
+    case 'deleteOnlyOwnerUncounted':
+      return {
+        ...page,
+        onlyOwnerDelete: true,
+        deleteMistyped: state === 'deleteOnlyOwnerMistyped',
+        deleteUncounted: state === 'deleteOnlyOwnerUncounted',
+      };
     case 'delete':
       return { ...page, screen: 'delete', deleteMistyped: true };
     case 'domainBoth':

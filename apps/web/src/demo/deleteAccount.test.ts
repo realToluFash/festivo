@@ -81,6 +81,14 @@ describe('deleting an account', () => {
     expect(offering).toEqual(STATES.filter((state) => flowOf(state).step.at === 'apple'));
   });
 
+  it('names the Terms on the last question for a phone-only account that accepted them', () => {
+    const kept = (state: 'phone-confirm' | 'phone-confirm-terms') =>
+      viewOf(flowOf(state)).lines.join(' ');
+    expect(kept('phone-confirm')).not.toContain('Terms');
+    expect(kept('phone-confirm-terms')).toContain('proof that you accepted the Terms');
+    expect(kept('phone-confirm-terms')).toBe(viewOf(flowOf('delete-confirm')).lines.join(' '));
+  });
+
   it('gives the summary no period for security records, and keeps the exceptions', () => {
     const summary = JSON.stringify(PUBLIC.summary);
     expect(summary).not.toContain('365');
