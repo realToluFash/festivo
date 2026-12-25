@@ -338,7 +338,7 @@ def main_red(p, db, row):
     if failing:
         p.add("", f"Failed jobs of {failing['databaseId']}, each with its last 40 lines:",
               *run_failures(failing["databaseId"]))
-    next_lines(p, f"{SQ} ops rerun {failing['databaseId'] if failing else '<run id>'}",
+    next_lines(p, f"{SQ} ops rerun --run {failing['databaseId'] if failing else '<run id>'}",
                f"{SQ} ops done {row['id']} --note \"<one line>\"")
 
 
