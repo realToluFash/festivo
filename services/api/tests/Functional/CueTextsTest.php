@@ -18,6 +18,7 @@ use App\Domain\RunOfShow\Cue\Texts\CueCodeCharges;
 use App\Domain\RunOfShow\Cue\Texts\CueCorrectionNotice;
 use App\Domain\RunOfShow\Cue\Texts\CueTextNotice;
 use App\Domain\RunOfShow\Cue\Texts\CueTextRun;
+use App\Domain\RunOfShow\Cue\Texts\CueTexts;
 use App\Domain\User\AccountDeletion\AccountDeletionReplayer;
 use App\Domain\User\AccountDeletion\AccountRemover;
 use App\Domain\User\UserRegistrar;
@@ -704,6 +705,122 @@ final class CueTextsTest extends ApiTestCase
 
         $this->setCredits(80);
         self::assertNull($this->texts($token)['refused'], 'a top-up that covers the code by SMS and its texts offers Text me again');
+    }
+
+    /** @return iterable<string, array{string, string, string, int}> the step refused, a number, its country, and what a fresh code and three texts cost there */
+    public static function refusals(): iterable
+    {
+        foreach (['code', 'resend', 'verify'] as $step) {
+            yield $step . ', WhatsApp first' => [$step, self::NIGERIAN, 'NG', 8];
+            yield $step . ', SMS only' => [$step, self::AMERICAN, 'US', 20];
+        }
+    }
+
+    #[Test]
+    #[DataProvider('refusals')]
+    public function aRefusalForCreditsStandsUntilAFreshCodeAndItsTextsAreCoveredAndSendsNothingItself(string $step, string $number, string $country, int $needed): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $code = $this->refusedAt($step, $token, $number, $country);
+
+        self::assertSame([409, 'no_credits'], [$this->statusCode(), $this->reason()], $this->raw());
+        $sent = $this->sentSoFar();
+        $held = $this->held();
+        $texts = $this->texts($token);
+        self::assertSame(['credits', null, null], [$texts['refused'], $texts['code'], $texts['on']]);
+        self::assertStringNotContainsString(Str\slice($number, -4), $this->raw());
+        self::assertSame(0, $this->numbers());
+
+        $this->setCredits($held + $needed - 1);
+        self::assertSame('credits', $this->texts($token)['refused'], 'one credit short');
+        $this->setCredits($held + $needed);
+        self::assertNull($this->texts($token)['refused']);
+        self::assertSame([$sent, $held, 0], [$this->sentSoFar(), $this->held(), $this->numbers()], 'recovery alone sends and holds nothing');
+
+        if (null !== $code) {
+            $this->post('/api/cue-links/texts/verify', ['token' => $token, 'code' => $code]);
+            self::assertGreaterThanOrEqual(400, $this->statusCode(), 'the refused code is spent');
+            self::assertNull($this->texts($token)['on']);
+        }
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T11:10:00Z'));
+        $this->sendCode($token, $number, $country);
+        self::assertSame(204, $this->statusCode(), $this->raw());
+        self::assertNull($this->texts($token)['refused']);
+    }
+
+    #[Test]
+    #[DataProvider('refusals')]
+    public function aChangeRefusedBeforeItsStopIsSeenRecoversToo(string $step, string $number, string $country): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::BRITISH, 'GB');
+        self::mockTime(new DateTimeImmutable('2027-03-06T11:05:00Z'));
+        $this->refusedAt($step, $token, $number, $country);
+        self::assertSame('cannot_move', $this->reason(), $this->raw());
+
+        self::service(CueTexts::class)->stoppedByNumber(self::BRITISH);
+        $this->setCredits(0);
+        $texts = $this->texts($token);
+        self::assertSame(['credits', null, null], [$texts['refused'], $texts['code'], $texts['on']]);
+
+        $this->setCredits(100000);
+        $texts = $this->texts($token);
+        self::assertSame([null, null, null], [$texts['refused'], $texts['code'], $texts['on']]);
+    }
+
+    #[Test]
+    public function aRefusedChangeTheOwnerKeptTheirNumberAfterIsNotBroughtBackByALaterStop(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::BRITISH, 'GB');
+        self::mockTime(new DateTimeImmutable('2027-03-06T11:05:00Z'));
+        $this->refusedAt('code', $token, self::AMERICAN, 'US');
+        self::assertSame('cannot_move', $this->reason(), $this->raw());
+
+        $this->post('/api/cue-links/texts/keep', ['token' => $token]);
+        self::assertNotNull($this->texts($token)['on']);
+        self::service(CueTexts::class)->stoppedByNumber(self::BRITISH);
+        $this->setCredits(0);
+
+        self::assertNull($this->texts($token)['refused']);
+    }
+
+    #[Test]
+    public function aRefusalIsTheAffectedLinksAloneAndOnlyItsOwnOrganisationsCreditsLiftIt(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->refusedAt('code', $token, self::NIGERIAN, 'NG');
+        self::assertNull($this->texts($this->tokenFor('Bisi'))['refused']);
+
+        $other = self::service(UserRegistrar::class)->register('other@ayo.events', 'Ayo Bello', self::PASSWORD)->user;
+        self::onboard($other, withOrganisation: false);
+        $funded = self::service(OrganisationFounder::class)->found($other, 'Ayo Events', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        self::service(Connection::class)->executeStatement(
+            'UPDATE billing_accounts SET credit_balance = 100000 WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$funded->getId()->toRfc4122()],
+        );
+
+        self::assertSame('credits', $this->texts($token)['refused']);
+    }
+
+    #[Test]
+    public function aSendCodeRefusedAfterTheCodesOwnSmsWasLiftsAtTheFreshCodesPrice(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->sendCode($token, self::NIGERIAN, 'NG');
+        $this->setCredits(0);
+        $this->spendIncluded();
+        $this->whatsAppStatus(self::service(RecordingWhatsAppSender::class)->sent[0]['id'], 'failed');
+        $this->runAt('2027-03-06T11:01:00Z');
+        self::assertSame('credits', $this->texts($token)['refused']);
+
+        $this->sendCode($token, self::NIGERIAN, 'NG');
+        self::assertSame('no_credits', $this->reason(), $this->raw());
+
+        $this->setCredits($this->held() + 8);
+        self::assertNull($this->texts($token)['refused']);
     }
 
     #[Test]
@@ -1688,6 +1805,40 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(204, $this->statusCode(), $this->raw());
         $this->post('/api/cue-links/texts/verify', ['token' => $token, 'code' => $this->codeTo($number)]);
         self::assertSame(204, $this->statusCode(), $this->raw());
+    }
+
+    /** @return ?string the code sent before the refusal, where the step has one */
+    private function refusedAt(string $step, #[SensitiveParameter] string $token, string $number, string $country): ?string
+    {
+        $code = null;
+
+        if ('code' !== $step) {
+            $this->sendCode($token, $number, $country);
+            self::assertSame(204, $this->statusCode(), $this->raw());
+            $code = $this->codeTo($number);
+            self::service(Connection::class)->executeStatement("UPDATE verification_challenges SET created_at = created_at - INTERVAL '10 minutes' WHERE revoked_at IS NULL");
+            self::em()->clear();
+        }
+
+        $this->setCredits(0);
+        $this->spendIncluded();
+
+        match ($step) {
+            'code' => $this->sendCode($token, $number, $country),
+            'resend' => $this->post('/api/cue-links/texts/code/resend', ['token' => $token]),
+            default => $this->post('/api/cue-links/texts/verify', ['token' => $token, 'code' => $code]),
+        };
+
+        return $code;
+    }
+
+    /** @return array{int, int} */
+    private function sentSoFar(): array
+    {
+        return [
+            Iter\count(self::service(RecordingWhatsAppSender::class)->sent) + Iter\count(self::service(RecordingWhatsAppSender::class)->templates),
+            Iter\count(self::service(RecordingTextMessageSender::class)->sent),
+        ];
     }
 
     private function sendCode(#[SensitiveParameter] string $token, string $number, string $country, string $locale = 'en'): void
