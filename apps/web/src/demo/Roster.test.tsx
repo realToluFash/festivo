@@ -291,7 +291,7 @@ describe('/demo/events/evt-wed-4/staff/roster (sc-3906)', () => {
       const reachable = [...document.querySelectorAll<HTMLElement>('button, [tabindex="0"]')];
       expect(reachable[reachable.indexOf(frame) + 1]).toBe(first);
       if (state === 'populated') {
-        expect(reachable[reachable.indexOf(frame) - 1]).toBe(button('Add a person'));
+        expect(reachable[reachable.indexOf(frame) - 1]).toBe(button('Paste a list'));
       }
     },
   );

@@ -167,6 +167,7 @@ final class OrganisationExportTest extends ApiTestCase
         'cue_text_codes' => 'the codes texted for a cue link, kept with no number for its caps and charges (sc-14611)',
         'cue_text_numbers' => "a cue owner's own phone number, erased by the night's end (sc-14611)",
         'cue_texts' => "credits set aside for texts to a cue owner's number, gone with the number (sc-14611)",
+        'cue_text_refusals' => 'that a cue link was refused for credits, kept with no number until its next step (sc-209954)',
         'cue_text_whatsapp_ids' => "the WhatsApp ID of a cue owner's own phone number, gone with the number (sc-206843)",
         'doctrine_migration_versions' => "Soirely's own records",
         'email_soft_bounces' => "Soirely's own records",
