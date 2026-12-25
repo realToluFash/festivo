@@ -295,5 +295,5 @@
     "account_deleted.kept": "As organizações conservam o trabalho partilhado e os anfitriões conservam os registos das suas equipas. A Soirely conserva os registos de segurança e, se aceitou os Termos, a prova de que os aceitou. Os prazos de conservação variam consoante o registo. Consulte o {link} para saber o que conservamos e durante quanto tempo.",
     "account_deleted.kept_link": "Aviso de privacidade",
     "account_deleted.not_you": "Se não pediu a eliminação, escreva para {mailbox}.",
-    "account_deleted.text": "Soirely: a sua conta foi eliminada definitivamente em {date}. Se o pedido foi feito sem o seu consentimento, escreva para {mailbox}."
+    "account_deleted.text": "Soirely: a sua conta foi eliminada definitivamente em {date}. Se isto aconteceu sem que o tenha pedido, escreva para {mailbox}."
 }
