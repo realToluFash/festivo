@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
+import { Skeleton } from '../components/Skeleton.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
+import { focusWhenFree } from '../layers.ts';
 import { GuestImportPasteBox } from '../routes/app/events/GuestImportPasteBox.tsx';
 import { DemoBell } from './DemoBell.tsx';
 import { EventsShell } from './EventParts.tsx';
@@ -21,6 +23,7 @@ import {
   type Done,
   type Issue,
   LISTS,
+  NOT_ALLOWED,
   NO_ANSWER,
   type Outcome,
   type Pair,
@@ -70,6 +73,7 @@ import './guestImport.css';
 import './rosterPaste.css';
 
 const ADDING_MS = 600;
+const RETRY_MS = 600;
 
 /** /demo/events/evt-wed-4/staff/roster/paste (sc-209812): a crew's message onto the roster, by ?state=. */
 export function RosterPastePage() {
@@ -144,6 +148,8 @@ function RosterPaste({
   );
   const [outcome, setOutcome] = useState<Outcome>(first.outcome);
   const [refused, setRefused] = useState<Refused | null>(first.refused);
+  const [load, setLoad] = useState(first.load);
+  const [erased, setErased] = useState(first.erased);
   const [early, setEarly] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState({ text: '', said: 0 });
@@ -208,6 +214,11 @@ function RosterPaste({
     focusAfter.current = focus;
   }
 
+  function retry() {
+    setLoad('loading');
+    timer.current = window.setTimeout(() => setLoad('ready'), RETRY_MS);
+  }
+
   function add() {
     if (review == null || busy) return;
     const open = openRows(review, plan, entries).length;
@@ -224,6 +235,18 @@ function RosterPaste({
     say(CW.adding);
     timer.current = window.setTimeout(() => {
       setBusy(false);
+      if (outcome === 'erased') {
+        setErased(true);
+        setReview(null);
+        setText('');
+        focusAfter.current = 'rp-gone';
+        return;
+      }
+      if (outcome === 'notAllowed') {
+        setRefused(NOT_ALLOWED);
+        focusAfter.current = 'rp-add';
+        return;
+      }
       const after = outcome === 'ok' || outcome === 'fails' ? null : refuse(review, world, outcome);
       if (after == null && outcome !== 'fails') {
         const { made, said } = addCrew(review, plan, `pasted${Date.now()}`);
@@ -242,6 +265,40 @@ function RosterPaste({
       focusAfter.current = 'first-wrong';
     }, ADDING_MS);
   }
+
+  if (erased || load !== 'ready')
+    return (
+      <div className="desk-page ev-page gs mn sn gi rp">
+        <div className="ev-wide gi-page">
+          <Crumbs event={event} tell={tell} />
+          <h1 id="rp-title" className="gs-title" tabIndex={-1}>
+            {CW.title}
+          </h1>
+          {erased ? (
+            <Gone
+              onClose={() => {
+                void navigate(rosterAt('staffErased'));
+                focusWhenFree(() => document.getElementById('staffing-erased'));
+              }}
+            />
+          ) : load === 'loading' ? (
+            <Skeleton words={CW.loading} shape="cards" cards={[{ lines: 4 }]} />
+          ) : (
+            <div className="sn-card" role="alert">
+              <p className="mn-failed">
+                <Glyph name="alert" size={17} weight={2.2} />
+                {CW.loadFailed}
+              </p>
+              <div>
+                <button type="button" className="gs-pill is-secondary" onClick={retry}>
+                  {CW.tryAgain}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
 
   return (
     <div className="desk-page ev-page gs mn sn gi rp">
@@ -299,6 +356,26 @@ function RosterPaste({
         )}
       </div>
     </div>
+  );
+}
+
+/** The erasure ran while the crew was checked: it takes the rows' place, so no pasted name or number stays on the page (as sc-210538). */
+function Gone({ onClose }: { onClose: () => void }) {
+  return (
+    <section className="gi-step-body">
+      <div id="rp-gone" className="gi-refused" role="alert" tabIndex={-1}>
+        <Glyph name="alert" size={18} weight={2.2} />
+        <div className="rp-told">
+          <p className="gi-refused-title">{CW.staleTitle}</p>
+          <p>{CW.erased}</p>
+        </div>
+      </div>
+      <div className="gi-foot">
+        <button type="button" className="gs-pill is-primary gi-pill" onClick={onClose}>
+          {CW.close}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -394,6 +471,8 @@ const OUTCOMES: readonly [Outcome, string][] = [
   ['shiftGone', 'The shift was removed'],
   ['jobGone', 'The job was removed'],
   ['match', 'A number joined the roster'],
+  ['notAllowed', 'No longer allowed'],
+  ['erased', 'Staff details erased'],
   ['fails', 'No answer comes back'],
 ];
 
@@ -424,7 +503,12 @@ function Check({
 }) {
   const { plan, entries } = world;
   const outcomes = OUTCOMES.filter(
-    ([one]) => one === 'ok' || one === 'fails' || refuse(review, world, one) != null,
+    ([one]) =>
+      one === 'ok' ||
+      one === 'notAllowed' ||
+      one === 'erased' ||
+      one === 'fails' ||
+      refuse(review, world, one) != null,
   );
   const chosen = outcomes.some(([one]) => one === outcome) ? outcome : 'ok';
   const n = kept(review).length;
