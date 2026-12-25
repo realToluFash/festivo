@@ -1256,3 +1256,8 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
   records its acknowledgement and handoff to Paddle. Paddle ends the plan and confirms refunds.
   Use **notice evidence** for records about the cancellation notice and **cancellation deadline**
   for the last day the buyer could cancel.
+
+- **25 Dec 2026. Starting from an earlier schedule** (sc-207077). An earlier schedule can
+  come from any eligible event the organiser chooses. Use **planned length** for the original
+  plan and **as it ran** for the recorded duration. The final sentence about the new preview
+  belongs in the conflict detail once a fresh preview is available.
