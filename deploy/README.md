@@ -352,7 +352,8 @@ RESTORE_KEY=… RESTORE_SECRET=… deploy/restore.sh <YYYY-MM-DD> <identity file
 3. Drops the database and restores the backup into a new one.
 4. Runs the migrations, then `app:replay-deletions`, then every `app:prune-*` and `app:erase-*` in
    `services/api/config/crontab`, read from the API image about to serve, so nothing whose window has closed
-   (sc-3592, sc-68) and no guest or staff contact whose erasure is due is served again. Then
+   (sc-3592, sc-68), no guest or staff contact whose erasure is due and no audit entry past its 365 days
+   (sc-206776) is served again. Then
    `app:replay-guest-erasures`.
 5. Starts what it stopped and waits for every health check.
 

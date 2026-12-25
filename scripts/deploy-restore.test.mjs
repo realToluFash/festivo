@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 // The stub lists its services and then thousands more, so a pipe into grep -q would
 // break compose's output on every run rather than on some.
-const restore = (services) => {
+const restore = (services, { failing } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'deploy-restore-'));
   const log = join(dir, 'docker.log');
   const docker = join(dir, 'docker');
@@ -19,10 +19,22 @@ if [[ " $* " == *" config --services "* ]]; then
   printf '%s\\n' ${services.join(' ')}
   for i in $(seq 1 20000); do echo "unrelated-$i"; done
 fi
+if [[ " $* " == *" run --rm --no-deps api sh -ec "* ]]; then
+  cd services/api && exec sh -ec "\${!#}"
+fi
 exit 0
 `,
   );
   chmodSync(docker, 0o755);
+  const php = join(dir, 'php');
+  writeFileSync(
+    php,
+    `#!/usr/bin/env bash
+echo "php $*" >>"${log}"
+[[ "$2" != "${failing ?? ''}" ]]
+`,
+  );
+  chmodSync(php, 0o755);
   const identity = join(dir, 'identity');
   writeFileSync(identity, '');
   const result = spawnSync('bash', ['deploy/restore.sh', '2026-11-23', identity], {
@@ -92,6 +104,26 @@ describe('the restore (sc-30204)', () => {
 
     expect(crontab.match(new RegExp(pattern, 'g'))).toContain('app:erase-assistant-text');
     expect(log.indexOf(' up -d --wait')).toBeGreaterThan(log.indexOf(pattern));
+  });
+
+  it('deletes expired audit entries before the API serves (sc-206776)', () => {
+    const { status, calls } = restore(['postgres', 'api']);
+    const prune = calls.indexOf('php bin/console app:prune-audit-entries --no-interaction');
+
+    expect(status).toBe(0);
+    expect(prune).toBeGreaterThan(-1);
+    expect(calls.findIndex((call) => call.includes(' up -d --wait'))).toBeGreaterThan(prune);
+  });
+
+  it('keeps the API closed when the audit prune fails (sc-206776)', () => {
+    const { status, stderr, calls } = restore(['postgres', 'api'], {
+      failing: 'app:prune-audit-entries',
+    });
+
+    expect(status).not.toBe(0);
+    expect(stderr).toMatch(/The API stays closed/);
+    expect(calls).toContain('php bin/console app:prune-audit-entries --no-interaction');
+    expect(calls.some((call) => call.includes(' up -d'))).toBe(false);
   });
 
   it('stops only those the project has', () => {
