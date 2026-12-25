@@ -11053,7 +11053,7 @@
         "scheduled_plan": "Offre à partir de la prochaine période",
         "billing_account": "Compte de facturation"
       },
-      "changeNone": "Aucun",
+      "changeNone": "Aucune valeur",
       "changeTo": "→",
       "agentLine": "Par {{name}} · Motif : {{reason}}",
       "account": {
