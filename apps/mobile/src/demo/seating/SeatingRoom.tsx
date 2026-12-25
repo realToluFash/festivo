@@ -79,6 +79,7 @@ import {
 import { NO_SECTION_EDGE, type Item } from './SeatingSample.ts';
 import { EMPTY_EDGE, OFF_EDGE, OFF_FILL, SUNK, TAKEN_FILL } from './SeatingParts.tsx';
 import { PROPOSED, VIEWS_HEIGHT } from './SeatingTokens.ts';
+import { type CaptionSize, rowPlace } from './roomCaption.ts';
 import { SP, isProposed, markedOn, proposedIn } from '../assistant/seatProposal.ts';
 import { say } from './SeatingWords.ts';
 
@@ -1154,6 +1155,7 @@ export function RoomSurface({
   bar = null,
   foot = null,
   caption: drawCaption = true,
+  captionRow = null,
   onHold,
 }: {
   m: Seating;
@@ -1166,6 +1168,8 @@ export function RoomSurface({
   /** The top of the controls at the room's foot, the label's lowest edge (sc-150266). */
   foot?: number | null;
   caption?: boolean;
+  /** The room's name and dimensions, when they take their own row under the view switch and Print (sc-208108). */
+  captionRow?: CaptionSize | null;
   /** Whether a finger is on the plan, so what scrolls around it stays still while the plan moves (sc-204115). */
   onHold?: (held: boolean) => void;
 }) {
@@ -1202,6 +1206,7 @@ export function RoomSurface({
     v.ox < bar.right &&
     nameTop + NAME_LINE > bar.top &&
     nameTop < bar.bottom + tokens.spaceXxs;
+  const row = captionRow == null ? null : rowPlace(captionRow, v, width, bar);
   const caption = beside
     ? {
         left: viewsEnd + tokens.spaceMd,
@@ -1245,8 +1250,13 @@ export function RoomSurface({
               length(m, m.room.w),
               length(m, m.room.l),
             )}
-            numberOfLines={1}
-            style={[styles.roomLine, caption, (beside || under) && styles.roomLineOver]}
+            numberOfLines={row == null ? 1 : undefined}
+            style={[
+              styles.roomLine,
+              row == null ? caption : { left: row.left, top: row.top, maxWidth: row.maxWidth },
+              (row == null ? beside || under : row.over) && styles.roomLineOver,
+            ]}
+            testID="seating.roomCaption"
           >
             {roomLine(m)}
           </Text>
