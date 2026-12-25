@@ -143,7 +143,7 @@ describe('Billing in the support console (sc-3952)', () => {
     ['org-omotola', 'OmotolaCelebrationsAndHospitalityLagosNG', 'en'],
     ['org-omotola', 'OmotolaCelebrationsAndHospitalityLagosNG', 'fr'],
   ])('runs the marker on from the name for %s, %s, in %s (sc-205961)', async (org, name, lang) => {
-    await open(`filled&org=${org}&lang=${lang}`);
+    await open(`filled&org=${org}&lang=${lang}`, lang === 'fr' ? 'Facturation' : 'Billing');
 
     const marker = screen.getByText(lang === 'fr' ? 'Cette organisation' : 'This organisation');
     const row = marker.closest('li');
@@ -152,7 +152,7 @@ describe('Billing in the support console (sc-3952)', () => {
   });
 
   it('stays in the card’s language when another organisation is opened (sc-205961)', async () => {
-    await open('filled&org=org-omotola&lang=fr');
+    await open('filled&org=org-omotola&lang=fr', 'Facturation');
 
     fireEvent.click(screen.getByRole('link', { name: 'Ìrè Weddings, Facturation' }));
     expect(await screen.findByText('Ìrè Weddings', { selector: '.sb-org' })).toBeDefined();

@@ -11,6 +11,7 @@ import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverride.tsx';
 import { ChangePlansVersion } from './SupportPlansVersion.tsx';
 import { PaymentsCard } from './SupportRefund.tsx';
+import { LeftAnswer, SlowCardAnswer, UnconfirmedBilling } from './SupportSwitch.tsx';
 import { SubscriptionCard } from './SupportTrial.tsx';
 import {
   CHANGE_NAMES,
@@ -62,7 +63,9 @@ import {
   samplePayments,
   sampleRefundAsked,
 } from './supportRefund.ts';
-import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
+import { switchStateOf } from './supportSwitch.ts';
+import { AGENT, type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
+import { type Switching, useSwitching } from './useSwitching.ts';
 import './billing.css';
 import './contract.css';
 import '../routes/support/staffContract.css';
@@ -84,6 +87,10 @@ export function SupportBilling() {
         ? 'filled'
         : supportBillingStateOf(params.get('state'));
   const org = params.get('org');
+  const switchState = switchStateOf(params.get('state'));
+  const switching = useSwitching(switchState, org);
+  const { identity } = switching.visit;
+  const t = i18next.getFixedT(narrowLocale(params.get('lang')));
   const sampled =
     cancel != null
       ? cancellationSampleFor(cancel).billing
@@ -109,18 +116,23 @@ export function SupportBilling() {
     <LayersContext value={layers}>
       <div className="ct-staff-page sx-page">
         <header className="ct-staff-header" inert={covered}>
-          <p className="ct-strong">{W.console}</p>
-          <p className="desk-line">{W.staff}</p>
+          <p className="ct-strong">{t('support.contract.console')}</p>
+          <p className="desk-line">{t('support.contract.staffLine', { name: AGENT })}</p>
         </header>
-        {billing == null ? (
+        {identity === 'loading' || identity === 'failed' ? (
+          <UnconfirmedBilling key={switching.visit.at} {...switching} />
+        ) : billing == null || identity === 'gone' ? (
           <main className="sb-page" id="content">
-            <h1 className="ct-staff-title">{W.notFound}</h1>
+            <h1 className="ct-staff-title" tabIndex={-1}>
+              {t('support.billing.notFound')}
+            </h1>
           </main>
         ) : (
           <BillingPage
             key={`${params.get('state') ?? ''}:${org ?? ''}`}
             billing={billing}
-            state={state}
+            state={switchState == null ? state : 'switch'}
+            switching={switching}
             overrides={overrides}
             trial={trial}
             version={version}
@@ -146,6 +158,7 @@ export function SupportBilling() {
 function BillingPage({
   billing: first,
   state,
+  switching,
   overrides,
   trial,
   version,
@@ -157,6 +170,7 @@ function BillingPage({
 }: {
   billing: Billing;
   state: string;
+  switching: Switching;
   overrides: SupportOverrideState | null;
   trial: SupportTrialState | null;
   version: SupportVersionState | null;
@@ -166,6 +180,8 @@ function BillingPage({
   covered: boolean;
   failed: Section | null;
 }) {
+  const [params] = useSearchParams();
+  const t = i18next.getFixedT(narrowLocale(params.get('lang')));
   const [down, setDown] = useState<Section | null>(failed);
   const [loading, setLoading] = useState<Section | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
@@ -206,10 +222,13 @@ function BillingPage({
   };
 
   const fallback = (section: Section): ReactNode =>
-    loading === section ? (
-      <p className="sb-none" role="status">
-        {W.loading(SECTION_NAMES[section])}
-      </p>
+    loading === section || switching.visit.slow === section ? (
+      <>
+        <p className="sb-none" role="status">
+          {t(`support.billing.loading.${section}`)}
+        </p>
+        {switching.visit.slow === section && <SlowCardAnswer answer={switching.answer} />}
+      </>
     ) : down === section ? (
       <div className="sb-failed" role="alert">
         <p className="sb-failed-line">
@@ -226,7 +245,9 @@ function BillingPage({
     <main className="sb-page" id="content" inert={covered}>
       <div className="sb-top">
         <p className="sb-org">{billing.organisation.name}</p>
-        <h1 className="ct-staff-title">{W.title}</h1>
+        <h1 className="ct-staff-title" tabIndex={-1}>
+          {t('support.billing.title')}
+        </h1>
       </div>
       {SECTION_ORDER.map((section) =>
         section === 'overrides' ? (
@@ -318,6 +339,7 @@ function BillingPage({
           </section>
         ),
       )}
+      <LeftAnswer {...switching} />
       {asked != null && (
         <div className="bl-demo-only">
           <p>
