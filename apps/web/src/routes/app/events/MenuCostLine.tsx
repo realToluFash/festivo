@@ -80,7 +80,7 @@ export function MenuCostLine({
             <Amount value={minorMoney('0', currency, locale)} />
           </span>
         ) : (
-          <Amount value={minorMoney(line.cost.confirmed, currency, locale)} />
+          <Amount value={minorMoney(line.cost?.confirmed ?? '0', currency, locale)} />
         )}
       </div>
       {average != null && (

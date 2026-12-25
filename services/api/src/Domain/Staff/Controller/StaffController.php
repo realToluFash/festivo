@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Staff\Controller;
 
+use App\Domain\Staff\Erasure\StaffingWrite;
 use App\Domain\Staff\Http\StaffSerialiser;
 use App\Domain\Staff\StaffRoster;
 use App\Domain\Staff\StaffRules;
@@ -54,6 +55,7 @@ final readonly class StaffController
 
     /** Refused `validation_failed` on each field at once, and 409 `staff_number_shared` naming `sharedWith` until `allowShared`; `shift` is refused as Assign refuses it. `member` names the account it linked to. */
     #[Route('/api/events/{eventId}/staff', name: 'staff_add', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function add(Request $request, string $eventId): JsonResponse
     {
@@ -68,6 +70,7 @@ final readonly class StaffController
 
     /** The whole entry, its job kept when `job` is left out. Once its contacts are erased, `mobile` and `email` are ignored. Refused 409 `staff_on_shifts` when someone on a shift would change job. */
     #[Route('/api/events/{eventId}/staff/{staffId}', name: 'staff_edit', methods: ['PUT'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function edit(Request $request, #[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
@@ -83,6 +86,7 @@ final readonly class StaffController
 
     /** Refused 409 `event_concluded` once the event has finished. */
     #[Route('/api/events/{eventId}/staff/{staffId}', name: 'staff_remove', methods: ['DELETE'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function remove(#[InThisEvent('staffId')] StaffMember $entry): Response
     {

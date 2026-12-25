@@ -225,3 +225,27 @@ describe('reportsShowsCosts', () => {
     expect(reportsShowsCosts('budget', 'tabletLandscape', reads)).toBe(false);
   });
 });
+
+it('says Not counted and what it excludes once erased staff pay is the only cost (sc-206777)', () => {
+  const card = costsCard(
+    t,
+    budget({
+      confirmed: null,
+      potential: null,
+      staffPayExcluded: true,
+      perHead: {
+        confirmed: { amount: null, heads: 10 },
+        potential: { amount: null, heads: 14 },
+      },
+    }),
+    { entitled: false } as unknown as AgainstPlan,
+    'en-GB',
+    'Ada and Tunde',
+  );
+
+  expect(card?.range).toMatchObject({ figure: 'Not counted', line: 'Excludes staff pay.' });
+  expect(card?.perHead.map((one) => [one.value, one.line])).toEqual([
+    ['Not counted', '10 coming'],
+    ['Not counted', '14 coming'],
+  ]);
+});

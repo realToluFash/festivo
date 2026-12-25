@@ -3232,3 +3232,58 @@ describe('the ceiling (sc-90)', () => {
     expect(screen.queryByText('£60 takes the event over its ceiling.')).toBeNull();
   });
 });
+
+describe('the Budget once staff pay is erased (sc-206777)', () => {
+  const STAFF = {
+    ...costed('staff', 'Staff', { category: 'staffing', basis: 'per_staff_hour' }, '0.00'),
+    erased: true,
+    notPriced: false,
+    cost: null,
+  };
+  const ERASED = budget({
+    staffingErased: true,
+    staffPayExcluded: true,
+    staff: null,
+    notPriced: 0,
+    lines: [DINNER, STAFF],
+    ceiling: {
+      whole: { amount: '5000.00', state: 'not_compared', confirmed: null, potential: null },
+      categories: {},
+    },
+  });
+  const serving = (body: unknown) => ({
+    'GET /api/events/ev_1/budget': () => json(body),
+    'GET /api/events/ev_1/budget/margin': () => json(margin()),
+  });
+
+  it('says what the total excludes, holds no ceiling against it and offers no margin', async () => {
+    signedIn();
+    serve(serving(ERASED), { at: '/app/events/ev_1/budget?face=margin' });
+
+    expect((await screen.findAllByText('Excludes staff pay.')).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText('Not compared with the costs, because staff pay was erased.'),
+    ).toHaveLength(1);
+    expect(screen.queryByText(/Over the ceiling|Within the ceiling/u)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'See margin' })).toBeNull();
+  });
+
+  it('still offers margin where the budget never had a Staff line', async () => {
+    signedIn();
+    serve(serving({ ...ERASED, staffPayExcluded: false, lines: [DINNER] }));
+
+    expect(await screen.findByRole('button', { name: 'See margin' })).toBeDefined();
+  });
+
+  it('reads Not counted, never 0, when it was the only cost, and adds no other', async () => {
+    signedIn();
+    serve(serving({ ...ERASED, confirmed: null, potential: null, lines: [STAFF] }));
+
+    expect((await screen.findAllByText('Not counted')).length).toBeGreaterThan(2);
+    expect(screen.queryByText(/£0/u)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a cost' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a cost' });
+    expect(within(dialog).queryByText(/staff hour/iu)).toBeNull();
+    expect(within(dialog).getAllByRole('radio').length).toBeGreaterThan(2);
+  });
+});

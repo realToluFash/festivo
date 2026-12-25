@@ -30,6 +30,7 @@ final readonly class ClientPricer
             $charge->cost->quantity,
             $charge->figures->clientConfirmedMinor,
             $charge->figures->clientPotentialMinor,
+            $charge->cost->erased,
         ));
 
         return new ClientBudget(

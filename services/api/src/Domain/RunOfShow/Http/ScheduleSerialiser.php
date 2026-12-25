@@ -21,13 +21,14 @@ final readonly class ScheduleSerialiser
     ) {
     }
 
-    /** @return array{timeZone: string, earliest: string, latest: string, itemsMaximum: int, items: list<array<string, mixed>>} */
+    /** @return array{timeZone: string, earliest: string, latest: string, staffingErased: bool, itemsMaximum: int, items: list<array<string, mixed>>} */
     public function schedule(Event $event): array
     {
         return [
             'timeZone' => $event->getTimeZone(),
             'earliest' => ScheduleRules::earliest($event)->format(\DATE_ATOM),
             'latest' => $event->getEndsAt()->format(\DATE_ATOM),
+            'staffingErased' => $event->isStaffingErased(),
             'itemsMaximum' => ScheduleItem::PER_EVENT_MAXIMUM,
             'items' => Vec\map($this->scheduleItemRepository->findOnEvent($event), $this->item(...)),
         ];

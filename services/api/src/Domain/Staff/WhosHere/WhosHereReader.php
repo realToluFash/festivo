@@ -116,6 +116,7 @@ final readonly class WhosHereReader
             'timeZone' => $event->getTimeZone(),
             'countryCode' => $event->getVenueCountryCode() ?? $event->getOrganisation()->getCountryCode(),
             'ended' => self::ended($event, $now),
+            'erased' => $event->isStaffingErased(),
             'rosterSize' => Iter\count($roster),
             'viewer' => [
                 'station' => self::ref($view->station),

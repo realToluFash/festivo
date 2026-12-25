@@ -176,6 +176,19 @@ goes once the private bucket holds the entry. `deploy/restore.sh` replays the en
 `app:replay-deletions`, one `DeletionReplayerInterface` per kind. `deploy/README.md`,
 **Restoring**, lists what the record covers.
 
+### Erased staffing
+
+A year after an event ends, the fixed retention run erases who worked it with its guests
+(sc-206777): `StaffingEraser` deletes the roster, attendance and pay, blanks the schedule's
+owners and the names on its presses, and sets `events.staffing_erased_at`. The jobs, shifts
+and stations stay. `events.kept_worked_minutes` keeps the hours everyone worked together, and
+is null when one person worked them all.
+
+Nothing named may come back. A route that would write a name, an hour or a rate carries
+`#[StaffingWrite]`, which answers 409 `staffing_erased`, and `ErasedStaffingListener` refuses
+the row itself. The staff cost is unknown from then on, never 0: a figure that covers it says
+`staffPayExcluded`, or is null when nothing else is in it.
+
 ## Audit
 
 One call, through `Auditor::record()`. It picks up the request's correlation id and IP

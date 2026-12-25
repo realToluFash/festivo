@@ -327,6 +327,8 @@ export interface StaffPlan {
   stations: StaffStations;
   /** The house rules (sc-3917), shown as Before you start on everyone's shift page. */
   rules: string | null;
+  /** Once the retention run erased who worked it (sc-206777): the plan stays, and its empty places say nothing. */
+  erased?: boolean;
 }
 
 /** `job` and `shift` by id; on an edit, `job` left out keeps the person's. */
@@ -711,7 +713,7 @@ export function asStaffPlan(raw: unknown): StaffPlan | null {
 
   return staff == null || jobs == null || shifts == null || stations == null || !text(rules)
     ? null
-    : { staff, jobs, shifts, stations, rules };
+    : { staff, jobs, shifts, stations, rules, erased: raw.erased === true };
 }
 
 /** The whole roster in roster order, or null when any row is not one this client knows. */

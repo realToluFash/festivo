@@ -6,6 +6,7 @@ namespace App\Domain\Budget\Http;
 
 use App\Domain\Billing\EventEntitlements;
 use App\Domain\Budget\BudgetRange;
+use App\Domain\Budget\Model\LineCost;
 use App\Domain\Budget\Model\PayerShare;
 use App\Domain\Budget\Model\SplitLine;
 use App\Domain\Budget\Model\SplitPiece;
@@ -29,7 +30,7 @@ use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
 
-/** Who is paying (sc-91), worked out on every read. */
+/** Who is paying (sc-91), worked out on every read. Staff time whose pay was erased (sc-206777) says who was to pay it and nothing of how much: a figure over it leaves it out, and is null when nothing else is in it. */
 final readonly class PayersSerialiser
 {
     public function __construct(
@@ -67,8 +68,9 @@ final readonly class PayersSerialiser
         return [
             'currency' => $currency,
             'paidShown' => $paidShown,
-            'total' => $range($budget->confirmedMinor, $budget->potentialMinor),
-            'hasPayer' => $range($sum($with, false), $sum($with, true)),
+            'staffPayExcluded' => $budget->excludesStaffPay(),
+            'total' => $budget->counts() ? $range($budget->confirmedMinor, $budget->potentialMinor) : null,
+            'hasPayer' => LineCost::counts(Vec\map($with, static fn (SplitLine $line): LineCost => $line->cost)) ? $range($sum($with, false), $sum($with, true)) : null,
             'noPayer' => [...$range($sum($without, false), $sum($without, true)), 'costs' => Iter\count($without), 'paid' => $money($shares->noPayerPaidMinor)],
             'next' => null === $next ? null : ['id' => $next->cost->line->getId()->toRfc4122(), 'label' => $next->cost->line->getLabel()],
             'payers' => Vec\map($shares->payers, static function (PayerShare $share) use ($money, $range, $paidShown, $sending, $states): array {
@@ -77,16 +79,18 @@ final readonly class PayersSerialiser
                 return [
                     ...self::payer($share->payer),
                     'sending' => $sending ? $states[$share->payer->getId()->toRfc4122()] ?? PayerSends::never() : null,
-                    'share' => $range($share->confirmedMinor, $share->potentialMinor),
+                    'share' => $share->counts() ? $range($share->confirmedMinor, $share->potentialMinor) : null,
+                    'staffPayExcluded' => $share->excludesStaffPay(),
                     'notPriced' => Iter\count(Vec\filter($share->covers, static fn (SplitPiece $piece): bool => $piece->line->isNotPriced())),
                     'paid' => $paidShown ? $money($share->paidMinor) : null,
-                    'stillToCome' => $paidShown ? $range($still($share->confirmedMinor), $still($share->potentialMinor)) : null,
+                    'stillToCome' => $paidShown && $share->counts() ? $range($still($share->confirmedMinor), $still($share->potentialMinor)) : null,
                     'covers' => Vec\map($share->covers, static fn (SplitPiece $piece): array => [
                         'lineId' => $piece->line->cost->line->getId()->toRfc4122(),
                         'label' => $piece->line->cost->line->getLabel(),
                         'notPriced' => $piece->line->isNotPriced(),
-                        'part' => $range($piece->confirmedMinor, $piece->potentialMinor),
-                        'how' => self::how($piece, $money),
+                        'erased' => $piece->line->cost->erased,
+                        'part' => $piece->line->cost->erased ? null : $range($piece->confirmedMinor, $piece->potentialMinor),
+                        'how' => $piece->line->cost->erased ? null : self::how($piece, $money),
                     ]),
                 ];
             }),
@@ -94,10 +98,12 @@ final readonly class PayersSerialiser
                 'id' => $line->cost->line->getId()->toRfc4122(),
                 'label' => $line->cost->line->getLabel(),
                 'category' => $line->cost->line->getCategory()->value,
-                'cost' => $range($line->cost->confirmedMinor, $line->cost->potentialMinor),
+                'erased' => $line->cost->erased,
+                'payerIds' => Vec\map($line->payers(), static fn (Payer $payer): string => $payer->getId()->toRfc4122()),
+                'cost' => $line->cost->erased ? null : $range($line->cost->confirmedMinor, $line->cost->potentialMinor),
                 'notPriced' => $line->isNotPriced(),
                 'flagged' => $line->flagged,
-                'split' => self::split($line, $money),
+                'split' => $line->cost->erased ? null : self::split($line, $money),
             ]),
         ];
     }

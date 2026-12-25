@@ -3142,15 +3142,18 @@
     "lasts": "Lasts",
     "item": "Item",
     "owner": "Owner",
+    "role": "Role",
     "start": "Start",
     "finish": "Finish",
     "startNamed": "Start {{title}}",
     "finishNamed": "Finish {{title}}",
     "markFailed": "That did not save. Check your connection and try again.",
+    "alreadyStarted": "This item has already started.",
     "now": "Now",
     "next": "Next",
     "then": "Later",
     "done": "Done",
+    "skipped": "Skipped",
     "fixed": "Fixed time",
     "about": "about {{time}}",
     "about_hour1": "about {{time}}",
@@ -4987,6 +4990,12 @@
     "empty": "Nobody is on a shift yet",
     "emptyLine": "Hours show here once people are assigned to shifts."
   },
+  "staffingErased": {
+    "title": "Staff details were erased",
+    "line": "Names, hours for each person and pay for this event were erased after it ended. They can’t come back.",
+    "worked": "{{hours}} worked in all",
+    "hidden": "The hours are not shown, because they could show who worked."
+  },
   "stations": {
     "saidOffLead": "{{name}} left {{station}}, so it has no lead now."
   },
@@ -6195,6 +6204,8 @@
     },
     "notPriced": "Not priced",
     "notCounted": "Not counted",
+    "staffPayErased": "Staff pay was erased",
+    "excludesStaffPay": "Excludes staff pay.",
     "noPriceYet": "No price yet",
     "nothingYet": "Nothing yet",
     "unit": {
@@ -6268,6 +6279,7 @@
     "ceiling": {
       "title": "Ceiling",
       "row": "Whole event · {{amount}}",
+      "notCompared": "Ceiling {{amount}} · not compared",
       "state": {
         "within": "Within",
         "close": "Close",
@@ -6279,7 +6291,8 @@
         "overIfAll": "Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
         "ifAll": "If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
         "nothingYet": "Nothing is costed here yet.",
-        "nothingAllowed": "Nothing is costed here; one amount puts it over."
+        "nothingAllowed": "Nothing is costed here; one amount puts it over.",
+        "notCompared": "Not compared with the costs, because staff pay was erased."
       }
     },
     "payers": {
@@ -6295,6 +6308,7 @@
       "outOfNone_one": "Has a payer, out of {{range}}. {{none}} across {{count, number}} cost has no payer yet.",
       "outOfNone_other": "Has a payer, out of {{range}}. {{none}} across {{count, number}} costs has no payer yet.",
       "outOfRange": "Out of {{range}}",
+      "outOfRangeExcluding": "Out of {{range}}. Excludes staff pay.",
       "costCount_one": "{{count, number}} cost",
       "costCount_other": "{{count, number}} costs",
       "chosenOnComputer": "Who pays is chosen on a computer.",

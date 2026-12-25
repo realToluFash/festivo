@@ -1113,6 +1113,7 @@
     "audit.field.event": "Event",
     "audit.field.eventCount": "Events",
     "audit.field.guestCount": "Guests",
+    "audit.field.staffingEventCount": "Events with staff details erased",
     "audit.field.section": "Section",
     "audit.field.table": "Table",
     "audit.field.place": "Place in the queue",

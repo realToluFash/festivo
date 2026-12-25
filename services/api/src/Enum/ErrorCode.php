@@ -141,6 +141,8 @@ enum ErrorCode: string
     case StaffJobStaffed = 'staff_job_staffed';
     case StaffJobWorked = 'staff_job_worked';
     case StaffShiftWorked = 'staff_shift_worked';
+    /** The fixed retention run erased this event's staffing (sc-206777), so nothing of it can be written again. */
+    case StaffingErased = 'staffing_erased';
     case StaffShiftStarted = 'staff_shift_started';
     case StaffShiftFull = 'staff_shift_full';
     case StaffWorksAs = 'staff_works_as';
@@ -292,7 +294,7 @@ enum ErrorCode: string
             self::PreconditionRequired => 428,
             self::MessagesStopped => 409,
             self::EventCurrencyInUse, self::EventStateInvalid, self::EventConcluded, self::EventPaused, self::EventHostRequired, self::EventCallOffFirst, self::EnquiryHasEvent, self::EnquiryNotOpen => 409,
-            self::StaffShiftStarted => 409,
+            self::StaffShiftStarted, self::StaffingErased => 409,
             self::BudgetHasCosts, self::BudgetHasNoCosts, self::BudgetChangedSinceDraft, self::VendorAlreadyQuoted, self::QuoteUnchanged, self::PaymentsAlreadyScheduled, self::VendorOwed, self::PaymentAlreadyPaid, self::PaymentCancelled, self::PayerLimit, self::PayerCoversCosts => 409,
             self::PlanLimitReached, self::DraftingOff, self::EventCapacityReached, self::PlanRequired, self::BillingReadOnly => 403,
             self::PlanSoldByContract, self::PlanNotPriced, self::NothingPaidThroughProvider, self::PlanChangeUnavailable, self::PlanRenewing, self::PaymentRefused => 409,

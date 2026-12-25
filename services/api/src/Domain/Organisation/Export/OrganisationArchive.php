@@ -73,7 +73,8 @@ final readonly class OrganisationArchive
             SQL,
         'events' => <<<'SQL'
             SELECT ev.id, ev.name, ev.type, ev.status, ev.starts_at_utc AS starts_at, ev.ends_at_utc AS ends_at,
-                   ev.time_zone, ev.currency, ev.venue_name, ev.venue_address, ev.reply_by, ev.created_at
+                   ev.time_zone, ev.currency, ev.venue_name, ev.venue_address, ev.reply_by, ev.created_at,
+                   ev.staffing_erased_at, ev.kept_worked_minutes
               FROM events ev
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
              ORDER BY ev.starts_at_utc, ev.id
@@ -407,7 +408,8 @@ final readonly class OrganisationArchive
              ORDER BY ev.starts_at_utc, j.event_id, j.position, s.starts_at, s.id, p.staff_member_id
             SQL,
         'staff_attendance' => <<<'SQL'
-            SELECT a.shift_id, a.person_id AS staff_id, a.removed_name, a.clocked_in_at, a.clocked_out_at,
+            SELECT a.shift_id, a.person_id AS staff_id, a.removed_name, a.removed_pay, a.removed_amount_minor,
+                   CASE WHEN a.removed_amount_minor IS NOT NULL THEN ev.currency END AS removed_amount_currency, a.clocked_in_at, a.clocked_out_at,
                    a.corrected_in_at, a.in_corrected_by, a.corrected_out_at, a.out_corrected_by
               FROM shift_attendances a
               JOIN staff_shifts s ON s.id = a.shift_id
@@ -488,11 +490,12 @@ final readonly class OrganisationArchive
              ORDER BY ev.starts_at_utc, p.event_id, p.id
             SQL,
         'cost_payers' => <<<'SQL'
-            SELECT pp.id, b.event_id, pp.line_id, pp.payer_id, b.payer_split AS split, pp.value,
-                   CASE WHEN b.payer_split = 'fixed' THEN ev.currency END AS value_currency, b.rest_payer_id
+            SELECT pp.id, b.event_id, pp.line_id, pp.payer_id, CASE WHEN x.erased THEN NULL ELSE b.payer_split END AS split, CASE WHEN x.erased THEN NULL ELSE pp.value END AS value,
+                   CASE WHEN b.payer_split = 'fixed' AND NOT x.erased THEN ev.currency END AS value_currency, b.rest_payer_id
               FROM payer_parts pp
               JOIN budget_lines b ON b.id = pp.line_id
               JOIN events ev ON ev.id = b.event_id
+              CROSS JOIN LATERAL (SELECT ev.staffing_erased_at IS NOT NULL AND b.basis = 'per_staff_hour' AS erased) x
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL AND b.removed_at IS NULL
              ORDER BY ev.starts_at_utc, b.event_id, pp.line_id, pp.id
             SQL,

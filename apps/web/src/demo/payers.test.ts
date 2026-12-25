@@ -18,9 +18,9 @@ import {
 const t = i18next.getFixedT('en');
 const start = (state: string, asked: string | null = null) => startOf(state, asked, t, 'en-GB');
 const minor = (amount: string): number => toMinor(amount, 'GBP');
-const pair = (range: { confirmed: string; potential: string }) => [
-  minor(range.confirmed),
-  minor(range.potential),
+const pair = (range: { confirmed: string; potential: string } | null) => [
+  minor(range?.confirmed ?? ''),
+  minor(range?.potential ?? ''),
 ];
 const read = (state: string) => {
   const demo = start(state);
@@ -50,8 +50,8 @@ describe('the demo’s stand-in for the server’s Who is paying (sc-91)', () =>
     expect(pair(payers.hasPayer)).toEqual([1883000, 2216000]);
     expect(pair(payers.noPayer)).toEqual([90000, 90000]);
     expect(payers.noPayer.costs).toBe(4);
-    expect(minor(payers.hasPayer.confirmed) + minor(payers.noPayer.confirmed)).toBe(
-      minor(payers.total.confirmed),
+    expect(minor(payers.hasPayer?.confirmed ?? '') + minor(payers.noPayer.confirmed)).toBe(
+      minor(payers.total?.confirmed ?? ''),
     );
   });
 
@@ -77,8 +77,12 @@ describe('the demo’s stand-in for the server’s Who is paying (sc-91)', () =>
         one.covers.filter((cover) => cover.lineId === line.id).map((cover) => pair(cover.part)),
       );
       if (line.split == null) continue;
-      expect(parts.reduce((all, part) => all + (part[0] ?? 0), 0)).toBe(minor(line.cost.confirmed));
-      expect(parts.reduce((all, part) => all + (part[1] ?? 0), 0)).toBe(minor(line.cost.potential));
+      expect(parts.reduce((all, part) => all + (part[0] ?? 0), 0)).toBe(
+        minor(line.cost?.confirmed ?? ''),
+      );
+      expect(parts.reduce((all, part) => all + (part[1] ?? 0), 0)).toBe(
+        minor(line.cost?.potential ?? ''),
+      );
     }
   });
 
@@ -106,7 +110,7 @@ describe('the demo’s stand-in for the server’s Who is paying (sc-91)', () =>
     const obi = payer(read('payer_paid_past'), 'obi');
 
     expect(minor(obi.paid ?? '')).toBe(1230000);
-    expect(minor(obi.paid ?? '')).toBeGreaterThan(minor(obi.share.potential));
+    expect(minor(obi.paid ?? '')).toBeGreaterThan(minor(obi.share?.potential ?? ''));
     expect(obi.stillToCome).toEqual({ confirmed: '0.00', potential: '0.00' });
   });
 
@@ -238,7 +242,7 @@ describe('the demo’s states (budget-a-spec.md §9)', () => {
     const was = payer(served(SAMPLE_BOOK, PAYMENTS, true), 'obi');
     const now = payer(read('payers_live'), 'obi');
 
-    expect(minor(was.share.confirmed) - minor(now.share.confirmed)).toBe(315000);
+    expect(minor(was.share?.confirmed ?? '') - minor(now.share?.confirmed ?? '')).toBe(315000);
     expect(start('payers_live').start.live).toBe('Mr and Mrs Obi’s share went down by £3,150.00.');
   });
 });

@@ -313,8 +313,8 @@ final class BudgetSharesTest extends ApiTestCase
         self::assertSame('Mum', $share['payer']);
         self::assertSame(['confirmed' => '800.00', 'potential' => '800.00'], $share['total']);
         self::assertSame([
-            ['label' => 'Dinner', 'notPriced' => false, 'part' => ['confirmed' => '600.00', 'potential' => '600.00'], 'how' => 'percent', 'percent' => '60.00'],
-            ['label' => 'Flowers', 'notPriced' => false, 'part' => ['confirmed' => '200.00', 'potential' => '200.00'], 'how' => 'percent', 'percent' => '100.00'],
+            ['label' => 'Dinner', 'notPriced' => false, 'erased' => false, 'part' => ['confirmed' => '600.00', 'potential' => '600.00'], 'how' => 'percent', 'percent' => '60.00'],
+            ['label' => 'Flowers', 'notPriced' => false, 'erased' => false, 'part' => ['confirmed' => '200.00', 'potential' => '200.00'], 'how' => 'percent', 'percent' => '100.00'],
         ], $share['covers']);
         self::assertSame([], $share['lines']);
         self::assertStringNotContainsString('Dad', Json\encode($share));
@@ -322,7 +322,7 @@ final class BudgetSharesTest extends ApiTestCase
 
         $dads = $this->share($dadsToken);
 
-        self::assertSame([['label' => 'Dinner', 'notPriced' => false, 'part' => ['confirmed' => '400.00', 'potential' => '400.00'], 'how' => 'percent', 'percent' => '40.00']], $dads['covers']);
+        self::assertSame([['label' => 'Dinner', 'notPriced' => false, 'erased' => false, 'part' => ['confirmed' => '400.00', 'potential' => '400.00'], 'how' => 'percent', 'percent' => '40.00']], $dads['covers']);
         self::assertSame(['recorded' => false, 'paid' => '0.00', 'still' => ['confirmed' => '400.00', 'potential' => '400.00'], 'next' => null], $dads['payments']);
     }
 

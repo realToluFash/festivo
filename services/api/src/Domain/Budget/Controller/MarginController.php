@@ -42,7 +42,7 @@ final readonly class MarginController
     #[InEvent(Permission::BudgetMargin, feature: PlanFeature::Margin, featureLocksReading: true)]
     public function margin(string $eventId): JsonResponse
     {
-        return new JsonResponse($this->marginSerialiser->margin($this->event($eventId)));
+        return new JsonResponse($this->shown($this->event($eventId)));
     }
 
     /** The whole event's markup: `markup` "20" or "12.5"; null or blank clears it. */
@@ -53,7 +53,7 @@ final readonly class MarginController
         $event = $this->event($eventId);
         $this->marginEditor->setMarkup($event, null, $this->marginRules->markup(Input::body($request, MarginRules::sentMarkup())), $this->user());
 
-        return new JsonResponse($this->marginSerialiser->margin($event));
+        return new JsonResponse($this->shown($event));
     }
 
     /** One category's, over the event's; null or blank takes the event's again. */
@@ -65,7 +65,7 @@ final readonly class MarginController
         $in = CostCategory::tryFrom($category) ?? throw ApiException::notFound('access.not_found');
         $this->marginEditor->setMarkup($event, $in, $this->marginRules->markup(Input::body($request, MarginRules::sentMarkup())), $this->user());
 
-        return new JsonResponse($this->marginSerialiser->margin($event));
+        return new JsonResponse($this->shown($event));
     }
 
     /** One line's: `markup` of its own, or `price` with `currency` for the whole line; neither takes its category's or the event's again. */
@@ -76,7 +76,7 @@ final readonly class MarginController
         $charge = $this->marginRules->charge(Input::body($request, MarginRules::sentCharge()), $line->getEvent()->getCurrency());
         $this->marginEditor->charge($line, $charge['markup'], $charge['price'], $this->user());
 
-        return new JsonResponse($this->marginSerialiser->margin($line->getEvent()));
+        return new JsonResponse($this->shown($line->getEvent()));
     }
 
     /** A hub token for this event's margin and the headcount that moves it. */
@@ -90,6 +90,16 @@ final readonly class MarginController
             'token' => $issued->token,
             'expiresAt' => $issued->expiresAt->format(\DATE_ATOM),
         ]);
+    }
+
+    /**
+     * Refused `staffing_erased` where the budget has staff time whose pay was erased: a margin over the rest would read as the event's (sc-206777).
+     *
+     * @return array<string, mixed>
+     */
+    private function shown(Event $event): array
+    {
+        return $this->marginSerialiser->margin($event) ?? throw new ApiException(ErrorCode::StaffingErased, 'budget.margin_staffing_erased');
     }
 
     private function event(string $id): Event

@@ -121,7 +121,7 @@ final readonly class ShiftAbsenceNotice implements NotificationTypeInterface, Na
 
     public function isStillDue(array $payload, ?Uuid $recipient = null): bool
     {
-        return null !== $this->event($payload);
+        return false === $this->event($payload)?->isStaffingErased();
     }
 
     public function thread(array $payload): ?string

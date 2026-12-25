@@ -31,20 +31,44 @@ function money(share: SharedBudget, amount: string, locale: string): string {
   return wholeMoney(amount, share.event.currency, locale);
 }
 
-function range(t: TFunction, share: SharedBudget, pair: SharePair, locale: string): string {
+/** No pair at all is staff pay left out, never 0 (sc-206777). */
+function range(t: TFunction, share: SharedBudget, pair: SharePair | null, locale: string): string {
+  if (pair == null) return t('sharedBudget.notCounted');
   const low = money(share, pair.confirmed, locale);
   const high = money(share, pair.potential, locale);
 
   return low === high ? low : t('sharedBudget.range', { low, high });
 }
 
-function rangeSentence(t: TFunction, share: SharedBudget, pair: SharePair, locale: string): string {
-  const low = money(share, pair.confirmed, locale);
-  const high = money(share, pair.potential, locale);
+function rangeSentence(t: TFunction, share: SharedBudget, locale: string): string {
+  const excludes = share.staffPayExcluded === true ? t('sharedBudget.excludesStaffPay') : null;
+  if (share.total == null) return excludes ?? '';
+  const low = money(share, share.total.confirmed, locale);
+  const high = money(share, share.total.potential, locale);
+  const replies =
+    low === high
+      ? t('sharedBudget.repliesDoNot')
+      : t('sharedBudget.between', { low, high, count: share.heads.stillToAnswer });
 
-  return low === high
-    ? t('sharedBudget.repliesDoNot')
-    : t('sharedBudget.between', { low, high, count: share.heads.stillToAnswer });
+  return excludes == null ? replies : `${replies} ${excludes}`;
+}
+
+function comingLine(t: TFunction, share: SharedBudget, count: number): string {
+  const words = t('sharedBudget.coming', { count });
+
+  return share.staffPayExcluded === true ? t('sharedBudget.excludesAfter', { words }) : words;
+}
+
+function perHeadValue(
+  t: TFunction,
+  share: SharedBudget,
+  amount: string | null,
+  heads: number,
+  locale: string,
+): string {
+  if (amount != null) return money(share, amount, locale);
+
+  return share.total == null && heads > 0 ? t('sharedBudget.notCounted') : '–';
 }
 
 /** A date the server wrote as YYYY-MM-DD, as the reader's language writes it. */
@@ -75,6 +99,7 @@ function lineRow(t: TFunction, share: SharedBudget, line: SharedLine, locale: st
 }
 
 function coverLine(t: TFunction, cover: SharedCover, locale: string): string | null {
+  if (cover.how == null) return null;
   if (cover.how === 'fixed') return t('sharedBudget.coversFixed');
   if (cover.how === 'rest') return t('sharedBudget.coversRest');
   if (cover.how === 'one' || Number(cover.percent) === 100) return t('sharedBudget.coversAll');
@@ -116,12 +141,31 @@ function paymentRows(t: TFunction, share: SharedBudget, locale: string): Row[] {
             day: writtenDay(next.dueOn, locale),
           });
 
+  const paid = {
+    title: t('sharedBudget.paid'),
+    line: null,
+    value: money(share, payments.paid, locale),
+  };
+  if (share.scope !== 'payer')
+    return [
+      paid,
+      {
+        title: t('sharedBudget.stillToPay'),
+        line,
+        value: range(t, share, payments.still, locale),
+      },
+    ];
+
+  const settled = payments.still != null && Number(payments.still.potential) === 0;
+
   return [
-    { title: t('sharedBudget.paid'), line: null, value: money(share, payments.paid, locale) },
+    paid,
     {
-      title: share.scope === 'payer' ? t('sharedBudget.stillToCome') : t('sharedBudget.stillToPay'),
-      line,
-      value: range(t, share, payments.still, locale),
+      title: t('sharedBudget.stillToCome'),
+      line: share.staffPayExcluded === true ? t('sharedBudget.excludesStaffPay') : line,
+      value: settled
+        ? t('sharedBudget.nothingStillToCome')
+        : range(t, share, payments.still, locale),
     },
   ];
 }
@@ -129,7 +173,7 @@ function paymentRows(t: TFunction, share: SharedBudget, locale: string): Row[] {
 export function sharedView(t: TFunction, share: SharedBudget, locale: string): SharedView {
   const event = share.event.name;
   const figure = range(t, share, share.total, locale);
-  const sentence = rangeSentence(t, share, share.total, locale);
+  const sentence = rangeSentence(t, share, locale);
   const payments = paymentRows(t, share, locale);
 
   if (share.scope === 'payer') {
@@ -185,13 +229,13 @@ export function sharedView(t: TFunction, share: SharedBudget, locale: string): S
       : [
           {
             title: t('sharedBudget.perHeadSettled'),
-            line: t('sharedBudget.coming', { count: share.heads.coming }),
-            value: perHead.confirmed == null ? '–' : money(share, perHead.confirmed, locale),
+            line: comingLine(t, share, share.heads.coming),
+            value: perHeadValue(t, share, perHead.confirmed, share.heads.coming, locale),
           },
           {
             title: t('sharedBudget.perHeadIfAll'),
-            line: t('sharedBudget.coming', { count: share.heads.ifAllCome }),
-            value: perHead.potential == null ? '–' : money(share, perHead.potential, locale),
+            line: comingLine(t, share, share.heads.ifAllCome),
+            value: perHeadValue(t, share, perHead.potential, share.heads.ifAllCome, locale),
           },
         ];
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Staff\Controller;
 
+use App\Domain\Staff\Erasure\StaffingWrite;
 use App\Domain\Staff\Http\StaffSerialiser;
 use App\Domain\Staff\StaffPlan;
 use App\Domain\Staff\StaffPlanRules;
@@ -115,6 +116,7 @@ final readonly class StaffPlanController
 
     /** Refused 409 `staff_shift_full`, `staff_works_as` naming `job`, then `staff_shift_overlap` naming `shift`. */
     #[Route('/api/events/{eventId}/staff/shifts/{shiftId}/people/{staffId}', name: 'staff_shift_assign', methods: ['PUT'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function assign(#[InThisEvent('shiftId')] StaffShift $shift, #[InThisEvent('staffId')] StaffMember $person): JsonResponse
     {
@@ -125,6 +127,7 @@ final readonly class StaffPlanController
 
     /** Refused 409 `staff_shift_worked` once they have clocked in on it. */
     #[Route('/api/events/{eventId}/staff/shifts/{shiftId}/people/{staffId}', name: 'staff_shift_unassign', methods: ['DELETE'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function unassign(#[InThisEvent('shiftId')] StaffShift $shift, #[InThisEvent('staffId')] StaffMember $person): JsonResponse
     {

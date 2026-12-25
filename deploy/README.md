@@ -354,35 +354,37 @@ RESTORE_KEY=… RESTORE_SECRET=… deploy/restore.sh <YYYY-MM-DD> <identity file
    `services/api/config/crontab`, read from the API image about to serve, so nothing whose window has closed
    (sc-3592, sc-68), no guest or staff contact whose erasure is due and no audit entry past its 365 days
    (sc-206776) is served again. Then
-   `app:replay-guest-erasures`.
+   `app:replay-guest-erasures` and `app:replay-staffing-erasures`.
 5. Starts what it stopped and waits for every health check.
 
 A step that fails stops the script with the API still closed, and says so. An entry under
-`deletions/` or `guest-erasures/` that `app:replay-deletions` or `app:replay-guest-erasures`
+`deletions/`, `guest-erasures/` or `staffing-erasures/` that its replay
 cannot read (not JSON, or a field missing or of the wrong kind) stops step 4: the replay reads
 its whole record first, logs every such entry by its full key, replays nothing from that record,
 and exits non-zero, so the API stays closed until a person has looked at each named entry and
 the restore is run again (sc-159352).
 
 The record of deletions and erasures is kept in the private bucket, outside the database. It
-holds ids and times only, never a name or a contact. Only a restore replays it; the scheduler
+holds ids and times, and each event's total hours worked where the run kept it, never a name
+or a contact. Only a restore replays it; the scheduler
 does not. An entry under `deletions/` is kept 40 days, so none goes before the last backup it
 covers, and `app:prune-deletion-records` discards it then, every night. One under
 `guest-erasures/` is kept 40 days too, and `app:prune-erasure-records` discards it, every
-night. An entry either discard cannot read cannot be dated, so it is left where it is and
+night, as `app:prune-staffing-records` does one under `staffing-erasures/`. An entry either discard cannot read cannot be dated, so it is left where it is and
 logged by its key at error level, and the rest are discarded as usual. It covers:
 
-| What                                                               | Under             | Step 4 replays it with      |
-| ------------------------------------------------------------------ | ----------------- | --------------------------- |
-| An organisation deleted in **Settings** > **Organisation** (sc-68) | `deletions/`      | `app:replay-deletions`      |
-| An organisation Soirely closed (sc-156089)                         | `deletions/`      | `app:replay-deletions`      |
-| An event deleted with **Delete event…** (sc-3592)                  | `deletions/`      | `app:replay-deletions`      |
-| An enquiry an Owner or Admin deleted (sc-31235)                    | `deletions/`      | `app:replay-deletions`      |
-| A guest taken off a list (sc-3774)                                 | `deletions/`      | `app:replay-deletions`      |
-| A companion removed by editing their guest (sc-156285)             | `deletions/`      | `app:replay-deletions`      |
-| A team invitation erased unaccepted, with its emails (sc-206888)   | `deletions/`      | `app:replay-deletions`      |
-| A worker taken off an event's staff list (sc-207430)               | `deletions/`      | `app:replay-deletions`      |
-| A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/` | `app:replay-guest-erasures` |
+| What                                                               | Under                | Step 4 replays it with         |
+| ------------------------------------------------------------------ | -------------------- | ------------------------------ |
+| An organisation deleted in **Settings** > **Organisation** (sc-68) | `deletions/`         | `app:replay-deletions`         |
+| An organisation Soirely closed (sc-156089)                         | `deletions/`         | `app:replay-deletions`         |
+| An event deleted with **Delete event…** (sc-3592)                  | `deletions/`         | `app:replay-deletions`         |
+| An enquiry an Owner or Admin deleted (sc-31235)                    | `deletions/`         | `app:replay-deletions`         |
+| A guest taken off a list (sc-3774)                                 | `deletions/`         | `app:replay-deletions`         |
+| A companion removed by editing their guest (sc-156285)             | `deletions/`         | `app:replay-deletions`         |
+| A team invitation erased unaccepted, with its emails (sc-206888)   | `deletions/`         | `app:replay-deletions`         |
+| A worker taken off an event's staff list (sc-207430)               | `deletions/`         | `app:replay-deletions`         |
+| A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/`    | `app:replay-guest-erasures`    |
+| An event's staffing erased by the fixed retention run (sc-206777)  | `staffing-erasures/` | `app:replay-staffing-erasures` |
 
 `app:replay-deletions` (sc-156088) leaves each thing as its latest entry says it stood. An
 organisation, an event or a guest is deleted again at its original time, so its restore

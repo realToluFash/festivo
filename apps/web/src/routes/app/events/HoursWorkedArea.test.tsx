@@ -349,3 +349,54 @@ describe('Hours worked on the Staff page (sc-234)', () => {
     );
   });
 });
+
+describe('Hours worked once the event’s staffing is erased (sc-206777)', () => {
+  const ERASED = { ...HOURS, erased: true, keptMinutes: 420, rows: [], canCorrect: false };
+
+  it('keeps the total everyone worked, with nobody to correct', async () => {
+    signedIn();
+    await onHours({ 'GET /api/events/ev_1/staff/hours': () => json(ERASED) });
+
+    expect(await screen.findByText('Staff details were erased')).toBeDefined();
+    expect(screen.getByText('7 h worked in all')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Correct times/u })).toBeNull();
+  });
+
+  it('says why there is no total, and shows no number', async () => {
+    signedIn();
+    await onHours({
+      'GET /api/events/ev_1/staff/hours': () => json({ ...ERASED, keptMinutes: null }),
+    });
+
+    expect(
+      await screen.findByText('The hours are not shown, because they could show who worked.', {
+        exact: false,
+      }),
+    ).toBeDefined();
+    expect(screen.queryByText(/worked in all/u)).toBeNull();
+  });
+
+  it('refuses a correction from a stale page, then shows the erased one in its place', async () => {
+    signedIn();
+    let gone = false;
+    await onHours({
+      'GET /api/events/ev_1/staff/hours': () => json(gone ? ERASED : HOURS),
+      'PUT /api/events/ev_1/staff/hours/lead/ifeoma': () => {
+        gone = true;
+
+        return problem('staffing_erased', 409);
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Correct times.*Ifeoma/u }));
+    fireEvent.change(screen.getByLabelText('Clocked out, Time'), { target: { value: '01:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save times' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Not saved. This event’s staff details were erased, so its times can’t be corrected.',
+    );
+    expect(screen.queryByRole('button', { name: 'Save times' })).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1) as HTMLElement);
+    expect(await screen.findByText('Staff details were erased')).toBeDefined();
+  });
+});

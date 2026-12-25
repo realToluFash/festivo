@@ -1,4 +1,4 @@
-import { type CeilingState } from '@soirely/api-client';
+import { type ComparedState } from '@soirely/api-client';
 import { type ReactNode, type Ref, useEffect, useState } from 'react';
 import {
   Animated,
@@ -50,7 +50,7 @@ export function RingMark({
   );
 }
 
-const FILL: Record<CeilingState, string | null> = {
+const FILL: Record<ComparedState, string | null> = {
   within: null,
   close: 'M12 12 L12 1.2 A10.8 10.8 0 0 1 22.8 12 Z',
   over_if_all_come: 'M12 12 L12 1.2 A10.8 10.8 0 0 1 12 22.8 Z',
@@ -63,7 +63,7 @@ export function CeilingMark({
   side = 14,
   ink,
 }: {
-  state: CeilingState;
+  state: ComparedState;
   side?: number;
   ink: string;
 }) {
@@ -81,7 +81,7 @@ export function CeilingMark({
 }
 
 /** A state as a shape and a word, amber unless Within; never colour alone (sc-90). */
-export function StateTag({ state, word }: { state: CeilingState; word: string }) {
+export function StateTag({ state, word }: { state: ComparedState; word: string }) {
   const within = state === 'within';
   const ink = within ? tokens.colorInkSecondary : tokens.colorAttentionText;
 

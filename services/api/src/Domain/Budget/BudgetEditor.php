@@ -6,6 +6,7 @@ namespace App\Domain\Budget;
 
 use App\Audit\Auditor;
 use App\Domain\Budget\Model\LineDetails;
+use App\Domain\Staff\Erasure\StaffingWriteListener;
 use App\Entity\BudgetLine;
 use App\Entity\Event;
 use App\Entity\User;
@@ -70,6 +71,7 @@ final readonly class BudgetEditor
     {
         $event = $line->getEvent();
         $this->stored($event, function () use ($event, $line, $sent, $by): BudgetLine {
+            self::refuseErased($line);
             $details = $this->checked($event, $sent, $line);
             $line->setLabel($details->label);
             $line->setCategory($details->category);
@@ -90,6 +92,7 @@ final readonly class BudgetEditor
         $event = $line->getEvent();
         $this->entityManager->wrapInTransaction(function () use ($event, $line, $by): void {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            self::refuseErased($line);
             $this->audit(self::REMOVED, $line, $by);
             $line->remove($this->clock->now());
             $this->entityManager->flush();
@@ -102,6 +105,8 @@ final readonly class BudgetEditor
     {
         $line = $this->stored($event, function () use ($event, $lineId, $by): BudgetLine {
             $line = $this->budgetLineRepository->findRemovedInEvent($event, $lineId) ?? throw ApiException::notFound('access.not_found');
+
+            self::refuseErased($line);
 
             if ($line->isCurrencyChanged()) {
                 throw new ApiException(ErrorCode::BudgetLineCurrencyChanged, 'budget.currency_changed');
@@ -126,10 +131,22 @@ final readonly class BudgetEditor
         return $this->budgetLineRepository->eraseRemovedBefore($this->clock->now()->sub(new DateInterval(self::LAPSE)));
     }
 
+    /** The staff time of an event whose pay was erased stays as it is, with who was paying for it (sc-206777). */
+    public static function refuseErased(BudgetLine $line): void
+    {
+        if (CostBasis::PerStaffHour === $line->getBasis()) {
+            StaffingWriteListener::refuse($line->getEvent());
+        }
+    }
+
     /** @param Sent $sent */
     private function checked(Event $event, array $sent, ?BudgetLine $besides): LineDetails
     {
         $details = $this->lineRules->details($sent, $event->getCurrency());
+
+        if (CostBasis::PerStaffHour === $details->basis) {
+            StaffingWriteListener::refuse($event);
+        }
 
         if ($details->basis->isOnePerBudget()) {
             $held = $this->budgetLineRepository->findOnlyLine($event, $details->basis);

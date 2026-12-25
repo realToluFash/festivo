@@ -89,13 +89,14 @@ function item(id: string, title: string, at: string, more: Record<string, unknow
   };
 }
 
-function schedule(items: unknown[]) {
+function schedule(items: unknown[], more: Record<string, unknown> = {}) {
   return {
     timeZone: 'Europe/London',
     earliest: '2030-11-15T06:00:00+00:00',
     latest: '2030-11-16T02:00:00+00:00',
     itemsMaximum: 200,
     items,
+    ...more,
   };
 }
 
@@ -277,5 +278,41 @@ describe('The run view (sc-1404)', () => {
     expect(within(crumbs).getByRole('link', { name: 'Schedule' }).getAttribute('href')).toBe(
       '/app/events/ev_1/schedule',
     );
+  });
+});
+
+describe('The run view’s marks and owners (sc-206777)', () => {
+  const PLAYED = item('it_played', 'First dance', '20:00', {
+    ownerRole: 'DJ',
+    startedAt: '2030-11-15T20:02:00+00:00',
+    endedAt: '2030-11-15T20:10:00+00:00',
+  });
+  const LEFT_OUT = item('it_left', 'Bouquet toss', '20:20', { skipped: true });
+
+  it('reads Skipped, not Now, for a skipped item on any event', async () => {
+    await onRun([DINNER, LEFT_OUT]);
+    const rows = within(screen.getByRole('table', { name: 'Main' })).getAllByRole('row');
+
+    expect(rows[1]?.textContent).toContain('Now');
+    expect(rows[2]?.textContent).toContain('Skipped');
+    expect(rows[2]?.textContent).not.toContain('Now');
+  });
+
+  it('shows the role alone once owners are erased, and nothing where there was none', async () => {
+    const items = [PLAYED, LEFT_OUT, SPEECHES];
+    await onRun(items, OWNER_PERMISSIONS, {
+      'GET /api/events/ev_1/schedule': () =>
+        json({ schedule: schedule(items, { staffingErased: true }) }),
+    });
+    const main = screen.getByRole('table', { name: 'Main' });
+    const owners = [...main.querySelectorAll('.rv-owner')].map((cell) => cell.textContent);
+
+    expect(owners).toEqual(['', 'DJ', '']);
+    expect(within(main).getByRole('columnheader', { name: 'Role' })).toBeDefined();
+    expect(main.textContent).toContain('Done');
+    expect(main.textContent).toContain('started 20:02');
+    expect(screen.queryByText(/No owner/u)).toBeNull();
+    expect(screen.queryByText(/behind|about \d/u)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Start Speeches' })).toBeDefined();
   });
 });

@@ -3,7 +3,7 @@ import { categoryUnpriced, minorMoney, quoteUnpriced, wholeMoney } from '@soirel
 import type { TFunction } from 'i18next';
 
 import type { LayoutKind } from '../layout/classify.ts';
-import { figureLine, rangeWords } from './budgetView.ts';
+import { excludesStaffPay, figureLine, perHeadWords, rangeWords } from './budgetView.ts';
 import type { EventPlace } from './eventNav.ts';
 
 /** Reports draws What it costs only on tablet landscape and only for a member who may read Budget; everyone else keeps the coming panel (sc-106). */
@@ -55,43 +55,59 @@ export function costsCard(
   const penny = (amount: string) => minorMoney(amount, budget.currency, locale);
   const count = (notPriced: number) =>
     notPriced > 0 ? t('eventBudget.notPricedCount', { count: notPriced }) : null;
+  const excludes = excludesStaffPay(t, budget) ?? null;
+  const withExcludes = (words: string | null) =>
+    [words, excludes].filter((one) => one != null).join(' ');
   const perHead = (key: 'confirmed' | 'potential', title: string): CostPair => {
     const head = budget.perHead[key];
 
-    return head.amount == null
+    return head.amount == null && (budget[key] != null || head.heads === 0)
       ? { key, title, line: t('eventBudget.nobodyYes'), value: t('eventBudget.noFigure') }
       : {
           key,
           title,
           line: t('eventBudget.coming', { count: head.heads }),
-          value: penny(head.amount),
+          value: perHeadWords(t, budget, key, locale),
         };
   };
-  const planned = (amount: string | null, unpriced: boolean, notPriced: number) =>
+  const planned = (
+    amount: string | null,
+    unpriced: boolean,
+    notPriced: number,
+    of: { staffPayExcluded?: boolean },
+  ) =>
     unpriced
       ? { text: t('eventBudget.notPriced'), unpriced: true, count: null }
       : amount == null
-        ? { text: t('eventBudget.plan.nothingPlannedShort'), unpriced: false, count: null }
+        ? {
+            text: t(
+              of.staffPayExcluded === true
+                ? 'eventBudget.notCounted'
+                : 'eventBudget.plan.nothingPlannedShort',
+            ),
+            unpriced: false,
+            count: null,
+          }
         : { text: whole(amount), unpriced: false, count: count(notPriced) };
 
   return {
     range: {
       figure: rangeWords(t, budget, locale),
-      line: figureLine(t, budget, locale),
+      line: withExcludes(figureLine(t, budget, locale)),
       notPriced: count(budget.notPriced),
     },
     perHead: [
       perHead('confirmed', t('eventBudget.perHeadSettled')),
       perHead('potential', t('eventBudget.perHeadIfAll')),
     ],
-    after: plan.entitled && plan.after != null ? afterOf(t, plan.after, penny, whole) : null,
+    after: plan.entitled && plan.after != null ? afterOf(t, plan, plan.after, penny, whole) : null,
     table: plan.entitled
       ? {
           categories: plan.categories.map((row) => ({
             key: row.category,
             name: t(`eventBudget.category.${row.category}`),
             line: null,
-            planned: planned(row.planned, categoryUnpriced(row), row.notPriced),
+            planned: planned(row.planned, categoryUnpriced(row), row.notPriced, row),
             committed: row.quotes.length === 0 ? null : whole(row.committed),
             paid: row.quotes.length === 0 ? null : whole(row.paid),
           })),
@@ -106,6 +122,7 @@ export function costsCard(
               quote.coversNoCost ? null : quote.planned,
               quoteUnpriced(quote),
               quote.notPriced,
+              quote,
             ),
             committed: whole(quote.committed),
             paid: whole(quote.paid),
@@ -114,7 +131,7 @@ export function costsCard(
             key: 'event',
             name: eventName,
             line: null,
-            planned: planned(plan.planned, false, plan.notPriced),
+            planned: planned(plan.planned, false, plan.notPriced, plan),
             committed: whole(plan.committed),
             paid: whole(plan.paid),
           },
@@ -126,6 +143,7 @@ export function costsCard(
 /** After the event: a per head with nobody to divide by is left out, never 0, as Against plan leaves it (pm, #25367). */
 function afterOf(
   t: TFunction,
+  plan: { planned: string | null },
   after: AgainstPlanAfter,
   penny: (amount: string) => string,
   whole: (amount: string) => string,
@@ -135,7 +153,7 @@ function afterOf(
   return {
     unrecorded: perHead.attended == null,
     pairs: [
-      perHead.planned == null
+      perHead.planned == null && (plan.planned != null || after.accepted === 0)
         ? {
             key: 'planned',
             title: t('eventBudget.plan.plannedPerHead'),
@@ -146,7 +164,7 @@ function afterOf(
             key: 'planned',
             title: t('eventBudget.plan.plannedPerHead'),
             line: t('eventBudget.plan.saidYes', { count: after.accepted }),
-            value: penny(perHead.planned),
+            value: perHead.planned == null ? t('eventBudget.notCounted') : penny(perHead.planned),
           },
       ...(perHead.attended == null
         ? []

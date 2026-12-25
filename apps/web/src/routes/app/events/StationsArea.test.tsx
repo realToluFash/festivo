@@ -589,3 +589,28 @@ describe('Stations once a course is fired during service (sc-4009)', () => {
     expect(within(walk).queryByRole('button', { name: /^Move / })).toBeNull();
   });
 });
+
+describe('Stations once the event’s staffing is erased (sc-206777)', () => {
+  it('keeps the plan and calls no station empty', async () => {
+    signedIn();
+    await onStations({
+      'GET /api/events/ev_1/staff': () =>
+        json({
+          ...PLAN,
+          erased: true,
+          staff: [],
+          stations: {
+            ...STATIONS,
+            floorLead: null,
+            places: STATIONS.places.map((one) => ({ ...one, people: [], lead: null })),
+            sections: STATIONS.sections.map((one) => ({ ...one, people: [], lead: null })),
+          },
+        }),
+    });
+
+    expect(screen.getByRole('heading', { name: 'Staff details were erased' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 3, name: 'Grill' })).toBeDefined();
+    expect(screen.getByRole('main').textContent).not.toMatch(/nobody/iu);
+    expect(screen.queryByRole('button', { name: /^People and lead for/u })).toBeNull();
+  });
+});

@@ -16,6 +16,13 @@ export function isFixed(page: Pick<GuestDataRetentionPage, 'plan' | 'periodDays'
   return page.plan === 'free' && page.periodDays != null;
 }
 
+/** What the fixed run takes from an event, in the words its row in the notice uses (sc-206777). */
+export function dueWords(t: TFunction, event: Pick<RunEvent, 'guests' | 'staffing'>): string {
+  if (event.guests && event.staffing) return t('guestData.dueBoth');
+
+  return event.staffing ? t('guestData.dueStaff') : t('guestData.dueGuests');
+}
+
 export function periodWords(t: TFunction, period: GuestDataPeriod | null): string {
   return period == null ? t('guestData.off') : t('guestData.days', { count: period });
 }
@@ -127,7 +134,7 @@ export function cardOf(
     };
   if (isFixed(page))
     return {
-      says: t('guestData.onSays', { period: periodWords(t, page.periodDays) }),
+      says: t('guestData.fixedSays', { period: periodWords(t, page.periodDays) }),
       line: said ?? t('guestData.emailedLater'),
       step: null,
     };

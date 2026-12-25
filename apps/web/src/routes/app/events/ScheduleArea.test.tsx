@@ -2538,3 +2538,34 @@ describe('Move on the Schedule (sc-3894)', () => {
     expect(writes[0]?.body).toMatchObject({ startsAt: '2030-11-15T20:30' });
   });
 });
+
+describe('The Schedule once the event’s staffing is erased (sc-206777)', () => {
+  it('shows a role by itself, and nothing where none was saved', async () => {
+    const role = { ...DRINKS, ownerName: null };
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () =>
+        json({ schedule: schedule([role, PHOTOS], { staffingErased: true }) }),
+    });
+
+    const ownerOf = async (title: string) =>
+      (await screen.findByRole('button', { name: title }))
+        .closest('tr')
+        ?.querySelector('td.ro-owner')?.textContent;
+    expect(await ownerOf('Welcome drinks')).toBe('Venue');
+    expect(await ownerOf('Photos')).toBe('');
+    expect(screen.getAllByRole('columnheader', { name: 'Role' }).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(/no owner/iu);
+  });
+
+  it('leaves an item open to edit, with nobody to name', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () =>
+        json({ schedule: schedule([{ ...DRINKS, ownerName: null }], { staffingErased: true }) }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Welcome drinks' }));
+
+    expect(await screen.findByLabelText(/^Role/u)).toBeDefined();
+    expect(screen.queryByLabelText(/^Owner/u)).toBeNull();
+  });
+});

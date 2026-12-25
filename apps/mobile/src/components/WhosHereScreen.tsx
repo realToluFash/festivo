@@ -57,6 +57,7 @@ import { PageToast } from './Summary.tsx';
 import { Text } from './Text.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Chip, CloseX, MarkLine, PersonRow, StationTile } from './whosHere/WhosHereParts.tsx';
+import { StaffingErased } from './staff/StaffingErased.tsx';
 import { useShownTitle } from './useShownTitle.ts';
 
 /** Under the AC's ten seconds from a clock-in, while no line to the hub is open. */
@@ -237,7 +238,8 @@ export function WhosHereScreen({
   const lead = data?.viewer.station ?? null;
   const ended = (data?.ended ?? false) || endedHere;
   const refusedOpen = sheet?.kind === 'door' && sheet.refused;
-  const showsDoor = data != null && data.viewer.canAddWalkOn && (!ended || refusedOpen);
+  const erased = data?.erased === true;
+  const showsDoor = data != null && !erased && data.viewer.canAddWalkOn && (!ended || refusedOpen);
   const empty = data?.rosterSize === 0;
 
   function open(next: Open, from: string): void {
@@ -321,6 +323,8 @@ export function WhosHereScreen({
         />
       </View>
     );
+  else if (erased)
+    body = <StaffingErased hoursOf={readsStaff ? eventId : null} testID="whosHere.erased" />;
   else if (empty)
     body = (
       <View style={styles.block} testID="whosHere.empty">
@@ -407,7 +411,7 @@ export function WhosHereScreen({
               {t('whosHere.title')}
             </Text>
             {lead != null && <StationPill name={lead.name} testID="whosHere.leadStation" />}
-            {lastAt != null && (
+            {lastAt != null && !erased && (
               <View style={styles.live}>
                 <View style={stale ? styles.ringOff : styles.dot} />
                 <Text size={14} weight="medium" style={styles.secondary}>
@@ -448,6 +452,10 @@ export function WhosHereScreen({
             onConcluded={() => {
               setConcluded(true);
               setSheet(null);
+            }}
+            onErased={() => {
+              setSheet(null);
+              reader.current();
             }}
             onMoved={(words) => setToast(words)}
             onLost={() => {
@@ -721,6 +729,7 @@ interface SheetProps {
   reread: () => void;
   onRefused: () => void;
   onConcluded: () => void;
+  onErased: () => void;
   onMoved: (words: string) => void;
   onLost: () => void;
   onAddMobile: (id: string, name: string) => void;
@@ -813,6 +822,7 @@ function DoorForm({
   close,
   reread,
   onRefused,
+  onErased,
   onLost,
 }: SheetProps & { open: DoorSheet }) {
   const { t } = useTranslation();
@@ -893,6 +903,10 @@ function DoorForm({
         (error: unknown) => {
           if (lostRead(error)) {
             onLost();
+            return;
+          }
+          if (error instanceof ApiError && error.is('staffing_erased')) {
+            onErased();
             return;
           }
           if (error instanceof ApiError && error.is('event_concluded')) {
@@ -1070,6 +1084,7 @@ function MobileForm({
   set,
   reread,
   onConcluded,
+  onErased,
   onLost,
 }: SheetProps & { open: MobileSheet }) {
   const { t } = useTranslation();
@@ -1111,6 +1126,10 @@ function MobileForm({
         (error: unknown) => {
           if (lostRead(error)) {
             onLost();
+            return;
+          }
+          if (error instanceof ApiError && error.is('staffing_erased')) {
+            onErased();
             return;
           }
           if (error instanceof ApiError && error.is('event_concluded')) {
@@ -1184,6 +1203,7 @@ function CoverForm({
   shown,
   reread,
   onConcluded,
+  onErased,
   onMoved,
   onLost,
 }: SheetProps & {
@@ -1217,6 +1237,10 @@ function CoverForm({
       (error: unknown) => {
         if (lostRead(error)) {
           onLost();
+          return;
+        }
+        if (error instanceof ApiError && error.is('staffing_erased')) {
+          onErased();
           return;
         }
         if (error instanceof ApiError && error.is('event_concluded')) {

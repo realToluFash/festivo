@@ -1,4 +1,4 @@
-import { type EventPayers, type Payer } from '@soirely/api-client';
+import { type EventPayers, type Payer, type PayerPair } from '@soirely/api-client';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -46,6 +46,7 @@ import { useSending } from './Payers.tsx';
 import { ERASED_CLOCK, STAFF_ERASED } from './staffingErased.ts';
 
 const NOTHING_LEFT = 'only';
+const NOTHING: PayerPair = { confirmed: '0', potential: '0' };
 type Staffing = 'none' | 'some' | typeof NOTHING_LEFT;
 type Form = NonNullable<PayersStart['form']>;
 type Notice =
@@ -376,12 +377,12 @@ function Money({
   staffing,
 }: {
   payers: EventPayers;
-  of: Payer['share'];
+  of: PayerPair | null;
   staffing: Staffing;
 }) {
   const { t } = useTranslation();
 
-  return staffing === NOTHING_LEFT
+  return staffing === NOTHING_LEFT || of == null
     ? STAFF_ERASED.notCounted
     : moneyRange(t, of.confirmed, of.potential, payers.currency, dateLocale());
 }
@@ -400,7 +401,8 @@ function ErasedCard({
   const { t } = useTranslation();
   const next = payers.next;
   const locale = dateLocale();
-  const range = ({ confirmed, potential }: Payer['share']) => {
+  const range = (pair: PayerPair | null) => {
+    const { confirmed, potential } = pair ?? NOTHING;
     const [low, high] = [confirmed, potential].map((one) =>
       wholeMoney(one, payers.currency, locale),
     ) as [string, string];
@@ -455,7 +457,8 @@ function ErasedPane({
   const locale = dateLocale();
   const staffing = staffingOf(book, payer);
   const excludes = staffing === 'none' ? [] : [STAFF_ERASED.excludes];
-  const still = payer.stillToCome ?? payer.share;
+  const share = payer.share ?? NOTHING;
+  const still = payer.stillToCome ?? share;
   const settled = Number(still.confirmed) === 0 && Number(still.potential) === 0;
 
   return (
@@ -471,7 +474,7 @@ function ErasedPane({
                 ...(staffing === NOTHING_LEFT
                   ? []
                   : [
-                      Number(payer.share.confirmed) === Number(payer.share.potential)
+                      Number(share.confirmed) === Number(share.potential)
                         ? t('payers.fixedShare')
                         : t('budget.rangeLine'),
                     ]),

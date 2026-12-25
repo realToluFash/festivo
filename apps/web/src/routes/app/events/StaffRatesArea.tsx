@@ -22,7 +22,7 @@ import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
 import { useAnsweredAgain } from '../../../tabKept.ts';
-import { Loading } from './BudgetArea.tsx';
+import { Loading, NotCounted } from './BudgetArea.tsx';
 import { currencySign, minorMoney } from './budgetArea.ts';
 import { MoneyField } from './BudgetParts.tsx';
 import { Amount, Block, BudgetRow, Rows } from './QuoteParts.tsx';
@@ -49,6 +49,7 @@ import {
   workedLine,
 } from './staffRatesArea.ts';
 import { MovedHere } from './MovedHere.tsx';
+import { StaffingErased } from './StaffingErased.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -81,7 +82,7 @@ export function StaffLine({
   onOpen,
 }: {
   name: string;
-  staff: StaffHeadline;
+  staff: StaffHeadline | null;
   currency: string;
   to: string;
   lit: boolean;
@@ -89,7 +90,7 @@ export function StaffLine({
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
-  const unrated = unratedLine(t, staff.unrated, locale);
+  const unrated = staff == null ? null : unratedLine(t, staff.unrated, locale);
 
   return (
     <div className={lit ? 'bt-named is-on' : 'bt-named'}>
@@ -101,14 +102,20 @@ export function StaffLine({
             </button>
           </span>
           <span className="desk-row-line">
-            {t('staffRates.staffHours', {
-              counted: hoursWords(t, staff.countedMinutes),
-              scheduled: hoursWords(t, staff.scheduledMinutes),
-            })}
+            {staff == null
+              ? t('budget.staffPayErased')
+              : t('staffRates.staffHours', {
+                  counted: hoursWords(t, staff.countedMinutes),
+                  scheduled: hoursWords(t, staff.scheduledMinutes),
+                })}
           </span>
           {unrated != null && <span className="desk-row-line">{unrated}</span>}
         </span>
-        <Amount value={minorMoney(staff.total, currency, locale)} />
+        {staff == null ? (
+          <NotCounted />
+        ) : (
+          <Amount value={minorMoney(staff.total, currency, locale)} />
+        )}
       </div>
       <div className="bt-named-actions">
         <Link className="desk-text bt-named-action" to={to}>
@@ -197,7 +204,10 @@ export function StaffRatesArea({ event }: { event: OrganisationEvent }) {
               />
             </>
           )}
-          {load.kind === 'loaded' && (
+          {load.kind === 'loaded' && load.rates.erased === true && (
+            <RatesErased minutes={load.rates.keptMinutes ?? null} />
+          )}
+          {load.kind === 'loaded' && load.rates.erased !== true && (
             <StaffRatesPage
               event={event}
               rates={load.rates}
@@ -209,6 +219,21 @@ export function StaffRatesArea({ event }: { event: OrganisationEvent }) {
         <div ref={setHost} className="desk-layers" />
       </div>
     </LayersContext>
+  );
+}
+
+function RatesErased({ minutes }: { minutes: number | null }) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      {minutes != null && (
+        <section className="srt-head" aria-label={t('staffRates.title')}>
+          <p className="srt-figure">{t('staffErased.worked', { hours: hoursWords(t, minutes) })}</p>
+        </section>
+      )}
+      <StaffingErased title={t('budget.staffPayErased')} hidden={minutes == null} />
+    </>
   );
 }
 

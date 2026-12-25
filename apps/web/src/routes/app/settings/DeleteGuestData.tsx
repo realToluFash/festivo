@@ -9,7 +9,7 @@ import {
 } from '@soirely/api-client';
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { EnterpriseLockStep } from '../../../components/EnterpriseLockStep.tsx';
@@ -43,6 +43,7 @@ import {
   REASON_MOST,
   type RefusalWords,
   cardOf,
+  dueWords,
   holdRefusalWords,
   isFixed,
   pageRefusalWords,
@@ -333,7 +334,7 @@ function Loaded({
           <Head title={t('guestData.nextRun', { when: page.nextRun.written })} />
           <NextRun
             run={page.nextRun.events}
-            ended={ended}
+            linesOf={(event) => (fixed ? [ended(event), dueWords(t, event)] : [ended(event)])}
             busy={busy}
             onHold={
               fixed
@@ -344,10 +345,25 @@ function Loaded({
                   }
             }
           />
-          {page.nextRun.events.length > 0 && (
-            <p className="desk-foot">
-              {fixed ? t('guestData.exportFirst') : t('guestData.holdFoot')}
-            </p>
+          {!fixed && page.nextRun.events.length > 0 && (
+            <p className="desk-foot">{t('guestData.holdFoot')}</p>
+          )}
+          {fixed && page.nextRun.events.some((event) => event.guests) && (
+            <p className="desk-foot">{t('guestData.exportFirst')}</p>
+          )}
+          {fixed && page.nextRun.events.some((event) => event.staffing) && (
+            <>
+              <p className="desk-foot">{t('guestData.staffGone')}</p>
+              <p className="desk-foot">
+                {page.ownerChanges ? t('guestData.staffOwner') : t('guestData.staffAdmin')}
+              </p>
+              {page.ownerChanges && (
+                <Link className="desk-text" to={`${DATA_AND_CONTROL}/export`}>
+                  {t('exportAllData.title')}
+                  <Glyph name="chevron" size={16} weight={2.4} />
+                </Link>
+              )}
+            </>
           )}
         </section>
       )}
@@ -517,12 +533,12 @@ function PeriodMenu({
 
 function NextRun({
   run,
-  ended,
+  linesOf,
   busy,
   onHold,
 }: {
   run: readonly RunEvent[];
-  ended: (event: RunEvent) => string;
+  linesOf: (event: RunEvent) => string[];
   busy: boolean;
   /** Null off Enterprise: nobody can hold an event back there. */
   onHold: ((event: RunEvent) => void) | null;
@@ -542,7 +558,7 @@ function NextRun({
     <ul className="desk-rows">
       {run.map((event) => (
         <li key={event.id} className="desk-row">
-          <RowWords title={event.name} lines={[ended(event)]} />
+          <RowWords title={event.name} lines={linesOf(event)} />
           {onHold != null && (
             <button
               type="button"

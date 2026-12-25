@@ -13,6 +13,9 @@ export interface RunEvent {
   name: string;
   endedAt: string;
   ended: string;
+  /** What the run takes from it (sc-206777): its guests' details, who worked it, or both. */
+  guests: boolean;
+  staffing: boolean;
 }
 
 export interface GuestDataRun {
@@ -62,11 +65,20 @@ function asRunEvent(raw: unknown): RunEvent | null {
     typeof raw.id !== 'string' ||
     typeof raw.name !== 'string' ||
     typeof raw.endedAt !== 'string' ||
-    typeof raw.ended !== 'string'
+    typeof raw.ended !== 'string' ||
+    typeof raw.guests !== 'boolean' ||
+    typeof raw.staffing !== 'boolean'
   )
     return null;
 
-  return { id: raw.id, name: raw.name, endedAt: raw.endedAt, ended: raw.ended };
+  return {
+    id: raw.id,
+    name: raw.name,
+    endedAt: raw.endedAt,
+    ended: raw.ended,
+    guests: raw.guests,
+    staffing: raw.staffing,
+  };
 }
 
 function asRunEvents(raw: unknown): RunEvent[] | null {
