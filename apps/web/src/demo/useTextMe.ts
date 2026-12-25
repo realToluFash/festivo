@@ -9,7 +9,9 @@ import {
   type Refusal,
   type Step,
   TEXT_COUNTRY,
+  TEXT_ME_WORDS as W,
   channelOf,
+  maskedNumber,
   numberCheck,
 } from './textMe.ts';
 
@@ -86,9 +88,28 @@ export function afterStop(card: Card, said: string): Partial<Card> {
   };
 }
 
+/** The credits refusal, answered for the card as it now is: a STOP during the wait leaves no number to keep. */
+export function afterCredits(now: Card): Partial<Card> {
+  if (now.changing && now.on != null)
+    return {
+      step: 'kept',
+      pending: null,
+      press: null,
+      said: W.kept(maskedNumber(now.on.e164)),
+      focus: 'keep',
+    };
+
+  return { step: 'cantSend', pending: null, typed: '', press: null, said: W.cantSend };
+}
+
+export type SetCard = (next: Partial<Card> | ((now: Card) => Partial<Card>)) => void;
+
 /** The card's state, held by the page so the demo's own panel can answer for the server and the number. */
-export function useTextMe(start: CardStart): [Card, (next: Partial<Card>) => void] {
+export function useTextMe(start: CardStart): [Card, SetCard] {
   const [card, setCard] = useState<Card>(() => cardOf(start));
 
-  return [card, (next) => setCard((was) => ({ ...was, ...next }))];
+  return [
+    card,
+    (next) => setCard((was) => ({ ...was, ...(typeof next === 'function' ? next(was) : next) })),
+  ];
 }

@@ -372,6 +372,58 @@ describe('The cue page’s Text me card (sc-14611)', () => {
     );
   });
 
+  const CANT_SEND = 'Texts can’t be sent tonight. Keep this screen open.';
+
+  function expectCantSendAfterStop(): void {
+    expectStoppedAboveHeading();
+    expect(within(card()).getByRole('status').textContent).toBe(CANT_SEND);
+    expect(within(card()).queryByText(/can’t move to this number/)).toBeNull();
+    expect(within(card()).queryByRole('button', { name: /^Keep/ })).toBeNull();
+  }
+
+  it.each([
+    ['change', 'Mobile number', '07700 900677', 'Send code'],
+    ['changeCode', 'Code from WhatsApp', SAMPLE.code, 'Use this number'],
+  ])(
+    '7g: from %s, a STOP during the wait leaves a credits refusal no number to keep',
+    async (from, label, typed, press) => {
+      await open(from, 'Change number');
+      answer('credits');
+      type(label, typed);
+      fireEvent.click(button(press));
+      stopFromNumber();
+      expect(within(card()).getByLabelText(label)).toBeDefined();
+
+      await within(card()).findByText(CANT_SEND, { selector: '.tm-aside' }, ANSWERED);
+      expectCantSendAfterStop();
+    },
+  );
+
+  it('7g: the line stays beside the credits refusal, and a top-up goes to Stopped', async () => {
+    await open('changeStopped', OFFER);
+    answer('credits');
+    type('Mobile number', '07700 900677');
+    fireEvent.click(button('Send code'));
+    await within(card()).findByText(CANT_SEND, { selector: '.tm-aside' }, ANSWERED);
+    expectCantSendAfterStop();
+
+    fireEvent.click(screen.getByText('Credits topped up', PANEL));
+    expectStoppedAboveHeading();
+    expect(within(card()).queryByText(CANT_SEND)).toBeNull();
+
+    fireEvent.click(button('Text me'));
+    expect(within(card()).getByLabelText('Mobile number')).toBeDefined();
+    expect(stoppedLine()).toBeNull();
+  });
+
+  it('9: a top-up with no STOP goes to Off, with no stopped line', async () => {
+    await open('cantSend', OFFER);
+
+    fireEvent.click(screen.getByText('Credits topped up', PANEL));
+    expect(button('Text me')).toBeDefined();
+    expect(stoppedLine()).toBeNull();
+  });
+
   it('8: a STOP outside Change number still goes to Stopped', async () => {
     await open('on', 'Texts on');
 

@@ -24,7 +24,7 @@ import {
   waitingSaid,
 } from './textMe.ts';
 import './textMe.css';
-import { type Card, type Press, afterStop } from './useTextMe.ts';
+import { type Card, type Press, type SetCard, afterCredits, afterStop } from './useTextMe.ts';
 
 const COUNTRY_CHOICES = COUNTRIES.filter(({ code }) => callingCode(code) != null);
 
@@ -39,7 +39,7 @@ export function TextMeCard({
   lang,
 }: {
   card: Card;
-  set: (next: Partial<Card>) => void;
+  set: SetCard;
   line: TextLine;
   offline: boolean;
   /** The cues too close for a text, worked out at the moment the code is right. */
@@ -130,11 +130,7 @@ export function TextMeCard({
           focus: 'number',
         });
       } else if (answer === 'credits') {
-        set(
-          card.changing
-            ? { step: 'kept', press: null, pending: null, said: W.kept(kept), focus: 'keep' }
-            : { step: 'cantSend', press: null, pending: null, typed: '', said: W.cantSend },
-        );
+        set(afterCredits);
       } else {
         const dialled = `${callingCode(card.country) ?? ''}${card.typed.replace(/\D/g, '')}`;
         const pending = { e164: checked.e164 ?? dialled, channel: channelOf(card.country) };
@@ -174,14 +170,6 @@ export function TextMeCard({
       said: W.onSaid(maskedNumber(number.e164)),
       focus: 'change',
     });
-  }
-
-  function creditsShort(): void {
-    set(
-      card.changing
-        ? { step: 'kept', pending: null, press: null, said: W.kept(kept), focus: 'keep' }
-        : { step: 'cantSend', pending: null, typed: '', press: null, said: W.cantSend },
-    );
   }
 
   function stop(): void {
@@ -322,7 +310,7 @@ export function TextMeCard({
               pressLine={pressLine}
               onPress={(press) => set({ press })}
               onRight={turnedOn}
-              onCredits={creditsShort}
+              onCredits={() => set(afterCredits)}
               onResend={() => sendCode(true)}
               onChange={() => startEntering(card.changing, card.stoppedInForm)}
             />
@@ -735,7 +723,14 @@ export function TextMeDemo({
           <button
             type="button"
             className="rv-act"
-            onClick={() => set({ step: 'off', said: '', answer: 'ok' })}
+            onClick={() =>
+              set({
+                step: card.stoppedInForm ? 'stopped' : 'off',
+                stoppedInForm: false,
+                said: '',
+                answer: 'ok',
+              })
+            }
           >
             Credits topped up
           </button>

@@ -481,6 +481,10 @@ export const TEXT_ME_STATES = {
     '7f Change number: a STOP from +44 •••• 0142 after the new number’s code was sent',
     { step: 'code', stoppedInForm: true, typed: '07700 900677', pending: NEW_NUMBER },
   ),
+  changeStoppedCredits: state(
+    '7g Change number: after that STOP, the credits can’t cover the new number’s texts',
+    { step: 'cantSend', stoppedInForm: true },
+  ),
   stopped: state('8 Stopped: Texts stopped., Text me again', { step: 'stopped' }),
   cantSend: state('9 Can’t send, texts off: in place of Text me', { step: 'cantSend' }),
   offline: state(
