@@ -290,6 +290,45 @@ describe('each section’s row follows the frame’s locale (sc-209767)', () => 
       expect([saved.arrange, nameOf(saved)]).toEqual(['room', 'Garden-side tables']);
     });
 
+    const leaving = [
+      ['a tap on a table', { type: 'tapItem', id: 't7' }, 'room'],
+      ['a tap on a chair', { type: 'tapChair', id: 't7', chair: 0 }, 'room'],
+      ['a tap on the floor', { type: 'tapFloor', at: { x: 0, y: 0 } }, 'room'],
+      ['a drag of a table', { type: 'moved', id: 't7', at: { x: 600, y: 600 } }, 'room'],
+      ['placing a table', { type: 'startPlacing', kind: 'round' }, 'room'],
+      ['adding a row', { type: 'addRow' }, 'room'],
+      ['adding a seat', { type: 'addSeat' }, 'room'],
+      ['Seat', { type: 'tab', tab: 'Seat' }, 'sectionEdit'],
+    ] satisfies [string, Action, Seating['arrange']][];
+
+    it.each(leaving)('saves the name on %s as on closing', (_, away, arrange) => {
+      const left = reduce(type(edit, 'Garden-side tables'), away);
+
+      expect([left.arrange, nameOf(left)]).toEqual([arrange, 'Garden-side tables']);
+    });
+
+    it.each(leaving)('stays once for a refused name on %s, then leaves', (_, away, arrange) => {
+      const refused = reduce(type(edit, 'Garden side'), away);
+      const left = reduce(refused, away);
+
+      expect([refused.tab, refused.arrange, refused.chosen, refused.placing]).toEqual([
+        'Arrange',
+        'sectionEdit',
+        null,
+        null,
+      ]);
+      expect(refused.sectionForm.error).toBe('This plan already has a section called Garden side.');
+      expect([left.arrange, nameOf(left)]).toEqual([arrange, 'Garden-side conservatory tables']);
+      expect(left.tab).toBe(away.type === 'tab' ? away.tab : 'Arrange');
+    });
+
+    it('keeps a table where it was dropped when the name is refused', () => {
+      const at = { x: 600, y: 600 };
+      const refused = reduce(type(edit, 'Garden side'), { type: 'moved', id: 't7', at });
+
+      expect(refused.items.find(({ id }) => id === 't7')).toMatchObject(at);
+    });
+
     it.each([
       [
         'a table is chosen and let go',
