@@ -606,7 +606,7 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
       },
       {
         to: at('staff_erased_no_line'),
-        name: 'Staffing erased with no Staff line: Add a cost still leaves Per staff hour out (sc-206777)',
+        name: 'Staffing erased with no Staff line: See margin stays, and Add a cost leaves Per staff hour out (sc-206777)',
       },
       { to: at('staff_removed'), name: 'Removed: the range down by Staff rates’ total, with Undo' },
       {

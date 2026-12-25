@@ -50,6 +50,17 @@ describe('Data and control › Export all data (sc-612)', () => {
     );
   });
 
+  it.each(['', '?state=not_owner&as=julien'])(
+    'names hours, hourly rates and flat fees among the staff records (sc-206777) %s',
+    async (query) => {
+      await exporting(query);
+
+      expect(screen.getByText(/^Each event’s staff:/u).textContent).toContain(
+        'hours worked and hourly rate or flat fee',
+      );
+    },
+  );
+
   it('keeps the ten rows, with no enquiries, in a Free organisation (sc-31226)', async () => {
     await exporting('?plan=free');
 

@@ -453,12 +453,25 @@ describe('An event whose staffing was erased (sc-206777)', () => {
 
   it.each([
     ['staff_erased', false],
+    ['staff_erased_range', false],
+    ['staff_erased_only', false],
     ['staff_erased_no_line', true],
+    ['staff_line', true],
   ])('%s offers See margin: %s', SLOW, async (state, offered) => {
     await open(`?area=budget&state=${state}`);
 
     expect(await screen.findByRole('button', { name: 'Add a cost' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'See margin' }) != null).toBe(offered);
+  });
+
+  it('See margin still shows both margins where there never was a Staff line', SLOW, async () => {
+    await open('?area=budget&state=staff_erased_no_line');
+    fireEvent.click(await screen.findByRole('button', { name: 'See margin' }));
+
+    expect(await screen.findByRole('button', { name: 'Hide margin' })).toBeTruthy();
+    expect(screen.getAllByText('Margin').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Margin after payments').length).toBeGreaterThan(0);
+    expect(main().textContent).not.toContain('Excludes staff pay.');
   });
 
   it.each(['staff_erased', 'staff_erased_no_line'])(
