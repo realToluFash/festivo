@@ -28,6 +28,7 @@ import { remindersFigure, remindersTextsOffer, remindersWhatsAppOffer } from './
 import { RemindersTick } from './RemindersTick.tsx';
 import { SendCheckStatus } from './MessagesSendCheck.tsx';
 import { type InviteStep, type Unreachable, includedOf } from './messagesInvite.ts';
+import { useCheckFocusKeptInView } from './messagesPreviewFocus.ts';
 import './messagesInvite.css';
 
 const SHOWN = 2;
@@ -102,6 +103,8 @@ export function InviteInset({
   const { t } = useTranslation();
   const headId = useId();
   const email = useInvitationEmail(eventId, guest?.id ?? null);
+
+  useCheckFocusKeptInView(guest?.id ?? null, email == null);
 
   if (guest == null) return null;
 

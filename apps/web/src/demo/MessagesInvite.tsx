@@ -59,7 +59,7 @@ import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
 import { SendPills, WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { PreviewBar } from './MessagesPreviewBar.tsx';
 import { PreviewHeld } from './MessagesPreviewHeld.tsx';
-import { useFocusKeptInView, useHeldPreview } from './messagesPreviewHeld.ts';
+import { useHeldPreview } from './messagesPreviewHeld.ts';
 import { useFooterWords } from './useFooterWords.ts';
 import { useToRowTight } from './toRowRoom.ts';
 import { WholeWords } from './WholeWords.tsx';
@@ -76,6 +76,7 @@ import {
 import { PW } from './messagesPreviewWords.ts';
 import { ToPopover } from './MessagesTo.tsx';
 import { SendCheckStatus } from '../routes/app/events/MessagesSendCheck.tsx';
+import { useCheckFocusKeptInView } from '../routes/app/events/messagesPreviewFocus.ts';
 import { SendChecksHeld } from './MessagesSendCheck.tsx';
 import { type SendCheck, sendCheckSeedOf, useSendCheck } from './messagesSendCheck.ts';
 import { WaitBlock } from './MessagesWaits.tsx';
@@ -457,13 +458,12 @@ function InviteTicks({ draft, onTicks }: { draft: Draft; onTicks: (ticks: Ticks)
 
 function Inset({ guest, waits }: { guest: OneGuest; waits: boolean }) {
   const headId = useId();
-  const part = useRef<HTMLElement>(null);
   const words = invitationLines(guest);
 
-  useFocusKeptInView(part, guest.id, waits);
+  useCheckFocusKeptInView(guest.id, waits);
 
   return (
-    <section ref={part} className="mgi-inset" aria-labelledby={headId} aria-busy={waits}>
+    <section className="mgi-inset" aria-labelledby={headId} aria-busy={waits}>
       <h3 id={headId} className="mgi-inset-head">
         <span className="mgi-inset-name">{MW.invitation}</span>
         {` · ${filled(MW.previewAs, { name: guest.name })}`}
