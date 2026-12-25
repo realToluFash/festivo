@@ -2520,4 +2520,65 @@ describe('The Roster once the event’s staffing is erased (sc-206777)', () => {
     expect(screen.queryByText('Nobody on the staff yet')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Add/u })).toBeNull();
   });
+
+  it.each(['Add', 'Edit'])(
+    '%s from a stale page is refused, then Close shows the roster erased (sc-210538)',
+    async (way) => {
+      signedIn();
+      let gone = false;
+      const refuse = () => {
+        gone = true;
+
+        return problem('staffing_erased', 409);
+      };
+      const plan = { jobs: [], shifts: [], stations: NO_STATIONS, rules: null };
+      const sent = await onRoster(
+        {
+          'GET /api/events/ev_1/staff': () =>
+            json(
+              gone
+                ? { ...plan, erased: true, staff: [] }
+                : { ...plan, staff: [entry('kunle', 'Kunle Ajayi')] },
+            ),
+          'POST /api/events/ev_1/staff': refuse,
+          'PUT /api/events/ev_1/staff/kunle': refuse,
+          'PATCH /api/events/ev_1/staff/kunle': refuse,
+        },
+        OWNER_PERMISSIONS,
+        'finished',
+      );
+
+      if (way === 'Add')
+        fireEvent.click(await screen.findByRole('button', { name: 'Add a person' }));
+      else {
+        fireEvent.click(await screen.findByRole('button', { name: 'Kunle Ajayi' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+      }
+      const name = document.getElementById('rs-f-name') as HTMLInputElement;
+      fireEvent.change(name, { target: { value: 'Funmi Bakare' } });
+      const form = name.closest('aside') as HTMLElement;
+      fireEvent.click(form.querySelector('.mn-panel-foot .is-primary') as HTMLElement);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe('Not saved. This event’s staff details were erased.');
+      expect(document.activeElement).toBe(alert);
+      const refused = screen.getByRole('complementary', {
+        name: way === 'Add' ? 'Add a person' : 'Edit',
+      });
+      expect(refused.querySelectorAll('input, select')).toHaveLength(0);
+      expect(refused.textContent).not.toMatch(/Funmi|Kunle/u);
+      const live = [
+        ...document.querySelectorAll<HTMLButtonElement>('.mn-list button:not(:disabled)'),
+      ];
+      expect(live.map((one) => one.textContent)).toEqual([]);
+      const closes = within(refused).getAllByRole('button', { name: 'Close' });
+      expect(within(refused).getAllByRole('button')).toEqual(closes);
+      fireEvent.click(closes.at(-1) as HTMLElement);
+
+      const heading = await screen.findByRole('heading', { name: 'Staff details were erased' });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(document.body.textContent).not.toMatch(/Kunle Ajayi|Funmi Bakare/u);
+      expect(sent.filter((one) => /^(POST|PUT|PATCH) .*\/staff/u.test(one.line))).toHaveLength(1);
+    },
+  );
 });
