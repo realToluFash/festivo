@@ -426,7 +426,7 @@ RESTORE_KEY=… RESTORE_SECRET=… RESTORE_PROJECT=soirely-qa RESTORE_COMPOSE_FI
 The identity file must be under a path Docker can mount (on Docker Desktop, not `/tmp`).
 
 **A QA stack on the shared Postgres server.** Such a stack (its database on `soirely-shared`)
-has no `postgres` service of its own, so the command above refuses before it closes anything.
+has no running `postgres` service of its own, so the command above refuses before it closes anything.
 Never point `RESTORE_PROJECT` or `RESTORE_COMPOSE_FILE` at `soirely-shared`: there
 `$POSTGRES_DB` is the server's own `postgres` database, and the restore would drop it.
 Rehearse in a throwaway compose project that has its own `postgres`, `storage` and the
