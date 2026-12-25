@@ -22,7 +22,7 @@ import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverrides.tsx';
 import { PaymentsCard } from './SupportPayments.tsx';
 import { TrialAction, TrialDialog, TrialFact } from './SupportTrial.tsx';
-import { CardOf, CardState } from './supportBillingCards.tsx';
+import { CardOf, CardState, DidNotLoad } from './supportBillingCards.tsx';
 import { type CardRead, useCard } from './supportBillingRead.ts';
 import { changeValue, lastCell, meterCell, supportDay } from './supportBillingWords.ts';
 import '../../components/SettingsParts.css';
@@ -78,7 +78,6 @@ export function SupportBilling() {
         page,
         staff: staff === undefined ? now.staff : staff,
       }));
-      focusWhenFree(() => title.current);
     };
     api.supportBillingOrganisation(organisationId).then(
       ({ organisation, staff }) => answered({ kind: 'loaded', name: organisation.name }, staff),
@@ -96,13 +95,19 @@ export function SupportBilling() {
     };
   }, [organisationId, attempt]);
 
+  const { page, staff } = visit;
+
+  // After the commit that draws the answer: it can replace the loading title, and focus given to that one is lost.
+  useEffect(() => {
+    if (page.kind !== 'loading') focusWhenFree(() => title.current);
+  }, [page]);
+
   const retry = () => {
     setVisit({ ...visit, page: { kind: 'loading' } });
     setAttempt((n) => n + 1);
     focusWhenFree(() => title.current);
   };
 
-  const { page, staff } = visit;
   if (page.kind === 'refused') return <NotFound />;
 
   return (
@@ -184,15 +189,7 @@ function UnconfirmedBilling({
         {t('support.billing.title')}
       </h1>
       {failed ? (
-        <div className="sb-failed" role="alert">
-          <p className="sb-failed-line">
-            <Glyph name="alert" size={18} weight={2.2} />
-            {t('support.billing.failedLine')}
-          </p>
-          <button type="button" className="button" onClick={onRetry}>
-            {t('planAndBilling.tryAgain')}
-          </button>
-        </div>
+        <DidNotLoad line={t('support.billing.failedLine')} onRetry={onRetry} />
       ) : (
         <p className="sb-none" role="status">
           {t('support.billing.loading.page')}

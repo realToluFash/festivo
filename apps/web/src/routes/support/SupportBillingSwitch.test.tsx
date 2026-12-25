@@ -85,6 +85,20 @@ function server() {
   };
 }
 
+/** Runs a zero timeout at once, as a browser may before React commits: focus given ahead of the commit is then always lost. */
+function zeroTimeoutsRunAtOnce() {
+  const real = globalThis.setTimeout;
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+    run: () => void,
+    wait?: number,
+    ...rest: []
+  ) => {
+    if (wait !== 0) return real(run, wait, ...rest);
+    run();
+    return real(() => {}, 0);
+  }) as typeof setTimeout);
+}
+
 async function openA() {
   const router = createMemoryRouter(routes, {
     initialEntries: [`/support/organisations/${A.id}/billing`],
@@ -176,6 +190,7 @@ describe('Switching organisation on Billing in the support console (sc-207960)',
     expect(screen.getByRole('heading', { level: 1, name: 'Billing' })).toBeTruthy();
     expectNoOrganisation();
 
+    zeroTimeoutsRunAtOnce();
     await api.release('org-b/identity', identityOf(B));
     await expectWhole(B);
     expect(await screen.findByRole('button', { name: 'Grant credits…' })).toBeTruthy();
@@ -224,6 +239,8 @@ describe('Switching organisation on Billing in the support console (sc-207960)',
     await openA();
     api.hold('org-b/identity');
     follow(B.name);
+    await screen.findByText('Loading billing…');
+    zeroTimeoutsRunAtOnce();
     await api.release('org-b/identity', json(UNKNOWN, 404));
 
     const title = await screen.findByRole('heading', { level: 1, name: 'Organisation not found' });
