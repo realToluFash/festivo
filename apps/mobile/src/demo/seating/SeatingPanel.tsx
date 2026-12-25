@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useContext, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -14,12 +14,15 @@ import { OnOffSwitch } from '../../components/OnOffSwitch.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { Avatar, Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
-import { Text } from '../../components/Text.tsx';
+import { Text, TitleCap } from '../../components/Text.tsx';
+import { MeasuredWords } from '../../components/Title.tsx';
 import { breakableName, linesFor } from '../../kit/nameBreaks.ts';
+import { onePerLine } from '../../kit/seatingListColumns.ts';
+import { capUnderTitle } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { membersOf } from '../assistant/seatProposal.ts';
 import type { Action } from './SeatingActs.ts';
-import { CHAIR_HIT, free, overlapping } from './SeatingGeometry.ts';
+import { CHAIR_HIT, filled, free, overlapping, usable } from './SeatingGeometry.ts';
 import {
   type Seating,
   chairWord,
@@ -40,7 +43,6 @@ import {
   sectionName,
   sectionOf,
   sectionRowLine,
-  shapeChoice,
   shapeWord,
   titleLine,
   trayCount,
@@ -55,6 +57,7 @@ import { SeatingSectionActions } from '../../components/seating/SeatingSectionAc
 import {
   FieldBox,
   Notice,
+  SELECT_SIZE,
   SelectBox,
   StateMark,
   Swatch,
@@ -71,9 +74,13 @@ import {
   type Party,
   VENUE,
 } from './SeatingSample.ts';
+import { sectionIn } from './seatingFrameWords.ts';
+import { selectsHold } from './seatingValueRoom.ts';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
+
+const PANEL_GAP = 14;
 
 function Title({ title, line }: { title: string; line?: string }) {
   return (
@@ -174,6 +181,39 @@ function Two({ children }: { children: ReactNode }) {
 
 function Half({ children }: { children: ReactNode }) {
   return <View style={styles.half}>{children}</View>;
+}
+
+/** Two fields on one row while each select's value fits there whole, and one above the other once a word of either would split (sc-207371). */
+function SelectPair({
+  values,
+  first,
+  second,
+}: {
+  values: readonly string[];
+  first: ReactNode;
+  second: ReactNode;
+}) {
+  const [row, setRow] = useState(0);
+  const [word, setWord] = useState(0);
+  const cap = useContext(TitleCap);
+  const beside = selectsHold(row, word);
+
+  return (
+    <View
+      style={beside ? styles.two : styles.stack}
+      onLayout={(event) => setRow(event.nativeEvent.layout.width)}
+    >
+      <MeasuredWords
+        words={[onePerLine(values)]}
+        size={SELECT_SIZE}
+        weight="medium"
+        maxFontSizeMultiplier={cap == null ? undefined : capUnderTitle(cap, SELECT_SIZE)}
+        onWidth={(_, width) => setWord(width)}
+      />
+      <View style={beside && styles.half}>{first}</View>
+      <View style={beside && styles.half}>{second}</View>
+    </View>
+  );
 }
 
 function Small({ text }: { text: string }) {
@@ -616,35 +656,47 @@ function sizeOf(m: Seating, cm: number): string {
   return m.units === 'us' ? length(m, cm) : String(cm);
 }
 
+function SectionSelect({ m, go, it }: { m: Seating; go: Go; it: Item }) {
+  const words = useSeatingFrameWords();
+
+  return (
+    <SelectBox
+      label={words.section}
+      value={sectionIn(m, it, words)}
+      off={!editable(m)}
+      onOpen={() => go({ type: 'pop', pop: { kind: 'select', field: 'Section' } })}
+      testID="seating.select.section"
+    />
+  );
+}
+
 function TableFields({ m, go, it }: { m: Seating; go: Go; it: Item }) {
+  const words = useSeatingFrameWords();
+  const section = sectionIn(m, it, words);
   const field = fieldsOf(m, go, it);
   const off = !editable(m);
   const round = it.kind === 'round' || it.kind === 'cocktail';
   return (
     <>
-      <Title title={it.name} line={titleLine(m, it)} />
+      <Title
+        title={it.name}
+        line={say.titleLine(words.shape(it), section, words.of(filled(it), usable(it)))}
+      />
       <Notes m={m} it={it} />
       {field('Name', W.name, it.name)}
-      <Two>
-        <Half>
+      <SelectPair
+        values={[section, words.shapeValue(it.kind)]}
+        first={<SectionSelect m={m} go={go} it={it} />}
+        second={
           <SelectBox
-            label={W.section}
-            value={sectionName(m, it)}
-            off={off}
-            onOpen={() => go({ type: 'pop', pop: { kind: 'select', field: 'Section' } })}
-            testID="seating.select.section"
-          />
-        </Half>
-        <Half>
-          <SelectBox
-            label={W.shape}
-            value={shapeChoice(it)}
+            label={words.shapeLabel}
+            value={words.shapeValue(it.kind)}
             off={off}
             onOpen={() => go({ type: 'pop', pop: { kind: 'select', field: 'Shape' } })}
             testID="seating.select.shape"
           />
-        </Half>
-      </Two>
+        }
+      />
       {round ? (
         <Two>
           <Half>
@@ -763,6 +815,7 @@ function SeatStrip({ m, go, it }: { m: Seating; go: Go; it: Item }) {
 }
 
 function RowFields({ m, go, it }: { m: Seating; go: Go; it: Item }) {
+  const words = useSeatingFrameWords();
   const field = fieldsOf(m, go, it);
   const off = !editable(m);
   const chair = m.chair == null ? null : it.chairs[m.chair];
@@ -793,18 +846,11 @@ function RowFields({ m, go, it }: { m: Seating; go: Go; it: Item }) {
           {m.fields.errors.chair != null && <Notice words={m.fields.errors.chair} tone="red" />}
         </View>
       )}
-      <Two>
-        <Half>{field('Label', W.label, it.label)}</Half>
-        <Half>
-          <SelectBox
-            label={W.section}
-            value={sectionName(m, it)}
-            off={off}
-            onOpen={() => go({ type: 'pop', pop: { kind: 'select', field: 'Section' } })}
-            testID="seating.select.section"
-          />
-        </Half>
-      </Two>
+      <SelectPair
+        values={[sectionIn(m, it, words)]}
+        first={field('Label', W.label, it.label)}
+        second={<SectionSelect m={m} go={go} it={it} />}
+      />
       <Two>
         <Half>{field('Seats', W.seats, String(it.chairs.length))}</Half>
         <Half>{field('Spacing', W.spacing, sizeOf(m, it.spacing), 'cm')}</Half>
@@ -835,13 +881,7 @@ function SingleFields({ m, go, it }: { m: Seating; go: Go; it: Item }) {
       <Title title={it.name} line={say.singleLine(sectionName(m, it))} />
       <Notes m={m} it={it} />
       {field('Name', W.name, it.name)}
-      <SelectBox
-        label={W.section}
-        value={sectionName(m, it)}
-        off={off}
-        onOpen={() => go({ type: 'pop', pop: { kind: 'select', field: 'Section' } })}
-        testID="seating.select.section"
-      />
+      <SectionSelect m={m} go={go} it={it} />
       <View style={styles.stateRow}>
         <StateMark state={state} />
         <Text size={15} weight="semibold" style={styles.grow}>
@@ -1188,6 +1228,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: tokens.colorInset,
   },
+  stack: { gap: PANEL_GAP },
   two: { flexDirection: 'row', gap: tokens.spaceMd, alignItems: 'flex-start' },
   half: { flex: 1, minWidth: 0 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: tokens.spaceSm },
