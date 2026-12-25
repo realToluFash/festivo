@@ -427,9 +427,20 @@ A QA stack on the shared Postgres (`soirely-shared`) has no `postgres` service o
 the commands above do not fit it: `deploy/restore.sh` closes the API and then fails at
 "Replacing the database", where it runs `compose exec postgres`, and the API stays closed.
 Nothing is restored into the shared database. Rehearse on such a stack with a rendered
-compose file (`docker compose -p <project> config`) that adds a throwaway `postgres` service
-to the project and points the API's `DATABASE_URL` at it, and name that file in
-`RESTORE_COMPOSE_FILE`. The restore then runs against the throwaway database, never the shared one.
+compose file that gives the project a throwaway `postgres`, and name it in `RESTORE_COMPOSE_FILE`:
+
+1. Render from the base file only, `docker compose -p <project> -f compose.yaml config`. Without
+   `-f compose.yaml` the stack's `.env` adds the shared-stack file, which keeps the services on
+   the `soirely-shared-testers` network, where the shared server also answers to `postgres`.
+2. In the rendered file point `DATABASE_URL` at the throwaway on every service that has one
+   (`api`, `notification-worker`, `service-heartbeat`, `scheduler`): the restore starts each
+   it finds again at the end. Give the `postgres` volume a throwaway name too.
+3. Take the backup from the shared server first: run `backup.sh` with
+   `--network soirely-shared-testers` and PGUSER, PGPASSWORD and PGDATABASE from the stack's
+   `DATABASE_URL`. Then start the throwaway with
+   `docker compose -p <project> -f <rendered file> up -d --wait postgres`; `restore.sh` does not.
+4. Afterwards put the stack back with a plain `docker compose up -d`, then remove the throwaway
+   `postgres` container and its volume.
 
 ## Writing the scripts
 
