@@ -66,7 +66,8 @@ A type that puts a name in its payload declares it with the account's id
 (`NamesPeopleInterface::nameKeys()`), and an account email, whose words are already written, is
 sent with `naming:` everybody it names (`NamedPeople`). An answer kept for a tap is matched by
 id, or by the name the person goes by at that event where the answer gives a name alone
-(`ServiceTaps::forget()`).
+(`ServiceTaps::forget()`). Acceptance unlinks their roster entries, so it first records each
+one's id and name on the request (`AccountDeletion::$roster`). Removal finds them by that.
 
 A cue text's copy names somebody the host typed, with no account, and its delivery loses the
 number once it is charged. Its payload therefore keeps the number's keyed hash, which removal

@@ -90,7 +90,7 @@ final class AccountRemovalTest extends ApiTestCase
 
     /** Every other JSON column, and why no account's id is left in it. */
     private const array NOT_HOLDING = [
-        'erased or handed over by its own class' => ['assistant_interactions.resources', 'assistant_interactions.tools_offered', 'assistant_tool_calls.arguments', 'contracts.billing_contacts'],
+        'erased or handed over by its own class' => ['account_deletions.roster', 'assistant_interactions.resources', 'assistant_interactions.tools_offered', 'assistant_tool_calls.arguments', 'contracts.billing_contacts'],
         'kept on its own clock' => ['audit_entries.changes', 'unsent_deletions.subject_ids', 'notification_items.lines'],
         'ids of guests, events or messages' => [
             'guest_data_exports.record_ids', 'guest_data_retentions.run_event_ids', 'guest_data_retentions.run_service_event_ids', 'guest_data_retentions.run_staffing_event_ids', 'guest_erasures.event_ids', 'guest_erasures.guest_ids',

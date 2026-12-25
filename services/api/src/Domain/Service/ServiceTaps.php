@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Service;
 
 use App\Domain\Staff\RosterNames;
+use App\Entity\AccountDeletion;
 use App\Entity\Event;
 use App\Entity\ServiceTap;
 use App\Entity\StaffMember;
@@ -38,6 +39,7 @@ use Symfony\Component\Uid\Uuid;
  *
  * @phpstan-import-type Refused from ServiceTap
  * @phpstan-import-type StoredSlot from ServiceTap
+ * @phpstan-import-type RosterEntry from AccountDeletion
  */
 final readonly class ServiceTaps
 {
@@ -114,14 +116,24 @@ final readonly class ServiceTaps
         return (int) $this->connection->executeStatement('DELETE FROM service_taps WHERE made_at < :since', ['since' => $this->since()->format('Y-m-d H:i:s')]);
     }
 
-    /** Their account is being deleted: no answer still kept names them, on any event. One that did has an empty name, worded as a former member's when it is sent again (sc-206806). */
-    public function forget(User $user): void
+    /** @return list<RosterEntry> what `forget()` needs of their entries, read before acceptance unlinks them */
+    public function rosterOf(User $user): array
+    {
+        return Vec\map($this->rosterNames->entriesOf($user), static fn (StaffMember $entry): array => [
+            'event' => $entry->getEvent()->getId()->toRfc4122(),
+            'id' => $entry->getId()->toRfc4122(),
+            'name' => $entry->getFullName(),
+        ]);
+    }
+
+    /** @param list<RosterEntry> $unlinked their entries as acceptance found them. A name cleared is empty, worded as a former member's when it is sent again (sc-206806). */
+    public function forget(User $user, array $unlinked): void
     {
         foreach ($this->connection->fetchFirstColumn('SELECT DISTINCT event_id FROM service_taps') as $eventId) {
-            $event = $this->eventRepository->find(Type\string()->coerce($eventId));
+            $event = $this->eventRepository->findEvenDeleted(Uuid::fromString(Type\string()->coerce($eventId)));
 
             if (null !== $event) {
-                $this->forgetOn($event, $user);
+                $this->forgetOn($event, $user, Vec\filter($unlinked, static fn (array $entry): bool => $entry['event'] === $eventId));
             }
         }
     }
@@ -192,11 +204,19 @@ final readonly class ServiceTaps
         });
     }
 
-    private function forgetOn(Event $event, User $user): void
+    /** @param list<RosterEntry> $unlinked */
+    private function forgetOn(Event $event, User $user, array $unlinked): void
     {
-        $theirs = Vec\filter($this->staffMemberRepository->findOnEvent($event), $this->rosterNames->isTheirs($event, $user));
-        $ids = [$user->getId()->toRfc4122(), ...Vec\map($theirs, static fn (StaffMember $entry): string => $entry->getId()->toRfc4122())];
-        $names = Vec\filter([$user->getName(), ...Vec\map($theirs, static fn (StaffMember $entry): string => $entry->getFullName())], static fn (string $name): bool => '' !== $name);
+        $unlinkedIds = Vec\map($unlinked, static fn (array $entry): string => $entry['id']);
+        $isTheirs = $this->rosterNames->isTheirs($event, $user);
+        $theirs = Vec\filter($this->staffMemberRepository->findOnEvent($event), static fn (StaffMember $entry): bool => $isTheirs($entry) || Iter\contains($unlinkedIds, $entry->getId()->toRfc4122()));
+        $ids = [$user->getId()->toRfc4122(), ...$unlinkedIds, ...Vec\map($theirs, static fn (StaffMember $entry): string => $entry->getId()->toRfc4122())];
+        $names = Vec\filter([
+            $user->getName(),
+            ...Vec\map($unlinked, static fn (array $entry): string => $entry['name']),
+            ...Vec\map($theirs, static fn (StaffMember $entry): string => $entry->getFullName()),
+            ...$this->namesBeside($event, $ids),
+        ], static fn (string $name): bool => '' !== $name);
         $forgotten = static fn (string $name, ?string $id): string => Iter\contains(null === $id ? $names : $ids, $id ?? $name) ? '' : $name;
         $taps = Type\vec(Type\shape(['id' => Type\string(), 'answer' => Type\nullable(Type\string()), 'refused' => Type\nullable(Type\string())]))->coerce($this->connection->fetchAllAssociative(
             <<<'SQL'
@@ -229,6 +249,24 @@ final readonly class ServiceTaps
                 'refused' => null === $refused ? null : Json\encode($refused),
             ]);
         }
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<string> what the kept answers call them, which the host may have changed since
+     */
+    private function namesBeside(Event $event, array $ids): array
+    {
+        return Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
+            <<<'SQL'
+                SELECT DISTINCT found.name #>> '{}'
+                FROM service_taps,
+                     jsonb_path_query(COALESCE(answer, refused)::jsonb, '$.** ? (@.id == $ids[*]).name ? (@.type() == "string")', CAST(:ids AS jsonb)) AS found(name)
+                WHERE event_id = :event
+                SQL,
+            ['event' => $event->getId()->toRfc4122(), 'ids' => Json\encode(['ids' => $ids])],
+        ));
     }
 
     private function worded(string $name): string

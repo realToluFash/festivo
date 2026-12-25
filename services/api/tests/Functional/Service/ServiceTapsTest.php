@@ -9,11 +9,13 @@ use App\Domain\Service\RunOuts;
 use App\Domain\Service\ServiceTaps;
 use App\Domain\Staff\Model\StaffDetails;
 use App\Domain\Staff\StaffRoster;
+use App\Domain\User\AccountDeletion\AccountDeleter;
 use App\Domain\User\AccountDeletion\AccountRemover;
 use App\Entity\Event;
 use App\Entity\MenuCourse;
 use App\Entity\SeatingSection;
 use App\Entity\ServiceTap;
+use App\Entity\StaffMember;
 use App\Entity\StaffStation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
@@ -300,6 +302,39 @@ final class ServiceTapsTest extends ServiceTestCase
     }
 
     #[Test]
+    public function anEntryLinkedByAccountAloneIsInNoKeptAnswerOnceItsAccountIsAcceptedThenRemoved(): void
+    {
+        $bisi = $this->waiterOnTheSection();
+        $entry = $this->joinedByCode('Ify at the door');
+        $this->caller = $bisi;
+        $tray = $this->trayAtDishing();
+        $plate = Type\string()->coerce($tray['plates'][0]);
+        $this->mark($tray, $plate, 'plantain', 'on');
+        self::assertSame(1, $this->tapsHolding($entry));
+        self::assertSame(1, $this->tapsHolding('Ify at the door'));
+        $this->renamedOnTheRoster($entry, 'Ifeoma of the door');
+        $this->mark($tray, $plate, 'jollof rice', 'on');
+
+        self::em()->clear();
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        self::em()->wrapInTransaction(static fn () => self::service(AccountDeleter::class)->closeAgain($owner, new DateTimeImmutable('2027-03-06T19:00:00Z')));
+        self::em()->clear();
+        $unlinked = self::em()->find(StaffMember::class, Uuid::fromString($entry)) ?? self::fail('no entry');
+        self::assertNull($unlinked->getAccount());
+        $this->mark($tray, $plate, 'plantain', 'bringAfter');
+        self::assertSame(3, $this->tapsHolding($entry), 'an answer given after acceptance names them too');
+        $this->renamedOnTheRoster($entry, 'Ifeoma N');
+        self::em()->getConnection()->executeStatement('UPDATE events SET deleted_at = :now', ['now' => '2027-03-06 19:00:00']);
+        $this->forgetOwner();
+
+        foreach (['Ify at the door', 'Ifeoma of the door', self::LEAD, $this->owner->getId()->toRfc4122()] as $who) {
+            self::assertSame(0, $this->tapsHolding($who), $who . ' is in no kept answer');
+        }
+
+        self::assertSame(3, $this->tapsHolding($bisi->getName()), 'a colleague stays named');
+    }
+
+    #[Test]
     public function whatADeletedAccountDidReadsAsAFormerMembersAndIsUndoneOnlyWithServiceManage(): void
     {
         $tray = $this->trayAtDishing();
@@ -406,6 +441,31 @@ final class ServiceTapsTest extends ServiceTestCase
         $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
         self::service(StaffRoster::class)->add($event, new StaffDetails($name, null, 'owner@ire.events'), null, null, $owner, allowShared: true);
         self::em()->flush();
+    }
+
+    /** As JoinCodeShift leaves somebody with no verified number: on the roster with no contact, linked by account alone. */
+    private function joinedByCode(string $name): string
+    {
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $entry = self::service(StaffRoster::class)->add($event, new StaffDetails($name, null, null), null, null, $owner, allowShared: true);
+        $entry->linkAccount($owner);
+        $entry->setStation(self::em()->getRepository(StaffStation::class)->findOneBy(['event' => $event, 'kind' => StationKind::Section]));
+        self::em()->flush();
+
+        return $entry->getId()->toRfc4122();
+    }
+
+    private function renamedOnTheRoster(string $entry, string $name): void
+    {
+        self::em()->clear();
+        (self::em()->find(StaffMember::class, Uuid::fromString($entry)) ?? self::fail('no entry'))->rename($name);
+        self::em()->flush();
+    }
+
+    private function tapsHolding(string $who): int
+    {
+        return Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM service_taps WHERE COALESCE(answer, refused)::jsonb::text LIKE :who', ['who' => '%"' . $who . '"%']));
     }
 
     private function forgetOwner(): void

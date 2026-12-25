@@ -12,7 +12,11 @@ use Doctrine\ORM\Mapping as ORM;
 use SensitiveParameter;
 use Symfony\Component\Uid\Uuid;
 
-/** An accepted request to delete an account (sc-206806), one per account and gone with it. */
+/**
+ * An accepted request to delete an account (sc-206806), one per account and gone with it.
+ *
+ * @phpstan-type RosterEntry array{event: string, id: string, name: string}
+ */
 #[ORM\Entity]
 #[ORM\HasLifecycleCallbacks]
 #[ORM\Table(name: 'account_deletions')]
@@ -53,6 +57,10 @@ class AccountDeletion
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $appleTriedAt = null;
+
+    /** @var list<RosterEntry> as acceptance found them: it unlinks them, and removal still has to know them */
+    #[ORM\Column(type: Types::JSON)]
+    private array $roster = [];
 
     public function __construct(User $user, DateTimeImmutable $acceptedAt, ?string $proofHash)
     {
@@ -103,6 +111,18 @@ class AccountDeletion
     public function getAppleToken(): ?string
     {
         return $this->appleToken;
+    }
+
+    /** @return list<RosterEntry> */
+    public function getRoster(): array
+    {
+        return $this->roster;
+    }
+
+    /** @param list<RosterEntry> $roster */
+    public function setRoster(array $roster): void
+    {
+        $this->roster = $roster;
     }
 
     public function setAppleTriedAt(DateTimeImmutable $appleTriedAt): void

@@ -170,7 +170,7 @@ final readonly class AccountRemover
         $this->interactionEraser->eraseForAccount($user->getId());
         $this->memberNoticeEraser->forget($user->getId());
         $this->accountMailEraser->forget($user->getId());
-        $this->serviceTaps->forget($user);
+        $this->serviceTaps->forget($user, $this->accountDeletionRepository->findOneFor($user)?->getRoster() ?? []);
 
         foreach (self::NAMED as [$table, $by, $name]) {
             $this->connection->executeStatement(Str\format('UPDATE %1$s SET %3$s = \'\', %2$s = NULL WHERE %2$s = :user', $table, $by, $name), ['user' => $id]);

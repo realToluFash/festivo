@@ -7,6 +7,7 @@ namespace App\Domain\User\AccountDeletion;
 use App\Audit\Auditor;
 use App\Deletion\DeletionRecorder;
 use App\Domain\Organisation\Members\MemberActions;
+use App\Domain\Service\ServiceTaps;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\Model\AccountDeletionAccepted;
 use App\Domain\User\SignInMethods\RecentProof;
@@ -60,6 +61,7 @@ final readonly class AccountDeleter
         private AccountDeletionRepository $accountDeletionRepository,
         private MembershipRepository $membershipRepository,
         private ProviderIdentityRepository $providerIdentityRepository,
+        private ServiceTaps $serviceTaps,
         private DeletionRecorder $deletionRecorder,
         private Auditor $auditor,
         private AfterResponse $afterResponse,
@@ -89,6 +91,7 @@ final readonly class AccountDeleter
             $user->setDeletionAcceptedAt($now);
             $this->entityManager->persist($deletion);
             $this->auditor->record(self::ACCEPTED, 'User', $user->getId(), Actor::User, $user->getId(), $user->getName());
+            $deletion->setRoster($this->serviceTaps->rosterOf($user));
             $this->leaveEverywhere($user);
             $this->eventDispatcher->dispatch(new AccountDeletionAccepted($user, VerifiedContacts::emailsOf($user), VerifiedContacts::numbersOf($user)));
             $this->entityManager->flush();
@@ -114,6 +117,7 @@ final readonly class AccountDeleter
         $deletion->setApple($linked ? AppleRevocation::ByHand : AppleRevocation::NotLinked);
         $user->setDeletionAcceptedAt($acceptedAt);
         $this->entityManager->persist($deletion);
+        $deletion->setRoster($this->serviceTaps->rosterOf($user));
         $this->leaveEverywhere($user, quietly: true);
         $this->eventDispatcher->dispatch(new AccountDeletionAccepted($user, VerifiedContacts::emailsOf($user), VerifiedContacts::numbersOf($user)));
         $this->entityManager->flush();
