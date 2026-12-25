@@ -274,5 +274,13 @@
     "retentionNotice.hold": "Para deixar um evento fora desta execução, retenha-o antes de {instant}. Um proprietário ou um administrador pode fazê-lo em Definições > Dados e controlo > Eliminar os dados dos convidados após um evento, indicando um motivo. O evento fica fora de todas as execuções até um proprietário ou um administrador o libertar:",
     "retentionNotice.export": "Ninguém pode reter um evento no seu plano. Para guardar primeiro a lista de convidados de um evento, abra a página Convidados e escolha Exportar. Cada evento é exportado separadamente.",
     "retentionNotice.footer": "Recebe esta mensagem porque é proprietário ou administrador de {organisation}.",
-    "planEnquiry.trialEnds": "A organização está num teste do Enterprise até {day}."
+    "planEnquiry.trialEnds": "A organização está num teste do Enterprise até {day}.",
+    "account_deleted.subject": "Your Soirely account has been deleted",
+    "account_deleted.gone": "Your Soirely account was permanently deleted on {date}.",
+    "account_deleted.apple": "If Soirely still appears in your Apple Account, {link}.",
+    "account_deleted.apple_link": "follow Apple’s steps to remove it",
+    "account_deleted.kept": "Organisations keep shared work, hosts keep their staff records and Soirely keeps security records. If you accepted the Terms, Soirely also keeps proof that you accepted them. These records are kept for different periods. See what we keep and for how long in the {link}.",
+    "account_deleted.kept_link": "Privacy notice",
+    "account_deleted.not_you": "If you did not request this, email {mailbox}.",
+    "account_deleted.text": "Soirely: Your account was permanently deleted on {date}. If you did not request this, email {mailbox}."
 }

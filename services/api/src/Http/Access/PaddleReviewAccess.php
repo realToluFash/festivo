@@ -35,6 +35,11 @@ final readonly class PaddleReviewAccess
         'health',
         'pricing',
         'pricing_offer',
+        'public_account_deletion_passkey_options',
+        'public_account_deletion_phone',
+        'public_account_deletion_receipt',
+        'public_account_deletion_start',
+        'public_account_deletion_two_factor',
         'terms_in_force',
     ];
 

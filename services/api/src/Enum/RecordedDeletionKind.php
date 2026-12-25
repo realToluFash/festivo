@@ -14,4 +14,7 @@ enum RecordedDeletionKind: string
     case Companion = 'companion';
     case Invitation = 'invitation';
     case StaffMember = 'staff_member';
+    /** An account whose owner asked for it to be deleted, at the moment that was accepted; its removal is Account (sc-206806). */
+    case AccountClosing = 'account_closing';
+    case Account = 'account';
 }

@@ -9,8 +9,10 @@ use App\Domain\User\Model\IssuedTokens;
 use App\Domain\User\Model\SessionsEnded;
 use App\Entity\RefreshToken;
 use App\Entity\User;
+use App\Enum\ErrorCode;
 use App\Enum\IdentityProvider;
 use App\Http\Access\PaddleReviewAccess;
+use App\Http\Exception\ApiException;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
@@ -35,6 +37,9 @@ final readonly class TokenIssuer
     /** OpenID Connect's session id claim: the refresh chain, which every access token of the session shares. */
     public const string SESSION_CLAIM = 'sid';
 
+    public const string DELETION_CLAIM = 'account_deletion';
+
+    private const int DELETION_MINUTES = 30;
     private const int REFRESH_BYTES = 32;
 
     /** The User-Agent column, which a client can otherwise exceed at will. */
@@ -59,6 +64,7 @@ final readonly class TokenIssuer
     public function issueFor(User $user, ?Request $request = null, ?IdentityProvider $signedInWith = null, bool $endsWithGrants = false, bool $bySingleSignOn = false): IssuedTokens
     {
         $this->paddleReviewAccess->requireAccount($user);
+        self::refuseClosing($user);
 
         return $this->issue($user, null, $request, $signedInWith, $endsWithGrants, $bySingleSignOn);
     }
@@ -67,9 +73,27 @@ final readonly class TokenIssuer
     public function rotate(RefreshToken $used, ?Request $request = null): IssuedTokens
     {
         $this->paddleReviewAccess->requireAccount($used->getUser());
+        self::refuseClosing($used->getUser());
         $used->setRevokedAt(new DateTimeImmutable());
 
         return $this->issue($used->getUser(), $used->getChainId(), $request, $used->getSignedInWith(), $used->endsWithGrants(), $used->isBySingleSignOn());
+    }
+
+    /**
+     * For somebody who proved the account from the public page (sc-206806): it opens only what OpenToAccountDeletion marks, and nothing renews it.
+     *
+     * @return array{0: string, 1: DateTimeImmutable}
+     */
+    public function issueForDeletion(User $user): array
+    {
+        $this->paddleReviewAccess->requireAccount($user);
+        self::refuseClosing($user);
+        $expiresAt = $this->clock->now()->modify('+' . self::DELETION_MINUTES . ' minutes');
+
+        return [
+            $this->jwtTokenManager->createFromPayload($user, [self::SESSION_CLAIM => Uuid::v7()->toRfc4122(), self::DELETION_CLAIM => true, 'exp' => $expiresAt->getTimestamp()]),
+            $expiresAt,
+        ];
     }
 
     /** One session, ended from the devices list. The caller flushes. */
@@ -251,6 +275,14 @@ final readonly class TokenIssuer
         $this->ended(...$ended);
 
         return $ended;
+    }
+
+    /** The last line behind every way in: each has already refused it in its own words. */
+    private static function refuseClosing(User $user): void
+    {
+        if (null !== $user->getDeletionAcceptedAt()) {
+            throw new ApiException(ErrorCode::Unauthenticated, 'sign_in.session_ended');
+        }
     }
 
     private static function truncate(?string $userAgent): ?string

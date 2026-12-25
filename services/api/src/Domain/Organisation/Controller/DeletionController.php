@@ -13,6 +13,7 @@ use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Http\Access\OpenToAccountDeletion;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
@@ -41,6 +42,7 @@ final readonly class DeletionController
 
     /** The deadline a deletion sent now would get, written in the caller's zone. */
     #[Route('/api/orgs/{organisationId}/deletion', name: 'orgs_deletion', methods: ['GET'])]
+    #[OpenToAccountDeletion]
     #[InOrganisation(Permission::OrganisationManage)]
     public function preview(string $organisationId): JsonResponse
     {
@@ -54,6 +56,7 @@ final readonly class DeletionController
     }
 
     #[Route('/api/orgs/{organisationId}', name: 'orgs_delete', methods: ['DELETE'])]
+    #[OpenToAccountDeletion]
     #[InOrganisation(Permission::OrganisationManage)]
     public function delete(Request $request, string $organisationId): JsonResponse
     {

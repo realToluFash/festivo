@@ -196,6 +196,12 @@ final readonly class GuestSuppressions
         return $this->stoppedEverywhereSince($organisation, GuestChannel::Texts, $this->hashOf($number));
     }
 
+    /** STOP texted to Soirely's own number, whichever organisations switched texts back on since. */
+    public function hasStoppedEverywhere(string $number): bool
+    {
+        return false !== $this->connection->fetchOne('SELECT 1 FROM text_stops WHERE address_hash = :hash', ['hash' => $this->hashOf($number)]);
+    }
+
     private function stoppedEverywhereSince(Uuid $organisation, GuestChannel $channel, string $hash): ?DateTimeImmutable
     {
         if (GuestChannel::Texts !== $channel) {

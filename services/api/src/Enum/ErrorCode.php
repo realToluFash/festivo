@@ -238,6 +238,10 @@ enum ErrorCode: string
     case TwoFactorOff = 'two_factor_off';
     case TwoFactorRequired = 'two_factor_required';
     case ProofRequired = 'proof_required';
+    case AccountBeingDeleted = 'account_being_deleted';
+    case NoSuchAccount = 'no_such_account';
+    case OwnershipFirst = 'ownership_first';
+    case AppleConfirmationRequired = 'apple_confirmation_required';
     case OAuthOnly = 'oauth_only';
     case OAuthOnlyUnlinked = 'oauth_only_unlinked';
     case OrganisationTwoFactorRequired = 'organisation_two_factor_required';
@@ -270,12 +274,12 @@ enum ErrorCode: string
             self::BadRequest, self::IdempotencyKeyRequired, self::ExpectedRequired => 400,
             self::ValidationFailed => 422,
             self::MethodNotAllowed => 405,
-            self::NotFound, self::ResetLinkInvalid => 404,
+            self::NotFound, self::ResetLinkInvalid, self::NoSuchAccount => 404,
             self::ResetLinkUsed, self::ResetLinkExpired, self::RegistrationExpired => 410,
             self::Conflict, self::WhatsAppWindowClosed, self::PhoneTaken, self::ProviderTaken, self::LastSignInMethod, self::ProviderKeptByRule, self::TwoFactorAlreadyOn, self::TwoFactorNotEnrolled, self::TwoFactorOff, self::TwoFactorKeptByRule => 409,
             self::TwoFactorLastFactor, self::PasskeyLimit, self::PasskeysNotOffered => 409,
             self::RecoveryNobodyToApprove, self::RecoveryRequestClosed, self::RecoveryRequestProved, self::RecoveryRequestReplaced => 409,
-            self::LastOwner, self::TrayGiven, self::TeamMoved => 409,
+            self::LastOwner, self::OwnershipFirst, self::AppleConfirmationRequired, self::TrayGiven, self::TeamMoved => 409,
             self::AlreadyLinked, self::AddressLimitReached, self::AddressNotVerified, self::PrimaryAddress, self::LastVerifiedAddress => 409,
             self::RecoveryRequestInvalid => 404,
             self::InvitationNeedsEmail, self::PhoneAlternative => 409,
@@ -300,7 +304,7 @@ enum ErrorCode: string
             self::BillingManageRequired => 403,
             self::SeatingPlanExists, self::SeatingSectionLimit, self::SeatingLayoutLimit, self::SeatingItemsOutside, self::SeatingPlanTooDense, self::SeatingTableFull, self::SeatingTableShort, self::SeatingSeatTaken, self::SeatingUndoStale, self::SeatingTableGone, self::SeatingGuestsSeated, self::SeatingGuestNotWaiting, self::SeatingNoteSame, self::SeatingNoteReplaces, self::SeatingProposalChanged, self::SeatingNoProposal, self::ScheduleItemLimit, self::ScheduleHasItems, self::ScheduleSourceChanged, self::ItemStarted, self::PlaceNotOffered, self::MoveUndoStale, self::ItemNotStarted, self::ItemFinished, self::TrackBusy, self::GuestAlreadyListed, self::AudienceNameTaken, self::AudiencesFull, self::GuestArrived, self::ImportNotReversible, self::ImportReversed, self::CheckInClosed, self::StaffNumberShared, self::StaffJobStaffed, self::StaffJobWorked, self::StaffShiftWorked, self::StaffShiftFull, self::StaffWorksAs, self::StaffShiftOverlap, self::StaffOnShifts, self::RepliesClosed, self::RepliesOpen, self::GuestReplied, self::ReplyIsTheirs, self::ReplyChanged, self::WhatsAppOptedOut, self::GuestNotMarkedByHand, self::DishNameShared, self::DishInUse, self::MenuCourseLimit, self::MenuCoursePicked, self::MenuCourseLinked, self::MenuDishOnCourse, self::MenuSameOneDish, self::VariantLimit, self::VariantLastEveryone, self::ChoiceLimit, self::MealPicksClosed, self::MealPickRuledOut, self::MenuIsDefault, self::MenuDefaultMove, self::MenuChangeAsks, self::MenuEventOver => 409,
             self::Unauthenticated, self::InvalidCredentials, self::InvalidRefreshToken, self::OAuthTokenInvalid, self::TwoFactorChallengeInvalid, self::SessionTimedOut => 401,
-            self::Forbidden, self::SignupClosed, self::PermissionRequired, self::GrantNotHeld, self::TableNotYours, self::TrayNotYours, self::OwnEventRole, self::AccountUnverified, self::ProfileIncomplete, self::TwoFactorRequired, self::ProofRequired => 403,
+            self::Forbidden, self::SignupClosed, self::PermissionRequired, self::GrantNotHeld, self::TableNotYours, self::TrayNotYours, self::OwnEventRole, self::AccountUnverified, self::ProfileIncomplete, self::TwoFactorRequired, self::ProofRequired, self::AccountBeingDeleted => 403,
             self::OAuthOnly, self::OAuthOnlyUnlinked, self::SsoSignInRequired, self::OrganisationTwoFactorRequired, self::OrganisationTwoFactorOverdue, self::OwnerRequired, self::AssistantOff, self::AssistantNotOffered => 403,
             self::TooManyAttempts => 429,
             self::VerificationCodeInvalid, self::VerificationCodeExpired => 422,

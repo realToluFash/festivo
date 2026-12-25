@@ -274,5 +274,13 @@
     "retentionNotice.hold": "To keep an event out of this run, hold it back before {instant}. An owner or an admin can do this in Settings > Data and control > Delete guest data after an event, with a reason. It stays out of every run until an owner or an admin releases it:",
     "retentionNotice.export": "Nobody can hold an event back on your plan. To keep an event’s guest list first, open its Guests page and choose Export. Each event is exported on its own.",
     "retentionNotice.footer": "You're getting this because you are an owner or an admin of {organisation}.",
-    "planEnquiry.trialEnds": "The organisation is on an Enterprise trial until {day}."
+    "planEnquiry.trialEnds": "The organisation is on an Enterprise trial until {day}.",
+    "account_deleted.subject": "Your Soirely account has been deleted",
+    "account_deleted.gone": "Your Soirely account was permanently deleted on {date}.",
+    "account_deleted.apple": "If Soirely still appears in your Apple Account, {link}.",
+    "account_deleted.apple_link": "follow Apple’s steps to remove it",
+    "account_deleted.kept": "Organisations keep shared work, hosts keep their staff records and Soirely keeps security records. If you accepted the Terms, Soirely also keeps proof that you accepted them. These records are kept for different periods. See what we keep and for how long in the {link}.",
+    "account_deleted.kept_link": "Privacy notice",
+    "account_deleted.not_you": "If you did not request this, email {mailbox}.",
+    "account_deleted.text": "Soirely: Your account was permanently deleted on {date}. If you did not request this, email {mailbox}."
 }

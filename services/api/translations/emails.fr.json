@@ -274,5 +274,13 @@
     "retentionNotice.hold": "Pour garder un événement hors de cette exécution, mettez-le en attente avant le {instant}. Un propriétaire ou un administrateur peut le faire dans Paramètres > Données et contrôle > Supprimer les données des invités après un événement, en indiquant un motif. L’événement reste hors de toutes les exécutions jusqu’à ce qu’un propriétaire ou un administrateur le libère :",
     "retentionNotice.export": "Personne ne peut mettre un événement en attente avec votre forfait. Pour conserver d’abord la liste des invités d’un événement, ouvrez sa page Invités et choisissez Exporter. Chaque événement est exporté séparément.",
     "retentionNotice.footer": "Vous recevez ce message parce que vous êtes propriétaire ou administrateur de l’organisation {organisation}.",
-    "planEnquiry.trialEnds": "L’organisation est en essai Enterprise jusqu’au {day}."
+    "planEnquiry.trialEnds": "L’organisation est en essai Enterprise jusqu’au {day}.",
+    "account_deleted.subject": "Your Soirely account has been deleted",
+    "account_deleted.gone": "Your Soirely account was permanently deleted on {date}.",
+    "account_deleted.apple": "If Soirely still appears in your Apple Account, {link}.",
+    "account_deleted.apple_link": "follow Apple’s steps to remove it",
+    "account_deleted.kept": "Organisations keep shared work, hosts keep their staff records and Soirely keeps security records. If you accepted the Terms, Soirely also keeps proof that you accepted them. These records are kept for different periods. See what we keep and for how long in the {link}.",
+    "account_deleted.kept_link": "Privacy notice",
+    "account_deleted.not_you": "If you did not request this, email {mailbox}.",
+    "account_deleted.text": "Soirely: Your account was permanently deleted on {date}. If you did not request this, email {mailbox}."
 }

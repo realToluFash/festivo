@@ -289,6 +289,7 @@ services:
             $appleRedemptionEndpoint: '%env(OAUTH_APPLE_TOKEN_URI)%'
             $appleWebClientId: '%env(OAUTH_APPLE_WEB_CLIENT_ID)%'
     App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Integrations\OpenIdConnect\HttpCodeRedeemer'
+    App\Domain\User\Interfaces\AppleGrantsInterface: '@App\Integrations\OpenIdConnect\HttpAppleGrants'
     App\Integrations\OpenIdConnect\SigningKeysInterface: '@App\Integrations\OpenIdConnect\HttpSigningKeys'
     App\Domain\Organisation\Controller\SingleSignOnCallbackController:
         arguments:
@@ -745,6 +746,9 @@ when@test:
         App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer:
             public: true
         App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer'
+        App\Tests\Fixtures\OpenIdConnect\TestAppleGrants:
+            public: true
+        App\Domain\User\Interfaces\AppleGrantsInterface: '@App\Tests\Fixtures\OpenIdConnect\TestAppleGrants'
 
         # No test sends a text; what would have been sent is kept for the test to read, with who it was sent for.
         App\Domain\User\Verification\RecordingTextMessageSender:

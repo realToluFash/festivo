@@ -245,5 +245,9 @@
     "contact_invalid": "Enter an email address, or a mobile number with its country code.",
     "team_moved": "{lead} has just put {name} on {station}.",
     "station_not_worked": "{name}'s access does not work {station}.",
-    "terms_not_accepted": "The Terms in force were not accepted."
+    "terms_not_accepted": "The Terms in force were not accepted.",
+    "account_being_deleted": "This account is being deleted.",
+    "no_such_account": "There is no such Soirely account.",
+    "ownership_first": "An organisation needs a new owner first.",
+    "apple_confirmation_required": "Apple needs to confirm this."
 }

@@ -59,6 +59,10 @@ class PhoneSignIn implements TextableContact
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $adultConfirmed = false;
 
+    /** Proves a number to delete its account: it is asked no age, and signs nobody in (sc-206806). */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $forDeletion = false;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $provedAt = null;
 
@@ -81,6 +85,14 @@ class PhoneSignIn implements TextableContact
     public static function throughLink(#[SensitiveParameter] string $handleHash, StaffMember $entry, string $number, ?string $countryCode, string $locale, DateTimeImmutable $now): self
     {
         return new self($handleHash, $number, $countryCode, $entry, null, null, $locale, $now);
+    }
+
+    public static function forDeletion(#[SensitiveParameter] string $handleHash, string $number, ?string $countryCode, string $locale, DateTimeImmutable $now): self
+    {
+        $signIn = new self($handleHash, $number, $countryCode, null, null, null, $locale, $now);
+        $signIn->forDeletion = true;
+
+        return $signIn;
     }
 
     public static function throughDoorCode(#[SensitiveParameter] string $handleHash, DoorCode $doorCode, string $number, ?string $countryCode, string $typedName, string $locale, DateTimeImmutable $now): self
@@ -148,6 +160,11 @@ class PhoneSignIn implements TextableContact
     public function confirmAdult(): void
     {
         $this->adultConfirmed = true;
+    }
+
+    public function isForDeletion(): bool
+    {
+        return $this->forDeletion;
     }
 
     public function isAdultConfirmed(): bool

@@ -36,6 +36,9 @@ final readonly class AccessListener
     /** The event an InEvent route resolved, for loading its sub-resources through it. */
     public const string EVENT = '_access_event';
 
+    /** On the security token of a session given only to delete the account it names (sc-206806). */
+    public const string DELETION_ONLY = '_deletion_only';
+
     public function __construct(
         private Security $security,
         private OnboardingGateInterface $onboardingGate,
@@ -58,6 +61,7 @@ final readonly class AccessListener
         }
 
         $policy = $this->policyOf($event, $route);
+        $this->requireOpenToDeletion($event);
         $this->paddleReviewAccess->requireRoute($route, $policy instanceof PublicAccess);
 
         match (true) {
@@ -160,6 +164,11 @@ final readonly class AccessListener
         }
 
         $this->paddleReviewAccess->requireAccount($user);
+
+        if (null !== $user->getDeletionAcceptedAt()) {
+            throw new ApiException(ErrorCode::Unauthenticated, 'sign_in.session_ended', headers: ['WWW-Authenticate' => 'Bearer']);
+        }
+
         $refusal = $this->onboardingGate->refusalFor($user, $route, $onAnEvent);
 
         if (null !== $refusal) {
@@ -172,6 +181,13 @@ final readonly class AccessListener
         }
 
         return $user;
+    }
+
+    private function requireOpenToDeletion(ControllerEvent $event): void
+    {
+        if (true === $this->security->getToken()?->hasAttribute(self::DELETION_ONLY) && [] === $event->getAttributes(OpenToAccountDeletion::class)) {
+            throw ApiException::forbidden();
+        }
     }
 
     private function policyOf(ControllerEvent $event, string $route): Policy
