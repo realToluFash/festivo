@@ -54,6 +54,16 @@ describe('the room takes its strip from the widths it lays out (sc-204115)', () 
     for (const room of rooms) expect(room).toContain('strip={strip}');
   });
 
+  it('scrolls the sharing card under the pinned strip on its side, and never pins it above the List too (#209766)', () => {
+    expect(body('RoomOutside')).toMatch(
+      /\{controls\}\s*<View[^\n]*>\{sharing\}<\/View>\s*\{room\}/,
+    );
+    expect(tablet).toMatch(
+      /\{!strip\.shown && \(\s*<View[^\n]*>\s*<ShareCard m=\{m\} place="side" \/>/,
+    );
+    expect(tablet.match(/place="side"/g)).toHaveLength(1);
+  });
+
   it('keeps each width under its own name', () => {
     for (const [report, part] of [
       ['onViews', 'views'],

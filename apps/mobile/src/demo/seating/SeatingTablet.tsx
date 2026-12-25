@@ -1,10 +1,19 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Keyboard,
   type LayoutRectangle,
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
   View,
@@ -34,6 +43,7 @@ import {
 import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { CardBackdrop } from '../../components/EventCard.tsx';
@@ -576,6 +586,7 @@ function RoomOutside({
   m,
   go,
   inside,
+  sharing,
   strip,
   scrolls,
   held,
@@ -584,6 +595,7 @@ function RoomOutside({
   m: Seating;
   go: Go;
   inside: ReactNode;
+  sharing: ReactNode;
   strip: Strip;
   scrolls: boolean;
   held: boolean;
@@ -593,6 +605,16 @@ function RoomOutside({
   const plan = ready && m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
   const foot = plan && (addBarShown(m) || p != null);
+  const column = useRef<ScrollViewInstance>(null);
+  const reduced = useReducedMotion();
+  const [sharingHeight, setSharingHeight] = useState(0);
+  const passSharing = useEffectEvent(() =>
+    column.current?.scrollTo({ y: sharingHeight, animated: !reduced }),
+  );
+  const asks = (m.picked != null || m.placing != null) && sharingHeight > 0;
+  useEffect(() => {
+    if (asks) passSharing();
+  }, [asks]);
   const controls = (ready || m.load === 'loading') && (
     <View style={styles.stripPinned}>
       <View style={styles.strip} testID="seating.strip">
@@ -661,6 +683,7 @@ function RoomOutside({
     );
   return (
     <ScrollView
+      ref={column}
       style={styles.grow}
       contentContainerStyle={styles.roomScroll}
       stickyHeaderIndices={controls === false ? [] : [0]}
@@ -669,6 +692,7 @@ function RoomOutside({
       testID="seating.roomScroll"
     >
       {controls}
+      <View onLayout={(e) => setSharingHeight(e.nativeEvent.layout.height)}>{sharing}</View>
       {room}
     </ScrollView>
   );
@@ -679,6 +703,7 @@ function RoomArea({
   go,
   event,
   style,
+  sharing,
   strip,
   scrolls = false,
   held,
@@ -688,6 +713,8 @@ function RoomArea({
   go: Go;
   event: EventShown;
   style: object;
+  /** Share tables with guests, where it scrolls with the column under the pinned View switch and Print. */
+  sharing?: ReactNode;
   strip: Strip;
   /** Whether the room is a column that scrolls by itself, rather than part of a page that does. */
   scrolls?: boolean;
@@ -789,6 +816,7 @@ function RoomArea({
           m={m}
           go={go}
           inside={inside}
+          sharing={sharing}
           strip={strip}
           scrolls={scrolls}
           held={held}
@@ -1133,6 +1161,11 @@ export function SeatingTablet({
   useEffect(() => {
     if (m.offline) Keyboard.dismiss();
   }, [m.offline]);
+  const sharing = m.load === 'ready' && (
+    <View style={styles.stripLine}>
+      <ShareCard m={m} place="phone" />
+    </View>
+  );
   if (layout === 'landscape')
     return (
       <EventFrame
@@ -1190,9 +1223,11 @@ export function SeatingTablet({
               </>
             )}
           </View>
-          <View style={seatingKeyboard.cover > 0 && styles.away}>
-            <ShareCard m={m} place="side" />
-          </View>
+          {!strip.shown && (
+            <View style={seatingKeyboard.cover > 0 && styles.away}>
+              <ShareCard m={m} place="side" />
+            </View>
+          )}
           <View onLayout={seatingKeyboard.measureBanner}>
             <SeatBanner />
           </View>
@@ -1202,6 +1237,7 @@ export function SeatingTablet({
               go={go}
               event={event}
               style={styles.grow}
+              sharing={sharing}
               strip={strip}
               scrolls
               held={held}
