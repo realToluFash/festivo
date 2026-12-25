@@ -117,6 +117,7 @@ export function useShareSend({
         () => true,
       );
       if (!online) {
+        await sendingSaid();
         step({ type: 'failed' });
         return;
       }

@@ -120,6 +120,31 @@ describe('sending the change (sc-209020)', () => {
     expect(write).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ['an answer', () => undefined],
+    ['a refusal', () => write.mockRejectedValue(new ApiUnreachableError(new TypeError('gone')))],
+    [
+      'no connection',
+      () => vi.mocked(getNetworkStateAsync).mockResolvedValue({ isConnected: false }),
+    ],
+  ])('keeps the button sending until its words are said, with %s', async (_, arrange) => {
+    arrange();
+    let said = () => {};
+    const words = new Promise<void>((resolve) => {
+      said = resolve;
+    });
+    const sendingSaid = vi.fn(() => words);
+    act(() => sharing.step({ type: 'ask', act: 'share' }));
+    await act(async () => {
+      void share.send(sendingSaid);
+      await vi.waitFor(() => expect(sendingSaid).toHaveBeenCalledOnce());
+    });
+    expect(sharing.standing.stage).toBe('sending');
+
+    await act(async () => said());
+    expect(sharing.standing.stage).not.toBe('sending');
+  });
+
   it('takes seating.manage alone off the event on a 403', async () => {
     write.mockRejectedValue(new ApiError({ type: 'about:blank', title: '', status: 403 }));
     await press();
