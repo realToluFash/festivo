@@ -143,7 +143,6 @@ import { W as MW } from '../messages/MessagesWords.ts';
 import type { SeatingState } from '../seating/SeatingModel.ts';
 import { startOf as seatingStart } from '../seating/SeatingStart.ts';
 import { SeatingScreen } from '../seating/SeatingScreen.tsx';
-import { NeedsCard } from '../shareTables/NeedsCard.tsx';
 import { SharingContext, useSharing } from '../shareTables/Sharing.tsx';
 import {
   SHARE_WORDS,
@@ -747,37 +746,31 @@ export function EventScreen({
           event.timeZone,
           dateLocale(),
           t,
+        ).map((need) =>
+          need.key.endsWith(`|${SHARE_WORDS.milestone}`)
+            ? { ...need, opens: 'seating' as const }
+            : need,
         )
       : [];
   const needsMessages =
     sharingReader !== 'noMessages' && canActOnMessages(needsReader, m)
       ? messagesReadOf(m, messagesHere, messagesLoad)
       : null;
-  const shareRow = needs.find((need) => need.key.endsWith(`|${SHARE_WORDS.milestone}`));
-  const needsYou =
-    shareRow != null ? (
-      <NeedsCard
-        rows={needs}
-        opens={shareRow.key}
-        messages={needsMessages}
-        onOpen={() => {
-          setToShare(true);
-          setAt('seating');
-        }}
-        onOpenMessages={() => setAt('messages')}
-        t={t}
-      />
-    ) : (
-      <EventNeedsCard
-        dates={needsDates}
-        rows={needs}
-        messages={needsMessages}
-        onRetryDates={() => setNeedsDates('loaded')}
-        onRetryMessages={() => setMessagesLoad('loaded')}
-        onOpenMessages={() => setAt('messages')}
-        t={t}
-      />
-    );
+  const needsYou = (
+    <EventNeedsCard
+      dates={needsDates}
+      rows={needs}
+      messages={needsMessages}
+      onRetryDates={() => setNeedsDates('loaded')}
+      onRetryMessages={() => setMessagesLoad('loaded')}
+      onOpenMessages={() => setAt('messages')}
+      onOpenSeating={() => {
+        setToShare(true);
+        setAt('seating');
+      }}
+      t={t}
+    />
+  );
   const thankYou = shown.phase === 'finished' && !shown.calledOff && cardShown(thanks) && (
     <ThankYouCard
       event={shown}

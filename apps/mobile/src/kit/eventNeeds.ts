@@ -10,6 +10,8 @@ export interface EventNeed {
   title: string;
   due: string;
   late: boolean;
+  /** Share tables, the only date Seating gives a person, opens the event's Seating (sc-209020). */
+  opens?: 'seating';
 }
 
 type DayWords = (day: string, withYear: boolean) => string;
@@ -37,6 +39,7 @@ export function eventNeeds(
         title: milestone.title,
         due,
         late,
+        ...(milestone.area === 'seating' && { opens: 'seating' as const }),
       };
     });
 }

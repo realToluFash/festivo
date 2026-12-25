@@ -10,16 +10,13 @@ import { oneUnseated, startOf } from '../seating/SeatingStart.ts';
 import {
   SHARE_BOARDS,
   SHARE_DUE,
-  SHARE_WORDS as W,
   type ShareAction,
   type ShareAnswer,
   type Sharing,
-  isPassed,
   noticeAfter,
   permissionsAfter,
   reduceShare,
   shareCounts,
-  shareDay,
   shareMilestones,
   shareStart,
   shareStateOf,
@@ -104,7 +101,7 @@ describe('an answer that was lost', () => {
 
   it('keeps the check when the check fails', () => {
     const still = check({ ...answer(pressed(due, 'share', 'lostDone')), checksLost: 1 });
-    expect(still).toMatchObject({ stage: 'unsure', still: true, sharedOn: null });
+    expect(still).toMatchObject({ stage: 'unsure', missed: 1, sharedOn: null });
     expect(check(still).sharedOn).toBe(TODAY);
   });
 });
@@ -143,11 +140,6 @@ describe('the counts', () => {
     expect(shareCounts(oneUnseated(startOf(null, layout)))).toEqual({ seated: 95, unseated: 1 });
     expect(shareCounts(startOf('everyoneSeated', layout))).toEqual({ seated: 96, unseated: 0 });
   });
-
-  it('read one and several', () => {
-    expect(W.askUnseated(1)).toMatch(/^1 guest who is coming doesn’t have a seat yet\./);
-    expect(W.askUnseated(12)).toMatch(/^12 guests who are coming don’t have a seat yet\./);
-  });
 });
 
 describe('the milestone', () => {
@@ -166,13 +158,6 @@ describe('the milestone', () => {
   it('comes back with its date after stopping', () => {
     const back = answer(pressed(shared, 'stop'));
     expect(shareMilestones(back, ZONE)).toEqual(shareMilestones(due, ZONE));
-  });
-
-  it('has passed only while nothing is shared', () => {
-    expect(isPassed(sharingOf('sharePassed'), TODAY)).toBe(true);
-    expect(isPassed(due, TODAY)).toBe(false);
-    expect(isPassed({ by: '2026-11-02', sharedOn: TODAY }, TODAY)).toBe(false);
-    expect(shareDay(SHARE_DUE)).toBe('Wed, Nov 4');
   });
 
   describe('as a row in Needs you', () => {

@@ -113,19 +113,29 @@ export function useTellGuests({
     setTelling((was) => ({ count: (was?.count ?? 0) + 1, open: true, fromBanner }));
   };
 
-  async function offerLink(
-    guestId: string,
+  async function offerScope(
+    scope: ChangeNoticeScope,
     from: RefObject<ScreenReaderTarget | null>,
     afterSend: () => void,
     stillOpen: () => boolean,
   ): Promise<void> {
     if (!can) return;
-    const scope: ChangeNoticeScope = { kind: 'link', guestId };
     const pending = await api.untoldChanges(eventId, scope).catch(() => null);
     if (!stillOpen() || pending == null || pending.guests === 0) return;
     setLink({ scope, opener: from, afterSend });
     setTelling((was) => ({ count: (was?.count ?? 0) + 1, open: true, fromBanner: false }));
   }
+
+  const offerLink = (
+    guestId: string,
+    from: RefObject<ScreenReaderTarget | null>,
+    afterSend: () => void,
+    stillOpen: () => boolean,
+  ) => offerScope({ kind: 'link', guestId }, from, afterSend, stillOpen);
+
+  /** After a share Seating saw confirmed (sc-209020): the tables' notice alone, as the web offers it. */
+  const offerTables = (from: RefObject<ScreenReaderTarget | null>, stillOpen: () => boolean) =>
+    offerScope({ kind: 'tables' }, from, () => undefined, stillOpen);
 
   /** After a save guests rely on: the sheet opens only when something is left to tell. */
   const offer = useCallback(
@@ -208,7 +218,7 @@ export function useTellGuests({
     />
   );
 
-  return { banner, sheet, offer, offerLink, sent };
+  return { banner, sheet, offer, offerLink, offerTables, reload, sent };
 }
 
 /** Guests have not been told yet: each untold change on its own line, with Tell them and Dismiss (`untoldEvent`, `untoldMerged`). */

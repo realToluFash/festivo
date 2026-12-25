@@ -64,7 +64,7 @@ appId: host.exp.Exponent
 - tapOn:
     id: organisation.transfer.send
 - extendedWaitUntil:
-    visible: '(?:That code did not work|Ese código no ha funcionado|Ce code n’a pas fonctionné|Esse código não funcionou).*'
+    visible: '(?:That code did not work|Ese código no ha funcionado|Ce code n’a pas fonctionné|Esse código não funcionou)\.'
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: code-refused
