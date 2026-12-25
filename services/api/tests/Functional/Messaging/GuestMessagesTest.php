@@ -38,12 +38,14 @@ use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\KeyedAction;
 use App\Enum\MailProviderReport;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\Permission;
 use App\Enum\SeededRole;
 use App\Enum\UsageKind;
+use App\Http\ClosedAttempts;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Billing\ScriptedSmsPriceList;
@@ -205,7 +207,7 @@ final class GuestMessagesTest extends ApiTestCase
 
         $elsewhere = DriverManager::getConnection($connection->getParams());
         $elsewhere->beginTransaction();
-        $elsewhere->executeStatement('SELECT pg_advisory_xact_lock(hashtextextended(:hold, 0))', ['hold' => GuestMessageAttempts::lockFor($event, $this->owner, 'key-raced')]);
+        $elsewhere->executeStatement('SELECT pg_advisory_xact_lock(hashtextextended(:hold, 0))', ['hold' => ClosedAttempts::lockFor(KeyedAction::GuestMessage, $event, $this->owner, 'key-raced')]);
         $connection->executeStatement("SET lock_timeout = '500ms'");
 
         try {

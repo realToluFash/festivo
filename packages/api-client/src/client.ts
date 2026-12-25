@@ -6750,7 +6750,7 @@ export class ApiClient {
     return asFinalNumbers(body?.finalNumbers);
   }
 
-  /** Give final numbers…: the PDF as `kitchenSheetPdf` makes it, recorded as given; 503 records nothing. Refused 403 without menu.manage. With a `key`, a lost answer can be asked about with `kitchenCopyAttempt`, which refuses that key 409 once it has said nothing was saved (sc-209019). */
+  /** Give final numbers…: the PDF as `kitchenSheetPdf` makes it, recorded as given; `service_unavailable` records nothing, then or later. Refused 403 without menu.manage. With a `key`, a lost answer can be asked about with `kitchenCopyAttempt`, which refuses that key 409 once it has said nothing was saved (sc-209019). */
   async giveFinalNumbers(
     eventId: string,
     key?: string,

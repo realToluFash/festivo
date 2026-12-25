@@ -15,8 +15,11 @@ use App\Entity\MenuCourse;
 use App\Entity\MenuDish;
 use App\Entity\Organisation;
 use App\Entity\User;
+use App\Enum\ErrorCode;
+use App\Enum\KeyedAction;
 use App\Enum\NeedKind;
 use App\Enum\Permission;
+use App\Http\ClosedAttempts;
 use App\Pdf\Deadline;
 use App\Pdf\Interfaces\PdfMakerInterface;
 use App\Pdf\WeasyPrint;
@@ -332,6 +335,34 @@ final class FinalNumbersTest extends ApiTestCase
     }
 
     #[Test]
+    public function aKeyThatRecordedACopyNeverAnswersThatNothingWasRecorded(): void
+    {
+        $this->give('key-twice');
+        $copies = $this->copyIds();
+        self::service(ScriptedPdfMaker::class)->takeDown();
+
+        $this->as('POST', $this->sheetPath() . '/copies', headers: ['HTTP_IDEMPOTENCY_KEY' => 'key-twice']);
+
+        self::assertSame([500, ErrorCode::InternalError->type()], [$this->statusCode(), $this->last()['type'] ?? null]);
+        self::assertSame($copies, $this->copyIds());
+        self::assertSame(['saved', $copies[0]], [$this->attempt('key-twice')['state'] ?? null, $this->last()['copyId'] ?? null]);
+    }
+
+    #[Test]
+    public function aKeyToldItsPdfCouldNotBeMadeCanRecordNothingLater(): void
+    {
+        $maker = self::service(ScriptedPdfMaker::class);
+        $maker->through(new WeasyPrint('/no/such/weasyprint'));
+        $this->as('POST', $this->sheetPath() . '/copies', headers: ['HTTP_IDEMPOTENCY_KEY' => 'key-failed']);
+        self::assertSame([503, ErrorCode::ServiceUnavailable->type()], [$this->statusCode(), $this->last()['type'] ?? null]);
+
+        $maker->answer('%PDF-1.7');
+        $this->as('POST', $this->sheetPath() . '/copies', headers: ['HTTP_IDEMPOTENCY_KEY' => 'key-failed']);
+        self::assertSame(409, $this->statusCode(), 'the same request arriving again');
+        self::assertSame([], $this->copyIds());
+    }
+
+    #[Test]
     public function aPressCheckedWhileItsPdfIsMadeRecordsNothingAndTheRetryRecordsOne(): void
     {
         $this->due('2026-10-10');
@@ -390,7 +421,7 @@ final class FinalNumbersTest extends ApiTestCase
 
         $elsewhere = DriverManager::getConnection($connection->getParams());
         $elsewhere->beginTransaction();
-        $elsewhere->executeStatement('SELECT pg_advisory_xact_lock(hashtextextended(:hold, 0))', ['hold' => KitchenCopyAttempts::lockFor($event, $this->owner, 'key-raced')]);
+        $elsewhere->executeStatement('SELECT pg_advisory_xact_lock(hashtextextended(:hold, 0))', ['hold' => ClosedAttempts::lockFor(KeyedAction::KitchenCopy, $event, $this->owner, 'key-raced')]);
         $connection->executeStatement("SET lock_timeout = '500ms'");
 
         try {
