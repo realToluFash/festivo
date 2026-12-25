@@ -53,6 +53,12 @@ describe('compose.yaml', () => {
     );
   });
 
+  it('copies the store\'s objects to a volume and puts them back, as LocalStack keeps none (sc-205453)', () => {
+    expect(stack.storage.volumes).toContain('./infra/storage/persist.py:/etc/localstack/persist.py:ro');
+    expect(stack.storage.volumes).toContain('storage-data:/persist');
+    expect(stack.storage.environment.PERSIST_BUCKETS).toContain('soirely-private-test');
+  });
+
   it('loads the mocks each time Smocker starts, as they are lost with the process', () => {
     expect(stack.smocker.volumes).toContain('./infra/smocker:/mocks:ro');
     expect(stack.smocker.command.at(-1)).toContain('--post-file /tmp/mocks.yml');

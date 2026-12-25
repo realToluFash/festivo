@@ -96,7 +96,11 @@ the stack never deletes their files.
 > production — but do not use this stack to check whether something is private.
 
 The setup is `infra/storage/ready.d/buckets.sh`, which LocalStack runs on every start,
-so the buckets come back after Docker restarts. After changing it, recreate the store:
+so the buckets come back after Docker restarts. LocalStack keeps no objects of its own, so
+`infra/storage/persist.py` copies them (with content types) to the `storage-data` volume every
+5 seconds and puts them back before the store reports ready: uploaded covers survive a restart or
+`--force-recreate` of the store, and a stop loses at most the last few seconds. `down -v` removes
+the volume, and the files with it. After changing the setup, recreate the store:
 
 ```bash
 docker compose up -d --force-recreate --wait storage

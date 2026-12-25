@@ -404,10 +404,17 @@ services:
       CORS_WEB_ORIGIN: ${CORS_WEB_ORIGIN:-http://localhost:5173}
       # Checked, so a URL signed for one host and sent to another is refused here as it is on S3 (sc-1055).
       S3_SKIP_SIGNATURE_VALIDATION: 0
+      PERSIST_DIR: /persist
+      # The API suite's own bucket too (see buckets.sh).
+      PERSIST_BUCKETS: ${STORAGE_BUCKET_PUBLIC:-soirely-public} ${STORAGE_BUCKET_PRIVATE:-soirely-private} soirely-private-test
+      PERSIST_INTERVAL: 5
     ports:
       - '${STORAGE_PORT:-4566}:4566'
     volumes:
       - ./infra/storage/ready.d:/etc/localstack/init/ready.d:ro
+      - ./infra/storage/persist.py:/etc/localstack/persist.py:ro
+      # The objects, copied here by persist.py: LocalStack keeps none of its own (sc-205453).
+      - storage-data:/persist
     healthcheck:
       # Accepts "available" (ready, unused) and "running" (ready, used). Matching
       # only the first reports a working stack as unhealthy the moment anything
@@ -600,3 +607,4 @@ volumes:
   redis-data:
   mercure-data:
   mercure-config:
+  storage-data:
