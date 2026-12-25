@@ -423,6 +423,14 @@ RESTORE_KEY=… RESTORE_SECRET=… RESTORE_PROJECT=soirely-qa RESTORE_COMPOSE_FI
 
 The identity file must be under a path Docker can mount (on Docker Desktop, not `/tmp`).
 
+A QA stack on the shared Postgres (`soirely-shared`) has no `postgres` service of its own, so
+the commands above do not fit it: `deploy/restore.sh` closes the API and then fails at
+"Replacing the database", where it runs `compose exec postgres`, and the API stays closed.
+Nothing is restored into the shared database. Rehearse on such a stack with a rendered
+compose file (`docker compose -p <project> config`) that adds a throwaway `postgres` service
+to the project and points the API's `DATABASE_URL` at it, and name that file in
+`RESTORE_COMPOSE_FILE`. The restore then runs against the throwaway database, never the shared one.
+
 ## Writing the scripts
 
 - Never pipe a command into `grep -q` under `set -o pipefail`. `grep -q` exits at its
