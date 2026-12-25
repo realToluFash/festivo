@@ -735,7 +735,7 @@ function Row({
   );
   const pasted = (
     <p className="gi-in-file">
-      <span className="gi-in-file-word">{CW.asPasted}</span>
+      <span className="gi-in-file-word">{CW.asPasted}</span>{' '}
       <span className="gi-in-file-value">{row.line}</span>
     </p>
   );

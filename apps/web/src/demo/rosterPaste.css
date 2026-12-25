@@ -127,6 +127,10 @@
   white-space: pre-line;
 }
 
+.rp .gi-in-file {
+  display: block;
+}
+
 .rp .gi-refused p {
   margin: 0;
 }
@@ -206,6 +210,7 @@
   }
 
   .rp-issue .gs-pill.gi-pill {
+    align-self: stretch;
     min-height: 48px;
   }
 
