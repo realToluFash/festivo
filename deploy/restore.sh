@@ -35,6 +35,8 @@ fi
 # grep's early exit breaks compose's pipe, and the service is silently left open.
 services=$'\n'"$("${compose[@]}" config --services)"$'\n'
 [[ "$services" == *$'\n'api$'\n'* ]] || { echo "The compose project has no api service, so nothing could be closed." >&2; exit 1; }
+running=$'\n'"$("${compose[@]}" ps --status running --services)"$'\n'
+[[ "$running" == *$'\n'postgres$'\n'* ]] || { echo "The compose project has no running postgres service (a QA stack on the shared server, soirely-shared, has none), so nothing is closed. Never point this at soirely-shared: there the database is the server's own postgres. Rehearse in a throwaway project with its own Postgres (deploy/README.md, Rehearsed)." >&2; exit 1; }
 present=()
 for service in proxy api notification-worker service-heartbeat scheduler backup; do
   if [[ "$services" == *$'\n'"$service"$'\n'* ]]; then present+=("$service"); fi
@@ -80,7 +82,8 @@ for command in $(grep -oE "app:(prune|erase)-[a-z-]+" config/crontab | sort -u);
   echo "Running $command." && php bin/console "$command" --no-interaction
 done
 echo "Replaying the record of erasures."
-php bin/console app:replay-guest-erasures --no-interaction'
+php bin/console app:replay-guest-erasures --no-interaction
+php bin/console app:replay-staffing-erasures --no-interaction'
 echo "Migrating the restored database to this commit's schema, then replaying what was deleted since, pruning and erasing it."
 "${compose[@]}" run --rm --no-deps api sh -ec "$steps"
 
