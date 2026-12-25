@@ -1,0 +1,28 @@
+# sc-196444: ${EV}'s Messages list at the default text size, scrolled to its end; the pinned Write to your guests (messages.mini) opens New message (shot). Needs ${EV}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: { id: 'messages.row.automatic' }
+    timeout: 30000
+- repeat:
+    times: 10
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 20%
+          duration: 400
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: { id: 'messages.composer.pinned' }
+    timeout: 10000
+- takeScreenshot: pinned-end
+- tapOn:
+    id: 'messages.mini'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: { id: 'messages.subject' }
+    timeout: 10000
+- takeScreenshot: pinned-new-message

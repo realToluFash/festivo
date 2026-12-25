@@ -1,0 +1,52 @@
+# sc-199878 (qa3): on a phone on its side in EV under the Soirely stop notice, a New message: its body is on screen, or comes on screen by dragging. Shots named by TAG.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini|conversation\.back)'
+    timeout: 60000
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      visible:
+        id: messages.mini
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.stop.notice
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${TAG}-stoppednew-0-landed
+- swipe:
+    start: 60%,75%
+    end: 60%,30%
+    duration: 600
+- waitForAnimationToEnd
+- swipe:
+    start: 60%,75%
+    end: 60%,30%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.stop.notice
+- takeScreenshot: ${TAG}-stoppednew-1-dragged-up
+- assertVisible:
+    id: messages.body

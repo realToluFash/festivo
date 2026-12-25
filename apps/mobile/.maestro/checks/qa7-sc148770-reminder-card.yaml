@@ -1,0 +1,18 @@
+# sc-148770 (qa7): the Staff screen's day-before reminder card on EVENT, with its end-of-shift sentence and text ceiling, in ORIENT (PORTRAIT or LANDSCAPE_LEFT).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'reminder.card' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'reminder.lines' }, direction: DOWN, timeout: 30000, centerElement: true }
+- extendedWaitUntil: { visible: { id: 'reminder.does' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: reminder
+- swipe: { start: '50%,70%', end: '50%,45%', duration: 800 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'reminder.does' }, timeout: 10000 }
+- takeScreenshot: reminder-down
+- setOrientation: PORTRAIT

@@ -1,0 +1,19 @@
+# sc-34107 (qa3): Give to… from ${ALERT} on ${EVENT_ID} with nobody else on the section: the sheet, then Team pressed. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${ALERT}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'going.give.${ALERT}' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- tapOn: { id: 'going.give.${ALERT}' }
+- extendedWaitUntil: { visible: { id: 'going.give.nobody' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'going.give.team' }, timeout: 5000 }
+- takeScreenshot: giveNobody-${L}-sheet-product
+- tapOn: { id: 'going.give.team' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'going.giveSheet' }
+- takeScreenshot: giveNobody-${L}-team-product

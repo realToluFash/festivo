@@ -1,0 +1,35 @@
+# sc-120206: on Floor for ${EV}, Table 1's Add request: the kind and who-asked chips, the quick words row, the foot with Add request, folded for A moment, back for Something for the table, then a quick word tapped. L names the layout; LAND=1 turns landscape through the helper, so one file serves both. The word tapped is asserted selected, so a tap that did not take fails; the add-${L}-tapped screenshot shows the kind and the replaced words.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.(Table )?1' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.(Table )?1' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 15000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: add-${L}-top
+- scrollUntilVisible: { element: { id: floor.requests.quick }, timeout: 10000 }
+- assertVisible: { id: floor.requests.quick }
+- takeScreenshot: add-${L}-quick
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- assertVisible: { id: floor.requests.send }
+- takeScreenshot: add-${L}-foot
+- scrollUntilVisible: { element: { id: floor.requests.kind.moment }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.moment }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: floor.requests.quick }
+- takeScreenshot: add-${L}-folded
+- tapOn: { id: floor.requests.kind.table }
+- scrollUntilVisible: { element: { id: floor.requests.quick.3 }, timeout: 10000 }
+- tapOn: { id: floor.requests.quick.3 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.quick.3, selected: true }
+- takeScreenshot: add-${L}-tapped
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- assertVisible: { id: floor.requests.send }
+- takeScreenshot: add-${L}-tapped-foot

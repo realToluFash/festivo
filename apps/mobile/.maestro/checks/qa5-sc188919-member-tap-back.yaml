@@ -1,0 +1,51 @@
+# sc-188919 (qa5): the short member page in phone portrait; with the band up and the failed Ask dismissed, tap the top control (frame.back) and it responds. Vars: METRO_URL, HELPER_URL, ORIENT, MID.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/members
+- waitForAnimationToEnd
+- scrollUntilVisible: { element: { id: 'members.row.${MID}' }, direction: DOWN, timeout: 30000 }
+- tapOn: { id: 'members.row.${MID}' }
+- extendedWaitUntil: { visible: { id: 'members.remove' }, timeout: 10000, optional: true }
+- runFlow:
+    when: { visible: { id: 'members.row.${MID}' } }
+    commands:
+      - tapOn: { id: 'members.row.${MID}' }
+- scrollUntilVisible:
+    { element: { id: 'members.remove' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'members.remove' }
+- takeScreenshot: a-before
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn: { id: 'members.remove' }
+- extendedWaitUntil: { visible: { id: 'members.remove.keep' }, timeout: 60000, optional: true }
+- takeScreenshot: c-band
+- runFlow:
+    when: { notVisible: { id: 'members.remove.keep' } }
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /api?to=stopped
+      - extendedWaitUntil: { visible: { id: 'members.remove.keep' }, timeout: 60000 }
+- takeScreenshot: c2-ask
+- tapOn: { id: 'members.remove.keep' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: d-band-noask
+- assertVisible: { id: 'frame.back' }
+- tapOn: { id: 'frame.back' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'members.row.${MID}' }, timeout: 15000 }
+- assertNotVisible: { id: 'members.remove' }
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: f-tapped-back

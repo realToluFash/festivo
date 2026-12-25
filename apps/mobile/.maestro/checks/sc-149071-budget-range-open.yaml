@@ -1,0 +1,10 @@
+# sc-149071: open the live-range event's Budget and leave it open, for a change made from outside.
+# Pass RANGE_ID: the event id of a stack's own event whose Budget shows a range ending 1,660.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${RANGE_ID}?area=budget
+- extendedWaitUntil: { visible: 'Budget', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '.*1,660.*', timeout: 30000 }
+- takeScreenshot: ${LAYOUT}-range-open
