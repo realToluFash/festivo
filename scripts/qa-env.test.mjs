@@ -7537,7 +7537,12 @@ describe('talkback', () => {
       'I/talkback: Speaking fragment text="null", utteranceId=talkback_7, TtsSpan=null, locale=null',
       'I/talkback: Speaking fragment text="Null and void", utteranceId=talkback_8, TtsSpan=null, locale=null',
     ].join('\n');
-    expect(talkbackSaid(log)).toEqual(['None of the 2', 'Add an email, or a phone', 'null', 'Null and void']);
+    expect(talkbackSaid(log)).toEqual([
+      'None of the 2',
+      'Add an email, or a phone',
+      'null',
+      'Null and void',
+    ]);
   });
 
   it('replays the sc-204984 raw log: the five spoken lines in order, no null', () => {
