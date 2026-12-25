@@ -1,5 +1,3 @@
-/** Deleting a Soirely account (sc-206806): every step, state and word, as in the web's demo. Nothing is sent. */
-
 import { PASSWORD_MINIMUM_LENGTH, formatCountdown, meetsPasswordLength } from '@soirely/domain';
 
 import { RESEND_SECONDS } from '../../steps/rules.ts';
@@ -554,7 +552,6 @@ const AT = {
 
 const at = (flow: Flow, step: Step): Flow => ({ ...flow, step });
 
-/** After the way in answered: two-factor, then Apple where it is linked and was not that way in, then the last question. */
 function afterProof(flow: Flow, secondDone: boolean): Flow {
   const { who } = flow;
   if (!secondDone && who.second !== 'none')
@@ -585,7 +582,7 @@ export function keepsTyped(act: Act): boolean {
   return act === 'continue' || act === 'help';
 }
 
-/** What a press does. Null ends the flow with nothing changed. */
+/** Null ends the flow with nothing changed. */
 export function press(flow: Flow, act: Act, typed: Typed = {}): Flow | null {
   const { who, step } = flow;
   if (act === 'keep' || act === 'end') return null;
