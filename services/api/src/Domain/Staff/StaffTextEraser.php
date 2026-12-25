@@ -29,7 +29,7 @@ final readonly class StaffTextEraser
 {
     public const int BATCH_SIZE = 1000;
 
-    private const array TYPES = [
+    public const array TYPES = [
         StaffLinkTextNotice::NAME,
         ShiftChangeNotice::NAME,
         ShiftConcludedNotice::NAME,

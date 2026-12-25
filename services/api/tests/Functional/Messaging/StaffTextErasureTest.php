@@ -7,15 +7,16 @@ namespace App\Tests\Functional\Messaging;
 use App\Deletion\DeletionReplay;
 use App\Deletion\Pruner;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
+use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\Audience;
+use App\Domain\Messaging\NotificationRegistry;
 use App\Domain\Messaging\Webhook\SmsStatusWebhook;
 use App\Domain\Organisation\Plan\PlanChanger;
+use App\Domain\RunOfShow\Cue\Texts\CueCorrectionNotice;
+use App\Domain\RunOfShow\Cue\Texts\CueTextNotice;
 use App\Domain\Staff\Link\Text\StaffLinkTextNotice;
 use App\Domain\Staff\Link\Text\StaffTextQueue;
-use App\Domain\Staff\ShiftNotice\ClockOutReminderNotice;
-use App\Domain\Staff\ShiftNotice\ShiftChangeNotice;
 use App\Domain\Staff\ShiftNotice\ShiftConcludedNotice;
-use App\Domain\Staff\ShiftNotice\ShiftReminderNotice;
 use App\Domain\Staff\ShiftNotice\StaffRemovedNotice;
 use App\Domain\Staff\ShiftNotice\ToldShifts;
 use App\Domain\Staff\StaffContactsEraser;
@@ -26,6 +27,8 @@ use App\Entity\Event;
 use App\Entity\StaffMember;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\NotificationAudienceKind;
+use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\Plan;
 use DateTimeImmutable;
@@ -34,6 +37,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\File;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -58,8 +62,6 @@ final class StaffTextErasureTest extends MessagingTestCase
     private const string BISI = '+2348031110010';
 
     private const string CHIDI = '+2348031110011';
-
-    private const array TYPES = [StaffLinkTextNotice::NAME, ShiftChangeNotice::NAME, ShiftConcludedNotice::NAME, ShiftReminderNotice::NAME, ClockOutReminderNotice::NAME];
 
     private Event $gala;
 
@@ -214,18 +216,83 @@ final class StaffTextErasureTest extends MessagingTestCase
     }
 
     #[Test]
-    public function aRemovalTextStillWaitingAfterFortyEightHoursLosesTheNumberAndNeverGoes(): void
+    public function aRemovalTextNeverFannedOutLosesTheNumberWithARunToSpareBeforeFortyEightHoursAndNeverGoes(): void
     {
+        self::mockTime(new DateTimeImmutable('2027-03-01 10:01:00'));
         $this->remove($this->briefed($this->gala, 'Bisi Ola', self::BISI));
 
-        self::runAt('2027-03-03 09:59:00');
+        self::runAt('2027-03-03 09:45:00');
         self::assertStringContainsString(self::BISI, self::storedFor($this->gala));
 
-        self::runAt('2027-03-03 10:00:00');
-        self::assertStringNotContainsString(self::BISI, self::storedFor($this->gala));
+        self::runAt('2027-03-03 09:50:00');
+        self::assertStringNotContainsString(self::BISI, self::storedFor($this->gala), 'the 09:55 and 10:00 runs could both be missed');
 
         self::runUntilIdle();
         self::assertSame([], self::textedNumbers());
+    }
+
+    #[Test]
+    public function aRemovalTextFannedOutAndStillPendingAtTheLimitLosesTheNumberAndIsCancelled(): void
+    {
+        $this->removalHeldUntilItsLimit();
+
+        self::runAt('2027-03-03 07:45:00');
+        self::assertSame(self::BISI, self::scalar('SELECT address FROM notification_deliveries'));
+
+        self::runAt('2027-03-03 07:50:00');
+        self::assertSame([null, 'pending'], [self::scalar('SELECT address FROM notification_deliveries'), self::scalar('SELECT status FROM notification_deliveries')]);
+        self::assertStringNotContainsString(self::BISI, self::storedFor($this->gala));
+
+        self::mockTime(new DateTimeImmutable('2027-03-03 08:00:00'));
+        self::runUntilIdle();
+        self::assertSame([], self::textedNumbers());
+        self::assertNotContains(self::scalar('SELECT status FROM notification_deliveries'), ['pending', 'sent']);
+    }
+
+    #[Test]
+    public function aRemovalTextPastItsLimitNeverGoesEvenWhenNoSweepRan(): void
+    {
+        $this->removalHeldUntilItsLimit();
+
+        self::mockTime(new DateTimeImmutable('2027-03-03 08:00:00'));
+        self::runUntilIdle();
+
+        self::assertSame([], self::textedNumbers());
+        self::assertSame(NotificationDeliveryStatus::TooLate->value, self::scalar('SELECT status FROM notification_deliveries'));
+        self::assertStringNotContainsString(self::BISI, self::storedFor($this->gala));
+    }
+
+    #[Test]
+    public function aRemovalTextCancelledBecauseSoirelyStoppedTheOrganisationLosesTheNumber(): void
+    {
+        self::mockTime(new DateTimeImmutable('2027-03-01 21:00:00'));
+        $this->remove($this->briefed($this->gala, 'Bisi Ola', self::BISI));
+        self::mockTime(new DateTimeImmutable('2027-03-01 21:15:00'));
+        self::runUntilIdle();
+        self::assertSame(self::BISI, self::scalar('SELECT address FROM notification_deliveries'));
+        self::connection()->executeStatement('UPDATE organisations SET messages_stopped_at = :at WHERE id = :id', ['at' => '2027-03-01 22:00:00', 'id' => $this->organisation->getId()->toRfc4122()]);
+
+        self::mockTime(new DateTimeImmutable('2027-03-02 08:00:00'));
+        self::runUntilIdle();
+
+        self::assertSame([], self::textedNumbers());
+        self::assertSame(['cancelled', 'messages_stopped'], [self::scalar('SELECT status FROM notification_deliveries'), self::scalar('SELECT not_sent_reason FROM notification_deliveries')]);
+        self::assertStringNotContainsString(self::BISI, self::storedFor($this->gala));
+    }
+
+    #[Test]
+    public function everyTextToStaffIsOneTheEraserClears(): void
+    {
+        $texts = Vec\map(
+            Vec\filter(
+                self::service(NotificationRegistry::class)->types(),
+                static fn (NotificationTypeInterface $type): bool => Iter\contains([NotificationAudienceKind::Staff, NotificationAudienceKind::Person], $type->audienceKind()) && Iter\contains($type->channels(), NotificationChannel::Sms),
+            ),
+            static fn (NotificationTypeInterface $type): string => $type->name(),
+        );
+        $clearedByCueTextRun = [CueTextNotice::NAME, CueCorrectionNotice::NAME];
+
+        self::assertEqualsCanonicalizing([...StaffTextEraser::TYPES, StaffRemovedNotice::NAME, ...$clearedByCueTextRun], $texts);
     }
 
     /** @return iterable<string, array{Plan}> */
@@ -397,6 +464,16 @@ final class StaffTextErasureTest extends MessagingTestCase
         return $entry;
     }
 
+    /** Removed at 08:01, its worker down until the second night, so quiet hours hold it to 08:00 on the third morning: a minute inside 48 hours. */
+    private function removalHeldUntilItsLimit(): void
+    {
+        self::mockTime(new DateTimeImmutable('2027-03-01 08:01:00'));
+        $this->remove($this->briefed($this->gala, 'Bisi Ola', self::BISI));
+        self::mockTime(new DateTimeImmutable('2027-03-02 21:30:00'));
+        self::runUntilIdle();
+        self::assertSame('pending', self::scalar('SELECT status FROM notification_deliveries'));
+    }
+
     private function link(StaffMember $entry): void
     {
         self::service(StaffTextQueue::class)->queue($entry, $this->owner, true);
@@ -414,7 +491,7 @@ final class StaffTextErasureTest extends MessagingTestCase
     {
         $copies = 0;
 
-        foreach (self::TYPES as $type) {
+        foreach (StaffTextEraser::TYPES as $type) {
             foreach (['sent', 'failed', 'pending'] as $status) {
                 $this->copy($type, $entry, $status, ['staffMemberId' => $entry->getId()->toRfc4122()]);
                 ++$copies;

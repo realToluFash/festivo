@@ -26,8 +26,8 @@ final readonly class ShiftNotices implements EventEndedInterface
 {
     public const string WAIT = 'PT15M';
 
-    /** Legal #207443: past it the text telling somebody they were taken off no longer goes, and nothing keeps their number for it. */
-    public const string REMOVAL_KEPT_FOR = 'PT48H';
+    /** Legal #207443 sets 48 hours as the hard limit on keeping a removed worker's number for the text that tells them, and the sweep runs every five minutes: a quarter of an hour short of it, so a missed run still leaves one in time. */
+    public const string REMOVAL_KEPT_FOR = 'PT47H45M';
 
     public function __construct(
         private ToldShifts $toldShifts,

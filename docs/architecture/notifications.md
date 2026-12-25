@@ -342,13 +342,14 @@ copy when the staff list lets it go (sc-207430). `StaffTextEraser` owns the rule
 - **Still on it**: 30 days after the event finishes, with the staff list's own purge or before it.
   An event never published keeps them until it is permanently deleted.
 - **The text telling them they were taken off** is the one exception. Only its own records hold the
-  number, until it is sent, fails, is cancelled or reaches nobody, and never past 48 hours
-  (`ShiftNotices::REMOVAL_KEPT_FOR`). It stores no name, and no number that stopped texts.
+  number, until it is sent, fails, is cancelled or reaches nobody, and never past 48 hours. Both
+  the send and the sweep stop 15 minutes short of that (`ShiftNotices::REMOVAL_KEPT_FOR`), so a
+  missed run still leaves one in time. It stores no name, and no number that stopped texts.
 
 `app:erase-staff-texts` runs every five minutes for what those miss, and clears what was stored
 before the rule. An SMS to staff whose delivery has lost its address is cancelled, not sent to the
 number the roster may still hold. A new type of text to staff must be added to
-`StaffTextEraser::TYPES`.
+`StaffTextEraser::TYPES`, and `StaffTextErasureTest` fails until it is.
 
 A cue text and its correction lose the person's name with the member notices, on the same 28 days
 (`NamesPeopleInterface`). `CueTextRun` clears their numbers.
