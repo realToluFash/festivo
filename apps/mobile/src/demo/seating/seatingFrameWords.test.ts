@@ -10,7 +10,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { tokens } from '../../theme/tokens.ts';
-import { reduce } from './SeatingActs.ts';
+import { type Action, reduce } from './SeatingActs.ts';
 import { sectionIn, seatingFrameWordsOf } from './seatingFrameWords.ts';
 import type { Seating, SeatingState } from './SeatingModel.ts';
 import { COLOURS, sampleItems } from './SeatingSample.ts';
@@ -172,6 +172,241 @@ describe('an open row’s chairs and the selected table’s pickers follow the f
       0,
       null,
     ]);
+  });
+});
+
+describe('each section’s row follows the frame’s locale (sc-209767)', () => {
+  const five = { tables: 5, rows: 0, singleSeats: 0, seats: 50 };
+  const none = { tables: 1, rows: 1, singleSeats: 2, seats: 16 };
+  const empty = { tables: 0, rows: 0, singleSeats: 0, seats: 0 };
+
+  it.each([
+    [
+      'en',
+      'Plum · 5 tables · 50 seats',
+      'Olive · 0 tables',
+      '1 table · 1 row · 2 single seats · 16 seats',
+      'Edit',
+      'Edit Garden side',
+    ],
+    [
+      'es',
+      'Ciruela · 5 mesas · 50 asientos',
+      'Verde oliva · 0 mesas',
+      '1 mesa · 1 fila · 2 asientos sueltos · 16 asientos',
+      'Editar',
+      'Editar Garden side',
+    ],
+    [
+      'fr',
+      'Prune · 5 tables · 50 places',
+      'Vert olive · 0 table',
+      '1 table · 1 rangée · 2 places isolées · 16 places',
+      'Modifier',
+      'Modifier Garden side',
+    ],
+    [
+      'pt',
+      'Ameixa · 5 mesas · 50 lugares',
+      null,
+      '1 mesa · 1 fila · 2 lugares individuais · 16 lugares',
+      'Editar',
+      'Editar Garden side',
+    ],
+  ] as const)('in the %s frame', (lang, plum, olive, unassigned, edit, said) => {
+    const words = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
+
+    expect(words.sectionLine('Plum', five)).toBe(plum);
+    // Node and Hermes disagree on Portuguese's plural for none.
+    if (olive != null) expect(words.sectionLine('Olive', empty)).toBe(olive);
+    expect(words.noSectionLine(none)).toBe(unassigned);
+    expect([words.edit, words.editNamed('Garden side')]).toEqual([edit, said]);
+  });
+
+  it('opens on the names the story checks, each within what the product saves', () => {
+    const { sections, readOnly } = startOf('sectionNames', 'landscape');
+
+    expect(sections.map(({ name }) => name)).toEqual([
+      'Garden side',
+      'Garden-side conservatory tables',
+      'Terrasse côté jardin',
+      'Gartenterrassenhochzeitsbereich',
+    ]);
+    for (const { name } of sections)
+      expect(name.length).toBeLessThanOrEqual(SEATING_LIMITS.sectionNameMaximum);
+    expect(readOnly).toBe(false);
+    expect(startOf('sectionNamesView', 'landscape')).toMatchObject({ sections, readOnly: true });
+  });
+
+  describe('closing Edit section from Name', () => {
+    const close = { type: 'arrange', shows: 'room' } as const;
+    const edit = reduce(startOf('sectionNames', 'landscape'), {
+      type: 'arrange',
+      shows: 'sectionEdit',
+      key: 'stage',
+    });
+    const type = (m: Seating, name: string) => reduce(m, { type: 'sectionName', name });
+    const nameOf = (m: Seating) => m.sections.find((one) => one.key === 'stage')?.name;
+    const refusals = [
+      ['blank', ' ', 'Enter a name for the section.'],
+      ['too long', 'a'.repeat(41), 'Use 40 characters or fewer.'],
+      ['already used', 'Garden side', 'This plan already has a section called Garden side.'],
+    ] as const;
+
+    it('saves a changed name and returns to its row', () => {
+      const saved = reduce(type(edit, 'Garden-side tables'), close);
+
+      expect([saved.arrange, saved.backToSection, nameOf(saved)]).toEqual([
+        'room',
+        'stage',
+        'Garden-side tables',
+      ]);
+      expect(
+        reduce(saved, { type: 'arrange', shows: 'sectionEdit', key: 'stage' }).sectionForm.name,
+      ).toBe('Garden-side tables');
+    });
+
+    it.each(refusals)('stays once on a %s name, then keeps the saved one', (_, name, error) => {
+      const refused = reduce(type(edit, name), close);
+      const left = reduce(refused, close);
+
+      expect([refused.arrange, refused.sectionForm.name, refused.sectionForm.error]).toEqual([
+        'sectionEdit',
+        name,
+        error,
+      ]);
+      expect([left.arrange, left.backToSection, nameOf(left)]).toEqual([
+        'room',
+        'stage',
+        'Garden-side conservatory tables',
+      ]);
+    });
+
+    it.each(refusals)('saves the correction of a %s name', (_, name) => {
+      const corrected = type(reduce(type(edit, name), close), 'Garden-side tables');
+      const saved = reduce(corrected, close);
+
+      expect(corrected.sectionForm.error).toBeNull();
+      expect([saved.arrange, nameOf(saved)]).toEqual(['room', 'Garden-side tables']);
+    });
+
+    const leaving = [
+      ['a tap on a table', { type: 'tapItem', id: 't7' }, 'room'],
+      ['a tap on a chair', { type: 'tapChair', id: 't7', chair: 0 }, 'room'],
+      ['a tap on the floor', { type: 'tapFloor', at: { x: 0, y: 0 } }, 'room'],
+      ['a drag of a table', { type: 'moved', id: 't7', at: { x: 600, y: 600 } }, 'room'],
+      ['placing a table', { type: 'startPlacing', kind: 'round' }, 'room'],
+      ['adding a row', { type: 'addRow' }, 'room'],
+      ['adding a seat', { type: 'addSeat' }, 'room'],
+      ['Seat', { type: 'tab', tab: 'Seat' }, 'sectionEdit'],
+    ] satisfies [string, Action, Seating['arrange']][];
+
+    it.each(leaving)('saves the name on %s as on closing', (_, away, arrange) => {
+      const left = reduce(type(edit, 'Garden-side tables'), away);
+
+      expect([left.arrange, nameOf(left)]).toEqual([arrange, 'Garden-side tables']);
+    });
+
+    it.each(leaving)('stays once for a refused name on %s, then leaves', (_, away, arrange) => {
+      const refused = reduce(type(edit, 'Garden side'), away);
+      const left = reduce(refused, away);
+
+      expect([refused.tab, refused.arrange, refused.chosen, refused.placing]).toEqual([
+        'Arrange',
+        'sectionEdit',
+        null,
+        null,
+      ]);
+      expect(refused.sectionForm.error).toBe('This plan already has a section called Garden side.');
+      expect([left.arrange, nameOf(left)]).toEqual([arrange, 'Garden-side conservatory tables']);
+      expect(left.tab).toBe(away.type === 'tab' ? away.tab : 'Arrange');
+    });
+
+    describe('with a table being placed', () => {
+      const floor = { type: 'tapFloor', at: { x: 600, y: 600 } } as const;
+      const placing = [
+        { type: 'startPlacing', kind: 'round' },
+        { type: 'arrange', shows: 'sectionEdit', key: 'stage' },
+      ] satisfies Action[];
+      const another = placing.reduce(reduce, startOf('sectionNames', 'landscape'));
+      const once = reduce(another, { type: 'another' });
+      const landing = [
+        ['at the centre', another, { type: 'placeCentre' }],
+        ['on the floor', once, floor],
+      ] satisfies [string, Seating, Action][];
+
+      it.each(landing)('saves the name as it lands %s', (_, open, place) => {
+        const placed = reduce(type(open, 'Garden-side tables'), place);
+
+        expect([placed.arrange, nameOf(placed)]).toEqual(['room', 'Garden-side tables']);
+        expect(placed.items).toHaveLength(open.items.length + 1);
+      });
+
+      it.each(landing)('waits once on a refused name before it lands %s', (_, open, place) => {
+        const refused = reduce(type(open, 'Garden side'), place);
+        const placed = reduce(refused, place);
+
+        expect([refused.arrange, refused.placing, refused.placeAnother]).toEqual([
+          'sectionEdit',
+          'round',
+          open.placeAnother,
+        ]);
+        expect(refused.sectionForm.error).toBe(
+          'This plan already has a section called Garden side.',
+        );
+        expect(refused.items).toHaveLength(open.items.length);
+        expect([placed.arrange, placed.placing, nameOf(placed)]).toEqual([
+          'room',
+          null,
+          'Garden-side conservatory tables',
+        ]);
+        expect(placed.items).toHaveLength(open.items.length + 1);
+      });
+
+      it('lands without closing the form while Place another is ticked', () => {
+        const typed = type(another, 'Garden side');
+        const placed = reduce(typed, floor);
+
+        expect([placed.arrange, placed.placing, placed.sectionForm]).toEqual([
+          'sectionEdit',
+          'round',
+          typed.sectionForm,
+        ]);
+        expect(placed.items).toHaveLength(typed.items.length + 1);
+      });
+    });
+
+    it('keeps a table where it was dropped when the name is refused', () => {
+      const at = { x: 600, y: 600 };
+      const refused = reduce(type(edit, 'Garden side'), { type: 'moved', id: 't7', at });
+
+      expect(refused.items.find(({ id }) => id === 't7')).toMatchObject(at);
+    });
+
+    it.each([
+      [
+        'a table is chosen and let go',
+        [
+          { type: 'tapItem', id: 't7' },
+          { type: 'tapFloor', at: { x: 0, y: 0 } },
+        ],
+      ],
+      [
+        'Seat is opened and left',
+        [
+          { type: 'tab', tab: 'Seat' },
+          { type: 'tab', tab: 'Arrange' },
+        ],
+      ],
+      ['Room settings is opened and closed', [{ type: 'arrange', shows: 'roomSettings' }, close]],
+    ] satisfies [string, Action[]][])('brings the row back once, not again after %s', (_, then) => {
+      const closed = reduce(edit, close);
+      const later = then.reduce(reduce, closed);
+
+      expect(closed.backToSection).toBe('stage');
+      expect([later.tab, later.arrange, later.chosen]).toEqual(['Arrange', 'room', null]);
+      expect(later.backToSection).toBeNull();
+    });
   });
 });
 

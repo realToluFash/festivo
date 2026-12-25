@@ -90,6 +90,7 @@ export function blank(layout: Layout): Seating {
     tab: 'Arrange',
     arrange: 'room',
     sectionKey: null,
+    backToSection: null,
     chosen: null,
     chair: null,
     picked: null,
@@ -827,6 +828,10 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return chosen(b, 't7');
     case 'sectionNone':
       return chosen(moved(b, 't7', { sec: null }), 't7');
+    case 'sectionNames':
+      return { ...b, sections: NAMED_SECTIONS };
+    case 'sectionNamesView':
+      return { ...b, sections: NAMED_SECTIONS, readOnly: true, people: [FOLAKE] };
     case 'sectionLong':
       return chosen(
         {
@@ -952,6 +957,12 @@ function tablet(state: SeatingState, b: Seating): Seating {
 }
 
 const LONG_SECTION = 'Garden-side conservatory tables';
+const NAMED_SECTIONS: Seating['sections'] = [
+  { key: 'garden', name: 'Garden side', colour: 'Teal' },
+  { key: 'stage', name: LONG_SECTION, colour: 'Plum' },
+  { key: 'bar', name: 'Terrasse côté jardin', colour: 'Olive' },
+  { key: 'word', name: 'Gartenterrassenhochzeitsbereich', colour: 'Blue' },
+];
 const LONG_TABLE = 'Table by the long window onto the garden';
 
 /** A colleague seated the picked guest, then someone took the chair tapped: the pick stays on their own chair, Being moved, and the refusal says where they are (sc-145506). */

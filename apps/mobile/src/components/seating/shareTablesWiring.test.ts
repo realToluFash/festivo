@@ -22,10 +22,10 @@ describe('Share tables with guests in Seating (sc-209020)', () => {
     expect(needs).toMatch(/accessibilityRole="button"\s+accessibilityLabel=\{label\}/u);
   });
 
-  it('sits under the summary on a phone, across a tablet on its side, and over the room upright', () => {
+  it('sits under the summary on a phone, across a tablet on its side unless its strip is pinned, and over the room upright', () => {
     expect(seating).toMatch(/\{summary\}\s+\{shareCard\('phone'\)\}\s+<SeatingRoomCard/u);
     expect(tablet).toMatch(
-      /seatingKeyboard\.cover > 0 && styles\.hidden\}>\{share\('side'\)\}<\/View>/u,
+      /\{!strip && <View style=\{seatingKeyboard\.cover > 0 && styles\.hidden\}>\{share\('side'\)\}<\/View>\}/u,
     );
     expect(tablet.match(/share\('upright'/gu)).toHaveLength(2);
   });
@@ -40,6 +40,13 @@ describe('Share tables with guests in Seating (sc-209020)', () => {
 
     expect(check).not.toContain('offline');
     expect(card).toContain("kind={offline || !known ? 'off' : on ? 'secondary' : 'primary'}");
+  });
+
+  it('leaves the offline sentence to the bar on a phone’s card', () => {
+    expect(card).toContain(
+      "{offline && !readOnly && !phone && <Line words={t('seating.changesNeedConnection')} />}",
+    );
+    expect(card.match(/seating\.changesNeedConnection/gu)).toHaveLength(1);
   });
 
   it('draws no act for a member who can only view', () => {

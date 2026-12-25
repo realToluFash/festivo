@@ -50,6 +50,7 @@ import {
   partySize,
   sameName,
   sectionOf,
+  editable,
 } from './SeatingModel.ts';
 import { type Mark, markedOn, membersOf, seatedOn, unseatedOn } from '../assistant/seatProposal.ts';
 import { type LayoutAction, layoutAct } from './SeatingLayouts.ts';
@@ -92,7 +93,7 @@ export type Action =
   | { type: 'another' }
   | { type: 'addRow' }
   | { type: 'addSeat' }
-  | { type: 'arrange'; shows: ArrangeShows; key?: string }
+  | { type: 'arrange'; shows: ArrangeShows; key?: string | undefined }
   | { type: 'roomDraft'; key: 'name' | 'width' | 'length'; text: string }
   | { type: 'roomApply' }
   | { type: 'sectionName'; name: string }
@@ -276,6 +277,7 @@ function letGo(m0: Seating): Seating {
     chosen: null,
     chair: null,
     arrange: 'room',
+    backToSection: null,
     fields: NO_FIELDS,
     ghost: null,
     tip: null,
@@ -286,12 +288,15 @@ function letGo(m0: Seating): Seating {
 
 /** Choosing something else is leaving the field: what was typed applies first (pm, 7 Nov 2026). */
 function flush(m: Seating, id: string | null): Seating {
+  if (unsavedSectionName(m)) return sectionApply(m);
   if (m.chosen == null || m.chosen === id) return m;
   return Object.keys(m.fields.drafts).reduce(applyField, m);
 }
 
 /** A refusal first met on leaving keeps the item chosen with the refusal beside its field; leaving again drops the typing, nothing saved. */
 function refusedOnLeaving(m: Seating, to: string | null): Seating | null {
+  const section = refusedSectionName(m);
+  if (section != null) return section;
   if (m.chosen == null || m.chosen === to || Object.keys(m.fields.drafts).length === 0) return null;
   const tried = flush(m, to);
   const fresh = Object.keys(tried.fields.errors).some((key) => m.fields.errors[key] == null);
@@ -775,12 +780,15 @@ function newItem(m: Seating, kind: Kind, at: Point): Item {
   return { ...it, ...nearestFree(it, m.items, m.room, at) };
 }
 
+function keepsPlacing(m: Seating, kind: Kind): boolean {
+  return kind !== 'row' && kind !== 'single' && m.placeAnother && m.placing != null;
+}
+
 function add(m: Seating, kind: Kind, at: Point): Seating {
   const it = newItem(m, kind, at);
   const words = kind === 'row' ? say.rowAdded(it.label, it.chairs.length) : say.added(it.name);
-  const keep = kind !== 'row' && kind !== 'single' && m.placeAnother && m.placing != null;
   const next = saving({ ...m, items: [...m.items, it], serial: m.serial + 1, pop: null });
-  if (keep) return next;
+  if (keepsPlacing(m, kind)) return next;
   return {
     ...choose({ ...next, placing: null, bar: null }, it.id),
     fields: { ...NO_FIELDS, added: words },
@@ -895,6 +903,25 @@ function sectionSubmit(m: Seating): Seating {
   });
 }
 
+/** A tap on Close or on the plan can leave Name without taking its focus, so what was typed is still to apply. One already refused is let go. */
+function unsavedSectionName(m: Seating): boolean {
+  const saved = sectionOf(m, m.sectionKey)?.name;
+
+  return (
+    m.arrange === 'sectionEdit' &&
+    editable(m) &&
+    m.sectionForm.error == null &&
+    saved != null &&
+    m.sectionForm.name.trim() !== saved
+  );
+}
+
+function refusedSectionName(m: Seating): Seating | null {
+  if (!unsavedSectionName(m)) return null;
+  const tried = sectionApply(m);
+  return tried.sectionForm.error == null ? null : tried;
+}
+
 function sectionApply(m: Seating): Seating {
   const f = m.sectionForm;
   const name = f.name.trim();
@@ -959,7 +986,7 @@ function tapChair(m: Seating, id: string, chair: number): Seating {
     return m;
   }
   if (!handlesLive(m)) return opened(m, id, chair);
-  return { ...choose(m, id), chair };
+  return refusedSectionName(m) ?? { ...choose(m, id), chair };
 }
 
 /** With nobody picked, outside Arrange on the Floor plan, a tap opens the table's sheet and the tab stays (sc-5033, 6 Dec). */
@@ -1007,7 +1034,14 @@ function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
     case 'setView':
       return { ...m, view: a.view, pop: null, listOpen: null };
     case 'tab':
-      return { ...m, tab: a.tab, pop: null };
+      return (
+        refusedSectionName(m) ?? {
+          ...flush(m, m.chosen),
+          tab: a.tab,
+          backToSection: null,
+          pop: null,
+        }
+      );
     case 'tapItem':
       if (m.picked != null) return seatAt(m, a.id);
       if (!handlesLive(m)) return opened(m, a.id, null);
@@ -1016,7 +1050,10 @@ function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
       return tapChair(m, a.id, a.chair);
     case 'tapFloor':
       if (m.placing != null)
-        return add(m, m.placing, { x: snapped(a.at.x, m.snap), y: snapped(a.at.y, m.snap) });
+        return (
+          (keepsPlacing(m, m.placing) ? null : refusedSectionName(m)) ??
+          add(m, m.placing, { x: snapped(a.at.x, m.snap), y: snapped(a.at.y, m.snap) })
+        );
       return (
         refusedOnLeaving(m, null) ?? { ...letGo(m), pop: null, lit: m.picked == null ? [] : m.lit }
       );
@@ -1029,12 +1066,8 @@ function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
         { ...it, x: snapped(a.at.x, m.snap), y: snapped(a.at.y, m.snap) },
         m.room,
       );
-      return saving(
-        choose(
-          patch(m, a.id, (one) => ({ ...one, ...at })),
-          a.id,
-        ),
-      );
+      const put = patch(m, a.id, (one) => ({ ...one, ...at }));
+      return saving(refusedSectionName(put) ?? choose(put, a.id));
     }
     case 'resized':
       return heldAtWall(m, a.id, (one) => ({
@@ -1086,28 +1119,34 @@ function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
     case 'mark':
       return mark(m, a.id, a.chair);
     case 'startPlacing':
-      return {
-        ...letGo(m),
-        pop: null,
-        placing: a.kind,
-        bar: { kind: 'tint', words: say.placeBar(SHAPE_WORD[a.kind]), placing: true },
-      };
+      return (
+        refusedSectionName(m) ?? {
+          ...letGo(m),
+          pop: null,
+          placing: a.kind,
+          bar: { kind: 'tint', words: say.placeBar(SHAPE_WORD[a.kind]), placing: true },
+        }
+      );
     case 'placeCentre':
-      return m.placing == null ? m : add({ ...m, placeAnother: false }, m.placing, centre(m));
+      if (m.placing == null) return m;
+      return refusedSectionName(m) ?? add({ ...m, placeAnother: false }, m.placing, centre(m));
     case 'stopPlacing':
       return { ...m, placing: null, bar: null };
     case 'another':
       return { ...m, placeAnother: !m.placeAnother };
     case 'addRow':
-      return add({ ...m, placing: null, bar: null }, 'row', centre(m));
+      return refusedSectionName(m) ?? add({ ...m, placing: null, bar: null }, 'row', centre(m));
     case 'addSeat':
-      return add({ ...m, placing: null, bar: null }, 'single', centre(m));
+      return refusedSectionName(m) ?? add({ ...m, placing: null, bar: null }, 'single', centre(m));
     case 'arrange': {
+      const refused = refusedSectionName(m);
+      if (refused != null) return refused;
       const base = {
         ...letGo(m),
         tab: 'Arrange' as const,
         arrange: a.shows,
         sectionKey: a.key ?? null,
+        backToSection: a.shows === 'room' && m.arrange === 'sectionEdit' ? m.sectionKey : null,
       };
       if (a.shows === 'roomSettings')
         return {

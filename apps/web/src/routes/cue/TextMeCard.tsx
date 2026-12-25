@@ -46,6 +46,7 @@ interface Local {
   refusal: Refusal | null;
   press: Press | null;
   stopped: boolean;
+  codeLeft: boolean;
   kept: boolean;
   cantSend: boolean;
   sent: boolean;
@@ -76,6 +77,7 @@ export function TextMeCard({
     refusal: null,
     press: null,
     stopped: false,
+    codeLeft: false,
     kept: false,
     cantSend: false,
     sent: false,
@@ -97,6 +99,7 @@ export function TextMeCard({
   const line = textLine(texts.cues, at);
   const isOn = texts.on != null;
   const [wasOn, setWasOn] = useState(isOn);
+  const [wasRefused, setWasRefused] = useState(texts.refused);
   const cardFocused = useRef(false);
 
   // The page can turn texts off without a press here: a STOP sent from the number (sc-206843).
@@ -106,12 +109,33 @@ export function TextMeCard({
       set({
         stopped: true,
         changing: false,
+        codeLeft: local.kept,
         kept: false,
+        cantSend: false,
         press: null,
         said: t('cueTexts.stopped'),
       });
     else if (local.stopped) set({ stopped: false, said: '' });
   }
+
+  // The code's own SMS can be refused for credits after the code step is showing; a number still being typed stays.
+  if (wasRefused !== texts.refused) {
+    setWasRefused(texts.refused);
+    if (texts.refused === 'credits' && !isOn && (!local.entering || local.sent))
+      set({ entering: false, sent: false, said: t('cueTexts.cantSend') });
+    else if (texts.refused == null && local.said === t('cueTexts.cantSend'))
+      set({ cantSend: false, said: '' });
+  }
+
+  const on = texts.on;
+  const code = local.cantSend || local.codeLeft ? null : texts.code;
+  const changing = local.changing || (code?.changing ?? false);
+
+  // A press is answered for the card as it is by then: a STOP during the wait leaves no number to keep.
+  const latest = useRef({ on, changing });
+  useEffect(() => {
+    latest.current = { on, changing };
+  }, [on, changing]);
 
   useEffect(() => {
     const target = focusNext.current == null ? null : refs[focusNext.current].current;
@@ -143,9 +167,6 @@ export function TextMeCard({
 
   if (line.kind === 'gone') return null;
 
-  const on = texts.on;
-  const changing = local.changing || (texts.code?.changing ?? false);
-
   async function press(
     request: (signal: AbortSignal) => Promise<void>,
     refused: (refusal: Refusal | null, error: unknown) => void,
@@ -168,10 +189,12 @@ export function TextMeCard({
     }
   }
 
-  function startEntering(again: boolean): void {
+  function startEntering(again: boolean, stopped = false): void {
     set({
       entering: true,
       changing: again,
+      stopped,
+      codeLeft: false,
       typed: '',
       numberLine: null,
       refusal: null,
@@ -191,6 +214,7 @@ export function TextMeCard({
       numberLine: null,
       refusal: null,
       press: null,
+      codeLeft: on == null && texts.code != null,
       kept: false,
     });
     focusNext.current = on == null ? 'textMe' : 'change';
@@ -231,17 +255,18 @@ export function TextMeCard({
   function afterRefusal(refusal: Refusal | null, error: unknown): void {
     if (refusal == null) return set({ press: unanswered(error) ? 'noAnswer' : null });
     if (refusal === 'number') return set({ numberLine: numberRefusal(error), press: null });
-    if (refusal === 'kept' || (refusal === 'credits' && changing)) {
+    const now = latest.current;
+    if (now.on != null && (refusal === 'kept' || (refusal === 'credits' && now.changing))) {
       set({
         entering: false,
         kept: true,
         press: null,
-        said: t('cueTexts.kept', { number: on?.number ?? '' }),
+        said: t('cueTexts.kept', { number: now.on.number }),
       });
       focusNext.current = 'keep';
       return;
     }
-    if (refusal === 'credits')
+    if (refusal === 'credits' || refusal === 'kept')
       return set({ entering: false, cantSend: true, press: null, said: t('cueTexts.cantSend') });
     if (refusal === 'soon') return set({ entering: false, press: null });
 
@@ -274,6 +299,12 @@ export function TextMeCard({
     );
   const { tooClose, noCredits } = noTexts(texts.cues, at);
   const cantSend = texts.refused === 'credits' || local.cantSend;
+  const stoppedLine = local.stopped && (
+    <p className="tm-text tm-aside">
+      <Glyph name="slash" size={22} weight={2.2} />
+      {t('cueTexts.stopped')}
+    </p>
+  );
 
   let body: ReactNode;
   let showsUnreachable = false;
@@ -294,9 +325,10 @@ export function TextMeCard({
         </div>
       </>
     );
-  else if (local.entering && !(local.sent && texts.code != null))
+  else if (local.entering && !(local.sent && code != null))
     body = (
       <>
+        {stoppedLine}
         {changing ? (
           <Head icon="phone" title={t('cueTexts.changeNumber')} />
         ) : (
@@ -316,30 +348,32 @@ export function TextMeCard({
         />
       </>
     );
-  else if (texts.code?.unreachable === true) {
+  else if (code?.unreachable === true) {
     showsUnreachable = true;
     body = (
       <>
+        {stoppedLine}
         <Head icon="phone" title={changing ? t('cueTexts.changeNumber') : t('cueTexts.offer')} />
-        <Refused message={t('cueTexts.unreachable', { number: texts.code.number })} alert />
+        <Refused message={t('cueTexts.unreachable', { number: code.number })} alert />
         <div className="tm-acts">
           <button
             className="button button-primary tm-button tm-primary"
             type="button"
-            onClick={() => startEntering(changing)}
+            onClick={() => startEntering(changing, local.stopped)}
           >
             {t('verifyPhone.changeIt')}
           </button>
         </div>
       </>
     );
-  } else if (texts.code != null)
+  } else if (code != null)
     body = (
       <>
+        {stoppedLine}
         <Head icon="phone" title={changing ? t('cueTexts.changeNumber') : t('cueTexts.offer')} />
         <CodeStep
-          key={texts.code.expiresAt}
-          code={texts.code}
+          key={code.expiresAt}
+          code={code}
           changing={changing}
           field={refs.code}
           busy={busy}
@@ -353,7 +387,7 @@ export function TextMeCard({
                   changing: false,
                   entering: false,
                   sent: false,
-                  said: t('cueTexts.onSaid', { number: texts.code?.number ?? '' }),
+                  said: t('cueTexts.onSaid', { number: code?.number ?? '' }),
                 });
                 focusNext.current = 'change';
               },
@@ -383,7 +417,7 @@ export function TextMeCard({
               },
             )
           }
-          onChange={() => startEntering(changing)}
+          onChange={() => startEntering(changing, local.stopped)}
         />
       </>
     );
@@ -438,12 +472,7 @@ export function TextMeCard({
           <Head icon="clock" title={t('cueTexts.soon', { count: line.n })} />
         ) : (
           <>
-            {local.stopped && (
-              <p className="tm-text tm-aside">
-                <Glyph name="slash" size={22} weight={2.2} />
-                {t('cueTexts.stopped')}
-              </p>
-            )}
+            {stoppedLine}
             <Head icon="phone" title={t('cueTexts.offer')} />
           </>
         )}
@@ -483,7 +512,7 @@ export function TextMeCard({
       }}
     >
       <p className="tm-said" role="status">
-        {showsUnreachable ? '' : local.said}
+        {showsUnreachable && local.said !== t('cueTexts.stopped') ? '' : local.said}
       </p>
       {body}
     </section>

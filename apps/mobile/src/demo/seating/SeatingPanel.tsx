@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useContext, useEffect, useRef } from 'react';
 import {
   Platform,
   Pressable,
@@ -31,15 +31,14 @@ import {
   itemOf,
   length,
   namedOn,
-  noSectionLine,
   nobodyComing,
   partySize,
   partyWho,
   requestOf,
   roomLine,
+  sectionContents,
   sectionName,
   sectionOf,
-  sectionRowLine,
   shapeWord,
   titleLine,
   trayCount,
@@ -49,7 +48,7 @@ import {
 import { AccessRequests } from './SeatingRequests.tsx';
 import { SeatingLinkHead } from '../../components/seating/SeatingLinkHead.tsx';
 import { SelectPair, SnapRow } from '../../components/seating/SeatingPanelFit.tsx';
-import { Revealed } from '../../components/seating/SeatingReveal.tsx';
+import { RevealContext, Revealed } from '../../components/seating/SeatingReveal.tsx';
 import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
 import {
   FieldBox,
@@ -71,6 +70,8 @@ import {
   VENUE,
 } from './SeatingSample.ts';
 import { sectionIn } from './seatingFrameWords.ts';
+import { SectionRow } from './SeatingSectionRow.tsx';
+import { SECTION_INSET } from './seatingRowRoom.ts';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
@@ -210,32 +211,50 @@ export function Legend() {
 function Sections({ m, go }: { m: Seating; go: Go }) {
   const words = useSeatingFrameWords();
   const write = editable(m);
+  const edited = useRef<ViewInstance>(null);
   const rows = [
-    ...m.sections.map((s) => ({
-      key: s.key,
-      inset: 32,
-      row: (
-        <Row
-          title={s.name}
-          line={sectionRowLine(m, s.key)}
-          lead={<Swatch hex={hexOf(s.colour)} />}
-          trail={
-            write ? (
-              <TextAction
-                label={W.edit}
-                onPress={() => go({ type: 'arrange', shows: 'sectionEdit', key: s.key })}
-                accessibilityLabel={`${W.edit} ${s.name}`}
-                testID={`seating.section.${s.key}.edit`}
-              />
-            ) : undefined
+    ...m.sections.map((s) => {
+      const row = (
+        <SectionRow
+          name={s.name}
+          line={words.sectionLine(s.colour, sectionContents(m, s.key))}
+          hex={hexOf(s.colour)}
+          edit={
+            write
+              ? {
+                  label: words.edit,
+                  said: words.editNamed(s.name),
+                  onPress: () => go({ type: 'arrange', shows: 'sectionEdit', key: s.key }),
+                  testID: `seating.section.${s.key}.edit`,
+                }
+              : undefined
           }
         />
-      ),
-    })),
+      );
+
+      return {
+        key: s.key,
+        inset: SECTION_INSET,
+        row:
+          s.key === m.backToSection ? (
+            <View ref={edited}>
+              <Revealed line={edited}>{row}</Revealed>
+            </View>
+          ) : (
+            row
+          ),
+      };
+    }),
     {
       key: 'none',
-      inset: 32,
-      row: <Row title={W.noSection} line={noSectionLine(m)} lead={<Swatch hex={null} />} />,
+      inset: SECTION_INSET,
+      row: (
+        <SectionRow
+          name={words.noSection}
+          line={words.noSectionLine(sectionContents(m, null))}
+          hex={null}
+        />
+      ),
     },
   ];
   return (
@@ -254,7 +273,7 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
           ) : undefined
         }
       />
-      {m.sections.length === 0 ? <Small text={W.noSections} /> : <RowList items={rows} />}
+      {m.sections.length === 0 ? <Small text={words.noSections} /> : <RowList items={rows} />}
     </View>
   );
 }
@@ -501,6 +520,18 @@ export function SectionColour({ m, go }: { m: Seating; go: Go }) {
   );
 }
 
+/** Close can refuse a name with the error below the panel's foot, where the tap seems to do nothing. */
+function RefusalInSight({ error, children }: { error: string | null; children: ReactNode }) {
+  const reveal = useContext(RevealContext);
+  const field = useRef<ViewInstance>(null);
+  useEffect(() => {
+    if (error == null) return undefined;
+    const frame = requestAnimationFrame(() => reveal(field.current, field.current));
+    return () => cancelAnimationFrame(frame);
+  }, [error, reveal]);
+  return <View ref={field}>{children}</View>;
+}
+
 function SectionForm({ m, go, docked }: { m: Seating; go: Go; docked: boolean }) {
   const f = m.sectionForm;
   const adding = m.arrange === 'sectionAdd';
@@ -515,17 +546,19 @@ function SectionForm({ m, go, docked }: { m: Seating; go: Go; docked: boolean })
         line={adding ? undefined : W.appliesOnLeaveOrColour}
         onClose={() => go({ type: 'arrange', shows: 'room' })}
       />
-      <FieldBox
-        label={W.name}
-        value={f.name}
-        error={f.error}
-        focus={adding && !off && !waits}
-        off={off}
-        onText={(name) => go({ type: 'sectionName', name })}
-        onDone={() => (adding ? undefined : go({ type: 'sectionApply' }))}
-        onSubmit={adding ? () => go({ type: 'sectionAdd' }) : undefined}
-        testID="seating.section.name"
-      />
+      <RefusalInSight error={f.error}>
+        <FieldBox
+          label={W.name}
+          value={f.name}
+          error={f.error}
+          focus={adding && !off && !waits}
+          off={off}
+          onText={(name) => go({ type: 'sectionName', name })}
+          onDone={() => (adding ? undefined : go({ type: 'sectionApply' }))}
+          onSubmit={adding ? () => go({ type: 'sectionAdd' }) : undefined}
+          testID="seating.section.name"
+        />
+      </RefusalInSight>
       {!docked && <SectionColour m={m} go={go} />}
       {adding ? (
         !docked && <SectionButtons m={m} go={go} />
