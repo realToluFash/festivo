@@ -148,8 +148,8 @@ import { SharingContext, useSharing } from '../shareTables/Sharing.tsx';
 import {
   SHARE_WORDS,
   type ShareState,
-  shareCounts,
   permissionsAfter,
+  shareCounts,
   shareMilestones,
   shareStart,
   tablesChange,
@@ -542,7 +542,13 @@ export function EventScreen({
       : null,
   );
   const refs = useRef<Partial<Record<string, ViewInstance | null>>>({});
-  const from = useRef(refusedStart == null ? 'card' : 'delete');
+  const from = useRef(
+    share != null && shareStart(share).on === 'seating'
+      ? 'shareTables'
+      : refusedStart == null
+        ? 'card'
+        : 'delete',
+  );
   const opener = useMemo<RefObject<ScreenReaderTarget | null>>(
     () => ({
       get current() {
