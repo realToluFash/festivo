@@ -127,11 +127,11 @@
   white-space: pre-line;
 }
 
-.rp .gi-in-file {
+.rp .rp-pasted {
   display: block;
 }
 
-.rp .gi-refused p {
+.rp-told p {
   margin: 0;
 }
 
@@ -153,7 +153,7 @@
   gap: var(--spaceMd);
 }
 
-.rp-acts .desk-text {
+.rp-acts > button {
   margin-inline: 0;
 }
 
@@ -164,11 +164,11 @@
   padding-block: var(--spaceSm);
 }
 
-.rp-gone .gi-row-name {
+.rp-gone > h2 {
   flex: 0 1 auto;
 }
 
-.rp-gone .desk-text {
+.rp-gone > button {
   align-self: center;
   margin-inline: auto 0;
 }
@@ -204,12 +204,12 @@
     text-align: start;
   }
 
-  .rp-issue .gi-fixes {
+  .rp-issue .rp-fixes {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .rp-issue .gs-pill.gi-pill {
+  .rp-issue .rp-fixes > button {
     align-self: stretch;
     min-height: 48px;
   }

@@ -441,7 +441,7 @@ function Check({
       {refused != null && (
         <div className="gi-refused" role="alert">
           <Glyph name="alert" size={18} weight={2.2} />
-          <div>
+          <div className="rp-told">
             <p className="gi-refused-title">{refused.title}</p>
             <p>{refused.line}</p>
             {refused.what != null && (
@@ -680,7 +680,7 @@ function IssueBlock({
         </div>
       </div>
       {issue.fixes.length > 0 && (
-        <div className="gi-fixes">
+        <div className="gi-fixes rp-fixes">
           {issue.fixes.map((fix) => (
             <button
               key={fix.label}
@@ -734,7 +734,7 @@ function Row({
     </h2>
   );
   const pasted = (
-    <p className="gi-in-file">
+    <p className="gi-in-file rp-pasted">
       <span className="gi-in-file-word">{CW.asPasted}</span>{' '}
       <span className="gi-in-file-value">{row.line}</span>
     </p>
