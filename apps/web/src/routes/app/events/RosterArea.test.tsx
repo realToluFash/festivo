@@ -2500,3 +2500,24 @@ describe('Texting each person their own link (sc-77904)', () => {
     Reflect.deleteProperty(navigator, 'clipboard');
   });
 });
+
+describe('The Roster once the event’s staffing is erased (sc-206777)', () => {
+  it('says who worked was erased, never that nobody is on the staff, and adds nobody', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': () =>
+        json({
+          erased: true,
+          staff: [],
+          jobs: [],
+          shifts: [],
+          stations: NO_STATIONS,
+          rules: null,
+        }),
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Staff details were erased' })).toBeDefined();
+    expect(screen.queryByText('Nobody on the staff yet')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Add/u })).toBeNull();
+  });
+});
