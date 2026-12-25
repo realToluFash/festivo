@@ -1188,3 +1188,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Eliminación de los datos del personal después de un evento** (sc-206833).
   Use «Se eliminaron los datos del personal» en la ficha de la web y de la aplicación.
   En el Presupuesto compartido, indique qué pagos quedan fuera de las cifras.
+
+- **Informe del servicio tras eliminar los datos del personal** (sc-207793).
+  En la configuración y el correo, indique la ruta Resumen › Cómo fue el
+  servicio › Descargar CSV. Si no hay informe, indique que se eliminarán de
+  todos modos los nombres del personal. Si falta el nombre de quien llevaba
+  una bandeja en pausa, use «La bandeja está en pausa». En el historial, use
+  «Alguien» cuando no se pueda mostrar el nombre.

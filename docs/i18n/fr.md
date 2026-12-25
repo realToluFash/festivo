@@ -1279,3 +1279,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Suppression des données du personnel après un événement** (sc-206833).
   Utilisez « Les données du personnel ont été supprimées » dans la fiche web et dans
   l’application. Dans le Budget partagé, indiquez ce que les montants excluent.
+
+- **Rapport de service après la suppression des données du personnel** (sc-207793).
+  Dans les paramètres et l’e-mail, indiquez le chemin Aperçu › Comment s’est
+  passé le service › Télécharger le CSV. En l’absence de rapport, précisez que
+  les noms du personnel seront tout de même supprimés. Si le nom de la personne
+  qui portait le plateau est absent, utilisez « Le plateau est en pause ».
+  Dans l’historique, utilisez « Quelqu’un » si le nom ne peut pas être affiché.
