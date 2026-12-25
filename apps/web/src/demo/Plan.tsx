@@ -211,7 +211,7 @@ function PlanBody({ event, state }: { event: SampleEvent; state: string }) {
         left={
           <>
             <ByCategory rows={planRows(sample)} home={PLAN_ERASED[state]} />
-            <Across rows={acrossRows(sample)} />
+            <Across rows={acrossRows(sample)} home={PLAN_ERASED[state]} />
           </>
         }
         right={
@@ -298,7 +298,12 @@ function ByCategory({
                   <Rows label={W.quotesIn(row.name)}>
                     {row.quotes.map((quote) => (
                       <li key={quote.vendorId}>
-                        <QuoteLine row={quote} lines={quoteLines(quote)} paper={paper} />
+                        <QuoteLine
+                          row={quote}
+                          lines={quoteLines(quote)}
+                          paper={paper}
+                          home={home}
+                        />
                       </li>
                     ))}
                   </Rows>
@@ -359,22 +364,32 @@ function QuoteLine({
   row,
   lines,
   paper,
+  home,
 }: {
   row: QuoteRow;
   lines: readonly ReactNode[];
   paper: boolean;
+  home: string | undefined;
 }) {
   const said = { title: row.vendor, lines: [...lines], end: quoteEnd(row) };
 
   return paper || !(row.vendorId in QUOTED) ? (
     <BudgetRow {...said} />
   ) : (
-    <BudgetRow {...said} to={budgetAt(QUOTED[row.vendorId], { vendor: row.vendorId })} />
+    <BudgetRow {...said} to={budgetAt(home ?? QUOTED[row.vendorId], { vendor: row.vendorId })} />
   );
 }
 
 /** A quote over costs in two or more categories, or over none: a row of its own, by vendor name, in no category. */
-function Across({ rows, paper = false }: { rows: readonly AcrossRow[]; paper?: boolean }) {
+function Across({
+  rows,
+  paper = false,
+  home,
+}: {
+  rows: readonly AcrossRow[];
+  paper?: boolean;
+  home?: string | undefined;
+}) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const id = useId();
 
@@ -399,7 +414,12 @@ function Across({ rows, paper = false }: { rows: readonly AcrossRow[]; paper?: b
           return (
             <li key={row.vendorId}>
               <div className="plan-quote">
-                <QuoteLine row={row} lines={[row.categories, ...quoteLines(row)]} paper={paper} />
+                <QuoteLine
+                  row={row}
+                  lines={[row.categories, ...quoteLines(row)]}
+                  paper={paper}
+                  home={home}
+                />
                 {opens && !paper && (
                   <button
                     type="button"

@@ -984,7 +984,7 @@ function ShiftForm({
         />
       )}
       <div className="mn-panel-body">
-        {shift != null && (
+        {shift != null && !erased && (
           <div className="js-on-shift">
             <p className="desk-label">{JW.onShift(onIt)}</p>
             <Places plan={plan} shift={shift} manage onDrop={onDrop} />

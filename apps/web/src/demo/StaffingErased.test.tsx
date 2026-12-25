@@ -125,6 +125,24 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     },
   );
 
+  it('editing a shift’s times says nothing of who was on it, and saves', SLOW, async () => {
+    await open('/staff/jobs?state=staffErased');
+    const count = screen.getAllByRole('button', { name: /^Edit times/ }).length;
+    expect(count).toBeGreaterThan(0);
+
+    for (let at = 0; at < count; at += 1) {
+      fireEvent.click(screen.getAllByRole('button', { name: /^Edit times/ })[at] as HTMLElement);
+      const panel = screen.getByRole('complementary', { name: /\d\d:\d\d/ });
+      expect(within(panel).getByLabelText('People needed')).toBeTruthy();
+      expect(panel.textContent).not.toMatch(/On this shift|Open place|people on this shift/);
+    }
+
+    fireEvent.change(screen.getByLabelText('People needed'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(screen.getByText('Saved.')).toBeTruthy();
+    expect(words()).not.toMatch(/On this shift|Open place/);
+  });
+
   it('removing a job says its shifts go, and nothing of who was on them', SLOW, async () => {
     await open('/staff/jobs?state=staffErased');
     fireEvent.click(screen.getByRole('button', { name: 'Remove Floor lead' }));
@@ -383,6 +401,25 @@ describe('An event whose staffing was erased (sc-206777)', () => {
       expect(row?.textContent).not.toContain('£');
     },
   );
+
+  it('every vendor on the erased Against plan opens on the erased event', SLOW, async () => {
+    await open('?area=budget&state=plan_staff_erased');
+
+    const vendors = within(main())
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href') ?? '')
+      .filter((href) => href.includes('vendor='));
+    expect(vendors.some((href) => href.includes('vendor=v3'))).toBe(true);
+    for (const href of vendors)
+      expect(new URLSearchParams(href.split('?')[1]).get('state')).toBe('staff_erased');
+
+    fireEvent.click(within(main()).getByRole('link', { name: /Bloom & Co/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Bloom & Co' }, SLOW);
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).getByRole('link', { name: 'Budget' }).getAttribute('href')).toBe(
+      `${EVENT}?area=budget&state=staff_erased`,
+    );
+  });
 
   it('Against plan with only the Staff line plans nothing, and never £0', SLOW, async () => {
     await open('?area=budget&state=plan_staff_erased_only');
