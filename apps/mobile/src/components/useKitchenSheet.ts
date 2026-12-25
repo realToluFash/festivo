@@ -69,7 +69,6 @@ export function useKitchenSheet({
   accountId: string;
   open: boolean;
   manages: boolean;
-  /** A new number each time the event is read again. */
   refresh: number;
 }): KitchenSheet {
   const { t } = useTranslation();
