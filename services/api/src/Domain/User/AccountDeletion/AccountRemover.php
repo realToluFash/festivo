@@ -9,6 +9,7 @@ use App\Deletion\DeletionRecorder;
 use App\Domain\Messaging\AccountMail\AccountMailEraser;
 use App\Domain\Messaging\MemberNotices\MemberNoticeEraser;
 use App\Domain\Organisation\Invitations\InvitationMailEraser;
+use App\Domain\RunOfShow\Cue\Texts\CueRecipientEraser;
 use App\Domain\Service\ServiceTaps;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\Model\DeletionNotice;
@@ -96,6 +97,7 @@ final readonly class AccountRemover
         private MemberNoticeEraser $memberNoticeEraser,
         private AccountMailEraser $accountMailEraser,
         private ServiceTaps $serviceTaps,
+        private CueRecipientEraser $cueRecipientEraser,
         private UserMailer $userMailer,
         private ObjectStore $objectStore,
         private EntityManagerInterface $entityManager,
@@ -162,6 +164,8 @@ final readonly class AccountRemover
         $numbers = VerifiedContacts::numbersOf($user);
         $this->removeFiles($id);
         $this->removeInvitations($id, $emails);
+        // Before the mail: a cue text's delivery still has the credits set aside for it.
+        $this->cueRecipientEraser->forget($numbers);
         $this->removeMail($id, $emails, $numbers);
         $this->interactionEraser->eraseForAccount($user->getId());
         $this->memberNoticeEraser->forget($user->getId());

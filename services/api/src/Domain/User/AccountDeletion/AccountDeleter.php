@@ -90,7 +90,7 @@ final readonly class AccountDeleter
             $this->entityManager->persist($deletion);
             $this->auditor->record(self::ACCEPTED, 'User', $user->getId(), Actor::User, $user->getId(), $user->getName());
             $this->leaveEverywhere($user);
-            $this->eventDispatcher->dispatch(new AccountDeletionAccepted($user, VerifiedContacts::emailsOf($user)));
+            $this->eventDispatcher->dispatch(new AccountDeletionAccepted($user, VerifiedContacts::emailsOf($user), VerifiedContacts::numbersOf($user)));
             $this->entityManager->flush();
             $this->close($user, $now);
             $this->deletionRecorder->deleted(RecordedDeletionKind::AccountClosing, [$user->getId()], $now, $user->getId());
@@ -115,7 +115,7 @@ final readonly class AccountDeleter
         $user->setDeletionAcceptedAt($acceptedAt);
         $this->entityManager->persist($deletion);
         $this->leaveEverywhere($user, quietly: true);
-        $this->eventDispatcher->dispatch(new AccountDeletionAccepted($user, VerifiedContacts::emailsOf($user)));
+        $this->eventDispatcher->dispatch(new AccountDeletionAccepted($user, VerifiedContacts::emailsOf($user), VerifiedContacts::numbersOf($user)));
         $this->entityManager->flush();
         $this->close($user, $acceptedAt);
     }

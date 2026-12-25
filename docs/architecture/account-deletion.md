@@ -19,6 +19,9 @@ ends access at once and cannot be undone, and **removal**, which erases the acco
   revoke, or says that it cannot use that Apple Account and is given Apple's own steps.
 - **Leaving everywhere.** Memberships end, the remaining owners take over the events the
   person led, sessions are revoked, and what was waiting to be sent to them is cancelled.
+- **Cue texts stop.** Every cue link signed up with a number the account verified has its texts
+  turned off, as Stop texts on the link does: the number goes, what was queued is cancelled and
+  its credits are given back (`CueRecipientEraser`). No STOP is recorded.
 
 The receipt promises 30 days (`AccountDeletion::PROMISED_WITHIN`), counted once from the
 acceptance in the person's own time zone. The same request sent again gets the same receipt.
@@ -49,7 +52,9 @@ cannot be sent, it is not tried again.
 | An email or push to a colleague that named them                | The name and the id are cleared; what was sent, when and how it went stay                  | 28 days after it was sent                          |
 | A colleague's bell item that names them                        | As it was delivered                                                                        | 90 days                                            |
 | What a device was answered on the day's service screens        | The name and the id are cleared; the same tap gets the same answer, from a "Former member" | 24 hours                                           |
-| A cue's text to the person on it                               | The name the host typed on the schedule; no account is recorded                            | 28 days after it was sent                          |
+| A cue's text sent to a number they verified                    | The number's delivery record goes and the name is cleared; when it was sent stays          | 28 days after it was sent                          |
+| A cue's text to any other number                               | As it was, because the number may be a stranger's                                          | 28 days after it was sent                          |
+| The name the host typed on the schedule, and the cue link      | As they were                                                                               | The event's own schedule                           |
 | An invitation still open, sent to them by another organisation | As it was, because it is the organisation's to withdraw                                    | Its own expiry and clean-up (sc-207053, sc-206888) |
 
 A service record with no waiter is a former member's until the retention run erases the event's
@@ -62,6 +67,10 @@ A type that puts a name in its payload declares it with the account's id
 sent with `naming:` everybody it names (`NamedPeople`). An answer kept for a tap is matched by
 id, or by the name the person goes by at that event where the answer gives a name alone
 (`ServiceTaps::forget()`).
+
+A cue text's copy names somebody the host typed, with no account, and its delivery loses the
+number once it is charged. Its payload therefore keeps the number's keyed hash, which removal
+matches even where the sign-up has ended, and which goes with the name.
 
 A new table that names a person needs a decision here. A foreign key to `users` says what
 becomes of the link; a copied name has to be added to `AccountRemover::NAMED`, and an id
@@ -76,5 +85,6 @@ deleting it must not touch that stranger's invitations, mail or billing contact.
 
 Both moments are recorded outside the backups, as ids and times only (sc-30204).
 `AccountDeletionReplayer` closes the account again from the original moment, so its day does
-not move, or erases it again. It sends nothing. A replayed closing has no Apple token, so an
-Apple-linked account is treated as one to be disconnected by hand.
+not move, or erases it again, and its cue texts stop or lose its number with it. It sends
+nothing. A replayed closing has no Apple token, so an Apple-linked account is treated as one to
+be disconnected by hand.
