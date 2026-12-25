@@ -656,13 +656,13 @@ export function largerTextGrowth(fontScale: number): number {
   return Math.max(LARGER_TEXT, fontScale) / fontScale;
 }
 
-export function figuresAreRows(textScale: number): boolean {
-  return textScale >= FIGURES_BECOME_ROWS;
+export function figuresAreRows(textScale: number, phone: boolean): boolean {
+  return phone && textScale >= FIGURES_BECOME_ROWS;
 }
 
 /** Whether an iPad on its side lays the cover out as it does upright, the name over the rest, so that larger words have the cover's width. */
 export function coverIsStacked(textScale: number): boolean {
-  return figuresAreRows(textScale);
+  return textScale >= FIGURES_BECOME_ROWS;
 }
 
 export interface Run {

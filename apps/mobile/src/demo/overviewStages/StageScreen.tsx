@@ -327,7 +327,12 @@ function Loaded({
       <View style={styles.top}>
         <StageCover event={event} layout={layout} />
         {event.figures.length > 0 && (
-          <FiguresCard figures={event.figures} pairs={phone && stage === 'planning'} open={open} />
+          <FiguresCard
+            figures={event.figures}
+            phone={phone}
+            pairs={phone && stage === 'planning'}
+            open={open}
+          />
         )}
       </View>
       {phone ? (
@@ -343,6 +348,12 @@ function Loaded({
   );
 }
 
+const SHAPES = {
+  phone: { cover: 145, figures: 78, doors: null },
+  portrait: { cover: 124, figures: 89, doors: 240 },
+  landscape: { cover: 92, figures: 89, doors: 108 },
+} as const;
+
 const SHAPE_ROWS = [
   [
     [62, 44],
@@ -356,33 +367,64 @@ const SHAPE_ROWS = [
 ] as const;
 
 function Loading() {
+  const { layout } = useShell();
+  const across = layout === 'landscape';
+  const shape = SHAPES[layout];
+  const cards = SHAPE_ROWS.map((rows, index) => (
+    <View key={index} style={styles.shapeCard}>
+      <View style={[styles.shape, styles.shapeTitle]} />
+      {rows.map(([title, line]) => (
+        <View key={title} style={styles.shapeRow}>
+          <View style={[styles.shape, styles.shapeDisc]} />
+          <View style={styles.shapeLines}>
+            <View style={[styles.shape, styles.shapeWords, { width: `${title}%` }]} />
+            <View style={[styles.shape, styles.shapeLine, { width: `${line}%` }]} />
+          </View>
+        </View>
+      ))}
+    </View>
+  ));
+
+  const top = (
+    <>
+      <View style={[styles.shape, styles.shapeCover, { height: shape.cover }]} />
+      <View style={[styles.shape, styles.shapeBand, { height: shape.figures }]} />
+    </>
+  );
+
   return (
     <ReadOut words={WORDS.loading}>
       <View style={styles.cards} accessible accessibilityLabel={WORDS.loading}>
-        <View style={[styles.shape, styles.shapeCover]} />
-        <View style={[styles.shape, styles.shapeFigures]} />
-        {SHAPE_ROWS.map((rows, index) => (
-          <View key={index} style={styles.shapeCard}>
-            <View style={[styles.shape, styles.shapeTitle]} />
-            {rows.map(([title, line]) => (
-              <View key={title} style={styles.shapeRow}>
-                <View style={[styles.shape, styles.shapeDisc]} />
-                <View style={styles.shapeLines}>
-                  <View style={[styles.shape, styles.shapeWords, { width: `${title}%` }]} />
-                  <View style={[styles.shape, styles.shapeLine, { width: `${line}%` }]} />
-                </View>
-              </View>
-            ))}
-          </View>
-        ))}
+        {layout === 'phone' ? (
+          <>
+            {top}
+            {cards}
+          </>
+        ) : (
+          <>
+            <View style={styles.top}>{top}</View>
+            <View style={[styles.columns, across && styles.columnsAcross]}>
+              <View style={[styles.column, across && styles.wide]}>{cards[0]}</View>
+              <View style={[styles.column, across && styles.narrow]}>{cards[1]}</View>
+            </View>
+          </>
+        )}
+        {shape.doors != null && (
+          <View style={[styles.shape, styles.shapeBand, { height: shape.doors }]} />
+        )}
       </View>
     </ReadOut>
   );
 }
 
 function Failed({ onRetry }: { onRetry: () => void }) {
+  const { layout } = useShell();
+
   return (
-    <ReadOut words={WORDS.failed} style={styles.failedAt}>
+    <ReadOut
+      words={WORDS.failed}
+      style={[styles.failedAt, layout !== 'phone' && styles.failedOnTablet]}
+    >
       <PlainCard radius={BOARD.radiusFailed} testID="demo.overviewStages.failed">
         <View style={styles.failed}>
           <JewelDisc jewel="ruby" glyph="failed" size={48} glyphSize={24} />
@@ -414,8 +456,8 @@ const styles = StyleSheet.create({
   wide: { flex: 495 },
   narrow: { flex: 359 },
   shape: { backgroundColor: BOARD.colorHairline },
-  shapeCover: { height: 145, borderRadius: BOARD.radiusCover },
-  shapeFigures: { height: 78, borderRadius: BOARD.radiusCard },
+  shapeCover: { borderRadius: BOARD.radiusCover },
+  shapeBand: { borderRadius: BOARD.radiusCard },
   shapeCard: {
     gap: tokens.spaceXs,
     paddingTop: tokens.spaceXl,
@@ -433,6 +475,7 @@ const styles = StyleSheet.create({
   shapeWords: { height: 12, borderRadius: 6 },
   shapeLine: { height: 10, borderRadius: 5 },
   failedAt: { marginTop: 96 },
+  failedOnTablet: { alignSelf: 'center', width: 440 },
   failed: {
     alignItems: 'center',
     gap: tokens.spacePillEnd,

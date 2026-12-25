@@ -844,11 +844,9 @@ describe('the figures, the dates to come and This event', () => {
     expect(figureLines(figures, true).map((line) => line.length)).toEqual([2, 2]);
     expect(figureLines(figures, false).map((line) => line.length)).toEqual([4]);
     expect(figureLines(SAMPLES.day.figures, false).map((line) => line.length)).toEqual([3]);
-    expect([figuresAreRows(1.35), figuresAreRows(1.29), coverIsStacked(1.35)]).toEqual([
-      true,
-      false,
-      true,
-    ]);
+    expect([figuresAreRows(1.35, true), figuresAreRows(1.29, true)]).toEqual([true, false]);
+    expect(figuresAreRows(1.35, false)).toBe(false);
+    expect([coverIsStacked(1.35), coverIsStacked(1.29)]).toEqual([true, false]);
     expect(largerTextGrowth(1)).toBe(1.35);
     expect(largerTextGrowth(2)).toBe(1);
     expect(TOLD.longName.largerText).toBe(true);

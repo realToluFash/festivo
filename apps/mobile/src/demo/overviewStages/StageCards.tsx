@@ -62,14 +62,16 @@ const ROW_GLYPH: Record<RowMark, StageGlyph> = {
 
 export function FiguresCard({
   figures,
+  phone,
   pairs,
   open,
 }: {
   figures: readonly Figure[];
+  phone: boolean;
   pairs: boolean;
   open: Open;
 }) {
-  const rows = figuresAreRows(useTextScale());
+  const rows = figuresAreRows(useTextScale(), phone);
   const lines = rows ? figures.map((figure) => [figure]) : figureLines(figures, pairs);
 
   return (
