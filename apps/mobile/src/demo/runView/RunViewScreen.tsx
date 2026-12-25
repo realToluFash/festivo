@@ -371,7 +371,9 @@ function TableRow({
       </Text>
       {manage && (
         <View style={styles.actCol}>
-          <Act item={item} room={ACT_WIDTH} onStart={onStart} onFinish={onFinish} />
+          <View>
+            <Act item={item} room={ACT_WIDTH} onStart={onStart} onFinish={onFinish} />
+          </View>
         </View>
       )}
     </View>
@@ -610,8 +612,8 @@ function PhoneTrack({
   );
 }
 
-/** Start and Finish whole in every language at 130% text: Commencer is the widest. */
-const ACT_WIDTH = 140;
+/** Holds Commencer, the widest Start, whole at the largest text below the accessibility sizes. */
+const ACT_WIDTH = 148;
 
 const styles = StyleSheet.create({
   body: { gap: tokens.spaceLg },
@@ -694,7 +696,7 @@ const styles = StyleSheet.create({
   lastsCol: { width: 104 },
   lastsNarrow: { width: 72 },
   ownerCol: { width: 150 },
-  ownerNarrow: { width: 112 },
+  ownerNarrow: { width: 100 },
   actCol: { width: ACT_WIDTH, alignItems: 'flex-end' },
   itemLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   tag: {
