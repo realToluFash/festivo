@@ -13,6 +13,9 @@ use App\Domain\User\TokenIssuer;
 use App\Domain\User\TwoFactor\SecretBox;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AccountDeletion;
+use App\Entity\AssistantGuestReference;
+use App\Entity\AssistantInteraction;
+use App\Entity\AssistantToolCall;
 use App\Entity\Event;
 use App\Entity\EventPerson;
 use App\Entity\Membership;
@@ -23,13 +26,16 @@ use App\Entity\Role;
 use App\Entity\TwoFactorFactor;
 use App\Entity\User;
 use App\Enum\AccountOrigin;
+use App\Enum\Actor;
 use App\Enum\AppleRevocation;
+use App\Enum\AssistantContext;
 use App\Enum\DeletedKind;
 use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\IdentityProvider;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\ToolCallOutcome;
 use App\Http\AfterResponse;
 use App\Tests\ApiTestCase;
 use App\Tests\Fixtures\OpenIdConnect\TestAppleGrants;
@@ -51,6 +57,7 @@ use stdClass;
 use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Uid\Uuid;
 
 final class AccountDeletionTest extends ApiTestCase
 {
@@ -371,6 +378,25 @@ final class AccountDeletionTest extends ApiTestCase
     }
 
     #[Test]
+    public function whatTheyToldTheAssistantGoesAndSomebodyElsesStays(): void
+    {
+        $id = $this->user->getId();
+        $other = Uuid::v7();
+        $this->toldTheAssistant($id, 'Folake Adeyemi');
+        $this->toldTheAssistant($other, 'Bisi Adeyemi');
+
+        $this->accept();
+        self::assertSame(1, self::service(AccountRemover::class)->removeDue());
+
+        self::assertSame(['audit_entries', 'unsent_deletions'], $this->tablesHolding($id->toRfc4122()));
+        self::assertSame(['assistant_guest_references', 'assistant_interactions', 'assistant_tool_calls'], $this->tablesHolding($other->toRfc4122()));
+        self::assertSame(1, $this->numberOf('SELECT COUNT(*) FROM assistant_interactions WHERE actor_id IS NULL AND actor_label IS NULL AND system_prompt IS NULL AND user_prompt IS NULL AND resource_context IS NULL AND response IS NULL AND text_erased_at IS NOT NULL AND input_tokens = 1200'));
+        self::assertSame(1, $this->numberOf('SELECT COUNT(*) FROM assistant_interactions WHERE actor_id = :id AND user_prompt IS NOT NULL AND text_erased_at IS NULL', ['id' => $other->toRfc4122()]));
+        self::assertSame(1, $this->numberOf('SELECT COUNT(*) FROM assistant_tool_calls WHERE actor_id IS NULL AND arguments IS NULL AND arguments_erased_at IS NOT NULL'));
+        self::assertSame(1, $this->numberOf('SELECT COUNT(*) FROM assistant_tool_calls WHERE actor_id = :id AND arguments IS NOT NULL', ['id' => $other->toRfc4122()]));
+    }
+
+    #[Test]
     public function sharedWorkStaysAsAFormerMembers(): void
     {
         $organisation = $this->organisation();
@@ -442,6 +468,36 @@ final class AccountDeletionTest extends ApiTestCase
         self::em()->flush();
 
         return $user;
+    }
+
+    private function toldTheAssistant(Uuid $user, string $name): void
+    {
+        self::em()->persist(new AssistantInteraction(
+            actorType: Actor::User,
+            actorId: $user,
+            actorLabel: $name,
+            sessionId: 'session-abc',
+            organisationId: null,
+            eventId: null,
+            context: 'organiser',
+            usageFeature: 'assistant.organiser',
+            provider: 'scripted',
+            model: 'scripted-1',
+            locale: 'en',
+            outcome: 'answered',
+            systemPrompt: 'You are the assistant inside Soirely',
+            userPrompt: 'Is Ada Obi seated?',
+            resourceContext: 'Guest: Ada Obi, table 4',
+            toolsOffered: ['move_guest'],
+            toolCalled: 'move_guest',
+            response: 'Ada Obi is at table 4.',
+            inputTokens: 1200,
+            outputTokens: 340,
+            promptVersion: AssistantContext::Organiser->promptVersion(),
+        ));
+        self::em()->persist(new AssistantToolCall(Actor::User, $user, 'session-abc', 'call-1', Uuid::v7(), null, 'move_guest', ['guest' => 'Ada Obi'], ToolCallOutcome::Answered));
+        self::em()->persist(new AssistantGuestReference($user, 'session-abc', 'guest-1', Uuid::v7(), Uuid::v7(), Uuid::v7(), new DateTimeImmutable()));
+        self::em()->flush();
     }
 
     private function organisation(): Organisation

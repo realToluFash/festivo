@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\User\AccountDeletion;
 
+use App\AI\InteractionEraser;
 use App\Deletion\DeletionRecorder;
 use App\Domain\Organisation\Invitations\InvitationMailEraser;
 use App\Domain\User\Mail\UserMailer;
@@ -78,6 +79,7 @@ final readonly class AccountRemover
         private DeletionContact $deletionContact,
         private DeletionNoticeSender $deletionNoticeSender,
         private DeletionRecorder $deletionRecorder,
+        private InteractionEraser $interactionEraser,
         private InvitationMailEraser $invitationMailEraser,
         private UserMailer $userMailer,
         private ObjectStore $objectStore,
@@ -144,7 +146,7 @@ final readonly class AccountRemover
         $this->removeFiles($id);
         $this->removeInvitations($id, $emails);
         $this->removeMail($id, $emails, $numbers);
-        $this->removeAssistantText($id);
+        $this->interactionEraser->eraseForAccount($user->getId());
 
         foreach (self::NAMED as [$table, $by, $name]) {
             $this->connection->executeStatement(Str\format('UPDATE %1$s SET %3$s = \'\', %2$s = NULL WHERE %2$s = :user', $table, $by, $name), ['user' => $id]);
@@ -242,28 +244,6 @@ final readonly class AccountRemover
             ['guest' => NotificationAudienceKind::Guest->value, 'recipients' => $recipients, 'addresses' => [...$emails, ...$numbers]],
             ['recipients' => ArrayParameterType::STRING, 'addresses' => ArrayParameterType::STRING],
         );
-    }
-
-    private function removeAssistantText(string $id): void
-    {
-        $now = ['user' => $id, 'now' => $this->clock->now()];
-        $types = ['now' => Types::DATETIME_IMMUTABLE];
-        $this->connection->executeStatement(
-            <<<'SQL'
-                UPDATE assistant_interactions
-                SET    actor_id = NULL, actor_label = NULL, system_prompt = NULL, user_prompt = NULL, resource_context = NULL, response = NULL,
-                       text_erased_at = COALESCE(text_erased_at, :now)
-                WHERE  actor_id = :user
-                SQL,
-            $now,
-            $types,
-        );
-        $this->connection->executeStatement(
-            'UPDATE assistant_tool_calls SET actor_id = NULL, arguments = NULL, arguments_erased_at = COALESCE(arguments_erased_at, :now) WHERE actor_id = :user',
-            $now,
-            $types,
-        );
-        $this->connection->executeStatement('DELETE FROM assistant_guest_references WHERE user_id = :user', ['user' => $id]);
     }
 
     private function typeOf(string $table, string $column): string

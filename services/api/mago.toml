@@ -287,10 +287,12 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:repositor
 # and security email is queued on the notification path (sc-4332), through UserMailer.
 # A staff link's sign-in holds its job's level (sc-4235): the account lists it, and a
 # browser session ends with it, read from StaffLinkGrants alone, as OutsideEvent. A deleted
-# account (sc-206806) is recorded for a restore to replay, and its export files are removed.
+# account (sc-206806) is recorded for a restore to replay, and its export files are removed;
+# what it told the assistant goes through InteractionEraser, which the meter's rows need.
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\User\\"
 permit = [
+    "App\\AI\\InteractionEraser",
     "App\\Domain\\Staff\\Link\\StaffLinkGrants",
     "App\\Domain\\Staff\\Link\\OutsideEvent",
     "@layer:native",
