@@ -7545,7 +7545,17 @@ describe('talkback', () => {
     ]);
   });
 
-  it('replays the sc-204984 raw log: the five spoken lines in order, no null', () => {
+  it('gives nothing for a log of only null entries', () => {
+    const log = [
+      'text=null, utteranceId=talkback_1, TtsSpan=null, locale=null',
+      'text=null, utteranceId=talkback_2, TtsSpan=null, locale=null',
+    ]
+      .map((l) => `V/talkback: Speaking fragment ${l}`)
+      .join('\n');
+    expect(talkbackSaid(log)).toEqual([]);
+  });
+
+  it('replays an excerpt of the sc-204984 log: both spoken lines in order, no null', () => {
     const log = [
       'text="None of the 2 can be told yet", utteranceId=talkback_20, TtsSpan=null, locale=en_US',
       'text=null, utteranceId=talkback_20, TtsSpan=null, locale=null',
