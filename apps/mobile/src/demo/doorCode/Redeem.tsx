@@ -42,6 +42,7 @@ import { SETTLED_MS } from '../../components/intoView.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useKeyboardTop } from '../../components/keyboardWatch.ts';
 import { HELD_MS } from '../people/PeopleSample.ts';
+import { PrivacyLink } from '../LegalLinks.tsx';
 import { SAMPLE } from '../samples.ts';
 import { SelectRow } from '../SelectRow.tsx';
 import { AdultConfirm } from '../staffAge/AdultConfirm.tsx';
@@ -352,12 +353,15 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
     <DemoScreen
       nav={<NavBar onLeft={() => go({ step: 'welcome' })} />}
       foot={
-        <TurningButton
-          label={W.continue}
-          busy={sending}
-          onPress={send}
-          testID="redeem.enter.continue"
-        />
+        <>
+          <TurningButton
+            label={W.continue}
+            busy={sending}
+            onPress={send}
+            testID="redeem.enter.continue"
+          />
+          <PrivacyLink docked />
+        </>
       }
     >
       {flow.signedOut && <SignedOutLine />}
@@ -474,7 +478,7 @@ function NameStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) 
   );
 }
 
-/** sc-4235's name and number; with the keys up, both stay above Send code whenever they fit, the refusal with them (sc-97734). The 18+ box is docked with Send code, and at the accessibility sizes scrolls with the fields, as docked it would leave them a strip (sc-206778). */
+/** sc-4235's name and number; with the keys up, both stay above Send code whenever they fit, the refusal with them (sc-97734). The 18+ box is docked with Send code, and at the accessibility sizes scrolls with the fields, Privacy under it (sc-206779), as docked it would leave them a strip (sc-206778). */
 function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) {
   const nameField = useRef<TextInputInstance>(null);
   const numberField = useRef<TextInputInstance>(null);
@@ -590,12 +594,15 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
       foot={
         <View style={styles.sendFoot}>
           {!over && confirm}
-          <TurningButton
-            label={W.sendCode}
-            busy={sending}
-            onPress={send}
-            testID="redeem.event.send"
-          />
+          <View style={styles.sendAndPrivacy}>
+            <TurningButton
+              label={W.sendCode}
+              busy={sending}
+              onPress={send}
+              testID="redeem.event.send"
+            />
+            {!over && <PrivacyLink docked />}
+          </View>
         </View>
       }
     >
@@ -667,7 +674,12 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
           {numberSaid != null && <Says words={numberSaid} />}
         </View>
       </FieldsAboveSend>
-      {over && <View style={styles.adultInScroll}>{confirm}</View>}
+      {over && (
+        <View style={styles.adultInScroll}>
+          {confirm}
+          <PrivacyLink />
+        </View>
+      )}
     </DemoScreen>
   );
 }
@@ -910,6 +922,7 @@ const styles = StyleSheet.create({
   ways: { marginTop: tokens.spaceLg, alignItems: 'flex-start' },
   inFoot: { gap: tokens.spaceXl },
   sendFoot: { gap: tokens.spaceMd },
+  sendAndPrivacy: { gap: tokens.spaceXs },
   adultInScroll: { marginTop: tokens.spaceLg },
   providers: { gap: tokens.spaceLg },
 });

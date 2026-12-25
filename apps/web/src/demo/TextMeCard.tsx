@@ -4,7 +4,9 @@ import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useS
 import { Glyph } from '../components/Glyph.tsx';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
+import type { CueLang } from './cueLinks.ts';
 import { AfterResendWait, CodeField, Resend, useBusy } from './parts.tsx';
+import { PrivacyLink } from './PrivacyLink.tsx';
 import { COUNTRIES, SAMPLE } from './rules.ts';
 import { DEAD_TITLE, EXHAUSTED, useCodeCheck } from './useCodeCheck.ts';
 import {
@@ -34,6 +36,7 @@ export function TextMeCard({
   tooClose,
   waiting,
   words,
+  lang,
 }: {
   card: Card;
   set: (next: Partial<Card>) => void;
@@ -44,6 +47,7 @@ export function TextMeCard({
   /** The cues still ahead whose text waits for credits. */
   waiting: readonly string[];
   words: OnWords;
+  lang: CueLang;
 }) {
   const [busy, after] = useBusy();
   const numberField = useRef<HTMLInputElement>(null);
@@ -262,14 +266,17 @@ export function TextMeCard({
             </p>
           )}
           {(card.step === 'off' || card.step === 'stopped') && line.kind === 'offer' && (
-            <button
-              ref={textMeButton}
-              className="button button-primary tm-button tm-primary"
-              type="button"
-              onClick={() => startEntering(false)}
-            >
-              {words.textMe}
-            </button>
+            <>
+              <button
+                ref={textMeButton}
+                className="button button-primary tm-button tm-primary"
+                type="button"
+                onClick={() => startEntering(false)}
+              >
+                {words.textMe}
+              </button>
+              <PrivacyLink className="is-card" lang={lang} />
+            </>
           )}
           {card.step === 'entering' && (
             <NumberForm
@@ -280,6 +287,7 @@ export function TextMeCard({
               onSend={() => sendCode(false)}
               onLeave={leave}
               pressLine={pressLine}
+              lang={lang}
             />
           )}
           {card.step === 'unreachable' && card.pending != null && (
@@ -388,6 +396,7 @@ function NumberForm({
   onSend,
   onLeave,
   pressLine,
+  lang,
 }: {
   card: Card;
   set: (next: Partial<Card>) => void;
@@ -396,6 +405,7 @@ function NumberForm({
   onSend: () => void;
   onLeave: () => void;
   pressLine: ReactNode;
+  lang: CueLang;
 }) {
   const refusal =
     card.refusal == null
@@ -457,7 +467,7 @@ function NumberForm({
           {W.channel(channelOf(card.country))}
         </p>
       </div>
-      <div className="tm-acts">
+      <div className="tm-acts is-stacked">
         <button
           className="button button-primary tm-button tm-primary"
           type="submit"
@@ -466,6 +476,7 @@ function NumberForm({
         >
           {busy ? W.sending : W.sendCode}
         </button>
+        <PrivacyLink className="is-card" lang={lang} />
         <button
           className="button button-secondary tm-button"
           type="button"

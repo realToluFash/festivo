@@ -135,6 +135,11 @@
   gap: var(--spaceSm);
 }
 
+.tm-acts.is-stacked {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .tm-button {
   min-height: 52px;
   font: 700 20px/1.2 var(--fontFamily);

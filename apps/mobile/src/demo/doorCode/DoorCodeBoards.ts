@@ -55,7 +55,10 @@ const HOLDING: Record<HoldState, readonly [string, string]> = {
 const JOINING: Record<RedeemState, readonly [string, string]> = {
   welcome: ['Joining · the welcome', 'Enter a door code under its choices'],
   camera: ['Joining · the camera', 'Its chip opens the app on the event'],
-  enter: ['Joining · enter a door code', 'Q7KM 4XP2, any case, spaces ignored'],
+  enter: [
+    'Joining · enter a door code',
+    'Q7KM 4XP2, any case, spaces ignored; Privacy under Continue (sc-206779)',
+  ],
   'signed-out': ['Joining · signed out', 'Signed out. above Enter a door code, empty'],
   'enter-blank': ['Joining · left blank', 'Enter the door code.'],
   'enter-short': ['Joining · too short', 'A door code is 8 letters and numbers.'],
@@ -66,7 +69,10 @@ const JOINING: Record<RedeemState, readonly [string, string]> = {
   'name-blank': ['Joining · join, left blank', 'Enter your full name.'],
   joining: ['Joining · joining', 'Join turns to Joining…, held, then You’re in'],
   'name-used-up': ['Joining · used up', 'The one refusal above the name, kept'],
-  event: ['Joining · a name and a number', 'The 18+ box over Send code, unticked (sc-206778)'],
+  event: [
+    'Joining · a name and a number',
+    'The 18+ box over Send code (sc-206778), Privacy under it (sc-206779)',
+  ],
   'event-blank': ['Joining · send code, left blank', 'Name, number and the 18+ box each say so'],
   'event-short': ['Joining · a number too short', 'Too short for Portugal; the 18+ box ticked'],
   'event-adult-blank': [

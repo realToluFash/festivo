@@ -397,8 +397,28 @@ describe('18 or older, confirmed before a code is sent (sc-206778)', () => {
   });
 
   it('docks the box over Send code, and scrolls it with the fields at the accessibility sizes', () => {
-    expect(redeem).toMatch(/\{!over && confirm\}\s*<TurningButton\s*label=\{W\.sendCode\}/u);
-    expect(redeem).toMatch(/<\/FieldsAboveSend>\s*\{over && <View[^>]*>\{confirm\}<\/View>\}/u);
+    expect(redeem).toMatch(
+      /\{!over && confirm\}\s*<View style=\{styles\.sendAndPrivacy\}>\s*<TurningButton\s*label=\{W\.sendCode\}/u,
+    );
+    expect(redeem).toMatch(/<\/FieldsAboveSend>\s*\{over && \(\s*<View[^>]*>\s*\{confirm\}/u);
+  });
+});
+
+describe('Privacy before the code and the number are given (sc-206779)', () => {
+  const redeem = readFileSync(join('src', 'demo', 'doorCode', 'Redeem.tsx'), 'utf8');
+
+  it('is docked under Continue and under Send code, and is on no other step', () => {
+    expect(redeem).toMatch(/testID="redeem\.enter\.continue"\s*\/>\s*<PrivacyLink docked \/>/u);
+    expect(redeem).toMatch(
+      /testID="redeem\.event\.send"\s*\/>\s*\{!over && <PrivacyLink docked \/>\}/u,
+    );
+    expect(redeem.match(/<PrivacyLink\b/gu)).toHaveLength(3);
+  });
+
+  it('scrolls under the 18+ box at the accessibility sizes, Send code docked alone', () => {
+    expect(redeem).toMatch(
+      /\{over && \(\s*<View[^>]*>\s*\{confirm\}\s*<PrivacyLink \/>\s*<\/View>\s*\)\}/u,
+    );
   });
 });
 
