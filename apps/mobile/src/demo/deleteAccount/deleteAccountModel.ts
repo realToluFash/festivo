@@ -845,6 +845,18 @@ export const DRAWN = {
     from: ADE,
     step: AT.setPassword,
   },
+  'delete-set-password-blank': {
+    place: 'account',
+    name: 'Set a password, blank',
+    from: ADE,
+    step: { ...AT.setPassword, trouble: 'blank', password: 'blank' },
+  },
+  'delete-set-password-short': {
+    place: 'account',
+    name: 'Set a password, too short',
+    from: ADE,
+    step: { ...AT.setPassword, password: 'short' },
+  },
   'delete-set-password-wrong': {
     place: 'account',
     name: 'Set a password, a wrong code',

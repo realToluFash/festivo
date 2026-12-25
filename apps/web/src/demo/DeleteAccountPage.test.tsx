@@ -106,6 +106,14 @@ describe('the delete-account page', () => {
     expect(within(screen.getByRole('dialog')).getByText(/only owner/u)).toBeDefined();
   });
 
+  it('opens the blank sign-in and the organisations at their own states', () => {
+    open('sign-in-blank');
+    expect(screen.getByText('Enter your email address.')).toBeDefined();
+    cleanup();
+    open('public-org');
+    expect(screen.getByRole('heading', { level: 1, name: 'Your organisation' })).toBeDefined();
+  });
+
   it('counts down to a new code and leaves what is typed alone while it waits', () => {
     vi.useFakeTimers();
     open('public-code');

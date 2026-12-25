@@ -278,7 +278,9 @@ function Heading({ children, lead }: { children: ReactNode; lead?: ReactNode }) 
 
 function SignIn({ deletion, step }: { deletion: Deletion; step: Extract<Step, { at: 'signIn' }> }) {
   const { typed, type, act, turn } = deletion;
-  const [lines, setLines] = useState<FieldLines>({});
+  const [lines, setLines] = useState<FieldLines>(
+    step.trouble === 'blank' ? fieldLines('', '') : {},
+  );
   const [tries, setTries] = useState(0);
   const wrong = lines.password ?? (step.trouble === 'wrong' ? SIGN_IN_WRONG : null);
   const sso = typed.email?.trim().toLowerCase() === SSO_EMAIL || step.sso;

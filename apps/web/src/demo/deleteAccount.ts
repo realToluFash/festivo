@@ -1032,6 +1032,18 @@ export const DRAWN = {
     from: ADE,
     step: AT.setPassword,
   },
+  'delete-set-password-blank': {
+    place: 'account',
+    name: 'Set a password, blank',
+    from: ADE,
+    step: { ...AT.setPassword, trouble: 'blank', password: 'blank' },
+  },
+  'delete-set-password-short': {
+    place: 'account',
+    name: 'Set a password, too short',
+    from: ADE,
+    step: { ...AT.setPassword, password: 'short' },
+  },
   'delete-set-password-wrong': {
     place: 'account',
     name: 'Set a password, a wrong code',
@@ -1219,6 +1231,11 @@ export const DRAWN = {
     name: 'Sign in, single sign-on',
     step: { at: 'signIn', trouble: null, sso: true },
   },
+  'sign-in-blank': {
+    place: 'public',
+    name: 'Sign in, blank',
+    step: { at: 'signIn', trouble: 'blank', sso: false },
+  },
   'sign-in-wrong': {
     place: 'public',
     name: 'Sign in, wrong password',
@@ -1275,6 +1292,12 @@ export const DRAWN = {
     name: 'No account, mobile number',
     from: GRACE,
     step: { at: 'unknown', what: 'number' },
+  },
+  'public-org': {
+    place: 'public',
+    name: 'One organisation to sort out, after signing in',
+    owned: [IRE],
+    step: orgs(),
   },
   elsewhere: {
     place: 'public',
