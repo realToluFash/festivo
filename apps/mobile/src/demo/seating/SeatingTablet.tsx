@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
   type LayoutRectangle,
@@ -46,7 +46,7 @@ import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { Bell } from '../settings/Frame.tsx';
 import type { Action } from './SeatingActs.ts';
-import { PAD_FRAME, PAD_UNDER_TOOLS, fit, free, pct } from './SeatingGeometry.ts';
+import { PAD_FRAME, fit, free, pct } from './SeatingGeometry.ts';
 import {
   type Seating,
   type ViewName,
@@ -100,6 +100,7 @@ import { COLOURS, OFFLINE_AT } from './SeatingSample.ts';
 import { VIEWS_HEIGHT } from './SeatingTokens.ts';
 import { FailedView, ListView, OfflinePill, PrintSheet, TablesView } from './SeatingViews.tsx';
 import { W, say } from './SeatingWords.ts';
+import { type CaptionSize, captionOnRow, padFor } from './roomCaption.ts';
 import { NO_WIDTHS, stripShown, widthLaid } from '../../kit/seatingStrip.ts';
 
 type Go = (action: Action) => void;
@@ -671,6 +672,33 @@ function RoomOutside({
   );
 }
 
+/** The room's name and dimensions laid out unseen at their full size, so the room knows whether they fit beside its tools. */
+function CaptionSizer({
+  m,
+  width,
+  onSize,
+}: {
+  m: Seating;
+  width: number;
+  onSize: (size: CaptionSize) => void;
+}) {
+  return (
+    <Text
+      size={12.5}
+      weight="semibold"
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.captionSizer, { maxWidth: width - 2 * tokens.spaceXl }]}
+      onLayout={({ nativeEvent: { layout } }) =>
+        onSize({ w: Math.ceil(layout.width), h: Math.ceil(layout.height) })
+      }
+    >
+      {roomLine(m)}
+    </Text>
+  );
+}
+
 function RoomArea({
   m,
   go,
@@ -696,6 +724,13 @@ function RoomArea({
   const [viewsEnd, setViewsEnd] = useState(0);
   const [printStart, setPrintStart] = useState(0);
   const [barBox, setBarBox] = useState<BarBox | null>(null);
+  const [captionSize, setCaptionSize] = useState<CaptionSize | null>(null);
+  const captionRow = out ? null : captionOnRow(captionSize, viewsEnd, printStart);
+  const rowHeight = captionRow?.h ?? null;
+  const pad = useMemo(() => padFor(rowHeight), [rowHeight]);
+  useEffect(() => {
+    if (!out && size != null && size.pad !== pad) go({ type: 'laid', w: size.w, h: size.h, pad });
+  }, [go, out, pad, size]);
   const [feet, setFeet] = useState<Record<string, number>>({});
   const onFoot = useCallback<OnFoot>(
     (part, top) =>
@@ -767,6 +802,8 @@ function RoomArea({
           bar={m.bar == null ? null : barBox}
           foot={foot}
           caption={!out}
+          captionSize={captionSize}
+          captionRow={captionRow}
           onHold={onHold}
         />
       );
@@ -793,11 +830,14 @@ function RoomArea({
           type: 'laid',
           w: e.nativeEvent.layout.width,
           h: e.nativeEvent.layout.height,
-          pad: PAD_UNDER_TOOLS,
+          pad,
         });
       }}
     >
       {inside}
+      {m.load === 'ready' && m.view === 'Floor plan' && size != null && (
+        <CaptionSizer m={m} width={size.w} onSize={setCaptionSize} />
+      )}
       {m.load === 'ready' && (
         <RoomOverlays
           m={m}
@@ -1380,6 +1420,7 @@ const styles = StyleSheet.create({
   hint: { maxWidth: 300, textAlign: 'center', lineHeight: 15 * 1.45 },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
   topRight: { position: 'absolute', right: tokens.spaceXl, top: tokens.spaceXl },
+  captionSizer: { position: 'absolute', left: 0, top: 0, opacity: 0, pointerEvents: 'none' },
   startBars: {
     position: 'absolute',
     left: tokens.spaceXl,
