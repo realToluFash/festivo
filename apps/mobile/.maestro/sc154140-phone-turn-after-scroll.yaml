@@ -11,6 +11,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 2000 }
 - inputText: '4444444444'
 - scrollUntilVisible: { element: { id: 'redeem.event.send' }, direction: DOWN, timeout: 8000 }
+- runFlow: tick-adult.yaml
 - tapOn: { id: 'redeem.event.send' }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: 00-refused-nokeys

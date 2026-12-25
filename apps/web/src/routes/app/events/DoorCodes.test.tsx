@@ -187,6 +187,7 @@ describe('door codes on People, at a desk (sc-72)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Make a door code' }));
     const dialog = await screen.findByRole('dialog', { name: 'Door code' });
+    expect(within(dialog).getByText('Only add and invite staff aged 18 or older.')).toBeDefined();
 
     expect(within(dialog).getByRole('radio', { name: /Can view/u })).toHaveProperty(
       'checked',

@@ -146,7 +146,13 @@ function Recipient({ path, state }: { path: string | undefined; state: string | 
           ) : (
             <Shown
               reading={reading}
-              view={sharedView(visit.scope, { marked: visit.marked, none: visit.none, reading })}
+              erased={visit.erased != null}
+              view={sharedView(visit.scope, {
+                marked: visit.marked,
+                none: visit.none,
+                reading,
+                ...(visit.erased == null ? {} : { erased: visit.erased }),
+              })}
             />
           )}
         </main>
@@ -167,7 +173,7 @@ function Recipient({ path, state }: { path: string | undefined; state: string | 
   );
 }
 
-function Shown({ view, reading }: { view: Shared; reading: Reading }) {
+function Shown({ view, reading, erased }: { view: Shared; reading: Reading; erased: boolean }) {
   return (
     <div className="sh-columns">
       <section className={`sh-cover ev-card today-cover is-${MESH}`} aria-labelledby="sh-h1">
@@ -180,7 +186,7 @@ function Shown({ view, reading }: { view: Shared; reading: Reading }) {
             {view.title}
           </h1>
           <p className="sh-cover-name">{view.name}</p>
-          <p className="sh-cover-line">{updatedLine(reading)}</p>
+          <p className="sh-cover-line">{updatedLine(reading, erased)}</p>
         </div>
       </section>
       <div className="sh-rest">

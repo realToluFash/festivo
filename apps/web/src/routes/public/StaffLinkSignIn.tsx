@@ -28,6 +28,8 @@ import { useSignOut } from '../../signOut.ts';
 import { codePassed } from '../../providerSignIn.ts';
 import type { Refusal } from './CantMakeIt.tsx';
 import { MyNightPage } from './MyNight.tsx';
+import { AdultConfirm } from './AdultConfirm.tsx';
+import { ADULT_ID } from './redeemEntry.ts';
 import { PhoneCodeStep, Primary, SignOutLine, Title } from './RedeemPhone.tsx';
 import { StaffTwoFactor } from './StaffTwoFactor.tsx';
 import '../../components/desk.css';
@@ -35,7 +37,16 @@ import './redeem.css';
 import './staffSignIn.css';
 
 type Step =
-  | { kind: 'confirm'; busy: boolean; told: boolean; signedOut: boolean; failed: boolean }
+  | {
+      kind: 'confirm';
+      busy: boolean;
+      told: boolean;
+      signedOut: boolean;
+      failed: boolean;
+      /** The 18-or-older box, unticked each time this step opens (sc-206778). */
+      adult: boolean;
+      adultWrong: boolean;
+    }
   | { kind: 'code'; handle: string }
   | { kind: 'twoFactor'; challenge: TwoFactorChallenge }
   | { kind: 'alternative' }
@@ -51,6 +62,8 @@ const CONFIRM: Confirm = {
   told: false,
   signedOut: false,
   failed: false,
+  adult: false,
+  adultWrong: false,
 };
 
 /** An open link (sc-4235): Confirm it's you and a code to the roster's number, then the link signed in; as the web demo's staff sign-in draws it. */
@@ -119,20 +132,31 @@ export function StaffLinkSignIn({
     setFocus((was) => ({ to: 'title', n: was.n + 1 }));
   }
 
-  async function send(): Promise<void> {
-    setStep({ ...CONFIRM, busy: true });
+  async function send(confirm: Confirm): Promise<void> {
+    if (!confirm.adult) {
+      askAdult(confirm);
+      return;
+    }
+    const sent = { ...CONFIRM, adult: true };
+    setStep({ ...sent, busy: true });
     try {
-      const { handle } = await api.sendStaffLinkSignIn(token);
+      const { handle } = await api.sendStaffLinkSignIn(token, sent.adult);
       go({ kind: 'code', handle }, 'field');
     } catch (error) {
-      refused(error);
+      if (error instanceof ApiError && error.fieldErrors().adultConfirmed != null) askAdult(sent);
+      else refused(error, sent);
     }
   }
 
-  function refused(error: unknown): void {
+  function askAdult(confirm: Confirm): void {
+    setStep({ ...confirm, busy: false, adultWrong: true });
+    document.getElementById(ADULT_ID)?.focus();
+  }
+
+  function refused(error: unknown, confirm: Confirm = CONFIRM): void {
     if (error instanceof ApiError && error.status === 404) onGone();
     else if (error instanceof ApiError && error.status === 429) go(tooMany(error));
-    else setStep({ ...CONFIRM, failed: true });
+    else setStep({ ...confirm, failed: true });
   }
 
   const masked = link.mobile == null ? '' : maskedPhone(link.mobile);
@@ -194,7 +218,13 @@ export function StaffLinkSignIn({
               </p>
             )}
             <p className="rd-intro ss-send">{t('staffLink.signIn.sendTo', { number: masked })}</p>
-            <Primary busy={step.busy} onClick={() => void send()}>
+            <AdultConfirm
+              on={step.adult}
+              wrong={step.adultWrong}
+              busy={step.busy}
+              onChange={(adult) => setStep({ ...step, adult, adultWrong: false })}
+            />
+            <Primary busy={step.busy} onClick={() => void send(step)}>
               {t('redeem.phone.sendCode')}
             </Primary>
             <button

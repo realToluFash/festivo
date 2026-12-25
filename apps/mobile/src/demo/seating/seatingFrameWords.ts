@@ -3,8 +3,15 @@ import type { TFunction } from 'i18next';
 
 import { tableSizeText } from '../../kit/seatingArrange.ts';
 import type { FrameIn } from '../assistant/assistantModel.ts';
-import { type ViewName, shapeWord } from './SeatingModel.ts';
-import type { ColourName, Item, Kind } from './SeatingSample.ts';
+import {
+  SHAPE_CHOICES,
+  SHAPE_KIND,
+  type Seating,
+  type ViewName,
+  sectionOf,
+  shapeWord,
+} from './SeatingModel.ts';
+import type { ChairState, ColourName, Item, Kind } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
 export interface SeatingFrameWords {
@@ -22,6 +29,21 @@ export interface SeatingFrameWords {
   columns: readonly [string, string, string, string];
   noSection: string;
   nobodyYet: string;
+  /** An open List row's chairs, with what a tap there offers. */
+  seatNumber: (n: number) => string;
+  chairSaid: (n: number, word: string) => string;
+  chairStates: Record<Exclude<ChairState, 'taken'>, string>;
+  seatHere: string;
+  swap: string;
+  beingMoved: string;
+  unseat: string;
+  moveTo: string;
+  markUsable: string;
+  markUnusable: string;
+  /** The selected table's two pickers, whose section heading is the List's. */
+  section: string;
+  shapeLabel: string;
+  shapeValue: (kind: Kind) => string;
   of: (filled: number, usable: number) => string;
   shape: (it: Item) => string;
   /** The side panel's switch. */
@@ -97,6 +119,19 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
       columns: [W.name, W.section, W.seats, W.seated],
       noSection: W.noSection,
       nobodyYet: W.nobodyYet,
+      seatNumber: say.seatNumber,
+      chairSaid: say.chairName,
+      chairStates: { empty: W.empty, held: W.held, unusable: W.unusable },
+      seatHere: W.seatHere,
+      swap: W.swap,
+      beingMoved: W.beingMoved,
+      unseat: W.unseat,
+      moveTo: W.moveTo,
+      markUsable: W.markUsable,
+      markUnusable: W.markUnusable,
+      section: W.section,
+      shapeLabel: W.shape,
+      shapeValue: (kind) => SHAPE_CHOICES.find((one) => SHAPE_KIND[one] === kind) ?? '',
       of: say.of,
       shape: shapeWord,
       arrange: W.arrange,
@@ -142,6 +177,23 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
     columns: [t('seating.name'), t('seating.section'), t('seating.seats'), t('seating.listSeated')],
     noSection: t('seating.noSection'),
     nobodyYet: t('seating.listNobodyYet'),
+    seatNumber: (n) => t('seating.seatN', { n }),
+    chairSaid: (seat, state) => t('seating.seatSaid', { seat, state }),
+    chairStates: {
+      empty: t('seating.empty'),
+      held: t('seating.held'),
+      unusable: t('seating.unusable'),
+    },
+    seatHere: t('seating.seatHere'),
+    swap: t('seating.swap'),
+    beingMoved: t('seating.beingMoved'),
+    unseat: t('seating.unseat'),
+    moveTo: t('seating.moveTo'),
+    markUsable: t('seating.markUsable'),
+    markUnusable: t('seating.markUnusable'),
+    section: t('seating.section'),
+    shapeLabel: t('seating.shape'),
+    shapeValue: (kind) => (kind === 'row' ? '' : t(SHAPE_KEY[kind])),
     of: (filled, usable) => t('seating.listCount', { taken: filled, seats: usable }),
     shape: (it) =>
       it.kind === 'row' ? t('seating.rowOf', { count: it.chairs.length }) : t(SHAPE_KEY[it.kind]),
@@ -155,4 +207,8 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
     addSeat: t('seating.addSeat'),
     addMenu: addMenuOf(frameIn, t),
   };
+}
+
+export function sectionIn(m: Seating, it: Item, words: SeatingFrameWords): string {
+  return sectionOf(m, it.sec)?.name ?? words.noSection;
 }

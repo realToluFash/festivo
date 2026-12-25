@@ -7,6 +7,7 @@ import { BudgetLoading, BudgetShell, Columns, PageTitle } from './BudgetParts.ts
 import { type SampleEvent, sampleEvent } from './events.ts';
 import {
   type Item,
+  MAIN,
   type Reader,
   SCHEDULE_EVENT,
   dayAndTime,
@@ -44,6 +45,13 @@ import './startSchedule.css';
 
 const READ_MS = 400;
 const SEND_MS = 900;
+
+const NOTICE_FOR = {
+  fails: 'notAdded',
+  lost: 'unconfirmed',
+  changes: 'changed',
+  gone: 'gone',
+} as const;
 
 /** What Schedule is handed when a copy comes back to it. */
 export interface Copied {
@@ -181,7 +189,7 @@ function StartFrom({
         setPicked(null);
       }
       if (next === 'changes') setChanged(true);
-      setNotice(next === 'fails' ? 'notAdded' : next === 'gone' ? 'gone' : 'changed');
+      setNotice(NOTICE_FOR[next]);
       focusAfter.current = 'sfe-notice';
     }, SEND_MS);
   }
@@ -380,7 +388,7 @@ function Preview({
               className="sfe-place"
               aria-labelledby={`sfe-place-${day}-${at}`}
             >
-              <h4 id={`sfe-place-${day}-${at}`}>{table.place}</h4>
+              <h4 id={`sfe-place-${day}-${at}`}>{table.place === MAIN ? W.main : table.place}</h4>
               <ul className="sfe-lines">
                 {table.lines.map((line) => (
                   <PreviewLine
@@ -419,7 +427,9 @@ function Preview({
         </section>
       )}
       <div className="sfe-foot">
-        {notice === 'notAdded' && <NoticeBox kind="broken">{W.notAdded}</NoticeBox>}
+        {(notice === 'notAdded' || notice === 'unconfirmed') && (
+          <NoticeBox kind="broken">{W[notice]}</NoticeBox>
+        )}
         {nothing ? (
           <button type="button" className="gs-pill is-secondary" onClick={onBack}>
             {W.back}

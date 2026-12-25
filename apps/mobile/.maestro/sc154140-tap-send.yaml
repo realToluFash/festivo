@@ -1,6 +1,7 @@
 # sc-154140: tap Send code (redeem.event.send) and let the step settle. Screenshot: sent.
 appId: host.exp.Exponent
 ---
+- runFlow: tick-adult.yaml
 - tapOn:
     id: 'redeem.event.send'
 - waitForAnimationToEnd:

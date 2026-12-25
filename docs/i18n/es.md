@@ -1177,7 +1177,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Cancelaciones en Facturación** (sc-204965). Use «solicitud de cancelación» para el mensaje
   del comprador y «acuse de recibo» para la confirmación de que ha llegado. El personal
   «remite» la solicitud a Paddle. Paddle da de baja el plan y confirma el reembolso.
-  Use «pruebas del aviso» y «plazo de cancelación».
+  Use «pruebas del aviso» y «plazo de cancelación». El caso, la consola y el registro de
+  auditoría identifican al equipo como «Soporte de Soirely».
 
 - **25 dic. 2026. Partir del programa de otro evento** (sc-207077). El **evento de origen**
   es el evento anterior elegido. En la vista previa, distinga la **duración prevista** de la

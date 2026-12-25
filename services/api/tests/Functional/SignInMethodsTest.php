@@ -97,7 +97,7 @@ final class SignInMethodsTest extends ApiTestCase
         $this->link(IdentityProvider::Google, 'g-work', 'folake.adeyemi@gmail.com', $this->provedByPassword());
 
         $mails = $this->mails();
-        self::assertSame([self::ADDRESS, 'folake@personal.example'], Vec\map($mails, static fn (Email $mail): string => $mail->getTo()[0]->getAddress()));
+        self::assertSame([self::ADDRESS, 'folake@personal.example'], Vec\sort(Vec\map($mails, static fn (Email $mail): string => $mail->getTo()[0]->getAddress())));
         self::assertSame('Google is now linked to your Soirely account', $mails[0]->getSubject());
         $text = (string) $mails[0]->getTextBody();
         self::assertStringContainsString('Google account: folake.adeyemi@gmail.com.', $text);

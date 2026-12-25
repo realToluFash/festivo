@@ -1268,7 +1268,9 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Résiliations en Facturation** (sc-204965). L’acheteur envoie une « demande de résiliation ».
   L’« accusé de réception » confirme son arrivée. L’assistance « transmet la demande » à Paddle,
   qui met fin à l’abonnement et confirme les remboursements. Le « justificatif de l’avis »
-  documente la réception de l’avis et la date limite de résiliation.
+  documente la réception de l’avis et la date limite de résiliation. Pour un délai prolongé,
+  employer « date limite plus tardive » dans le justificatif et sa conclusion. Faire suivre
+  le libellé d’un deux-points et de la date.
 
 - **25 déc. 2026. Reprendre un programme antérieur** (sc-207077). L’**événement d’origine**
   est celui que l’organisateur choisit. Dans l’aperçu, distinguer la **durée prévue** de la

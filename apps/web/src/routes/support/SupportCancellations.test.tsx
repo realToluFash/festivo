@@ -206,6 +206,29 @@ describe('Cancellations in the support console (sc-202823)', () => {
     ).toEqual(['Record a follow-up…']);
   });
 
+  it.each([
+    ['match', ['Match a Paddle refund…']],
+    ['none', []],
+  ])('offers a settled case only the match the API allows: %s', async (allowed, shown) => {
+    const settled = {
+      ...CASE,
+      standing: 'settled',
+      left: [],
+      closures: [],
+      acts: allowed === 'match' ? ['match'] : [],
+    };
+    await open({}, { cancellations: { ...CARD, cases: [settled] } });
+
+    const article = within(card(CANCELLATIONS)).getByRole('article');
+    expect(within(article).getByText('Settled')).toBeTruthy();
+    expect(
+      within(article)
+        .queryAllByRole('button')
+        .map(({ textContent }) => textContent),
+    ).toEqual(shown);
+    expect(article.querySelectorAll('.sx-foot')).toHaveLength(shown.length);
+  });
+
   it('says there are none, and offers Record only when there is a purchase to record on', async () => {
     await open({}, { cancellations: { purchases: [], cases: [] } });
 

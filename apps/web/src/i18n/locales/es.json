@@ -4281,6 +4281,11 @@
     "placesFree_many": "{{free, number}} de {{count, number}} de plazas libres",
     "placesFree_other": "{{free, number}} de {{count, number}} plazas libres"
   },
+  "staffAge": {
+    "guidance": "Añada e invite solo a miembros del equipo de 18 años o más.",
+    "confirm": "Confirmo que tengo 18 años o más",
+    "blank": "Para continuar, confirme que tiene 18 años o más."
+  },
   "redeem": {
     "enterTitle": "Introduzca un código de acceso",
     "doorCode": "Código de acceso",
@@ -5722,6 +5727,7 @@
     "added_other": "Se han añadido {{count, number}} elementos.",
     "added_many": "Se han añadido {{count, number}} elementos.",
     "notAdded": "No se ha añadido nada. No se ha aplicado ningún cambio. Vuelva a intentarlo.",
+    "unconfirmed": "Could not confirm whether the items were added. Try again.",
     "changed": "Ha cambiado el programa de origen o el horario de este evento. No se ha añadido nada. Esta es la nueva vista previa.",
     "gone": "Ya no se puede abrir ese programa. No se ha añadido nada. Elija otro evento.",
     "filled": "Otra persona ha añadido elementos a este programa mientras usted elegía. No se ha añadido nada del evento de origen."
@@ -11284,7 +11290,7 @@
         "movedDates": "En la cancelación de la factura {{number}}",
         "noneClosed": "Sin fecha, cerrado sin reembolso",
         "origin": {
-          "soirely": "Asistencia de Soirely",
+          "soirely": "Soporte de Soirely",
           "paddle": "Paddle"
         },
         "left": {

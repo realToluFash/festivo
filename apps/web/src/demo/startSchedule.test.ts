@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { LEFT_REASON } from './runningOrder.ts';
@@ -110,10 +113,14 @@ describe('what is copied (AC 6 and 9)', () => {
     expect(linesOf(long).map((one) => one.left)).toEqual(['limits']);
     const { outside, limits } = LEFT_REASON;
     expect(startWords('en-GB').reason).toEqual({ outside, limits });
-    expect(startWords('fr-FR').reason).toEqual({
-      outside: 'cela commence en dehors des horaires de l’événement',
-      limits: 'cela dépasse les limites du programme',
-    });
+  });
+
+  it.each(['en', 'es', 'fr', 'pt'])('gives them in the API’s own words in %s', (lang) => {
+    const file = `../../../../services/api/translations/messages.${lang}.json`;
+    const raw = readFileSync(join(import.meta.dirname, file), 'utf8');
+    const { outside, limits } = startWords(lang).reason;
+    expect(raw).toContain(`"assistant.left_out.schedule.outside": "${outside}"`);
+    expect(raw).toContain(`"assistant.left_out.schedule.limits": "${limits}"`);
   });
 
   it('groups by event day from 05:00, then place', () => {

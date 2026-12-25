@@ -13,6 +13,8 @@ import { NameOrBack } from '../../components/SettingsParts.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { goBack } from '../DemoScreen.tsx';
 import { BellRow, EventFrame } from '../events/EventFrame.tsx';
+import { clockOf, shownEvent } from '../events/EventsModel.ts';
+import { sampleEvent } from '../events/EventsSample.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { NW } from '../night/nightModel.ts';
 import { RUN_NOW, RUN_SHOWN, toArea } from '../night/NightScreen.tsx';
@@ -23,28 +25,42 @@ import {
   type Run,
   type RunItem,
   type TrackView,
+  RUN_EVENT,
   RW,
   figureSaid,
   figureWords,
   finishItem,
+  isOver,
   lastsOf,
+  lengthAndOwner,
   nextLine,
+  ownerWords,
   later,
   runAt,
   startItem,
   trackView,
 } from './runViewModel.ts';
 
+const ENDED_NOW = clockOf('finished');
+const ENDED_SHOWN = shownEvent(sampleEvent(RUN_EVENT)!, ENDED_NOW);
+
 const PATHS = {
   tick: ['M20 6 9 17l-5-5'],
   clock: ['M12 7v5l3 2'],
   arrow: ['M5 12h14', 'm13 6 6 6-6 6'],
+  strike: ['M5.6 18.4 18.4 5.6'],
   lock: ['M5 11h14v10H5z', 'M8 11V7a4 4 0 0 1 8 0v4'],
   warn: [
     'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
     'M12 9v4',
     'M12 17h.01',
   ],
+} as const;
+
+const MARK = {
+  now: { paths: PATHS.arrow, word: RW.now },
+  done: { paths: PATHS.tick, word: RW.done },
+  skipped: { paths: PATHS.strike, word: RW.skipped },
 } as const;
 
 export function RunViewRoute() {
@@ -74,7 +90,7 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
     ? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg) + PHONE_TAB_BAR + tokens.space4xl
     : insets.bottom + tokens.space4xl;
 
-  useReadOut(views.map((view) => figureSaid(view.track.name, view.figure)).join('. '), {
+  useReadOut(views.map((view) => trackSaid(view, run.erased)).join('. '), {
     quietAtMount: true,
   });
 
@@ -83,8 +99,8 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
 
   return (
     <EventFrame
-      event={RUN_SHOWN}
-      now={RUN_NOW}
+      event={run.erased ? ENDED_SHOWN : RUN_SHOWN}
+      now={run.erased ? ENDED_NOW : RUN_NOW}
       area="schedule"
       onArea={toArea}
       more={more}
@@ -113,17 +129,19 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
               {RW.title}
             </Text>
           </BellRow>
-          <View style={styles.head}>
-            <Text size={15} style={[styles.secondary, styles.grow]}>
-              {RW.sub}
-            </Text>
-            <View style={styles.clock}>
-              <Glyph paths={PATHS.clock} ink={tokens.colorInk} side={16} circle />
-              <Text size={14} weight="semibold" style={styles.num}>
-                Now {run.clock}
+          {!run.erased && (
+            <View style={styles.head}>
+              <Text size={15} style={[styles.secondary, styles.grow]}>
+                {RW.sub}
               </Text>
+              <View style={styles.clock}>
+                <Glyph paths={PATHS.clock} ink={tokens.colorInk} side={16} circle />
+                <Text size={14} weight="semibold" style={styles.num}>
+                  Now {run.clock}
+                </Text>
+              </View>
             </View>
-          </View>
+          )}
         </View>
         {!manage && (
           <View style={styles.lock}>
@@ -133,16 +151,30 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
             </Text>
           </View>
         )}
-        <DemoOnly title={RW.demoOnly}>
-          <SecondaryButton
-            label={RW.later}
-            onPress={() => setRun(later(run, 5))}
-            testID="run.later"
-          />
-        </DemoOnly>
+        {run.refused != null && (
+          <Text
+            size={15}
+            weight="semibold"
+            style={styles.attention}
+            accessibilityRole="alert"
+            testID="run.refused"
+          >
+            {run.refused}
+          </Text>
+        )}
+        {!run.erased && (
+          <DemoOnly title={RW.demoOnly}>
+            <SecondaryButton
+              label={RW.later}
+              onPress={() => setRun(later(run, 5))}
+              testID="run.later"
+            />
+          </DemoOnly>
+        )}
         {phone ? (
           <PhoneTrack
             views={views}
+            erased={run.erased}
             trackId={trackId}
             onTrack={setTrackId}
             manage={manage}
@@ -154,6 +186,7 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
             <TabletTrack
               key={view.track.id}
               view={view}
+              erased={run.erased}
               narrow={kind === 'tabletPortrait'}
               manage={manage}
               onStart={(item) => start(view.track.id, item)}
@@ -197,18 +230,21 @@ function FigureMark({ figure }: { figure: Figure }) {
   );
 }
 
-function TrackTop({ view }: { view: TrackView }) {
+/** An event whose names are erased ended long ago, so its tracks are not on time, behind or on their last item. */
+function trackSaid(view: TrackView, erased: boolean): string {
+  return erased && view.figure.kind !== 'done'
+    ? view.track.name
+    : figureSaid(view.track.name, view.figure);
+}
+
+function TrackTop({ view, erased }: { view: TrackView; erased: boolean }) {
   return (
     <>
-      <View
-        style={styles.trackTop}
-        accessible
-        accessibilityLabel={figureSaid(view.track.name, view.figure)}
-      >
+      <View style={styles.trackTop} accessible accessibilityLabel={trackSaid(view, erased)}>
         <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
           {view.track.name}
         </Text>
-        {view.figure.kind !== 'done' && <FigureMark figure={view.figure} />}
+        {!erased && view.figure.kind !== 'done' && <FigureMark figure={view.figure} />}
       </View>
       {view.collisions.map((words) => (
         <View key={words} style={styles.collision}>
@@ -224,12 +260,14 @@ function TrackTop({ view }: { view: TrackView }) {
 
 function TabletTrack({
   view,
+  erased,
   narrow,
   manage,
   onStart,
   onFinish,
 }: {
   view: TrackView;
+  erased: boolean;
   narrow: boolean;
   manage: boolean;
   onStart: (id: string) => void;
@@ -237,7 +275,7 @@ function TabletTrack({
 }) {
   return (
     <View style={styles.card}>
-      <TrackTop view={view} />
+      <TrackTop view={view} erased={erased} />
       <View
         style={styles.tableHead}
         accessibilityElementsHidden
@@ -255,7 +293,7 @@ function TabletTrack({
               narrow && index === 3 && styles.ownerNarrow,
             ]}
           >
-            {column}
+            {erased && index === 3 ? RW.role : column}
           </Text>
         ))}
         {manage && <View style={styles.actCol} />}
@@ -270,9 +308,11 @@ function TabletTrack({
           onFinish={onFinish}
         />
       ))}
-      <Text size={14} style={[styles.secondary, styles.nextLine]}>
-        {nextLine(view, manage)}
-      </Text>
+      {(!erased || view.figure.kind === 'done') && (
+        <Text size={14} style={[styles.secondary, styles.nextLine]}>
+          {nextLine(view, manage)}
+        </Text>
+      )}
     </View>
   );
 }
@@ -295,11 +335,7 @@ function TableRow({
   return (
     <View style={[styles.row, item.phase === 'now' && styles.rowNow]}>
       <View style={styles.startsCol} accessible accessibilityLabel={startsSaid(row)}>
-        <Text
-          size={16}
-          weight="semibold"
-          style={[styles.num, item.phase === 'done' && styles.secondary]}
-        >
+        <Text size={16} weight="semibold" style={[styles.num, isOver(item) && styles.secondary]}>
           {item.planned}
         </Text>
         {second != null && <Second second={second} size={13} />}
@@ -317,9 +353,13 @@ function TableRow({
       </View>
       <Text
         size={14}
-        style={[styles.ownerCol, narrow && styles.ownerNarrow, item.owner == null && styles.none]}
+        style={[
+          styles.ownerCol,
+          narrow && styles.ownerNarrow,
+          item.owner == null && !item.ownerErased && styles.none,
+        ]}
       >
-        {item.owner ?? RW.noOwner}
+        {ownerWords(item)}
       </Text>
       {manage && (
         <View style={styles.actCol}>
@@ -352,22 +392,23 @@ function Second({ second, size }: { second: NonNullable<Row['second']>; size: 12
 function ItemLine({ item }: { item: RunItem }) {
   return (
     <View style={styles.itemLine}>
-      <Text size={16} weight="semibold" style={item.phase === 'done' && styles.secondary}>
+      <Text size={16} weight="semibold" style={isOver(item) && styles.secondary}>
         {item.title}
       </Text>
       {item.phase !== 'waiting' && (
         <View style={[styles.tag, item.phase === 'now' && styles.tagNow]}>
           <Glyph
-            paths={item.phase === 'done' ? PATHS.tick : PATHS.arrow}
-            ink={item.phase === 'done' ? tokens.colorInkSecondary : tokens.colorAccentText}
+            paths={MARK[item.phase].paths}
+            ink={isOver(item) ? tokens.colorInkSecondary : tokens.colorAccentText}
             side={12}
+            circle={item.phase === 'skipped'}
           />
           <Text
             size={12}
             weight="semibold"
-            style={item.phase === 'done' ? styles.secondary : styles.accentText}
+            style={isOver(item) ? styles.secondary : styles.accentText}
           >
-            {item.phase === 'done' ? RW.done : RW.now}
+            {MARK[item.phase].word}
           </Text>
         </View>
       )}
@@ -416,6 +457,7 @@ function Act({
 
 function PhoneTrack({
   views,
+  erased,
   trackId,
   onTrack,
   manage,
@@ -423,6 +465,7 @@ function PhoneTrack({
   onFinish,
 }: {
   views: readonly TrackView[];
+  erased: boolean;
   trackId: string;
   onTrack: (id: string) => void;
   manage: boolean;
@@ -458,7 +501,7 @@ function PhoneTrack({
         ))}
       </View>
       <View style={styles.card}>
-        <TrackTop view={view} />
+        <TrackTop view={view} erased={erased} />
       </View>
       <View style={styles.card}>
         <Text size={13} weight="semibold" style={styles.secondary}>
@@ -480,9 +523,14 @@ function PhoneTrack({
                   {before}
                 </Text>
               )}
-              <Text size={14} style={item.owner == null ? styles.none : styles.secondary}>
-                {item.owner ?? RW.noOwner}
-              </Text>
+              {ownerWords(item) != null && (
+                <Text
+                  size={14}
+                  style={item.owner == null && !item.ownerErased ? styles.none : styles.secondary}
+                >
+                  {ownerWords(item)}
+                </Text>
+              )}
               {manage && (
                 <Act item={item} onStart={() => undefined} onFinish={(one) => onFinish(id, one)} />
               )}
@@ -507,7 +555,7 @@ function PhoneTrack({
             )}
           </View>
           <Text size={14} style={styles.secondary}>
-            {`${lastsOf(view.next.item)} · ${view.next.item.owner ?? RW.noOwner}`}
+            {lengthAndOwner(view.next.item)}
           </Text>
           {manage && (
             <Act

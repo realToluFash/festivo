@@ -81,6 +81,7 @@ import {
   textable,
 } from './staffText.ts';
 import { PanelFoot, PanelTop, Select, StaffTabs } from './Stations.tsx';
+import { HoursLink, StaffingErased } from './StaffingErased.tsx';
 import { staffLangOf } from './staffTabs.ts';
 import { LINK_REFUSAL, refusalFocus, rosterStoppedWhen, textPressed } from './rosterStopped.ts';
 import { StoppedNotice, StoppedRefusal } from './SendingStopped.tsx';
@@ -145,6 +146,8 @@ function RosterAt({
           <RosterWordsContext value={ROSTER_WORDS[first.lang]}>
             {first.briefing?.access === 'none' ? (
               <BriefingRefused event={event} />
+            ) : first.staffErased ? (
+              <RosterErased event={event} tell={tell} />
             ) : (
               <RosterView first={first} event={event} tell={tell} />
             )}
@@ -152,6 +155,64 @@ function RosterAt({
         )}
       </EventsShell>
     </KeptArea>
+  );
+}
+
+function RosterHead({
+  event,
+  tell,
+  sub = true,
+}: {
+  event: SampleEvent;
+  tell: Tell;
+  sub?: boolean;
+}) {
+  const { rw: RW, events, crumb, lang } = useRosterWords();
+
+  return (
+    <>
+      <div className="ev-crumb-row">
+        <nav className="ev-crumb" aria-label={crumb}>
+          <ol>
+            <li className="ev-crumb-part">
+              <Link to="/demo/events">{events}</Link>
+            </li>
+            <li className="ev-crumb-part">
+              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+              <Link className="ev-crumb-name" to={`/demo/events/${event.id}`}>
+                {event.name}
+              </Link>
+            </li>
+            <li className="ev-crumb-part" aria-current="page">
+              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+              <span className="ev-crumb-name">{RW.title}</span>
+            </li>
+          </ol>
+        </nav>
+        <DemoBell tell={tell} />
+      </div>
+      <header className="gs-top">
+        <div className="mn-head">
+          <h1 className="gs-title">{RW.title}</h1>
+          {sub && <p className="mn-sub">{RW.sub}</p>}
+        </div>
+      </header>
+      <StaffTabs on="Roster" eventId={event.id} tell={tell} lang={lang} erased={!sub} />
+    </>
+  );
+}
+
+function RosterErased({ event, tell }: { event: SampleEvent; tell: Tell }) {
+  return (
+    <div className="desk-page ev-page gs mn sn rs">
+      <div className="ev-wide mn-page">
+        <KeptHere />
+        <RosterHead event={event} tell={tell} sub={false} />
+        <StaffingErased>
+          <HoursLink />
+        </StaffingErased>
+      </div>
+    </div>
   );
 }
 
@@ -164,7 +225,7 @@ function RosterView({
   event: SampleEvent;
   tell: Tell;
 }) {
-  const { rw: RW, lw: LW, events, crumb, lang } = useRosterWords();
+  const { rw: RW, lw: LW, lang } = useRosterWords();
   const TW = TEXT_WORDS[lang];
   const [entries, setEntries] = useState<Entry[]>(first.entries);
   const [panel, setPanel] = useState<Panel>(first.panel);
@@ -504,33 +565,7 @@ function RosterView({
     >
       <div className="ev-wide mn-page">
         <KeptHere />
-        <div className="ev-crumb-row">
-          <nav className="ev-crumb" aria-label={crumb}>
-            <ol>
-              <li className="ev-crumb-part">
-                <Link to="/demo/events">{events}</Link>
-              </li>
-              <li className="ev-crumb-part">
-                <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                <Link className="ev-crumb-name" to={`/demo/events/${event.id}`}>
-                  {event.name}
-                </Link>
-              </li>
-              <li className="ev-crumb-part" aria-current="page">
-                <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                <span className="ev-crumb-name">{RW.title}</span>
-              </li>
-            </ol>
-          </nav>
-          <DemoBell tell={tell} />
-        </div>
-        <header className="gs-top">
-          <div className="mn-head">
-            <h1 className="gs-title">{RW.title}</h1>
-            <p className="mn-sub">{RW.sub}</p>
-          </div>
-        </header>
-        <StaffTabs on="Roster" eventId={event.id} tell={tell} lang={lang} />
+        <RosterHead event={event} tell={tell} />
         {!manage && (
           <p className="mn-lock">
             <Glyph name="lock" size={16} weight={2.2} />

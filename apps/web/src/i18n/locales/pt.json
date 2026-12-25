@@ -4281,6 +4281,11 @@
     "placesFree_many": "{{free, number}} de {{count, number}} de vagas livres",
     "placesFree_other": "{{free, number}} de {{count, number}} vagas livres"
   },
+  "staffAge": {
+    "guidance": "Adicione e convide apenas membros da equipa com 18 ou mais anos.",
+    "confirm": "Confirmo que tenho 18 ou mais anos",
+    "blank": "Para continuar, confirme que tem 18 ou mais anos."
+  },
   "redeem": {
     "enterTitle": "Introduza um código de acesso",
     "doorCode": "Código de acesso",
@@ -5722,6 +5727,7 @@
     "added_other": "Foram adicionados {{count, number}} itens.",
     "added_many": "Foram adicionados {{count, number}} itens.",
     "notAdded": "Não foi adicionado nenhum item. Não houve alterações. Tente novamente.",
+    "unconfirmed": "Could not confirm whether the items were added. Try again.",
     "changed": "O programa de origem ou os horários deste evento mudaram. Não foi adicionado nenhum item. Esta é a nova pré-visualização.",
     "gone": "Já não é possível abrir esse programa. Não foi adicionado nenhum item. Escolha outro evento.",
     "filled": "Outra pessoa adicionou itens a este programa enquanto fazia a seleção. Não foram adicionados itens do evento de origem."
@@ -11076,8 +11082,8 @@
         "awaiting": "A aguardar aprovação",
         "declined": "Reembolso recusado",
         "unmade": "Reembolso não efetuado",
-        "download": "Baixar",
-        "downloadName": "Baixar a fatura {{number}}"
+        "download": "Transferir",
+        "downloadName": "Transferir a fatura {{number}}"
       },
       "usage": {
         "meter": "Medidor",
@@ -11410,7 +11416,7 @@
           "lastDay": "Último dia para cancelar: {{day}}",
           "legal": "Parecer da equipa jurídica: {{legal}}",
           "reopened": "Reaberto: {{why}} · {{keptAt}} · {{by}}, {{at}}",
-          "closed": "{{name}} — {{details}}"
+          "closed": "{{name}}: {{details}}"
         },
         "why": {
           "repeated": "A mensagem do processo repetia uma mensagem anterior",
@@ -11479,7 +11485,7 @@
         },
         "form": {
           "pick": "Escolha uma opção",
-          "date": "Data de receção",
+          "date": "Data",
           "origin": "A quem enviou o comprador o pedido?",
           "originSoirely": "O apoio encaminha o pedido para a Paddle no dia em que o recebe",
           "originPaddle": "A Paddle já tem o pedido",
@@ -11642,12 +11648,12 @@
             "late": "Aviso recebido fora do prazo",
             "late_unknown": "Aviso enviado fora do prazo, com data de receção desconhecida",
             "missing": "Foi comunicada uma falha ou a falta do aviso",
-            "later_given": "Foi concedida uma data limite posterior ao comprador",
+            "later_given": "Data limite posterior concedida ao comprador",
             "later_reported": "Foi indicada uma data limite posterior que ainda não foi confirmada",
             "not_proven": "Sem comprovativo de receção do aviso",
             "no_later": "Não foi concedida uma data limite posterior ao comprador"
           },
-          "nameOn": "{{kind}} em {{day}}",
+          "nameOn": "{{kind}}: {{day}}",
           "entry": "{{name}} · {{source}}, com data de {{dated}} · registo de {{by}} em {{at}}",
           "corrects": "Corrige «{{name}}», com registo em {{at}}: {{why}}",
           "superseded": "Substituído",

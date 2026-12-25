@@ -11,12 +11,13 @@ import {
   SENDING_SECONDS,
   draftLine,
   ownThreads,
+  quietOf,
   reduce,
   reopenedApp,
   sectionsOf,
   startOf,
 } from './MessagesModel.ts';
-import { BODY, SUBJECT } from './MessagesSample.ts';
+import { BODY, QUIET_NOW, SUBJECT } from './MessagesSample.ts';
 import { chosenAudience } from './ToAudience.ts';
 import {
   FOUND_AT_SECONDS,
@@ -157,6 +158,22 @@ describe('a New message whose answer to Send is lost (sc-203546)', () => {
       step: 'countdown',
       channels: { email: true, sms: false, wa: false },
     });
+  });
+
+  it('says texts wait until 09:00 before Send by email only, and nothing of it once unconfirmed', () => {
+    const m = opens('sendUnsureEmailOnly');
+    expect(quietOf(draftOf(m), m.clock)).toContain('wait until 09:00');
+
+    const lost = ticks(run(m, ...sendWithout(['sms', 'wa'])), ANSWER_SECONDS);
+    expect(draftOf(lost).unsure).toBeDefined();
+    expect(quietOf(draftOf(lost), lost.clock)).toBeNull();
+  });
+
+  it('says nothing of texts waiting for any unconfirmed send, even one that carries texts', () => {
+    const { unsure, ...pressed } = draftOf(opens('sendUnsureStill'));
+    expect(unsure).toBeDefined();
+    expect(quietOf(pressed, QUIET_NOW)).toContain('wait until 09:00');
+    expect(quietOf(draftOf(opens('sendUnsureStill')), QUIET_NOW)).toBeNull();
   });
 
   it('says so in its row, never not sent yet, and leaves New free for another message', () => {

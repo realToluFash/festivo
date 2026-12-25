@@ -2,7 +2,8 @@ import { listFormat, phoneLengthProblem } from '@soirely/domain';
 
 export type Role = 'floor' | 'station' | 'manage';
 export type Via = 'copy' | 'text';
-export type System = 'live' | 'loading' | 'empty' | 'stale' | 'unreachable' | 'notFound';
+export type System =
+  'live' | 'loading' | 'empty' | 'stale' | 'unreachable' | 'notFound' | 'staffErased';
 
 export interface Staffer {
   id: number;
@@ -214,6 +215,7 @@ export const STATE_NAMES = [
   'stale',
   'unreachable',
   'not_found',
+  'staff_erased',
 ] as const;
 
 export type WhStateName = (typeof STATE_NAMES)[number];
@@ -248,6 +250,7 @@ const SYSTEM: Partial<Record<WhStateName, System>> = {
   stale: 'stale',
   unreachable: 'unreachable',
   not_found: 'notFound',
+  staff_erased: 'staffErased',
 };
 
 const ROLE: Partial<Record<WhStateName, Role>> = {

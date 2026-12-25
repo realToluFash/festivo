@@ -306,6 +306,31 @@ final class SupportCancellationsTest extends ApiTestCase
         self::assertNotContains('POST /adjustments', $this->asked);
     }
 
+    #[Test]
+    public function aRefundPaddleMadeDirectlyIsMatchedToASettledCaseWhichStaysSettled(): void
+    {
+        $this->record();
+        $this->act('handoff', ['how' => 'passed', 'date' => '2026-11-10', 'time' => '13:00']);
+        $this->act('acknowledged', ['by' => 'paddle', 'date' => '2026-11-12', 'time' => '09:00', 'channel' => 'email', 'states' => '2026-11-10']);
+        $this->ended();
+        $this->adjusted('adj_01jevc4e6g8j1m3p5r7t9v2x4z', 'nov', 3000);
+        $this->signIn($this->ana);
+        $case = $this->case();
+        self::assertSame('settled', $case['standing'], Json\encode($case['left']));
+        self::assertContains('match', $case['acts']);
+        self::assertCount(1, $case['refund']['unmatched']);
+
+        $this->asked = [];
+        self::assertSame('matched', $this->act('match', ['which' => (string) $case['matching']['listed'][0]['key']])[0]['code']);
+
+        $case = $this->case();
+        self::assertSame('settled', $case['standing']);
+        self::assertNotContains('match', $case['acts']);
+        self::assertSame([], $case['refund']['unmatched']);
+        self::assertStringContainsString('adj_01jevc4e6g8j1m3p5r7t9v2x4z', Json\encode($case['refund']));
+        self::assertSame([], $this->asked);
+    }
+
     /** @param 'ended'|'declined'|'refunded' $act */
     #[Test]
     #[DataProvider('whatPaddleDoes')]

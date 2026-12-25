@@ -35,6 +35,7 @@ import {
   type PersonKey,
   type ReachGroup,
   READER,
+  QUIET_NOW,
   READER_NOW,
   SCHEDULED,
   SCHEDULED_BODY,
@@ -1366,7 +1367,7 @@ function unsureSendStart(state: UnsureSendState): Messages {
     ...BASE,
     open: { kind: 'draft' },
     thread: NEW_THREAD,
-    ...(noCredits ? { balance: 0 } : {}),
+    ...(noCredits ? { balance: 0, clock: QUIET_NOW } : {}),
     draft: unsureSendDraft(state, check, ANSWER_SECONDS),
   };
 
@@ -3681,7 +3682,9 @@ export function headNamesOf(draft: Draft): readonly string[] {
   return draft.step === 'write' ? smsNamesOf(draft) : [];
 }
 
+/** An unconfirmed send may not have been accepted, or may go without texts, so nothing is said to wait (sc-203546). */
 export function quietOf(draft: Draft, clock: string | undefined): string | null {
+  if (draft.unsure != null) return null;
   if (draft.cannotText == null) return quietLineOf(MOBILES[draft.to], draft.channels, clock);
 
   return draft.channels.sms

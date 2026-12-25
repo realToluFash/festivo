@@ -17,7 +17,7 @@ use Symfony\Component\Console\Command\Command;
 final class CrontabTest extends FunctionalTestCase
 {
     #[Test]
-    public function everyPruneRunsOnceADay(): void
+    public function everyPruneRunsAtLeastOnceADay(): void
     {
         $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
         $prunes = Vec\sort(Vec\filter(
@@ -29,12 +29,21 @@ final class CrontabTest extends FunctionalTestCase
             Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
             static fn (string $line): ?string => Regex\first_match(
                 $line,
-                '/^\d{1,2} \d{1,2} \* \* \* php \/app\/bin\/console (app:prune-[a-z-]+) --no-interaction$/',
+                '/^(?:\d{1,2} \d{1,2}|\*\/5 \*) \* \* \* php \/app\/bin\/console (app:prune-[a-z-]+) --no-interaction$/',
             )[1] ?? null,
         )));
 
         self::assertNotEmpty($prunes);
         self::assertSame($prunes, $scheduled);
+    }
+
+    #[Test]
+    public function anExpiredPhoneSignInIsDeletedWithinFiveMinutesWithItsAdultConfirmation(): void
+    {
+        self::assertContains(
+            '*/5 * * * * php /app/bin/console app:prune-phone-sign-ins --no-interaction',
+            Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
+        );
     }
 
     #[Test]

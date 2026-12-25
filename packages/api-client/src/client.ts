@@ -4667,17 +4667,18 @@ export class ApiClient {
     );
   }
 
-  /** Sends the code to the number typed; answers the same whether or not the number has an account. */
+  /** Sends the code to the number typed; answers the same whether or not the number has an account. Refused 422 on `adultConfirmed` unless it is true (sc-206778). */
   async sendDoorCodeSignIn(
     code: string,
     name: string,
     countryCode: string,
     number: string,
+    adultConfirmed: boolean,
   ): Promise<PhoneSignInSent> {
     return this.phoneSignInSent(
       await this.post<unknown>(
         `/api/door-codes/${encodeURIComponent(code)}/sign-in/send`,
-        { name, countryCode, number },
+        { name, countryCode, number, adultConfirmed },
         { anonymous: true },
       ),
     );
@@ -7754,9 +7755,14 @@ export class ApiClient {
     );
   }
 
-  async sendStaffLinkSignIn(token: string): Promise<PhoneSignInSent> {
+  /** Refused 422 on `adultConfirmed` unless it is true (sc-206778). */
+  async sendStaffLinkSignIn(token: string, adultConfirmed: boolean): Promise<PhoneSignInSent> {
     return this.phoneSignInSent(
-      await this.post<unknown>('/api/staff-links/sign-in/send', { token }, { anonymous: true }),
+      await this.post<unknown>(
+        '/api/staff-links/sign-in/send',
+        { token, adultConfirmed },
+        { anonymous: true },
+      ),
     );
   }
 

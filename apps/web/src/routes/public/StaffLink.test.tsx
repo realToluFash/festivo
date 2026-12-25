@@ -59,6 +59,14 @@ const CLOSED = {
 
 const CLOSED_YOURS = { ...CLOSED, reader: 'yours', organisation: 'Lumen Feiras' };
 
+const ADULT = 'I confirm that I am 18 or older';
+const ADULT_BLANK = 'Confirm that you are 18 or older to continue.';
+
+async function sendCode(): Promise<void> {
+  fireEvent.click(await screen.findByRole('checkbox', { name: ADULT }));
+  fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+}
+
 describe('A person’s own link (sc-3912)', () => {
   beforeEach(() => {
     tokens.clear();
@@ -285,10 +293,62 @@ describe('A link opened signed out (sc-4235)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Not your number?' }));
     expect(screen.getByText('Ask the event’s organiser to change it on the roster.')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await sendCode();
     expect(await screen.findByRole('heading', { name: 'Check WhatsApp' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
-    expect(asked).toContain('POST /api/staff-links/sign-in/send {"token":"tok_ada"}');
+    expect(asked).toContain(
+      'POST /api/staff-links/sign-in/send {"token":"tok_ada","adultConfirmed":true}',
+    );
+  });
+
+  it('sends nothing until the person confirms they are 18 or older (sc-206778)', async () => {
+    const asked = routed({ 'POST /api/staff-links/opened': () => answer(OPEN) });
+    const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: ADULT });
+    expect(box.checked).toBe(false);
+    expect(box.required).toBe(true);
+    expect(box.getAttribute('aria-invalid')).toBe('false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    expect(screen.getByRole('alert').textContent).toBe(ADULT_BLANK);
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(box.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
+    expect(document.activeElement).toBe(box);
+    expect(screen.getByRole('heading', { name: 'Confirm it’s you' })).toBeTruthy();
+    expect(asked.some((line) => line.includes('sign-in/send'))).toBe(false);
+
+    fireEvent.click(box);
+    expect(screen.queryByText(ADULT_BLANK)).toBeNull();
+    fireEvent.click(box);
+    expect(screen.queryByText(ADULT_BLANK), 'said again only by the next press').toBeNull();
+  });
+
+  it('shows the API’s age refusal under the box, with the form kept (sc-206778)', async () => {
+    routed({
+      'POST /api/staff-links/opened': () => answer(OPEN),
+      'POST /api/staff-links/sign-in/send': () =>
+        answer(
+          {
+            type: 'https://soirely.com/errors/validation_failed',
+            title: 'Some of what you entered needs another look.',
+            status: 422,
+            violations: [
+              {
+                propertyPath: 'adultConfirmed',
+                message: ADULT_BLANK,
+                code: 'adult_confirmation_required',
+              },
+            ],
+          },
+          422,
+        ),
+    });
+
+    await sendCode();
+
+    expect((await screen.findByRole('alert')).textContent).toBe(ADULT_BLANK);
+    expect(screen.getByRole('heading', { name: 'Confirm it’s you' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send code' }).getAttribute('aria-busy')).toBeNull();
   });
 
   it('asks the organiser for a number when the roster has none', async () => {
@@ -312,7 +372,7 @@ describe('A link opened signed out (sc-4235)', () => {
       'POST /api/staff-links/night': () => answer(NIGHT),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Send code' }));
+    await sendCode();
     fireEvent.change(await screen.findByLabelText('Code from the text'), {
       target: { value: '123456' },
     });
@@ -352,7 +412,7 @@ describe('A link opened signed out (sc-4235)', () => {
       'POST /api/staff-links/night': () => answer(NIGHT),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Send code' }));
+    await sendCode();
     fireEvent.change(await screen.findByLabelText('Code from the text'), {
       target: { value: '123456' },
     });
@@ -396,7 +456,7 @@ describe('A link opened signed out (sc-4235)', () => {
         ),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Send code' }));
+    await sendCode();
     fireEvent.change(await screen.findByLabelText('Code from the text'), {
       target: { value: '123456' },
     });
@@ -427,7 +487,7 @@ describe('A link opened signed out (sc-4235)', () => {
         ),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Send code' }));
+    await sendCode();
     fireEvent.change(await screen.findByLabelText('Code from the text'), {
       target: { value: '123456' },
     });
@@ -478,7 +538,7 @@ describe('A link opened signed out (sc-4235)', () => {
         }),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Send code' }));
+    await sendCode();
     fireEvent.change(await screen.findByLabelText('Code from the text'), {
       target: { value: '123456' },
     });
@@ -751,6 +811,7 @@ describe('A link signed in as its own account (sc-4235)', () => {
     expect(await screen.findByRole('heading', { name: 'Confirm it’s you' })).toBeTruthy();
     expect(screen.getAllByRole('status').map((line) => line.textContent)).toContain('Signed out.');
     expect(screen.getByRole('button', { name: 'Send code' })).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: ADULT }).checked).toBe(false);
   });
 });
 
@@ -1034,7 +1095,7 @@ describe('Can’t make it pressed signed out (sc-112434)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: PRESS }));
     expect(await screen.findByRole('heading', { name: 'Confirm it’s you' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await sendCode();
     fireEvent.change(await screen.findByLabelText('Code from the text'), {
       target: { value: '123456' },
     });
@@ -1059,7 +1120,7 @@ describe('Can’t make it pressed signed out (sc-112434)', () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: AFTER_ALL }));
     expect(await screen.findByRole('heading', { name: 'Confirm it’s you' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await sendCode();
     fireEvent.change(await screen.findByLabelText('Code from the text'), {
       target: { value: '123456' },
     });

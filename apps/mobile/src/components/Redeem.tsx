@@ -23,11 +23,13 @@ import {
   type Opening,
   openedTo,
   refusedTo,
+  sendStop,
   type TooMany,
   tryAgainWords,
 } from '../kit/redeem.ts';
 import { providerNames } from '../kit/signInRules.ts';
 import { meshFor } from '../kit/today.ts';
+import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { nextAfterSignIn } from '../challenge.ts';
 import { phoneProblemMessage } from '../phoneProblem.ts';
 import { reloadSignedIn, signOutThen } from '../signedIn.ts';
@@ -35,6 +37,7 @@ import { InsideField } from '../steps/InsideField.tsx';
 import { Heading, Says, stepTitle, useStepTitleSize } from '../steps/Lines.tsx';
 import { NavBar, StepScreen } from '../steps/StepScreen.tsx';
 import { tokens } from '../theme/tokens.ts';
+import { AdultConfirm } from './AdultConfirm.tsx';
 import { PrimaryButton, QuietButton } from './Buttons.tsx';
 import { EventThumb } from './EventThumb.tsx';
 import { FieldsAboveSend, useStatusInView } from './FieldsAboveSend.tsx';
@@ -46,7 +49,9 @@ import { ProviderButtons, failedOver } from './ProviderSignIn.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { ShapeMark } from './StatusMark.tsx';
 import { type CodeLeave, NumberFields, PhoneCodeScreen, shownNumber } from './RedeemPhone.tsx';
-import { AnswerInView } from './Screen.tsx';
+import { AnswerInView, SETTLED_MS } from './Screen.tsx';
+import { putKeysAway } from './keyboardWatch.ts';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { TextAction } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
 
@@ -462,7 +467,7 @@ function TooManyStep({ step }: { step: TooMany }) {
   );
 }
 
-/** The event before anything is asked; signed out, a name and a number (sc-72, sc-4235), both kept above Send code with the keys up whenever they fit (sc-97734); signed in, Join as the account. */
+/** The event before anything is asked; signed out, a name and a number (sc-72, sc-4235), both kept above Send code with the keys up whenever they fit (sc-97734), and the 18-or-older box docked with it, or with the fields at the accessibility sizes, where docked it would leave them a strip (sc-206778); signed in, Join as the account. */
 function EventStep({
   step,
   account,
@@ -499,6 +504,13 @@ function EventStep({
     step.back === 'alternative' ? t('redeem.phone.alternative') : null,
   );
   const [checked, setChecked] = useState(false);
+  const [adult, setAdult] = useState(false);
+  const [adultSaid, setAdultSaid] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const adultBox = useRef<ViewInstance>(null);
+  const [stoppedAtBox, setStoppedAtBox] = useState<object | null>(null);
+  useReadOut(adultSaid, { answer: attempt });
+  const over = useAccessibilitySizes();
   const [joining, setJoining] = useState(false);
   const [trouble, setTrouble] = useState<{ words: string; n: number } | null>(() =>
     step.back === 'refused' || step.back === 'failed'
@@ -533,6 +545,12 @@ function EventStep({
     }
   }
 
+  function stopAtBox(): void {
+    putKeysAway();
+    setStoppedAtBox({});
+    setTimeout(() => moveScreenReaderFocus(adultBox.current), SETTLED_MS);
+  }
+
   /** Signed out, Send code: the code goes to the number typed, whether or not it has an account (sc-4235). */
   async function send(): Promise<void> {
     if (joining) return;
@@ -545,12 +563,12 @@ function EventStep({
     );
     setNameSaid(nameWrong);
     setNumberSaid(numberWrong);
-    if (nameWrong != null) {
-      focusChecked(field);
-      return;
-    }
-    if (numberWrong != null) {
-      focusChecked(numberField);
+    setAdultSaid(adult ? null : t('staffAge.blank'));
+    setAttempt((now) => now + 1);
+    const stop = sendStop({ name: nameWrong != null, number: numberWrong != null, adult: !adult });
+    if (stop != null) {
+      if (stop === 'adult') stopAtBox();
+      else focusChecked(stop === 'name' ? field : numberField);
       return;
     }
     setJoining(true);
@@ -560,11 +578,17 @@ function EventStep({
         name.current.trim(),
         country,
         number.current,
+        adult,
       );
       onSent(handle, { name: name.current, country, number: number.current });
     } catch (error) {
       const said = error instanceof ApiError && error.status === 422 ? error.fieldErrors() : {};
-      if (said.name == null && said.number == null) {
+      const stop = sendStop({
+        name: said.name != null,
+        number: said.number != null,
+        adult: said.adultConfirmed != null,
+      });
+      if (stop == null) {
         refused(error);
         return;
       }
@@ -572,9 +596,27 @@ function EventStep({
       setTrouble(null);
       setNameSaid(said.name ?? null);
       setNumberSaid(said.number ?? null);
-      focusChecked(said.name == null ? numberField : field);
+      setAdultSaid(said.adultConfirmed == null ? null : t('staffAge.blank'));
+      setAttempt((now) => now + 1);
+      if (stop === 'adult') stopAtBox();
+      else focusChecked(stop === 'name' ? field : numberField);
     }
   }
+
+  const confirm = (
+    <AdultConfirm
+      on={adult}
+      said={adultSaid}
+      busy={joining}
+      onChange={(on) => {
+        setAdult(on);
+        setAdultSaid(null);
+      }}
+      boxRef={adultBox}
+      stopped={stoppedAtBox}
+      testID="redeem.event.adult"
+    />
+  );
 
   return (
     <StepScreen
@@ -596,12 +638,15 @@ function EventStep({
             />
           </>
         ) : (
-          <PrimaryButton
-            label={t('redeem.phone.sendCode')}
-            busy={joining}
-            onPress={() => void send()}
-            testID="redeem.event.send"
-          />
+          <View style={styles.sendFoot}>
+            {!over && confirm}
+            <PrimaryButton
+              label={t('redeem.phone.sendCode')}
+              busy={joining}
+              onPress={() => void send()}
+              testID="redeem.event.send"
+            />
+          </View>
         )
       }
     >
@@ -663,6 +708,7 @@ function EventStep({
           </View>
         )}
       </FieldsAboveSend>
+      {!signedIn && over && <View style={styles.adultInScroll}>{confirm}</View>}
     </StepScreen>
   );
 }
@@ -847,5 +893,7 @@ const styles = StyleSheet.create({
   fields: { marginTop: tokens.space3xl, gap: tokens.spaceLg },
   refused: { color: tokens.colorBrokenText },
   inFoot: { gap: tokens.spaceXl },
+  sendFoot: { gap: tokens.spaceMd },
+  adultInScroll: { marginTop: tokens.spaceLg },
   you: { gap: tokens.spaceXs },
 });

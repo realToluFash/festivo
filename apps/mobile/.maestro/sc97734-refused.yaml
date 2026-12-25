@@ -30,6 +30,7 @@ appId: host.exp.Exponent
     visible: 'never-on-screen-sc97734'
     timeout: ${PAUSE}
     optional: true
+- runFlow: tick-adult.yaml
 - tapOn:
     id: 'redeem.event.send'
 - extendedWaitUntil:

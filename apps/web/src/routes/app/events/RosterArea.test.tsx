@@ -263,6 +263,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
 
     expect(await screen.findByText('Nobody on the staff yet')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add a person' }));
+    expect(await screen.findByText('Only add and invite staff aged 18 or older.')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(screen.getByText('Enter their name.')).toBeDefined();
     expect(sent.some((one) => one.line === 'POST /api/events/ev_1/staff')).toBe(false);

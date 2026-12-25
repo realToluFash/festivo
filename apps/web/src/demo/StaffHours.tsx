@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
+import { focusWhenFree } from '../layers.ts';
 import { Skeleton } from '../components/Skeleton.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { DemoBell } from './DemoBell.tsx';
@@ -38,10 +39,12 @@ import { clockOfKitchen } from './kitchen.ts';
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
 import { RW } from './roster.ts';
-import { clock, jobsAt } from './shifts.ts';
+import { JW, clock, jobsAt } from './shifts.ts';
 import { YOU } from './staffLink.ts';
 import { STATIONS_EVENT } from './stations.ts';
 import { PanelFoot, PanelTop, StaffTabs } from './Stations.tsx';
+import { StaffingErased } from './StaffingErased.tsx';
+import { ERASED_CLOCK, STAFF_ERASED, erasedTotal } from './staffingErased.ts';
 import { useSwitcherStart } from './switcher.ts';
 import { clockWords } from './tabKept.ts';
 import './menu.css';
@@ -77,7 +80,7 @@ function HoursAt({ id, raw }: { id: string | undefined; raw: string | null }) {
           <EventSidebar
             event={event}
             area="staff"
-            now={clockOfKitchen()}
+            now={state.startsWith('staff_erased') ? ERASED_CLOCK : clockOfKitchen()}
             tell={tell}
             inert={covered}
             waiting={waitingLine(keptInbox())}
@@ -114,6 +117,8 @@ function HoursView({
   const [open, setOpen] = useState(first.open);
   const [phase, setPhase] = useState<Phase>(firstPhase);
   const [said, setSaid] = useState('');
+  const [erased, setErased] = useState(first.erased);
+  const [refused, setRefused] = useState(false);
   const { plan, removed, live, manage } = first;
   const rows = rowsOf(plan, clocks, removed);
   const editing = open == null ? null : (rows.find((one) => one.key === open.key) ?? null);
@@ -142,6 +147,10 @@ function HoursView({
       document.getElementById(problems.in != null ? 'hw-f-in-time' : 'hw-f-out-time')?.focus();
       return;
     }
+    if (first.stale) {
+      setRefused(true);
+      return;
+    }
     const at = live ? LIVE_NOW : CORRECTED_AT;
     setClocks({ ...clocks, [open.key]: corrected(editing.times, open.draft, YOU, at) });
     setOpen(null);
@@ -161,6 +170,18 @@ function HoursView({
         </p>
         <Pill label={HW.tryAgain} onClick={() => setPhase('loading')} />
       </div>
+    );
+  else if (erased != null)
+    body = (
+      <>
+        {erased === 'total' && (
+          <section className="hw-summary" aria-label={HW.worked}>
+            <p className="hw-eyebrow">{HW.worked}</p>
+            <p className="hw-figure">{erasedTotal()}</p>
+          </section>
+        )}
+        <StaffingErased hidden={erased === 'noTotal'} />
+      </>
     );
   else if (rows.length === 0)
     body = (
@@ -194,9 +215,15 @@ function HoursView({
               pressed={open.pressed}
               stillOn={stillOnOf(editing, live)}
               onDraft={(draft) => setOpen({ ...open, draft })}
+              refused={refused}
               onSave={save}
               onCancel={() => {
                 setOpen(null);
+                if (refused) {
+                  setErased('total');
+                  focusWhenFree(() => document.getElementById('staffing-erased'));
+                  return;
+                }
                 document.getElementById(`hw-correct-${open.key}`)?.focus();
               }}
             />
@@ -232,11 +259,11 @@ function HoursView({
         <header className="gs-top">
           <div className="mn-head">
             <h1 className="gs-title">{RW.title}</h1>
-            <p className="mn-sub">{HW.sub}</p>
+            {erased == null && <p className="mn-sub">{HW.sub}</p>}
           </div>
         </header>
-        <StaffTabs on={HW.tab} eventId={event.id} tell={tell} />
-        {!manage && (
+        <StaffTabs on={HW.tab} eventId={event.id} tell={tell} erased={erased != null} />
+        {!manage && erased == null && (
           <p className="mn-lock">
             <Glyph name="lock" size={16} weight={2.2} />
             {HW.readOnly}
@@ -423,6 +450,7 @@ function CorrectPanel({
   draft,
   pressed,
   stillOn,
+  refused,
   onDraft,
   onSave,
   onCancel,
@@ -431,6 +459,7 @@ function CorrectPanel({
   draft: TimesDraft;
   pressed: boolean;
   stillOn: boolean;
+  refused: boolean;
   onDraft: (draft: TimesDraft) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -479,9 +508,24 @@ function CorrectPanel({
             onTime={(value) => onDraft({ ...draft, outTime: value })}
           />
         </div>
-        <p className="desk-help">{HW.keepsOriginal}</p>
+        {refused ? (
+          <p className="mn-failed" role="alert">
+            <Glyph name="alert" size={17} weight={2.2} />
+            {STAFF_ERASED.refused}
+          </p>
+        ) : (
+          <p className="desk-help">{HW.keepsOriginal}</p>
+        )}
       </div>
-      <PanelFoot cta={HW.save} cancel={HW.cancel} onSave={onSave} onCancel={onCancel} />
+      {refused ? (
+        <div className="mn-panel-foot">
+          <div className="mn-panel-acts">
+            <Pill label={JW.close} primary onClick={onCancel} />
+          </div>
+        </div>
+      ) : (
+        <PanelFoot cta={HW.save} cancel={HW.cancel} onSave={onSave} onCancel={onCancel} />
+      )}
     </>
   );
 }

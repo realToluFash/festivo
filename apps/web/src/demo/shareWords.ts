@@ -65,6 +65,7 @@ export const SHARE_WORDS = {
   coming: (n: number) => `${n} coming`,
   paid: 'Paid',
   stillToCome: 'Still to come',
+  nothingStillToCome: 'Nothing still to come',
   stillToPay: 'Still to pay',
   nextTo: (amount: string, vendor: string, day: string) =>
     `Next: ${amount} to ${vendor}, due ${day}`,
@@ -77,6 +78,9 @@ export const SHARE_WORDS = {
   nothingYet: 'Nothing yet',
   notPriced: 'Not priced yet',
   planningFee: 'Planning fee',
+  notCounted: 'Not counted',
+  excludesStaffPay: 'Excludes staff pay.',
+  staffLine: 'Staff',
   print: 'Print',
 
   asksTitle: 'This link asks for a passphrase',

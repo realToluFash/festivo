@@ -2,6 +2,7 @@
 appId: host.exp.Exponent
 ---
 - takeScreenshot: before-tap
+- runFlow: tick-adult.yaml
 - tapOn:
     id: 'redeem.event.send'
 - waitForAnimationToEnd:

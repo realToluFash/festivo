@@ -11,20 +11,16 @@ final class Version20261225100000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Finds the notices to an event\'s staff that can hold a mobile number without reading every notification (sc-207430).';
+        return 'Holds a staff sign-in attempt\'s 18-or-older confirmation for as long as the attempt is open (sc-206778).';
     }
 
     public function up(Schema $schema): void
     {
-        $this->addSql(<<<'SQL'
-            CREATE INDEX idx_scheduled_notification_staff_number
-                ON scheduled_notifications (type)
-                WHERE type = 'staff.link_text' OR type = 'staff.removed_from_event'
-            SQL);
+        $this->addSql('ALTER TABLE phone_sign_ins ADD adult_confirmed BOOLEAN DEFAULT false NOT NULL');
     }
 
     public function down(Schema $schema): void
     {
-        $this->addSql('DROP INDEX idx_scheduled_notification_staff_number');
+        $this->addSql('ALTER TABLE phone_sign_ins DROP adult_confirmed');
     }
 }
