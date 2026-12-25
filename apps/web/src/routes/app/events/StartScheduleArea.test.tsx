@@ -7,6 +7,7 @@ import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 
 const TITLE = 'Start from an earlier schedule';
+const UNCONFIRMED = 'Could not confirm whether the items were added. Try again.';
 const START = '/app/events/ev_1/schedule/start-from';
 const SCHEDULE = 'GET /api/events/ev_1/schedule';
 const LIST = 'GET /api/events/ev_1/schedule/sources';
@@ -405,13 +406,16 @@ describe('Start from an earlier schedule: Add (sc-206154)', () => {
     expect(owner.previousElementSibling?.textContent).toBe('No owner');
   });
 
-  it('keeps the choice after a failure, with focus on why', async () => {
-    await chosen({ [ADD]: () => json({}, 500) });
+  it.each([
+    ['refused', 429, 'Not added. Nothing was changed. Try again.'],
+    ['unknown', 500, UNCONFIRMED],
+  ])('keeps the choice when the outcome is %s, with focus on why', async (_, status, words) => {
+    await chosen({ [ADD]: () => problem(status, 'failed') });
     press('Use 47 min for Speeches');
     fireEvent.click(box(/First dance$/));
     press('Add 3 items');
 
-    const why = await screen.findByText('Not added. Nothing was changed. Try again.');
+    const why = await screen.findByText(words);
     expect(document.activeElement).toBe(why.closest('[role=alert]'));
     expect(box(/First dance$/).checked).toBe(false);
     expect(button('Go back to 30 min for Speeches')).toBeTruthy();
@@ -490,10 +494,39 @@ describe('Start from an earlier schedule: Add (sc-206154)', () => {
       },
     });
     press('Add 4 items');
-    await screen.findByText(/^Not added\./);
+    await screen.findByText(UNCONFIRMED);
+    expect(screen.queryByText(/^Not added\./)).toBeNull();
     press('Add 4 items');
 
     expect(await screen.findByText('4 items added.')).toBeTruthy();
+    expect(screen.queryByText(/^Someone else added/)).toBeNull();
+  });
+
+  it('still cannot say whether the items were added when the retry is turned away unread', async () => {
+    const answers = [() => json({}, 500), () => problem(429, 'rate_limited')];
+    await chosen({ [ADD]: () => answers.shift()!() });
+    press('Add 4 items');
+    await screen.findByText(UNCONFIRMED);
+    press('Add 4 items');
+
+    await waitFor(() => expect(answers).toHaveLength(0));
+    expect(await screen.findByText(UNCONFIRMED)).toBeTruthy();
+    expect(screen.queryByText(/^Not added\./)).toBeNull();
+  });
+
+  it('does not blame someone else when the filled schedule cannot be read', async () => {
+    let tries = 0;
+    await chosen({
+      [SCHEDULE]: () => (tries === 0 ? json(schedule([])) : json({}, 500)),
+      [ADD]: () => ((tries += 1) === 1 ? json({}, 500) : problem(409, 'schedule_has_items')),
+    });
+    press('Add 4 items');
+    await screen.findByText(UNCONFIRMED);
+    press('Add 4 items');
+
+    await waitFor(() => expect(tries).toBe(2));
+    const why = await screen.findByText(UNCONFIRMED);
+    expect(document.activeElement).toBe(why.closest('[role=alert]'));
     expect(screen.queryByText(/^Someone else added/)).toBeNull();
   });
 });
