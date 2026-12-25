@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Animated, StyleSheet, type TextInputInstance, View } from 'react-native';
 
 import { PrimaryButton, QuietButton } from '../../../src/components/Buttons.tsx';
-import { DemoScreen, NavBar, finish, goBack } from '../../../src/demo/DemoScreen.tsx';
+import { closeFlow, DemoScreen, NavBar, finish, goBack } from '../../../src/demo/DemoScreen.tsx';
 import { tap } from '../../../src/steps/haptics.ts';
 import { InsideField } from '../../../src/steps/InsideField.tsx';
 import { Heading, Plain, Says } from '../../../src/steps/Lines.tsx';
@@ -14,9 +14,19 @@ import { SAMPLE } from '../../../src/demo/samples.ts';
 import { useShake } from '../../../src/steps/shake.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 
-/** A recovery code typed as it was printed: capitals or not, the dash put in as it goes. */
+/** A recovery code typed as it was printed: capitals or not, the dash put in as it goes. From a door code's two-factor, `door` is the state it goes back to and `code` its door code (sc-209382). */
 export default function RecoveryCode() {
-  const { email, only } = useLocalSearchParams<{ email?: string; only?: string }>();
+  const {
+    email,
+    only,
+    door,
+    code: doorCode,
+  } = useLocalSearchParams<{
+    email?: string;
+    only?: string;
+    door?: string;
+    code?: string;
+  }>();
   const { t } = useTranslation();
   const [code, setCode] = useState('');
   const [said, setSaid] = useState<{ words: string; blank: boolean } | null>(null);
@@ -46,7 +56,12 @@ export default function RecoveryCode() {
         return;
       }
       tap.done();
-      finish();
+      if (door == null) finish();
+      else
+        closeFlow({
+          pathname: '/demo/redeem',
+          params: { state: door, ...(doorCode != null && { code: doorCode }) },
+        });
     }, 600);
   }
 

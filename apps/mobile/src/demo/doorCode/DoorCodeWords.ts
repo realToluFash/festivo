@@ -74,6 +74,8 @@ export const W = {
   exhaustedBody: 'That code no longer works. Send a new one to carry on.',
   failedTitle: 'That did not work',
   failedBody: 'Something went wrong on the way. Try again in a moment.',
+  twoFactorTitle: 'Enter your code',
+  twoFactorWrong: 'That code did not work. Enter the code your app shows now.',
   memberLine: 'Members open an event from its People page. Ask its lead or an admin to add you.',
   openEvents: 'Open Events',
   endsLine: 'Access ends when the event concludes.',
@@ -180,6 +182,11 @@ export function wrongCode(texted: boolean): string {
 
 export function resendIn(time: string): string {
   return `Send a new code in ${time}`;
+}
+
+/** The sign-in's own line, naming the account's email. */
+export function twoFactorIntro(email: string): string {
+  return `Open your authenticator app and enter the 6-digit code for ${email}.`;
 }
 
 export function memberTitle(organisation: string): string {

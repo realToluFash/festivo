@@ -18,6 +18,7 @@ import {
   providerOnlyLine,
   providerOnlyTitle,
   tryAgainAt,
+  twoFactorIntro,
   W,
   wrongCode,
   youreIn,
@@ -26,7 +27,11 @@ import { ADULT } from '../staffAge/staffAgeWords.ts';
 import {
   afterPhoneCode,
   flowAt,
+  flowOn,
   freshFlow,
+  KEMI,
+  openedBy,
+  stateAfterAuthenticator,
   signedOut,
   signedOutOnCode,
   JOAO,
@@ -69,6 +74,8 @@ describe('joining, every state (spec §5)', () => {
       'event-adult-confirmed': 'event',
       sending: 'event',
       'join-as': 'joinAs',
+      'join-as-stopped': 'joinAs',
+      'join-as-refused': 'joinAs',
       member: 'member',
       code: 'code',
       'code-texted': 'code',
@@ -86,6 +93,12 @@ describe('joining, every state (spec §5)', () => {
       'event-keys-adult-blank': 'event',
       'code-second-number': 'code',
       'second-number': 'event',
+      'code-two-factor': 'code',
+      'code-two-factor-stopped': 'code',
+      'two-factor': 'twoFactor',
+      'two-factor-wrong': 'twoFactor',
+      'two-factor-stopped': 'twoFactor',
+      'two-factor-refused': 'enter',
       'code-provider-only': 'code',
       'code-provider-only-apple': 'code',
       'code-provider-only-both': 'code',
@@ -401,6 +414,57 @@ describe('18 or older, confirmed before a code is sent (sc-206778)', () => {
       /\{!over && confirm\}\s*<View style=\{styles\.sendAndPrivacy\}>\s*<TurningButton\s*label=\{W\.sendCode\}/u,
     );
     expect(redeem).toMatch(/<\/FieldsAboveSend>\s*\{over && \(\s*<View[^>]*>\s*\{confirm\}/u);
+  });
+});
+
+describe('two-factor on the way in, back to the same door code (sc-209382)', () => {
+  const cloakroom = redeemed('M4TB 7KQ8') ?? BAR;
+
+  it('asks the authenticator after the right phone code, and nobody else for it', () => {
+    expect(afterPhoneCode(flowAt('code-two-factor')).step).toBe('twoFactor');
+    expect(afterPhoneCode(flowAt('code')).step).toBe('in');
+  });
+
+  it('lands on Join as with the account’s name, on the code the person came with', () => {
+    const at = { ...flowAt('two-factor'), code: cloakroom };
+    const back = flowOn(stateAfterAuthenticator(at), at.code);
+
+    expect(cloakroom.job).toBe('Cloakroom');
+    expect(back).toMatchObject({
+      step: 'joinAs',
+      who: KEMI.account,
+      code: cloakroom,
+      role: cloakroom.role,
+      stops: null,
+    });
+    expect(flowAt('two-factor').name).toBe(KEMI.typed);
+  });
+
+  it('meets the one refusal in place of Join as when the code was stopped meanwhile', () => {
+    const at = afterPhoneCode(flowAt('code-two-factor-stopped'));
+    const back = flowOn(stateAfterAuthenticator(at), cloakroom);
+
+    expect(at).toMatchObject({ step: 'twoFactor', stops: 'verifying' });
+    expect(back).toMatchObject({ step: 'enter', said: W.refused, typed: cloakroom.code });
+    expect(openedBy(back, cloakroom.code)).toBeNull();
+    expect(openedBy(back, BAR.code)).toEqual(BAR);
+    expect(openedBy(flowAt('enter'), BAR.code)).toEqual(BAR);
+  });
+
+  it('refuses Join as on a code stopped once it shows', () => {
+    expect(flowAt('join-as')).toMatchObject({ stops: null, joinRefused: false });
+    expect(flowAt('join-as-stopped')).toMatchObject({ stops: 'joining', joinRefused: false });
+    expect(flowAt('join-as-refused')).toMatchObject({ stops: 'joining', joinRefused: true });
+  });
+
+  it('says the app’s own two-factor words', () => {
+    const { twoFactor } = JSON.parse(
+      readFileSync(join('src', 'i18n', 'locales', 'en.json'), 'utf8'),
+    ) as { twoFactor: Record<string, string> };
+
+    expect(W.twoFactorTitle).toBe(twoFactor.title);
+    expect(W.twoFactorWrong).toBe(twoFactor.codeWrong);
+    expect(twoFactorIntro(KEMI.email)).toBe(twoFactor.intro?.replace('{{email}}', KEMI.email));
   });
 });
 

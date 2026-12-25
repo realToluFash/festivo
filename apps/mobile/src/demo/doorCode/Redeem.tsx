@@ -35,6 +35,7 @@ import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Choices } from '../Choices.tsx';
 import { COUNTRIES } from '../countries.ts';
+import { AuthenticatorStep } from '../AuthenticatorStep.tsx';
 import { DemoScreen, NavBar } from '../DemoScreen.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
 import { FieldsAboveSend } from '../../components/FieldsAboveSend.tsx';
@@ -67,6 +68,7 @@ import {
   resendIn,
   sentTo,
   tryAgainAt,
+  twoFactorIntro,
   W,
   wrongCode,
   youreIn,
@@ -79,7 +81,10 @@ import {
   BISI,
   type Flow,
   flowAt,
+  flowOn,
   freshFlow,
+  KEMI,
+  openedBy,
   phoneTitle,
   PROVIDER_ORG,
   redeemStateOf,
@@ -87,6 +92,7 @@ import {
   sendCheck,
   signedOut,
   signedOutOnCode,
+  stateAfterAuthenticator,
 } from './RedeemModel.ts';
 
 type Go = (next: Partial<Flow>) => void;
@@ -96,10 +102,16 @@ const NEXT_STEP_MS = 500;
 
 /** Joining with a door code (sc-72, sc-4235): the welcome or the camera, the code, the event and a name, a number and the 18+ box (sc-206778), then inside the event. */
 export function RedeemRoute() {
-  const { state } = useLocalSearchParams<{ state?: string }>();
+  const { state, code } = useLocalSearchParams<{ state?: string; code?: string }>();
   const name = redeemStateOf(state);
+  const door = code == null ? null : redeemed(code);
 
-  return <RedeemFlow key={name} start={flowAt(name)} />;
+  return (
+    <RedeemFlow
+      key={`${name}-${door?.code ?? ''}`}
+      start={door == null ? flowAt(name) : flowOn(name, door)}
+    />
+  );
 }
 
 function RedeemFlow({ start }: { start: Flow }) {
@@ -112,6 +124,8 @@ function RedeemFlow({ start }: { start: Flow }) {
       held: false,
       more: false,
       signedOut: false,
+      authenticatorWrong: false,
+      joinRefused: false,
       adult: false,
       adultSaid: null,
       ...next,
@@ -143,28 +157,7 @@ function RedeemFlow({ start }: { start: Flow }) {
     case 'event':
       return <EventStep key={step} flow={flow} go={go} locale={locale} />;
     case 'joinAs':
-      return (
-        <DemoScreen
-          nav={<NavBar left="close" onLeft={() => go({ step: 'welcome' })} />}
-          foot={
-            <>
-              <PrimaryButton
-                label={joinAs(flow.who)}
-                onPress={() => go({ step: 'in' })}
-                testID="redeem.joinAs"
-              />
-              <QuietButton
-                label={W.signOut}
-                onPress={() => go(signedOutOnCode(flow.code))}
-                testID="redeem.joinAs.signOut"
-              />
-            </>
-          }
-        >
-          <EventTile />
-          <Heading title={EVENT.name} intro={eventLine(flow.code, locale)} answer={flow.step} />
-        </DemoScreen>
-      );
+      return <JoinAsStep key={step} flow={flow} go={go} locale={locale} />;
     case 'member':
       return (
         <DemoScreen
@@ -183,6 +176,8 @@ function RedeemFlow({ start }: { start: Flow }) {
       );
     case 'code':
       return <PhoneCodeStep key={step} flow={flow} go={go} />;
+    case 'twoFactor':
+      return <DoorAuthenticatorStep key={step} flow={flow} go={go} />;
     case 'providerOnly':
       return <ProviderOnlyStep key={step} flow={flow} go={go} />;
     case 'in':
@@ -315,7 +310,7 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
     const answer = setTimeout(
       () => {
         setSending(false);
-        const found = redeemed(typed.current);
+        const found = openedBy(flow, typed.current);
         if (found != null) {
           go({
             ...freshFlow('event'),
@@ -337,7 +332,7 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
     held.current = false;
 
     return () => clearTimeout(answer);
-  }, [sending, tries, go]);
+  }, [sending, tries, flow, go]);
 
   function send(): void {
     if (sending) return;
@@ -837,6 +832,81 @@ function PhoneCodeStep({ flow, go }: { flow: Flow; go: Go }) {
             testID="redeem.code.resend"
           />
           {textFailed && !texted && <Says words={W.textFailed} />}
+        </View>
+      )}
+    </DemoScreen>
+  );
+}
+
+/** Two-factor before the grant (sc-209382): the right code goes back to the same door code to join as the account, Back to its name and number. */
+function DoorAuthenticatorStep({ flow, go }: { flow: Flow; go: Go }) {
+  const door = stateAfterAuthenticator(flow);
+
+  return (
+    <AuthenticatorStep
+      title={W.twoFactorTitle}
+      intro={twoFactorIntro(KEMI.email)}
+      label={W.codeLabel}
+      wrongWords={W.twoFactorWrong}
+      wrongAtStart={flow.authenticatorWrong}
+      onPassed={() => go(flowOn(door, flow.code))}
+      onRecovery={() =>
+        router.push({
+          pathname: '/demo/recovery',
+          params: { email: KEMI.email, door, code: flow.code.code },
+        })
+      }
+      onLost={() => router.push({ pathname: '/demo/lost', params: { email: KEMI.email } })}
+      onBack={() => go({ step: 'event' })}
+    />
+  );
+}
+
+/** Signed in, only Join as takes a use; on a code stopped meanwhile it meets the one refusal and stays (sc-209382). */
+function JoinAsStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) {
+  const [joining, setJoining] = useState(false);
+  const [refusals, setRefusals] = useState(flow.joinRefused ? 1 : 0);
+  const stopped = flow.stops != null;
+
+  useEffect(() => {
+    if (!joining) return;
+    const answer = setTimeout(() => {
+      if (!stopped) {
+        go({ step: 'in' });
+        return;
+      }
+      setJoining(false);
+      setRefusals((now) => now + 1);
+    }, SEND_MS);
+
+    return () => clearTimeout(answer);
+  }, [joining, stopped, go]);
+
+  return (
+    <DemoScreen
+      nav={<NavBar left="close" onLeft={() => go({ step: 'welcome' })} />}
+      foot={
+        <>
+          <TurningButton
+            label={joinAs(flow.who)}
+            busy={joining}
+            onPress={() => setJoining(true)}
+            testID="redeem.joinAs"
+          />
+          <QuietButton
+            label={W.signOut}
+            off={joining}
+            onPress={() => go(signedOutOnCode(flow.code))}
+            testID="redeem.joinAs.signOut"
+          />
+        </>
+      }
+    >
+      <EventTile />
+      <Heading title={EVENT.name} intro={eventLine(flow.code, locale)} answer={flow.step} />
+      {refusals > 0 && (
+        <View style={styles.fields}>
+          <Refused key={refusals} words={W.refused} />
         </View>
       )}
     </DemoScreen>

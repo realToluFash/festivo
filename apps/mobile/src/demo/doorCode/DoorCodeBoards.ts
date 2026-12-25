@@ -82,6 +82,14 @@ const JOINING: Record<RedeemState, readonly [string, string]> = {
   'event-adult-confirmed': ['Joining · 18+ confirmed', 'Send code goes to the code (sc-206778)'],
   sending: ['Joining · sending', 'Send code turns, held, then the code'],
   'join-as': ['Joining · already signed in', 'Join as Kemi Okafor'],
+  'join-as-stopped': [
+    'Joining · signed in, the code stopped before Join as',
+    'Press Join as: the one refusal above it, nobody added (sc-209382)',
+  ],
+  'join-as-refused': [
+    'Joining · signed in, Join as refused',
+    'That code does not work, over Join as and Sign out (sc-209382)',
+  ],
   member: ['Joining · already a member', 'Open Events, no grant'],
   code: ['Joining · check WhatsApp', 'The phone step; back from it, the 18+ box is clear'],
   'code-texted': ['Joining · texted instead', 'Check your messages'],
@@ -126,6 +134,30 @@ const JOINING: Record<RedeemState, readonly [string, string]> = {
     'Rita’s number is an alternative number',
   ],
   'second-number': ['Joining · an alternative number', 'Back to the name and number, both kept'],
+  'code-two-factor': [
+    'Joining · two-factor on, the phone code',
+    '482913, then the authenticator’s 714302, then Join as Kemi Okafor (sc-209382)',
+  ],
+  'code-two-factor-stopped': [
+    'Joining · two-factor on, the code stopped meanwhile',
+    'The same two codes, then the one refusal in place of Join as (sc-209382)',
+  ],
+  'two-factor': [
+    'Joining · the authenticator code',
+    '714302 returns to the same door code; Back, to its name and number (sc-209382)',
+  ],
+  'two-factor-wrong': [
+    'Joining · a wrong authenticator code',
+    'The refusal under the boxes; 714302 still returns to Join as (sc-209382)',
+  ],
+  'two-factor-stopped': [
+    'Joining · the authenticator code, the door code stopped',
+    '714302 meets the one refusal (sc-209382)',
+  ],
+  'two-factor-refused': [
+    'Joining · stopped during two-factor',
+    'Enter a door code, the code kept and refused (sc-209382)',
+  ],
   'code-provider-only': [
     'Joining · Google or Apple only, the code',
     'Bisi is in Ìrè Events, Google linked (sc-94849)',
