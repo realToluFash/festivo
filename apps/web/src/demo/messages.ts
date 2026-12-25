@@ -60,6 +60,11 @@ import {
   isEditCountState,
   isInviteCountState,
 } from './messagesPreviewCount.ts';
+import {
+  PREVIEW_HELD_GROUP,
+  PREVIEW_HELD_STATES,
+  isPreviewHeldState,
+} from './messagesPreviewHeld.ts';
 import { type PersonId, previewDraftOf } from './messagesPreviewSample.ts';
 import {
   CHOSE_NOBODY,
@@ -521,6 +526,7 @@ export const MESSAGE_STATES = [
   ...INVITE_COUNT_STATES,
   ...EDIT_COUNT_STATES,
   ...RECEIPT_STATES,
+  ...PREVIEW_HELD_STATES,
   ...SHORT_WINDOW_STATES,
 ] as const;
 
@@ -597,7 +603,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key) &&
         !isCountState(one.key) &&
         !isInviteCountState(one.key) &&
-        !isEditCountState(one.key),
+        !isEditCountState(one.key) &&
+        !isPreviewHeldState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -835,6 +842,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: RECEIPTS_GROUP,
     states: RECEIPT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: PREVIEW_HELD_GROUP,
+    states: PREVIEW_HELD_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -5583,7 +5597,9 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       if (tap != null) return tapSeed(base, tap);
 
       const invite = inviteSeedOf(
-        state === 'inviteStopped' || isInviteCountState(state) ? 'inviteWrite' : state,
+        state === 'inviteStopped' || isInviteCountState(state) || isPreviewHeldState(state)
+          ? 'inviteWrite'
+          : state,
       );
 
       if (invite?.kind === 'draft') {

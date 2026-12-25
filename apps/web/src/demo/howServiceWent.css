@@ -37,6 +37,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+.hsw-gone {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+}
+
+.hsw-finished-pill {
+  align-self: flex-start;
+  padding: var(--spaceXxs) var(--spaceSm);
+  border-radius: var(--radiusPill);
+  background: var(--colorNeutralFill);
+  color: var(--colorInk);
+  font: var(--typePill);
+}
+
 .hsw-download {
   flex: none;
 }

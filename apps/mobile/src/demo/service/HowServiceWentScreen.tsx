@@ -22,21 +22,24 @@ import {
   NOTE,
   NOT_BUILT,
   NOT_FIRED,
+  STAFF_GONE,
   type Summary,
   TITLE,
   TRY_AGAIN,
   courseCells,
-  declinedCells,
+  declinedTable,
   eventLine,
   flagCells,
   headerLine,
   hswStateOf,
   kitchenCells,
+  nobodyLine,
   personCells,
   ranOutCells,
   requestCells,
   requestTotal,
   sectionCells,
+  sectionsNote,
   sentBackCells,
   summaryOf,
 } from './HowServiceWentModel.ts';
@@ -103,6 +106,11 @@ function HowServiceWent({ start }: { start: HswState }) {
             {load === 'ready' && (
               <Text size={15} weight="medium" style={styles.number}>
                 {headerLine(s)}
+              </Text>
+            )}
+            {load === 'ready' && s.staffErased && (
+              <Text size={15} style={styles.secondary} testID="hsw.staffGone">
+                {STAFF_GONE}
               </Text>
             )}
           </View>
@@ -202,7 +210,7 @@ function Cards({ s, table }: { s: Summary; table: boolean }) {
           <Rows table={table} cols={COLS.flags} rows={s.flags.map(flagCells)} />
         )}
       </Card>
-      <Card title={CARD.sections} note={NOTE.sections}>
+      <Card title={CARD.sections} note={sectionsNote(s)}>
         {s.sections.length === 0 ? (
           <Empty words={EMPTY.sections} />
         ) : (
@@ -220,16 +228,26 @@ function Cards({ s, table }: { s: Summary; table: boolean }) {
   );
 }
 
-function Card({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+function Card({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note: string | null;
+  children: ReactNode;
+}) {
   return (
     <View style={styles.card}>
       <Text size={20} weight="bold" accessibilityRole="header" wholeLines>
         {title}
       </Text>
       {children}
-      <Text size={14} style={[styles.secondary, styles.note]}>
-        {note}
-      </Text>
+      {note != null && (
+        <Text size={14} style={[styles.secondary, styles.note]}>
+          {note}
+        </Text>
+      )}
     </View>
   );
 }
@@ -403,9 +421,13 @@ function Pill() {
 }
 
 function Sections({ s, table }: { s: Summary; table: boolean }) {
+  if (table && s.staffErased)
+    return <Rows table cols={COLS.sections} rows={s.sections.map(sectionCells)} />;
+
   return (
     <View style={styles.blocks}>
       {s.sections.map((section) => {
+        const nobody = nobodyLine(s, section);
         const rows = [sectionCells(section), ...section.people.map(personCells)];
         const opts: RowOpts[] = [
           { strong: true },
@@ -415,9 +437,9 @@ function Sections({ s, table }: { s: Summary; table: boolean }) {
         return (
           <View key={section.section} style={styles.group}>
             <Rows table={table} cols={COLS.sections} rows={rows} opts={opts} />
-            {section.people.length === 0 && (
+            {nobody != null && (
               <View style={styles.blockIndent}>
-                <Empty words={EMPTY.nobodyOnSection} />
+                <Empty words={nobody} />
               </View>
             )}
           </View>
@@ -428,6 +450,7 @@ function Sections({ s, table }: { s: Summary; table: boolean }) {
 }
 
 function Requests({ s, table }: { s: Summary; table: boolean }) {
+  const declined = declinedTable(s);
   const rows = [...s.requests.map(requestCells), requestTotal(s.requests)];
   const opts: RowOpts[] = [
     ...s.requests.map((r) => ({ pill: NOT_BUILT.includes(r.kind) })),
@@ -444,7 +467,7 @@ function Requests({ s, table }: { s: Summary; table: boolean }) {
         {s.declined.length === 0 ? (
           <Empty words={EMPTY.declined} />
         ) : (
-          <Rows table={table} cols={COLS.declined} rows={s.declined.map(declinedCells)} />
+          <Rows table={table} cols={declined.cols} rows={declined.rows} />
         )}
       </View>
     </>
