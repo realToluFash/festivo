@@ -780,12 +780,15 @@ function newItem(m: Seating, kind: Kind, at: Point): Item {
   return { ...it, ...nearestFree(it, m.items, m.room, at) };
 }
 
+function keepsPlacing(m: Seating, kind: Kind): boolean {
+  return kind !== 'row' && kind !== 'single' && m.placeAnother && m.placing != null;
+}
+
 function add(m: Seating, kind: Kind, at: Point): Seating {
   const it = newItem(m, kind, at);
   const words = kind === 'row' ? say.rowAdded(it.label, it.chairs.length) : say.added(it.name);
-  const keep = kind !== 'row' && kind !== 'single' && m.placeAnother && m.placing != null;
   const next = saving({ ...m, items: [...m.items, it], serial: m.serial + 1, pop: null });
-  if (keep) return next;
+  if (keepsPlacing(m, kind)) return next;
   return {
     ...choose({ ...next, placing: null, bar: null }, it.id),
     fields: { ...NO_FIELDS, added: words },
@@ -1047,7 +1050,10 @@ function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
       return tapChair(m, a.id, a.chair);
     case 'tapFloor':
       if (m.placing != null)
-        return add(m, m.placing, { x: snapped(a.at.x, m.snap), y: snapped(a.at.y, m.snap) });
+        return (
+          (keepsPlacing(m, m.placing) ? null : refusedSectionName(m)) ??
+          add(m, m.placing, { x: snapped(a.at.x, m.snap), y: snapped(a.at.y, m.snap) })
+        );
       return (
         refusedOnLeaving(m, null) ?? { ...letGo(m), pop: null, lit: m.picked == null ? [] : m.lit }
       );
@@ -1122,7 +1128,8 @@ function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
         }
       );
     case 'placeCentre':
-      return m.placing == null ? m : add({ ...m, placeAnother: false }, m.placing, centre(m));
+      if (m.placing == null) return m;
+      return refusedSectionName(m) ?? add({ ...m, placeAnother: false }, m.placing, centre(m));
     case 'stopPlacing':
       return { ...m, placing: null, bar: null };
     case 'another':

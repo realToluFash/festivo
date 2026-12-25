@@ -322,6 +322,60 @@ describe('each section’s row follows the frame’s locale (sc-209767)', () => 
       expect(left.tab).toBe(away.type === 'tab' ? away.tab : 'Arrange');
     });
 
+    describe('with a table being placed', () => {
+      const floor = { type: 'tapFloor', at: { x: 600, y: 600 } } as const;
+      const placing = [
+        { type: 'startPlacing', kind: 'round' },
+        { type: 'arrange', shows: 'sectionEdit', key: 'stage' },
+      ] satisfies Action[];
+      const another = placing.reduce(reduce, startOf('sectionNames', 'landscape'));
+      const once = reduce(another, { type: 'another' });
+      const landing = [
+        ['at the centre', another, { type: 'placeCentre' }],
+        ['on the floor', once, floor],
+      ] satisfies [string, Seating, Action][];
+
+      it.each(landing)('saves the name as it lands %s', (_, open, place) => {
+        const placed = reduce(type(open, 'Garden-side tables'), place);
+
+        expect([placed.arrange, nameOf(placed)]).toEqual(['room', 'Garden-side tables']);
+        expect(placed.items).toHaveLength(open.items.length + 1);
+      });
+
+      it.each(landing)('waits once on a refused name before it lands %s', (_, open, place) => {
+        const refused = reduce(type(open, 'Garden side'), place);
+        const placed = reduce(refused, place);
+
+        expect([refused.arrange, refused.placing, refused.placeAnother]).toEqual([
+          'sectionEdit',
+          'round',
+          open.placeAnother,
+        ]);
+        expect(refused.sectionForm.error).toBe(
+          'This plan already has a section called Garden side.',
+        );
+        expect(refused.items).toHaveLength(open.items.length);
+        expect([placed.arrange, placed.placing, nameOf(placed)]).toEqual([
+          'room',
+          null,
+          'Garden-side conservatory tables',
+        ]);
+        expect(placed.items).toHaveLength(open.items.length + 1);
+      });
+
+      it('lands without closing the form while Place another is ticked', () => {
+        const typed = type(another, 'Garden side');
+        const placed = reduce(typed, floor);
+
+        expect([placed.arrange, placed.placing, placed.sectionForm]).toEqual([
+          'sectionEdit',
+          'round',
+          typed.sectionForm,
+        ]);
+        expect(placed.items).toHaveLength(typed.items.length + 1);
+      });
+    });
+
     it('keeps a table where it was dropped when the name is refused', () => {
       const at = { x: 600, y: 600 };
       const refused = reduce(type(edit, 'Garden side'), { type: 'moved', id: 't7', at });
