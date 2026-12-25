@@ -78,7 +78,7 @@ final readonly class StaffController
         return $this->answered($this->staffRoster->add($event, $details, $job, $shift, $this->user(), $body['allowShared'] ?? false), Response::HTTP_CREATED);
     }
 
-    /** Up to 200 reviewed people at once, everyone or nobody, once per Idempotency-Key: 400 `idempotency_key_required` without one, 422 `idempotency_key_reused` for the key with other people. Refused 422 under `people.<n>.<field>`, n from 0, then 409 `staff_batch_changed` with `rows` (`job_gone`, `shift_gone`, `shift_job`, or `number_shared` until `allowShared` for a number twice in the batch and `sharedWith` naming each roster entry on it), `places` (each shift asked for past its open places) and `plan`, the roster as it now stands. */
+    /** Up to 200 reviewed people at once, everyone or nobody, once per Idempotency-Key: 400 `idempotency_key_required` without one, 422 `idempotency_key_reused` for the key with other people. Refused 422 under `people.<n>.<field>`, n from 0, then 409 `staff_batch_changed` with `rows` (`job_gone`, `shift_gone`, `shift_job`, or `number_shared` until `allowShared` for a number twice in the batch and `sharedWith` naming each roster entry on it), `places` (each shift asked for past its open places) and `roster`, the roster, jobs and shifts as they now stand. */
     #[Route('/api/events/{eventId}/staff/batch', name: 'staff_add_batch', methods: ['POST'])]
     #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]

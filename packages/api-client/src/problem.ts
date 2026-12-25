@@ -138,6 +138,8 @@ export interface Problem {
   repliedAt?: string;
   /** On `staff_number_shared`: the first roster entry already on that number (sc-3906). */
   sharedWith?: string;
+  /** On `staff_batch_changed` (sc-209812): the roster, jobs and shifts as they now stand, read with `asStaffPlan`. */
+  roster?: unknown;
   /** On `dish_name_shared`: whether the only dish holding the name is archived (sc-3901). */
   archived?: boolean;
   /** On a schedule item's `precondition_failed`: the item as it is stored now, which `asScheduleItem` reads (sc-3893). */

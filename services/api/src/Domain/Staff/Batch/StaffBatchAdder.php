@@ -140,7 +140,7 @@ final readonly class StaffBatchAdder
         throw new ApiException(ErrorCode::StaffBatchChanged, 'staff.batch_changed', members: [
             'rows' => $conflicts->rows,
             'places' => $conflicts->places,
-            'plan' => $this->staffSerialiser->list($event),
+            'roster' => $this->staffSerialiser->list($event),
         ]);
     }
 

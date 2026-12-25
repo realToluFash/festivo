@@ -94,7 +94,7 @@ final class StaffBatchTest extends ApiTestCase
         self::assertSame([409, 'staff_batch_changed'], [$this->statusCode(), $this->code()]);
         self::assertSame([['shift' => $shift['id'], 'asked' => 15, 'open' => 10]], $this->last()['places'] ?? null);
         self::assertSame([], $this->last()['rows'] ?? null);
-        self::assertSame($before, $this->last()['plan'] ?? null);
+        self::assertSame($before, $this->last()['roster'] ?? null);
         self::assertSame([], $this->plan()['staff']);
         self::assertSame([], $this->peopleOn($shift['id']));
     }

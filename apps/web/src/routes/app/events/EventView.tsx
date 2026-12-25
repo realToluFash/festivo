@@ -50,6 +50,7 @@ import { ScheduleOrNight } from './NightArea.tsx';
 import { SeatingArea } from './SeatingArea.tsx';
 import { JobsShiftsArea } from './JobsShiftsArea.tsx';
 import { RosterArea, StaffRefused } from './RosterArea.tsx';
+import { RosterPaste } from './RosterPaste.tsx';
 import { StationsArea } from './StationsArea.tsx';
 import { HoursWorkedArea } from './HoursWorkedArea.tsx';
 import { StartScheduleArea } from './StartScheduleArea.tsx';
@@ -88,6 +89,7 @@ type Page =
   | 'people'
   | 'run'
   | 'scheduleStart'
+  | 'staffPaste'
   | 'staffJobs'
   | 'staffStations'
   | 'staffHours'
@@ -131,6 +133,11 @@ export function EventScheduleStart() {
 
 export function EventRoster() {
   return <ForEvent page="staff" />;
+}
+
+/** Paste a list (sc-209812), for anyone with staff.manage. */
+export function EventRosterPaste() {
+  return <ForEvent page="staffPaste" />;
 }
 
 export function EventJobsShifts() {
@@ -486,6 +493,15 @@ function EventOf({
         />
       ) : (
         <StaffRefused event={load.event} />
+      ),
+    );
+
+  if (page === 'staffPaste' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, 'staff.manage') ? (
+        <RosterPaste key={load.event.id} event={load.event} />
+      ) : (
+        <Withheld />
       ),
     );
 

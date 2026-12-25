@@ -191,6 +191,10 @@
   gap: var(--spaceMd);
 }
 
+.rs .sn-card-top .desk-text + .desk-text {
+  margin-inline-start: 0;
+}
+
 .rs .sn-card-names {
   display: flex;
   flex: 1;
@@ -358,6 +362,13 @@
   padding: var(--spaceXxl) var(--spaceXl);
   color: var(--colorInkSecondary);
   text-align: center;
+}
+
+.rs-empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spaceMd);
 }
 
 .rs-empty-title {
