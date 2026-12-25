@@ -259,6 +259,7 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'inviteCountFailedAgain':
     case 'inviteCountTimedOut':
     case 'inviteCountTimedOutAgain':
+    case 'invitePreviewHeld':
       return 'body';
     case 'inviteCountSwitch':
     case 'inviteCountSwitchNobody':
