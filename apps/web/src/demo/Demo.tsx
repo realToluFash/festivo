@@ -28,6 +28,8 @@ import { BA_PAGES } from './billingAccount.ts';
 import { A_PAGES } from './planBillingA.ts';
 import { RATES_PAGES } from './messageRates.ts';
 import { TI_PAGES } from './taxInvoices.ts';
+import { DeleteAccountPage } from './DeleteAccountPage.tsx';
+import { DELETE_PAGES, GONE_BY } from './deleteAccount.ts';
 import { ContractBilling } from './ContractBilling.tsx';
 import { ContractEmail } from './ContractEmail.tsx';
 import { CONTRACT_PAGES } from './contract.ts';
@@ -316,6 +318,11 @@ const SIGN_IN_STATES: { key: string; name: string; notice?: SignInNotice; fillsE
     notice: { title: 'You were signed out', body: 'Sign in again to carry on.' },
   },
   {
+    key: 'being-deleted',
+    name: 'Signing in to an account being deleted (sc-206806)',
+    notice: { title: 'This account is being deleted.', body: `It will be gone by ${GONE_BY}.` },
+  },
+  {
     key: 'code-timed-out',
     name: 'That sign-in timed out',
     notice: { title: 'That sign-in timed out', body: 'Sign in again to carry on.' },
@@ -382,6 +389,7 @@ export default function Demo() {
       />
       <Route path="sign-in" element={<SignInBoard />} />
       <Route path="create-account" element={<NewAccountBoard />} />
+      <Route path="delete-account" element={<DeleteAccountPage />} />
       <Route path="get-back-in" element={<GetBackInBoard />} />
       <Route path="two-factor" element={<TwoFactorBoard />} />
       <Route path="ways-in" element={<WaysInBoard />} />
@@ -925,6 +933,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={SETTINGS_PAGES} />
           <h3>Your account in B · Summary first · desktop</h3>
           <BoardPages pages={ACCOUNT_PAGES} />
+          <h3>Delete your account (sc-206806) · Your account, My night and signed out</h3>
+          <BoardPages pages={DELETE_PAGES} />
           <h3>Security in B · Summary first · desktop</h3>
           <BoardPages pages={SECURITY_PAGES} />
           <h3>Notification settings in B · Summary first · desktop</h3>

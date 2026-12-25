@@ -40,6 +40,7 @@ import {
   transferRefusal,
 } from './general.ts';
 import { Glyph } from '../components/Glyph.tsx';
+import { ORGANISATION as ORG } from './members.ts';
 import { SAMPLE } from './rules.ts';
 import { WRONG_PASSWORD } from './security.ts';
 import {
@@ -473,12 +474,20 @@ export function DeleteDialog({
   locale,
   mistyped,
   counted,
+  onlyOwner = false,
+  organisation = ORG,
+  counts: held,
   onClose,
   onDeleted,
 }: {
   locale: string;
   mistyped: boolean;
   counted: boolean;
+  /** sc-206806: with no other owner, deleting their own account afterwards ends support's restore. */
+  onlyOwner?: boolean;
+  /** Another organisation than the demo's own, from Delete your account. */
+  organisation?: string;
+  counts?: string;
   onClose: () => void;
   onDeleted: () => void;
 }) {
@@ -491,11 +500,12 @@ export function DeleteDialog({
   );
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const matches = nameMatches(typed);
+  const matches = nameMatches(typed, organisation);
+  const named = (words: string) => words.replaceAll(ORG, organisation);
 
   return (
     <Dialog
-      title={O.deleteTitle}
+      title={named(O.deleteTitle)}
       verb={O.deleteVerb}
       red
       on={matches && !busy}
@@ -509,7 +519,9 @@ export function DeleteDialog({
     >
       <div className="desk-group-in">
         <Head title={O.deleteWarningTitle} level={3} />
-        {counts === 'counted' && <p className="desk-line is-ink">{deleteBody(now, locale)}</p>}
+        {counts === 'counted' && (
+          <p className="desk-line is-ink">{deleteBody(now, locale, held)}</p>
+        )}
         {counts === 'counting' && (
           <p className="desk-line" role="status">
             {O.deleteCounting}
@@ -527,10 +539,15 @@ export function DeleteDialog({
             />
           </div>
         )}
+        {onlyOwner && (
+          <p className="desk-line is-ink">
+            {O.restoreNeeds} <strong>{O.restoreOnly}</strong>
+          </p>
+        )}
       </div>
       <div className="general-typed">
         <Field
-          label={O.deleteType}
+          label={named(O.deleteType)}
           value={typed}
           {...(matches ? {} : { help: O.deleteExactly })}
           error={mismatch}
@@ -538,7 +555,7 @@ export function DeleteDialog({
           autoComplete="off"
           onChange={(value) => {
             setTyped(value);
-            if (nameMatches(value)) setMismatch(null);
+            if (nameMatches(value, organisation)) setMismatch(null);
           }}
         />
         <div role="status">

@@ -515,6 +515,7 @@ function Ownership({
           locale={locale}
           mistyped={visit === 0 && start.deleteMistyped}
           counted={visit > 0 || start.counted}
+          onlyOwner={start.deleteOnlyOwner}
           onClose={() => setDialog(null)}
           onDeleted={toToday}
         />

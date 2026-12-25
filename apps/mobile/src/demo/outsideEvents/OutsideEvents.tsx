@@ -136,6 +136,7 @@ function OutsideEvents({ opened }: { opened: Outside }) {
       groups={groups}
       onAt={(at) => setScreen({ ...screen, at, more: false })}
       onSignOut={() => router.replace('/demo')}
+      {...(outside.member ? {} : { deleting: null })}
       onAccount={() =>
         router.push(outside.member ? '/demo/settings/account' : '/demo/settings/account?as=noOrg')
       }

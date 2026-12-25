@@ -1,0 +1,1018 @@
+/** Deleting a Soirely account (sc-206806): every step, state and word, as in the web's demo. Nothing is sent. */
+
+const PRIVACY_CONTACT = 'support@soirely.com';
+export const APPLE_STEPS = 'https://support.apple.com/en-us/102571';
+export const KEPT_AT = '/privacy?lang=en#how-long-we-keep-it';
+export const GONE_BY = 'Saturday, Jan 23';
+export const RIGHT = {
+  password: 'correct horse battery',
+  code: '482913',
+  second: '714302',
+  recovery: 'vtxp-rh7y',
+} as const;
+
+export const SSO_EMAIL = 'ade@ire.events';
+
+const ORG = 'Ire Events';
+const SSO = 'Okta';
+const LOCKED_UNTIL = '19:07';
+const PROOF_MINUTES = 5;
+const NOTHING = 'Nothing has been deleted.';
+
+export type Way = 'password' | 'google' | 'apple' | 'sso' | 'phone';
+
+export interface Who {
+  way: Way;
+  contact: string;
+  /** Apple is linked, so the flow asks for Apple unless it was the way they confirmed. */
+  apple: boolean;
+  second: 'none' | 'app' | 'passkey';
+  member: boolean;
+  leads: boolean;
+  blocked: boolean;
+}
+
+export interface Owned {
+  id: string;
+  name: string;
+  held: readonly [number, number, number];
+  heir: boolean;
+  done: 'Transferred' | 'Deleted' | null;
+}
+
+const NOUNS = ['event', 'guest', 'member'] as const;
+
+export function countsOf(org: Owned): string[] {
+  return org.held.map((count, index) => `${count} ${NOUNS[index]}${count === 1 ? '' : 's'}`);
+}
+
+export function goesWith(org: Owned): string {
+  const [events, guests, members] = countsOf(org);
+
+  return `${events}, ${guests} and ${members} are deleted with it.`;
+}
+
+export type Trouble =
+  | 'blank'
+  | 'wrong'
+  | 'short'
+  | 'locked'
+  | 'closed'
+  | 'failed'
+  | 'other'
+  | 'expired'
+  | 'exhausted'
+  | 'gone'
+  | 'blocked'
+  | 'offline'
+  | 'long';
+
+export type Step =
+  | { at: 'orgs'; load: 'ready' | 'loading' | 'failed'; missed: string | null; late: boolean }
+  | { at: 'prove'; trouble: Trouble | null; help: boolean }
+  | { at: 'code'; trouble: Trouble | null; texted: boolean; wait: boolean }
+  | { at: 'second'; trouble: Trouble | null; key: boolean }
+  | { at: 'setPassword'; trouble: Trouble | null }
+  | { at: 'apple'; trouble: Trouble | null }
+  | { at: 'appleSteps' }
+  | { at: 'confirm'; trouble: Trouble | null; sending: boolean }
+  | { at: 'receipt' }
+  | { at: 'pending' };
+
+export interface Flow {
+  who: Who;
+  owned: readonly Owned[];
+  step: Step;
+}
+
+export type Act =
+  | 'continue'
+  | 'keep'
+  | 'help'
+  | 'retry'
+  | 'sendNew'
+  | 'textInstead'
+  | 'useCode'
+  | 'useKey'
+  | 'cantApple'
+  | 'setPassword'
+  | 'end';
+
+export interface FieldView {
+  key: 'password' | 'code' | 'newPassword' | 'email';
+  label: string;
+  secret: boolean;
+  help?: string;
+  error: string | null;
+}
+
+export interface NoticeView {
+  title: string;
+  body?: string;
+  /** Read out at once: it answers a press. */
+  alert: boolean;
+}
+
+export interface View {
+  title: string;
+  lines: readonly string[];
+  notice: NoticeView | null;
+  fields: readonly FieldView[];
+  provider: 'google' | 'apple' | null;
+  verb: { label: string; busy: boolean } | null;
+  quiet: readonly { label: string; act: Act }[];
+  facts: readonly string[];
+  link: { before: string; label: string; to: 'privacy' | 'apple' } | null;
+  help: string | null;
+}
+
+export const W = {
+  wayIn: 'Delete your account…',
+  wayInLine:
+    'Your access ends straight away, and the account is permanently deleted within 30 days.',
+  section: 'Delete your account',
+  cancel: 'Cancel',
+  keep: 'Keep my account',
+  go: 'Delete my account',
+  going: 'Deleting…',
+  transfer: 'Transfer ownership',
+  deleteOrg: 'Delete organisation…',
+  noHeir: 'Nobody else is an active member, so there is nobody to transfer it to.',
+  loading: 'Loading your organisations…',
+  loadFailed: 'Your organisations could not be loaded.',
+  tryAgain: 'Try again',
+  linkedPage: 'Privacy notice',
+  restore: 'A restore needs an active owner.',
+  restoreOnly:
+    'You are the only owner, so once you delete your own Soirely account, support can’t restore it.',
+  frontPage: 'Go to the front page',
+  welcome: 'Go to Welcome',
+  signOut: 'Sign out',
+} as const;
+
+const PROVIDERS = { google: 'Google', apple: 'Apple', sso: SSO } as const;
+
+const EMPTY: Omit<View, 'title'> = {
+  lines: [],
+  notice: null,
+  fields: [],
+  provider: null,
+  verb: null,
+  quiet: [],
+  facts: [],
+  link: null,
+  help: null,
+};
+
+const go = (label: string, busy = false) => ({ label, busy });
+const told = (title: string, body?: string): NoticeView =>
+  body == null ? { title, alert: true } : { title, body, alert: true };
+
+export function waiting(owned: readonly Owned[]): readonly Owned[] {
+  return owned.filter((one) => one.done == null);
+}
+
+function proveNotice(way: Way, trouble: Trouble | null, contact: string): NoticeView | null {
+  if (trouble === 'expired')
+    return told(
+      'Confirm it’s you again',
+      `That was more than ${PROOF_MINUTES} minutes ago. ${NOTHING}`,
+    );
+  if (trouble === 'locked') return told('Too many tries', `Try again at ${LOCKED_UNTIL}.`);
+  if (trouble === 'blocked') return told(`We can’t send a code to ${contact}.`, NOTHING);
+  if (way === 'password' || way === 'phone') return null;
+
+  const name = PROVIDERS[way];
+  const account = way === 'sso' ? 'work account' : `${name} Account`;
+  switch (trouble) {
+    case 'closed':
+      return told(`${name} was closed before it finished.`, `${NOTHING} Try again.`);
+    case 'failed':
+      return told(`${name} didn’t finish.`, `${NOTHING} Try again.`);
+    case 'other':
+      return told(
+        `That is a different ${account}.`,
+        `${NOTHING} Try again with the one this Soirely account uses.`,
+      );
+    case 'gone':
+      return told(
+        `${ORG} no longer signs you in through ${name}.`,
+        `${NOTHING} Set a password instead, then use it to confirm it’s you.`,
+      );
+    default:
+      return null;
+  }
+}
+
+function proveView(who: Who, step: Extract<Step, { at: 'prove' }>): View {
+  const { way, contact } = who;
+  const { trouble } = step;
+  const base: View = {
+    ...EMPTY,
+    title: 'Confirm it’s you',
+    notice: proveNotice(way, trouble, contact),
+    quiet: [{ label: 'Can’t sign in?', act: 'help' }],
+    help:
+      step.help || trouble === 'blocked'
+        ? `Email ${PRIVACY_CONTACT} and we will help you delete your account.`
+        : null,
+  };
+
+  if (way === 'password')
+    return {
+      ...base,
+      lines: ['So that nobody else can delete your account.'],
+      fields: [
+        {
+          key: 'password',
+          label: 'Your password',
+          secret: true,
+          error:
+            trouble === 'blank'
+              ? 'Enter your password.'
+              : trouble === 'wrong'
+                ? `That is not your password. ${NOTHING}`
+                : null,
+        },
+      ],
+      verb: trouble === 'locked' ? null : go('Continue'),
+    };
+  if (way === 'phone')
+    return {
+      ...base,
+      lines: trouble === 'blocked' ? [] : [`We’ll send a code to ${contact}.`],
+      verb: trouble === 'blocked' ? null : go('Send code'),
+    };
+  if (way === 'sso')
+    return {
+      ...base,
+      lines: trouble === 'gone' ? [] : [`${ORG} signs you in through ${SSO}.`],
+      verb: trouble === 'gone' ? go('Set a password') : go(`Continue to ${SSO}`),
+    };
+
+  return {
+    ...base,
+    lines: [
+      `You sign in with ${PROVIDERS[way]}, so confirm with ${PROVIDERS[way]}.`,
+      ...(way === 'apple' ? ['It also lets us disconnect Soirely from your Apple Account.'] : []),
+    ],
+    provider: way,
+  };
+}
+
+function codeView(who: Who, step: Extract<Step, { at: 'code' }>): View {
+  const { texted, trouble } = step;
+  const from = texted ? 'the text' : 'WhatsApp';
+  const spent = trouble === 'expired' || trouble === 'exhausted';
+  const line =
+    trouble === 'blank'
+      ? `Enter the 6-digit code from ${from}.`
+      : trouble === 'short'
+        ? 'The code is 6 digits.'
+        : trouble === 'wrong'
+          ? `That code does not match. Check the newest ${texted ? 'text' : 'WhatsApp message'} from Soirely and try again.`
+          : null;
+
+  return {
+    ...EMPTY,
+    title: texted ? 'Check your messages' : 'Check WhatsApp',
+    lines: [texted ? `We texted a code to ${who.contact}.` : `We sent a code to ${who.contact}.`],
+    notice:
+      trouble === 'expired'
+        ? told('That code has expired', `Send a new one. ${NOTHING}`)
+        : trouble === 'exhausted'
+          ? told('Too many wrong tries', `That code no longer works. Send a new one. ${NOTHING}`)
+          : null,
+    fields: spent ? [] : [{ key: 'code', label: `Code from ${from}`, secret: false, error: line }],
+    verb: spent ? go('Send a new code') : go('Continue'),
+    quiet: spent
+      ? []
+      : [
+          ...(texted ? [] : [{ label: 'Text it to me instead', act: 'textInstead' as const }]),
+          { label: step.wait ? 'Send a new code in 0:42' : 'Send a new code', act: 'sendNew' },
+        ],
+  };
+}
+
+function secondView(who: Who, step: Extract<Step, { at: 'second' }>): View {
+  if (step.key)
+    return {
+      ...EMPTY,
+      title: 'Use your passkey',
+      lines: ['Your account uses two-factor. Unlock your passkey to carry on.'],
+      notice:
+        step.trouble === 'wrong'
+          ? told('That passkey did not work.', `${NOTHING} Try again.`)
+          : null,
+      verb: go('Use a passkey'),
+      quiet: [{ label: 'Use a code instead', act: 'useCode' }],
+    };
+
+  return {
+    ...EMPTY,
+    title: 'Enter your code',
+    lines: ['Your account uses two-factor.'],
+    fields: [
+      {
+        key: 'code',
+        label: 'Code',
+        secret: false,
+        help: 'From your authenticator app, or one of your recovery codes.',
+        error:
+          step.trouble === 'blank'
+            ? 'Enter a code from your app, or a recovery code.'
+            : step.trouble === 'wrong'
+              ? 'That code did not work. Check your app and try again.'
+              : null,
+      },
+    ],
+    verb: go('Continue'),
+    quiet: who.second === 'passkey' ? [{ label: 'Use a passkey instead', act: 'useKey' }] : [],
+  };
+}
+
+function setPasswordView(who: Who, step: Extract<Step, { at: 'setPassword' }>): View {
+  const expired = step.trouble === 'expired';
+
+  return {
+    ...EMPTY,
+    title: 'Set a password',
+    lines: [`We sent a code to ${who.contact}. Then confirm it’s you with the new password.`],
+    notice: expired ? told('That code has expired', `Send a new one. ${NOTHING}`) : null,
+    fields: expired
+      ? []
+      : [
+          {
+            key: 'code',
+            label: 'Code from the email',
+            secret: false,
+            error:
+              step.trouble === 'wrong'
+                ? 'That code does not match. Check the newest email from Soirely and try again.'
+                : null,
+          },
+          {
+            key: 'newPassword',
+            label: 'New password',
+            secret: true,
+            help: 'At least 15 characters.',
+            error: null,
+          },
+        ],
+    verb: expired ? go('Send a new code') : go('Set password'),
+    quiet: [],
+  };
+}
+
+function appleView(step: Extract<Step, { at: 'apple' }>): View {
+  const notices: Partial<Record<Trouble, NoticeView>> = {
+    closed: told('Apple was closed before it finished.', `${NOTHING} Try again.`),
+    other: told(
+      'That is a different Apple Account.',
+      `${NOTHING} Try again with the one linked to this Soirely account.`,
+    ),
+    failed: told('Apple can’t be reached right now.', `${NOTHING} Try again in a moment.`),
+  };
+
+  return {
+    ...EMPTY,
+    title: 'Disconnect Soirely from Apple',
+    lines: [
+      'You can sign in to Soirely with Apple. Continue with Apple so that we can disconnect Soirely from your Apple Account.',
+    ],
+    notice: step.trouble == null ? null : (notices[step.trouble] ?? null),
+    provider: 'apple',
+    quiet: [{ label: 'Can’t use this Apple Account', act: 'cantApple' }],
+  };
+}
+
+export function facts(who: Who): string[] {
+  return [
+    'Your access ends straight away, on every device.',
+    ...(who.member ? ['Your membership of each organisation ends.'] : []),
+    ...(who.leads ? ['The events you lead go to the organisation’s owners.'] : []),
+    'Your account is permanently deleted within 30 days.',
+    'This can’t be undone.',
+  ];
+}
+
+export function keptLine(who: Who): string {
+  return who.member
+    ? 'The organisation keeps its work, hosts keep their staff records, and Soirely keeps security records and proof that you accepted the Terms, each for its own period.'
+    : 'Hosts keep their staff records, and Soirely keeps security records, each for its own period.';
+}
+
+function confirmView(who: Who, step: Extract<Step, { at: 'confirm' }>): View {
+  return {
+    ...EMPTY,
+    title: 'Delete your account?',
+    facts: facts(who),
+    lines: [keptLine(who)],
+    link: { before: 'See how long we keep it in the', label: W.linkedPage, to: 'privacy' },
+    notice:
+      step.trouble === 'offline'
+        ? told('You’re offline.', 'Nothing was deleted. Try again when you’re back online.')
+        : step.trouble === 'failed'
+          ? told('That didn’t go through.', 'Nothing was deleted. Try again.')
+          : null,
+    verb: go(step.sending ? W.going : W.go, step.sending),
+    quiet: [{ label: W.keep, act: 'keep' }],
+  };
+}
+
+function receiptView(who: Who): View {
+  return {
+    ...EMPTY,
+    title: 'Your account is being deleted',
+    lines: [
+      ...(who.blocked ? [] : [`It will be gone by ${GONE_BY}.`]),
+      'You are signed out everywhere.',
+      who.blocked
+        ? `We can’t send a message to ${who.contact}, so note this date: ${GONE_BY}.`
+        : `When it is gone, we’ll send one message to ${who.contact}.`,
+    ],
+    link: who.apple
+      ? {
+          before: 'If Soirely still shows in your Apple Account, follow',
+          label: 'Apple’s steps for removing access',
+          to: 'apple',
+        }
+      : null,
+  };
+}
+
+export function viewOf(flow: Flow): View {
+  const { who, step } = flow;
+  switch (step.at) {
+    case 'prove':
+      return proveView(who, step);
+    case 'code':
+      return codeView(who, step);
+    case 'second':
+      return secondView(who, step);
+    case 'setPassword':
+      return setPasswordView(who, step);
+    case 'apple':
+      return appleView(step);
+    case 'appleSteps':
+      return {
+        ...EMPTY,
+        title: 'Remove Soirely from Apple yourself',
+        lines: [
+          'We can’t disconnect Soirely from an Apple Account you can’t use. You can still delete your Soirely account now.',
+        ],
+        link: {
+          before: 'When you can use it again, follow',
+          label: 'Apple’s steps for removing access',
+          to: 'apple',
+        },
+        verb: go('Continue'),
+      };
+    case 'confirm':
+      return confirmView(who, step);
+    case 'receipt':
+      return receiptView(who);
+    case 'pending':
+      return {
+        ...EMPTY,
+        title: 'This account is being deleted.',
+        lines: [`It will be gone by ${GONE_BY}.`],
+      };
+    case 'orgs': {
+      const [only] = flow.owned;
+      const one = step.load === 'ready' && flow.owned.length === 1 && only != null;
+
+      return {
+        ...EMPTY,
+        title: one ? 'Your organisation' : 'Your organisations',
+        lines: [
+          waiting(flow.owned).length === 0
+            ? 'Nothing is left to sort out.'
+            : one
+              ? `You are the only owner of ${only.name}. ${only.heir ? 'Pass it to someone else or delete it' : 'Delete it'}, then you can delete your account.`
+              : 'You are the only owner of these. Pass each one to someone else or delete it, then you can delete your account.',
+        ],
+        notice: step.late
+          ? told(
+              `You are now the only owner of ${waiting(flow.owned)[0]?.name ?? ORG}.`,
+              'Nothing was deleted. Sort it out here, then carry on.',
+            )
+          : null,
+        verb: step.load === 'ready' ? go('Continue') : null,
+      };
+    }
+  }
+}
+
+export function missedLine(name: string): string {
+  return `Transfer or delete ${name} before you continue.`;
+}
+
+const AT = {
+  prove: { at: 'prove', trouble: null, help: false },
+  code: { at: 'code', trouble: null, texted: false, wait: true },
+  apple: { at: 'apple', trouble: null },
+  confirm: { at: 'confirm', trouble: null, sending: false },
+} as const satisfies Record<string, Step>;
+
+const at = (flow: Flow, step: Step): Flow => ({ ...flow, step });
+
+/** After the way in answered: two-factor, then Apple where it is linked and was not that way in, then the last question. */
+function afterProof(flow: Flow, secondDone: boolean): Flow {
+  const { who } = flow;
+  if (!secondDone && who.second !== 'none')
+    return at(flow, { at: 'second', trouble: null, key: who.second === 'passkey' });
+  if (who.apple && who.way !== 'apple') return at(flow, AT.apple);
+
+  return at(flow, AT.confirm);
+}
+
+export function firstStep(flow: Flow): Flow {
+  return waiting(flow.owned).length > 0
+    ? at(flow, { at: 'orgs', load: 'ready', missed: null, late: false })
+    : at(flow, AT.prove);
+}
+
+export type Typed = Partial<Record<FieldView['key'], string>>;
+
+function codeTrouble(typed: string, right: readonly string[], figures: boolean): Trouble | null {
+  const plain = typed.trim().toLowerCase();
+  if (plain === '') return 'blank';
+  if (figures && !/^\d{6}$/u.test(plain)) return 'short';
+
+  return right.includes(plain) ? null : 'wrong';
+}
+
+/** What a press does. Null ends the flow with nothing changed. */
+export function press(flow: Flow, act: Act, typed: Typed = {}): Flow | null {
+  const { who, step } = flow;
+  if (act === 'keep' || act === 'end') return null;
+  switch (step.at) {
+    case 'orgs': {
+      if (act === 'retry') return at(flow, { ...step, load: 'ready' });
+      const left = waiting(flow.owned)[0];
+
+      return left == null ? at(flow, AT.prove) : at(flow, { ...step, missed: left.id });
+    }
+    case 'prove': {
+      if (act === 'help') return at(flow, { ...step, help: !step.help });
+      if (who.way === 'phone') return at(flow, AT.code);
+      if (step.trouble === 'gone') return at(flow, { at: 'setPassword', trouble: null });
+      if (who.way !== 'password') return afterProof(flow, false);
+      const password = typed.password ?? '';
+      if (password === '') return at(flow, { ...step, trouble: 'blank' });
+
+      return password === RIGHT.password
+        ? afterProof(flow, false)
+        : at(flow, { ...step, trouble: 'wrong' });
+    }
+    case 'code': {
+      if (act === 'textInstead') return at(flow, { ...AT.code, texted: true });
+      if (act === 'sendNew')
+        return step.wait ? flow : at(flow, { ...AT.code, texted: step.texted });
+      if (step.trouble === 'expired' || step.trouble === 'exhausted')
+        return at(flow, { ...AT.code, texted: step.texted });
+      const trouble = codeTrouble(typed.code ?? '', [RIGHT.code], true);
+
+      return trouble == null ? afterProof(flow, false) : at(flow, { ...step, trouble });
+    }
+    case 'second': {
+      if (act === 'useCode' || act === 'useKey')
+        return at(flow, { at: 'second', trouble: null, key: act === 'useKey' });
+      const trouble = step.key
+        ? null
+        : codeTrouble(typed.code ?? '', [RIGHT.second, RIGHT.recovery], false);
+
+      return trouble == null ? afterProof(flow, true) : at(flow, { ...step, trouble });
+    }
+    case 'setPassword': {
+      if (step.trouble === 'expired') return at(flow, { at: 'setPassword', trouble: null });
+      if (codeTrouble(typed.code ?? '', [RIGHT.code], true) != null)
+        return at(flow, { at: 'setPassword', trouble: 'wrong' });
+
+      return { ...flow, who: { ...who, way: 'password' }, step: AT.prove };
+    }
+    case 'apple':
+      return at(flow, act === 'cantApple' ? { at: 'appleSteps' } : AT.confirm);
+    case 'appleSteps':
+      return at(flow, AT.confirm);
+    case 'confirm':
+      return at(flow, step.sending ? { at: 'receipt' } : { ...AT.confirm, sending: true });
+    case 'receipt':
+    case 'pending':
+      return null;
+  }
+}
+
+export function sorted(flow: Flow, id: string, how: 'Transferred' | 'Deleted'): Flow {
+  return {
+    ...flow,
+    owned: flow.owned.map((one) => (one.id === id ? { ...one, done: how } : one)),
+    step: { at: 'orgs', load: 'ready', missed: null, late: false },
+  };
+}
+
+const FOLAKE: Who = {
+  way: 'password',
+  contact: 'f•••@ire.events',
+  apple: false,
+  second: 'none',
+  member: true,
+  leads: false,
+  blocked: false,
+};
+const GRACE: Who = { ...FOLAKE, way: 'phone', contact: '+44 ••• ••• 3456', member: false };
+const ADE: Who = { ...FOLAKE, way: 'sso', contact: 'a•••@ire.events' };
+
+const IRE: Owned = {
+  id: 'ire',
+  name: ORG,
+  held: [4, 512, 8],
+  heir: true,
+  done: null,
+};
+const SUPPER: Owned = {
+  id: 'supper',
+  name: 'Lagos Supper Club',
+  held: [1, 24, 1],
+  heir: false,
+  done: null,
+};
+const HALL: Owned = {
+  id: 'hall',
+  name: 'Adeyemi Hall',
+  held: [3, 210, 4],
+  heir: true,
+  done: null,
+};
+
+export type Place = 'account' | 'staff';
+
+interface Drawn {
+  place: Place;
+  name: string;
+  who?: Partial<Who>;
+  from?: Who;
+  owned?: readonly Owned[];
+  step: Step;
+}
+
+const orgs = (more: Partial<Extract<Step, { at: 'orgs' }>> = {}): Step => ({
+  at: 'orgs',
+  load: 'ready',
+  missed: null,
+  late: false,
+  ...more,
+});
+const prove = (trouble: Trouble | null = null, help = false): Step => ({
+  at: 'prove',
+  trouble,
+  help,
+});
+const code = (trouble: Trouble | null = null, texted = false, wait = true): Step => ({
+  at: 'code',
+  trouble,
+  texted,
+  wait,
+});
+const second = (trouble: Trouble | null = null, key = false): Step => ({
+  at: 'second',
+  trouble,
+  key,
+});
+const DONE_HALL = { ...HALL, done: 'Transferred' } as const;
+
+export const DRAWN = {
+  'delete-org': {
+    place: 'account',
+    name: 'One organisation to sort out',
+    owned: [IRE],
+    step: orgs(),
+  },
+  'delete-orgs': {
+    place: 'account',
+    name: 'Several, one sorted out',
+    owned: [DONE_HALL, IRE, SUPPER],
+    step: orgs(),
+  },
+  'delete-org-alone': {
+    place: 'account',
+    name: 'Nobody to transfer to',
+    owned: [SUPPER],
+    step: orgs(),
+  },
+  'delete-orgs-sorted': {
+    place: 'account',
+    name: 'All sorted out',
+    owned: [DONE_HALL, { ...SUPPER, done: 'Deleted' }],
+    step: orgs(),
+  },
+  'delete-orgs-missed': {
+    place: 'account',
+    name: 'Continue with one left',
+    owned: [DONE_HALL, IRE],
+    step: orgs({ missed: 'ire' }),
+  },
+  'delete-orgs-loading': {
+    place: 'account',
+    name: 'Organisations loading',
+    owned: [IRE],
+    step: orgs({ load: 'loading' }),
+  },
+  'delete-orgs-failed': {
+    place: 'account',
+    name: 'Organisations did not load',
+    owned: [IRE],
+    step: orgs({ load: 'failed' }),
+  },
+  'delete-password': { place: 'account', name: 'Password', step: prove() },
+  'delete-password-blank': { place: 'account', name: 'Password, blank', step: prove('blank') },
+  'delete-password-wrong': { place: 'account', name: 'Password, wrong', step: prove('wrong') },
+  'delete-password-locked': {
+    place: 'account',
+    name: 'Password, too many tries',
+    step: prove('locked'),
+  },
+  'delete-expired': {
+    place: 'account',
+    name: 'The confirmation ran out',
+    step: prove('expired'),
+  },
+  'delete-google': { place: 'account', name: 'Google', who: { way: 'google' }, step: prove() },
+  'delete-google-closed': {
+    place: 'account',
+    name: 'Google, closed',
+    who: { way: 'google' },
+    step: prove('closed'),
+  },
+  'delete-google-other': {
+    place: 'account',
+    name: 'Google, a different account',
+    who: { way: 'google' },
+    step: prove('other'),
+  },
+  'delete-apple-only': {
+    place: 'account',
+    name: 'Apple only',
+    who: { way: 'apple', apple: true },
+    step: prove(),
+  },
+  'delete-apple-only-help': {
+    place: 'account',
+    name: 'Apple only, Can’t sign in? pressed',
+    who: { way: 'apple', apple: true },
+    step: prove('failed', true),
+  },
+  'delete-sso': { place: 'account', name: 'Single sign-on', from: ADE, step: prove() },
+  'delete-sso-failed': {
+    place: 'account',
+    name: 'Single sign-on, not finished',
+    from: ADE,
+    step: prove('failed'),
+  },
+  'delete-sso-other': {
+    place: 'account',
+    name: 'Single sign-on, someone else',
+    from: ADE,
+    step: prove('other'),
+  },
+  'delete-sso-gone': {
+    place: 'account',
+    name: 'Single sign-on turned off',
+    from: ADE,
+    step: prove('gone', true),
+  },
+  'delete-set-password': {
+    place: 'account',
+    name: 'Set a password',
+    from: ADE,
+    step: { at: 'setPassword', trouble: null },
+  },
+  'delete-set-password-wrong': {
+    place: 'account',
+    name: 'Set a password, a wrong code',
+    from: ADE,
+    step: { at: 'setPassword', trouble: 'wrong' },
+  },
+  'delete-set-password-expired': {
+    place: 'account',
+    name: 'Set a password, the code expired',
+    from: ADE,
+    step: { at: 'setPassword', trouble: 'expired' },
+  },
+  'delete-second': {
+    place: 'account',
+    name: 'Two-factor code',
+    who: { second: 'app' },
+    step: second(),
+  },
+  'delete-second-blank': {
+    place: 'account',
+    name: 'Two-factor, blank',
+    who: { second: 'app' },
+    step: second('blank'),
+  },
+  'delete-second-wrong': {
+    place: 'account',
+    name: 'Two-factor, wrong',
+    who: { second: 'app' },
+    step: second('wrong'),
+  },
+  'delete-passkey': {
+    place: 'account',
+    name: 'Two-factor passkey',
+    who: { second: 'passkey' },
+    step: second(null, true),
+  },
+  'delete-apple': {
+    place: 'account',
+    name: 'Continue with Apple',
+    who: { apple: true },
+    step: { at: 'apple', trouble: null },
+  },
+  'delete-apple-closed': {
+    place: 'account',
+    name: 'Apple cancelled',
+    who: { apple: true },
+    step: { at: 'apple', trouble: 'closed' },
+  },
+  'delete-apple-other': {
+    place: 'account',
+    name: 'A different Apple Account',
+    who: { apple: true },
+    step: { at: 'apple', trouble: 'other' },
+  },
+  'delete-apple-failed': {
+    place: 'account',
+    name: 'Apple unavailable',
+    who: { apple: true },
+    step: { at: 'apple', trouble: 'failed' },
+  },
+  'delete-apple-cant': {
+    place: 'account',
+    name: 'Can’t use this Apple Account',
+    who: { apple: true },
+    step: { at: 'appleSteps' },
+  },
+  'delete-confirm': { place: 'account', name: 'The last question', step: AT.confirm },
+  'delete-confirm-leads': {
+    place: 'account',
+    name: 'The last question, leads events',
+    who: { leads: true },
+    step: AT.confirm,
+  },
+  'delete-sending': {
+    place: 'account',
+    name: 'Sending',
+    step: { at: 'confirm', trouble: null, sending: true },
+  },
+  'delete-failed': {
+    place: 'account',
+    name: 'Failed before acceptance',
+    step: { at: 'confirm', trouble: 'failed', sending: false },
+  },
+  'delete-offline': {
+    place: 'account',
+    name: 'Offline',
+    step: { at: 'confirm', trouble: 'offline', sending: false },
+  },
+  'delete-only-owner-now': {
+    place: 'account',
+    name: 'Became the only owner meanwhile',
+    owned: [IRE],
+    step: orgs({ late: true }),
+  },
+  receipt: { place: 'account', name: 'Receipt', step: { at: 'receipt' } },
+  'receipt-blocked': {
+    place: 'account',
+    name: 'Receipt, no message can be sent',
+    who: { blocked: true },
+    step: { at: 'receipt' },
+  },
+  'receipt-apple': {
+    place: 'account',
+    name: 'Receipt, Apple linked',
+    who: { apple: true },
+    step: { at: 'receipt' },
+  },
+  'receipt-apple-blocked': {
+    place: 'account',
+    name: 'Receipt, Apple linked, no message can be sent',
+    who: { apple: true, blocked: true },
+    step: { at: 'receipt' },
+  },
+  pending: { place: 'account', name: 'Signing in again', step: { at: 'pending' } },
+  'phone-send': { place: 'staff', name: 'Send a code', from: GRACE, step: prove() },
+  'phone-blocked': {
+    place: 'staff',
+    name: 'No code can reach the number',
+    from: GRACE,
+    step: prove('blocked'),
+  },
+  'phone-code': { place: 'staff', name: 'The code', from: GRACE, step: code() },
+  'phone-code-blank': { place: 'staff', name: 'The code, blank', from: GRACE, step: code('blank') },
+  'phone-code-short': {
+    place: 'staff',
+    name: 'The code, not six digits',
+    from: GRACE,
+    step: code('short'),
+  },
+  'phone-code-wrong': { place: 'staff', name: 'The code, wrong', from: GRACE, step: code('wrong') },
+  'phone-code-expired': {
+    place: 'staff',
+    name: 'The code, expired',
+    from: GRACE,
+    step: code('expired'),
+  },
+  'phone-code-exhausted': {
+    place: 'staff',
+    name: 'The code, too many tries',
+    from: GRACE,
+    step: code('exhausted'),
+  },
+  'phone-text': {
+    place: 'staff',
+    name: 'Texted instead',
+    from: GRACE,
+    step: code(null, true, false),
+  },
+  'phone-confirm': { place: 'staff', name: 'The last question', from: GRACE, step: AT.confirm },
+  'phone-receipt': { place: 'staff', name: 'Receipt', from: GRACE, step: { at: 'receipt' } },
+  'phone-receipt-blocked': {
+    place: 'staff',
+    name: 'Receipt, the number texted STOP',
+    from: GRACE,
+    who: { blocked: true },
+    step: { at: 'receipt' },
+  },
+  'phone-pending': {
+    place: 'staff',
+    name: 'Signing in again',
+    from: GRACE,
+    step: { at: 'pending' },
+  },
+} as const satisfies Record<string, Drawn>;
+
+export type DeleteState = keyof typeof DRAWN;
+
+export function deleteStateOf(state: string | null | undefined): DeleteState | null {
+  return state != null && Object.hasOwn(DRAWN, state) ? (state as DeleteState) : null;
+}
+
+export function flowOf(state: DeleteState): Flow {
+  const drawn: Drawn = DRAWN[state];
+
+  return {
+    who: { ...(drawn.from ?? FOLAKE), ...drawn.who },
+    owned: drawn.owned ?? [],
+    step: drawn.step,
+  };
+}
+
+export function deleteStart(state: string): Flow | null {
+  const drawn = deleteStateOf(state);
+
+  return drawn != null && DRAWN[drawn].place === 'account' ? flowOf(drawn) : null;
+}
+
+export function statesAt(place: Place): readonly { state: DeleteState; name: string }[] {
+  return (Object.keys(DRAWN) as DeleteState[])
+    .filter((state) => DRAWN[state].place === place)
+    .map((state) => ({ state, name: DRAWN[state].name }));
+}
+
+export function fromAccount(): Flow {
+  return firstStep({ who: FOLAKE, owned: [IRE], step: AT.prove });
+}
+
+export function fromNight(): Flow {
+  return firstStep({ who: GRACE, owned: [], step: AT.prove });
+}
+
+const pathOf = (state: DeleteState): string => {
+  if (['receipt', 'pending'].includes(DRAWN[state].step.at))
+    return `/demo/delete-account?state=${state}`;
+
+  return DRAWN[state].place === 'staff'
+    ? `/demo/my-night?delete=${state}`
+    : `/demo/settings/account?state=${state}`;
+};
+
+export const DELETE_BOARDS: readonly { title: string; what: string; href: string }[] = [
+  ...statesAt('account').map(({ state, name }) => ({
+    title: `Delete your account · ${name}`,
+    what: 'From Your account',
+    href: pathOf(state),
+  })),
+  ...statesAt('staff').map(({ state, name }) => ({
+    title: `Delete your account, phone only · ${name}`,
+    what: 'From My night',
+    href: pathOf(state),
+  })),
+];
+
+export function deleteFromNight(state: string | undefined): Flow | null {
+  const drawn = deleteStateOf(state);
+
+  return drawn != null && DRAWN[drawn].place === 'staff' ? flowOf(drawn) : null;
+}

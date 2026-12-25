@@ -38,6 +38,14 @@ import {
   verifyWords,
   zoneLine,
 } from '../../kit/accountPage.ts';
+import { DeleteFlow, DeleteSection } from '../deleteAccount/DeleteFlow.tsx';
+import {
+  type Flow,
+  deleteStart,
+  fromAccount,
+  fromNight,
+} from '../deleteAccount/deleteAccountModel.ts';
+import { useDeletion } from '../deleteAccount/useDeletion.ts';
 import { SAMPLE } from '../samples.ts';
 import {
   type AccountScreen,
@@ -88,10 +96,16 @@ export function AccountSection() {
   const name = accountStateOf(state);
   const starts = useStarts();
 
-  return <AccountPage key={`${name}:${starts}`} start={accountStart(name, t)} />;
+  return (
+    <AccountPage
+      key={`${name}:${starts}:${state ?? ''}`}
+      start={accountStart(name, t)}
+      deleting={deleteStart(state ?? '')}
+    />
+  );
 }
 
-function AccountPage({ start }: { start: AccountStart }) {
+function AccountPage({ start, deleting }: { start: AccountStart; deleting: Flow | null }) {
   const { t } = useTranslation();
   const shell = useShell();
   const clear = useRowClear();
@@ -268,6 +282,8 @@ function AccountPage({ start }: { start: AccountStart }) {
 
   const openedKind: ContactKind = emails.some((row) => row.id === opened) ? 'email' : 'phone';
   const proof = accountProof(t);
+  const deleteOpener = useRef<ViewInstance>(null);
+  const deletion = useDeletion(deleting);
 
   return (
     <>
@@ -310,7 +326,12 @@ function AccountPage({ start }: { start: AccountStart }) {
           />
         </View>
         {contacts('phone')}
+        <DeleteSection
+          opener={deleteOpener}
+          onOpen={() => deletion.setFlow(shell.viewer === 'noOrg' ? fromNight() : fromAccount())}
+        />
       </SummaryPage>
+      <DeleteFlow deletion={deletion} opener={deleteOpener} />
       <Ask
         open={ask === 'promote' && openedRow != null}
         opener={opener}
