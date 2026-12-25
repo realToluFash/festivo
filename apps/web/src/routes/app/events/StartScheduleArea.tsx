@@ -49,7 +49,7 @@ import './schedule.css';
 import './startSchedule.css';
 
 type Load<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; read: T };
-type Notice = 'notAdded' | 'changed' | 'gone';
+type Notice = 'notAdded' | 'unconfirmed' | 'changed' | 'gone';
 
 const NOTICE = 'sfe-notice';
 
@@ -184,13 +184,28 @@ export function StartScheduleArea({ event }: { event: OrganisationEvent }) {
     setChoice(now);
   }
 
+  function tell(why: Notice) {
+    setAdding(false);
+    setNotice(why);
+    focusAfter.current = NOTICE;
+  }
+
   /** An Add whose answer was lost may have been saved: the schedule then holds just what it sent. */
-  async function savedUnanswered(): Promise<boolean> {
-    if (unanswered.current == null) return false;
+  async function savedUnanswered(): Promise<Sent | null> {
+    const sent = unanswered.current;
+
+    return sent != null && holdsWhatWasSent(await api.schedule(event.id), sent) ? sent : null;
+  }
+
+  async function leaveFilled(): Promise<void> {
     try {
-      return holdsWhatWasSent(await api.schedule(event.id), unanswered.current);
+      const saved = await savedUnanswered();
+      if (!here.current) return;
+      leave(
+        saved == null ? { kind: 'filled' } : { kind: 'added', count: saved.count, day: saved.day },
+      );
     } catch {
-      return false;
+      if (here.current) tell('unconfirmed');
     }
   }
 
@@ -205,30 +220,24 @@ export function StartScheduleArea({ event }: { event: OrganisationEvent }) {
     } catch (error) {
       const refused = error instanceof ApiError ? error : null;
       if (refused?.is('schedule_has_items') === true) {
-        const saved = (await savedUnanswered()) ? unanswered.current : null;
-        if (!here.current) return;
-        leave(
-          saved == null
-            ? { kind: 'filled' }
-            : { kind: 'added', count: saved.count, day: saved.day },
-        );
+        await leaveFilled();
         return;
       }
       if (!here.current) return;
-      setAdding(false);
-      const saidNo = refused != null && refused.status >= 400 && refused.status < 500;
-      if (!saidNo) unanswered.current = sent;
-      const fresh =
-        refused?.is('schedule_source_changed') === true
-          ? asEarlierSchedule(refused.problem.preview)
-          : null;
-      if (fresh != null) setPreview({ kind: 'loaded', read: fresh });
       if (refused?.status === 404) {
+        setAdding(false);
         lose(source);
         return;
       }
-      setNotice(fresh == null ? 'notAdded' : 'changed');
-      focusAfter.current = NOTICE;
+      if (refused?.is('schedule_source_changed') === true) {
+        const fresh = asEarlierSchedule(refused.problem.preview);
+        if (fresh != null) setPreview({ kind: 'loaded', read: fresh });
+        tell(fresh == null ? 'notAdded' : 'changed');
+        return;
+      }
+      const saidNo = refused != null && refused.status >= 400 && refused.status < 500;
+      if (!saidNo) unanswered.current = sent;
+      tell(unanswered.current == null ? 'notAdded' : 'unconfirmed');
     }
   }
 
@@ -470,8 +479,8 @@ function Preview({
         </section>
       )}
       <div className="sfe-foot">
-        {notice === 'notAdded' && (
-          <NoticeBox kind="broken">{t('scheduleStart.notAdded')}</NoticeBox>
+        {(notice === 'notAdded' || notice === 'unconfirmed') && (
+          <NoticeBox kind="broken">{t(`scheduleStart.${notice}`)}</NoticeBox>
         )}
         {nothing ? (
           <button type="button" className="gs-pill is-secondary" onClick={onBack}>

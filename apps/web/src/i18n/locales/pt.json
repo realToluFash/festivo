@@ -5722,6 +5722,7 @@
     "added_other": "Foram adicionados {{count, number}} itens.",
     "added_many": "Foram adicionados {{count, number}} itens.",
     "notAdded": "Não foi adicionado nenhum item. Não houve alterações. Tente novamente.",
+    "unconfirmed": "Could not confirm whether the items were added. Try again.",
     "changed": "O programa de origem ou os horários deste evento mudaram. Não foi adicionado nenhum item. Esta é a nova pré-visualização.",
     "gone": "Já não é possível abrir esse programa. Não foi adicionado nenhum item. Escolha outro evento.",
     "filled": "Outra pessoa adicionou itens a este programa enquanto fazia a seleção. Não foram adicionados itens do evento de origem."
