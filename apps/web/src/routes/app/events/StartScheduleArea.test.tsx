@@ -473,6 +473,25 @@ describe('Start from an earlier schedule: Add (sc-206154)', () => {
     expect(screen.queryByText(/items added\.$/)).toBeNull();
   });
 
+  it('opens Schedule on the day that holds what someone else added, not on an empty first day', async () => {
+    let rows: unknown[] = [];
+    await chosen({
+      [SCHEDULE]: () => json(schedule(rows)),
+      [ADD]: () => {
+        rows = [saved('theirs', 'Brunch', '2030-11-16T11:00', { day: '2030-11-16' })];
+
+        return problem(409, 'schedule_has_items');
+      },
+    });
+    press('Add 4 items');
+
+    await onSchedule();
+    expect(screen.getByText(/^Someone else added to this schedule/)).toBeTruthy();
+    expect(screen.getByRole('tab', { selected: true }).id).toBe('ro-day-2030-11-16');
+    expect(screen.getByText('Brunch')).toBeTruthy();
+    expect(screen.queryByText('Nothing scheduled yet')).toBeNull();
+  });
+
   it.each<[string, Answer]>([
     [
       'was lost',
