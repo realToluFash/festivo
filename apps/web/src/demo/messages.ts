@@ -180,6 +180,13 @@ import {
   isReceiptState,
 } from './messagesReceipts.ts';
 import {
+  SHORT_WINDOW_GROUP,
+  SHORT_WINDOW_STATES,
+  type ShortWindowEdge,
+  type ShortWindowState,
+  isShortWindowState,
+} from './messagesShortWindow.ts';
+import {
   type Settles,
   UNCONFIRMED_GROUP,
   UNCONFIRMED_STATES,
@@ -514,6 +521,7 @@ export const MESSAGE_STATES = [
   ...INVITE_COUNT_STATES,
   ...EDIT_COUNT_STATES,
   ...RECEIPT_STATES,
+  ...SHORT_WINDOW_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -570,6 +578,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isNotCancelledState(one.key) &&
         !isUnconfirmedState(one.key) &&
         !isReceiptState(one.key) &&
+        !isShortWindowState(one.key) &&
         sendCheckSeedOf(one.key) == null &&
         !isCancelledAwayState(one.key) &&
         !isStoppedState(one.key) &&
@@ -826,6 +835,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: RECEIPTS_GROUP,
     states: RECEIPT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: SHORT_WINDOW_GROUP,
+    states: SHORT_WINDOW_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -4285,7 +4301,13 @@ export interface Inbox {
   /** Keyed by guest id: the addresses Who it reached saved for each guest, seen by every message. */
   updates: Readonly<Record<string, readonly Update[]>>;
   marked: Readonly<Partial<Record<MarksAt, readonly string[]>>>;
-  resend: { thread: ConvoId; ticks: Ticks; of?: ReachedOf; at?: MarksAt } | null;
+  resend: {
+    thread: ConvoId;
+    ticks: Ticks;
+    of?: ReachedOf;
+    at?: MarksAt;
+    edge?: ShortWindowEdge;
+  } | null;
   untold: readonly Told[];
   toldAs?: SampleEvent | null;
   /** sc-3978: who stopped each guest writing from their page, and when. */
@@ -5610,6 +5632,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       if (isNotCancelledState(state)) return notCancelledSeed(base, state);
       if (isUnconfirmedState(state)) return unconfirmedSeed(base, state);
       if (isReceiptState(state)) return twoReceiptsSeed(base, state);
+      if (isShortWindowState(state)) return shortWindowSeed(base, state);
       if (isChooseState(state)) {
         const seed = chooseSeedOf(state);
 
@@ -6626,6 +6649,60 @@ function twoReceiptsSeed(base: Inbox, state: ReceiptState): Inbox {
       return { ...base, pane: { ...reached, at: 'new' }, outs };
     case 'twoReceiptsFollowUp':
       return { ...base, pane: { ...reached, at: 'new+1' }, outs };
+  }
+}
+
+/** The one guest a resend can tell: Email can reach them again, and their text waits, with no credits left, so the check is taller than a short window (sc-207881). */
+const SHORT_WINDOW_ONE: Unreached = {
+  ...person(
+    'yuki',
+    'Yuki Tanaka',
+    'notConfirmed',
+    [bounced(`${MW.inboxFull} (4.2.2)`), unconfirmed],
+    ['fixEmail', 'toldInPerson'],
+  ),
+  address: 'yuki.tanaka@icloud.com',
+};
+
+const SHORT_WINDOW_PROGRESS: readonly Unreached[] = (
+  [
+    ['pilar', 'Pilar Moreno'],
+    ['tariq', 'Tariq Aziz'],
+    ['hanna', 'Hanna Lindqvist'],
+  ] as const
+).map(([id, name]) =>
+  person(
+    id,
+    name,
+    'inProgress',
+    [{ mark: 'sent', word: `${MW.email} · ${MW.sent}`, why: '09:12' }, NO_PHONE],
+    ['toldInPerson'],
+  ),
+);
+
+function shortWindowSeed(base: Inbox, state: ShortWindowState): Inbox {
+  const sent = outOf('sent', {
+    at: '09:12',
+    seen: 41,
+    results: {
+      unreached: [SHORT_WINDOW_ONE, ...SHORT_WINDOW_PROGRESS],
+      reached: PARKING_REACHED,
+    },
+  });
+  const inbox: Inbox = { ...base, balance: 0, outs: [sent], pane: { kind: 'convo', id: 'new' } };
+  const resend = { thread: 'new', ticks: TICKS, of: 'new', at: 'new' } as const;
+
+  switch (state) {
+    case 'shortResend':
+      return inbox;
+    case 'shortResendWho':
+      return { ...inbox, pane: { kind: 'reached', of: 'new', thread: 'new', at: 'new' } };
+    case 'shortResendCheck':
+      return { ...inbox, resend };
+    case 'shortResendEdge':
+      return { ...inbox, resend: { ...resend, edge: 'forward' } };
+    case 'shortResendEdgeBack':
+      return { ...inbox, resend: { ...resend, edge: 'back' } };
   }
 }
 
