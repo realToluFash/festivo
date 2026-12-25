@@ -277,6 +277,7 @@ function ScheduleView({
 }) {
   const { t } = useTranslation();
   const manage = canOn(event, 'run_of_show.manage');
+  const ownersErased = schedule.staffingErased === true;
   const reader: Reader = { locale: dateLocale(), zone: readerZone() };
   const main = t('schedule.main');
   const items = schedule.items;
@@ -677,7 +678,7 @@ function ScheduleView({
               {t('showOnScreen.open')}
             </button>
           )}
-          {manage && items.some((one) => (one.ownerName ?? '').trim() !== '') && (
+          {manage && !ownersErased && items.some((one) => (one.ownerName ?? '').trim() !== '') && (
             <button
               id="ro-cues"
               type="button"
@@ -849,6 +850,7 @@ function ScheduleView({
                     items={table.items}
                     reader={reader}
                     manage={manage}
+                    ownersErased={ownersErased}
                     lit={editing?.id ?? null}
                     shown={table.place === shownPlace}
                     single={tables.length === 1}
@@ -1101,6 +1103,7 @@ function PlaceTable({
   items,
   reader,
   manage,
+  ownersErased,
   lit,
   shown,
   single,
@@ -1112,6 +1115,7 @@ function PlaceTable({
   items: readonly ScheduleItem[];
   reader: Reader;
   manage: boolean;
+  ownersErased: boolean;
   lit: string | null;
   shown: boolean;
   single: boolean;
@@ -1174,7 +1178,7 @@ function PlaceTable({
               </th>
               <th scope="col">{t('schedule.item')}</th>
               <th scope="col" className="ro-wide ro-owner">
-                {t('schedule.owner')}
+                {t(ownersErased ? 'schedule.role' : 'schedule.owner')}
               </th>
             </tr>
           </thead>
@@ -1225,7 +1229,7 @@ function PlaceTable({
                       )}
                     </span>
                     <span className="ro-under">
-                      <Words text={underLine(one, t)} />
+                      <Words text={underLine(one, t, ownersErased)} />
                     </span>
                     {(one.fixedTime || one.showToGuests) && (
                       <span className="ro-pills">
@@ -1246,7 +1250,9 @@ function PlaceTable({
                   </div>
                 </td>
                 <td className="ro-wide ro-owner">
-                  {one.ownerName == null ? (
+                  {ownersErased ? (
+                    one.ownerRole
+                  ) : one.ownerName == null ? (
                     <>
                       <span className="ro-quiet">{t('schedule.noOwner')}</span>
                       {one.ownerRole != null && <span className="ro-quiet">{one.ownerRole}</span>}
@@ -1383,6 +1389,7 @@ function ItemPanel({
 }) {
   const { t } = useTranslation();
   const items = schedule.items;
+  const ownersErased = schedule.staffingErased === true;
   const zone = zoneNamed(schedule.timeZone, reader, schedule.earliest);
   const placeLine = placeHelp(items, form, editing, main, t);
   const formDay =
@@ -1549,14 +1556,16 @@ function ItemPanel({
             </p>
           )}
         </div>
-        <TextField
-          id="ro-owner"
-          label={t('schedule.ownerLabel')}
-          value={form.owner}
-          error={errors.owner}
-          optional
-          onChange={(owner) => onChange({ owner })}
-        />
+        {!ownersErased && (
+          <TextField
+            id="ro-owner"
+            label={t('schedule.ownerLabel')}
+            value={form.owner}
+            error={errors.owner}
+            optional
+            onChange={(owner) => onChange({ owner })}
+          />
+        )}
         <TextField
           id="ro-role"
           label={t('schedule.role')}
@@ -1567,7 +1576,7 @@ function ItemPanel({
         />
         <div className="desk-field">
           <label htmlFor="ro-note" className="desk-label gs-label">
-            {t('schedule.note')}
+            {t(ownersErased ? 'schedule.noteAlone' : 'schedule.note')}
             <Optional />
           </label>
           <div className={errors.note == null ? 'desk-box ro-area' : 'desk-box ro-area is-wrong'}>
@@ -1581,7 +1590,10 @@ function ItemPanel({
             />
           </div>
           <p id="ro-note-help" className="desk-help">
-            {t('schedule.noteHelp', { n: visibleLength(form.note), max: SCHEDULE_NOTE_MAXIMUM })}
+            {t(ownersErased ? 'schedule.noteAloneHelp' : 'schedule.noteHelp', {
+              n: visibleLength(form.note),
+              max: SCHEDULE_NOTE_MAXIMUM,
+            })}
           </p>
           {errors.note != null && <FieldWrong id="ro-note-error">{errors.note}</FieldWrong>}
         </div>

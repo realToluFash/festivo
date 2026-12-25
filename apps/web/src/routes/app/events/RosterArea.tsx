@@ -53,6 +53,7 @@ import { useStartingCountry } from './useStartingCountry.ts';
 import { SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { EventCrumb } from './EventOverview.tsx';
+import { HoursLink, StaffingErased } from './StaffingErased.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
 import { useBriefing } from './Briefing.tsx';
 import { removalLine } from './notices.ts';
@@ -224,6 +225,7 @@ export function RosterArea({
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const answeredAgain = useAnsweredAgain();
+  const erased = load.kind === 'loaded' && load.plan.erased === true;
 
   usePageTitle(pageTitle(t, [t('roster.title'), event.name]));
 
@@ -284,7 +286,7 @@ export function RosterArea({
           <header className="gs-top">
             <div className="mn-head">
               <h1 className="gs-title">{t('roster.title')}</h1>
-              <p className="mn-sub">{t('roster.sub')}</p>
+              {!erased && <p className="mn-sub">{t('roster.sub')}</p>}
             </div>
           </header>
           <StaffTabs on="roster" eventId={event.id} />
@@ -311,7 +313,12 @@ export function RosterArea({
               </div>
             </div>
           )}
-          {load.kind === 'loaded' && (
+          {load.kind === 'loaded' && erased && (
+            <StaffingErased>
+              <HoursLink eventId={event.id} />
+            </StaffingErased>
+          )}
+          {load.kind === 'loaded' && !erased && (
             <Roster
               event={event}
               plan={load.plan}

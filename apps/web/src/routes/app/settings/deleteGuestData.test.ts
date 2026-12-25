@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import '../../../i18n/index.ts';
 import {
   cardOf,
+  dueWords,
   guestDataRow,
   holdRefusalWords,
   isFixed,
@@ -23,6 +24,8 @@ const WEDDING: RunEvent = {
   name: 'Adunni & Femi’s wedding',
   endedAt: '2026-03-14T22:00:00+00:00',
   ended: 'Saturday 14 Mar at 23:00 WAT',
+  guests: true,
+  staffing: false,
 };
 const LAUNCH: RunEvent = { ...WEDDING, id: 'lumen', name: 'Lumen Studio launch' };
 
@@ -191,7 +194,7 @@ describe('never on Enterprise (sc-150569)', () => {
 
   it('reads 365 days and the next run, to an Owner and an Admin alike, with nothing to choose', () => {
     const card = {
-      says: 'Guests’ details are erased 365 days after an event ends',
+      says: 'Guest and staff details are erased 365 days after an event ends',
       line: 'Owners and admins are emailed 7 days before any run with events in it.',
       step: null,
     };
@@ -318,5 +321,17 @@ describe('the Data and control card (sc-30194)', () => {
 
   it('asks nothing of a run with no events in it', () => {
     expect(hubCard(t, exported, domains, run([]), 'Ìrè Events', 'en').does).toBe('prove');
+  });
+});
+
+describe('what the fixed run takes from each event (sc-206777)', () => {
+  it('says guest data, staff data or both, as its row in the notice does', () => {
+    const due = (guests: boolean, staffing: boolean) => dueWords(t, { guests, staffing });
+
+    expect([due(true, false), due(false, true), due(true, true)]).toEqual([
+      'Guest data',
+      'Staff data',
+      'Guest and staff data',
+    ]);
   });
 });

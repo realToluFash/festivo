@@ -1,6 +1,7 @@
 import {
   ApiError,
   type CeilingState,
+  type ComparedState,
   type EventBudget,
   VENDOR_CATEGORIES,
   type VendorCategory,
@@ -35,7 +36,7 @@ import {
 import { Block, Rows } from './QuoteParts.tsx';
 import './ceiling.css';
 
-const RING: Record<CeilingState, string> = {
+const RING: Record<ComparedState, string> = {
   within: 'is-within',
   close: 'is-close',
   over_if_all_come: 'is-over-if-all',
@@ -43,7 +44,7 @@ const RING: Record<CeilingState, string> = {
 };
 
 /** A state's shape (sc-90): a filled ring, a quarter, a half, the whole; never colour alone. */
-export function CeilingRing({ state, glass = false }: { state: CeilingState; glass?: boolean }) {
+export function CeilingRing({ state, glass = false }: { state: ComparedState; glass?: boolean }) {
   return (
     <span
       className={['bt-ring', RING[state], glass && 'is-glass'].filter(Boolean).join(' ')}
@@ -54,6 +55,8 @@ export function CeilingRing({ state, glass = false }: { state: CeilingState; gla
 
 export function CeilingTag({ state }: { state: CeilingState }) {
   const { t } = useTranslation();
+
+  if (state === 'not_compared') return null;
 
   return (
     <span className={state === 'within' ? 'bt-tag' : 'bt-tag is-amber'}>
@@ -125,9 +128,11 @@ export function CeilingBlock({
             {held.map((one) => (
               <li key={one.key}>
                 <div className={washed ? 'desk-row bt-row is-washed' : 'desk-row bt-row'}>
-                  <span className="bt-lead">
-                    <CeilingRing state={one.state} />
-                  </span>
+                  {one.state !== 'not_compared' && (
+                    <span className="bt-lead">
+                      <CeilingRing state={one.state} />
+                    </span>
+                  )}
                   <RowWords
                     title={t('budget.ceiling.row', {
                       name: name(one.key),

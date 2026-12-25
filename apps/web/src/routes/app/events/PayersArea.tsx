@@ -4,6 +4,7 @@ import {
   type OrganisationEvent,
   type Payer,
   type PayerLine,
+  type PayerPair,
   type PayerSending,
   type RealtimeSubscription,
   type SplitTyped,
@@ -66,9 +67,11 @@ import {
   nameProblem,
   noteProblem,
   openFirst,
+  pairWords,
   payersWords,
   percentProblem,
   withHeld,
+  withoutErased,
   percentText,
   splitWords,
 } from './payersArea.ts';
@@ -448,7 +451,10 @@ export function PayersScreen({
   const rowLines = (one: Payer): string[] => {
     const line = [one.note, extra.rowLine?.(one)].filter((part) => part != null && part !== '');
 
-    return line.length === 0 ? [] : [line.join(' · ')];
+    return [
+      ...(line.length === 0 ? [] : [line.join(' · ')]),
+      ...(one.staffPayExcluded === true ? [t('budget.excludesStaffPay')] : []),
+    ];
   };
 
   const moved = () => setToTitle((n) => n + 1);
@@ -626,17 +632,7 @@ export function PayersScreen({
                   onClick={() => setOpenId(one.id)}
                 >
                   <RowWords title={one.name} lines={rowLines(one)} />
-                  {costs && (
-                    <Amount
-                      value={moneyRange(
-                        t,
-                        one.share.confirmed,
-                        one.share.potential,
-                        payers.currency,
-                        locale,
-                      )}
-                    />
-                  )}
+                  {costs && <Amount value={pairWords(t, one.share, payers.currency, locale)} />}
                   <Chevron />
                 </button>
               </li>
@@ -673,7 +669,7 @@ export function PayersScreen({
     body = (
       <ChooseWhoPays
         source={source}
-        payers={payers}
+        payers={withoutErased(payers)}
         start={choosing}
         titleRef={title}
         onRaced={() => void readOwn()}
@@ -699,7 +695,7 @@ export function PayersScreen({
           {payers != null && writes && (
             <div className="bt-title-actions">
               <TextAction label={t('payers.addAPayer')} before="plus" onClick={addPressed} />
-              {payers.lines.length > 0 && payers.payers.length > 0 && (
+              {withoutErased(payers).lines.length > 0 && payers.payers.length > 0 && (
                 <TextAction
                   label={t('payers.chooseWhoPays')}
                   onClick={() => choose({ ticked: [], mode: 'one' })}
@@ -858,7 +854,9 @@ function PayersCard({
           low: wholeMoney(low, payers.currency, locale),
           high: wholeMoney(high, payers.currency, locale),
         });
-  const total = range(payers.total.confirmed, payers.total.potential);
+  const counted = (pair: PayerPair | null) =>
+    pair == null ? t('budget.notCounted') : range(pair.confirmed, pair.potential);
+  const total = payers.total == null ? null : counted(payers.total);
 
   return renderCard(
     t('payers.hasAPayer'),
@@ -867,16 +865,19 @@ function PayersCard({
         <li className="desk-glass">{t('payers.count', { count: payers.payers.length })}</li>
       </ul>
       <p className="bt-head">{t('payers.hasAPayer')}</p>
-      <p className="bt-figure">{range(payers.hasPayer.confirmed, payers.hasPayer.potential)}</p>
-      <OnCard>
-        {payers.noPayer.costs === 0
-          ? t('payers.outOf', { range: total })
-          : t('payers.outOfNone', {
-              range: total,
-              none: range(payers.noPayer.confirmed, payers.noPayer.potential),
-              count: payers.noPayer.costs,
-            })}
-      </OnCard>
+      <p className="bt-figure">{counted(payers.hasPayer)}</p>
+      {total != null && (
+        <OnCard>
+          {payers.noPayer.costs === 0
+            ? t('payers.outOf', { range: total })
+            : t('payers.outOfNone', {
+                range: total,
+                none: range(payers.noPayer.confirmed, payers.noPayer.potential),
+                count: payers.noPayer.costs,
+              })}
+        </OnCard>
+      )}
+      {payers.staffPayExcluded === true && <OnCard>{t('budget.excludesStaffPay')}</OnCard>}
       {payers.next != null && (
         <div className="bt-card-foot bt-card-foot-stack">
           <p className="bt-card-strong">{t('payers.next', { cost: payers.next.label })}</p>
@@ -935,9 +936,10 @@ function PayerPane({
   const { t } = useTranslation();
   const head = useId();
   const locale = dateLocale();
-  const range = (low: string, high: string) => moneyRange(t, low, high, payers.currency, locale);
-  const still = payer.stillToCome;
-  const shownPaid = payers.paidShown && payer.paid != null && still != null;
+  const words = (pair: PayerPair | null) => pairWords(t, pair, payers.currency, locale);
+  const { share, stillToCome: still } = payer;
+  const shownPaid = payers.paidShown && payer.paid != null;
+  const excludes = payer.staffPayExcluded === true ? [t('budget.excludesStaffPay')] : [];
 
   return (
     <section className="py-pane" aria-label={payer.name}>
@@ -950,15 +952,20 @@ function PayerPane({
               <RowWords
                 title={t('payers.theirShare')}
                 lines={[
-                  Number(payer.share.confirmed) === Number(payer.share.potential)
-                    ? t('payers.fixedShare')
-                    : t('budget.rangeLine'),
+                  ...(share == null
+                    ? []
+                    : [
+                        Number(share.confirmed) === Number(share.potential)
+                          ? t('payers.fixedShare')
+                          : t('budget.rangeLine'),
+                      ]),
+                  ...excludes,
                   ...(payer.notPriced > 0
                     ? [t('budget.notPricedCount', { count: payer.notPriced })]
                     : []),
                 ]}
               />
-              <Amount value={range(payer.share.confirmed, payer.share.potential)} />
+              <Amount value={words(share)} />
             </div>
           </li>
           {shownPaid && (
@@ -971,12 +978,14 @@ function PayerPane({
               </li>
               <li>
                 <div className="desk-row bt-row">
-                  <RowWords title={t('payers.stillToCome')} />
+                  <RowWords title={t('payers.stillToCome')} lines={excludes} />
                   <Amount
                     value={
-                      Number(still.confirmed) === 0 && Number(still.potential) === 0
+                      still != null &&
+                      Number(still.confirmed) === 0 &&
+                      Number(still.potential) === 0
                         ? t('payers.nothingStillToCome')
-                        : range(still.confirmed, still.potential)
+                        : words(still)
                     }
                   />
                 </div>
@@ -993,13 +1002,7 @@ function PayerPane({
               <li key={one.lineId}>
                 <div className="desk-row bt-row">
                   <RowWords title={one.label} lines={[howWords(t, payers, one, locale)]} />
-                  <Amount
-                    value={
-                      one.notPriced
-                        ? t('budget.notPriced')
-                        : range(one.part.confirmed, one.part.potential)
-                    }
-                  />
+                  <Amount value={one.notPriced ? t('budget.notPriced') : words(one.part)} />
                 </div>
               </li>
             ))}
@@ -1010,7 +1013,9 @@ function PayerPane({
       {writes && (
         <div className="py-actions">
           <TextAction label={t('payers.edit')} onClick={onEdit} />
-          <TextAction label={t('payers.remove')} red onClick={onRemove} />
+          {payer.staffPayExcluded !== true && (
+            <TextAction label={t('payers.remove')} red onClick={onRemove} />
+          )}
         </div>
       )}
     </section>
@@ -1328,15 +1333,9 @@ function ChooseWhoPays({
                       t('payers.costLine', {
                         amount: line.notPriced
                           ? t('budget.notPriced')
-                          : Number(line.cost.potential) === 0
+                          : Number(line.cost?.potential) === 0
                             ? t('budget.nothingYet')
-                            : moneyRange(
-                                t,
-                                line.cost.confirmed,
-                                line.cost.potential,
-                                currency,
-                                locale,
-                              ),
+                            : pairWords(t, line.cost, currency, locale),
                         split: splitWords(t, payers, line, locale),
                       }),
                     ]}

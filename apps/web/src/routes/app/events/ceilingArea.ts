@@ -122,6 +122,7 @@ export function rateCrossing(
   line: BudgetLine,
   rate: string,
 ): RateCrossing | null {
+  if (line.cost == null) return null;
   const currency = budget.currency;
   const price = line.rate ?? line.amount;
   const priceNow = price == null ? 0 : minorOf(price, currency);
@@ -137,7 +138,7 @@ export function rateCrossing(
   ];
 
   for (const one of held) {
-    if (one == null) continue;
+    if (one?.confirmed == null || one.potential == null) continue;
     const limit = minorOf(one.amount, currency);
     const confirmed = minorOf(one.confirmed, currency) - confirmedNow + confirmedThen;
     const potential = minorOf(one.potential, currency) - potentialNow + potentialThen;

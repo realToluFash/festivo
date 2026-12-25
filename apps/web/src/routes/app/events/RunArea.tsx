@@ -179,6 +179,7 @@ function RunView({
   const locale = dateLocale();
   const now = zonedAt(useServerNow(), schedule.timeZone);
   const manage = canOn(event, 'run_of_show.manage');
+  const erased = schedule.staffingErased === true;
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const views = runViews(schedule.items, now, schedule.timeZone, t('schedule.main'), (day) =>
@@ -212,14 +213,16 @@ function RunView({
       <header className="gs-top rv-top">
         <div className="mn-head">
           <h1 className="gs-title">{t('runView.title')}</h1>
-          <p className="mn-sub">{t('runView.sub')}</p>
+          {!erased && <p className="mn-sub">{t('runView.sub')}</p>}
         </div>
-        <p className="rv-clock">
-          <Glyph name="clock" size={16} weight={2.2} />
-          <span>
-            <span className="num">{t('runView.clock', timeSlot(now, locale))}</span>
-          </span>
-        </p>
+        {!erased && (
+          <p className="rv-clock">
+            <Glyph name="clock" size={16} weight={2.2} />
+            <span>
+              <span className="num">{t('runView.clock', timeSlot(now, locale))}</span>
+            </span>
+          </p>
+        )}
       </header>
       {!manage && (
         <p className="mn-lock">
@@ -239,6 +242,7 @@ function RunView({
           key={view.key}
           view={view}
           manage={manage}
+          erased={erased}
           busy={busy}
           onMark={(item, how) => void mark(item, how)}
         />
@@ -273,11 +277,13 @@ function FigureMark({ figure, name }: { figure: RunFigure; name: string }) {
 function TrackTable({
   view,
   manage,
+  erased,
   busy,
   onMark,
 }: {
   view: RunTrackView;
   manage: boolean;
+  erased: boolean;
   busy: string | null;
   onMark: (item: RunItem, how: 'start' | 'finish') => void;
 }) {
@@ -290,9 +296,9 @@ function TrackTable({
     <section className="rv-track" aria-labelledby={headingId}>
       <div className="rv-track-top">
         <h2 id={headingId}>{name}</h2>
-        <FigureMark figure={view.track.figure} name={name} />
+        {!erased && <FigureMark figure={view.track.figure} name={name} />}
       </div>
-      {view.track.collisions.map(({ before, fixed }) => (
+      {(erased ? [] : view.track.collisions).map(({ before, fixed }) => (
         <p key={`${before.id}|${fixed.id}`} className="rv-collision">
           <Glyph name="warn" size={16} weight={2.4} />
           <span>{said(t, collisionWords(before, fixed, locale))}</span>
@@ -304,7 +310,7 @@ function TrackTable({
             <th scope="col">{t('schedule.starts')}</th>
             <th scope="col">{t('schedule.lasts')}</th>
             <th scope="col">{t('schedule.item')}</th>
-            <th scope="col">{t('schedule.owner')}</th>
+            <th scope="col">{t(erased ? 'schedule.role' : 'schedule.owner')}</th>
             {manage && (
               <th scope="col" className="rv-act-col">
                 <span className="visually-hidden">{t('runView.mark')}</span>
@@ -318,28 +324,35 @@ function TrackTable({
               key={row.item.id}
               row={row}
               manage={manage}
+              erased={erased}
               busy={busy === row.item.id}
               onMark={onMark}
             />
           ))}
         </tbody>
       </table>
-      <p className="rv-next">
-        {said(t, nextWords(view.track, locale))}
-        {asksNextStep(view.track, manage) && ` ${t('runView.nextStep')}`}
-      </p>
+      {(!erased || view.track.figure.kind === 'done') && (
+        <p className="rv-next">
+          {said(t, nextWords(view.track, locale))}
+          {asksNextStep(view.track, manage) && ` ${t('runView.nextStep')}`}
+        </p>
+      )}
     </section>
   );
 }
 
+const PHASE_GLYPH = { now: 'arrow', done: 'tick', skipped: 'slash' } as const;
+
 function RunRowView({
   row,
   manage,
+  erased,
   busy,
   onMark,
 }: {
   row: RunRow<RunItem>;
   manage: boolean;
+  erased: boolean;
   busy: boolean;
   onMark: (item: RunItem, how: 'start' | 'finish') => void;
 }) {
@@ -351,11 +364,11 @@ function RunRowView({
     <tr className={`rv-row is-${phase}`}>
       <td className="rv-starts">
         <span className="num">{formatWallClock(wallOfZoned(item.planned), locale)}</span>
-        {phase !== 'waiting' && item.startedAt != null ? (
+        {(phase === 'now' || phase === 'done') && item.startedAt != null ? (
           <span className="rv-second is-started num">
             {t('runView.started', timeSlot(item.startedAt, locale))}
           </span>
-        ) : row.expected != null ? (
+        ) : !erased && row.expected != null ? (
           <span className="rv-second is-expected num">
             {t('runView.about', timeSlot(row.expected, locale))}
           </span>
@@ -371,8 +384,8 @@ function RunRowView({
           <span className="rv-title">{item.title}</span>
           {phase !== 'waiting' && (
             <span className={`rv-phase is-${phase}`}>
-              <Glyph name={phase === 'done' ? 'tick' : 'arrow'} size={12} weight={2.6} />
-              {phase === 'done' ? t('runView.done') : t('runView.now')}
+              <Glyph name={PHASE_GLYPH[phase]} size={12} weight={2.6} />
+              {t(phase === 'skipped' ? 'night.rowSkipped' : `runView.${phase}`)}
             </span>
           )}
           {item.fixedTime && (
@@ -388,9 +401,13 @@ function RunRowView({
           </span>
         )}
       </th>
-      <td className={item.ownerName == null ? 'rv-owner is-none' : 'rv-owner'}>
-        {item.ownerName ?? t('runView.noOwner')}
-      </td>
+      {erased ? (
+        <td className="rv-owner">{item.ownerRole}</td>
+      ) : (
+        <td className={item.ownerName == null ? 'rv-owner is-none' : 'rv-owner'}>
+          {item.ownerName ?? t('runView.noOwner')}
+        </td>
+      )}
       {manage && (
         <td className="rv-act-col">
           {phase === 'waiting' ? (
