@@ -1138,7 +1138,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         what: 'You on the card, what is left to verify',
         href: '/demo/settings/account',
       },
-      ...DELETE_BOARDS,
+      ...DELETE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
       {
         title: 'Delete organisation · the only owner',
         what: 'A restore needs an active owner (sc-206806)',

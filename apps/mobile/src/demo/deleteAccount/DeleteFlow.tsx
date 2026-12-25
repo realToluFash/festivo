@@ -254,7 +254,6 @@ function StepField({
     returnKeyType: 'done' as const,
     onSubmitEditing: onDone,
     submitBehavior: 'submit' as const,
-    accessibilityLabel: field.label,
     testID: `delete.${field.key}`,
   };
 
@@ -268,12 +267,14 @@ function StepField({
       {field.secret ? (
         <PasswordField
           {...shared}
+          accessibilityLabel={field.label}
           autoComplete={field.key === 'newPassword' ? 'new-password' : 'current-password'}
           textContentType={field.key === 'newPassword' ? 'newPassword' : 'password'}
         />
       ) : (
         <CodeField
           {...shared}
+          accessibilityLabel={field.label}
           takesRecoveryCode={recovery}
           autoComplete="one-time-code"
           textContentType="oneTimeCode"

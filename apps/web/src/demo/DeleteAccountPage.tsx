@@ -117,12 +117,16 @@ function Resting({
       <div className="del-starts">
         <button
           type="button"
-          className="button button-primary"
+          className="button button-primary del-start"
           onClick={() => deletion.act('signIn')}
         >
           {PUBLIC.signIn}
         </button>
-        <button type="button" className="button" onClick={() => deletion.act('useNumber')}>
+        <button
+          type="button"
+          className="button del-start"
+          onClick={() => deletion.act('useNumber')}
+        >
           {PUBLIC.number}
         </button>
       </div>
