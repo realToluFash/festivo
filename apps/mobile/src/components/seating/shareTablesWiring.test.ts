@@ -19,10 +19,10 @@ describe('Share tables with guests in Seating (sc-209020)', () => {
     expect(needs).toMatch(/accessibilityRole="button"\s+accessibilityLabel=\{label\}/u);
   });
 
-  it('sits under the summary on a phone, across a tablet on its side, and over the room upright', () => {
+  it('sits under the summary on a phone, across a tablet on its side unless its strip is pinned, and over the room upright', () => {
     expect(seating).toMatch(/\{summary\}\s+\{shareCard\('phone'\)\}\s+<SeatingRoomCard/u);
     expect(tablet).toMatch(
-      /seatingKeyboard\.cover > 0 && styles\.hidden\}>\{share\('side'\)\}<\/View>/u,
+      /\{!strip && <View style=\{seatingKeyboard\.cover > 0 && styles\.hidden\}>\{share\('side'\)\}<\/View>\}/u,
     );
     expect(tablet.match(/share\('upright'/gu)).toHaveLength(2);
   });

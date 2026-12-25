@@ -17,7 +17,7 @@ import { Ask } from '../Summary.tsx';
 import { type TextHandle, Text } from '../Text.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
 
-/** A phone's card in the page, the strip across a tablet on its side, and the strip over the room upright. */
+/** A phone's card in the page, which a tablet on its side also takes under its pinned strip; the band across a tablet on its side; and the band over the room upright. */
 export type SharePlace = 'phone' | 'side' | 'upright';
 
 const SHARE_DAY: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' };
