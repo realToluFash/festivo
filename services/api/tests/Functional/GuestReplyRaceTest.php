@@ -10,9 +10,12 @@ use App\Domain\Messaging\GuestReplies\GuestRepliesPush;
 use App\Domain\Messaging\GuestReplies\GuestRepliesSummary;
 use App\Tests\FunctionalTestCase;
 use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Async;
+use Psl\DateTime\Duration;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
@@ -20,12 +23,12 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 
-/** The first two guests of an event replying at the same moment, each in its own process (sc-209144): both are saved, and the hosts' one push covers both. */
+/** Two guests of one event at the same moment, each in its own process (sc-209144): both are answered, and the hosts' one push covers both replies. */
 final class GuestReplyRaceTest extends FunctionalTestCase
 {
     private const string SETUP = __DIR__ . '/../Fixtures/Concurrency/guest-reply-race-setup.php';
 
-    private const string REPLY = __DIR__ . '/../Fixtures/Concurrency/guest-reply-race.php';
+    private const string REQUEST = __DIR__ . '/../Fixtures/Concurrency/guest-reply-race.php';
 
     /** Two processes do not collide on every event, so several fresh ones race at once. */
     private const int EVENTS = 3;
@@ -54,7 +57,7 @@ final class GuestReplyRaceTest extends FunctionalTestCase
     #[Test]
     public function theFirstTwoGuestsReplyingTogetherAreBothSavedAndShareOnePush(): void
     {
-        $made = $this->setUpEvents();
+        $made = $this->setUpEvents(self::EVENTS);
         $replies = Vec\flat_map($made['events'], static fn (array $event): array => [
             [$event['guests'][0]['token'], 'notComing'],
             [$event['guests'][1]['token'], 'maybe'],
@@ -75,10 +78,36 @@ final class GuestReplyRaceTest extends FunctionalTestCase
         self::assertSame(1, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT count(*) FROM scheduled_notifications WHERE type = ? AND organisation_id = ?', [GuestRepliesSummary::NAME, $made['organisationId']])));
     }
 
-    /** @return array{userId: string, organisationId: string, events: list<array{eventId: string, guests: list<array{id: string, token: string}>}>} */
-    private function setUpEvents(): array
+    /** The reply queues on the organisation's lock first and the message comes second: a reply holding that lock before its event's row would deadlock with it. */
+    #[Test]
+    public function aReplyAndAnotherGuestsPageMessageOnTheSameEventAreBothSaved(): void
     {
-        $out = \shell_exec(\escapeshellcmd('php ' . self::SETUP . ' ' . self::EVENTS) . ' 2>/dev/null');
+        $made = $this->setUpEvents(1);
+        ['eventId' => $eventId, 'guests' => [$replying, $writing]] = $made['events'][0];
+        $holder = DriverManager::getConnection(self::em()->getConnection()->getParams());
+        $holder->beginTransaction();
+        $holder->executeStatement('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => GuestRepliesSummary::NAME . ':' . $made['organisationId']]);
+
+        try {
+            // Far enough ahead for the kernel to boot; the locks, not the instants, set the order.
+            $reply = self::start((string) (\microtime(true) + 15), 'reply', ['token' => $replying['token'], 'answer' => 'notComing']);
+            self::waitUntilWaiting($holder, 1);
+            $message = self::start((string) (\microtime(true) + 15), 'messages', ['token' => $writing['token'], 'body' => 'Where should I park?']);
+            self::waitUntilWaiting($holder, 2);
+        } finally {
+            $holder->rollBack();
+            $holder->close();
+        }
+
+        self::assertSame(['200 notComing', '201'], [self::outcome($reply), self::outcome($message)]);
+        self::assertSame('notComing', self::em()->getConnection()->fetchOne('SELECT reply FROM guests WHERE id = ?', [$replying['id']]));
+        self::assertSame(1, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT count(*) FROM inbound_messages WHERE event_id = ?', [$eventId])));
+    }
+
+    /** @return array{userId: string, organisationId: string, events: list<array{eventId: string, guests: list<array{id: string, token: string}>}>} */
+    private function setUpEvents(int $events): array
+    {
+        $out = \shell_exec(\escapeshellcmd('php ' . self::SETUP . ' ' . $events) . ' 2>/dev/null');
 
         return $this->made = Type\shape([
             'userId' => Type\string(),
@@ -96,26 +125,48 @@ final class GuestReplyRaceTest extends FunctionalTestCase
     {
         // Long enough for every process to boot its kernel before the instant they all reply at.
         $startAt = (string) (\microtime(true) + 15);
-        $processes = Vec\map($replies, static fn (array $reply): array => self::start($startAt, ...$reply));
+        $processes = Vec\map($replies, static fn (array $reply): array => self::start($startAt, 'reply', ['token' => $reply[0], 'answer' => $reply[1]]));
 
-        $outcomes = Vec\map($processes, static function (array $process): string {
-            [$handle, $pipes] = $process;
-            $out = Str\trim((string) \stream_get_contents($pipes[1]));
-            \fclose($pipes[1]);
-            \proc_close($handle);
-
-            return $out;
-        });
+        $outcomes = Vec\map($processes, self::outcome(...));
 
         self::assertFalse(Iter\contains($outcomes, 'late'), 'a process missed the instant, so the replies were not parallel');
 
         return $outcomes;
     }
 
-    /** @return array{0: resource, 1: array<int, resource>} */
-    private static function start(string ...$arguments): array
+    /** @param array{resource, array<int, resource>} $process */
+    private static function outcome(array $process): string
     {
-        $handle = \proc_open(['php', self::REPLY, ...$arguments], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        [$handle, $pipes] = $process;
+        $out = Str\trim((string) \stream_get_contents($pipes[1]));
+        \fclose($pipes[1]);
+        \proc_close($handle);
+
+        return $out;
+    }
+
+    /** Until this many of the database's other connections are stopped on a lock, which puts the requests in a known order. */
+    private static function waitUntilWaiting(Connection $holder, int $count): void
+    {
+        $giveUpAt = \microtime(true) + 40;
+        do {
+            Async\sleep(Duration::milliseconds(100));
+            // A transaction keeps its first look at pg_stat_activity until told to look again.
+            $holder->executeStatement('SELECT pg_stat_clear_snapshot()');
+            $waiting = Type\int()->coerce($holder->fetchOne("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"));
+        } while ($waiting < $count && \microtime(true) < $giveUpAt);
+
+        self::assertSame($count, $waiting, 'the requests are waiting on a lock');
+    }
+
+    /**
+     * @param array<string, string> $body
+     *
+     * @return array{0: resource, 1: array<int, resource>}
+     */
+    private static function start(string $startAt, string $path, array $body): array
+    {
+        $handle = \proc_open(['php', self::REQUEST, $startAt, $path, Json\encode($body)], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
         self::assertIsResource($handle);
 
         return [$handle, $pipes];

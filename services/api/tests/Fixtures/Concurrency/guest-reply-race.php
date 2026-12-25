@@ -2,21 +2,22 @@
 
 declare(strict_types=1);
 
-// One guest's reply at an agreed instant, in its own process, for GuestReplyRaceTest; prints the status code and the reply the page then shows.
-// php guest-reply-race.php <unix start> <link token> <answer>
+// One guest's request at an agreed instant, in its own process, for GuestReplyRaceTest; prints the status code, then the reply the page shows or a refusal's type.
+// php guest-reply-race.php <unix start> <reply|messages> <JSON body>
 
 use App\Kernel;
 use Psl\Async;
 use Psl\DateTime\Duration;
 use Psl\IO;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\HttpFoundation\Request;
 
 require \dirname(__DIR__, 3) . '/vendor/autoload.php';
 
-[, $startAt, $token, $answer] = Type\shape([Type\string(), Type\string(), Type\string(), Type\string()])->coerce($argv);
+[, $startAt, $path, $body] = Type\shape([Type\string(), Type\string(), Type\string(), Type\string()])->coerce($argv);
 $_SERVER['APP_ENV'] = 'test';
 $_ENV['APP_ENV'] = 'test';
 new Dotenv()->bootEnv(\dirname(__DIR__, 3) . '/.env');
@@ -34,10 +35,10 @@ if ($wait <= 0) {
 
 Async\sleep(Duration::milliseconds((int) ($wait * 1_000)));
 
-$response = $kernel->handle(Request::create('/api/guest-links/reply', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token, 'answer' => $answer])));
+$response = $kernel->handle(Request::create('/api/guest-links/' . $path, 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: $body));
 
 $page = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode((string) $response->getContent()));
 $shown = 200 === $response->getStatusCode()
     ? Type\shape(['guest' => Type\shape(['reply' => Type\shape(['answer' => Type\string()], true)], true)], true)->coerce($page)['guest']['reply']['answer']
     : Type\string()->coerce($page['type'] ?? '');
-IO\write($response->getStatusCode() . ' ' . $shown);
+IO\write(Str\trim($response->getStatusCode() . ' ' . $shown));

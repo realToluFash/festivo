@@ -73,6 +73,7 @@ final readonly class GuestReplyRecorder
         $event = $guest->getEvent();
         $eventId = $event->getId()->toRfc4122();
         $organisationId = $event->getOrganisation()->getId();
+        $this->holdEvent($eventId);
         $this->waitForOthers($organisationId);
         // Read after the wait, so this change is never dated before the push it joins.
         $now = $this->clock->now();
@@ -104,6 +105,12 @@ final readonly class GuestReplyRecorder
         }
 
         $this->summariesFor($organisationId, $this->members($audience), $now);
+    }
+
+    /** Before the organisation's lock, as a guest's page message locks them: the insert's foreign key takes this row lock anyway, and taken second it deadlocks with a message on the same event (sc-209144). */
+    private function holdEvent(string $eventId): void
+    {
+        $this->connection->executeStatement('SELECT 1 FROM events WHERE id = :event FOR KEY SHARE', ['event' => $eventId]);
     }
 
     /** One change at a time per organisation until its transaction ends: two that both found no push or summary waiting would each write it, and the second would fail (sc-209144). */
