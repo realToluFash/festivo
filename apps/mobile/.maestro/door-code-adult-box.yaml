@@ -1,4 +1,4 @@
-# sc-206778: from the sign-in screen, Enter a door code to the 18-or-older box, refused, ticked and sent; types the texted code. Pass CODE, NUMBER (local), DIGITS (international), PFX.
+# sc-206778: from the sign-in screen, Enter a door code to the 18-or-older box, refused, ticked and sent; types the texted code. Pass CODE, NUMBER (local), DIGITS (international), PFX. LANDING is the testID the code lands on: redeem.in.open (default, a new number or an account without two-factor), twoFactor.code, or the My night id for a shift.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/
@@ -9,12 +9,6 @@ appId: host.exp.Exponent
       - tapOn: { id: 'redeem.nav.back' }
 - extendedWaitUntil: { visible: { id: 'welcome.doorCode' }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 3000 }
-- runFlow:
-    when: { visible: 'Français.*' }
-    commands:
-      - tapOn: 'Français.*'
-      - tapOn: 'English.*'
-      - waitForAnimationToEnd
 - scrollUntilVisible:
     { element: { id: 'welcome.doorCode' }, timeout: 10000, visibilityPercentage: 100 }
 - tapOn: { id: 'welcome.doorCode' }
@@ -41,5 +35,6 @@ appId: host.exp.Exponent
 - runFlow: tick-adult.yaml
 - tapOn: { id: 'redeem.event.send' }
 - runFlow: checks/sc4235/code.yaml
-- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: { id: "${LANDING || 'redeem.in.open'}" }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: ${PFX}-3-after-code
