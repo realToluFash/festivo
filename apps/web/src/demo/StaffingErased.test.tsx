@@ -576,6 +576,8 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
 
   const KEEP =
     'To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.';
+  const NO_REPORT =
+    'There is no service report to download. The recorded staff names will still be erased.';
   const reports = () => within(main()).queryAllByRole('link', { name: /^How service went, / });
   const archive = () => within(main()).queryByRole('link', { name: 'Export all data' });
 
@@ -590,9 +592,7 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
         'How service went, Kemi & Dayo’s wedding',
       ]);
       expect(screen.getAllByText(KEEP)).toHaveLength(2);
-      expect(
-        screen.getByText('The service report will be available on the web when service ends.'),
-      ).toBeTruthy();
+      expect(screen.getByText(NO_REPORT)).toBeTruthy();
       expect(screen.getByText(/records of who did what during service/)).toBeTruthy();
       expect(screen.getByText(/^To keep staff records first/)).toBeTruthy();
       expect(archive() != null).toBe(as === 'folake');
@@ -611,20 +611,18 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
     },
   );
 
-  it.each([
-    [
-      'rt_staff_service_not_ended',
-      'The service report will be available on the web when service ends.',
-    ],
-    ['rt_staff_service_never_started', 'Service never started, so there is no service report.'],
-  ])('%s says why there is no report, with no link', SLOW, async (state, why) => {
-    await at(`state=${state}`);
+  it.each(['folake', 'julien'])(
+    'tells %s there is no report where nobody started service, with no link',
+    SLOW,
+    async (as) => {
+      await at(`state=rt_staff_service_no_report&as=${as}`);
 
-    expect(screen.getByText(why)).toBeTruthy();
-    expect(screen.getByText(/records of who did what during service/)).toBeTruthy();
-    expect(reports()).toHaveLength(0);
-    expect(words()).not.toMatch(/Download CSV/);
-  });
+      expect(screen.getByText(NO_REPORT)).toBeTruthy();
+      expect(screen.getByText(/records of who did what during service/)).toBeTruthy();
+      expect(reports()).toHaveLength(0);
+      expect(words()).not.toMatch(/Download CSV|available|export all data/i);
+    },
+  );
 
   it('gives no export guidance for an empty run', SLOW, async () => {
     await at('state=rt_staff_empty');

@@ -35,7 +35,8 @@ export interface PastEvent {
 
 export type Due = 'guests' | 'staff' | 'both';
 
-export type ServiceReport = 'ready' | 'notEnded' | 'neverStarted';
+/** Service ends with its event, so one that is due lacks a report only where nobody started service. */
+export type ServiceReport = 'ready' | 'neverStarted';
 
 export interface Hold {
   event: PastEvent;
@@ -71,7 +72,7 @@ export const STAFFED_EVENTS: readonly PastEvent[] = [
   })),
 ];
 
-/** The same run with service names due (sc-207713): with the rest of the staff data, alone, and alone with no report to download yet. */
+/** The same run with service names due (sc-207713): with the rest of the staff data, alone, and alone with no report to download, its guest requests taken though nobody started service. */
 export const SERVED_EVENTS: readonly PastEvent[] = [
   ...STAFFED_EVENTS.map((one): PastEvent => {
     if (one.due === 'staff') return { ...one, service: 'ready', serviceOnly: true };
@@ -83,7 +84,7 @@ export const SERVED_EVENTS: readonly PastEvent[] = [
     name: 'Lagoon supper club',
     endedAt: '2025-09-20T22:00:00+01:00',
     due: 'staff',
-    service: 'notEnded',
+    service: 'neverStarted',
     serviceOnly: true,
   },
 ];
@@ -231,8 +232,8 @@ export const DATA_WORDS = {
   serviceWords: {
     ready:
       'To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.',
-    notEnded: 'The service report will be available on the web when service ends.',
-    neverStarted: 'Service never started, so there is no service report.',
+    neverStarted:
+      'There is no service report to download. The recorded staff names will still be erased.',
   } satisfies Record<ServiceReport, string>,
   staffOwner:
     'To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.',
@@ -527,8 +528,7 @@ function fixedPage(events: readonly PastEvent[], staffToo = false): DataPage {
 
 /** One event with nothing left to erase but who acted during its service. */
 function servicePage(service: ServiceReport): DataPage {
-  const id = service === 'ready' ? 'engagement' : 'lagoon';
-  const due = SERVED_EVENTS.filter((one) => one.id === id).map((one) => ({ ...one, service }));
+  const due = SERVED_EVENTS.filter((one) => one.serviceOnly === true && one.service === service);
 
   return fixedPage([...PAST_EVENTS, ...due], true);
 }
@@ -579,8 +579,7 @@ export const DATA_STATES = [
   'rt_staff_empty',
   'rt_staff_service_mixed',
   'rt_staff_service_only',
-  'rt_staff_service_not_ended',
-  'rt_staff_service_never_started',
+  'rt_staff_service_no_report',
   'rt_refused_owner',
   'rt_refused_plan',
   'rt_refused_owner_page',
@@ -680,9 +679,7 @@ export function dataStart(state: string, viewer: Pick<Viewer, 'key'>, locale: st
       return { ...rest, page: fixedPage([...PAST_EVENTS, ...SERVED_EVENTS], true) };
     case 'rt_staff_service_only':
       return { ...rest, page: servicePage('ready') };
-    case 'rt_staff_service_not_ended':
-      return { ...rest, page: servicePage('notEnded') };
-    case 'rt_staff_service_never_started':
+    case 'rt_staff_service_no_report':
       return { ...rest, page: servicePage('neverStarted') };
     case 'rt_refused_owner':
       return { ...rest, page: OFF_PAGE, asking: '90 days', refusal: 'owner_required' };
