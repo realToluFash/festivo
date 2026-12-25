@@ -1,7 +1,8 @@
-import { TABLE_DEFAULTS, type TableShape } from '@soirely/api-client';
+import { type SectionContents, TABLE_DEFAULTS, type TableShape } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 
 import { tableSizeText } from '../../kit/seatingArrange.ts';
+import { noSectionLine } from '../../kit/seatingWords.ts';
 import type { FrameIn } from '../assistant/assistantModel.ts';
 import {
   SHAPE_CHOICES,
@@ -25,6 +26,12 @@ export interface SeatingFrameWords {
   roomSettings: string;
   sections: (count: number) => string;
   addASection: string;
+  /** Each section's row, with its Edit. */
+  sectionLine: (colour: ColourName, holds: SectionContents) => string;
+  noSectionLine: (holds: SectionContents) => string;
+  noSections: string;
+  edit: string;
+  editNamed: (name: string) => string;
   /** The List's headings: Name, Section, Seats and Seated. */
   columns: readonly [string, string, string, string];
   noSection: string;
@@ -76,6 +83,17 @@ const SHAPE_KEY = {
   single: 'seating.singleSeat',
 } as const;
 
+const COLOUR_KEY = {
+  Blue: 'seating.colours.blue',
+  Purple: 'seating.colours.purple',
+  Plum: 'seating.colours.plum',
+  Wine: 'seating.colours.wine',
+  Rose: 'seating.colours.rose',
+  Brown: 'seating.colours.brown',
+  Olive: 'seating.colours.olive',
+  Teal: 'seating.colours.teal',
+} as const satisfies Record<ColourName, string>;
+
 function addMenuOf(frameIn: FrameIn, t: TFunction): SeatingFrameWords['addMenu'] {
   return ADDED.map(([kind, shape]) => {
     const { seats, ...size } = TABLE_DEFAULTS[shape];
@@ -116,6 +134,12 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
       roomSettings: W.roomSettings,
       sections: say.sectionsCount,
       addASection: W.addSection,
+      sectionLine: (colour, { tables, seats }) => say.sectionLine(colour, tables, seats),
+      noSectionLine: ({ tables, rows, singleSeats, seats }) =>
+        say.noSectionLine(tables, rows, singleSeats, seats),
+      noSections: W.noSections,
+      edit: W.edit,
+      editNamed: (name) => `${W.edit} ${name}`,
       columns: [W.name, W.section, W.seats, W.seated],
       noSection: W.noSection,
       nobodyYet: W.nobodyYet,
@@ -161,19 +185,29 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
       List: t('seating.list'),
     },
     colours: {
-      Blue: t('seating.colours.blue'),
-      Purple: t('seating.colours.purple'),
-      Plum: t('seating.colours.plum'),
-      Wine: t('seating.colours.wine'),
-      Rose: t('seating.colours.rose'),
-      Brown: t('seating.colours.brown'),
-      Olive: t('seating.colours.olive'),
-      Teal: t('seating.colours.teal'),
+      Blue: t(COLOUR_KEY.Blue),
+      Purple: t(COLOUR_KEY.Purple),
+      Plum: t(COLOUR_KEY.Plum),
+      Wine: t(COLOUR_KEY.Wine),
+      Rose: t(COLOUR_KEY.Rose),
+      Brown: t(COLOUR_KEY.Brown),
+      Olive: t(COLOUR_KEY.Olive),
+      Teal: t(COLOUR_KEY.Teal),
     },
     room: t('seating.room'),
     roomSettings: t('seating.roomSettings'),
     sections: (count) => t('seating.sectionsCount', { count }),
     addASection: t('seating.addASection'),
+    sectionLine: (colour, { tables, seats }) =>
+      [
+        t(COLOUR_KEY[colour]),
+        t('seating.summaryTables', { count: tables }),
+        ...(seats > 0 ? [t('seating.seatsCount', { count: seats })] : []),
+      ].join(' · '),
+    noSectionLine: (holds) => noSectionLine(t, holds),
+    noSections: t('seating.noSections'),
+    edit: t('seating.edit'),
+    editNamed: (name) => t('seating.editNamed', { name }),
     columns: [t('seating.name'), t('seating.section'), t('seating.seats'), t('seating.listSeated')],
     noSection: t('seating.noSection'),
     nobodyYet: t('seating.listNobodyYet'),

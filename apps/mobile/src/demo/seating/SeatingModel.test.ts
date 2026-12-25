@@ -91,12 +91,11 @@ import {
   isTable,
   litNow,
   listed,
-  noSectionLine,
   sectionDeleteLine,
   nobodyComing,
   placedCount,
   roomLine,
-  sectionRowLine,
+  sectionContents,
   seatedCount,
   seatingStateOf,
   summaryLine,
@@ -138,7 +137,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(189);
+    expect(SEATING_STATES).toHaveLength(191);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -230,10 +229,15 @@ describe('the sample agrees with Messaging B (142 invited, 96 coming)', () => {
     }
   });
 
-  it('names each section by its colour and counts, and what has none', () => {
-    expect(sectionRowLine(pad, 'stage')).toBe('Plum · 5 tables · 50 seats');
-    expect(sectionRowLine({ ...pad, items: [] }, 'stage')).toBe('Plum · 0 tables');
-    expect(noSectionLine(pad)).toBe('1 table · 1 row · 2 single seats · 16 seats');
+  it('counts what stands in each section, and in none', () => {
+    expect(sectionContents(pad, 'stage')).toEqual({
+      tables: 5,
+      rows: 0,
+      singleSeats: 0,
+      seats: 50,
+    });
+    expect(sectionContents({ ...pad, items: [] }, 'stage')).toMatchObject({ tables: 0, seats: 0 });
+    expect(sectionContents(pad, null)).toEqual({ tables: 1, rows: 1, singleSeats: 2, seats: 16 });
     expect(roomLine(pad)).toBe('Main hall · 24 m × 18 m');
     expect(roomLine({ ...pad, units: 'us' })).toBe('Main hall · 78 ft 9 in × 59 ft 1 in');
   });
