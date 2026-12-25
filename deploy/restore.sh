@@ -35,6 +35,7 @@ fi
 # grep's early exit breaks compose's pipe, and the service is silently left open.
 services=$'\n'"$("${compose[@]}" config --services)"$'\n'
 [[ "$services" == *$'\n'api$'\n'* ]] || { echo "The compose project has no api service, so nothing could be closed." >&2; exit 1; }
+[[ "$services" == *$'\n'postgres$'\n'* ]] || { echo "The compose project has no postgres service (a QA stack on the shared server, soirely-shared, has none), so nothing is closed. Never point this at soirely-shared: there the database is the server's own postgres. Rehearse in a throwaway project with its own Postgres (deploy/README.md, Rehearsed)." >&2; exit 1; }
 present=()
 for service in proxy api notification-worker service-heartbeat scheduler backup; do
   if [[ "$services" == *$'\n'"$service"$'\n'* ]]; then present+=("$service"); fi
