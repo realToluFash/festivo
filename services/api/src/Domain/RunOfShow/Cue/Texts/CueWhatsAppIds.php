@@ -29,10 +29,10 @@ final readonly class CueWhatsAppIds implements NumberWhatsAppIdsInterface
                 SELECT d.finished_at
                 FROM notification_deliveries d
                 JOIN cue_text_numbers n ON n.id = d.recipient_id
-                WHERE d.provider_message_id = :message AND d.channel = :whatsapp AND d.type IN (:types) AND d.finished_at IS NOT NULL
+                WHERE d.provider_message_id = :provider AND d.channel = :whatsapp AND d.type IN (:types) AND d.finished_at IS NOT NULL
                   AND n.number = :number AND n.verified_at IS NOT NULL
                 SQL,
-            ['message' => $messageId, 'whatsapp' => NotificationChannel::WhatsApp->value, 'types' => [CueTextNotice::NAME, CueCorrectionNotice::NAME], 'number' => $number],
+            ['provider' => $messageId, 'whatsapp' => NotificationChannel::WhatsApp->value, 'types' => [CueTextNotice::NAME, CueCorrectionNotice::NAME], 'number' => $number],
             ['types' => ArrayParameterType::STRING],
         );
 
@@ -43,8 +43,8 @@ final readonly class CueWhatsAppIds implements NumberWhatsAppIdsInterface
     {
         // Locked, so the number is not erased between this read and the insert.
         $id = $this->connection->fetchOne(
-            'SELECT n.id FROM cue_text_numbers n JOIN notification_deliveries d ON d.recipient_id = n.id WHERE d.provider_message_id = :message AND n.number = :number FOR SHARE OF n',
-            ['message' => $messageId, 'number' => $number],
+            'SELECT n.id FROM cue_text_numbers n JOIN notification_deliveries d ON d.recipient_id = n.id WHERE d.provider_message_id = :provider AND n.number = :number FOR SHARE OF n',
+            ['provider' => $messageId, 'number' => $number],
         );
 
         if (false === $id || $this->contradicted($userId, $number, $sentAt)) {
