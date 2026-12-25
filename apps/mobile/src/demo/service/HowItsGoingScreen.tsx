@@ -68,6 +68,7 @@ import {
 } from './RunOutModel.ts';
 import { Refusal, RunOutPanel } from './RunOutPanel.tsx';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
+import { BACK_SIZE, serviceBackOf } from './serviceBack.ts';
 import { GOING_ORDER } from './serviceUprightLayout.ts';
 import { FitTabBar, WholeTitle } from '../undoDock/UndoDock.tsx';
 import {
@@ -79,17 +80,23 @@ import {
   undoSizeOf,
 } from '../undoDock/undoDockRules.ts';
 
-/** ?size= stands in for the device's text size on the title and the tabs, ?lang=fr for their words (sc-126439, sc-135108). */
+/** ?size= stands in for the device's text size on the title, the tabs and the ‹, ?lang=fr for their words (sc-126439, sc-135108). ?from=overview draws ‹ and the event page it opened from (sc-210803). */
 export function HowItsGoingRoute() {
-  const params = useLocalSearchParams<{ state?: string; size?: string; lang?: string }>();
+  const params = useLocalSearchParams<{
+    state?: string;
+    size?: string;
+    lang?: string;
+    from?: string;
+  }>();
   const state = serviceStateOf(params.state);
   const size = undoSizeOf(params.size);
   const language = tabLanguageOf(params.lang);
 
   return (
     <ServiceLead
-      key={`${state}:${size}:${language}`}
+      key={`${state}:${size}:${language}:${params.from ?? ''}`}
       start={state}
+      back={serviceBackOf(params.from, language)}
       size={size}
       language={language}
     />
@@ -153,10 +160,12 @@ export function HowItsGoingInRoom({
 
 function ServiceLead({
   start,
+  back,
   size,
   language,
 }: {
   start: ReturnType<typeof serviceStateOf>;
+  back: string | null;
   size: ReturnType<typeof undoSizeOf>;
   language: TabLanguage;
 }) {
@@ -205,12 +214,29 @@ function ServiceLead({
         <Pressable
           onPress={goBack}
           accessibilityRole="button"
+          accessibilityLabel={back ?? 'Back'}
           style={styles.back}
           testID="service.back"
         >
-          <Text size={15} weight="semibold" style={shared.accent}>
-            Back
-          </Text>
+          {back == null ? (
+            <Text size={BACK_SIZE} weight="semibold" style={shared.accent}>
+              Back
+            </Text>
+          ) : (
+            <View style={styles.backTo}>
+              {['‹', back].map((part) => (
+                <Text
+                  key={part}
+                  size={BACK_SIZE * scale}
+                  weight="semibold"
+                  allowFontScaling={false}
+                  style={shared.accent}
+                >
+                  {part}
+                </Text>
+              ))}
+            </View>
+          )}
         </Pressable>
         <View style={styles.header} onLayout={(e) => setTitleRoom(e.nativeEvent.layout.width)}>
           <WholeTitle
@@ -934,6 +960,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.spaceLg, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
+  backTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
   header: { gap: tokens.spaceXs },
   kicker: { color: tokens.colorInkSecondary, letterSpacing: 0.6 },
   number: { fontVariant: ['tabular-nums'] },
