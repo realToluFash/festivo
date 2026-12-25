@@ -631,6 +631,8 @@ export function EventScreen({
     if (sheet.s.open != null) sheet.go({ type: 'leave' });
     setAt(to);
   };
+  // The bell and the assistant move the page too: any area but Menu closes the sheet, so its Back never shows there.
+  if (at !== 'menu' && sheet.s.open != null) sheet.go({ type: 'leave' });
   const backFromSheet = () => {
     leaveSheet(sheet.s.open ?? 'menu');
     setTimeout(() => moveScreenReaderFocus(wayInRef.current), SETTLED_MS);
