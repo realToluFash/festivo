@@ -281,6 +281,39 @@ describe('the checks catch what they are for', () => {
     },
   );
 
+  describe('reads the space before an ICU number style as ICU does', () => {
+    const icu = {
+      name: 'fixture',
+      catalogues: '',
+      file: () => '',
+      syntax: 'icu' as const,
+    };
+    const fr =
+      (message: string) =>
+      (_: unknown, locale: string): Catalogue =>
+        locale === 'fr' ? { late: message } : {};
+
+    it.each([
+      ['U+00A0', '\u00A0'],
+      ['U+202F', '\u202F'],
+    ])('refuses %s, which prints the style as text', (named, space) => {
+      const plural = `{days, plural, one {{days, number,${space}::group-auto} jour} other {{days, number, ::group-auto} jours}}`;
+
+      expect(bareNumbers(icu, fr(plural))).toEqual([
+        { locale: 'fr', key: 'late', slot: `{days, number,${named}::group-auto}` },
+      ]);
+      expect(bareNumbers(icu, fr(`{seats, number,${space}::group-auto} places`))).toEqual([
+        { locale: 'fr', key: 'late', slot: `{seats, number,${named}::group-auto}` },
+      ]);
+    });
+
+    it('passes an ordinary space, and a no-break one in the words', () => {
+      expect(bareNumbers(icu, fr('Délai\u00A0: {days, number, ::group-auto}\u00A0jours'))).toEqual(
+        [],
+      );
+    });
+  });
+
   describe('notices a French mark with a space that breaks', () => {
     const catalogueOf = (catalogues: string, syntax: SlotSyntax) => ({
       name: 'fixture',

@@ -302,7 +302,11 @@ export interface BareNumber {
   slot: string;
 }
 
-const ICU_SLOT = /\{\s*(\w+)\s*(?:,\s*(\w+)\s*(?:,\s*([^{}]*?))?)?\s*\}/g;
+/** ICU skips only an ordinary space before a style, and prints the style as text after a no-break one (sc-207581). */
+const ICU_SLOT = /\{\s*(\w+)\s*(?:,\s*(\w+)\s*(?:,[\t-\r ]*([^{}]*?))?)?\s*\}/g;
+
+const codePoint = (space: string): string =>
+  `U+${space.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
 
 const COUNTING_ARGUMENT = /^\{\s*\w+\s*,\s*(?:plural|selectordinal)\s*,/;
 
@@ -329,7 +333,9 @@ function bareIn(text: string, syntax: NumberCatalogue['syntax']): string[] {
       .map(([slot]) => slot);
   }
 
-  const slots = [...text.matchAll(ICU_SLOT)].filter(([, name]) => NUMBER_SLOTS.includes(name!));
+  const slots = [...text.matchAll(ICU_SLOT)].filter(
+    ([, name, , style]) => NUMBER_SLOTS.includes(name!) || /^\s/.test(style ?? ''),
+  );
 
   if (syntax === 'plain') return slots.map(([slot]) => slot);
 
@@ -342,7 +348,7 @@ function bareIn(text: string, syntax: NumberCatalogue['syntax']): string[] {
           type !== 'select' &&
           !(type === 'number' && style === '::group-auto'),
       )
-      .map(([slot]) => slot),
+      .map(([slot]) => slot.replace(/[^\S\t-\r ]/g, codePoint)),
     ...(countsWithHash(text) ? ['#'] : []),
   ];
 }
@@ -419,7 +425,7 @@ export function loosePunctuation(
         ...[...text.matchAll(LOOSE_AFTER)].map((m) => ({ key, space: m[1]!, mark: '«' })),
       ].map((loose) => ({
         ...loose,
-        space: `U+${loose.space.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`,
+        space: codePoint(loose.space),
       }));
     });
 }
