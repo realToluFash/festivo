@@ -12,7 +12,15 @@ import { titleSize } from '../../layout/textSize.ts';
 import { cardTags } from '../events/EventsModel.ts';
 import { sampleOnEvent } from '../people/PeopleSample.ts';
 import { EVENT, alertsOf, isBehind, roomSeed } from '../service/ServiceRoomModel.ts';
-import { W, choose, coverCandidates, moveChosen, movesNow } from '../whosHere/WhosHereModel.ts';
+import {
+  W,
+  choose,
+  coverCandidates,
+  moveChosen,
+  movesNow,
+  refusedWords,
+  undoneWords,
+} from '../whosHere/WhosHereModel.ts';
 import { OVERVIEW_STAGES_BOARDS } from './OverviewStagesBoards.ts';
 import { NAME_AS_TITLE, NO_ROOM_KEPT, capUnderName, roomKept } from './overviewStagesFit.ts';
 import { chosenIn, coverSheetOf, movedIn, sheetOn } from './overviewStagesCover.ts';
@@ -50,7 +58,6 @@ import {
   opensSentence,
   pageActions,
   planningNeeds,
-  refusedWords,
   repliesWarning,
   runLeft,
   setUpOf,
@@ -65,7 +72,6 @@ import {
   timeWords,
   todayOf,
   undoCover,
-  undoneWords,
   untilWords,
   whenWords,
 } from './overviewStagesRules.ts';
@@ -556,7 +562,7 @@ describe('Setting up', () => {
         '18:00',
         ['Adaeze Obi'],
       ]);
-      expect(about.guests).toEqual({ coming: 0, notReplied: 0, cantMake: 0 });
+      expect(about.guests).toBeNull();
       expect(pageShownOf(seenOf('setupEndedNoHost')).listed).toBe(156);
     }
     seenAs('setupEndedNoHost', null);
@@ -574,7 +580,6 @@ describe('Setting up', () => {
     expect(WORDS.noHostsLine).toBe(en.eventHosts.none);
     expect(WORDS.addHost).toBe(en.eventHosts.add);
     expect(WORDS.needsConnection).toBe(en.service.team.needsConnection);
-    expect(WORDS.onNoStation).toBe(en.service.team.onNoStation);
     expect(coveredWords('{{name}}', '{{station}}')).toBe(en.service.team.said);
   });
 });
@@ -993,8 +998,12 @@ describe('On the day', () => {
     expect(back.refused).toBeNull();
     expect(places(back.staff)).toEqual(places(TOLD.day.staff));
     expect(undoCover(undone.staff, bar.move).refused).toBe('movedAgain');
-    expect(undoneWords('Ifeoma Nduka', null)).toBe('Ifeoma Nduka. On no station.');
-    expect(undoneWords('Bisi Okon', 'Hot kitchen')).toBe('Bisi Okon is on Hot kitchen.');
+    expect(undoneWords('Ifeoma Nduka', null)).toBe(
+      'Undone. Ifeoma Nduka is not assigned to any station.',
+    );
+    expect(undoneWords('Bisi Okon', 'Hot kitchen')).toBe(
+      'Undone. Bisi Okon is back on Hot kitchen.',
+    );
   });
 
   it('refuses the first Undo once the person was moved away and back to the same station', () => {
@@ -1113,7 +1122,7 @@ describe('On the day', () => {
     }
     expect([sent.sheet, sent.toast]).toEqual([
       null,
-      { kind: 'moved', id: 6, from: '', lead: false },
+      { kind: 'moved', id: 6, from: '', to: 'Bar', move: 1, lead: false },
     ]);
     expect(movedIn(staff, sent)).toBe('ifeoma');
     expect(
@@ -1319,6 +1328,25 @@ describe('the three pages behind This event', () => {
     ]);
   });
 
+  it('show the list alone until somebody is invited, then the replies with their noughts', () => {
+    const { guests } = TOLD.planningUnsent;
+    const shown = (counts: Partial<typeof guests>) => {
+      const { event, listed } = pageShownOf({
+        ...TOLD.planningUnsent,
+        guests: { ...guests, ...counts },
+      });
+
+      return [event.guests, listed];
+    };
+
+    expect(shown({})).toEqual([null, 156]);
+    expect(shown({ list: 0 })).toEqual([null, null]);
+    expect(shown({ invited: 1, noReply: 1 })).toEqual([
+      { coming: 0, notReplied: 1, cantMake: 0 },
+      156,
+    ]);
+  });
+
   it('show another event as itself, on the day and after it', () => {
     const gala = pageShownOf(TOLD.dayLarge).event;
     const dinner = pageShownOf(TOLD.small).event;
@@ -1375,7 +1403,7 @@ describe('the three pages behind This event', () => {
       status: 'Live',
       dateShort: 'Thu 5 to Sat 7 Nov',
       hosts: ['Adaeze Obi'],
-      guests: { coming: 0, notReplied: 0, cantMake: 0 },
+      guests: null,
     });
     seenAs('setupEndedNoHost', null);
     expect(seenOf('setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);

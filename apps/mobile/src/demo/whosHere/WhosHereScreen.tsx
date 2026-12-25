@@ -73,9 +73,11 @@ import {
   stationsTonight,
   time,
   toastWords,
+  undoMove,
+  undoable,
   whStateOf,
 } from './WhosHereModel.ts';
-import { Chip, CloseX, MarkLine, PersonRow, StationTile } from './WhosHereParts.tsx';
+import { Chip, CloseX, CoverOff, MarkLine, PersonRow, StationTile } from './WhosHereParts.tsx';
 
 const ADD_MS = 900;
 const MOBILE_MS = 700;
@@ -139,6 +141,17 @@ function WhosHere({ start }: { start: WhStateName }) {
   }
 
   const close = (): void => finish(s);
+
+  function undo(): void {
+    const { next, said } = undoMove(s);
+    setS(next);
+    if (said != null) readOut(said);
+  }
+
+  function closeToast(): void {
+    const gone = s.toast;
+    setS((x) => (x.toast === gone ? { ...x, toast: null } : x));
+  }
 
   const lead = s.role === 'station';
   const dropOne = firstCoverer(s);
@@ -276,7 +289,8 @@ function WhosHere({ start }: { start: WhStateName }) {
       {toast !== '' && (
         <PageToast
           words={toast}
-          onClose={() => setS({ ...s, toast: null })}
+          action={undoable(s) == null ? null : { label: 'Undo', onPress: undo }}
+          onClose={closeToast}
           bottom={insets.bottom + tokens.spaceXl}
         />
       )}
@@ -430,11 +444,13 @@ function Body({
                     <SecondaryButton
                       label={W.cover(r.p.station)}
                       onPress={() => apply(openCover(s, r.p.id))}
+                      off={!movesNow(s)}
                       stacked={phone}
                       ref={(v) => keep(refs, `cover|${r.p.id}`, v)}
                       testID={`wh.cover.${r.p.id}`}
                     />
                   )}
+                  {r.canCover && !movesNow(s) && <CoverOff phone={phone} />}
                   {r.p.phone !== '' ? (
                     <SecondaryButton
                       label={W.call}

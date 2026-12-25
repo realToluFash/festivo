@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   STATE_NAMES,
   type Staffer,
+  type WhState,
   NEW_LEAD,
   W,
   WALK_ON,
@@ -40,6 +41,8 @@ import {
   showsDoor,
   stationsTonight,
   toastWords,
+  undoMove,
+  undoable,
   whStateOf,
 } from './WhosHereModel.ts';
 
@@ -393,6 +396,70 @@ describe('Cover with the connection lost', () => {
     expect(moveChosen(lost)).toBe(lost);
     expect([lost.toast, lost.sheet?.kind]).toEqual([null, 'cover']);
     expect([back.sheet, back.toast?.kind]).toEqual([null, 'moved']);
+  });
+});
+
+describe('Undo after Cover', () => {
+  const placed = (s: WhState) => s.list.map((p) => [p.id, p.station, p.movedFrom]);
+
+  it('puts the person and the lead back, drops the row’s cover and says so', () => {
+    const start = seed('populated');
+    const moved = moveChosen(choose(openCover(start, 4), 5));
+    const { next, said } = undoMove(moved);
+
+    expect(said).toBe('Undone. Grace Okon is back on Section A.');
+    expect(placed(next)).toEqual(placed(start));
+    expect(next.leads).toEqual(start.leads);
+    expect(notHere(next).find((r) => r.p.id === 4)).toMatchObject({ coveredBy: [], nobody: true });
+    expect([next.toast, toastWords(next)]).toEqual([null, '']);
+  });
+
+  it('puts somebody covered twice back on the station before, not the first', () => {
+    const once = moveChosen(choose(openCover(seed('populated'), 4), 12));
+    const twice = moveChosen(choose(openCover(once, 7), 12));
+
+    expect(placed(undoMove(twice).next)).toEqual(placed(once));
+  });
+
+  it('says when they go back to no station', () => {
+    const start = seed('populated');
+    const list = start.list.map((p) => (p.id === 12 ? { ...p, station: '' } : p));
+    const moved = moveChosen(choose(openCover({ ...start, list }, 4), 12));
+
+    expect(undoMove(moved).said).toBe('Undone. Samuel Okafor is not assigned to any station.');
+  });
+
+  it('lets a newer move or a new lead stand', () => {
+    const cases = [
+      [
+        'cover_undo_moved',
+        'Not undone. Samuel Okafor was moved again, so the latest move stands.',
+        'Samuel Okafor is on Section B. Bisi Adeyemi is on Door.',
+      ],
+      [
+        'cover_undo_new_lead',
+        'Not undone. The previous station has a new lead, so the move stands.',
+        'Grace Okon is on Section B. Nobody on Section A. Grace Okon left Section A, so it has no lead now.',
+      ],
+    ] as const;
+
+    for (const [state, refused, before] of cases) {
+      const s = seed(state);
+      const { next, said } = undoMove(s);
+
+      expect([toastWords(s), toastWords(next), said]).toEqual([before, refused, null]);
+      expect([next.list, next.leads]).toEqual([s.list, s.leads]);
+      expect(undoable(next)).toBeNull();
+    }
+  });
+
+  it('is offered after a move alone, and only over a connection', () => {
+    const lost: WhState = { ...seed('covered'), system: 'stale' };
+
+    expect(undoable(seed('covered'))).toMatchObject({ id: 12, from: 'Door' });
+    expect(undoable(seed('clocked_in'))).toBeNull();
+    expect(undoable(lost)).toBeNull();
+    expect(undoMove(lost)).toEqual({ next: lost, said: null });
   });
 });
 

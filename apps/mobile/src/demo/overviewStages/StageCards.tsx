@@ -1,5 +1,5 @@
-import { Fragment, type ReactNode, type RefObject, useState } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Fragment, type ReactNode, type RefObject, useRef, useState } from 'react';
+import { Pressable, type PressableProps, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -45,7 +45,17 @@ import {
 import type { ComingRow, StageSample } from './overviewStagesSample.ts';
 import { BOARD, JEWELS, jewelFill } from './overviewStagesTokens.ts';
 
-export type Open = (to: Destination) => void;
+/** `from` is what was pressed: a form or a question opened over the page hands focus back to it. */
+export type Open = (to: Destination, from?: ViewInstance | null) => void;
+
+function Opener({
+  onOpen,
+  ...rest
+}: Omit<PressableProps, 'onPress' | 'ref'> & { onOpen: (from: ViewInstance | null) => void }) {
+  const self = useRef<ViewInstance>(null);
+
+  return <Pressable {...rest} ref={self} onPress={() => onOpen(self.current)} />;
+}
 
 const COVER_GOES_UNDER = 1.6;
 const SECONDARY = tokens.colorInkSecondary;
@@ -332,8 +342,8 @@ function NeedLine({
     );
 
   const words = (
-    <Pressable
-      onPress={() => open(to)}
+    <Opener
+      onOpen={(from) => open(to, from)}
       style={({ pressed }) => [styles.need, styles.grow, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={heardNeed(row)}
@@ -341,7 +351,7 @@ function NeedLine({
     >
       {inside}
       {station == null && <Chevron />}
-    </Pressable>
+    </Opener>
   );
   if (station == null) return <View style={styles.row}>{words}</View>;
 
@@ -428,7 +438,7 @@ export function SetUpCard({ setUp, open }: { setUp: SetUp; open: Open }) {
             <JewelButton
               label={STEP[step].label}
               glyph={STEP[step].glyph}
-              onPress={() => open(STEP[step].opens)}
+              onPress={(from) => open(STEP[step].opens, from)}
             />
           )}
         </View>
@@ -484,8 +494,8 @@ function SetUpRows({ rows, open }: { rows: readonly SetUpRow[]; open: Open }) {
             {inside}
           </View>
         ) : (
-          <Pressable
-            onPress={() => open(to)}
+          <Opener
+            onOpen={(from) => open(to, from)}
             style={({ pressed }) => [styles.setUpRow, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel={row.heard}
@@ -493,7 +503,7 @@ function SetUpRows({ rows, open }: { rows: readonly SetUpRow[]; open: Open }) {
           >
             {inside}
             <Chevron />
-          </Pressable>
+          </Opener>
         )}
       </Fragment>
     );
@@ -803,11 +813,11 @@ export function JewelButton({
 }: {
   label: string;
   glyph?: StageGlyph | null;
-  onPress: () => void;
+  onPress: (from: ViewInstance | null) => void;
 }) {
   return (
-    <Pressable
-      onPress={onPress}
+    <Opener
+      onOpen={onPress}
       style={({ pressed }) => [styles.button, jewelFill('violet'), pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -817,7 +827,7 @@ export function JewelButton({
       <Words size={16} line={1.2} weight="semibold" ink={tokens.colorInkOnDark}>
         {label}
       </Words>
-    </Pressable>
+    </Opener>
   );
 }
 

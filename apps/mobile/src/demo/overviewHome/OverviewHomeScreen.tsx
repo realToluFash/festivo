@@ -279,7 +279,7 @@ function peopleCards({ event, listed, edits }: PageShown): Halves {
           glyph="users"
           label="On the list"
           value={String(listed)}
-          onPress={open('people-add-guests')}
+          onPress={open('people-listed')}
           testID="demo.overviewHome.people.listed"
         />
       </SectionCard>

@@ -3,6 +3,7 @@ import { wallDay } from '@soirely/domain';
 import { type Shown, shownEvent } from '../events/EventsModel.ts';
 import { type SampleEvent, sampleEvent } from '../events/EventsSample.ts';
 import type { RoomStateName } from '../service/ServiceRoomModel.ts';
+import { refusedWords } from '../whosHere/WhosHereModel.ts';
 import {
   type Figure,
   type Move,
@@ -23,7 +24,6 @@ import {
   dayWords,
   nextMove,
   planningNeeds,
-  refusedWords,
   setUpOf,
   stageOf,
   staffFacts,

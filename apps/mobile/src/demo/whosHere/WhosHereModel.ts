@@ -22,6 +22,8 @@ export interface Staffer {
   movedFrom?: { station: string; at: number };
   /** Who Cover moved onto this person's station for them, in move order. */
   coveredBy?: number[];
+  /** The number of the move that put them where they are: an Undo reverses that move and no later one. */
+  placedBy?: number;
 }
 
 export interface DoorForm {
@@ -51,8 +53,17 @@ export type Sheet =
   | { kind: 'hasLink'; id: number; via: Via; again: boolean }
   | { kind: 'mobile'; id: number; form: MobileForm };
 
-export type Toast =
-  { kind: 'moved'; id: number; from: string; lead?: boolean } | { kind: 'in'; id: number };
+export interface Moved {
+  kind: 'moved';
+  id: number;
+  from: string;
+  to: string;
+  move: number;
+  lead?: boolean;
+  before?: Staffer['movedFrom'];
+}
+
+export type Toast = Moved | { kind: 'in'; id: number } | { kind: 'refused'; words: string };
 
 export interface WhState {
   list: Staffer[];
@@ -173,6 +184,8 @@ export const STATE_NAMES = [
   'cover_lead_moved',
   'covered_twice',
   'covered_dropped',
+  'cover_undo_moved',
+  'cover_undo_new_lead',
   'lost_lead_return',
   'lost_lead_sheet_open',
   'cover',
@@ -300,11 +313,14 @@ export function seed(k: WhStateName): WhState {
 
   switch (k) {
     case 'covered':
+    case 'cover_undo_moved':
       person(12).station = 'Section B';
       person(12).movedFrom = { station: 'Door', at: at(18, 4) };
+      person(12).placedBy = 1;
       person(4).coveredBy = [12];
-      s.toast = { kind: 'moved', id: 12, from: 'Door' };
-      break;
+      s.toast = { kind: 'moved', id: 12, from: 'Door', to: 'Section B', move: 1 };
+      if (k === 'covered') break;
+      return { ...moveInStations(s, 12, 'Bar'), toast: s.toast };
     case 'cover_lead':
       s.sheet = { kind: 'cover', target: 4, chosen: null, tried: false, failed: false };
       s.opener = 'cover|4';
@@ -312,12 +328,22 @@ export function seed(k: WhStateName): WhState {
     case 'cover_lead_moved':
     case 'covered_twice':
     case 'covered_dropped':
+    case 'cover_undo_new_lead':
       person(5).station = 'Section B';
       person(5).movedFrom = { station: LEAD.station, at: at(18, 4) };
       person(4).coveredBy = [5];
+      person(5).placedBy = 1;
       delete s.leads[LEAD.station];
-      s.toast = { kind: 'moved', id: 5, from: LEAD.station, lead: true };
-      if (k === 'cover_lead_moved') break;
+      s.toast = {
+        kind: 'moved',
+        id: 5,
+        from: LEAD.station,
+        to: 'Section B',
+        move: 1,
+        lead: true,
+      };
+      if (k === 'cover_undo_new_lead') s.leads[LEAD.station] = NEW_LEAD;
+      if (k === 'cover_lead_moved' || k === 'cover_undo_new_lead') break;
       list.push({
         id: SECOND_COVER.id,
         name: SECOND_COVER.name,
@@ -329,9 +355,16 @@ export function seed(k: WhStateName): WhState {
         here: true,
         inAt: at(17, 25),
         movedFrom: { station: SECOND_COVER.from, at: at(18, 5) },
+        placedBy: 2,
       });
       person(4).coveredBy = [5, SECOND_COVER.id];
-      s.toast = { kind: 'moved', id: SECOND_COVER.id, from: SECOND_COVER.from };
+      s.toast = {
+        kind: 'moved',
+        id: SECOND_COVER.id,
+        from: SECOND_COVER.from,
+        to: 'Section B',
+        move: 2,
+      };
       if (k === 'covered_twice') break;
       person(5).station = 'Pass';
       s.toast = null;
@@ -836,6 +869,7 @@ export function moveChosen(s: WhState): WhState {
   if (s.failNext) return { ...s, sheet: { ...s.sheet, failed: true }, failNext: false };
   const from = mover.station;
   const led = s.leads[from] === mover.id;
+  const move = nextMove(s);
   const leads = { ...s.leads };
   if (led) delete leads[from];
   return {
@@ -843,19 +877,95 @@ export function moveChosen(s: WhState): WhState {
     leads,
     list: s.list.map((q) =>
       q.id === mover.id
-        ? { ...q, station: t.station, movedFrom: { station: from, at: s.clock } }
+        ? {
+            ...q,
+            station: t.station,
+            movedFrom: { station: from, at: s.clock },
+            placedBy: move,
+          }
         : q.id === t.id
           ? { ...q, coveredBy: [...(q.coveredBy ?? []).filter((x) => x !== mover.id), mover.id] }
           : q,
     ),
     sheet: null,
-    toast: { kind: 'moved', id: mover.id, from, lead: led },
+    toast: {
+      kind: 'moved',
+      id: mover.id,
+      from,
+      to: t.station,
+      move,
+      lead: led,
+      ...(mover.movedFrom == null ? {} : { before: mover.movedFrom }),
+    },
   };
+}
+
+function nextMove(s: WhState): number {
+  return 1 + Math.max(0, ...s.list.map((p) => p.placedBy ?? 0));
+}
+
+export type UndoRefusal = 'movedAgain' | 'newLead';
+
+export function undoneWords(name: string, station: string | null): string {
+  return station == null
+    ? `Undone. ${name} is not assigned to any station.`
+    : `Undone. ${name} is back on ${station}.`;
+}
+
+export function refusedWords(refusal: UndoRefusal, name: string): string {
+  return refusal === 'newLead'
+    ? 'Not undone. The previous station has a new lead, so the move stands.'
+    : `Not undone. ${name} was moved again, so the latest move stands.`;
+}
+
+export function undoable(s: WhState): Moved | null {
+  return s.toast?.kind === 'moved' && s.role !== 'station' && movesNow(s) ? s.toast : null;
+}
+
+/** `said` is for a screen reader alone: the page shows no message for an Undo that worked. */
+export function undoMove(s: WhState): { next: WhState; said: string | null } {
+  const moved = undoable(s);
+  const person = moved == null ? undefined : byId(s, moved.id);
+  if (moved == null || person == null) return { next: s, said: null };
+  const { from, lead, move, before } = moved;
+  const refusal: UndoRefusal | null =
+    person.placedBy !== move
+      ? 'movedAgain'
+      : lead === true && s.leads[from] != null
+        ? 'newLead'
+        : null;
+  if (refusal != null)
+    return {
+      next: { ...s, toast: { kind: 'refused', words: refusedWords(refusal, person.name) } },
+      said: null,
+    };
+  const { movedFrom: _, ...rest } = person;
+  const back: Staffer = {
+    ...rest,
+    station: from,
+    placedBy: nextMove(s),
+    ...(before == null ? {} : { movedFrom: before }),
+  };
+
+  return {
+    next: {
+      ...s,
+      leads: lead === true ? { ...s.leads, [from]: person.id } : s.leads,
+      list: s.list.map((q) => (q.id === person.id ? back : withoutCoverer(q, person.id))),
+      toast: null,
+    },
+    said: undoneWords(person.name, from === '' ? null : from),
+  };
+}
+
+function withoutCoverer(q: Staffer, id: number): Staffer {
+  return q.coveredBy == null ? q : { ...q, coveredBy: q.coveredBy.filter((x) => x !== id) };
 }
 
 export function toastWords(s: WhState): string {
   const o = s.toast;
   if (o == null) return '';
+  if (o.kind === 'refused') return o.words;
   const p = byId(s, o.id);
   if (p == null) return '';
   if (o.kind === 'in') return `${p.name} clocked in at ${time(p.inAt ?? s.clock)}.`;
@@ -865,7 +975,7 @@ export function toastWords(s: WhState): string {
       ? `${W.nobodyOn(o.from)}.`
       : `${andList(left)} ${left.length > 1 ? 'are' : 'is'} on ${o.from}.`;
   const lead = o.lead === true ? ` ${W.leftLead(p.name, o.from)}` : '';
-  return `${p.name} is on ${p.station}. ${rest}${lead}`;
+  return `${p.name} is on ${o.to}. ${rest}${lead}`;
 }
 
 /** The screen-reader label of a Cover row: each warning its own sentence (WCAG 2.2 SC 1.3.1). */
@@ -891,11 +1001,7 @@ export function moveInStations(s: WhState, id: number, station: string): WhState
     ...s,
     leads,
     list: s.list.map((q) =>
-      q.id === id
-        ? { ...q, station }
-        : q.coveredBy == null
-          ? q
-          : { ...q, coveredBy: q.coveredBy.filter((x) => x !== id) },
+      q.id === id ? { ...q, station, placedBy: nextMove(s) } : withoutCoverer(q, id),
     ),
     toast: null,
   };

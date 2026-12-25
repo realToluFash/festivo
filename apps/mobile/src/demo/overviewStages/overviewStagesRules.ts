@@ -1,7 +1,7 @@
 import { wallDay, wallDayNumber } from '@soirely/domain';
 
 import { daysFrom } from '../../kit/today.ts';
-import { W } from '../whosHere/WhosHereModel.ts';
+import { type UndoRefusal, W } from '../whosHere/WhosHereModel.ts';
 
 export const STAGE_STATES = [
   'setup',
@@ -211,7 +211,6 @@ export const WORDS = {
   nothingNeedsYou: 'Nothing needs you',
   nothingComing: 'Nothing coming up. Every date on this event has passed.',
   needsConnection: W.needsConnection,
-  onNoStation: 'On no station',
   loading: 'Loading the event…',
   failed: 'The event did not load. Check your connection and try again.',
   serviceNotStarted: 'Service hasn’t started',
@@ -519,8 +518,6 @@ export function cover(
   };
 }
 
-export type UndoRefusal = 'movedAgain' | 'newLead';
-
 export function undoCover(
   staff: readonly Staffer[],
   move: Move,
@@ -539,16 +536,6 @@ export function undoCover(
 
 export function coveredWords(name: string, station: string): string {
   return `${name} is on ${station}.`;
-}
-
-export function undoneWords(name: string, station: string | null): string {
-  return station == null ? `${name}. ${WORDS.onNoStation}.` : coveredWords(name, station);
-}
-
-export function refusedWords(refusal: UndoRefusal, name: string): string {
-  return refusal === 'newLead'
-    ? 'Not undone. The previous station has a new lead, so the move stands.'
-    : `Not undone. ${name} was moved again, so the latest move stands.`;
 }
 
 function lateWords(late: number): string {

@@ -16,7 +16,7 @@ import { reachOf } from '../events/MakeLive.ts';
 import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
 import { replyBySaved } from '../events/ReplyBy.ts';
 import { EventsShell } from '../events/Route.tsx';
-import { type WhState, closeSheet } from '../whosHere/WhosHereModel.ts';
+import { type WhState, closeSheet, refusedWords, undoneWords } from '../whosHere/WhosHereModel.ts';
 import { CoverSheet } from '../whosHere/WhosHereScreen.tsx';
 import {
   ComingUpCard,
@@ -48,9 +48,7 @@ import {
   doorHref,
   hrefOf,
   largerTextGrowth,
-  refusedWords,
   undoCover,
-  undoneWords,
 } from './overviewStagesRules.ts';
 import {
   ASKED,
@@ -94,7 +92,9 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const say = useAnnounce();
-  const opener = useRef<ViewInstance | null>(null);
+  const coverOpener = useRef<ViewInstance | null>(null);
+  const formOpener = useRef<ViewInstance | null>(null);
+  const askOpener = useRef<ViewInstance | null>(null);
   const [told, setTold] = useState(() => TOLD[state]);
   const [bar, setBar] = useState<BarStart | null>(() => BARS[state] ?? null);
   const [barHeight, setBarHeight] = useState<number | null>(null);
@@ -124,11 +124,15 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
   const openForm = (part: EditPart) =>
     setForm((last) => ({ part, round: (last?.round ?? 0) + 1, open: true }));
   const closeForm = () => setForm((last) => (last == null ? null : { ...last, open: false }));
-  const open: Open = (to) => {
+  const open: Open = (to, from = null) => {
     const part = FORMS.find((one) => one === to);
-    if (part != null) openForm(part);
-    else if (to === 'makeLive') live.open(told.event.hosts.length === 0);
-    else router.push(hrefOf(to, told.serviceDemo) as Href);
+    if (part != null) {
+      formOpener.current = from;
+      openForm(part);
+    } else if (to === 'makeLive') {
+      askOpener.current = from;
+      live.open(told.event.hosts.length === 0);
+    } else router.push(hrefOf(to, told.serviceDemo) as Href);
   };
   const saved = (next: SampleEvent, moved?: string) => {
     setTold((last) => ({ ...last, event: next, replyBy: moved ?? last.replyBy }));
@@ -222,7 +226,7 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
             open={open}
             onCover={onCover}
             onRetry={onRetry}
-            coverRef={opener}
+            coverRef={coverOpener}
           />
         )}
       </StageFrame>
@@ -234,7 +238,7 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
           event={told.event}
           start={null}
           locale={locale}
-          opener={opener}
+          opener={formOpener}
           onClose={closeForm}
           onSaved={saved}
           replyBy={told.replyBy}
@@ -250,12 +254,15 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
         whatsApp={{ reminders: 0, missed: 0 }}
         name={told.event.name}
         hosts={told.event.hosts}
-        opener={opener}
+        opener={askOpener}
         onKeep={live.keep}
         onConfirm={live.confirm}
         onTyped={live.typed}
         onSend={live.send}
         onChangeDates={() => {
+          // The question gives way to the form, so only the form hands focus back, to what opened the question.
+          formOpener.current = askOpener.current;
+          askOpener.current = null;
           live.keep();
           openForm('dates');
         }}
@@ -263,7 +270,7 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
       {covering != null && (
         <CoverSheet
           s={sheetOn(covering.sheet, connected)}
-          opener={opener}
+          opener={coverOpener}
           apply={(sheet) => setCovering({ ...covering, sheet })}
           close={() => setCovering({ ...covering, sheet: closeSheet(covering.sheet) })}
           finish={moved}

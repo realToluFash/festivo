@@ -4,7 +4,7 @@ import { manageOf } from '../../kit/eventOverview.ts';
 import { TYPE_WORDS, currencyRows } from '../events/EventsSample.ts';
 import type { PageShown } from '../overviewHome/overviewHomeRules.ts';
 import { sampleOnEvent } from '../people/PeopleSample.ts';
-import { dayWords, hrefOf, stageOf, timeWords, whenWords } from './overviewStagesRules.ts';
+import { dayWords, hrefOf, timeWords, whenWords } from './overviewStagesRules.ts';
 import { type Told, isTheWedding } from './overviewStagesSample.ts';
 
 /** The wedding's own team, as People has it; another event has the organisation's members without the venue's own coordinator. */
@@ -42,7 +42,7 @@ export function pageShownOf(told: Told): PageShown {
       hosts: event.hosts,
       team: teamOf(told),
       guests:
-        stageOf({ draft, ...event }, told.now) === 'setup'
+        guests.invited === 0
           ? null
           : { coming: guests.coming, notReplied: guests.noReply, cantMake: guests.notComing },
     },

@@ -187,6 +187,7 @@ export const DESTINATIONS = {
   'next-reply-by': { title: 'Reply by', thing: 'Replies close', opens: 'the Reply by form' },
   'menu-edit': { title: 'Edit', thing: 'Edit in the page actions', opens: 'the event form' },
   'menu-share': { title: 'Share', thing: 'Share in the page actions', opens: 'the share sheet' },
+  'people-listed': { title: 'Guests', thing: 'On the list', opens: 'Guests' },
   'people-coming': { title: 'Guests', thing: 'Coming', opens: 'Guests, filtered to Coming' },
   'people-not-replied': {
     title: 'Guests',
