@@ -47,7 +47,6 @@ export const BOARD = {
   colorReplyMaybe: '#B7791F',
   colorReplyMaybeFill: '#FBF1DC',
   colorReplyMaybeInk: '#8A5A12',
-  colorOnCover: tokens.colorInkOnDark,
   colorCoverPill: 'rgba(255,255,255,0.22)',
   colorNowRing: 'rgba(196,43,28,0.55)',
   colorSun: '#F5B83D',
