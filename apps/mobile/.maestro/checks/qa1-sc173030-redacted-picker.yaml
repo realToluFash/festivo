@@ -1,0 +1,27 @@
+# sc-173030: the redacted Change guest picker in the Messages demo, state ${STATE} (severalSendersAlike or severalSendersNoAddresses), seen by Tunde Bakare without guests.manage: the conversation, Change guest, Which sender?, then the first sender.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.changeGuest'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: qa1-sc173030-redacted-conversation
+- tapOn:
+    id: 'messages.changeGuest'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.sender.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: qa1-sc173030-redacted-which-sender
+- tapOn:
+    id: 'messages.match.sender.*'
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.search'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: qa1-sc173030-redacted-first-sender

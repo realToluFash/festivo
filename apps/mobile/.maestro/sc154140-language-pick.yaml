@@ -1,0 +1,7 @@
+# sc-154140: on the signed-out start screen, open the language chip (whatever it reads) and screenshot the list. Screenshot: languages.
+appId: host.exp.Exponent
+---
+- tapOn: '(Português|Español|Français|English)'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: languages

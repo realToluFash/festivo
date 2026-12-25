@@ -1,0 +1,44 @@
+# sc-157591: on the release build, sign in and leave ${EV} on Service, Plan, upright, for keys sent with adb. Vars: EMAIL, PASSWORD, EV.
+appId: com.soirely.app
+---
+- launchApp:
+    appId: com.soirely.app
+    stopApp: true
+- extendedWaitUntil:
+    visible: '.*(Email|email|e-mail|E-mail).*'
+    timeout: 60000
+- runFlow:
+    when:
+      visible:
+        id: 'welcome.email'
+    commands:
+      - tapOn:
+          id: 'welcome.email'
+- extendedWaitUntil:
+    visible:
+      id: 'signIn.email'
+    timeout: 30000
+- tapOn:
+    id: 'signIn.email'
+- eraseText: 120
+- inputText: ${EMAIL}
+- tapOn:
+    id: 'signIn.password'
+- eraseText: 120
+- inputText: ${PASSWORD}
+- tapOn:
+    id: 'signIn.submit'
+- runFlow:
+    when:
+      visible: 'Save Password?'
+    commands:
+      - tapOn: 'Not Now'
+- waitForAnimationToEnd
+- setOrientation: PORTRAIT
+- openLink: soirely://events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'room.view.plan' }, timeout: 30000 }
+- tapOn: { id: 'room.view.plan' }
+- extendedWaitUntil: { visible: { id: 'room.plan' }, timeout: 10000 }
+- takeScreenshot: plan

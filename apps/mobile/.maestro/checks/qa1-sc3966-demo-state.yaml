@@ -1,0 +1,18 @@
+# sc-3966: the app demo's Messaging state ${STATE}, at ${ORIENT}, for a side-by-side pair. Needs ${STATE}, ${LAYOUT}, ${ORIENT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${STATE}-${LAYOUT}
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- takeScreenshot: demo2-${STATE}-${LAYOUT}

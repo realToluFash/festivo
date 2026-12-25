@@ -1,0 +1,10 @@
+# sc-111057: Events > Upcoming, the first card is the Paused event; screenshot its line and whether Resume shows.
+# Needs ${METRO_URL}, signed in as a Can view Member of an organisation holding "Ended Draft", "Paused Gala" and a guest "Funke Bello" (README, sc-111057).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: '.*Paused Gala.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: '{{t:eventsScreen.nextResumeReader}}'
+- assertNotVisible: { id: 'events.card.step' }
+- takeScreenshot: upcoming-card

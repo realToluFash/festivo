@@ -1,0 +1,145 @@
+# sc-199878 (qa3): on a phone on its side in EV, a New message (or, with MID, a follow-up to it) typed with the keys up, then Send refused: by the Soirely stop notice (MODE=stop), or because the API is stopped through the harness (batch/helper.js) after the 1-keysup shot (MODE=offline). The refusal leaves the keys down, a drag brings Send into sight, a second Send is refused the same way, then Subject and Message are tapped in turn. Shots named by TAG.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: LANDSCAPE_LEFT
+- runFlow:
+    when:
+      true: ${MID != 'none'}
+    commands:
+      - openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MID}
+      - extendedWaitUntil:
+          visible:
+            id: messages.mini
+          timeout: 35000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: messages.mini
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            notVisible:
+              id: messages.body
+          commands:
+            - tapOn:
+                point: 20%,89%
+- runFlow:
+    when:
+      true: ${MID == 'none'}
+    commands:
+      - openLink: ${METRO_URL}/--/events/${EV}?area=messages
+      - runFlow:
+          when:
+            visible:
+              id: messages.conversation.back
+          commands:
+            - tapOn:
+                id: messages.conversation.back
+            - waitForAnimationToEnd
+      - extendedWaitUntil:
+          visible:
+            id: 'messages\.(new|mini)'
+          timeout: 35000
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            visible:
+              id: messages.new
+          commands:
+            - tapOn:
+                id: messages.new
+      - runFlow:
+          when:
+            notVisible:
+              id: messages.subject
+          commands:
+            - tapOn:
+                id: messages.mini
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefused-0-opened
+- tapOn:
+    id: messages.body
+- inputText: See you all at 17:00
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefused-1-keysup
+- runFlow:
+    when:
+      true: ${MODE == 'offline'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /api?to=stopped
+- tapOn:
+    id: messages.send
+- runFlow:
+    when:
+      true: ${MODE == 'offline'}
+    commands:
+      - extendedWaitUntil:
+          visible: '{{t:eventMessages.figuresFailed}}'
+          timeout: 45000
+- extendedWaitUntil:
+    visible: 'never on screen'
+    timeout: 1500
+    optional: true
+- assertNotVisible:
+    id: 'messages\.check(\..*)?'
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefused-2-refused
+- swipe:
+    start: 60%,75%
+    end: 60%,35%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefused-3-dragged-up
+- tapOn:
+    id: messages.send
+    optional: true
+- extendedWaitUntil:
+    visible: 'never on screen'
+    timeout: 3500
+    optional: true
+- assertNotVisible:
+    id: 'messages\.check(\..*)?'
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefused-4-send-again
+- swipe:
+    start: 60%,45%
+    end: 60%,85%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefused-5-dragged-down
+- tapOn:
+    id: messages.subject
+    optional: true
+- extendedWaitUntil:
+    visible: 'never on screen'
+    timeout: 1200
+    optional: true
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefused-6-subject-tapped
+- tapOn:
+    id: messages.body
+- extendedWaitUntil:
+    visible: 'never on screen'
+    timeout: 1200
+    optional: true
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landrefused-7-message-tapped
