@@ -37,12 +37,25 @@ final readonly class OnboardingGate implements OnboardingGateInterface
         'join_offers',
         // Somebody registered from a request link asks before they have an organisation (sc-562); it checks verified itself.
         'request_links_ask',
+        // Anybody may delete their account, one never finished included (sc-206806).
+        'account_deletion',
+        'account_deletion_phone_code',
+        'account_deletion_proof',
+        'account_deletion_apple',
+        'account_deletion_apple_discard',
+        'account_deletion_accept',
     ];
 
     /** Besides the events it holds a grant on, all a door code's account (sc-72) may reach. */
     public const array DEVICE_REACHES = [
         'auth_me',
         'auth_locale',
+        'account_deletion',
+        'account_deletion_phone_code',
+        'account_deletion_proof',
+        'account_deletion_apple',
+        'account_deletion_apple_discard',
+        'account_deletion_accept',
     ];
 
     public function __construct(

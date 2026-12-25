@@ -525,7 +525,7 @@ final class StaffingErasureTest extends ApiTestCase
                 'absence:' . $id,
                 Trigger::at(new DateTimeImmutable('2026-12-01T00:00:00+00:00')),
                 Audience::membersOfEvent($this->organisation->getId(), $event->getId(), Permission::StaffManage),
-                ShiftAbsenceNotice::payload($event, 'Kunle Ajayi', 'Bartender', $event->getStartsAt(), $event->getEndsAt(), true),
+                ShiftAbsenceNotice::payload($event, $this->owner, 'Kunle Ajayi', 'Bartender', $event->getStartsAt(), $event->getEndsAt(), true),
                 $event,
             );
         }

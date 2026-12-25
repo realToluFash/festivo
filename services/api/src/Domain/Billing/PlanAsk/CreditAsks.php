@@ -48,7 +48,7 @@ final readonly class CreditAsks
             $organisation,
             $by,
             fn (): Closure => function (User $owner, string $address) use ($organisation, $by, $event): void {
-                $this->planAskMailer->aboutCredits($owner, $address, $organisation, $by->getName(), $event);
+                $this->planAskMailer->aboutCredits($owner, $address, $organisation, $by, $event);
             },
         );
     }

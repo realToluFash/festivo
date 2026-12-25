@@ -44,12 +44,17 @@ vi.mock('./config.ts', () => ({
       authorizeUrl: 'http://oidc.test/apple/authorize',
       tokenUrl: 'http://oidc.test/apple/token',
       clientId: 'soirely-app',
+      servicesId: 'soirely-web',
     },
   },
 }));
 vi.mock('./api.ts', () => ({ api: { signInWithProvider, startProviderAttempt } }));
 vi.mock('./appleSheet.ts', () => ({ appleSheetClosed: () => false }));
-vi.mock('expo-apple-authentication', () => ({}));
+const sheet = vi.hoisted(() => ({ isAvailableAsync: vi.fn(), signInAsync: vi.fn() }));
+vi.mock('expo-apple-authentication', () => ({
+  AppleAuthenticationScope: { FULL_NAME: 0, EMAIL: 1 },
+  ...sheet,
+}));
 vi.mock('expo-web-browser', () => ({ openAuthSessionAsync }));
 vi.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
@@ -58,7 +63,11 @@ vi.mock('expo-crypto', () => ({
   getRandomBytes: (size: number) => crypto.getRandomValues(new Uint8Array(size)),
 }));
 
-const { signInWithProvider: signIn, confirmWithProvider } = await import('./providerSignIn.ts');
+const {
+  signInWithProvider: signIn,
+  confirmForDeletion,
+  confirmWithProvider,
+} = await import('./providerSignIn.ts');
 const { isAwaitedReturn } = await import('./providerReturn.ts');
 
 const chooser =
@@ -306,4 +315,41 @@ describe("the sandbox's return on the app's scheme (sc-169930)", () => {
       expect(isAwaitedReturn(callback)).toBe(false);
     },
   );
+});
+
+describe('Apple, to delete the account (sc-206806)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    platform.OS = 'ios';
+  });
+
+  it('keeps the code the sheet gives, which the API needs to disconnect Soirely', async () => {
+    sheet.isAvailableAsync.mockResolvedValue(true);
+    sheet.signInAsync.mockResolvedValue({
+      identityToken: 'id',
+      authorizationCode: 'code-1',
+      fullName: null,
+    });
+
+    await expect(confirmForDeletion('apple')).resolves.toMatchObject({
+      idToken: 'id',
+      authorizationCode: 'code-1',
+    });
+  });
+
+  it("leaves the browser's code for the API to redeem as the web's client", async () => {
+    sheet.isAvailableAsync.mockResolvedValue(false);
+    openAuthSessionAsync.mockImplementation(async (url: string) => {
+      const asked = new URL(url).searchParams;
+      expect(asked.get('client_id')).toBe('soirely-web');
+
+      return { type: 'success', url: `soirely://oauth/apple?code=c1&state=${asked.get('state')}` };
+    });
+
+    await expect(confirmForDeletion('apple')).resolves.toMatchObject({
+      code: 'c1',
+      codeVerifier: expect.any(String),
+      redirectUri: expect.any(String),
+    });
+  });
 });

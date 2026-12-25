@@ -30,6 +30,7 @@ use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
+use App\Locale\FormerMember;
 use App\Locale\GuestLanguage;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
@@ -69,6 +70,7 @@ final readonly class ConversationsController
         private EntityManagerInterface $entityManager,
         private MembershipDirectoryInterface $membershipDirectory,
         private Security $security,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -115,7 +117,7 @@ final readonly class ConversationsController
         $user = $this->user();
         $this->guestPageWriting->setForGuest($guest, $user, $stopped);
 
-        return new JsonResponse(['stop' => GuestPageWriting::stopOf($guest, $user)]);
+        return new JsonResponse(['stop' => GuestPageWriting::stopOf($guest, $user, $this->formerMember)]);
     }
 
     #[Route('/api/events/{eventId}/conversations/{key}/done', name: 'conversations_done', methods: ['PUT'], requirements: ['key' => self::KEY])]

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\User;
 
 use App\Entity\User;
+use App\Http\Access\AccessListener;
 use App\Repository\RefreshTokenRepository;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Event\JWTAuthenticatedEvent;
@@ -33,6 +34,10 @@ final readonly class CallerSession
 
         if (\is_string($session) && Uuid::isValid($session)) {
             $event->getToken()->setAttribute(TokenIssuer::SESSION_CLAIM, $session);
+        }
+
+        if (true === ($event->getPayload()[TokenIssuer::DELETION_CLAIM] ?? null)) {
+            $event->getToken()->setAttribute(AccessListener::DELETION_ONLY, true);
         }
     }
 

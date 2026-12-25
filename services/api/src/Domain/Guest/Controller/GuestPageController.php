@@ -36,6 +36,7 @@ use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\PublicAccess;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
+use App\Locale\FormerMember;
 use App\Locale\SupportedLocales;
 use App\Realtime\SubscriberTokenIssuer;
 use App\Repository\GuestRepository;
@@ -83,6 +84,7 @@ final readonly class GuestPageController
         private MembershipDirectoryInterface $membershipDirectory,
         private Security $security,
         private ClockInterface $clock,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -274,7 +276,7 @@ final readonly class GuestPageController
                 'reply' => null === $reply || GuestReply::NoReply === $reply || null === $repliedAt ? null : [
                     'answer' => $reply->value,
                     'at' => $repliedAt->setTimezone($zone)->format(\DATE_ATOM),
-                    'recordedBy' => $guest->getReplyRecordedBy(),
+                    'recordedBy' => $this->formerMember->named($guest->getReplyRecordedBy()),
                 ],
                 'needs' => $needsOf($guest),
                 'places' => Iter\count($places),

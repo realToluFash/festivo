@@ -15,9 +15,11 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\Uid\Uuid;
 
 /** UK GDPR Art. 5(1)(c) and (e) on what a notice to a member keeps once its send is over (sc-207391). The scheduled row stays: enquiry cleanup and reminders find it by its keys. */
 final readonly class MemberNoticeEraser
@@ -41,12 +43,27 @@ final readonly class MemberNoticeEraser
                 continue;
             }
 
-            foreach ($type->nameKeys() as $key) {
+            foreach (Vec\keys($type->nameKeys()) as $key) {
                 $erased += $this->eraseName($type->name(), $key, $batchSize);
             }
         }
 
         return $erased;
+    }
+
+    /** The account is being deleted: its name goes from every notice at once, sent or still to go, and an empty one is worded as a former member's. The row, its outcome and its clock stay (sc-206806). */
+    public function forget(Uuid $user): void
+    {
+        foreach ($this->notificationRegistry->types() as $type) {
+            foreach ($type instanceof NamesPeopleInterface ? $type->nameKeys() : [] as $name => $account) {
+                if (null !== $account) {
+                    $this->connection->executeStatement(
+                        "UPDATE scheduled_notifications SET payload = jsonb_set(payload, CAST(:name AS text[]), '\"\"', false) WHERE type = :type AND payload #>> CAST(:account AS text[]) = :user",
+                        ['name' => self::path($name), 'type' => $type->name(), 'account' => self::path($account), 'user' => $user->toRfc4122()],
+                    );
+                }
+            }
+        }
     }
 
     /** @return int how many deliveries were deleted; a bell item one of them wrote stays for the bell's own 90 days */
@@ -100,7 +117,7 @@ final readonly class MemberNoticeEraser
                         SELECT s.id
                         FROM scheduled_notifications s
                         WHERE s.type = :type
-                          AND s.payload ->> :key IS NOT NULL
+                          AND s.payload #>> CAST(:key AS text[]) IS NOT NULL
                           AND s.finished_at <= :cutoff
                           AND NOT EXISTS (
                               SELECT 1 FROM notification_deliveries d
@@ -111,17 +128,22 @@ final readonly class MemberNoticeEraser
                         FOR UPDATE OF s SKIP LOCKED
                     )
                     UPDATE scheduled_notifications
-                    SET payload = payload - CAST(:key AS text)
+                    SET payload = payload #- CAST(:key AS text[])
                     FROM batch
                     WHERE scheduled_notifications.id = batch.id
                     SQL,
-                ['type' => $type, 'key' => $key, 'cutoff' => $this->cutoff(), 'batch' => $batchSize],
+                ['type' => $type, 'key' => self::path($key), 'cutoff' => $this->cutoff(), 'batch' => $batchSize],
                 ['cutoff' => Types::DATETIME_IMMUTABLE, 'batch' => ParameterType::INTEGER],
             ));
             $erased += $batch;
         } while ($batch === $batchSize);
 
         return $erased;
+    }
+
+    private static function path(string $key): string
+    {
+        return '{' . Str\replace($key, '.', ',') . '}';
     }
 
     private function cutoff(): DateTimeImmutable

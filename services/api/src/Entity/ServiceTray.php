@@ -48,7 +48,7 @@ class ServiceTray implements ServiceAttributionInterface
     private string $tableKey;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
-    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?User $waiter;
 
     /** @var list<TrayStep> */

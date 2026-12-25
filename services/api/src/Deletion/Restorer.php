@@ -6,9 +6,12 @@ namespace App\Deletion;
 
 use App\Audit\Auditor;
 use App\Doctrine\Interfaces\SoftDeletableInterface;
+use App\Entity\Organisation;
 use App\Enum\Actor;
 use App\Enum\DeletedKind;
+use App\Enum\MembershipStatus;
 use App\Enum\RecordedDeletionKind;
+use App\Enum\SeededRole;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Psl\Str;
@@ -44,6 +47,10 @@ final readonly class Restorer
             throw new RuntimeException(Str\format('Its restore window closed at %s UTC. It cannot be restored.', RestoreWindow::closesAt($deletedAt)->format('Y-m-d H:i:s')));
         }
 
+        if ($deleted instanceof Organisation && !$this->hasOwner($deleted)) {
+            throw new RuntimeException('Every owner of that organisation has deleted their account, so nobody could open it. It cannot be restored.');
+        }
+
         $deleted->setDeletedAt(null);
         $deleted->setDeletedBy(null);
         $this->auditor->record($kind->restored(), $kind->subjectType(), $deleted->getId(), Actor::Agent, null, Str\trim($agent), [
@@ -53,6 +60,22 @@ final readonly class Restorer
         $this->entityManager->flush();
 
         return $deleted;
+    }
+
+    /** An account being deleted never comes back to one (sc-206806). */
+    private function hasOwner(Organisation $organisation): bool
+    {
+        return false !== $this->entityManager->getConnection()->fetchOne(
+            <<<'SQL'
+                SELECT 1
+                FROM   memberships m
+                JOIN   roles r ON r.id = m.role_id AND r.seeded_as = :owner
+                JOIN   users u ON u.id = m.user_id AND u.deletion_accepted_at IS NULL
+                WHERE  m.organisation_id = :organisation AND m.status = :active
+                LIMIT  1
+                SQL,
+            ['owner' => SeededRole::Owner->value, 'active' => MembershipStatus::Active->value, 'organisation' => $organisation->getId()->toRfc4122()],
+        );
     }
 
     private function findDeleted(DeletedKind $kind, Uuid $id): SoftDeletableInterface

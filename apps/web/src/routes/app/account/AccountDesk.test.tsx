@@ -1115,3 +1115,79 @@ describe('Your account’s language (sc-39509)', () => {
     expect(document.activeElement).toBe(radio('Português'));
   });
 });
+
+const TO_DELETE = {
+  ways: { password: true, providers: [], sso: null, phone: null, email: 'folake@ire.events' },
+  twoFactor: null,
+  contact: 'f•••@ire.events',
+  canTell: true,
+  apple: 'not_linked',
+  member: true,
+  leads: true,
+  terms: true,
+  organisations: [],
+};
+const OWNED = {
+  id: 'org_1',
+  name: 'Ire Events',
+  events: 4,
+  guests: 512,
+  members: 8,
+  canTransfer: false,
+};
+
+describe('deleting the account from Your account (sc-206806)', () => {
+  it('asks for the password, then once more, and shows the receipt signed out', async () => {
+    const sent = answering({
+      'GET /api/account/deletion': () => json(TO_DELETE),
+      'POST /api/account/deletion/proof': () =>
+        json({ proof: 'p1', expiresAt: '2099-01-17T12:05:00Z' }),
+      'POST /api/account/deletion': () =>
+        json(
+          {
+            by: '2027-02-16',
+            contact: 'f•••@ire.events',
+            canTell: true,
+            apple: 'not_linked',
+            terms: true,
+          },
+          202,
+        ),
+    });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete your account…' }));
+    fireEvent.change(
+      await within(await screen.findByRole('dialog')).findByLabelText('Your password'),
+      {
+        target: { value: 'a long password' },
+      },
+    );
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Continue' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete my account' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Your account is being deleted' }),
+    ).toBeDefined();
+    expect(sent.find((one) => one.call === 'POST /api/account/deletion')?.body).toEqual({
+      proof: 'p1',
+      withoutApple: false,
+    });
+    await waitFor(() => expect(tokens.access()).toBeNull());
+  });
+
+  it('puts organisations they are the only owner of first, and never deletes past one', async () => {
+    const sent = answering({
+      'GET /api/account/deletion': () => json({ ...TO_DELETE, organisations: [OWNED] }),
+    });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete your account…' }));
+
+    expect(await screen.findByText('Ire Events')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Transfer ownership/u })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(
+      await screen.findByText('Transfer or delete Ire Events before you continue.'),
+    ).toBeDefined();
+    expect(sent.some((one) => one.call === 'POST /api/account/deletion')).toBe(false);
+  });
+});

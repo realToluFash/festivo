@@ -126,8 +126,8 @@ final readonly class HowItsGoing
     }
 
     /**
-     * @param list<ServicePlate>    $plates
-     * @param Closure(User): string $nameOf
+     * @param list<ServicePlate>     $plates
+     * @param Closure(?User): string $nameOf
      */
     private static function tray(ServiceTray $tray, array $plates, Closure $nameOf): array
     {
@@ -142,7 +142,7 @@ final readonly class HowItsGoing
             'expected' => Dict\from_entries(Vec\map($on, static fn (ServicePlate $plate): array => [$plate->getId()->toRfc4122(), $plate->getStage()->value])),
             'stage' => (Iter\first($open) ?? Iter\first($on))?->getStage()->value,
             'paused' => null !== $pause,
-            'waiter' => TrayRead::person($tray->getWaiter(), $nameOf),
+            'waiter' => TrayRead::waiter($tray, $nameOf),
         ];
     }
 

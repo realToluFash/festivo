@@ -143,6 +143,16 @@ sign-up does not open payment. `deploy/README.md` says when each setting changes
 
 ## The order of the checks
 
+Before any policy, `AccessListener` asks whether the session may be on the route at all. **A
+session opened on the public deletion page reaches only routes marked
+`#[OpenToAccountDeletion]`** and gets **403** everywhere else, public routes included
+(sc-206806). `TokenIssuer::issueForDeletion()` makes that session. The attribute goes on the
+method, or on the class for every route in it, beside the policy and never instead of it:
+the policy below is still checked. Besides the deletion's own routes it is on what a sole
+owner needs first: the members list, ownership transfer, deleting the organisation, and
+the second factor. Mark another route only if somebody deleting their account cannot finish
+without it, because whoever holds that session never signed in.
+
 For `#[InEvent]`:
 
 1. **The event is resolved first.** Its organisation comes from the event, never from the

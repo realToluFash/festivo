@@ -11,11 +11,13 @@ use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Staff\ShiftNotice\ShiftNoticeWording;
 use App\Entity\Event;
+use App\Entity\User;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Locale\FormerMember;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
@@ -33,15 +35,17 @@ final readonly class ShiftAbsenceNotice implements NotificationTypeInterface, Na
         private EntityManagerInterface $entityManager,
         private ShiftNoticeWording $shiftNoticeWording,
         private TranslatorInterface $translator,
+        private FormerMember $formerMember,
     ) {
     }
 
     /** @return array<string, mixed> what the push says, kept as it was when they pressed */
-    public static function payload(Event $event, string $name, string $job, DateTimeImmutable $startsAt, DateTimeImmutable $endsAt, bool $cant): array
+    public static function payload(Event $event, User $by, string $name, string $job, DateTimeImmutable $startsAt, DateTimeImmutable $endsAt, bool $cant): array
     {
         return [
             'eventId' => $event->getId()->toRfc4122(),
             'name' => $name,
+            'accountId' => $by->getId()->toRfc4122(),
             'job' => $job,
             'startsAt' => $startsAt->format('Y-m-d\TH:i'),
             'endsAt' => $endsAt->format('Y-m-d\TH:i'),
@@ -56,7 +60,7 @@ final readonly class ShiftAbsenceNotice implements NotificationTypeInterface, Na
 
     public function nameKeys(): array
     {
-        return ['name'];
+        return ['name' => 'accountId'];
     }
 
     public function audienceKind(): NotificationAudienceKind
@@ -145,7 +149,7 @@ final readonly class ShiftAbsenceNotice implements NotificationTypeInterface, Na
         return new RenderedNotification(
             $event->getName(),
             $this->translator->trans($said['cant'] ? 'staff.cant_make_it.marked' : 'staff.cant_make_it.unmarked', [
-                'name' => $said['name'],
+                'name' => $this->formerMember->named($said['name'], $recipient->locale) ?? '',
                 'job' => $said['job'],
                 ...$span,
             ], 'messages', $recipient->locale),

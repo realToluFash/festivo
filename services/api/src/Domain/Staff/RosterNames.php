@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Domain\Staff;
 
 use App\Domain\User\EmailAddressNormaliser;
+use App\Domain\User\VerifiedContacts;
 use App\Entity\EmailAddress;
 use App\Entity\Event;
 use App\Entity\PhoneNumber;
 use App\Entity\StaffMember;
 use App\Entity\User;
+use App\Locale\FormerMember;
 use App\Repository\EmailAddressRepository;
 use App\Repository\PhoneNumberRepository;
 use App\Repository\StaffMemberRepository;
@@ -25,10 +27,11 @@ final readonly class RosterNames
         private StaffMemberRepository $staffMemberRepository,
         private PhoneNumberRepository $phoneNumberRepository,
         private EmailAddressRepository $emailAddressRepository,
+        private FormerMember $formerMember,
     ) {
     }
 
-    /** @return Closure(User): string */
+    /** @return Closure(?User): string nobody is somebody whose account was deleted */
     public function of(Event $event): Closure
     {
         $roster = $this->staffMemberRepository->findOnEvent($event);
@@ -43,7 +46,7 @@ final readonly class RosterNames
             }
         }
 
-        return static fn (User $user): string => $names[$user->getId()->toRfc4122()] ?? $user->getName();
+        return fn (?User $user): string => null === $user ? $this->formerMember->name() : $names[$user->getId()->toRfc4122()] ?? $user->getName();
     }
 
     /** @return Closure(StaffMember): bool whether an entry of the event's roster is the user's, as ServiceTables::isTheirs has it */
@@ -51,10 +54,16 @@ final readonly class RosterNames
     {
         $owners = $this->owners($this->staffMemberRepository->findOnEvent($event));
 
-        return static fn (StaffMember $entry): bool => Iter\any(
-            [$entry->getMember(), $entry->getAccount(), $owners[$entry->getId()->toRfc4122()] ?? null],
-            static fn (?User $one): bool => true === $one?->getId()->equals($user->getId()),
-        );
+        return static fn (StaffMember $entry): bool => self::isOne($entry, $user, $owners);
+    }
+
+    /** @return list<StaffMember> every entry that is the user's, on any event */
+    public function entriesOf(User $user): array
+    {
+        $entries = $this->staffMemberRepository->findPossiblyOf($user, VerifiedContacts::emailsOf($user), VerifiedContacts::numbersOf($user));
+        $owners = $this->owners($entries);
+
+        return Vec\filter($entries, static fn (StaffMember $entry): bool => self::isOne($entry, $user, $owners));
     }
 
     /** @return Closure(StaffMember): ?User the account an entry of the event's roster is, as ServiceTables::isTheirs has it */
@@ -63,6 +72,15 @@ final readonly class RosterNames
         $owners = $this->owners($this->staffMemberRepository->findOnEvent($event));
 
         return static fn (StaffMember $entry): ?User => $entry->getMember() ?? $entry->getAccount() ?? $owners[$entry->getId()->toRfc4122()] ?? null;
+    }
+
+    /** @param array<string, User> $owners */
+    private static function isOne(StaffMember $entry, User $user, array $owners): bool
+    {
+        return Iter\any(
+            [$entry->getMember(), $entry->getAccount(), $owners[$entry->getId()->toRfc4122()] ?? null],
+            static fn (?User $one): bool => true === $one?->getId()->equals($user->getId()),
+        );
     }
 
     /**

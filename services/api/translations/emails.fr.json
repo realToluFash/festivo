@@ -287,5 +287,13 @@
     "retentionNotice.gone": "Les données supprimées ne peuvent pas être récupérées.",
     "retentionNotice.exportStaffAdmin": "Pour conserver les dossiers du personnel, demandez à une personne ayant le rôle Propriétaire dans l’organisation {organisation} d’exporter toutes les données avant le {instant}. Ce rôle est requis pour exporter les données.",
     "retentionNotice.footer": "Vous recevez ce message parce que vous êtes propriétaire ou administrateur de l’organisation {organisation}.",
-    "planEnquiry.trialEnds": "L’organisation est en essai Enterprise jusqu’au {day}."
+    "planEnquiry.trialEnds": "L’organisation est en essai Enterprise jusqu’au {day}.",
+    "account_deleted.subject": "Your Soirely account has been deleted",
+    "account_deleted.gone": "Your Soirely account was permanently deleted on {date}.",
+    "account_deleted.apple": "If Soirely still appears in your Apple Account, {link}.",
+    "account_deleted.apple_link": "follow Apple’s steps to remove it",
+    "account_deleted.kept": "Organisations keep shared work, hosts keep their staff records and Soirely keeps security records. If you accepted the Terms, Soirely also keeps proof that you accepted them. These records are kept for different periods. See what we keep and for how long in the {link}.",
+    "account_deleted.kept_link": "Privacy notice",
+    "account_deleted.not_you": "If you did not request this, email {mailbox}.",
+    "account_deleted.text": "Soirely: Your account was permanently deleted on {date}. If you did not request this, email {mailbox}."
 }

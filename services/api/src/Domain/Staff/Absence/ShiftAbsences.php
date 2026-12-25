@@ -160,7 +160,7 @@ final readonly class ShiftAbsences
             'shift-absence:' . $id,
             Trigger::at($this->clock->now()),
             Audience::membersOfEvent($event->getOrganisation()->getId(), $event->getId(), Permission::StaffManage, [$by->getId()]),
-            ShiftAbsenceNotice::payload($event, $entry->getFullName(), $shift->getJob()->getName(), $shift->getStartsAt(), $shift->getEndsAt(), $cant),
+            ShiftAbsenceNotice::payload($event, $by, $entry->getFullName(), $shift->getJob()->getName(), $shift->getStartsAt(), $shift->getEndsAt(), $cant),
             $event,
         );
     }

@@ -270,7 +270,7 @@ final readonly class GuestRequests
         $requests = $this->guestRequestRepository->findOnEvent($event);
         $plates = $this->plateCards($requests);
 
-        return Vec\map($requests, function (GuestRequest $request) use ($person, $viewer, $closesMoments, $manage, $plates): array {
+        return Vec\map($requests, function (GuestRequest $request) use ($person, $names, $viewer, $closesMoments, $manage, $plates): array {
             $taker = $request->getTakenBy();
             $closedAt = $request->getClosedAt();
             $plate = $plates[$request->getId()->toRfc4122()] ?? null;
@@ -286,7 +286,7 @@ final readonly class GuestRequests
                 'takenAt' => $request->getTakenAt()?->format(\DATE_ATOM),
                 'closed' => null === $closedAt ? null : [
                     'outcome' => $request->getOutcome()?->value ?? '',
-                    'by' => $person($request->getClosedBy()),
+                    'by' => $person($request->getClosedBy()) ?? ($request->getEvent()->isServiceAttributionErased() ? null : ['name' => $names(null), 'you' => false]),
                     'at' => $closedAt->format(\DATE_ATOM),
                     'reason' => $request->getReason(),
                 ],

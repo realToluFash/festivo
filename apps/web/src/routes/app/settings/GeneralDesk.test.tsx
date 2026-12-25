@@ -543,6 +543,28 @@ describe('Settings > General at a desk (sc-30191)', () => {
     expect(within(remove).getByText('That matches.')).toBeDefined();
   });
 
+  it.each([
+    ['the only owner', MEMBERS, true],
+    [
+      'one of two owners',
+      { ...MEMBERS, members: [...MEMBERS.members, member('m_tobi', 'Tobi Ade', OWNER)] },
+      false,
+    ],
+  ])('says to %s what ends a restore (sc-206806)', async (_who, members, told) => {
+    signedIn();
+    answering({
+      'GET /api/orgs/org_1/members': () => json(members),
+      'GET /api/orgs/org_1/deletion': () =>
+        json({ events: 5, guests: 1204, members: 9, restoreClosesAt: '', restoreCloses: 'then' }),
+    });
+    settings();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete organisation…' }));
+    await screen.findByText(/^5 events, 1,204 guests/u);
+
+    const line = screen.queryByText(/support cannot restore this organisation/u);
+    expect(line != null).toBe(told);
+  });
+
   it('never deletes the organisation on Enter in the name field (sc-76360)', async () => {
     signedIn();
     const sent = answering({

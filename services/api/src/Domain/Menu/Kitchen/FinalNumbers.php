@@ -14,6 +14,7 @@ use App\Enum\ErrorCode;
 use App\Enum\EventDayRefusal;
 use App\Enum\Paper;
 use App\Http\Exception\ApiException;
+use App\Locale\FormerMember;
 use App\Repository\KitchenCopyRepository;
 use App\Repository\KitchenFinalNumbersRepository;
 use DateTimeImmutable;
@@ -47,6 +48,7 @@ final readonly class FinalNumbers
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -65,10 +67,10 @@ final readonly class FinalNumbers
         return [
             'due' => $due?->format('Y-m-d'),
             'picksOpenUntil' => null !== $due && null !== $lastClose && $due->format('Y-m-d') < $lastClose->setTimezone($zone)->format('Y-m-d') ? $lastClose->setTimezone($zone)->format(\DATE_ATOM) : null,
-            'copies' => Vec\map($this->kitchenCopyRepository->findForEvent($event), static fn (KitchenCopy $copy): array => [
+            'copies' => Vec\map($this->kitchenCopyRepository->findForEvent($event), fn (KitchenCopy $copy): array => [
                 'id' => $copy->getId()->toRfc4122(),
                 'recordedAt' => $copy->getRecordedAt()->setTimezone($zone)->format(\DATE_ATOM),
-                'by' => $copy->getRecordedByName(),
+                'by' => $this->formerMember->named($copy->getRecordedByName()) ?? '',
             ]),
             'changes' => null === $changes ? null : ['since' => $changes['since'], 'lines' => Vec\map($changes['lines'], static fn (array $line): array => [
                 'kind' => $line['kind'], 'code' => $line['code'], 'who' => $line['who'], 'item' => $line['item'], 'to' => $line['to'], 'old' => $line['old'], 'count' => $line['count'],

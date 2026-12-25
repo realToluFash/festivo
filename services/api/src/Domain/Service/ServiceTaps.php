@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace App\Domain\Service;
 
+use App\Domain\Staff\RosterNames;
+use App\Entity\AccountDeletion;
 use App\Entity\Event;
 use App\Entity\ServiceTap;
+use App\Entity\StaffMember;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
 use App\Http\IdempotencyKey;
+use App\Locale\FormerMember;
+use App\Repository\EventRepository;
 use App\Repository\ServiceTapRepository;
+use App\Repository\StaffMemberRepository;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -19,6 +25,7 @@ use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -32,6 +39,7 @@ use Symfony\Component\Uid\Uuid;
  *
  * @phpstan-import-type Refused from ServiceTap
  * @phpstan-import-type StoredSlot from ServiceTap
+ * @phpstan-import-type RosterEntry from AccountDeletion
  */
 final readonly class ServiceTaps
 {
@@ -53,6 +61,10 @@ final readonly class ServiceTaps
         private Connection $connection,
         private ClockInterface $clock,
         private RateLimiterFactoryInterface $serviceTapLimiter,
+        private EventRepository $eventRepository,
+        private StaffMemberRepository $staffMemberRepository,
+        private RosterNames $rosterNames,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -104,6 +116,28 @@ final readonly class ServiceTaps
         return (int) $this->connection->executeStatement('DELETE FROM service_taps WHERE made_at < :since', ['since' => $this->since()->format('Y-m-d H:i:s')]);
     }
 
+    /** @return list<RosterEntry> what `forget()` needs of their entries, read before acceptance unlinks them */
+    public function rosterOf(User $user): array
+    {
+        return Vec\map($this->rosterNames->entriesOf($user), static fn (StaffMember $entry): array => [
+            'event' => $entry->getEvent()->getId()->toRfc4122(),
+            'id' => $entry->getId()->toRfc4122(),
+            'name' => $entry->getFullName(),
+        ]);
+    }
+
+    /** @param list<RosterEntry> $unlinked their entries as acceptance found them. A name cleared is empty, worded as a former member's when it is sent again (sc-206806). */
+    public function forget(User $user, array $unlinked): void
+    {
+        foreach ($this->connection->fetchFirstColumn('SELECT DISTINCT event_id FROM service_taps') as $eventId) {
+            $event = $this->eventRepository->findEvenDeleted(Uuid::fromString(Type\string()->coerce($eventId)));
+
+            if (null !== $event) {
+                $this->forgetOn($event, $user, Vec\filter($unlinked, static fn (array $entry): bool => $entry['event'] === $eventId));
+            }
+        }
+    }
+
     public function countPrunable(): int
     {
         return (int) $this->connection->fetchOne('SELECT COUNT(*) FROM service_taps WHERE made_at < :since', ['since' => $this->since()->format('Y-m-d H:i:s')]);
@@ -130,7 +164,13 @@ final readonly class ServiceTaps
                 $refused = [...$refused, 'message' => self::UNNAMED[$refused['message']] ?? $refused['message'], 'members' => self::without($refused['members'], self::ACTORS, null), 'parameters' => Dict\diff_by_key($refused['parameters'], ['{name}' => true])];
             }
 
-            throw new ApiException(ErrorCode::from($refused['code']), $refused['message'], [], null, $refused['headers'], $refused['members'], Dict\map($refused['parameters'], self::replayed(...)));
+            $parameters = Dict\map($refused['parameters'], self::replayed(...));
+
+            if ('' === ($parameters['{name}'] ?? null)) {
+                $parameters['{name}'] = $this->formerMember->name();
+            }
+
+            throw new ApiException(ErrorCode::from($refused['code']), $refused['message'], [], null, $refused['headers'], self::renamed($refused['members'], $this->worded(...)), $parameters);
         }
 
         $answer = $tap->getAnswer();
@@ -143,7 +183,7 @@ final readonly class ServiceTaps
             $answer = self::without($answer, self::ROSTERED, []);
         }
 
-        return new JsonResponse($answer, $tap->getStatus());
+        return new JsonResponse(null === $answer ? null : self::renamed($answer, $this->worded(...)), $tap->getStatus());
     }
 
     /**
@@ -162,6 +202,105 @@ final readonly class ServiceTaps
             \is_array($value) => self::without($value, $fields, $empty),
             default => $value,
         });
+    }
+
+    /** @param list<RosterEntry> $unlinked */
+    private function forgetOn(Event $event, User $user, array $unlinked): void
+    {
+        $unlinkedIds = Vec\map($unlinked, static fn (array $entry): string => $entry['id']);
+        $isTheirs = $this->rosterNames->isTheirs($event, $user);
+        $theirs = Vec\filter($this->staffMemberRepository->findOnEvent($event), static fn (StaffMember $entry): bool => $isTheirs($entry) || Iter\contains($unlinkedIds, $entry->getId()->toRfc4122()));
+        $ids = [$user->getId()->toRfc4122(), ...$unlinkedIds, ...Vec\map($theirs, static fn (StaffMember $entry): string => $entry->getId()->toRfc4122())];
+        $names = Vec\filter([
+            $user->getName(),
+            ...Vec\map($unlinked, static fn (array $entry): string => $entry['name']),
+            ...Vec\map($theirs, static fn (StaffMember $entry): string => $entry->getFullName()),
+            ...$this->namesBeside($event, ...$ids),
+        ], static fn (string $name): bool => '' !== $name);
+        $forgotten = static fn (string $name, ?string $id): string => Iter\contains(null === $id ? $names : $ids, $id ?? $name) ? '' : $name;
+        $taps = Type\vec(Type\shape(['id' => Type\string(), 'answer' => Type\nullable(Type\string()), 'refused' => Type\nullable(Type\string())]))->coerce($this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT id, answer, refused
+                FROM service_taps
+                WHERE event_id = :event
+                  AND jsonb_path_exists(COALESCE(answer, refused)::jsonb, '$.** ? (@ == $them[*])', CAST(:them AS jsonb))
+                FOR UPDATE
+                SQL,
+            ['event' => $event->getId()->toRfc4122(), 'them' => Json\encode(['them' => [...$ids, ...$names]])],
+        ));
+
+        foreach ($taps as $tap) {
+            $answer = null === $tap['answer'] ? null : self::renamed(self::decoded($tap['answer']), $forgotten);
+            $refused = null === $tap['refused'] ? null : self::decoded($tap['refused']);
+
+            if (null !== $refused) {
+                $refused['members'] = self::renamed(Type\dict(Type\array_key(), Type\mixed())->coerce($refused['members']), $forgotten);
+                $parameters = Type\dict(Type\array_key(), Type\mixed())->coerce($refused['parameters']);
+                $named = $parameters['{name}'] ?? null;
+
+                if (isset(self::UNNAMED[$refused['message']]) && \is_string($named)) {
+                    $refused['parameters'] = [...$parameters, '{name}' => $forgotten($named, null)];
+                }
+            }
+
+            $this->connection->executeStatement('UPDATE service_taps SET answer = :answer, refused = :refused WHERE id = :id', [
+                'id' => $tap['id'],
+                'answer' => null === $answer ? null : Json\encode($answer),
+                'refused' => null === $refused ? null : Json\encode($refused),
+            ]);
+        }
+    }
+
+    /** @return list<string> what the kept answers call them, which the host may have changed since */
+    private function namesBeside(Event $event, string ...$ids): array
+    {
+        return Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
+            <<<'SQL'
+                SELECT DISTINCT found.name #>> '{}'
+                FROM service_taps,
+                     jsonb_path_query(COALESCE(answer, refused)::jsonb, '$.** ? (@.id == $ids[*]).name ? (@.type() == "string")', CAST(:ids AS jsonb)) AS found(name)
+                WHERE event_id = :event
+                SQL,
+            ['event' => $event->getId()->toRfc4122(), 'ids' => Json\encode(['ids' => Vec\values($ids)])],
+        ));
+    }
+
+    private function worded(string $name): string
+    {
+        return $this->formerMember->named($name) ?? '';
+    }
+
+    /**
+     * Every name an answer gives somebody who did something or is on the roster: a name alone, or one beside an id. A guest's, a dish's and a place's are left.
+     *
+     * @template K of array-key
+     *
+     * @param array<K, mixed>                  $answer
+     * @param Closure(string, ?string): string $name   the name to give, from the one there and the id beside it
+     *
+     * @return array<K, mixed>
+     */
+    private static function renamed(array $answer, Closure $name, bool $people = false): array
+    {
+        $id = $answer['id'] ?? null;
+
+        return Dict\map_with_key($answer, static function (int|string $key, mixed $value) use ($name, $people, $id): mixed {
+            $inside = \is_int($key) ? $people : Iter\contains([...self::ACTORS, ...self::ROSTERED], $key);
+
+            return match (true) {
+                \is_array($value) => self::renamed($value, $name, $inside),
+                !\is_string($value) => $value,
+                $people && 'name' === $key => $name($value, \is_string($id) ? $id : null),
+                $inside => $name($value, null),
+                default => $value,
+            };
+        });
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function decoded(string $json): array
+    {
+        return Json\typed($json, Type\dict(Type\array_key(), Type\mixed()));
     }
 
     private function answered(Event $event, User $by, IdempotencyKey $sent, JsonResponse $response): void

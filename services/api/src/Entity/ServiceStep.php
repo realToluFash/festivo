@@ -50,7 +50,7 @@ class ServiceStep implements ServiceAttributionInterface
     private array $made;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
-    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?User $by;
 
     #[ORM\Column(type: MillisecondDateTimeType::NAME)]

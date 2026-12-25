@@ -72,3 +72,6 @@ export * from './serviceRoom.ts';
 export * from './fileName.ts';
 export * from './messageDraft.ts';
 export * from './costAnswer.ts';
+export * from './accountDeletion.ts';
+export * from './deletionFlow.ts';
+export * from './deletionView.ts';

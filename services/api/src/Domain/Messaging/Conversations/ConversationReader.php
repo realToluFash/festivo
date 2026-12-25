@@ -21,6 +21,7 @@ use App\Enum\GuestMessageKind;
 use App\Enum\InboundChannel;
 use App\Enum\InboundKind;
 use App\Enum\NotificationDeliveryStatus;
+use App\Locale\FormerMember;
 use App\Locale\GuestLanguage;
 use App\Repository\GuestMessageRepository;
 use App\Repository\InboundMessageRepository;
@@ -45,6 +46,7 @@ final readonly class ConversationReader
         private ConversationList $conversationList,
         private GuestMessageLooks $guestMessageLooks,
         private GuestPageMessages $guestPageMessages,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -73,7 +75,7 @@ final readonly class ConversationReader
             'kind' => 'guest',
             'guestId' => $guest->getId()->toRfc4122(),
             'name' => $guest->getFullName(),
-            'pageWritingStop' => GuestPageWriting::stopOf($guest, $reader),
+            'pageWritingStop' => GuestPageWriting::stopOf($guest, $reader, $this->formerMember),
             'language' => GuestLanguage::forMessage($guest),
             ...($addresses ? ['address' => $guest->getEmail() ?? $guest->getMobile()] : []),
             'items' => $items,
@@ -228,7 +230,7 @@ final readonly class ConversationReader
             'type' => 'answer',
             ...($reply ? [] : ['notice' => $message->getKind()->value]),
             'text' => $reply ? $message->getBody() : $title,
-            'sentBy' => $message->getCreatedByName(),
+            'sentBy' => $this->formerMember->named($message->getCreatedByName()),
             'at' => ($message->getWentAt() ?? $message->getCreatedAt())->format(DateTimeInterface::ATOM),
             ...(isset($onPage[$id]) ? ['pageSeenAt' => $seen[$id][$guest->getId()->toRfc4122()] ?? null] : []),
             'deliveries' => Vec\filter(

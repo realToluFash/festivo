@@ -283,6 +283,13 @@ describe('the web entrypoint', () => {
     ).toBe('help@example.test');
   });
 
+  it('names the privacy mailbox the same way', () => {
+    expect(json(run({}), 'config.json').privacyAddress).toBe('support@soirely.com');
+    expect(
+      json(run({ SOIRELY_PRIVACY_EMAIL: 'privacy@example.test' }), 'config.json').privacyAddress,
+    ).toBe('privacy@example.test');
+  });
+
   it('keeps every fingerprint in assetlinks.json when one holds a quote', () => {
     const root = run({ SOIRELY_ANDROID_CERT_SHA256: 'AA:BB, CC"\\,DD' });
 

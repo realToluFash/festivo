@@ -43,6 +43,7 @@ import {
   RowOffers,
   UndeliverableLines,
 } from '../../../components/AccountParts.tsx';
+import { DeleteDialogs, DeleteOrgs, DeleteSection } from '../../../components/DeleteAccount.tsx';
 import { FieldError } from '../../../components/FieldError.tsx';
 import { Bones } from '../../../components/GeneralParts.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
@@ -61,6 +62,7 @@ import {
   VerifyDialog,
   ZoneDialog,
 } from '../../../components/AccountDialogs.tsx';
+import { useAccountDeletion } from '../../../useAccountDeletion.ts';
 import '../../../components/SettingsParts.css';
 
 type Opened =
@@ -79,6 +81,7 @@ export function AccountDesk() {
   const title = useRef<HTMLHeadingElement>(null);
   const saidLine = useRef<HTMLParagraphElement | null>(null);
   const { layers, covered, setHost } = useDeskLayers();
+  const { deletion, checking, start } = useAccountDeletion();
   const [account, setAccount] = useState<Load>(null);
   const [zones, setZones] = useState<TimeZoneOption[] | null>(null);
   const [twoFactorOn, setTwoFactorOn] = useState(false);
@@ -344,6 +347,16 @@ export function AccountDesk() {
   const confirmRow =
     dialog?.kind === 'confirm' ? (emails.find((row) => row.id === dialog.id) ?? null) : null;
 
+  if (deletion != null && !checking && deletion.state.step.at === 'orgs')
+    return (
+      <DeskPage layers={layers}>
+        <div inert={covered}>
+          <DeleteOrgs deletion={deletion} />
+        </div>
+        <div ref={setHost} className="desk-layers" />
+      </DeskPage>
+    );
+
   return (
     <DeskPage layers={layers}>
       <div className="desk-column account-desk" inert={covered}>
@@ -426,8 +439,10 @@ export function AccountDesk() {
                 )}
               </section>
             ))}
+        <DeleteSection checking={checking} onOpen={start} />
       </div>
       <div ref={setHost} className="desk-layers" />
+      {deletion != null && !checking && <DeleteDialogs deletion={deletion} />}
       {ask === 'promote' && openedRow != null && (
         <Ask
           title={t('contacts.promoteTitle')}

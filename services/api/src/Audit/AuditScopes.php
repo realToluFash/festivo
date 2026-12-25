@@ -117,10 +117,10 @@ final readonly class AuditScopes
         $claim = $this->managed(OwnerClaim::class, $id);
 
         if ($claim instanceof OwnerClaim) {
-            return new AuditScope($claim->getOrganisation()->getId(), target: $claim->getClaimant()->getName());
+            return new AuditScope($claim->getOrganisation()->getId(), target: $claim->getClaimant()?->getName());
         }
 
-        return $this->scoped('SELECT c.organisation_id, u.name FROM owner_claims c JOIN users u ON u.id = c.claimant_id WHERE c.id = :id', $id);
+        return $this->scoped('SELECT c.organisation_id, u.name FROM owner_claims c LEFT JOIN users u ON u.id = c.claimant_id WHERE c.id = :id', $id);
     }
 
     private function event(Uuid $id): AuditScope

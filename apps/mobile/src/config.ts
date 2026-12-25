@@ -17,6 +17,7 @@ interface Extra {
   webUrl?: string;
   environment?: string;
   mercureUrl?: string;
+  privacyEmail?: string;
   googleAuthorizeUrl?: string;
   googleTokenUrl?: string;
   googleIosClientId?: string;
@@ -52,6 +53,10 @@ export const config = {
     ? DEVELOPMENT_WEB
     : extra.webUrl
   ).replace(/\/$/, ''),
+  privacyAddress:
+    extra.privacyEmail == null || extra.privacyEmail === ''
+      ? 'support@soirely.com'
+      : extra.privacyEmail,
   /** Where the bell's live updates come from (sc-3980). */
   mercureUrl: extra.mercureUrl ?? DEVELOPMENT_MERCURE,
   /** True when nothing configured the URL, so a screen can say so out loud. */

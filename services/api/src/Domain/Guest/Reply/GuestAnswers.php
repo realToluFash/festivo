@@ -138,7 +138,7 @@ final readonly class GuestAnswers
             $previous = $guest->getReply();
             $replied = null === $recorded
                 ? $guest->reply($reply, $this->clock->now(), $source)
-                : $guest->reply($reply, $this->clock->now(), GuestReplySource::Host, $recorded->by->getName(), $recorded->how);
+                : $guest->reply($reply, $this->clock->now(), GuestReplySource::Host, $recorded->by, $recorded->how);
             $chose = false;
 
             if ($guest->isInvitedAsHousehold() && (GuestReply::Coming === $reply || null !== $page->coming)) {

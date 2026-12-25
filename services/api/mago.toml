@@ -286,15 +286,24 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:repositor
 # language is one of SupportedLocales (sc-852), as AI's and Address's are. Every account
 # and security email is queued on the notification path (sc-4332), through UserMailer.
 # A staff link's sign-in holds its job's level (sc-4235): the account lists it, and a
-# browser session ends with it, read from StaffLinkGrants alone, as OutsideEvent.
+# browser session ends with it, read from StaffLinkGrants alone, as OutsideEvent. A deleted
+# account (sc-206806) is recorded for a restore to replay, and its export files are removed;
+# what it told the assistant goes through InteractionEraser, which the meter's rows need, and
+# its name in the answers kept for the day's service screens through ServiceTaps, and the cue
+# texts sent to its number through CueRecipientEraser.
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\User\\"
 permit = [
+    "App\\AI\\InteractionEraser",
+    "App\\Domain\\RunOfShow\\Cue\\Texts\\CueRecipientEraser",
+    "App\\Domain\\Service\\ServiceTaps",
     "App\\Domain\\Staff\\Link\\StaffLinkGrants",
     "App\\Domain\\Staff\\Link\\OutsideEvent",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
+    "@layer:deletion",
+    "@layer:storage",
     "@layer:domain_user",
     "@layer:domain_organisation",
     "@layer:domain_messaging",
@@ -403,7 +412,7 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:locale", 
 # A refusal in the support console names a zone's city as the time zone list does (sc-202823).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Billing\\"
-permit = ["App\\AI\\Interfaces\\DraftMeterInterface", "App\\AI\\Model\\Drafting", "App\\AI\\Exception\\DraftingOff", "App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\Organisation\\Plan\\PlanChanger", "App\\Domain\\Organisation\\Plan\\PlanChangeEffects", "App\\Domain\\User\\Mail\\UserMailer", "App\\Domain\\User\\Mail\\MailTiming", "App\\Domain\\User\\TimeZone\\TimeZoneList", "@layer:native", "@layer:external", "@layer:shared", "@layer:domain_billing", "@layer:domain_messaging", "@layer:locale", "@layer:repository", "@layer:deletion", "@layer:audit", "@layer:realtime", "@layer:storage", "App\\Domain\\Organisation\\Regions"]
+permit = ["App\\AI\\Interfaces\\DraftMeterInterface", "App\\AI\\Model\\Drafting", "App\\AI\\Exception\\DraftingOff", "App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\Organisation\\Plan\\PlanChanger", "App\\Domain\\Organisation\\Plan\\PlanChangeEffects", "App\\Domain\\User\\Mail\\UserMailer", "App\\Domain\\User\\Mail\\MailTiming", "App\\Domain\\User\\Model\\AccountDeletionAccepted", "App\\Domain\\User\\TimeZone\\TimeZoneList", "@layer:native", "@layer:external", "@layer:shared", "@layer:domain_billing", "@layer:domain_messaging", "@layer:locale", "@layer:repository", "@layer:deletion", "@layer:audit", "@layer:realtime", "@layer:storage", "App\\Domain\\Organisation\\Regions"]
 
 # Events check their zone and currency as an organisation's are checked (Regions,
 # AccountTimeZone), and each create goes to the audit trail (sc-1486). A venue's
@@ -709,6 +718,7 @@ permit = [
 # and the texts before each cue are set aside and charged on the usage meter (sc-14611).
 # Its assistant resource and its running order are declared and loaded through the assistant's (sc-3995).
 # An item of an event whose staffing was erased takes no owner's name (StaffingWriteListener, sc-206777).
+# A number verified on an account being deleted gets no more cue texts (sc-206806).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\RunOfShow\\"
 permit = [
@@ -716,6 +726,7 @@ permit = [
     "@layer:ai",
     "App\\Domain\\Billing\\Meter\\**",
     "App\\Domain\\User\\Interfaces\\PhoneCodeTextGateInterface",
+    "App\\Domain\\User\\Model\\AccountDeletionAccepted",
     "App\\Domain\\User\\Phone\\PhoneNumberParser",
     "App\\Domain\\User\\Verification\\**",
     "@layer:native",

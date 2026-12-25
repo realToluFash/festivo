@@ -50,6 +50,14 @@ final readonly class InteractionEraser
             + $this->erase($this->references()->where('r.organisationId = :organisation')->setParameter('organisation', $organisationId, 'uuid'));
     }
 
+    /** @return int how many rows were erased, turns, tool calls and guest references */
+    public function eraseForAccount(Uuid $userId): int
+    {
+        return $this->erase($this->identifiable()->where('i.actorId = :user')->setParameter('user', $userId, 'uuid'))
+            + $this->erase($this->identifiableCalls()->where('c.actorId = :user')->setParameter('user', $userId, 'uuid'))
+            + $this->erase($this->references()->where('r.userId = :user')->setParameter('user', $userId, 'uuid'));
+    }
+
     /** Every turn that still holds its text or its actor, one whose text went in an earlier run included. */
     private function identifiable(): QueryBuilder
     {

@@ -4,6 +4,7 @@ import { Outlet, useLocation, useNavigationType } from 'react-router';
 import { Arriving, arriveAt, enter, focusHandled, pageStart, unasked } from '../pageArrival.ts';
 import { retitle } from '../pageTitle.ts';
 import { SkipLinkSlot } from '../skipLinkSlot.ts';
+import { useBeingDeleted } from '../useBeingDeleted.ts';
 import { ReleaseBand } from './ReleaseBand.tsx';
 
 /** Focus goes where an opened page begins (WCAG 2.2 SC 2.4.3), and the tab names the page (SC 2.4.2). */
@@ -15,6 +16,7 @@ export function PageArrival() {
   const stopArriving = useRef<(() => void) | null>(null);
   const [arriving, setArriving] = useState(false);
   const [skipLinkSlot, setSkipLinkSlot] = useState<HTMLDivElement | null>(null);
+  useBeingDeleted();
 
   useEffect(() => {
     const ask = () => {

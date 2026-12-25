@@ -76,6 +76,7 @@ import { ShiftNightPage } from './public/ShiftNight.tsx';
 import { StaffLinkPage } from './public/StaffLink.tsx';
 import { ChangePhone } from './public/ChangePhone.tsx';
 import { CompleteProfile } from './public/CompleteProfile.tsx';
+import { DeleteAccountPage } from './public/DeleteAccountPage.tsx';
 import { ForgotPassword } from './public/ForgotPassword.tsx';
 import { Home } from './public/Home.tsx';
 import { Join } from './public/Join.tsx';
@@ -191,6 +192,7 @@ export const routes = [
       { path: '/two-factor/again', element: <TwoFactorAgain /> },
       { path: '/two-factor/not-me', element: <RecoveryNotMe /> },
       { path: '/register', element: <Register /> },
+      { path: '/delete-account', element: <DeleteAccountPage /> },
       { path: '/forgot-password', element: <ForgotPassword /> },
       { path: '/reset-password', element: <ResetPassword /> },
       { path: '/oauth/google', element: <OAuthCallback provider="google" /> },

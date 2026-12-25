@@ -30,6 +30,7 @@ __setConfig({
   },
   scheme: 'violet',
   supportAddress: 'support@soirely.test',
+  privacyAddress: 'privacy@soirely.test',
   paddleClientToken: 'test_token',
   paddleScriptUrl: null,
 });

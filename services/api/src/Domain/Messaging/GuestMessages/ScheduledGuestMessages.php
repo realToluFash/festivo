@@ -15,6 +15,7 @@ use App\Enum\GuestChannel;
 use App\Enum\ScheduledNotificationStatus;
 use App\Http\EntityTag;
 use App\Http\Exception\ApiException;
+use App\Locale\FormerMember;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -34,6 +35,7 @@ final readonly class ScheduledGuestMessages
         private GuestMessageSender $guestMessageSender,
         private ClockInterface $clock,
         private MessagesStop $messagesStop,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -106,7 +108,7 @@ final readonly class ScheduledGuestMessages
                 ['now' => Types::DATETIME_IMMUTABLE],
             );
             $this->connection->executeStatement(
-                'UPDATE guest_messages SET outcome = :outcome, outcome_at = :now, cancelled_by_id = :by, cancelled_by_name = :name, version = version + 1, changed_by_name = :name WHERE id = :id',
+                'UPDATE guest_messages SET outcome = :outcome, outcome_at = :now, cancelled_by_id = :by, cancelled_by_name = :name, version = version + 1, changed_by_id = :by, changed_by_name = :name WHERE id = :id',
                 ['outcome' => GuestMessage::CANCELLED, 'now' => $now, 'by' => $by->getId()->toRfc4122(), 'name' => $by->getName(), 'id' => $message->getId()->toRfc4122()],
                 ['now' => Types::DATETIME_IMMUTABLE],
             );
@@ -174,8 +176,8 @@ final readonly class ScheduledGuestMessages
 
             $goesAt = $later ? $at : $state['goesAt'];
             $this->connection->executeStatement(
-                'UPDATE guest_messages SET subject = :subject, body = :body, goes_at = :goesAt, version = version + 1, changed_by_name = :name WHERE id = :id',
-                ['subject' => $subject, 'body' => $body, 'goesAt' => $goesAt, 'name' => $by->getName(), 'id' => $message->getId()->toRfc4122()],
+                'UPDATE guest_messages SET subject = :subject, body = :body, goes_at = :goesAt, version = version + 1, changed_by_id = :by, changed_by_name = :name WHERE id = :id',
+                ['subject' => $subject, 'body' => $body, 'goesAt' => $goesAt, 'by' => $by->getId()->toRfc4122(), 'name' => $by->getName(), 'id' => $message->getId()->toRfc4122()],
                 ['goesAt' => Types::DATETIME_IMMUTABLE],
             );
 
@@ -217,7 +219,7 @@ final readonly class ScheduledGuestMessages
             'goesAt' => $goesAt,
             'shownAt' => Type\nullable(Type\string())->coerce($row['countdown_shown_at']),
             'version' => Type\int()->coerce($row['version']),
-            'changedBy' => Type\nullable(Type\string())->coerce($row['changed_by_name']) ?? Type\string()->coerce($row['created_by_name']),
+            'changedBy' => $this->formerMember->named(Type\nullable(Type\string())->coerce($row['changed_by_name']) ?? Type\string()->coerce($row['created_by_name'])) ?? '',
             'refusal' => $refusal,
         ];
     }

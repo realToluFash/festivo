@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\User\TwoFactor;
 
 use App\Domain\Organisation\SignInRules\BreakGlass;
+use App\Domain\User\AccountDeletion\ClosingAccounts;
 use App\Domain\User\Device\KnownDevices;
 use App\Domain\User\Model\IssuedChallenge;
 use App\Domain\User\Model\IssuedTokens;
@@ -48,6 +49,7 @@ final readonly class SignInGate
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
         private PaddleReviewAccess $paddleReviewAccess,
+        private ClosingAccounts $closingAccounts,
     ) {
     }
 
@@ -57,6 +59,7 @@ final readonly class SignInGate
         $this->paddleReviewAccess->requireAccount($user);
 
         if (!$this->secondFactors->isOn($user)) {
+            $this->closingAccounts->refuse($user);
             $this->link($user, $link);
             $this->signedInByPhoneCode($user, $byPhoneCode);
 
@@ -96,6 +99,7 @@ final readonly class SignInGate
         $this->secondFactorCheck->pass($user, $answer, PasskeyStep::SignIn);
 
         $challenge->markUsed($this->clock->now());
+        $this->closingAccounts->refuse($user);
         $provider = $challenge->getLinkProvider();
         $subject = $challenge->getLinkSubject();
         // A link waits on the code only for sc-58's matching address, so the primary is the one the provider vouched for.

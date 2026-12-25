@@ -40,7 +40,7 @@ use Symfony\Component\Uid\Uuid;
 /**
  * @phpstan-type SectionFigures array{section: SeatingSection, people: list<StaffMember>, due: int, served: int, toServe: int, onTray: int}
  * @phpstan-type KitchenItem array{key: string, name: ?string, stop: ?array{id: string, name: string}, people: list<string>, state: ItemState, readyIn: ?int, waiting: int, heldUpMinutes: ?int, course: ?array{id: string, name: string}, runOut: ?array{at: string, by: ?array{id: string, name: string}}}
- * @phpstan-type Figures array{course: MenuCourse, counts: array{due: int, served: int, onTray: int, kitchen: int, choice: int, toServe: int, notHere: int}, sections: list<SectionFigures>, kitchen: list<KitchenItem>, trays: list<ServiceTray>, plates: list<ServicePlate>, alerts: list<array<string, mixed>>, accountOf: Closure(StaffMember): ?User, nameOf: Closure(User): string}
+ * @phpstan-type Figures array{course: MenuCourse, counts: array{due: int, served: int, onTray: int, kitchen: int, choice: int, toServe: int, notHere: int}, sections: list<SectionFigures>, kitchen: list<KitchenItem>, trays: list<ServiceTray>, plates: list<ServicePlate>, alerts: list<array<string, mixed>>, accountOf: Closure(StaffMember): ?User, nameOf: Closure(?User): string}
  */
 final readonly class CourseFigures
 {
@@ -287,7 +287,7 @@ final readonly class CourseFigures
                     'id' => 'paused:' . $tray->getId()->toRfc4122(),
                     'table' => $tray->getTableKey(),
                     'tray' => $tray->getId()->toRfc4122(),
-                    'waiter' => TrayRead::person($tray->getWaiter(), $nameOf),
+                    'waiter' => TrayRead::waiter($tray, $nameOf),
                     'pausedBy' => $this->trayRead->stepBy($tray, $pause, $nameOf),
                     'since' => new DateTimeImmutable($pause['at']),
                 ];
@@ -308,7 +308,7 @@ final readonly class CourseFigures
     }
 
     /**
-     * @param Closure(User): string $nameOf
+     * @param Closure(?User): string $nameOf
      *
      * @return ?array{id: string, name: string}
      */
@@ -316,7 +316,7 @@ final readonly class CourseFigures
     {
         $user = null === $userId ? null : $this->userRepository->find(Uuid::fromString($userId));
 
-        return null === $user ? null : ['id' => $user->getId()->toRfc4122(), 'name' => $nameOf($user)];
+        return TrayRead::kept($userId, $user, $nameOf);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Deletion\Model\RecordedDeletion;
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
@@ -17,17 +18,21 @@ use App\Domain\RunOfShow\Cue\Texts\CueCodeCharges;
 use App\Domain\RunOfShow\Cue\Texts\CueCorrectionNotice;
 use App\Domain\RunOfShow\Cue\Texts\CueTextNotice;
 use App\Domain\RunOfShow\Cue\Texts\CueTextRun;
+use App\Domain\User\AccountDeletion\AccountDeletionReplayer;
+use App\Domain\User\AccountDeletion\AccountRemover;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\PhoneCodeChannels;
 use App\Domain\User\Verification\PhoneCodeDispatch;
 use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Domain\User\Verification\RecordingWhatsAppSender;
 use App\Entity\Organisation;
+use App\Entity\PhoneNumber;
 use App\Entity\User;
 use App\Enum\CataloguePart;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
 use App\Enum\RealtimeTopic;
+use App\Enum\RecordedDeletionKind;
 use App\Enum\TextPayer;
 use App\Http\AfterResponse;
 use App\Repository\CatalogueVersionRepository;
@@ -41,6 +46,7 @@ use App\Tests\Traits\ReadsSentPhoneCodes;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Iter;
@@ -68,6 +74,8 @@ final class CueTextsTest extends ApiTestCase
     private const string NIGERIAN = '+2348031234567';
 
     private const string AMERICAN = '+16502530000';
+
+    private const string BRITISH = '+447400123456';
 
     private const string CUBAN = '+5351234567';
 
@@ -1512,6 +1520,166 @@ final class CueTextsTest extends ApiTestCase
         $templates = self::service(RecordingWhatsAppSender::class)->templates;
         self::assertSame(['soirely_cue_soon_place', 'soirely_cue_later'], Vec\map($templates, static fn (array $sent): string => $sent['message']->name));
         self::assertSame(['fr', 'fr'], Vec\map($templates, static fn (array $sent): string => $sent['message']->language));
+    }
+
+    #[Test]
+    public function deletingAnAccountEndsTheTextsToItsVerifiedNumbersAndGivesTheirCreditsBack(): void
+    {
+        $leaving = $this->leaving();
+        $this->item(['title' => 'Cake', 'startsAt' => '2027-03-06T14:30', 'lengthMinutes' => 30, 'place' => 'Terrace', 'ownerName' => 'Ada']);
+        $whatsApp = $this->tokenFor('Tunde');
+        $stranger = $this->tokenFor('Ada');
+        $this->turnOn($whatsApp, self::NIGERIAN, 'NG');
+        $this->turnOn($stranger, self::BRITISH, 'GB');
+        $this->eventId = $this->live();
+        $this->item(['title' => 'Speeches', 'startsAt' => '2027-03-06T15:00', 'lengthMinutes' => 30, 'ownerName' => 'Kemi']);
+        $sms = $this->tokenFor('Kemi');
+        $this->turnOn($sms, self::AMERICAN, 'US');
+        self::mockTime(new DateTimeImmutable('2027-03-06T12:50:00Z'));
+        self::service(CueTextRun::class)->run();
+        self::assertSame([['status' => 'pending', 'address' => self::NIGERIAN]], $this->cueDeliveries(), 'due and queued, not yet sent');
+        $stops = $this->stops();
+        $theirs = Vec\map(['Welcome', 'First dance', 'Toasts', 'Speeches'], $this->heldFor(...));
+        $strangers = $this->heldFor('Cake');
+
+        $this->accept($leaving);
+
+        self::assertSame([null, null], [$this->texts($whatsApp)['on'], $this->texts($sms)['on']]);
+        self::assertNotNull($this->texts($stranger)['on']);
+        self::assertSame([self::BRITISH], self::service(Connection::class)->fetchFirstColumn('SELECT number FROM cue_text_numbers'));
+        self::assertSame([['status' => 'cancelled', 'address' => null]], $this->cueDeliveries());
+        self::assertSame([], Vec\filter($theirs, fn (string $hold): bool => null === $this->releasedAt($hold)));
+        self::assertNull($this->releasedAt($strangers));
+        self::assertSame($stops, $this->stops());
+
+        $this->runAt('2027-03-06T12:51:00Z');
+        $this->runAt('2027-03-06T13:20:00Z');
+        $this->runAt('2027-03-06T13:50:00Z');
+        self::assertSame([self::BRITISH], Vec\map(self::service(RecordingWhatsAppSender::class)->templates, static fn (array $sent): string => $sent['to']));
+        self::assertSame([], Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): bool => Str\contains($sent['body'], '/c/')));
+    }
+
+    #[Test]
+    public function removingAnAccountTakesItsNumberAndNameOutOfTheCueTextsAlreadySent(): void
+    {
+        $leaving = $this->leaving();
+        $this->item(['title' => 'Cake', 'startsAt' => '2027-03-06T14:30', 'lengthMinutes' => 30, 'place' => 'Terrace', 'ownerName' => 'Ada']);
+        $ended = $this->tokenFor('Tunde');
+        $this->turnOn($ended, self::NIGERIAN, 'NG');
+        $this->turnOn($this->tokenFor('Ada'), self::BRITISH, 'GB');
+        $this->item(['title' => 'Speeches', 'startsAt' => '2027-03-06T14:00', 'lengthMinutes' => 30, 'ownerName' => 'Kemi']);
+        $this->turnOn($this->tokenFor('Kemi'), self::AMERICAN, 'US');
+        $this->runAt('2027-03-06T12:50:00Z');
+        $unreported = Type\string()->coerce(self::service(Connection::class)->fetchOne("SELECT usage_reservation_id FROM notification_deliveries WHERE type = 'run_of_show.cue_soon' AND channel = 'whatsapp'"));
+        $this->runAt('2027-03-06T13:20:00Z');
+        $this->post('/api/cue-links/texts/stop', ['token' => $ended]);
+        self::assertSame(204, $this->statusCode(), $this->raw());
+        self::assertSame(['Ada', 'Kemi', 'Tunde'], $this->copiedNames());
+        $clocks = $this->copyClocks();
+
+        $this->accept($leaving);
+        self::assertSame(['Ada', 'Kemi', 'Tunde'], $this->copiedNames(), 'the copies go at removal');
+        self::mockTime(new DateTimeImmutable('2027-03-07T03:00:00Z'));
+        self::assertSame(1, self::service(AccountRemover::class)->removeDue());
+
+        self::assertSame(['', '', 'Ada'], $this->copiedNames());
+        self::assertSame($clocks, $this->copyClocks());
+        self::assertCount(1, $this->cueDeliveries());
+        self::assertSame(1, self::service(Connection::class)->fetchOne("SELECT COUNT(*) FROM scheduled_notifications WHERE payload ->> 'numberHash' IS NOT NULL"), 'the stranger\'s');
+        self::assertNotNull($this->releasedAt($unreported));
+        self::assertSame(4, self::service(Connection::class)->fetchOne("SELECT COUNT(*) FROM schedule_items WHERE owner_name IN ('Tunde', 'Kemi')"));
+
+        foreach (['cue_text_numbers', 'notification_deliveries', 'scheduled_notifications'] as $table) {
+            self::assertSame(0, self::service(Connection::class)->fetchOne(Str\format('SELECT COUNT(*) FROM %s t WHERE t::text LIKE ANY (ARRAY[?, ?])', $table), ['%' . self::NIGERIAN . '%', '%' . self::AMERICAN . '%']), $table);
+        }
+    }
+
+    /** @return iterable<string, array{RecordedDeletionKind, list<string>, int}> */
+    public static function replays(): iterable
+    {
+        yield 'while removal is pending' => [RecordedDeletionKind::AccountClosing, ['Tunde'], 1];
+        yield 'after removal' => [RecordedDeletionKind::Account, [''], 0];
+    }
+
+    /** @param list<string> $names */
+    #[Test]
+    #[DataProvider('replays')]
+    public function aBackupTakenBeforeTheDeletionEndsTheTextsAgain(RecordedDeletionKind $kind, array $names, int $deliveries): void
+    {
+        $leaving = $this->leaving();
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+        $waiting = $this->heldFor('First dance');
+
+        self::service(AccountDeletionReplayer::class)->replay(new RecordedDeletion($kind, [$leaving->getId()->toRfc4122()], new DateTimeImmutable('2027-03-06T12:40:00Z'), false, null, null));
+
+        self::assertSame(0, $this->numbers());
+        self::assertNotNull($this->releasedAt($waiting));
+        self::assertSame($names, $this->copiedNames());
+        self::assertCount($deliveries, $this->cueDeliveries());
+        $this->runAt('2027-03-06T13:50:00Z');
+        self::assertSame(['Welcome'], $this->textedCues());
+    }
+
+    /** An account with a Nigerian and an American number it proved, and a British one it only typed. */
+    private function leaving(): User
+    {
+        $user = self::service(UserRegistrar::class)->register('tunde@home.example', 'Tunde Bello', self::PASSWORD)->user;
+        $user->getPrimaryEmailAddress()?->setVerifiedAt(new DateTimeImmutable());
+        self::onboard($user, withOrganisation: false);
+
+        foreach ([[self::NIGERIAN, 'NG', true], [self::AMERICAN, 'US', true], [self::BRITISH, 'GB', false]] as [$number, $country, $verified]) {
+            $phone = new PhoneNumber($user, $number, false, $country);
+            $phone->setVerifiedAt($verified ? new DateTimeImmutable() : null);
+            $user->addPhoneNumber($phone);
+            self::em()->persist($phone);
+        }
+
+        self::em()->flush();
+
+        return $user;
+    }
+
+    private function accept(User $user): void
+    {
+        $ask = function (string $path, array $body) use ($user): void {
+            $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
+            $this->client->request('POST', $path, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who)], content: Json\encode($body));
+        };
+        $ask('/api/account/deletion/proof', ['password' => self::PASSWORD]);
+        self::assertSame(200, $this->statusCode(), $this->raw());
+        $ask('/api/account/deletion', ['proof' => $this->last()['proof'] ?? null]);
+        self::assertSame(202, $this->statusCode(), $this->raw());
+    }
+
+    private function heldFor(string $title): string
+    {
+        return Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT COALESCE(t.hold, d.usage_reservation_id) FROM cue_texts t LEFT JOIN notification_deliveries d ON d.source_id = t.id::text WHERE t.item_id = ?', [$this->items[$title]]));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function cueDeliveries(): array
+    {
+        return self::service(Connection::class)->fetchAllAssociative("SELECT status, address FROM notification_deliveries WHERE type = 'run_of_show.cue_soon' ORDER BY id");
+    }
+
+    /** @return list<mixed> */
+    private function copiedNames(): array
+    {
+        return self::service(Connection::class)->fetchFirstColumn("SELECT payload ->> 'name' FROM scheduled_notifications WHERE type = 'run_of_show.cue_soon' ORDER BY payload ->> 'name' COLLATE \"C\"");
+    }
+
+    /** @return list<mixed> what each copy's 28 days are counted from */
+    private function copyClocks(): array
+    {
+        return self::service(Connection::class)->fetchAllAssociative("SELECT id, status, finished_at FROM scheduled_notifications WHERE type = 'run_of_show.cue_soon' ORDER BY id");
+    }
+
+    /** @return list<mixed> */
+    private function stops(): array
+    {
+        return self::service(Connection::class)->fetchFirstColumn('SELECT address_hash FROM guest_suppressions UNION ALL SELECT address_hash FROM text_stops ORDER BY 1');
     }
 
     private function turnOn(#[SensitiveParameter] string $token, string $number, string $country): void

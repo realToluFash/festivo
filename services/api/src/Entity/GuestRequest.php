@@ -42,7 +42,7 @@ class GuestRequest implements ServiceAttributionInterface
     private string $words;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
-    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?User $raisedBy;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]

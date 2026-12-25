@@ -60,7 +60,7 @@ final readonly class EnterpriseAsks
             $subscription->setEnterpriseAskSentAt($now);
 
             foreach ($recipients as [$owner, $address]) {
-                $this->planAskMailer->aboutEnterprise($owner, $address, $organisation, $by->getName(), $page);
+                $this->planAskMailer->aboutEnterprise($owner, $address, $organisation, $by, $page);
             }
 
             return ['sent' => true, 'owners' => Iter\count($recipients)];

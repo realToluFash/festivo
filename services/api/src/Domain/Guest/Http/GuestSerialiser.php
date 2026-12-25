@@ -25,6 +25,7 @@ use App\Enum\GuestReply;
 use App\Enum\GuestStanding;
 use App\Enum\MealAnswerKind;
 use App\Enum\NeedKind;
+use App\Locale\FormerMember;
 use App\Locale\GuestLanguage;
 use App\Locale\SupportedLocales;
 use App\Repository\GuestGroupRepository;
@@ -56,6 +57,7 @@ final readonly class GuestSerialiser
         private LinkReplacementReader $linkReplacementReader,
         private ClockInterface $clock,
         private TranslatorInterface $translator,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -207,12 +209,12 @@ final readonly class GuestSerialiser
             'repliedAt' => GuestReply::NoReply === $reply ? null : $host->getRepliedAt()?->setTimezone($zone)->format(\DATE_ATOM),
             'replySource' => GuestReply::NoReply === $reply ? null : $host->getReplySource()?->value,
             'replyRecorded' => GuestReply::NoReply === $reply || null === $recordedHow ? null : [
-                'by' => $host->getReplyRecordedBy() ?? '',
+                'by' => $this->formerMember->named($host->getReplyRecordedBy()) ?? '',
                 'how' => $recordedHow->value,
             ],
             'askAgain' => GuestAskAgain::host($host, $send),
             'repliesReopened' => null === $reopenedAt ? null : [
-                'by' => $host->getRepliesReopenedBy() ?? '',
+                'by' => $this->formerMember->named($host->getRepliesReopenedBy()) ?? '',
                 'at' => $reopenedAt->setTimezone($zone)->format(\DATE_ATOM),
             ],
             'invitation' => null === $invitedAt ? null : [

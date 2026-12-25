@@ -28,8 +28,8 @@ class DoorCodeRedemption
     private DoorCode $doorCode;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
-    private User $user;
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $user;
 
     /** The name given at the door, which the account may later change. */
     #[ORM\Column(type: Types::STRING, length: 720)]
@@ -53,7 +53,7 @@ class DoorCodeRedemption
         return $this->doorCode;
     }
 
-    public function getUser(): User
+    public function getUser(): ?User
     {
         return $this->user;
     }

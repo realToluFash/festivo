@@ -22,6 +22,7 @@ const BACK_TO: Record<ReturnPurpose['kind'], string> = {
   makePrimary: '/app/account',
   makeOwner: '/app/settings/members',
   transfer: '/app/settings',
+  deleteAccount: '/delete-account',
 };
 
 /** Where a provider sends the person back: signed in and on to where the account belongs, or back to sign-in. */
@@ -46,6 +47,8 @@ export function OAuthCallback({ provider }: { provider: Provider }) {
     finishProviderSignIn(provider, window.location.href)
       .then((outcome) => landAfterSignIn(outcome, navigate))
       .catch((error: unknown) => {
+        if (error instanceof ApiError && error.is('account_being_deleted')) return;
+
         if (isSignupClosed(error)) {
           goToClosedSignup(navigate);
           return;

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Organisation\Handover\ResponsibleFields;
+use App\Entity\AccountDeletion;
+use App\Entity\AppleAuthorisation;
 use App\Entity\AuditExport;
 use App\Entity\BudgetShareLink;
 use App\Entity\BudgetTemplate;
@@ -80,6 +82,7 @@ use App\Entity\ServiceTray;
 use App\Entity\SignInProof;
 use App\Entity\SsoAttempt;
 use App\Entity\SsoHandoff;
+use App\Entity\SsoProvider;
 use App\Entity\StaffLinkText;
 use App\Entity\StaffMember;
 use App\Entity\StaffRate;
@@ -119,6 +122,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
 
     /** Every other field naming a person, and why it is not work a departing member hands over. */
     private const array NOT_WORK = [
+        AccountDeletion::class . '::user' => self::ACCOUNT,
+        AppleAuthorisation::class . '::user' => self::ACCOUNT,
         AuditExport::class . '::askedBy' => self::REQUEST,
         BudgetShareLink::class . '::createdBy' => self::HISTORY,
         BudgetTemplate::class . '::savedBy' => self::HISTORY,
@@ -211,6 +216,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SignInProof::class . '::user' => self::ACCOUNT,
         SsoAttempt::class . '::startedBy' => self::REQUEST,
         SsoHandoff::class . '::user' => self::ACCOUNT,
+        SsoProvider::class . '::testedBy' => self::HISTORY,
         StaffMember::class . '::account' => self::ROSTER,
         StaffMember::class . '::briefCopyBy' => self::HISTORY,
         StaffMember::class . '::linkBy' => self::HISTORY,

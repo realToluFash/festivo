@@ -246,5 +246,9 @@
     "contact_invalid": "Introduza um endereço de e-mail, ou um número de telemóvel com o indicativo do país.",
     "team_moved": "{lead} acabou de passar {name} para {station}.",
     "station_not_worked": "O acesso de {name} não inclui {station}.",
-    "terms_not_accepted": "Os Termos em vigor não foram aceites."
+    "terms_not_accepted": "Os Termos em vigor não foram aceites.",
+    "account_being_deleted": "Esta conta está a ser eliminada.",
+    "no_such_account": "Essa conta do Soirely não existe.",
+    "ownership_first": "Uma organização precisa primeiro de um novo proprietário.",
+    "apple_confirmation_required": "A Apple tem de confirmar este pedido."
 }

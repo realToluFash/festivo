@@ -118,7 +118,7 @@ final readonly class OrganisationArchive
              ORDER BY ev.starts_at_utc, gg.event_id, gg.name_key, gg.id
             SQL,
         'guest_messages' => <<<'SQL'
-            SELECT m.id, m.event_id, m.audience, m.subject, m.body, m.created_by_name, m.created_at
+            SELECT m.id, m.event_id, m.audience, m.subject, m.body, COALESCE(NULLIF(m.created_by_name, ''), 'Former member') AS created_by_name, m.created_at
               FROM guest_messages m
               JOIN events ev ON ev.id = m.event_id
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
@@ -304,7 +304,7 @@ final readonly class OrganisationArchive
              ORDER BY ev.starts_at_utc, f.event_id
             SQL,
         'kitchen_copies' => <<<'SQL'
-            SELECT k.id, k.event_id, k.recorded_at, k.recorded_by_name,
+            SELECT k.id, k.event_id, k.recorded_at, COALESCE(NULLIF(k.recorded_by_name, ''), 'Former member') AS recorded_by_name,
                    ((k.sheet - 'people') || jsonb_build_object('names', k.names)
                             || CASE WHEN k.names THEN '{}'::jsonb ELSE '{"allergic": null}'::jsonb END)::text AS sheet
               FROM kitchen_copies k

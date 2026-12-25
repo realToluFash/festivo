@@ -179,7 +179,9 @@ services:
       OAUTH_APPLE_JWKS_URIS: ${OAUTH_APPLE_JWKS_URIS:-http://oidc:8080/apple/jwks,https://appleid.apple.com/auth/keys}
       OAUTH_APPLE_CLIENT_IDS: ${OAUTH_APPLE_CLIENT_IDS:-soirely-web,soirely-app,com.soirely.app,host.exp.Exponent}
       OAUTH_APPLE_TOKEN_URI: ${OAUTH_APPLE_TOKEN_URI:-http://oidc:8080/apple/token}
+      OAUTH_APPLE_REVOKE_URI: ${OAUTH_APPLE_REVOKE_URI:-http://oidc:8080/apple/revoke}
       OAUTH_APPLE_WEB_CLIENT_ID: ${OAUTH_APPLE_WEB_CLIENT_ID:-soirely-web}
+      OAUTH_APPLE_APP_CLIENT_ID: ${OAUTH_APPLE_APP_CLIENT_ID:-com.soirely.app}
       OAUTH_APPLE_TEAM_ID: ${OAUTH_APPLE_TEAM_ID:-DEVTEAM000}
       OAUTH_APPLE_WEB_KEY_ID: ${OAUTH_APPLE_WEB_KEY_ID:-DEVKEY0000}
       OAUTH_APPLE_WEB_PRIVATE_KEY: '${OAUTH_APPLE_WEB_PRIVATE_KEY:------BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgV//Z8kpJkoVvFli+\nTxeBiDJ8otbUmWCpfftEotFilymhRANCAATCeZG05l+Nq/MIdW/eBJdevaMIffGE\n7n/d8D9fZTctSiEdGxmXmjC8ZYJumSnUj8Nh31ML6Zn0k+yjQbaM7uSk\n-----END PRIVATE KEY-----\n}'
@@ -461,6 +463,7 @@ services:
       SOIRELY_SCHEME: ${SOIRELY_SCHEME:-}
       # The API's SUPPORT_EMAIL, so a page that asks the API nothing names the same address.
       SOIRELY_SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@soirely.com}
+      SOIRELY_PRIVACY_EMAIL: ${PRIVACY_EMAIL:-support@soirely.com}
       # Paddle's client-side token (sc-3933): unset, Update on plan and billing has no hosted page to open.
       SOIRELY_PADDLE_CLIENT_TOKEN: ${PADDLE_CLIENT_TOKEN:-}
       # Only a QA stack's stub of Paddle.js (`qa-env paddle-stub`); unset is Paddle's CDN.

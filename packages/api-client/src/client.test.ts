@@ -1439,6 +1439,29 @@ describe('a browser never holds the refresh token', () => {
     expect(gates).toEqual(['profile_incomplete']);
   });
 
+  test('a sign-in to an account being deleted names the day it is gone by, and still rejects', async () => {
+    const told: (string | null)[] = [];
+
+    const client = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      tokens: store(null, null),
+      onBeingDeleted: (by) => told.push(by),
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            type: 'https://soirely.com/errors/account_being_deleted',
+            title: 'This account is being deleted.',
+            status: 403,
+            by: '2027-02-16',
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+    });
+
+    await expect(client.signIn('folake@ire.events', 'right')).rejects.toThrow(ApiError);
+    expect(told).toEqual(['2027-02-16']);
+  });
+
   test('an ordinary refusal is not taken for a gate', async () => {
     const gates: string[] = [];
 
