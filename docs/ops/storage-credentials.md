@@ -67,8 +67,9 @@ It makes both buckets or brings them back to this definition, and prints every s
   spend alarm counts.
 - **Private**: all four block-public-access settings on. Under `event_cover/`, an object
   expires a day after it was written and an old version a day after it became old
-  (sc-3590, ops #13849). Under `audit-exports/` and `organisation-exports/`, an old version
-  expires a day after it became old, not 30 (sc-209171). One CORS rule: `PUT` with
+  (sc-3590, ops #13849). Under `audit-exports/`, `organisation-exports/` and
+  `guest-data-exports/`, an old version expires a day after it became old, not 30
+  (sc-209171). One CORS rule: `PUT` with
   `Content-Type` from `STORAGE_WEB_ORIGIN` alone. The script refuses anything but one
   `https://` origin.
 - **Public**: ACLs blocked; a policy that lets anyone with no credentials get an object and

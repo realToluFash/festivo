@@ -26,7 +26,7 @@ awslocal s3api put-bucket-versioning \
 # prepared export goes a day after its deletion (sc-209171).
 awslocal s3api put-bucket-lifecycle-configuration \
   --bucket "${BUCKET_PRIVATE}" --lifecycle-configuration \
-  '{"Rules":[{"ID":"event-cover-uploads","Status":"Enabled","Filter":{"Prefix":"event_cover/"},"Expiration":{"Days":1}},{"ID":"audit-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"audit-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}},{"ID":"organisation-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"organisation-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}}]}'
+  '{"Rules":[{"ID":"event-cover-uploads","Status":"Enabled","Filter":{"Prefix":"event_cover/"},"Expiration":{"Days":1}},{"ID":"audit-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"audit-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}},{"ID":"organisation-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"organisation-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}},{"ID":"guest-data-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"guest-data-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}}]}'
 
 # The web client PUTs a cover straight to the private bucket, so the
 # store must answer that preflight for the web origin alone. A

@@ -23,6 +23,13 @@
       "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
     },
     {
+      "ID": "guest-data-exports-old-versions-1-day",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "guest-data-exports/" },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 1 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    },
+    {
       "ID": "old-versions-30-days",
       "Status": "Enabled",
       "Filter": { "Prefix": "" },

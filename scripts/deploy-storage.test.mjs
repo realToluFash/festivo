@@ -13,6 +13,7 @@ describe('an old version of a prepared export (sc-209171)', () => {
   it.each([
     'services/api/src/Domain/Organisation/AuditLog/AuditExports.php',
     'services/api/src/Domain/Organisation/Export/OrganisationExports.php',
+    'services/api/src/Domain/Guest/TheirData/TheirDataExports.php',
   ])('expires a day after its deletion, where %s keeps its files', (owner) => {
     for (const rules of [Rules, local]) {
       const rule = rules.find(({ Filter }) => Filter.Prefix === prefixIn(owner));
