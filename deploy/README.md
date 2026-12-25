@@ -432,16 +432,20 @@ compose file that gives the project a throwaway `postgres`, and name it in `REST
 1. Render from the base file only, `docker compose -p <project> -f compose.yaml config`. Without
    `-f compose.yaml` the stack's `.env` adds the shared-stack file, which keeps the services on
    the `soirely-shared-testers` network, where the shared server also answers to `postgres`.
-2. In the rendered file point `DATABASE_URL` at the throwaway on every service that has one
-   (`api`, `notification-worker`, `service-heartbeat`, `scheduler`): the restore starts each
-   it finds again at the end. Give the `postgres` volume a throwaway name too.
+2. In the rendered file change `DATABASE_URL` on every service that has one (`api`,
+   `notification-worker`, `service-heartbeat`, and `scheduler` if its profile is on): the restore
+   starts each it finds again at the end. The host stays `postgres`; the user, password and
+   database become the rendered `postgres` service's `POSTGRES_USER`, `POSTGRES_PASSWORD` and
+   `POSTGRES_DB` (the throwaway is made with those, `soirely` by default), not the shared
+   stack's `soirely_<name>` ones, or the migrations cannot sign in. Give the `postgres` volume a throwaway name too.
 3. Take the backup from the shared server first: run `backup.sh` as
    usual with a second network, `--network soirely-shared-testers`, added to the project's own
    (which reaches `storage`), and with PGUSER, PGPASSWORD and PGDATABASE from the stack's
    `DATABASE_URL`. `bucket.sh` keeps the one network. Then start the throwaway with
    `docker compose -p <project> -f <rendered file> up -d --wait postgres`; `restore.sh` does not.
-4. Afterwards put the stack back with a plain `docker compose up -d`, then remove the throwaway
-   `postgres` container and its volume.
+4. Afterwards remove the throwaway `postgres` container first, so the name `postgres` has one
+   server behind it, then put the stack back with a plain `docker compose up -d`, then remove the
+   throwaway volume.
 
 ## Writing the scripts
 
