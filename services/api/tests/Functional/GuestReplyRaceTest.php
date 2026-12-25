@@ -33,6 +33,8 @@ final class GuestReplyRaceTest extends FunctionalTestCase
     /** Two processes do not collide on every event, so several fresh ones race at once. */
     private const int EVENTS = 3;
 
+    private const int SECONDS_TO_BOOT = 15;
+
     /** @var ?array{userId: string, organisationId: string, events: list<array{eventId: string, guests: list<array{id: string, token: string}>}>} */
     private ?array $made = null;
 
@@ -72,7 +74,7 @@ final class GuestReplyRaceTest extends FunctionalTestCase
             );
             self::assertSame(2, self::scheduled(GuestRepliesItem::NAME, $eventId));
             self::assertSame(1, self::scheduled(GuestRepliesPush::NAME, $eventId));
-            self::assertSame(2, self::repliesInThePush($eventId));
+            self::assertSame(2, self::repliesSinceThePushBegan($eventId));
         }
 
         self::assertSame(1, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT count(*) FROM scheduled_notifications WHERE type = ? AND organisation_id = ?', [GuestRepliesSummary::NAME, $made['organisationId']])));
@@ -89,10 +91,9 @@ final class GuestReplyRaceTest extends FunctionalTestCase
         $holder->executeStatement('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => GuestRepliesSummary::NAME . ':' . $made['organisationId']]);
 
         try {
-            // Far enough ahead for the kernel to boot; the locks, not the instants, set the order.
-            $reply = self::start((string) (\microtime(true) + 15), 'reply', ['token' => $replying['token'], 'answer' => 'notComing']);
+            $reply = self::start((string) (\microtime(true) + self::SECONDS_TO_BOOT), 'reply', Json\encode(['token' => $replying['token'], 'answer' => 'notComing']));
             self::waitUntilWaiting($holder, 1);
-            $message = self::start((string) (\microtime(true) + 15), 'messages', ['token' => $writing['token'], 'body' => 'Where should I park?']);
+            $message = self::start((string) (\microtime(true) + self::SECONDS_TO_BOOT), 'messages', Json\encode(['token' => $writing['token'], 'body' => 'Where should I park?']));
             self::waitUntilWaiting($holder, 2);
         } finally {
             $holder->rollBack();
@@ -123,9 +124,8 @@ final class GuestReplyRaceTest extends FunctionalTestCase
      */
     private static function race(array $replies): array
     {
-        // Long enough for every process to boot its kernel before the instant they all reply at.
-        $startAt = (string) (\microtime(true) + 15);
-        $processes = Vec\map($replies, static fn (array $reply): array => self::start($startAt, 'reply', ['token' => $reply[0], 'answer' => $reply[1]]));
+        $startAt = (string) (\microtime(true) + self::SECONDS_TO_BOOT);
+        $processes = Vec\map($replies, static fn (array $reply): array => self::start($startAt, 'reply', Json\encode(['token' => $reply[0], 'answer' => $reply[1]])));
 
         $outcomes = Vec\map($processes, self::outcome(...));
 
@@ -159,14 +159,10 @@ final class GuestReplyRaceTest extends FunctionalTestCase
         self::assertSame($count, $waiting, 'the requests are waiting on a lock');
     }
 
-    /**
-     * @param array<string, string> $body
-     *
-     * @return array{0: resource, 1: array<int, resource>}
-     */
-    private static function start(string $startAt, string $path, array $body): array
+    /** @return array{0: resource, 1: array<int, resource>} */
+    private static function start(string $startAt, string $path, string $body): array
     {
-        $handle = \proc_open(['php', self::REQUEST, $startAt, $path, Json\encode($body)], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        $handle = \proc_open(['php', self::REQUEST, $startAt, $path, $body], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
         self::assertIsResource($handle);
 
         return [$handle, $pipes];
@@ -177,8 +173,7 @@ final class GuestReplyRaceTest extends FunctionalTestCase
         return Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT count(*) FROM scheduled_notifications WHERE type = ? AND event_id = ?', [$type, $event]));
     }
 
-    /** The changes from the push's own start on, which are the ones it counts. */
-    private static function repliesInThePush(string $event): int
+    private static function repliesSinceThePushBegan(string $event): int
     {
         $connection = self::em()->getConnection();
         $from = new DateTimeImmutable(Type\string()->coerce($connection->fetchOne("SELECT payload->>'from' FROM scheduled_notifications WHERE type = ? AND event_id = ?", [GuestRepliesPush::NAME, $event])));
