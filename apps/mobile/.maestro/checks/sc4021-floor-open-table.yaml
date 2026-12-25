@@ -1,0 +1,10 @@
+# sc-4021: Floor opened at one table, for a step taken by hand around it (offline, a refused kept tap). EV is the event, TABLE the row's name.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.floor }, timeout: 30000 }
+- tapOn: { id: service.tab.floor }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TABLE}' }, timeout: 10000 }
+- tapOn: { id: 'floor.row.${TABLE}' }
+- extendedWaitUntil: { visible: { id: floor.table }, timeout: 10000 }

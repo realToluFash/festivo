@@ -1,0 +1,15 @@
+# sc-100169: another phone SheetLayer on its side (New event's type list) sits inside the side insets after #4943. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/new
+- extendedWaitUntil: { visible: { id: 'eventForm.type' }, timeout: 30000 }
+- tapOn: { id: 'eventForm.type' }
+- extendedWaitUntil: { visible: { id: 'eventForm.list.close' }, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'eventForm.list.close' }
+- takeScreenshot: new-event-list-side
+- tapOn: { id: 'eventForm.list.close' }
+- extendedWaitUntil: { visible: { id: 'eventForm.name' }, timeout: 10000 }
+- setOrientation: PORTRAIT

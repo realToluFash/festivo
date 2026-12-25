@@ -1,0 +1,53 @@
+# sc-100169: approving a request to join with every team seat in use, as someone without billing.manage, on a phone on its side: the refusal in the focused screen's layer with the seat ways and Ask an owner. Back in view as it opens, the lines scrolled with the title kept, then Back. Needs ${METRO_URL}, ${MEMBER_ID} waiting.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil: { visible: { id: 'members\..*' }, timeout: 30000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'members.approve.${MEMBER_ID}' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- tapOn: { id: 'members.approve.${MEMBER_ID}' }
+- extendedWaitUntil: { visible: { id: 'members.approve.confirm' }, timeout: 20000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'members.approve.confirm' },
+      direction: DOWN,
+      timeout: 10000,
+      centerElement: true,
+    }
+- tapOn: { id: 'members.approve.confirm' }
+- extendedWaitUntil: { visible: { id: 'members.approve.limit.back' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: opened
+- swipe: { start: '50%, 55%', end: '50%, 30%', duration: 600 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'members.approve.limit.title' }
+- assertVisible: { id: 'members.approve.limit.back' }
+- takeScreenshot: scrolled
+- scrollUntilVisible:
+    { element: { id: 'members.approve.limit.ask' }, direction: DOWN, timeout: 10000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'members.approve.limit.title' }
+- assertVisible: { id: 'members.approve.limit.back' }
+- swipe: { start: '50%, 60%', end: '50%, 25%', duration: 600 }
+- waitForAnimationToEnd
+- swipe: { start: '50%, 60%', end: '50%, 25%', duration: 600 }
+- waitForAnimationToEnd
+- swipe: { start: '50%, 60%', end: '50%, 25%', duration: 600 }
+- waitForAnimationToEnd
+- swipe: { start: '50%, 60%', end: '50%, 25%', duration: 600 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'members.approve.limit.ask' }
+- takeScreenshot: scrolled-end
+- assertVisible: { id: 'members.approve.limit.ask' }
+- assertVisible: { id: 'members.approve.limit.back' }
+- tapOn: { id: 'members.approve.limit.back' }
+- extendedWaitUntil: { visible: { id: 'members.approve.confirm' }, timeout: 10000 }
+- takeScreenshot: after-back
+- setOrientation: PORTRAIT

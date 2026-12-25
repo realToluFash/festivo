@@ -1,0 +1,9 @@
+# sc-71986: the demo's entry screen (detail_skipped), for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_skipped
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Type and action: Schedule · run_of_show.item_skipped'
+    timeout: 30000
+- takeScreenshot: demo

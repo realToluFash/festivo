@@ -1,0 +1,14 @@
+# sc-198028 (qa2): the demo's phone Staff at ROUTE, which draws Back and the bell with no testID, shot at the top, scrolled to the row with text END, and back at the top. P prefixes the shots, K is demo.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/${ROUTE}
+- extendedWaitUntil: { visible: { id: 'assistant.button' }, timeout: 30000 }
+- extendedWaitUntil: { visible: '{{t:eventNav.staff}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: ${P}-top-${K}
+- scrollUntilVisible: { element: { text: '${END}' }, direction: DOWN, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: { id: 'assistant.button' }
+- assertNotVisible: '{{t:eventNav.staff}}'
+- takeScreenshot: ${P}-scrolled-${K}

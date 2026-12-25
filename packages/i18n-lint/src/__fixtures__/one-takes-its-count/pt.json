@@ -1,0 +1,7 @@
+{
+  "unreachable_one": "1 pessoa não está contactável.",
+  "unreachable_other": "{{count, number}} pessoas não estão contactáveis.",
+  "next_one": "1 lembrete sai a {{date}}.",
+  "next_other": "{{count, number}} lembretes saem a {{date}}.",
+  "guest": "Convidado 1"
+}

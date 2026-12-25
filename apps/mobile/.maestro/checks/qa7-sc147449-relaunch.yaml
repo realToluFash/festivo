@@ -1,0 +1,19 @@
+# sc-147449 (qa7): quit Expo Go with a proposal pending and open it again: the bar and the card are still there. Pass EVENT, SHOT.
+appId: host.exp.Exponent
+---
+- stopApp
+- launchApp:
+    stopApp: false
+- waitForAnimationToEnd:
+    timeout: 15000
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 15000
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 60000
+- takeScreenshot: ${SHOT}-bar-after-relaunch

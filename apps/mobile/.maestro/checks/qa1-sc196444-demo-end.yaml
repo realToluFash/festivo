@@ -1,0 +1,23 @@
+# sc-196444: the Messages text-size demo with a long list, at its top and scrolled to its end, in ${LANG_Q}, for the side-by-side pairs. Needs ${LANG_Q}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/messages-text-size?list=many&lang=${LANG_Q}
+- extendedWaitUntil:
+    visible: '.*142.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: messages-last-rows-demo-top
+- openLink: ${METRO_URL}/--/demo/messages-text-size?list=many&at=end&lang=${LANG_Q}
+- waitForAnimationToEnd
+- repeat:
+    times: 8
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 20%
+          duration: 500
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*142.*'
+    timeout: 10000
+- takeScreenshot: messages-last-rows-demo-end

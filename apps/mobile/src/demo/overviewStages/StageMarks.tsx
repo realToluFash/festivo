@@ -1,0 +1,289 @@
+import { type ReactNode, createContext, useContext } from 'react';
+import {
+  type StyleProp,
+  StyleSheet,
+  type TextStyle,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+
+import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { Text, type TextProps } from '../../components/Text.tsx';
+import { tokens } from '../../theme/tokens.ts';
+import { LARGER_TEXT } from './overviewStagesRules.ts';
+import { BOARD, type Jewel, jewelFill, tileFill } from './overviewStagesTokens.ts';
+
+/** How much a state grows the page's words over the device's own text size; 1 leaves them to the device. */
+export const Grown = createContext(1);
+
+export function useTextScale(): number {
+  return useContext(Grown) * useWindowDimensions().fontScale;
+}
+
+export function useMarkSize(size: number): number {
+  return Math.round(size * Math.min(Math.max(useTextScale(), 1), LARGER_TEXT));
+}
+
+export function Words({
+  size,
+  line = 1.3,
+  ink = tokens.colorInk,
+  figures = false,
+  tracking = 0,
+  style,
+  ...rest
+}: Omit<TextProps, 'size' | 'style' | 'wholeLines'> & {
+  size: number;
+  line?: number;
+  ink?: string;
+  figures?: boolean;
+  tracking?: number;
+  style?: StyleProp<TextStyle>;
+}) {
+  const grown = useContext(Grown);
+
+  return (
+    <Text
+      size={size * grown}
+      wholeLines={line}
+      accessible={false}
+      style={[
+        { color: ink },
+        figures && styles.figures,
+        tracking !== 0 && { letterSpacing: size * grown * tracking },
+        style,
+      ]}
+      {...rest}
+    />
+  );
+}
+
+/** The bar's own words, capped as the app's bars are so its row keeps its height. */
+export function BarWords(props: Parameters<typeof Words>[0]) {
+  return (
+    <Grown.Provider value={1}>
+      <Words maxFontSizeMultiplier={1.2} numberOfLines={1} {...props} />
+    </Grown.Provider>
+  );
+}
+
+const DRAWN = {
+  seat: [
+    { cx: 12, cy: 12, r: 4.5 },
+    { cx: 12, cy: 3.2, r: 1.2 },
+    { cx: 20.8, cy: 12, r: 1.2 },
+    { cx: 12, cy: 20.8, r: 1.2 },
+    { cx: 3.2, cy: 12, r: 1.2 },
+  ],
+  star: [
+    {
+      d: 'm12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z',
+    },
+  ],
+  unsure: [{ d: 'M8.6 8.5a3.6 3.6 0 0 1 7 1.2c0 2.4-3.6 3.2-3.6 5.3' }, { d: 'M12 19.5h.01' }],
+  failed: [
+    { d: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z' },
+    { d: 'M12 9v4' },
+    { d: 'M12 17h.01' },
+  ],
+} as const;
+
+export type StageGlyph = GlyphName | keyof typeof DRAWN;
+
+export function Mark({
+  name,
+  size,
+  ink,
+  weight = 2,
+}: {
+  name: StageGlyph;
+  size: number;
+  ink: string;
+  weight?: number;
+}) {
+  if (!(name in DRAWN))
+    return <Glyph name={name as GlyphName} size={size} ink={ink} weight={weight} />;
+
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={ink}
+      strokeWidth={weight}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {DRAWN[name as keyof typeof DRAWN].map((shape, index) =>
+        'd' in shape ? (
+          <Path key={index} d={shape.d} />
+        ) : (
+          <Circle key={index} cx={shape.cx} cy={shape.cy} r={shape.r} />
+        ),
+      )}
+    </Svg>
+  );
+}
+
+export function Dots({ size = 20, ink = tokens.colorInk }: { size?: number; ink?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      {[5, 12, 19].map((x) => (
+        <Circle key={x} cx={x} cy={12} r={1.9} fill={ink} />
+      ))}
+    </Svg>
+  );
+}
+
+export function JewelDisc({
+  jewel,
+  glyph,
+  size = 28,
+  glyphSize = 15,
+  weight = 2.4,
+}: {
+  jewel: Jewel;
+  glyph: StageGlyph;
+  size?: number;
+  glyphSize?: number;
+  weight?: number;
+}) {
+  const side = useMarkSize(size);
+  const mark = useMarkSize(glyphSize);
+
+  return (
+    <View
+      style={[
+        styles.centred,
+        { width: side, height: side, borderRadius: side / 2 },
+        jewelFill(jewel),
+      ]}
+    >
+      <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={weight} />
+    </View>
+  );
+}
+
+export function TintDisc({ glyph }: { glyph: StageGlyph }) {
+  const side = useMarkSize(28);
+  const mark = useMarkSize(16);
+
+  return (
+    <View
+      style={[styles.centred, styles.tint, { width: side, height: side, borderRadius: side / 2 }]}
+    >
+      <Mark name={glyph} size={mark} ink={tokens.colorAccent} weight={2.2} />
+    </View>
+  );
+}
+
+export function Tile({
+  glyph,
+  colour = tokens.colorAccent,
+  door = false,
+}: {
+  glyph: StageGlyph;
+  colour?: string;
+  door?: boolean;
+}) {
+  const side = useMarkSize(door ? 36 : 28);
+  const mark = useMarkSize(door ? 19 : 15);
+
+  return (
+    <View
+      style={[
+        styles.centred,
+        { width: side, height: side, borderRadius: door ? 11 : 8 },
+        tileFill(colour),
+        !door && styles.headingTile,
+      ]}
+    >
+      <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.1} />
+    </View>
+  );
+}
+
+export function Chevron({ small = false }: { small?: boolean }) {
+  const size = useMarkSize(small ? 14 : 18);
+
+  return <Glyph name="chevron" size={size} ink={BOARD.colorChevron} weight={small ? 2.4 : 2.2} />;
+}
+
+export function Hairline({ inset = 0 }: { inset?: number }) {
+  return <View style={[styles.hairline, { marginLeft: inset }]} />;
+}
+
+export function StageCard({
+  children,
+  foot = 6,
+  testID,
+}: {
+  children: ReactNode;
+  foot?: number;
+  testID?: string;
+}) {
+  return (
+    <View style={[styles.card, styles.cardBody, { paddingBottom: foot }]} testID={testID}>
+      {children}
+    </View>
+  );
+}
+
+export function CardHeading({
+  glyph,
+  title,
+  end,
+}: {
+  glyph: StageGlyph;
+  title: string;
+  end?: ReactNode;
+}) {
+  return (
+    <View style={styles.heading}>
+      <Tile glyph={glyph} />
+      <Words
+        size={17}
+        weight="bold"
+        tracking={-0.01}
+        accessible
+        accessibilityRole="header"
+        style={styles.grow}
+      >
+        {title}
+      </Words>
+      {end}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  figures: { fontVariant: ['tabular-nums'] },
+  centred: { flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  tint: {
+    marginVertical: -tokens.spaceXxs,
+    marginLeft: -tokens.spaceXxs,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  headingTile: { marginLeft: -tokens.spaceXxs },
+  hairline: { height: 1, backgroundColor: BOARD.colorHairline },
+  card: {
+    borderWidth: 1,
+    borderColor: BOARD.colorHairline,
+    borderRadius: BOARD.radiusCard,
+    backgroundColor: tokens.colorCard,
+    boxShadow: BOARD.shadowCard,
+  },
+  cardBody: { paddingTop: tokens.spacePillEnd, paddingHorizontal: tokens.spaceXl },
+  heading: {
+    minHeight: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceLg,
+    marginBottom: tokens.spaceXs,
+  },
+});
