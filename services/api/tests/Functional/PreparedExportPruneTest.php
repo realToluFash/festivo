@@ -39,7 +39,7 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Uid\Uuid;
 
-/** Its own versioned bucket: a prune deletes whatever no row in its database names, which in the shared one is every other test's and the developer's files. */
+/** Its own versioned bucket: a prune deletes whatever no row in its database names, which in the shared one is every other test's files. */
 final class PreparedExportPruneTest extends ApiTestCase
 {
     use ClockSensitiveTrait;

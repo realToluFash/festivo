@@ -7,7 +7,7 @@ const prefixIn = (path) => read(path).match(/const string PREFIX = '([^']+)'/)[1
 describe('an old version of a prepared export (sc-209171)', () => {
   const { Rules } = JSON.parse(read('deploy/storage/private-lifecycle.json'));
   const local = JSON.parse(
-    read('infra/storage/ready.d/buckets.sh').match(/^ {2}'(\{"Rules".*\})'$/m)[1],
+    read('infra/storage/ready.d/buckets.sh').match(/^ *'(\{"Rules".*\})'$/m)[1],
   ).Rules;
 
   it.each([

@@ -3,36 +3,41 @@
 # Docker, which comes back with no buckets (persistence is a Pro feature).
 set -eu
 
-awslocal s3 mb "s3://${BUCKET_PRIVATE}" 2>/dev/null || true
 awslocal s3 mb "s3://${BUCKET_PUBLIC}" 2>/dev/null || true
 
-# Deny anonymous reads on the private bucket EXPLICITLY. Relying on a
-# default is how a local environment ends up more permissive than
-# production, and the difference stays invisible until something
-# private turns out to be readable by anybody holding the URL.
-awslocal s3api put-public-access-block \
-  --bucket "${BUCKET_PRIVATE}" \
-  --public-access-block-configuration \
-  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+# The second is the API suite's own (phpunit.dist.xml): app:prune-prepared-exports deletes every
+# export file its database has no row for, which in a shared bucket is the suite's.
+for private in "${BUCKET_PRIVATE}" soirely-private-test; do
+  awslocal s3 mb "s3://${private}" 2>/dev/null || true
 
-# As in production: a download under way outlives its file's deletion
-# only where versioning keeps the bytes (sc-209171).
-awslocal s3api put-bucket-versioning \
-  --bucket "${BUCKET_PRIVATE}" --versioning-configuration Status=Enabled
+  # Deny anonymous reads on the private bucket EXPLICITLY. Relying on a
+  # default is how a local environment ends up more permissive than
+  # production, and the difference stays invisible until something
+  # private turns out to be readable by anybody holding the URL.
+  awslocal s3api put-public-access-block \
+    --bucket "${private}" \
+    --public-access-block-configuration \
+    BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 
-# A cover photo's original carries its EXIF and GPS until the API
-# re-encodes and deletes it. One a closed tab never confirmed or
-# cancelled is deleted after a day (sc-3590). An old version of a
-# prepared export goes a day after its deletion (sc-209171).
-awslocal s3api put-bucket-lifecycle-configuration \
-  --bucket "${BUCKET_PRIVATE}" --lifecycle-configuration \
-  '{"Rules":[{"ID":"event-cover-uploads","Status":"Enabled","Filter":{"Prefix":"event_cover/"},"Expiration":{"Days":1}},{"ID":"audit-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"audit-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}},{"ID":"organisation-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"organisation-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}},{"ID":"guest-data-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"guest-data-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}}]}'
+  # As in production: a download under way outlives its file's deletion
+  # only where versioning keeps the bytes (sc-209171).
+  awslocal s3api put-bucket-versioning \
+    --bucket "${private}" --versioning-configuration Status=Enabled
 
-# The web client PUTs a cover straight to the private bucket, so the
-# store must answer that preflight for the web origin alone. A
-# deployed store needs the same rule (docs/architecture/sessions.md).
-awslocal s3api put-bucket-cors --bucket "${BUCKET_PRIVATE}" --cors-configuration \
-  '{"CORSRules":[{"AllowedOrigins":["'"${CORS_WEB_ORIGIN}"'"],"AllowedMethods":["PUT"],"AllowedHeaders":["Content-Type"]}]}'
+  # A cover photo's original carries its EXIF and GPS until the API
+  # re-encodes and deletes it. One a closed tab never confirmed or
+  # cancelled is deleted after a day (sc-3590). An old version of a
+  # prepared export goes a day after its deletion (sc-209171).
+  awslocal s3api put-bucket-lifecycle-configuration \
+    --bucket "${private}" --lifecycle-configuration \
+    '{"Rules":[{"ID":"event-cover-uploads","Status":"Enabled","Filter":{"Prefix":"event_cover/"},"Expiration":{"Days":1}},{"ID":"audit-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"audit-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}},{"ID":"organisation-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"organisation-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}},{"ID":"guest-data-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"guest-data-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}}]}'
+
+  # The web client PUTs a cover straight to the private bucket, so the
+  # store must answer that preflight for the web origin alone. A
+  # deployed store needs the same rule (docs/architecture/sessions.md).
+  awslocal s3api put-bucket-cors --bucket "${private}" --cors-configuration \
+    '{"CORSRules":[{"AllowedOrigins":["'"${CORS_WEB_ORIGIN}"'"],"AllowedMethods":["PUT"],"AllowedHeaders":["Content-Type"]}]}'
+done
 
 # The public bucket is public on purpose: an invitation page is read by
 # a guest with no account and no credentials.
