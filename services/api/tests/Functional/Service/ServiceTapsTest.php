@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Service;
 
+use App\Domain\Service\GuestRequests;
+use App\Domain\Service\RunOuts;
 use App\Domain\Service\ServiceTaps;
 use App\Domain\Staff\Model\StaffDetails;
 use App\Domain\Staff\StaffRoster;
+use App\Domain\User\AccountDeletion\AccountRemover;
 use App\Entity\Event;
+use App\Entity\MenuCourse;
 use App\Entity\SeatingSection;
 use App\Entity\ServiceTap;
 use App\Entity\StaffStation;
@@ -16,6 +20,7 @@ use App\Enum\ErrorCode;
 use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Enum\StationKind;
+use App\Http\Access\Grants;
 use App\Http\Exception\ApiException;
 use App\Http\IdempotencyKey;
 use App\Locale\NameNormaliser;
@@ -24,6 +29,7 @@ use DateTimeImmutable;
 use LogicException;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -31,6 +37,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
+use Symfony\Component\Uid\NilUuid;
 use Symfony\Component\Uid\Uuid;
 
 /** sc-4028: every service write carries a key and what its tap saw; a key sent again changes nothing, and a step that no longer fits is refused with a name. */
@@ -237,6 +244,93 @@ final class ServiceTapsTest extends ServiceTestCase
     }
 
     #[Test]
+    public function aTapSentAgainOnceTheLeadsAccountIsDeletedGetsTheSameAnswerFromAFormerMember(): void
+    {
+        $roster = 'Ifeoma Adaobi Nduka';
+        $lead = $this->owner->getId()->toRfc4122();
+        $this->ownerOnTheRosterAs($roster);
+        $tray = $this->trayAtDishing();
+        $plate = Type\string()->coerce($tray['plates'][0]);
+        $bisi = $this->waiterOnTheSection();
+        $mark = $this->path('/trays/' . self::id($tray) . '/marks');
+        $on = ['plateId' => $plate, 'item' => 'plantain', 'mark' => 'on', 'expected' => ['plates' => [$plate => 'dishing']]];
+        [$refusedKey, $changedKey, $answeredKey] = [self::key(), self::key(), self::key()];
+        $this->caller = $bisi;
+        $refused = $this->raw('PUT', $mark, $on, $refusedKey);
+        $this->assertRefused(403, ErrorCode::TrayNotYours->type());
+        $this->caller = $this->owner;
+        $this->post('/trays/' . self::id($tray) . '/pause', ['waiter' => $lead]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->post('/trays/' . self::id($tray) . '/give', ['to' => $bisi->getId()->toRfc4122(), 'waiter' => $lead]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->caller = $bisi;
+        $stale = [...$on, 'expected' => ['plates' => [$plate => 'checked']]];
+        $changed = $this->raw('PUT', $mark, $stale, $changedKey);
+        $this->assertRefused(409, ErrorCode::ServiceChanged->type());
+        $answered = $this->raw('PUT', $mark, $on, $answeredKey);
+        self::assertSame(200, $this->statusCode(), Json\encode($answered));
+
+        foreach ([$refused, $answered] as $first) {
+            self::assertStringContainsString($roster, Json\encode($first));
+            self::assertStringContainsString($lead, Json\encode($first));
+        }
+
+        $db = self::em()->getConnection();
+        $steps = $db->fetchFirstColumn('SELECT id FROM service_steps ORDER BY id');
+        $clocks = $db->fetchAllAssociative('SELECT id, made_at, status FROM service_taps WHERE by_id = :bisi ORDER BY id', ['bisi' => $bisi->getId()->toRfc4122()]);
+        $this->forgetOwner();
+
+        foreach ([$roster, self::LEAD, $lead] as $who) {
+            self::assertSame(0, $db->fetchOne('SELECT COUNT(*) FROM service_taps WHERE COALESCE(answer, refused)::jsonb::text LIKE :who', ['who' => '%' . $who . '%']), $who . ' is in no kept answer');
+        }
+
+        self::assertSame($clocks, $db->fetchAllAssociative('SELECT id, made_at, status FROM service_taps WHERE by_id = :bisi ORDER BY id', ['bisi' => $bisi->getId()->toRfc4122()]));
+
+        $refusedAgain = $this->raw('PUT', $mark, $on, $refusedKey);
+        $this->assertRefused(403, ErrorCode::TrayNotYours->type());
+        self::assertSame('Former member', Type\mixed_dict()->coerce($refusedAgain['waiter'])['name']);
+        self::assertStringContainsString('Former member', Type\string()->coerce($refusedAgain['detail'] ?? $refusedAgain['title'] ?? ''));
+        $changedAgain = $this->raw('PUT', $mark, $stale, $changedKey);
+        $this->assertRefused(409, ErrorCode::ServiceChanged->type());
+        self::assertSame(self::renamed($changed, [$roster => 'Former member', Type\string()->coerce($changed['correlationId']) => Type\string()->coerce($changedAgain['correlationId'])]), $changedAgain);
+        $answeredAgain = $this->raw('PUT', $mark, $on, $answeredKey);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(self::renamed($answered, [$roster => 'Former member', $lead => new NilUuid()->toRfc4122()]), $answeredAgain, 'the same answer but for who');
+        self::assertSame($steps, $db->fetchFirstColumn('SELECT id FROM service_steps ORDER BY id'), 'nothing is done twice');
+    }
+
+    #[Test]
+    public function whatADeletedAccountDidReadsAsAFormerMembersAndIsUndoneOnlyWithServiceManage(): void
+    {
+        $tray = $this->trayAtDishing();
+        $plate = Type\string()->coerce($tray['plates'][0]);
+        $this->mark($tray, $plate, 'plantain', 'on');
+        $this->itemState('jollof rice', 'runOut');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->post('/requests', ['table' => $this->tableKey(), 'seat' => null, 'kind' => 'table', 'words' => 'More napkins']);
+        $request = Type\string()->coerce($this->last()['id']);
+        $this->post('/requests/' . $request . '/declined', ['reason' => 'None left']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $bisi = $this->waiterOnTheSection();
+        $this->forgetOwner();
+        $this->caller = $bisi;
+
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $course = self::em()->find(MenuCourse::class, $this->courseId()) ?? self::fail('no course');
+        $runOut = Type\mixed_dict()->coerce(self::service(RunOuts::class)->panel($course, 'jollof rice')['runOut']);
+        self::assertSame('Former member', Type\mixed_dict()->coerce($runOut['by'])['name']);
+        $closed = self::service(GuestRequests::class)->of($event, Grants::only([]), self::em()->find(User::class, $bisi->getId()) ?? self::fail('no waiter'))[0]['closed'];
+        self::assertSame(['name' => 'Former member', 'you' => false], $closed['by'] ?? null);
+
+        $this->post('/undo', ['subject' => $plate]);
+        $this->assertRefused(403, ErrorCode::PermissionRequired->type());
+        self::em()->getConnection()->executeStatement('UPDATE events SET service_attribution_erased_at = NOW()');
+        self::em()->clear();
+        $this->post('/undo', ['subject' => $plate]);
+        self::assertSame(204, $this->statusCode(), 'once nobody is named it may be their own');
+    }
+
+    #[Test]
     public function aKeptUndoLandingAfterTwoMinutesIsTooLate(): void
     {
         $tray = $this->trayAtDishing();
@@ -314,6 +408,14 @@ final class ServiceTapsTest extends ServiceTestCase
         self::em()->flush();
     }
 
+    private function forgetOwner(): void
+    {
+        self::em()->clear();
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        self::em()->wrapInTransaction(static fn () => self::service(AccountRemover::class)->erase($owner));
+        self::em()->clear();
+    }
+
     private function waiterOnTheSection(): User
     {
         $bisi = $this->account('bisi@lagoslights.example', 'Bisi Waiter');
@@ -333,6 +435,17 @@ final class ServiceTapsTest extends ServiceTestCase
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
 
         return $bisi;
+    }
+
+    /**
+     * @param array<array-key, mixed> $answer
+     * @param array<string, string>   $instead
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function renamed(array $answer, array $instead): array
+    {
+        return Json\typed(Str\replace_every(Json\encode($answer), $instead), Type\mixed_dict());
     }
 
     private function path(string $path): string

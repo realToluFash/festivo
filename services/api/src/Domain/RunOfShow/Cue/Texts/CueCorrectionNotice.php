@@ -70,7 +70,7 @@ final readonly class CueCorrectionNotice implements NotificationTypeInterface, N
 
     public function nameKeys(): array
     {
-        return ['name'];
+        return ['name' => null];
     }
 
     public function audienceKind(): NotificationAudienceKind

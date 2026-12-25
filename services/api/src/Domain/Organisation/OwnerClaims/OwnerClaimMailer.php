@@ -40,7 +40,7 @@ final readonly class OwnerClaimMailer
         $this->send($claim, 'ownerClaim.stopped', static fn (User $reader, string $locale, UserMailer $mailer): array => [
             '{name}' => OwnerClaimDescriber::named($by),
             '{deadline}' => $mailer->deadline($at, $reader, $locale),
-        ], 'ownerClaim.openLink');
+        ], 'ownerClaim.openLink', by: $by);
     }
 
     public function sendWithdrawn(OwnerClaim $claim): void
@@ -73,7 +73,7 @@ final readonly class OwnerClaimMailer
     }
 
     /** @param callable(User, string, UserMailer): array<string, string> $moment the instants, written for each reader */
-    private function send(OwnerClaim $claim, string $key, callable $moment, string $linkKey, ?string $reasonKey = null): void
+    private function send(OwnerClaim $claim, string $key, callable $moment, string $linkKey, ?string $reasonKey = null, ?User $by = null): void
     {
         $claimant = $claim->getClaimant();
         $named = [
@@ -104,7 +104,7 @@ final readonly class OwnerClaimMailer
                 $this->userMailer->line($linkKey, $locale, $words),
                 '--',
                 $this->userMailer->line(OwnerClaimHandler::TOLD_AS_OWNER === $told['as'] ? 'ownerClaim.footer.owner' : 'ownerClaim.footer.administrator', $locale, $words),
-            ], $words, headed: true);
+            ], $words, headed: true, naming: [$claimant, $by]);
         }
     }
 }

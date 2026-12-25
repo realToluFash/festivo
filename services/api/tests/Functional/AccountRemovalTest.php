@@ -6,18 +6,24 @@ namespace App\Tests\Functional;
 
 use App\Deletion\DeletionReplay;
 use App\Domain\Billing\Account\ContactHandover;
+use App\Domain\Enquiry\Consultation\ConsultationNotice;
 use App\Domain\Messaging\EmailAddressHash;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
+use App\Domain\Organisation\Members\OwnershipTransferMailer;
+use App\Domain\Organisation\SignInRules\SignInRulesNotice;
+use App\Domain\Staff\Absence\ShiftAbsenceNotice;
 use App\Domain\User\AccountDeletion\AccountRemover;
 use App\Domain\User\AccountDeletion\AppleRevoker;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Entity\BillingAccount;
 use App\Entity\Organisation;
+use App\Entity\User;
 use App\Enum\AccountMail;
 use App\Enum\InvitationStatus;
 use App\Enum\SeededRole;
 use App\Http\AfterResponse;
+use App\Locale\FormerMember;
 use App\Storage\ObjectStore;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\ScriptedPaymentProvider;
@@ -36,6 +42,7 @@ use Psl\Vec;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Uid\NilUuid;
+use Symfony\Component\Uid\Uuid;
 
 final class AccountRemovalTest extends ApiTestCase
 {
@@ -77,7 +84,7 @@ final class AccountRemovalTest extends ApiTestCase
         'service_plates' => ['steps' => '[{"by":"{me}"}]', 'marks' => '{"soup":"{me}"}', 'sent_back' => '[{"by":"{me}","steps":[{"by":"{me}"}]}]', 'changes' => '[{"by":"{me}"}]'],
         'service_queues' => ['places' => '[{"user":"{me}"}]'],
         'service_steps' => ['before' => '{"plates":{"p":{"steps":[{"by":"{me}"}]}}}', 'made' => '{"items":["{me}"]}'],
-        'service_taps' => ['answer' => '{"by":{"id":"{me}"}}', 'refused' => '{"members":{"by":"{me}"}}'],
+        'service_taps' => ['answer' => '{"by":{"id":"{me}"}}', 'refused' => '{"message":"service.changed","members":{"by":"{me}"},"parameters":[]}'],
         'service_trays' => ['steps' => '[{"by":"{me}","from":"{me}","to":"{me}"}]'],
     ];
 
@@ -105,6 +112,7 @@ final class AccountRemovalTest extends ApiTestCase
     ];
 
     private const array NEEDS = [
+        'events' => ['type' => 'wedding', 'status' => 'draft', 'time_zone' => 'Europe/London'],
         'credits_warnings' => ['message' => 'reminders'],
         'door_codes' => ['role' => 'can_view'],
         'guest_messages' => ['audience' => 'all'],
@@ -150,6 +158,53 @@ final class AccountRemovalTest extends ApiTestCase
         self::assertSame([], $this->tablesHolding(self::SECOND));
         self::assertSame([], $this->tablesHolding(self::NUMBER));
         self::assertSame(new NilUuid()->toRfc4122(), $this->db()->fetchOne("SELECT sent_back->0->'steps'->0->>'by' FROM service_plates WHERE id = :id", ['id' => $kept['service_plates']]));
+    }
+
+    #[Test]
+    public function whatWasSentToAColleagueKeepsItsOutcomeAndItsClockAndNamesThemNoMore(): void
+    {
+        $colleague = $this->parents['users'];
+        $namesake = Uuid::v7()->toRfc4122();
+        $sent = function (string $id): string {
+            $this->db()->executeStatement("UPDATE scheduled_notifications SET status = 'fanned_out', outcome = 'sent', finished_at = '2027-01-16 09:00:00' WHERE id = :id", ['id' => $id]);
+
+            return $id;
+        };
+        $notice = fn (string $type, array $payload): string => $sent($this->row('scheduled_notifications', ['type' => $type, 'audience' => Json\encode(['kind' => 'member', 'only' => [$this->parents['users']]]), 'payload' => Json\encode($payload)]));
+        $delivered = fn (string $id, string $channel): string => $this->row('notification_deliveries', ['scheduled_notification_id' => $id, 'recipient_kind' => 'member', 'recipient_id' => $colleague, 'channel' => $channel, 'status' => 'sent', 'finished_at' => '2027-01-16 09:00:00', 'provider_message_id' => 'pm-' . $channel . $id]);
+        $consultation = $notice(ConsultationNotice::NAME, ['kind' => 'moved', 'by' => self::NAME, 'byId' => $this->me]);
+        $absence = $notice(ShiftAbsenceNotice::NAME, ['name' => 'Folake on the roster', 'accountId' => $this->me]);
+        $rules = $notice(SignInRulesNotice::NAME, ['by' => ['id' => $this->me, 'name' => self::NAME]]);
+        $theirs = $notice(ConsultationNotice::NAME, ['kind' => 'moved', 'by' => self::NAME, 'byId' => $namesake]);
+        self::em()->wrapInTransaction(fn () => self::service(UserMailer::class)->send(AccountMail::JoinRequest, 'bisi@ire.events', 'fr', 'joinRequest.waiting.subject', [self::NAME . ' (' . self::ADDRESS . ')', self::NAME . 'n Hall'], ['{organisation}' => self::NAME], naming: [self::em()->find(User::class, $this->me)]));
+        $mail = $sent(Type\string()->coerce($this->db()->fetchOne('SELECT id FROM scheduled_notifications WHERE type = :type', ['type' => AccountMail::JoinRequest->typeName()])));
+        $bisi = self::em()->find(User::class, $colleague) ?? self::fail('no colleague');
+        $me = self::em()->find(User::class, $this->me) ?? self::fail('no account');
+        self::em()->wrapInTransaction(fn () => self::service(OwnershipTransferMailer::class)->sendTransferred($this->organisation, $me, $bisi));
+        $deliveries = [$delivered($consultation, 'email'), $delivered($absence, 'push'), $delivered($rules, 'email'), $delivered($mail, 'email')];
+        $outcomes = fn (): array => [
+            $this->db()->fetchAllAssociative("SELECT to_jsonb(s) - 'payload' AS row FROM scheduled_notifications s WHERE outcome = 'sent' ORDER BY id"),
+            $this->db()->fetchAllAssociative("SELECT to_jsonb(d) AS row FROM notification_deliveries d WHERE status = 'sent' AND provider_message_id LIKE 'pm-%' ORDER BY id"),
+        ];
+        $payload = fn (string $id): array => Json\typed(Type\string()->coerce($this->db()->fetchOne('SELECT payload FROM scheduled_notifications WHERE id = :id', ['id' => $id])), Type\dict(Type\string(), Type\mixed()));
+        $before = $outcomes();
+        self::assertCount(4, $before[1]);
+
+        $this->remove();
+
+        self::assertSame($before, $outcomes(), 'the outcome and what the 28 days are counted from');
+        self::assertTrue($this->isThere('notification_deliveries', $deliveries[0]));
+        self::assertSame('', $payload($consultation)['by']);
+        self::assertSame(['id' => new NilUuid()->toRfc4122(), 'name' => ''], $payload($rules)['by']);
+        self::assertSame('', $payload($absence)['name']);
+        self::assertSame([self::NAME, $namesake], [$payload($theirs)['by'], $payload($theirs)['byId']], 'a namesake is somebody else');
+        $former = self::service(FormerMember::class)->name('fr');
+        self::assertSame($former . ' (' . $former . ")\n\n" . self::NAME . 'n Hall', $payload($mail)['body'], 'whole words only');
+        self::assertStringContainsString($former, Type\string()->coerce($payload($mail)['subject']));
+        self::assertSame(1, $this->numberOf('SELECT COUNT(*) FROM scheduled_notifications WHERE type = :type AND payload::text LIKE :former', ['type' => AccountMail::Ownership->typeName(), 'former' => '%Former member%Bisi Adeyemi%']));
+        self::assertSame(1, $this->numberOf('SELECT COUNT(*) FROM scheduled_notifications WHERE payload::text LIKE :name', ['name' => '%"' . self::NAME . '"%']), 'the namesake');
+        self::assertNotContains('scheduled_notifications', $this->tablesHolding($this->me));
+        self::assertNotContains('scheduled_notifications', $this->tablesHolding(self::ADDRESS));
     }
 
     #[Test]

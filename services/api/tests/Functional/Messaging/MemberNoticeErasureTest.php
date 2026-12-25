@@ -77,7 +77,7 @@ final class MemberNoticeErasureTest extends MessagingTestCase
 
         self::runAt(self::DUE);
         self::assertSame(
-            ['kind' => ConsultationNotice::CANCELLED, 'leaderId' => $leader->getId()->toRfc4122(), 'consultationId' => $consultation->getId()->toRfc4122()],
+            ['byId' => $this->owner->getId()->toRfc4122(), 'kind' => ConsultationNotice::CANCELLED, 'leaderId' => $leader->getId()->toRfc4122(), 'consultationId' => $consultation->getId()->toRfc4122()],
             self::payload(ConsultationNotice::NAME),
         );
         self::assertStringContainsString('Erased 0 names and 0 delivery records.', self::runAt(self::DUE), 'nothing is left to erase');
@@ -266,7 +266,7 @@ final class MemberNoticeErasureTest extends MessagingTestCase
             $id,
             Trigger::at(new DateTimeImmutable(self::SENT)),
             Audience::membersOfEvent($this->organisation->getId(), $event->getId(), Permission::StaffManage),
-            ShiftAbsenceNotice::payload($event, 'Ada Obi', 'Bartender', $event->getStartsAt(), $event->getEndsAt(), true),
+            ShiftAbsenceNotice::payload($event, $this->owner, 'Ada Obi', 'Bartender', $event->getStartsAt(), $event->getEndsAt(), true),
             $event,
         );
     }

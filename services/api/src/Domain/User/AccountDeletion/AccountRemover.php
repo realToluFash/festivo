@@ -6,7 +6,10 @@ namespace App\Domain\User\AccountDeletion;
 
 use App\AI\InteractionEraser;
 use App\Deletion\DeletionRecorder;
+use App\Domain\Messaging\AccountMail\AccountMailEraser;
+use App\Domain\Messaging\MemberNotices\MemberNoticeEraser;
 use App\Domain\Organisation\Invitations\InvitationMailEraser;
+use App\Domain\Service\ServiceTaps;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\Model\DeletionNotice;
 use App\Domain\User\VerifiedContacts;
@@ -90,6 +93,9 @@ final readonly class AccountRemover
         private DeletionRecorder $deletionRecorder,
         private InteractionEraser $interactionEraser,
         private InvitationMailEraser $invitationMailEraser,
+        private MemberNoticeEraser $memberNoticeEraser,
+        private AccountMailEraser $accountMailEraser,
+        private ServiceTaps $serviceTaps,
         private UserMailer $userMailer,
         private ObjectStore $objectStore,
         private EntityManagerInterface $entityManager,
@@ -158,6 +164,9 @@ final readonly class AccountRemover
         $this->removeInvitations($id, $emails);
         $this->removeMail($id, $emails, $numbers);
         $this->interactionEraser->eraseForAccount($user->getId());
+        $this->memberNoticeEraser->forget($user->getId());
+        $this->accountMailEraser->forget($user->getId());
+        $this->serviceTaps->forget($user);
 
         foreach (self::NAMED as [$table, $by, $name]) {
             $this->connection->executeStatement(Str\format('UPDATE %1$s SET %3$s = \'\', %2$s = NULL WHERE %2$s = :user', $table, $by, $name), ['user' => $id]);

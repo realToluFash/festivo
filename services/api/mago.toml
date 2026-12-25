@@ -288,11 +288,13 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:repositor
 # A staff link's sign-in holds its job's level (sc-4235): the account lists it, and a
 # browser session ends with it, read from StaffLinkGrants alone, as OutsideEvent. A deleted
 # account (sc-206806) is recorded for a restore to replay, and its export files are removed;
-# what it told the assistant goes through InteractionEraser, which the meter's rows need.
+# what it told the assistant goes through InteractionEraser, which the meter's rows need, and
+# its name in the answers kept for the day's service screens through ServiceTaps.
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\User\\"
 permit = [
     "App\\AI\\InteractionEraser",
+    "App\\Domain\\Service\\ServiceTaps",
     "App\\Domain\\Staff\\Link\\StaffLinkGrants",
     "App\\Domain\\Staff\\Link\\OutsideEvent",
     "@layer:native",

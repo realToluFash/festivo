@@ -39,20 +39,29 @@ cannot be sent, it is not tried again.
 
 ## What is kept, and why
 
-| Kept                                                           | How                                                                  | Until                                              |
-| -------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------- |
-| Work shared with an organisation                               | The link and the name are cleared, and readers see "Former member"   | The organisation or the event goes                 |
-| The host's staff records                                       | The name the host recorded stays; the link to the account is cleared | The event's own schedule                           |
-| Proof that the Terms were accepted (sc-154600)                 | Whole                                                                | Six years after the organisation is purged         |
-| The audit trail (sc-73)                                        | Whole                                                                | 365 days from each entry                           |
-| Stops and suppressions                                         | Coded, never lifted by a deletion                                    | Their own periods                                  |
-| An email or push to a colleague that names them                | The account's id is cleared; the words stay as sent                  | 28 days after it was sent, or 90 in the bell       |
-| What a device was answered on the day's service screens        | The account's id is cleared; the name stays as it was answered       | 24 hours                                           |
-| An invitation still open, sent to them by another organisation | As it was, because it is the organisation's to withdraw              | Its own expiry and clean-up (sc-207053, sc-206888) |
+| Kept                                                           | How                                                                                        | Until                                              |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| Work shared with an organisation                               | The link and the name are cleared, and readers see "Former member"                         | The organisation or the event goes                 |
+| The host's staff records                                       | The name the host recorded stays; the link to the account is cleared                       | The event's own schedule                           |
+| Proof that the Terms were accepted (sc-154600)                 | Whole                                                                                      | Six years after the organisation is purged         |
+| The audit trail (sc-73)                                        | Whole                                                                                      | 365 days from each entry                           |
+| Stops and suppressions                                         | Coded, never lifted by a deletion                                                          | Their own periods                                  |
+| An email or push to a colleague that named them                | The name and the id are cleared; what was sent, when and how it went stay                  | 28 days after it was sent                          |
+| A colleague's bell item that names them                        | As it was delivered                                                                        | 90 days                                            |
+| What a device was answered on the day's service screens        | The name and the id are cleared; the same tap gets the same answer, from a "Former member" | 24 hours                                           |
+| A cue's text to the person on it                               | The name the host typed on the schedule; no account is recorded                            | 28 days after it was sent                          |
+| An invitation still open, sent to them by another organisation | As it was, because it is the organisation's to withdraw                                    | Its own expiry and clean-up (sc-207053, sc-206888) |
 
 A service record with no waiter is a former member's until the retention run erases the event's
 service names (`events.service_attribution_erased_at`, sc-207713). From then on it names nobody.
 `TrayRead::waiter()` tells the two apart.
+
+A stored notice says whose name it holds, so that only that person's goes and a namesake's stays.
+A type that puts a name in its payload declares it with the account's id
+(`NamesPeopleInterface::nameKeys()`), and an account email, whose words are already written, is
+sent with `naming:` everybody it names (`NamedPeople`). An answer kept for a tap is matched by
+id, or by the name the person goes by at that event where the answer gives a name alone
+(`ServiceTaps::forget()`).
 
 A new table that names a person needs a decision here. A foreign key to `users` says what
 becomes of the link; a copied name has to be added to `AccountRemover::NAMED`, and an id

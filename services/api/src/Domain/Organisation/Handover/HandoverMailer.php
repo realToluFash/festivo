@@ -31,7 +31,7 @@ final readonly class HandoverMailer
             'from' => $from->getName(),
             'organisation' => $organisation->getName(),
             'count' => Iter\count($events),
-        ]), $events);
+        ]), $events, [$from]);
     }
 
     /**
@@ -47,11 +47,14 @@ final readonly class HandoverMailer
             'count' => Iter\count($events),
             'otherOwners' => Iter\count($others),
             'others' => $this->listJoiner->join(Vec\map($others, static fn (User $other): string => $other->getName()), 'and', $locale),
-        ]), $events);
+        ]), $events, [$from, ...$others]);
     }
 
-    /** @param list<Event> $events */
-    private function send(Organisation $organisation, User $reader, string $locale, string $opening, array $events): void
+    /**
+     * @param list<Event> $events
+     * @param list<User>  $naming
+     */
+    private function send(Organisation $organisation, User $reader, string $locale, string $opening, array $events, array $naming): void
     {
         $address = $reader->getPrimaryEmailAddress()?->getAddress();
 
@@ -65,6 +68,6 @@ final readonly class HandoverMailer
             Str\join(Vec\map($events, fn (Event $event): string => $this->userMailer->line('handover.item', $locale, ['{title}' => $event->getName()])), "\n"),
             '--',
             $this->userMailer->line('handover.footer', $locale, $named),
-        ], $named);
+        ], $named, naming: $naming);
     }
 }

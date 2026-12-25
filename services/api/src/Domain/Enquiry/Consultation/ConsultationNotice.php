@@ -16,6 +16,7 @@ use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Locale\FormerMember;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -34,6 +35,7 @@ final readonly class ConsultationNotice implements NotificationTypeInterface, Na
     public function __construct(
         private EntityManagerInterface $entityManager,
         private ConsultationWording $consultationWording,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -45,6 +47,7 @@ final readonly class ConsultationNotice implements NotificationTypeInterface, Na
             'consultationId' => $consultation->getId()->toRfc4122(),
             'leaderId' => $leader->getId()->toRfc4122(),
             'by' => $by->getName(),
+            'byId' => $by->getId()->toRfc4122(),
         ];
     }
 
@@ -55,7 +58,7 @@ final readonly class ConsultationNotice implements NotificationTypeInterface, Na
 
     public function nameKeys(): array
     {
-        return ['by'];
+        return ['by' => 'byId'];
     }
 
     public function audienceKind(): NotificationAudienceKind
@@ -147,7 +150,7 @@ final readonly class ConsultationNotice implements NotificationTypeInterface, Na
         $reader = $this->entityManager->find(User::class, $recipient->id);
         $locale = $recipient->locale;
         $title = $this->consultationWording->trans('consultation_notice.' . $notice['kind'], [
-            'person' => $notice['by'],
+            'person' => $this->formerMember->named($notice['by'], $locale) ?? '',
             'client' => $consultation->getEnquiry()->getClientName(),
             'when' => $this->consultationWording->dayAndTime($consultation, $reader, $locale),
         ], $locale);

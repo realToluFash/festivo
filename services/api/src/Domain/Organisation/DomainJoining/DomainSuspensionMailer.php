@@ -58,7 +58,7 @@ final readonly class DomainSuspensionMailer
                 $this->userMailer->line('domainSuspended.review', $locale, [...$named, '{link}' => $link]),
                 '--',
                 $this->userMailer->line('domainSuspended.footer', $locale, $named),
-            ], $named);
+            ], $named, naming: [$membership->getUser()]);
         }
     }
 }

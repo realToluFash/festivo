@@ -67,7 +67,7 @@ final readonly class CueTextNotice implements NotificationTypeInterface, NamesPe
 
     public function nameKeys(): array
     {
-        return ['name'];
+        return ['name' => null];
     }
 
     public function audienceKind(): NotificationAudienceKind
