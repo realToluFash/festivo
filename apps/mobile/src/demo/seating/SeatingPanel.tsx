@@ -211,11 +211,10 @@ export function Legend() {
 function Sections({ m, go }: { m: Seating; go: Go }) {
   const words = useSeatingFrameWords();
   const write = editable(m);
+  const edited = useRef<ViewInstance>(null);
   const rows = [
-    ...m.sections.map((s) => ({
-      key: s.key,
-      inset: SECTION_INSET,
-      row: (
+    ...m.sections.map((s) => {
+      const row = (
         <SectionRow
           name={s.name}
           line={words.sectionLine(s.colour, sectionContents(m, s.key))}
@@ -231,8 +230,21 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
               : undefined
           }
         />
-      ),
-    })),
+      );
+
+      return {
+        key: s.key,
+        inset: SECTION_INSET,
+        row:
+          s.key === m.sectionKey ? (
+            <View ref={edited}>
+              <Revealed line={edited}>{row}</Revealed>
+            </View>
+          ) : (
+            row
+          ),
+      };
+    }),
     {
       key: 'none',
       inset: SECTION_INSET,
@@ -520,7 +532,7 @@ function SectionForm({ m, go, docked }: { m: Seating; go: Go; docked: boolean })
       <BackHead
         title={adding ? W.addSection : (section?.name ?? W.addSection)}
         line={adding ? undefined : W.appliesOnLeaveOrColour}
-        onClose={() => go({ type: 'arrange', shows: 'room' })}
+        onClose={() => go({ type: 'arrange', shows: 'room', key: m.sectionKey ?? undefined })}
       />
       <FieldBox
         label={W.name}

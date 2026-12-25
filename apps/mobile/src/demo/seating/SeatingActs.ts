@@ -92,7 +92,7 @@ export type Action =
   | { type: 'another' }
   | { type: 'addRow' }
   | { type: 'addSeat' }
-  | { type: 'arrange'; shows: ArrangeShows; key?: string }
+  | { type: 'arrange'; shows: ArrangeShows; key?: string | undefined }
   | { type: 'roomDraft'; key: 'name' | 'width' | 'length'; text: string }
   | { type: 'roomApply' }
   | { type: 'sectionName'; name: string }

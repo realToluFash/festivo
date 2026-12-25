@@ -1107,6 +1107,9 @@ export function SeatingTablet({
   const panelBox = useRef<ViewInstance>(null);
   const adds = layout === 'landscape' && addingSection(m);
   const docks = adds && Platform.OS === 'ios';
+  // Edit is tapped far down the panel: a scroller of its own opens the form at its Name.
+  const panelKey =
+    panelShows(m) === 'arrange' && arrangeShows(m) === 'sectionEdit' ? 'sectionEdit' : 'panel';
   const keys = useKeysCover(panelBox, useWindowOrigin(), { on: docks });
   const docked = docks && keys.cover > 0;
   const seatingFrame = useRef<ViewInstance>(null);
@@ -1210,7 +1213,7 @@ export function SeatingTablet({
             {panel && (
               <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
                 {Platform.OS === 'android' ? (
-                  <SeatingKeysPanel>{panelBody}</SeatingKeysPanel>
+                  <SeatingKeysPanel key={panelKey}>{panelBody}</SeatingKeysPanel>
                 ) : docks ? (
                   <SeatingSidePanel
                     dock={{
@@ -1222,7 +1225,7 @@ export function SeatingTablet({
                     {panelBody}
                   </SeatingSidePanel>
                 ) : (
-                  <SeatingSideScroll>{panelBody}</SeatingSideScroll>
+                  <SeatingSideScroll key={panelKey}>{panelBody}</SeatingSideScroll>
                 )}
               </View>
             )}

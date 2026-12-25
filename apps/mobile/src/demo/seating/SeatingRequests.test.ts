@@ -46,7 +46,7 @@ describe('what a guest wrote in Access, Other (sc-202198)', () => {
     const read = (file: string) => readFileSync(join(__dirname, file), 'utf8');
 
     expect(read('SeatingTablet.tsx')).toContain(
-      '<SeatingSideScroll>{panelBody}</SeatingSideScroll>',
+      '<SeatingSideScroll key={panelKey}>{panelBody}</SeatingSideScroll>',
     );
     for (const file of ['SeatingSideScroll.tsx', '../../components/seating/SeatingKeysPanel.tsx'])
       expect(read(file), file).toMatch(
