@@ -577,7 +577,7 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
   const KEEP =
     'To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.';
   const NO_REPORT =
-    'There is no service report to download. The recorded staff names will still be erased.';
+    'There is no service report to download. We will still erase the staff names recorded for this event.';
   const reports = () => within(main()).queryAllByRole('link', { name: /^How service went, / });
   const archive = () => within(main()).queryByRole('link', { name: 'Export all data' });
 

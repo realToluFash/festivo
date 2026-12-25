@@ -233,7 +233,7 @@ export const DATA_WORDS = {
     ready:
       'To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.',
     neverStarted:
-      'There is no service report to download. The recorded staff names will still be erased.',
+      'There is no service report to download. We will still erase the staff names recorded for this event.',
   } satisfies Record<ServiceReport, string>,
   staffOwner:
     'To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.',
