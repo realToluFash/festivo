@@ -13,6 +13,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
+import { PrivacyLink } from '../../components/PrivacyLink.tsx';
 import { ProviderSignIn } from '../../components/ProviderSignIn.tsx';
 import { SingleSignOnContinue } from '../../components/SingleSignOnContinue.tsx';
 import { providerList } from '../../providerList.ts';
@@ -671,6 +672,7 @@ function EnterStep({
       <Primary submit busy={step.busy}>
         {t('redeem.continue')}
       </Primary>
+      <PrivacyLink className="is-column" />
     </form>
   );
 }

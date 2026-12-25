@@ -12,6 +12,7 @@ import { useNavigate } from 'react-router';
 import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
+import { PrivacyLink } from '../../components/PrivacyLink.tsx';
 import { ProviderSignIn } from '../../components/ProviderSignIn.tsx';
 import { SingleSignOnContinue } from '../../components/SingleSignOnContinue.tsx';
 import { providerList } from '../../providerList.ts';
@@ -227,6 +228,7 @@ export function StaffLinkSignIn({
             <Primary busy={step.busy} onClick={() => void send(step)}>
               {t('redeem.phone.sendCode')}
             </Primary>
+            <PrivacyLink className="is-column" />
             <button
               type="button"
               className="rd-quiet is-centre"

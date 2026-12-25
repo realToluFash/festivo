@@ -14,10 +14,10 @@ describe('18 or older, confirmed before a door code sends its phone code (sc-206
 
   it('docks the box over Send code, and scrolls it with the fields at the accessibility sizes', () => {
     expect(redeem).toMatch(
-      /\{!over && confirm\}\s*<PrimaryButton\s*label=\{t\('redeem\.phone\.sendCode'\)\}/u,
+      /\{!over && confirm\}\s*<View style=\{styles\.sendAndPrivacy\}>\s*<PrimaryButton\s*label=\{t\('redeem\.phone\.sendCode'\)\}/u,
     );
     expect(redeem).toMatch(
-      /<\/FieldsAboveSend>\s*\{!signedIn && over && <View[^>]*>\{confirm\}<\/View>\}/u,
+      /<\/FieldsAboveSend>\s*\{!signedIn && over && \(\s*<View[^>]*>\s*\{confirm\}/u,
     );
   });
 

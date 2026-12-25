@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api.ts';
 import { type CodeSource, useCodeCheck } from '../../codeCheck.ts';
 import { Glyph } from '../../components/Glyph.tsx';
+import { PrivacyLink } from '../../components/PrivacyLink.tsx';
 import { currentLocale } from '../../i18n/index.ts';
 import { codeChoice, phoneProblemMessage } from '../../phoneProblem.ts';
 import {
@@ -128,6 +129,7 @@ export function PhoneEntryStep({
       <Primary submit busy={busy}>
         {t('redeem.phone.sendCode')}
       </Primary>
+      <PrivacyLink className="is-column" />
     </form>
   );
 }

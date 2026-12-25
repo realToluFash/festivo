@@ -15,6 +15,7 @@ import { api } from '../../api.ts';
 import { retryAfter } from '../../codeCheck.ts';
 import { type CodeStatus, codeRefusal, openingStatus } from '../../codeScreen.ts';
 import { Glyph } from '../../components/Glyph.tsx';
+import { PrivacyLink } from '../../components/PrivacyLink.tsx';
 import { currentLocale } from '../../i18n/index.ts';
 import { offButton } from '../../offButton.ts';
 import { offField } from '../../offField.ts';
@@ -431,14 +432,17 @@ export function TextMeCard({
           </p>
         )}
         {!cantSend && line.kind === 'offer' && (
-          <button
-            ref={refs.textMe}
-            className="button button-primary tm-button tm-primary"
-            type="button"
-            onClick={() => startEntering(false)}
-          >
-            {t('cueTexts.textMe')}
-          </button>
+          <>
+            <button
+              ref={refs.textMe}
+              className="button button-primary tm-button tm-primary"
+              type="button"
+              onClick={() => startEntering(false)}
+            >
+              {t('cueTexts.textMe')}
+            </button>
+            <PrivacyLink className="is-card" />
+          </>
         )}
       </>
     );
@@ -575,7 +579,7 @@ function NumberForm({
           </p>
         )}
       </div>
-      <div className="tm-acts">
+      <div className="tm-acts is-stacked">
         <button
           className="button button-primary tm-button tm-primary"
           type="submit"
@@ -584,6 +588,7 @@ function NumberForm({
         >
           {busy ? t('cueTexts.sending') : t('cueTexts.sendCode')}
         </button>
+        <PrivacyLink className="is-card" />
         <button
           className="button button-secondary tm-button"
           type="button"
