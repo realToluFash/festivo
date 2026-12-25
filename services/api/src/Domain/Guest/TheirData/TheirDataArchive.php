@@ -33,6 +33,8 @@ final readonly class TheirDataArchive
 
     private const array OPT_OUT_COLUMNS = ['channel', 'address', 'how', 'at'];
 
+    private const array WHATSAPP_CONSENT_COLUMNS = ['guest_id', 'recorded_at', 'source', 'how', 'label', 'line', 'language'];
+
     public function __construct(
         private Connection $connection,
         private GuestSuppressions $guestSuppressions,
@@ -57,7 +59,8 @@ final readonly class TheirDataArchive
                 'guests' => self::GUEST_COLUMNS,
                 'needs' => self::NEED_COLUMNS,
                 'messages' => self::DELIVERY_COLUMNS,
-                default => self::OPT_OUT_COLUMNS,
+                'opt_outs' => self::OPT_OUT_COLUMNS,
+                'whatsapp_consents' => self::WHATSAPP_CONSENT_COLUMNS,
             };
             $zip->addFromString(Str\format('%s.csv', $name), CsvFile::of([
                 $columns,
@@ -73,7 +76,7 @@ final readonly class TheirDataArchive
     /**
      * @param list<string> $recordIds
      *
-     * @return array{guests: list<array<string, mixed>>, needs: list<array<string, mixed>>, messages: list<array<string, mixed>>, opt_outs: list<array<string, mixed>>}
+     * @return array{guests: list<array<string, mixed>>, needs: list<array<string, mixed>>, messages: list<array<string, mixed>>, opt_outs: list<array<string, mixed>>, whatsapp_consents: list<array<string, mixed>>}
      */
     private function tables(Organisation $organisation, array $recordIds): array
     {
@@ -123,7 +126,33 @@ final readonly class TheirDataArchive
             }
         }
 
-        return ['guests' => $guests, 'needs' => $needs, 'messages' => $messages, 'opt_outs' => $this->optOuts($organisation, $guests)];
+        return ['guests' => $guests, 'needs' => $needs, 'messages' => $messages, 'opt_outs' => $this->optOuts($organisation, $guests), 'whatsapp_consents' => $this->whatsAppConsents($organisation, $found)];
+    }
+
+    /**
+     * @param list<string> $guestIds matched by the guest recorded, never by number: people share numbers, and a number is reused (sc-206754)
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function whatsAppConsents(Organisation $organisation, array $guestIds): array
+    {
+        if ([] === $guestIds) {
+            return [];
+        }
+
+        return Vec\map(
+            $this->connection->fetchAllAssociative(
+                <<<'SQL'
+                    SELECT guest_id, recorded_at, source, how, label, line, language
+                    FROM   guest_whatsapp_consents
+                    WHERE  organisation_id = :organisation AND guest_id IN (:ids)
+                    ORDER  BY recorded_at, id
+                    SQL,
+                ['organisation' => $organisation->getId()->toRfc4122(), 'ids' => $guestIds],
+                ['ids' => ArrayParameterType::STRING],
+            ),
+            static fn (array $row): array => [...$row, 'recorded_at' => self::utcOf($row['recorded_at'])],
+        );
     }
 
     /**
