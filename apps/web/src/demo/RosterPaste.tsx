@@ -19,16 +19,17 @@ import {
   type CrewPlan,
   type CrewRow,
   type Issue,
-  LINES_MAX,
   LISTS,
   type Outcome,
   type Pair,
   type PasteStart,
   type Review,
   type RowCheck,
+  type World,
   act,
   addCrew,
   askedFor,
+  boxWrong,
   checkRow,
   chooseJob,
   chooseRowJob,
@@ -129,9 +130,7 @@ function RosterPaste({
     from == null ? first.world : { ...first.world, entries: from },
   );
   const [outcome, setOutcome] = useState<Outcome>(first.outcome);
-  const [refused, setRefused] = useState<string | null>(
-    first.refused == null ? null : CW[first.refused],
-  );
+  const [refused, setRefused] = useState<string | null>(first.refused);
   const [early, setEarly] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState({ text: '', said: 0 });
@@ -162,16 +161,14 @@ function RosterPaste({
 
   function type(typed: string) {
     setText(typed);
-    setWrong(null);
+    setWrong((was) => (was === 'tooMany' && boxWrong(typed) === 'tooMany' ? was : null));
     if (review != null && !changed && typed !== review.text) say(CW.changed);
   }
 
   function read() {
-    const lines = linesOf(text).length;
-    if (lines === 0 || lines > LINES_MAX) {
-      setWrong(lines === 0 ? CW.nothing : CW.tooMany(lines));
-      return;
-    }
+    const no = boxWrong(text);
+    setWrong(no);
+    if (no != null) return;
     const next = review != null && !changed ? review : openWrong(readCrew(text), world);
     setReview(next);
     setChecking(true);
@@ -213,21 +210,21 @@ function RosterPaste({
     say(CW.adding);
     timer.current = window.setTimeout(() => {
       setBusy(false);
-      if (outcome === 'ok') {
+      const after = outcome === 'ok' || outcome === 'fails' ? null : refuse(review, world, outcome);
+      if (after == null && outcome !== 'fails') {
         const { made, said } = addCrew(review, plan, `pasted${Date.now()}`);
         leave({ entries: [...entries, ...made], bar: said });
         return;
       }
       setOutcome('ok');
-      if (outcome === 'fails') {
+      if (after == null) {
         setRefused(CW.failed);
         focusAfter.current = 'rp-refused';
         return;
       }
-      const after = refuse(review, world, outcome);
       setReview(openWrong(after.review, after.world));
       setWorld(after.world);
-      setRefused(CW.stale);
+      setRefused(CW.stale(after.why));
       focusAfter.current = 'first-wrong';
     }, ADDING_MS);
   }
@@ -253,7 +250,7 @@ function RosterPaste({
               focusBox
               words={{
                 label: CW.label,
-                nothing: wrong ?? '',
+                nothing: wrong === 'tooMany' ? CW.tooMany(linesOf(text).length) : CW.nothing,
                 hint: changed ? CW.changed : CW.hint,
                 useFile: CW.cancel,
                 read: CW.read,
@@ -268,8 +265,7 @@ function RosterPaste({
         ) : (
           <Check
             review={review}
-            plan={plan}
-            entries={entries}
+            world={world}
             refused={refused}
             early={early}
             busy={busy}
@@ -355,8 +351,7 @@ const OUTCOMES: readonly [Outcome, string][] = [
 
 function Check({
   review,
-  plan,
-  entries,
+  world,
   refused,
   early,
   busy,
@@ -369,8 +364,7 @@ function Check({
   onAdd,
 }: {
   review: Review;
-  plan: CrewPlan;
-  entries: readonly Entry[];
+  world: World;
   refused: string | null;
   early: string | null;
   busy: boolean;
@@ -382,6 +376,11 @@ function Check({
   onCancel: () => void;
   onAdd: () => void;
 }) {
+  const { plan, entries } = world;
+  const outcomes = OUTCOMES.filter(
+    ([one]) => one === 'ok' || one === 'fails' || refuse(review, world, one) != null,
+  );
+  const chosen = outcomes.some(([one]) => one === outcome) ? outcome : 'ok';
   const n = kept(review).length;
   const open = openRows(review, plan, entries).length;
   const shared = everyoneIssue(review, plan) != null;
@@ -451,14 +450,16 @@ function Check({
       </div>
       {n > 0 && (
         <div className="gi-demo-only">
-          <p>In the demo only: what happens at Add.</p>
+          <p>
+            In the demo only: what happens at Add. A change that touches nobody here is left out.
+          </p>
           <div className="gi-demo-pills">
-            {OUTCOMES.map(([one, name]) => (
+            {outcomes.map(([one, name]) => (
               <button
                 key={one}
                 type="button"
                 className="gi-filter"
-                aria-pressed={one === outcome}
+                aria-pressed={one === chosen}
                 onClick={() => onOutcome(one)}
               >
                 {name}

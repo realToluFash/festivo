@@ -1,4 +1,10 @@
-import { callingCode, emailProblem, phoneE164, phoneOutOfLength } from '@soirely/domain';
+import {
+  callingCode,
+  emailProblem,
+  formatPhone,
+  phoneE164,
+  phoneOutOfLength,
+} from '@soirely/domain';
 
 import { ADULT } from './adultStaff.ts';
 import { CREW, WAITER_SHIFT } from './crew.ts';
@@ -112,7 +118,13 @@ export const CW = {
   adding: 'Adding…',
   stopped: (n: number) => `Nobody was added. ${rowsNeed(n)} a look first.`,
   stoppedShared: 'Nobody was added. The job and shift for everyone need a look first.',
-  stale: 'Nobody was added. Something changed while you were checking. The rest is as you left it.',
+  stale: (what: string) => `Nobody was added. ${what} The rest is as you left it.`,
+  placesNow: (shift: string, job: string, open: number) =>
+    `The ${shift} ${job} shift now has ${places(open)}.`,
+  shiftWent: (shift: string, job: string) =>
+    `The ${shift} ${job} shift was removed from Jobs and shifts.`,
+  jobWent: (job: string) => `The ${job} job was removed from Jobs and shifts.`,
+  joined: (number: string, n: number) => `${number}, on row ${n}, is now on the roster.`,
   failed:
     'No answer came back. What you checked is still here. It is safe to press Add again: nobody is added twice.',
   readSaid: (n: number, open: number, shared: boolean) =>
@@ -687,73 +699,105 @@ export interface World {
   entries: readonly Entry[];
 }
 
-/** What someone else changed while the crew was being checked: the submission is refused and only what it touched is asked again. */
-export function refuse(
-  review: Review,
-  world: World,
-  outcome: Exclude<Outcome, 'ok' | 'fails'>,
-): { review: Review; world: World } {
-  const { plan } = world;
+export type Change = Exclude<Outcome, 'ok' | 'fails'>;
+
+export interface Refusal {
+  review: Review;
+  world: World;
+  why: string;
+}
+
+const PLACES_LEFT = 10;
+
+/** What someone else changed while the crew was being checked: only what it touched is asked again, and null when it touched nothing. */
+export function refuse(review: Review, world: World, change: Change): Refusal | null {
+  const { plan, entries } = world;
   const waiters = shiftId('Waiter', WAITER_SHIFT);
 
-  if (outcome === 'places')
-    return {
-      review,
-      world: {
-        ...world,
-        plan: {
-          ...plan,
-          shifts: plan.shifts.map((one) => (one.id === waiters ? { ...one, open: 10 } : one)),
-        },
-      },
-    };
-  if (outcome === 'match') {
-    const first = kept(review).find((row) => mobileOfRow(row) != null);
-    const mobile = first == null ? null : mobileOfRow(first);
+  if (change === 'places') {
+    if (askedFor(review, waiters) <= PLACES_LEFT) return null;
+    const shifts = plan.shifts.map((one) =>
+      one.id === waiters ? { ...one, open: PLACES_LEFT } : one,
+    );
 
     return {
       review,
-      world: {
-        ...world,
-        entries: [
-          ...world.entries,
-          {
-            ...entryFrom({ ...draftOf(null), name: 'Ada Nwankwo' }, null),
-            id: 'meanwhile',
-            mobile,
-          },
-        ],
-      },
+      world: { ...world, plan: { ...plan, shifts } },
+      why: CW.placesNow(WAITER_SHIFT, 'Waiter', PLACES_LEFT),
+    };
+  }
+  if (change === 'match') {
+    const joined = (mobile: string) => `meanwhile-${mobile}`;
+    const row = kept(review).find((one) => {
+      const mobile = mobileOfRow(one);
+      return mobile != null && !entries.some((entry) => entry.id === joined(mobile));
+    });
+    const mobile = row == null ? null : mobileOfRow(row);
+    if (row == null || mobile == null) return null;
+    const ada = {
+      ...entryFrom({ ...draftOf(null), name: 'Ada Nwankwo' }, null),
+      id: joined(mobile),
+      mobile,
+    };
+
+    return {
+      review,
+      world: { ...world, entries: [...entries, ada] },
+      why: CW.joined(formatPhone(mobile), row.id),
     };
   }
 
-  const job = outcome === 'jobGone';
-  const hit = (pair: Pair) => (job ? pair.job === 'Waiter' : pair.shift === waiters);
-  const lose = (shift: string): Pick<Pair, 'shift' | 'lost'> => ({
+  return change === 'jobGone' ? withoutJob(review, world) : withoutShift(review, world, waiters);
+}
+
+function withoutShift(review: Review, world: World, id: string): Refusal | null {
+  if (askedFor(review, id) === 0) return null;
+  const { plan } = world;
+  const gone = { shift: '', lost: { why: 'shiftGone', words: WAITER_SHIFT } } as const;
+
+  return {
+    review: {
+      ...review,
+      everyone: review.everyone.shift === id ? { ...review.everyone, ...gone } : review.everyone,
+      rows: review.rows.map((row) => (row.shift === id ? { ...row, ...gone } : row)),
+    },
+    world: { ...world, plan: { ...plan, shifts: plan.shifts.filter((one) => one.id !== id) } },
+    why: CW.shiftWent(WAITER_SHIFT, 'Waiter'),
+  };
+}
+
+function withoutJob(review: Review, world: World): Refusal | null {
+  const job = 'Waiter';
+  const { everyone } = review;
+  if (!kept(review).some((row) => jobOfRow(row, everyone) === job)) return null;
+  const { plan } = world;
+  const gone = (shift: string | null) => ({
     shift: '',
-    lost: job
-      ? { why: 'jobGone', words: 'Waiter', shift: shiftAt(plan, shift)?.words ?? null }
-      : { why: 'shiftGone', words: WAITER_SHIFT },
+    lost: {
+      why: 'jobGone' as const,
+      words: job,
+      shift: shiftAt(plan, shift ?? '')?.words ?? null,
+    },
   });
 
   return {
     review: {
       ...review,
-      everyone: hit(review.everyone)
-        ? { ...review.everyone, ...(job ? { job: '' } : {}), ...lose(review.everyone.shift) }
-        : review.everyone,
+      everyone: everyone.job === job ? { job: '', ...gone(everyone.shift) } : everyone,
       rows: review.rows.map((row) => {
-        if (job ? row.job !== 'Waiter' : row.shift !== waiters) return row;
-        return { ...row, ...(job ? { job: '' } : {}), ...lose(row.shift ?? '') };
+        if (row.job === job) return { ...row, job: '', ...gone(row.shift) };
+        const follows = row.job == null && everyone.job === job;
+        return follows && row.shift ? { ...row, ...gone(row.shift) } : row;
       }),
     },
     world: {
       ...world,
       plan: {
-        jobs: job ? plan.jobs.filter((one) => one !== 'Waiter') : plan.jobs,
-        shifts: plan.shifts.filter((one) => (job ? one.job !== 'Waiter' : one.id !== waiters)),
+        jobs: plan.jobs.filter((one) => one !== job),
+        shifts: plan.shifts.filter((one) => one.job !== job),
       },
     },
+    why: CW.jobWent(job),
   };
 }
 
@@ -796,15 +840,24 @@ export const LISTS = {
   ].join('\n'),
 } as const;
 
+export type BoxWrong = 'nothing' | 'tooMany';
+
+export function boxWrong(text: string): BoxWrong | null {
+  const lines = linesOf(text).length;
+  if (lines === 0) return 'nothing';
+
+  return lines > LINES_MAX ? 'tooMany' : null;
+}
+
 export interface PasteStart {
   name: string;
   text: string;
-  wrong: string | null;
+  wrong: BoxWrong | null;
   back: boolean;
   review: Review | null;
   world: World;
   outcome: Outcome;
-  refused: 'stale' | 'failed' | null;
+  refused: string | null;
 }
 
 const world = (): World => ({ plan: crewPlan(), entries: sample() });
@@ -832,17 +885,16 @@ const asWaiters = (review: Review): Review =>
 
 const rowOf = (review: Review, id: number) => review.rows.find((row) => row.id === id) as CrewRow;
 
-function stale(name: string, outcome: Exclude<Outcome, 'ok' | 'fails'>): PasteStart {
-  const after = refuse(asWaiters(readCrew(LISTS.crew)), world(), outcome);
+function stale(name: string, change: Change): PasteStart {
+  const { why, ...after } = refuse(asWaiters(readCrew(LISTS.crew)), world(), change) as Refusal;
 
-  return at(name, { text: LISTS.crew, ...after, refused: 'stale' });
+  return at(name, { text: LISTS.crew, ...after, refused: CW.stale(why) });
 }
 
 const STATES = {
   box: () => at('The paste box'),
-  nothing: () => at('An empty paste', { wrong: CW.nothing }),
-  tooMany: () =>
-    at('230 lines, over the limit of 200', { text: LISTS.tooMany, wrong: CW.tooMany(230) }),
+  nothing: () => at('An empty paste', { wrong: 'nothing' }),
+  tooMany: () => at('230 lines, over the limit of 200', { text: LISTS.tooMany, wrong: 'tooMany' }),
   back: () => ({ ...reading('Back from the rows', LISTS.noName), back: true }),
   changed: () => ({
     ...reading('Back from the rows, with the list changed', LISTS.noName),
@@ -907,7 +959,7 @@ const STATES = {
     at('Add: no answer came back', {
       text: LISTS.crew,
       review: asWaiters(readCrew(LISTS.crew)),
-      refused: 'failed',
+      refused: CW.failed,
     }),
   nobody: () =>
     reading('Every row removed', LISTS.twoNumbers, (review) => ({

@@ -4,10 +4,12 @@ import { CREW } from './crew.ts';
 import { NAME_MAX, sample } from './roster.ts';
 import {
   CW,
+  type Change,
   type CrewRow,
   LISTS,
   PASTE_STATES,
   ROSTER_PASTE_PAGES,
+  type Refusal,
   type Review,
   act,
   addCrew,
@@ -309,6 +311,9 @@ describe('jobs, shifts and places', () => {
   });
 });
 
+const refused = (review: Review, change: Change) =>
+  refuse(review, { plan, entries: roster }, change) as Refusal;
+
 describe('Add', () => {
   it('adds every kept row with its own job and shift, and no link sent', () => {
     const all = waiters(readCrew(LISTS.crew));
@@ -324,9 +329,8 @@ describe('Add', () => {
 
   it('keeps the review when the world moved, and asks only about what it touched', () => {
     const review = waiters(readCrew(LISTS.crew));
-    const world = { plan, entries: roster };
-    const after = (outcome: 'places' | 'shiftGone' | 'jobGone' | 'match') => {
-      const next = refuse(review, world, outcome);
+    const after = (change: Change) => {
+      const next = refused(review, change);
       return {
         shared: everyoneIssue(next.review, next.world.plan)?.part ?? null,
         rows: openRows(next.review, next.world.plan, next.world.entries).map((one) => one.id),
@@ -341,13 +345,50 @@ describe('Add', () => {
   });
 
   it('still asks for a shift after a removed job is replaced', () => {
-    const { review, world } = refuse(
-      waiters(readCrew(LISTS.crew)),
-      { plan, entries: roster },
-      'jobGone',
-    );
+    const { review, world } = refused(waiters(readCrew(LISTS.crew)), 'jobGone');
     const next = chooseJob(review, world.plan, 'Runner');
     expect(everyoneIssue(next, world.plan)?.lines[0]).toContain('17:00 to 00:00 is a Waiter shift');
+  });
+
+  it('marks a row’s own shift when everyone’s job is removed, and the row still follows', () => {
+    const all = waiters(readCrew(LISTS.crew));
+    const own = editRow(editRow(all, 3, { shift: LATE }), 4, { shift: '' });
+    const { review, world } = refused(own, 'jobGone');
+    const at = (now: Review, id: number) => checkRow(now, world.plan, roster, row(now, id));
+    expect(row(review, 3)).toMatchObject({ job: null, shift: '' });
+    expect(at(review, 3).issues.map((one) => one.lines[0])).toEqual([CW.jobGone('Waiter')]);
+    expect(openRows(review, world.plan, roster).map((one) => one.id)).toEqual([3]);
+
+    const runner = chooseJob(review, world.plan, 'Runner');
+    expect(jobOfRow(row(runner, 3), runner.everyone)).toBe('Runner');
+    expect(at(runner, 3).issues[0]?.lines[0]).toContain('19:00 to 23:00 is a Waiter shift');
+    expect(at(runner, 4).issues).toEqual([]);
+    expect(at(act(runner, roster, row(runner, 3), 'noShift'), 3).issues).toEqual([]);
+  });
+
+  it('names what changed', () => {
+    const review = waiters(readCrew(LISTS.crew));
+    const why = (change: Change) => refused(review, change).why;
+    expect(why('places')).toBe('The 17:00 to 00:00 Waiter shift now has 10 open places.');
+    expect(why('shiftGone')).toBe(
+      'The 17:00 to 00:00 Waiter shift was removed from Jobs and shifts.',
+    );
+    expect(why('jobGone')).toBe('The Waiter job was removed from Jobs and shifts.');
+    expect(why('match')).toBe('+44 7700 900521, on row 1, is now on the roster.');
+  });
+
+  it('refuses nothing when the change touches no row in the list', () => {
+    const world = { plan, entries: roster };
+    const read = readCrew(LISTS.crew);
+    for (const change of ['places', 'shiftGone', 'jobGone'] as const)
+      expect(refuse(read, world, change)).toBeNull();
+    const five = waiters(readCrew(LISTS.crew.split('\n').slice(0, 5).join('\n')));
+    expect(refuse(five, world, 'places')).toBeNull();
+    expect(refuse(waiters(read, LATE), world, 'shiftGone')).toBeNull();
+    expect(refuse(readCrew('Mara Obi amara.obi@ireevents.com'), world, 'match')).toBeNull();
+    const gone = waiters(read);
+    const removed = { ...gone, rows: gone.rows.map((one) => ({ ...one, removed: true })) };
+    expect(refuse(removed, world, 'jobGone')).toBeNull();
   });
 });
 

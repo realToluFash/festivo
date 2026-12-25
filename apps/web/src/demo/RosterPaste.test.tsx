@@ -109,7 +109,15 @@ describe('the paste box', () => {
     expect(document.activeElement).toBe(box());
     expect(box().value).toBe(LISTS.tooMany);
     expect(title()).toBe('Paste a list');
-    paste(LISTS.tooMany.split('\n').slice(0, 200).join('\n\n'));
+    const first = (n: number) => LISTS.tooMany.split('\n').slice(0, n).join('\n\n');
+    paste(first(210));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'That list has 210 lines. Paste up to 200 at a time.',
+    );
+    expect(box().getAttribute('aria-invalid')).toBe('true');
+    paste(first(201));
+    expect(screen.getByRole('alert').textContent).toContain('That list has 201 lines.');
+    paste(first(200));
     expect(screen.queryByRole('alert')).toBeNull();
     press('Read the list');
     expect(title()).toBe('Check 200 people');
@@ -234,10 +242,33 @@ describe('Add', () => {
     });
     press('Places filled since');
     add('Add 15 people');
-    expect(screen.getByRole('alert').textContent).toContain('Nobody was added.');
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Nobody was added. The 17:00 to 00:00 Waiter shift now has 10 open places. The rest is as you left it.',
+    );
     expect(screen.getByText(/15 people for 17:00 to 00:00, which has 10 open places/)).toBeTruthy();
     expect(document.activeElement?.id).toBe('rp-all-issue');
     expect(screen.getByRole('group', { name: 'Ope Salami' })).toBeTruthy();
+  });
+
+  it('offers a change at Add only while it touches somebody in the list', async () => {
+    await open('/paste?state=check');
+    const changes = ['Places filled since', 'The shift was removed', 'The job was removed'];
+    const offered = () => changes.filter((name) => button(name) != null);
+    expect(offered()).toEqual([]);
+    expect(button('A number joined the roster')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Job'), { target: { value: 'Waiter' } });
+    expect(offered()).toEqual(['The job was removed']);
+    fireEvent.change(screen.getByLabelText('Shift'), {
+      target: { value: 'Waiter|17:00 to 00:00' },
+    });
+    expect(offered()).toEqual(changes);
+    press('Places filled since');
+    fireEvent.change(screen.getByLabelText('Job'), { target: { value: '' } });
+    press('Confirm no shift');
+    expect(button('Everyone is added')?.getAttribute('aria-pressed')).toBe('true');
+    add('Add 15 people');
+    await screen.findByRole('table', { name: 'Roster' });
+    expect(screen.getAllByRole('rowheader')).toHaveLength(12 + 15);
   });
 
   it('stays in place when it does not go through, and the next press adds everyone', async () => {
