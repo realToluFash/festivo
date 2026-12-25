@@ -1,7 +1,7 @@
 import { maskedPhone } from '@soirely/domain';
-import { type Href, Redirect, router } from 'expo-router';
+import { type Href, Redirect, router, useNavigation } from 'expo-router';
 import { type SecondFactor } from '@soirely/api-client';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
@@ -27,18 +27,14 @@ export function SignInSecondFactor({ recovery = false }: { recovery?: boolean })
   const [challenge] = useState(heldChallenge);
   const carryOn = challengeCarryOn();
   const here = useRef<(() => void) | null>(null);
-  const open = useRef(true);
+  const navigation = useNavigation();
+  const [under] = useState(() => {
+    const routes = navigation.getState()?.routes ?? [];
+    return routes[routes.findIndex(({ name }) => name === 'sign-in-code') - 1]?.key;
+  });
   const [step, setStep] = useState<SecondStep>(() =>
     recovery || challenge == null ? 'recovery' : secondStep(challenge.factors, passkeysHere()),
   );
-
-  useEffect(() => {
-    open.current = true;
-
-    return () => {
-      open.current = false;
-    };
-  }, []);
 
   if (challenge == null) return <Redirect href="/sign-in" />;
 
@@ -58,11 +54,15 @@ export function SignInSecondFactor({ recovery = false }: { recovery?: boolean })
 
   function passed(next: Href): void {
     // Back to the door code under the code screens, signed in there (sc-94849).
-    if (here.current != null && router.canDismiss()) {
-      // Left by Back while the code was being checked, the door code is on screen already.
-      if (open.current) router.dismiss(recovery ? 2 : 1);
-      here.current();
-      return;
+    if (here.current != null) {
+      const { routes, index } = navigation.getState() ?? { routes: [], index: 0 };
+      const door = routes.findIndex(({ key }) => key === under);
+      if (door !== -1) {
+        // Counted now: Back, or a way to another code screen, still works while the code is being checked.
+        if (index > door) router.dismiss(index - door);
+        here.current();
+        return;
+      }
     }
     // Enter a recovery code sits on Enter your code, and neither is left under the account.
     if (recovery && router.canDismiss()) router.dismiss();
