@@ -61,6 +61,25 @@ as long as the page is open; what it cannot do is take the session away with it.
 a real difference and a smaller one than it sounds, which is why the content security
 policy below matters more than this choice does.
 
+### The one exception: a deletion that leaves for a provider
+
+Deleting an account (sc-206806) can need a trip to Apple, Google or single sign-on after the
+person has already proved who they are. The trip replaces the page and its memory, so
+`apps/web/src/accountDeletion.ts` keeps the flow in `sessionStorage` across it. That holds the
+proof and, on the public `/delete-account`, that page's access token. A script running on the
+page could use the two together to delete the account. Asking the person to prove who they are
+a second time after the trip was rejected: for an account with two-factor verification it is
+the whole sign-in again. The exception is limited to this:
+
+- The token reaches the deletion and nothing else, lasts half an hour, and has no refresh token.
+- The proof lasts five minutes. Without a live one, nothing is accepted.
+- `sessionStorage` is that tab's alone and goes when the tab closes.
+- It is written only as the page leaves for a provider. It is removed when the flow picks the
+  trip up, when the trip could not start, and when the person comes back to the flow without
+  finishing it.
+
+Nothing else may put a token in storage.
+
 ## The hostnames this depends on
 
 **The web app and the API share a registrable domain, in every environment. That is

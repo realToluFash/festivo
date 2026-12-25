@@ -48,7 +48,9 @@ export function useDeletion(
   useEffect(() => {
     if (flow == null) return undefined;
     const shown = (event: PageTransitionEvent) => {
-      if (event.persisted) flow.restored();
+      if (!event.persisted) return;
+      dropDeletion();
+      flow.restored();
     };
     window.addEventListener('pageshow', shown);
 

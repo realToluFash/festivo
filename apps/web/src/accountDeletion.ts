@@ -119,11 +119,13 @@ function read(): Kept | null {
   return kept == null ? null : (JSON.parse(kept) as Kept);
 }
 
-/** Only once a trip has come back: a page opened afresh in between starts again. */
+/** Only once a trip has come back: a page opened afresh in between starts again, and what was kept for the trip goes. */
 export function heldDeletion(): Required<Kept> | null {
   const kept = read();
+  if (kept?.trip != null) return { ...kept, trip: kept.trip };
+  dropDeletion();
 
-  return kept?.trip == null ? null : { ...kept, trip: kept.trip };
+  return null;
 }
 
 export function dropDeletion(): void {

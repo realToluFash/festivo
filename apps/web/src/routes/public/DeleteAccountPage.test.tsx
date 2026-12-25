@@ -86,6 +86,16 @@ afterEach(() => {
 });
 
 describe('/delete-account signed out (sc-206806)', () => {
+  it('drops what was kept for a provider trip nobody came back from', async () => {
+    answering({});
+    const state = { session: { token: 'only-deletes' }, proof: { proof: 'p1' } };
+    sessionStorage.setItem('soirely.deletion.kept', JSON.stringify({ place: 'page', state }));
+    open();
+
+    await screen.findByRole('heading', { level: 1, name: 'Delete your Soirely account' });
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain('only-deletes');
+  });
+
   it('offers no way to register and asks nobody their age', async () => {
     answering({});
     open();
