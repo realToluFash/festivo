@@ -23,7 +23,8 @@ import {
   providerOnlyBy,
   ssoRequiredBy,
 } from '../../session.ts';
-import { PHONE_CODE_LENGTH, type PhoneEntry } from './redeemEntry.ts';
+import { AdultConfirm } from './AdultConfirm.tsx';
+import { ADULT_ID, PHONE_CODE_LENGTH, type PhoneEntry } from './redeemEntry.ts';
 
 function entryLines(entry: PhoneEntry, t: ReturnType<typeof useTranslation>['t']) {
   const name = entry.named.trim() === '' ? t('redeem.nameBlank') : (entry.refused.name ?? null);
@@ -35,7 +36,7 @@ function entryLines(entry: PhoneEntry, t: ReturnType<typeof useTranslation>['t']
   return { name, number };
 }
 
-/** Your name, the country's code and the mobile number, then Send code, as the web demo's redeem draws it. */
+/** Your name, the country's code, the mobile number and the 18-or-older box, then Send code, as the web demo's redeem draws it. */
 export function PhoneEntryStep({
   entry,
   busy,
@@ -58,9 +59,13 @@ export function PhoneEntryStep({
     event.preventDefault();
     if (busy) return;
     const now = entryLines(entry, t);
-    onChange({ ...entry, checked: true });
+    onChange({ ...entry, checked: true, adultWrong: !entry.adult });
     if (now.name != null || now.number != null) {
       document.getElementById(now.name != null ? 'rd-name' : 'rd-number')?.focus();
+      return;
+    }
+    if (!entry.adult) {
+      document.getElementById(ADULT_ID)?.focus();
       return;
     }
     onSend();
@@ -114,6 +119,12 @@ export function PhoneEntryStep({
         </div>
         <Says id="rd-number-line">{numberSaid}</Says>
       </div>
+      <AdultConfirm
+        on={entry.adult}
+        wrong={entry.adultWrong}
+        busy={busy}
+        onChange={(adult) => onChange({ ...entry, adult, adultWrong: false })}
+      />
       <Primary submit busy={busy}>
         {t('redeem.phone.sendCode')}
       </Primary>

@@ -25,6 +25,13 @@ export function nameProblem(name: string): boolean {
   return name.trim() === '';
 }
 
+export type SendField = 'name' | 'number' | 'adult';
+
+/** Where a press on Send code lands: the first wrong field, in the form's order, or nowhere when nothing is (sc-206778). */
+export function sendStop(wrong: Record<SendField, boolean>): SendField | null {
+  return (['name', 'number', 'adult'] as const).find((field) => wrong[field]) ?? null;
+}
+
 export type TooMany = { kind: 'tooMany'; lifts: Date | null; words: string };
 
 export type Opening =

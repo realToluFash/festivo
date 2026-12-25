@@ -32,6 +32,7 @@
     "validation.code_app_required": "Introduzca el código de 6 dígitos de su aplicación.",
     "validation.code_email_required": "Introduzca el código de 6 dígitos del correo.",
     "validation.code_text_required": "Introduzca el código de 6 dígitos del SMS.",
+    "validation.adult_confirmation_required": "Para continuar, confirme que tiene 18 años o más.",
     "validation.contact_address_invalid": "Eso no parece una dirección de correo electrónico. Compruebe que tiene una @ y un dominio.",
     "validation.contact_address_required": "Indique un correo electrónico de contacto.",
     "validation.country_invalid": "Elija un país.",

@@ -4579,12 +4579,17 @@ describe('door codes (sc-72)', () => {
       json({ handle: 'h1', cooldownSeconds: 60 }),
       store(null, null),
       sent,
-    ).sendDoorCodeSignIn('K7P2QX9M', 'João Pereira', 'PT', '912 344 512');
+    ).sendDoorCodeSignIn('K7P2QX9M', 'João Pereira', 'PT', '912 344 512', true);
 
     expect(answer).toEqual({ handle: 'h1', cooldownSeconds: 60 });
     expect(sent[0]).toEqual({
       path: 'POST /api/door-codes/K7P2QX9M/sign-in/send',
-      body: { name: 'João Pereira', countryCode: 'PT', number: '912 344 512' },
+      body: {
+        name: 'João Pereira',
+        countryCode: 'PT',
+        number: '912 344 512',
+        adultConfirmed: true,
+      },
       auth: null,
     });
   });

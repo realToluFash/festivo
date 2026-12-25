@@ -294,13 +294,86 @@ final class StaffLinkSignInTest extends ApiTestCase
         self::assertSame('Ada Obi', $made->getName());
     }
 
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function unconfirmed(): iterable
+    {
+        yield 'missing' => [[]];
+        yield 'false' => [['adultConfirmed' => false]];
+        yield 'a number, not a JSON true' => [['adultConfirmed' => 1]];
+    }
+
+    /** @param array<string, mixed> $confirmation */
+    #[DataProvider('unconfirmed')]
+    #[Test]
+    public function withoutTheAdultConfirmationTheLinkSendsNoCodeWhateverAccountTheNumberIsOn(array $confirmation): void
+    {
+        $token = $this->link($this->ada);
+        $this->post('/api/staff-links/sign-in/send', ['token' => $token, ...$confirmation]);
+        $withNoAccount = $this->last();
+        self::assertSame(422, $this->statusCode(), Json\encode($withNoAccount));
+        self::assertSame(ErrorCode::ValidationFailed->type(), $withNoAccount['type'] ?? null);
+        self::assertSame([['propertyPath' => 'adultConfirmed', 'message' => 'Confirm that you are 18 or older to continue.', 'code' => 'adult_confirmation_required']], $withNoAccount['violations'] ?? null);
+
+        $this->phone($this->account('kemi@ade.ng', 'Kemi Ade'), self::NUMBER, primary: true, verified: true);
+        $this->post('/api/staff-links/sign-in/send', ['token' => $token, ...$confirmation]);
+
+        self::assertSame($withNoAccount['violations'], $this->last()['violations'] ?? null);
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame(0, self::em()->getRepository(PhoneSignIn::class)->count([]));
+    }
+
+    #[Test]
+    public function aLinksAttemptNeverConfirmedIsRefusedAtTheCodeEvenWhenConfirmedThere(): void
+    {
+        $token = $this->link($this->ada);
+        $handle = $this->send($token);
+        self::em()->getConnection()->executeStatement('UPDATE phone_sign_ins SET adult_confirmed = false');
+        self::em()->clear();
+
+        $this->post('/api/staff-links/sign-in', ['token' => $token, 'handle' => $handle, 'code' => $this->codeTo(self::NUMBER), 'adultConfirmed' => true]);
+
+        self::assertSame(422, $this->statusCode(), Json\encode($this->last()));
+        self::assertStringContainsString('adult_confirmation_required', Json\encode($this->last()));
+        self::assertNull($this->accountOn(self::NUMBER));
+        self::assertNull($this->entry($this->ada)->getAccount());
+    }
+
+    #[Test]
+    public function aConfirmationOnAnotherLinkSignsNobodyInHere(): void
+    {
+        $cloakroom = $this->newJob('Cloakroom', 'check_in');
+        $bola = $this->person('Bola Ade', '0803 111 0010', $cloakroom);
+        $this->onShift($bola, $cloakroom);
+        $handle = $this->send($this->link($bola));
+
+        $this->signIn($this->link($this->ada), $handle, $this->codeTo('+2348031110010'));
+
+        self::assertSame(ErrorCode::VerificationCodeExpired->type(), $this->last()['type'] ?? null);
+        self::assertNull($this->accountOn('+2348031110010'));
+        self::assertNull($this->entry($this->ada)->getAccount());
+    }
+
+    #[Test]
+    public function theLinksAdultConfirmationGoesOnceTheCodeIsProvedWithTwoFactorStillToPass(): void
+    {
+        $kemi = $this->account('kemi@ade.ng', 'Kemi Ade');
+        $this->phone($kemi, self::NUMBER, primary: true, verified: true);
+        $this->twoFactorOn($kemi);
+        $token = $this->link($this->ada);
+
+        $this->signIn($token, $this->send($token), $this->codeTo(self::NUMBER));
+
+        self::assertSame(202, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(0, self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM phone_sign_ins WHERE adult_confirmed'));
+    }
+
     #[Test]
     public function aSecondSendInsideTheCooldownWaitsAsAResendDoes(): void
     {
         $token = $this->link($this->ada);
         $this->send($token);
 
-        $this->post('/api/staff-links/sign-in/send', ['token' => $token]);
+        $this->post('/api/staff-links/sign-in/send', ['token' => $token, 'adultConfirmed' => true]);
 
         self::assertSame(429, $this->statusCode());
         self::assertNotNull($this->client->getResponse()->headers->get('Retry-After'));
@@ -490,12 +563,12 @@ final class StaffLinkSignInTest extends ApiTestCase
         $token = $this->americanLink();
         $this->textsClosed('US');
 
-        $this->post('/api/staff-links/sign-in/send', ['token' => $token]);
+        $this->post('/api/staff-links/sign-in/send', ['token' => $token, 'adultConfirmed' => true]);
         self::assertSame(ErrorCode::PhoneCodeUndeliverable->type(), $this->last()['type'] ?? null);
         self::assertSame(422, $this->statusCode());
         self::assertSame(0, self::em()->getRepository(PhoneSignIn::class)->count([]));
 
-        $this->post('/api/staff-links/sign-in/send', ['token' => $token]);
+        $this->post('/api/staff-links/sign-in/send', ['token' => $token, 'adultConfirmed' => true]);
         self::assertSame(422, $this->statusCode(), 'no cooldown for a code that never went');
     }
 
@@ -733,7 +806,7 @@ final class StaffLinkSignInTest extends ApiTestCase
         $this->providerOnlyMember();
 
         foreach ([$this->ada, $other] as $staffId) {
-            $this->post('/api/staff-links/sign-in/send', ['token' => $this->link($staffId)]);
+            $this->post('/api/staff-links/sign-in/send', ['token' => $this->link($staffId), 'adultConfirmed' => true]);
             self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
             self::assertSame(['handle', 'cooldownSeconds'], Vec\keys($this->last()));
         }
@@ -893,7 +966,7 @@ final class StaffLinkSignInTest extends ApiTestCase
 
     private function send(#[SensitiveParameter] string $token): string
     {
-        $this->post('/api/staff-links/sign-in/send', ['token' => $token]);
+        $this->post('/api/staff-links/sign-in/send', ['token' => $token, 'adultConfirmed' => true]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
 
         return Type\string()->coerce($this->last()['handle'] ?? null);

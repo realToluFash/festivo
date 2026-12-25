@@ -3954,6 +3954,11 @@
     "changedOn": "Menu alterado: {{course}} · escolha anterior: {{dish}}",
     "menuChanged": "Menu alterado: o prato que estes convidados escolheram mudou ou foi retirado. A pergunta volta a ser-lhes feita e não entram nas contas."
   },
+  "staffAge": {
+    "guidance": "Adicione e convide apenas membros da equipa com 18 ou mais anos.",
+    "confirm": "Confirmo que tenho 18 ou mais anos",
+    "blank": "Para continuar, confirme que tem 18 ou mais anos."
+  },
   "redeem": {
     "enterTitle": "Introduza um código de acesso",
     "doorCode": "Código de acesso",

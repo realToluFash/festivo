@@ -154,11 +154,16 @@ const IN = {
   again: false,
 };
 
-/** Signed out: the name, Portugal's code and a mobile, then Send code (sc-4235). */
+const ADULT = 'I confirm that I am 18 or older';
+const ADULT_BLANK = 'Confirm that you are 18 or older to continue.';
+
+/** Signed out: the name, Portugal's code, a mobile and the 18-or-older box, then Send code (sc-4235, sc-206778). */
 async function sendTo(name: string, number = '912 344 512'): Promise<void> {
   fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: name } });
   fireEvent.change(screen.getByLabelText('Country code'), { target: { value: 'PT' } });
   fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: number } });
+  const adult = screen.getByRole<HTMLInputElement>('checkbox', { name: ADULT });
+  if (!adult.checked) fireEvent.click(adult);
   fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
 }
 
@@ -331,6 +336,7 @@ describe('the browser’s redeem pages (sc-72)', () => {
       numberLine.id,
     );
     expect(document.activeElement).toBe(screen.getByLabelText('Your name'));
+    expect(screen.getByText(ADULT_BLANK)).toBeDefined();
     expect(sent.some((one) => one.line.startsWith('POST'))).toBe(false);
 
     await sendTo('  Adébáyọ̀ Ọlá ');
@@ -338,7 +344,12 @@ describe('the browser’s redeem pages (sc-72)', () => {
     expect(screen.getByText('We sent a code to your WhatsApp on +351 912 344 512.')).toBeDefined();
     expect(
       sent.find((one) => one.line === 'POST /api/door-codes/K7P2QX9M/sign-in/send')?.body,
-    ).toEqual({ name: 'Adébáyọ̀ Ọlá', countryCode: 'PT', number: '912 344 512' });
+    ).toEqual({
+      name: 'Adébáyọ̀ Ọlá',
+      countryCode: 'PT',
+      number: '912 344 512',
+      adultConfirmed: true,
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
     expect(screen.getByText('Enter the 6-digit code from WhatsApp.')).toBeDefined();
@@ -485,6 +496,10 @@ describe('the browser’s redeem pages (sc-72)', () => {
       await screen.findByText(/^This is an alternative number on a Soirely account/u),
     ).toBeDefined();
     expect(screen.getByLabelText('Mobile number').getAttribute('aria-invalid')).toBe('true');
+    expect(
+      screen.getByRole<HTMLInputElement>('checkbox', { name: ADULT }).checked,
+      'a fresh attempt asks again (sc-206778)',
+    ).toBe(false);
   });
 
   it('refuses a Google-or-Apple-only member after the right code, forgetting the name (sc-94849)', async () => {
@@ -786,6 +801,28 @@ describe('Sign out on Join as {name} stays on that code (sc-108230)', () => {
       expect(sent.some((one) => one.line === 'POST /api/auth/logout')).toBe(true);
     },
   );
+
+  it('sends nothing with the 18-or-older box unticked, and keeps the name and number (sc-206778)', async () => {
+    signedOut();
+    const sent = at('/d/K7P2QX9M', { 'GET /api/door-codes/K7P2QX9M': () => json(OPENED) });
+    fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Rita Sá' } });
+    fireEvent.change(screen.getByLabelText('Country code'), { target: { value: 'PT' } });
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '912 344 512' } });
+    const box = screen.getByRole<HTMLInputElement>('checkbox', { name: ADULT });
+    expect(box.checked).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    const said = screen.getByText(ADULT_BLANK);
+    expect(box.getAttribute('aria-describedby')).toBe(said.id);
+    expect(document.activeElement).toBe(box);
+    expect((screen.getByLabelText('Your name') as HTMLInputElement).value).toBe('Rita Sá');
+    expect((screen.getByLabelText('Mobile number') as HTMLInputElement).value).toBe('912 344 512');
+    expect(sent.some((one) => one.line.startsWith('POST'))).toBe(false);
+
+    fireEvent.click(box);
+    expect(screen.queryByText(ADULT_BLANK)).toBeNull();
+  });
 
   it('keeps "Signed out." while they type, and sends the code to the number typed', async () => {
     signedIn();
