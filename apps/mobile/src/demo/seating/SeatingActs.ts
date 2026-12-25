@@ -50,6 +50,7 @@ import {
   partySize,
   sameName,
   sectionOf,
+  editable,
 } from './SeatingModel.ts';
 import { type Mark, markedOn, membersOf, seatedOn, unseatedOn } from '../assistant/seatProposal.ts';
 import { type LayoutAction, layoutAct } from './SeatingLayouts.ts';
@@ -895,6 +896,19 @@ function sectionSubmit(m: Seating): Seating {
   });
 }
 
+/** A tap on Close leaves Name without taking its focus, so what was typed is still to apply. One already refused is let go. */
+function unsavedSectionName(m: Seating): boolean {
+  const saved = sectionOf(m, m.sectionKey)?.name;
+
+  return (
+    m.arrange === 'sectionEdit' &&
+    editable(m) &&
+    m.sectionForm.error == null &&
+    saved != null &&
+    m.sectionForm.name.trim() !== saved
+  );
+}
+
 function sectionApply(m: Seating): Seating {
   const f = m.sectionForm;
   const name = f.name.trim();
@@ -1103,8 +1117,11 @@ function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
     case 'addSeat':
       return add({ ...m, placing: null, bar: null }, 'single', centre(m));
     case 'arrange': {
+      const leaves = a.shows === 'room' && unsavedSectionName(m);
+      const from = leaves ? sectionApply(m) : m;
+      if (leaves && from.sectionForm.error != null) return from;
       const base = {
-        ...letGo(m),
+        ...letGo(from),
         tab: 'Arrange' as const,
         arrange: a.shows,
         sectionKey: a.key ?? null,

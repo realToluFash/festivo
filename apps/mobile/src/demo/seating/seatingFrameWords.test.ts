@@ -237,6 +237,25 @@ describe('each section’s row follows the frame’s locale (sc-209767)', () => 
     expect(readOnly).toBe(false);
     expect(startOf('sectionNamesView', 'landscape')).toMatchObject({ sections, readOnly: true });
   });
+
+  it('applies a changed name as Edit section closes, and stays once on one it refuses', () => {
+    const close = { type: 'arrange', shows: 'room', key: 'stage' } as const;
+    const edit = reduce(startOf('sectionNames', 'landscape'), {
+      type: 'arrange',
+      shows: 'sectionEdit',
+      key: 'stage',
+    });
+    const typed = (name: string) => reduce(edit, { type: 'sectionName', name });
+    const nameOf = (m: Seating) => m.sections.find((one) => one.key === 'stage')?.name;
+    const saved = reduce(typed('Garden-side tables'), close);
+    const refused = reduce(typed('Garden side'), close);
+
+    expect([saved.arrange, nameOf(saved)]).toEqual(['room', 'Garden-side tables']);
+    expect(refused.arrange).toBe('sectionEdit');
+    expect(refused.sectionForm.error).toBe('This plan already has a section called Garden side.');
+    expect(reduce(refused, close).arrange).toBe('room');
+    expect(nameOf(reduce(refused, close))).toBe('Garden-side conservatory tables');
+  });
 });
 
 describe('the side panel’s headings give their link a row before they split a word (sc-204943)', () => {
