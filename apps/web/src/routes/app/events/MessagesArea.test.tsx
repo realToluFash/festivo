@@ -11248,6 +11248,27 @@ describe('Who it reached, per person (sc-3966)', () => {
     ).toEqual({ channels: ['email'], guestId: null, rates: 'sealed' });
   });
 
+  it('keeps the resend check last in the part of the conversation that scrolls, with its heading focused (sc-207881)', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () => json(resendCheck()),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+    const stream = screen.getByRole('log');
+
+    expect(stream.classList.contains('mg-stream')).toBe(true);
+    expect(stream.lastElementChild?.contains(check)).toBe(true);
+    expect([...stream.querySelectorAll('[data-newest]')].at(-1)?.contains(check)).toBe(true);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(check).getByText('Sending to 2 people cannot be undone.'),
+      ),
+    );
+    expect(screen.queryByRole('textbox', { name: 'Write a follow-up' })).toBeNull();
+  });
+
   it('shows no Not confirmed line when nobody is, and Change it goes back to Who it reached', async () => {
     await openWho({
       'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),

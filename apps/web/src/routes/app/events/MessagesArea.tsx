@@ -5981,6 +5981,11 @@ function MessagePane({
             </li>
           )}
           {writingFollow != null && <li ref={setEnd} className="mg-stream-end" />}
+          {resend != null && (
+            <li className="mg-said is-host" data-newest="resend">
+              {resend}
+            </li>
+          )}
         </ol>
       )}
       {!covered && unsent(message.state) && halt.stop != null && (
@@ -6015,7 +6020,6 @@ function MessagePane({
           ),
         followChip,
       )}
-      {resend}
       {writingFollow == null && resend == null && !unsent(message.state) && (
         <MiniComposer
           desk={desk}
