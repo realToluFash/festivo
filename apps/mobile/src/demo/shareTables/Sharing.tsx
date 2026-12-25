@@ -8,7 +8,7 @@ import {
   useReducer,
   useRef,
 } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -24,6 +24,7 @@ import { ShapeMark } from '../../components/StatusMark.tsx';
 import { Ask, PageToast } from '../../components/Summary.tsx';
 import { type TextHandle, Text } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { Seating } from '../seating/SeatingModel.ts';
 import { Notice } from '../seating/SeatingParts.tsx';
@@ -125,6 +126,7 @@ function Card({
   const { unseated } = shareCounts(m);
   const heading = useRef<TextHandle>(null);
   const phone = place === 'phone';
+  const beside = !atAccessibilitySizes(useWindowDimensions().fontScale) && !phone;
   const known = s.stage === 'known' || s.stage === 'sending';
   const on = s.sharedOn != null;
   const status = on ? W.shared : W.notShared;
@@ -147,13 +149,28 @@ function Card({
     if (m.refreshing) refreshed();
   }, [m.refreshing]);
 
+  const check = !known && (
+    <Pill
+      label={W.check}
+      busyLabel={W.checking}
+      busy={s.stage === 'checking'}
+      kind={m.offline ? 'off' : 'primary'}
+      full={phone}
+      grows
+      height={phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit}
+      {...(!phone && { fitWidth: null })}
+      onPress={() => go({ type: 'check' })}
+      testID="seating.share.check"
+    />
+  );
+
   return (
     <View
-      style={[styles.card, CARD[place]]}
+      style={[styles.card, beside && styles.beside, styles[place]]}
       onLayout={(event) => onHeight?.(event.nativeEvent.layout.height)}
       testID="seating.share"
     >
-      <View style={[styles.says, !phone && styles.saysBeside]}>
+      <View style={[styles.says, beside && styles.saysBeside]}>
         <View style={styles.status}>
           {known && (
             <ShapeMark
@@ -179,7 +196,7 @@ function Card({
         {known && !on && (
           <>
             {s.said === 'stopped' && <Line words={W.stopped} />}
-            {(phone || s.by == null) && s.said !== 'stopped' && <Line words={W.line} />}
+            {acts && (phone || s.by == null) && s.said !== 'stopped' && <Line words={W.line} />}
             {s.by != null &&
               (isPassed(s, today) ? (
                 <Warned words={W.byPassed(shareDay(s.by))} />
@@ -194,6 +211,7 @@ function Card({
       </View>
       {acts && (
         <View style={phone ? styles.actions : styles.actionsBeside}>
+          {phone && check}
           <Pill
             ref={setAction}
             label={on ? W.stop : W.share}
@@ -208,20 +226,7 @@ function Card({
             }}
             testID={on ? 'seating.share.stop' : 'seating.share.share'}
           />
-          {!known && (
-            <Pill
-              label={W.check}
-              busyLabel={W.checking}
-              busy={s.stage === 'checking'}
-              kind={m.offline ? 'off' : 'primary'}
-              full={phone}
-              grows
-              height={phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit}
-              {...(!phone && { fitWidth: null })}
-              onPress={() => go({ type: 'check' })}
-              testID="seating.share.check"
-            />
-          )}
+          {!phone && check}
         </View>
       )}
     </View>
@@ -330,7 +335,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
     backgroundColor: tokens.colorCard,
   },
-  beside: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+  beside: { flexDirection: 'row', alignItems: 'center' },
   side: {
     paddingHorizontal: tokens.space3xl,
     paddingVertical: tokens.spaceMd,
@@ -345,13 +350,13 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
   },
   says: { gap: tokens.spaceXs },
-  saysBeside: { flexGrow: 1, flexShrink: 1, flexBasis: 320 },
+  saysBeside: { flex: 1, minWidth: 0 },
   status: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   line: { color: tokens.colorInkSecondary, lineHeight: 14 * 1.4 },
   warned: { flexDirection: 'row', gap: tokens.spaceSm },
   warnedMark: { paddingTop: tokens.spaceHair },
   warnedWords: { lineHeight: 14 * 1.4 },
-  actions: { gap: tokens.spaceSm, flexDirection: 'column-reverse' },
+  actions: { gap: tokens.spaceSm },
   actionsBeside: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -359,9 +364,3 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
   },
 });
-
-const CARD = {
-  phone: styles.phone,
-  side: [styles.beside, styles.side],
-  upright: [styles.beside, styles.upright],
-} as const;
