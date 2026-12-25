@@ -808,7 +808,7 @@ function ListChairs({ m, go, it }: { m: Seating; go: Go; it: Item }) {
               <Pill label={words.swap} kind="secondary" full={false} height={tokens.sizeHit} />
             )}
             {it.chairs.some((_, i) => isPickedChair(m, it.id, i)) && (
-              <Text size={14} weight="medium">
+              <Text size={14} weight="medium" accessible={false}>
                 {words.beingMoved}
               </Text>
             )}
