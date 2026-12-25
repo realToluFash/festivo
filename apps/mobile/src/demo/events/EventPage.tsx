@@ -141,7 +141,18 @@ import { MessagesScreen, badgeFor } from '../messages/MessagesScreen.tsx';
 import type { AutoStateName } from '../messages/AutomaticModel.ts';
 import { W as MW } from '../messages/MessagesWords.ts';
 import type { SeatingState } from '../seating/SeatingModel.ts';
+import { startOf as seatingStart } from '../seating/SeatingStart.ts';
 import { SeatingScreen } from '../seating/SeatingScreen.tsx';
+import { NeedsCard } from '../shareTables/NeedsCard.tsx';
+import { SharingContext, useSharing } from '../shareTables/Sharing.tsx';
+import {
+  SHARE_WORDS,
+  type ShareState,
+  shareCounts,
+  shareMilestones,
+  shareStart,
+  tablesChange,
+} from '../shareTables/shareTables.ts';
 import { GuestNumbers } from '../guests/GuestNumbers.tsx';
 import { PeopleCard } from '../people/PeopleCard.tsx';
 import type { CardState } from '../people/PeopleCardModel.ts';
@@ -279,6 +290,7 @@ export function EventScreen({
   messages = null,
   auto = null,
   seating = null,
+  share = null,
   guests = null,
   budget = null,
   costs = null,
@@ -307,6 +319,8 @@ export function EventScreen({
   /** Messages opens with Automatic messages at this state (sc-3974, #107681). */
   auto?: AutoStateName | null;
   seating?: SeatingState | null;
+  /** sc-209020: sharing the tables, which Overview's row and Seating both read. */
+  share?: ShareState | null;
   /** With Guests' own states, Guests opens on one, or Overview on its counts. */
   guests?: GuestsState | null;
   budget?: BudgetState | null;
@@ -410,6 +424,11 @@ export function EventScreen({
       const lines = fields == null ? null : tellChange(fields.told, fields.now, locale);
 
       return { ...begun, change: sheetOf(messages, lines) };
+    }
+    if (shareStart(share).telling === true) {
+      const { seated } = shareCounts(seatingStart(null, shell.layout));
+
+      return reduceReach(begun, { type: 'offerTell', change: tablesChange(seated) });
     }
     if (state !== 'datesReplyBySaved') return seedNeedsMessages(begun, needsStateOf(state));
     const change = tellChange(sampleEvent(id) ?? event, event, locale);
@@ -531,7 +550,36 @@ export function EventScreen({
     }),
     [],
   );
-  const shown = shownEvent(event, now);
+  const sharingReader = shareStart(share).reader;
+  const canTell =
+    sharingReader !== 'noMessages' &&
+    shareStart(share).nobodyToTell !== true &&
+    canActOnMessages(readerOf(null), m);
+  const sharing = useSharing(share, now, event.timeZone, (notice, seated) => {
+    if (notice === 'drop') {
+      if (m.untold && m.change.what.every((what) => what === MW.tablesShared))
+        dispatch({ type: 'dismissUntold' });
+      return;
+    }
+    if (!canTell) return;
+    const change = tablesChange(seated);
+    if (notice === 'offer') {
+      setTimeout(() => dispatch({ type: 'offerTell', change }), TELL_AFTER_MS);
+      return;
+    }
+    dispatch({ type: 'offerTell', change });
+    dispatch({ type: 'notNow' });
+  });
+  const [toShare, setToShare] = useState(false);
+  const dated = shownEvent(event, now);
+  const sharingDates =
+    messagesHere && dated.status !== 'ended' && sharingReader !== 'noSeating'
+      ? shareMilestones(sharing.s, event.timeZone)
+      : [];
+  const shown =
+    sharingDates.length === 0
+      ? dated
+      : { ...dated, milestones: [...(dated.milestones ?? []), ...sharingDates] };
   const first = round === 0 ? state : null;
   const refFor = (key: string) => (node: ViewInstance | null) => {
     refs.current[key] = node;
@@ -679,24 +727,49 @@ export function EventScreen({
       }
     />
   );
-  const needsReader = readerOf(reads ? 'needsYouReadOnly' : needsStateOf(state));
-  const needsYou = (
-    <EventNeedsCard
-      dates={needsDates}
-      rows={
-        needsDates === 'loaded'
-          ? needRows(datesOf(shown, now), needsReader, now, event.timeZone, dateLocale(), t)
-          : []
-      }
-      messages={
-        canActOnMessages(needsReader, m) ? messagesReadOf(m, messagesHere, messagesLoad) : null
-      }
-      onRetryDates={() => setNeedsDates('loaded')}
-      onRetryMessages={() => setMessagesLoad('loaded')}
-      onOpenMessages={() => setAt('messages')}
-      t={t}
-    />
+  const needsReader = readerOf(
+    reads || sharingReader === 'reads' ? 'needsYouReadOnly' : needsStateOf(state),
   );
+  const needs =
+    needsDates === 'loaded'
+      ? needRows(
+          [...datesOf(shown, now), ...sharingDates],
+          needsReader,
+          now,
+          event.timeZone,
+          dateLocale(),
+          t,
+        )
+      : [];
+  const needsMessages =
+    sharingReader !== 'noMessages' && canActOnMessages(needsReader, m)
+      ? messagesReadOf(m, messagesHere, messagesLoad)
+      : null;
+  const shareRow = needs.find((need) => need.key.endsWith(`|${SHARE_WORDS.milestone}`));
+  const needsYou =
+    shareRow != null ? (
+      <NeedsCard
+        rows={needs}
+        opens={shareRow.key}
+        messages={needsMessages}
+        onOpen={() => {
+          setToShare(true);
+          setAt('seating');
+        }}
+        onOpenMessages={() => setAt('messages')}
+        t={t}
+      />
+    ) : (
+      <EventNeedsCard
+        dates={needsDates}
+        rows={needs}
+        messages={needsMessages}
+        onRetryDates={() => setNeedsDates('loaded')}
+        onRetryMessages={() => setMessagesLoad('loaded')}
+        onOpenMessages={() => setAt('messages')}
+        t={t}
+      />
+    );
   const thankYou = shown.phase === 'finished' && !shown.calledOff && cardShown(thanks) && (
     <ThankYouCard
       event={shown}
@@ -970,15 +1043,31 @@ export function EventScreen({
 
   if (at === 'seating' && messagesHere)
     return lend(
-      <SeatingScreen
-        state={seating}
-        event={shown}
-        now={now}
-        more={more}
-        onMore={setMore}
-        onArea={setAt}
-        onRemind={remindThem}
-      />,
+      <SharingContext.Provider
+        value={{
+          ...sharing,
+          arriving: toShare,
+          onArrived: () => setToShare(false),
+          setAction: refFor('shareTables'),
+          opener,
+          onAsk: () => {
+            from.current = 'shareTables';
+          },
+          tell,
+          told,
+          onToldClose: () => setTold(null),
+        }}
+      >
+        <SeatingScreen
+          state={seating}
+          event={shown}
+          now={now}
+          more={more}
+          onMore={setMore}
+          onArea={setAt}
+          onRemind={remindThem}
+        />
+      </SharingContext.Provider>,
     );
 
   const theirConversation = (guest: string) => {

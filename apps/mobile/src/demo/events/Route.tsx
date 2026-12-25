@@ -30,6 +30,7 @@ import { autoStateOf } from '../messages/AutomaticModel.ts';
 import { CopyCut, copyCutOf } from '../messages/CopyCut.ts';
 import { messagesStateOf } from '../messages/MessagesModel.ts';
 import { seatingStateOf } from '../seating/SeatingModel.ts';
+import { shareStart, shareStateOf } from '../shareTables/shareTables.ts';
 import { guestsFromOf, guestsStateOf } from '../guests/GuestsModel.ts';
 import { budgetStateOf, isStaffPayErased } from '../budget/BudgetModel.ts';
 import { costsStateIn, costsStateOf } from '../costs/CostsModel.ts';
@@ -242,7 +243,11 @@ export function EventRoute() {
         : guestsFromOf(params.filter);
   const messages = area === 'messages' ? messagesStateOf(params.state) : null;
   const auto = area === 'messages' && params.auto != null ? autoStateOf(params.auto) : null;
-  const seating = area === 'seating' ? seatingStateOf(params.state) : null;
+  const share = shareStateOf(params.state);
+  const shareOpens = shareStart(share);
+  const seating = shareOpens.plan ?? (area === 'seating' ? seatingStateOf(params.state) : null);
+  // Without seating.read the event has no Seating, as Budget and Staff without theirs (sc-209020).
+  const noSeating = shareOpens.reader === 'noSeating';
   const budget = area === 'budget' ? budgetStateOf(params.state) : null;
   // Only the wedding's Reports has the card, and without budget.read it keeps its coming panel (sc-106).
   const costs =
@@ -252,7 +257,7 @@ export function EventRoute() {
   // Can edit has no Budget: a deep link to it opens the event page, More open without it (sc-93).
   const noBudget = area === 'budget' && (budget === 'no_budget' || params.as === 'kemi');
   const state =
-    noBudget || noStaff
+    noBudget || noStaff || noSeating
       ? 'more'
       : isStaffErased(staff) || isStaffPayErased(budget)
         ? 'finished'
@@ -286,13 +291,14 @@ export function EventRoute() {
         : {})}
     >
       <EventScreen
-        key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${auto ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${costs ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}`}
+        key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${auto ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${costs ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}:${share ?? ''}`}
         id={params.id}
         state={state}
-        area={noBudget || noStaff ? null : area}
+        area={noBudget || noStaff || noSeating ? null : area}
         messages={messages}
         auto={auto}
         seating={seating}
+        share={share}
         guests={guests}
         budget={budget}
         costs={costs}
@@ -301,7 +307,7 @@ export function EventRoute() {
         shift={shift}
         people={people}
         guestsFrom={from}
-        without={noBudget ? 'budget' : noStaff ? 'staff' : undefined}
+        without={noBudget ? 'budget' : noStaff ? 'staff' : noSeating ? 'seating' : undefined}
         origin={origin}
         opened={opened}
       />
