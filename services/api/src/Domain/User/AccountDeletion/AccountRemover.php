@@ -232,13 +232,10 @@ final readonly class AccountRemover
         );
     }
 
-    /**
-     * Those they accepted, and those to their addresses that came to nothing. One still open is the organisation's to withdraw (sc-207053, sc-206888).
-     *
-     * @param list<string> $emails
-     */
+    /** @param list<string> $emails */
     private function removeInvitations(string $id, array $emails): void
     {
+        // One still open is the organisation's to withdraw, so it stays (sc-207053, sc-206888).
         $this->connection->executeStatement(
             'DELETE FROM invitations WHERE accepted_by_id = :user OR (LOWER(email) IN (:emails) AND (status IN (:ended) OR expires_at <= :now))',
             [

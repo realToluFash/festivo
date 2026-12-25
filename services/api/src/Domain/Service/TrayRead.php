@@ -137,8 +137,6 @@ final readonly class TrayRead
     }
 
     /**
-     * Who did something that somebody did, from the row's own link.
-     *
      * @param Closure(?User): string $nameOf
      *
      * @return array{id: string, name: string}|null none once the event's service names are erased (sc-207713), and a former member once only their account is deleted (sc-206806)
@@ -149,7 +147,7 @@ final readonly class TrayRead
     }
 
     /**
-     * The same from an id kept in a row's JSON, which outlives the account it was: `$user` is whoever has it now.
+     * An id kept in a row's JSON outlives the account it was: `$user` is whoever has it now.
      *
      * @param Closure(?User): string $nameOf
      *
