@@ -193,8 +193,9 @@ A check is written like a flow, and also:
   account's address where the string has `{{email}}`.
   A server message has no `{{t:}}` key, and a key with a formatted placeholder such as
   `{{count, number}}` is not filled in, so match those in all four languages, values written
-  in: `'(?:That code did not work|Ese código no ha funcionado|…).*'`, from
-  `services/api/translations/messages.*.json` or the app's locale files.
+  in: `'(?:That code did not work|Ese código no ha funcionado|…)\.'`, from
+  `services/api/translations/errors.*.json`, `messages.*.json` there or the app's locale files.
+  Match the whole message, never its start and `.*`, which can also match one of the app's strings.
   `qa-env.mjs batch` refuses a check, or a subflow it calls, whose text matches one of the app's
   English strings and not that string's es, fr or pt, naming the key to use. Checks older than the
   rule are listed in `english-baseline.txt`, and a new one is never added there.
