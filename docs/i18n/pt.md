@@ -1208,7 +1208,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Cancelamentos em Faturação** (sc-204965). O comprador envia um «pedido de cancelamento».
   A «confirmação de receção» acusa a chegada do pedido. O apoio «encaminha o pedido» para
   a Paddle, que termina a subscrição e confirma os reembolsos. Use «comprovativo do aviso»
-  e «prazo de cancelamento».
+  e «prazo de cancelamento». No comprovativo e na conclusão, use «Data limite posterior
+  concedida ao comprador» e separe o rótulo da data com dois pontos.
 
 - **25 dez. 2026. Partir de um programa anterior** (sc-207077). O **evento de origem** é o
   evento anterior escolhido. Use **duração prevista** para a duração do plano e **duração real**
