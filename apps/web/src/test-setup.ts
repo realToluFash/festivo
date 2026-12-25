@@ -9,6 +9,7 @@ import { cleanup, configure } from '@testing-library/react';
 import { afterEach, beforeAll, expect } from 'vitest';
 import { __freshConnection } from '@soirely/domain';
 
+import { __forgetAccountLanguage } from './accountLanguage.ts';
 import { __setConfig } from './config.ts';
 import { forgetGate } from './routes/app/events/messagesGate.ts';
 import { forgetCancels } from './routes/app/events/messagesOpenCancels.ts';
@@ -62,6 +63,7 @@ afterEach(() => {
   __setSessionState({ status: 'unknown' });
   __freshConnection();
   __forgetTab();
+  __forgetAccountLanguage();
   forgetGate();
   forgetCancels();
 });
