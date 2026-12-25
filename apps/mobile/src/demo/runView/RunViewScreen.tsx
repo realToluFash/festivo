@@ -290,6 +290,7 @@ function TabletTrack({
             style={[
               styles.secondary,
               COLUMN[index] ?? styles.grow,
+              narrow && index === 1 && styles.lastsNarrow,
               narrow && index === 3 && styles.ownerNarrow,
             ]}
           >
@@ -340,7 +341,14 @@ function TableRow({
         </Text>
         {second != null && <Second second={second} size={13} />}
       </View>
-      <Text size={14} style={[styles.lastsCol, item.length == null ? styles.none : styles.num]}>
+      <Text
+        size={14}
+        style={[
+          styles.lastsCol,
+          narrow && styles.lastsNarrow,
+          item.length == null ? styles.none : styles.num,
+        ]}
+      >
         {row.lasts}
       </Text>
       <View style={styles.grow}>
@@ -363,7 +371,7 @@ function TableRow({
       </Text>
       {manage && (
         <View style={styles.actCol}>
-          <Act item={item} onStart={onStart} onFinish={onFinish} />
+          <Act item={item} room={ACT_WIDTH} onStart={onStart} onFinish={onFinish} />
         </View>
       )}
     </View>
@@ -426,10 +434,12 @@ function ItemLine({ item }: { item: RunItem }) {
 
 function Act({
   item,
+  room,
   onStart,
   onFinish,
 }: {
   item: RunItem;
+  room?: number;
   onStart: (id: string) => void;
   onFinish: (id: string) => void;
 }) {
@@ -438,6 +448,7 @@ function Act({
       <SecondaryButton
         label={RW.start}
         accessibilityLabel={`${RW.start} ${item.title}`}
+        room={room}
         onPress={() => onStart(item.id)}
         testID={`run.start.${item.id}`}
       />
@@ -599,6 +610,9 @@ function PhoneTrack({
   );
 }
 
+/** Start and Finish whole in every language at 130% text: Commencer is the widest. */
+const ACT_WIDTH = 140;
+
 const styles = StyleSheet.create({
   body: { gap: tokens.spaceLg },
   bodyPhone: { paddingHorizontal: tokens.spaceLg },
@@ -678,9 +692,10 @@ const styles = StyleSheet.create({
   rowNow: { backgroundColor: tokens.colorAccentTint, borderRadius: tokens.radiusSmall },
   startsCol: { width: 144 },
   lastsCol: { width: 104 },
+  lastsNarrow: { width: 72 },
   ownerCol: { width: 150 },
   ownerNarrow: { width: 112 },
-  actCol: { width: 104, alignItems: 'flex-end' },
+  actCol: { width: ACT_WIDTH, alignItems: 'flex-end' },
   itemLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   tag: {
     flexDirection: 'row',
