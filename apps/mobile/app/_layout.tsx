@@ -8,6 +8,7 @@ import { StatusBar } from 'expo-status-bar';
 
 import { navigatorReady } from '../src/api.ts';
 import { showPushInForeground } from '../src/appPush.ts';
+import { HostedDeletion } from '../src/components/DeleteAccount.tsx';
 import { LandingToast } from '../src/components/LandingToast.tsx';
 import { WindowOrigin } from '../src/components/Screen.tsx';
 import { opensOver } from '../src/steps/signInOver.ts';
@@ -138,6 +139,7 @@ export default function RootLayout() {
               />
             </Stack>
             <LandingToast />
+            <HostedDeletion />
           </UpdateGate>
         </WindowOrigin>
       </ThemeProvider>

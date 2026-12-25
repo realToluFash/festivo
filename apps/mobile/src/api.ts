@@ -17,6 +17,7 @@ import { getCalendars } from 'expo-localization';
 import { router } from 'expo-router';
 
 import { appAgent } from './appAgent.ts';
+import { holdDeletion } from './accountDeleted.ts';
 import { heardFrom, readsMe } from './colourScheme.ts';
 import { config } from './config.ts';
 import { dateLocale } from './i18n/index.ts';
@@ -72,6 +73,10 @@ export const api = new ApiClient({
         if (!heldByDevice(account)) router.replace(landingFor(gateOf(account)));
       })
       .catch(() => router.replace('/'));
+  },
+  onBeingDeleted: (goneBy) => {
+    holdDeletion({ goneBy });
+    router.replace('/account-deleted');
   },
   // Every request tells the offline band whether Soirely answered (sc-22586).
   fetch: (input, init) => {

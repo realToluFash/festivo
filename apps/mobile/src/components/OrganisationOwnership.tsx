@@ -285,6 +285,7 @@ export function OwnershipSection({
           open={screen === 'delete'}
           organisation={organisation}
           calls={calls}
+          onlyOwner={onlyOwner}
           mistyped={visit === 0 ? opening.mistyped : null}
           opener={deleteRef}
           onClose={() => setScreen(null)}
@@ -303,23 +304,26 @@ interface Vouched {
   proof: string | null;
 }
 
-function TransferScreen({
+export function TransferScreen({
   open,
   organisation,
   calls,
   candidates,
   via,
-  typed,
+  typed = null,
+  standing = null,
   opener,
   onClose,
   onDone,
 }: {
   open: boolean;
   organisation: { id: string; name: string };
-  calls: OrganisationCalls;
+  calls: Pick<OrganisationCalls, 'prove' | 'transferOwnership'>;
   candidates: readonly Candidate[];
   via: 'password' | Provider;
-  typed: { password: string } | null;
+  typed?: { password: string } | null;
+  /** From deleting the account (sc-206806): the proof already given, so none is asked for here. */
+  standing?: { proof: string; onExpired: () => void } | null;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
   onDone: (name: string) => void;
@@ -331,7 +335,9 @@ function TransferScreen({
   const [picked, setPicked] = useState<string | null>(
     typed == null ? null : (candidates[0]?.id ?? null),
   );
-  const [vouched, setVouched] = useState<Vouched | null>(null);
+  const [vouched, setVouched] = useState<Vouched | null>(() =>
+    standing == null ? null : { email: null, proof: standing.proof },
+  );
   // The five minutes from Google's or Apple's sign-in ran out before the press: back to Continue, the owner kept.
   const [expired, setExpired] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -362,6 +368,7 @@ function TransferScreen({
     const found: Partial<Record<TransferField, string>> = {
       ...(chosen == null && { owner: t('ownership.ownerBlank') }),
       ...(provider == null &&
+        standing == null &&
         pending == null &&
         password.current === '' && { password: t('ownership.passwordBlank') }),
       ...(codeAsked && code.current.trim() === '' && { code: t('ownership.codeBlank') }),
@@ -443,6 +450,12 @@ function TransferScreen({
         return;
       }
 
+      if (standing != null && error.is('proof_required')) {
+        standing.onExpired();
+
+        return;
+      }
+
       if (keptProofRanOut(error, transferSentKept(vouched, pending))) {
         setVouched(null);
         setPending(null);
@@ -520,7 +533,7 @@ function TransferScreen({
           />
         </View>
       </View>
-      {provider == null && (
+      {provider == null && standing == null && (
         <Field
           label={t('ownership.password')}
           error={errors.password}
@@ -623,19 +636,22 @@ function TransferScreen({
 type Counted =
   { kind: 'counting' } | { kind: 'counted'; counted: OrganisationDeletion } | { kind: 'failed' };
 
-function DeleteScreen({
+export function DeleteScreen({
   open,
   organisation,
   calls,
-  mistyped,
+  onlyOwner,
+  mistyped = null,
   opener,
   onClose,
   onDeleted,
 }: {
   open: boolean;
   organisation: { id: string; name: string };
-  calls: OrganisationCalls;
-  mistyped: string | null;
+  calls: Pick<OrganisationCalls, 'organisationDeletion' | 'deleteOrganisation'>;
+  /** With no other owner, deleting their own account afterwards ends support's restore (sc-206806). */
+  onlyOwner: boolean;
+  mistyped?: string | null;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
   onDeleted: () => void;
@@ -750,6 +766,12 @@ function DeleteScreen({
           </View>
         )}
       </View>
+      {onlyOwner && (
+        <Line
+          quiet={false}
+          text={`${t('deleteAccount.restore')} ${t('deleteAccount.restoreOnly')}`}
+        />
+      )}
       {failed != null && <FailureLine words={failed} testID="organisation.delete.failed" />}
       <View>
         <Field

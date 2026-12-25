@@ -40,6 +40,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
+import { askToDelete } from '../deletionAsked.ts';
 import { api } from '../api.ts';
 import { useTermsInForce } from '../termsInForce.ts';
 import { usePushTaps } from '../appPush.ts';
@@ -89,6 +90,7 @@ import { type DropFrame, frameFor, openerAfterTurn, switcherSession } from '../k
 import {
   joinOrganisation,
   onMovedOn,
+  deletesOutsideSettings,
   signOutHere,
   switchOrganisation,
   useSignedIn,
@@ -103,6 +105,7 @@ import { BellButton, BellInPane } from './BellButton.tsx';
 import { EventHeaderRow, FrameBack } from './EventHeaderRow.tsx';
 import { SearchAndBell } from './SearchButton.tsx';
 import { SEARCH_HREF, searchOffered } from '../kit/searchLinks.ts';
+import { DeleteWay } from './DeleteWay.tsx';
 import { CreateWalkWindow, type WalkOpening, deviceNow } from './CreateWalkWindow.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { Glyph, type GlyphName } from './Glyph.tsx';
@@ -2070,6 +2073,7 @@ function OutsideYouSheet({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const deletes = deletesOutsideSettings(useSignedIn());
 
   return (
     <Sheet
@@ -2101,6 +2105,15 @@ function OutsideYouSheet({
         </View>
         <SheetScrollView style={styles.moreBody} contentContainerStyle={styles.moreRows}>
           <OutsideYou here={here} onLeave={onClose} idPrefix="frame.side.you" />
+          {deletes && (
+            <DeleteWay
+              opener={null}
+              onOpen={() => {
+                onClose();
+                setTimeout(() => askToDelete(opener), SETTLED_MS);
+              }}
+            />
+          )}
         </SheetScrollView>
       </View>
     </Sheet>

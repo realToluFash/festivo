@@ -23,6 +23,7 @@ import { createRef, type RefObject, useContext, useEffect, useMemo, useRef, useS
 import { View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountDeletion } from '../accountDeletion.ts';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
@@ -55,6 +56,7 @@ import { NameScreen } from './AccountName.tsx';
 import { type CodeSays, VerifyScreen } from './AccountVerify.tsx';
 import { ZoneScreen } from './AccountZone.tsx';
 import { useProof } from './ConfirmItsYou.tsx';
+import { DeleteFlow, DeleteSection } from './DeleteAccount.tsx';
 import { SETTLED_MS, ScreenScroll } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { useShellLayout } from './settingsShell.ts';
@@ -118,6 +120,8 @@ export function AccountPage({
     },
   }));
   const from = useRef<Target>('card');
+  const deleteOpener = useRef<ViewInstance>(null);
+  const deletion = useAccountDeletion();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const opener = useMemo<RefObject<ScreenReaderTarget | null>>(
     () => ({
@@ -375,6 +379,8 @@ export function AccountPage({
         />
       </View>
       {contacts('phone')}
+      <DeleteSection checking={deletion.checking} onOpen={deletion.open} opener={deleteOpener} />
+      <DeleteFlow deletion={deletion} opener={deleteOpener} />
       <Ask
         open={ask === 'promote' && openedRow != null}
         opener={opener}
