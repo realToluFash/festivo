@@ -611,5 +611,6 @@ describe('Stations once the event’s staffing is erased (sc-206777)', () => {
     expect(screen.getByRole('heading', { name: 'Staff details were erased' })).toBeDefined();
     expect(screen.getByRole('heading', { level: 3, name: 'Grill' })).toBeDefined();
     expect(screen.getByRole('main').textContent).not.toMatch(/nobody/iu);
+    expect(screen.queryByRole('button', { name: /^People and lead for/u })).toBeNull();
   });
 });
