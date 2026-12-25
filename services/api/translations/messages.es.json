@@ -874,13 +874,13 @@
     "validation.trial_reason_blank": "Indique un motivo.",
     "front_page_card.title": "Su lista de invitados, al día",
     "front_page_card.description": "Los invitados responden en su propia página y usted se ahorra volver a escribir sus respuestas.",
-    "account.former_member": "Former member",
-    "account.being_deleted": "This account is being deleted. It will be gone by {date}.",
-    "account.no_account": "No Soirely account uses that sign-in.",
-    "account.no_account_for_number": "No Soirely account signs in with this number.",
-    "account.another_account": "That is a different Soirely account.",
-    "account.another_apple_account": "That is a different Apple Account. Use the one you sign in to Soirely with.",
-    "account.ownership_first": "Choose a new owner for each organisation you alone own, or delete it.",
-    "account.apple_confirmation_required": "Continue with Apple to finish.",
-    "limits.codes": "You have requested too many codes. Try again later."
+    "account.former_member": "Antiguo miembro",
+    "account.being_deleted": "Estamos eliminando esta cuenta. Se eliminará a más tardar el {date}.",
+    "account.no_account": "Ninguna cuenta de Soirely usa esos datos para iniciar sesión.",
+    "account.no_account_for_number": "No hay ninguna cuenta de Soirely que use este número para iniciar sesión.",
+    "account.another_account": "Esa es otra cuenta de Soirely.",
+    "account.another_apple_account": "Esa es otra cuenta de Apple. Use la que utiliza para iniciar sesión en Soirely.",
+    "account.ownership_first": "Transfiera la propiedad de cada organización que solo le pertenece a usted o elimínela.",
+    "account.apple_confirmation_required": "Continúe con Apple para terminar.",
+    "limits.codes": "Ha solicitado demasiados códigos. Vuelva a intentarlo más tarde."
 }

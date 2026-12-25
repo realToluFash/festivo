@@ -247,8 +247,8 @@
     "team_moved": "{lead} acaba de pasar a {name} a {station}.",
     "station_not_worked": "El acceso de {name} no incluye {station}.",
     "terms_not_accepted": "No se aceptaron las Condiciones vigentes.",
-    "account_being_deleted": "Esta cuenta se está eliminando.",
-    "no_such_account": "No existe esa cuenta de Soirely.",
-    "ownership_first": "Una organización necesita antes un nuevo propietario.",
-    "apple_confirmation_required": "Apple tiene que confirmarlo."
+    "account_being_deleted": "Estamos eliminando esta cuenta.",
+    "no_such_account": "Esa cuenta de Soirely no existe.",
+    "ownership_first": "Primero debe asignar un nuevo propietario a una organización.",
+    "apple_confirmation_required": "Apple debe confirmar la solicitud."
 }

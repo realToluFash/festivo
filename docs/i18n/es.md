@@ -1195,3 +1195,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   todos modos los nombres del personal. Si falta el nombre de quien llevaba
   una bandeja en pausa, use «La bandeja está en pausa». En el historial, use
   «Alguien» cuando no se pueda mostrar el nombre.
+
+- **Eliminar una cuenta** (sc-207050). Use «eliminar definitivamente» cuando
+  termine el plazo de restauración, y «en forma codificada» para los datos
+  de contacto que se conservan para impedir nuevos envíos. El enlace lleva
+  al «Aviso de privacidad».
