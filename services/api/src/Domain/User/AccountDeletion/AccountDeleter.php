@@ -91,11 +91,7 @@ final readonly class AccountDeleter
             $user->setDeletionAcceptedAt($now);
             $this->entityManager->persist($deletion);
             $this->auditor->record(self::ACCEPTED, 'User', $user->getId(), Actor::User, $user->getId(), $user->getName());
-            $deletion->setRoster($this->serviceTaps->rosterOf($user));
-            $this->leaveEverywhere($user);
-            $this->eventDispatcher->dispatch(new AccountDeletionAccepted($user, VerifiedContacts::emailsOf($user), VerifiedContacts::numbersOf($user)));
-            $this->entityManager->flush();
-            $this->close($user, $now);
+            $this->endAccess($user, $deletion, $now);
             $this->deletionRecorder->deleted(RecordedDeletionKind::AccountClosing, [$user->getId()], $now, $user->getId());
 
             return [$deletion, true];
@@ -117,11 +113,16 @@ final readonly class AccountDeleter
         $deletion->setApple($linked ? AppleRevocation::ByHand : AppleRevocation::NotLinked);
         $user->setDeletionAcceptedAt($acceptedAt);
         $this->entityManager->persist($deletion);
+        $this->endAccess($user, $deletion, $acceptedAt, quietly: true);
+    }
+
+    private function endAccess(User $user, AccountDeletion $deletion, DateTimeImmutable $at, bool $quietly = false): void
+    {
         $deletion->setRoster($this->serviceTaps->rosterOf($user));
-        $this->leaveEverywhere($user, quietly: true);
+        $this->leaveEverywhere($user, $quietly);
         $this->eventDispatcher->dispatch(new AccountDeletionAccepted($user, VerifiedContacts::emailsOf($user), VerifiedContacts::numbersOf($user)));
         $this->entityManager->flush();
-        $this->close($user, $acceptedAt);
+        $this->close($user, $at);
     }
 
     private function holdOrganisations(User $user): void
