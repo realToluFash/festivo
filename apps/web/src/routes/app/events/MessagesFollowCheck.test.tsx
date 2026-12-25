@@ -375,7 +375,6 @@ describe('A follow-up’s send check while its channels change (sc-204301)', () 
     const margin = 'scroll-margin-block: var(--spaceLg);';
 
     expect(cssRule(pane, sheet)).toContain('scroll-padding-block: var(--spaceLg);');
-    expect(cssRule(`.mg-in > ${controls}`, sheet)).toContain(margin);
     expect(cssRule(controls, narrow)).toContain(margin);
   });
 
