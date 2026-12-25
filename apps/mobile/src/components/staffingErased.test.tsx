@@ -320,6 +320,7 @@ describe('Who’s here once erased', () => {
     expect(at('whosHere.erased.hours')).not.toBeNull();
     for (const id of ['door', 'empty', 'notHere', 'stations'])
       expect(at(`whosHere.${id}`), id).toBeNull();
+    expect(host.textContent).not.toMatch(/\blive\b|updated/iu);
   });
 });
 

@@ -411,7 +411,7 @@ export function WhosHereScreen({
               {t('whosHere.title')}
             </Text>
             {lead != null && <StationPill name={lead.name} testID="whosHere.leadStation" />}
-            {lastAt != null && (
+            {lastAt != null && !erased && (
               <View style={styles.live}>
                 <View style={stale ? styles.ringOff : styles.dot} />
                 <Text size={14} weight="medium" style={styles.secondary}>
