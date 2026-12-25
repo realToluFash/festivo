@@ -17,10 +17,24 @@ export function isFixed(page: Pick<GuestDataRetentionPage, 'plan' | 'periodDays'
 }
 
 /** What the fixed run takes from an event, in the words its row in the notice uses (sc-206777). */
-export function dueWords(t: TFunction, event: Pick<RunEvent, 'guests' | 'staffing'>): string {
-  if (event.guests && event.staffing) return t('guestData.dueBoth');
+export function dueWords(
+  t: TFunction,
+  event: Pick<RunEvent, 'guests' | 'staffing' | 'service'>,
+): string {
+  const staff = event.staffing || event.service;
+  if (event.guests && staff) return t('guestData.dueBoth');
 
-  return event.staffing ? t('guestData.dueStaff') : t('guestData.dueGuests');
+  return staff ? t('guestData.dueStaff') : t('guestData.dueGuests');
+}
+
+/** How to keep the names in an event's service report, on its own row, or that it has no report (sc-207713). */
+export function reportWords(
+  t: TFunction,
+  event: Pick<RunEvent, 'service' | 'serviceReport'>,
+): string[] {
+  if (!event.service) return [];
+
+  return [t(event.serviceReport ? 'guestData.serviceReport' : 'guestData.noServiceReport')];
 }
 
 export function periodWords(t: TFunction, period: GuestDataPeriod | null): string {
