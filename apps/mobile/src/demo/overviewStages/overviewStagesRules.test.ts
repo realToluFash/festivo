@@ -162,6 +162,19 @@ describe('the event overview by stage', () => {
     expect(needsTone(rows)).toBe('ruby');
   });
 
+  it('leaves the person named under a station out of the count of the rest', () => {
+    const [, row] = dayNeeds({
+      ...NOTHING,
+      nobodyOn: [{ station: 'Bar', due: LATE }],
+      notHere: [LATE, LATER, { name: 'Person 3', late: 20 }, { name: 'Person 4', late: 0 }],
+    });
+
+    expect([row?.title, row?.line]).toEqual([
+      '3 not here yet',
+      '2 are late, the longest by 2 h 12 min',
+    ]);
+  });
+
   it('counts both once the station is covered', () => {
     expect(titles('dayCovered')).toEqual(['2 not here yet', '2 without a seat']);
     const { needs } = SAMPLES.dayCovered;

@@ -212,7 +212,7 @@ function stationsRow(nobodyOn: DayFacts['nobodyOn']): NeedRow | null {
       };
 }
 
-/** Somebody named under a station is left out of a row that names people; a row of three or more is Who's here's own count. */
+/** Somebody named under a station is left out of this row and of its count. */
 function notHereRow({ nobodyOn, notHere }: DayFacts): NeedRow | null {
   const under = nobodyOn.length === 1 ? nobodyOn[0]?.due.name : undefined;
   const others = notHere.filter((one) => one.name !== under);
@@ -237,9 +237,9 @@ function notHereRow({ nobodyOn, notHere }: DayFacts): NeedRow | null {
     return { ...row, title: '2 not here yet', line: names, heard: `2 not here yet: ${names}.` };
   }
 
-  const late = notHere.filter((one) => one.late > 0);
+  const late = others.filter((one) => one.late > 0);
   const longest = Math.max(0, ...late.map((one) => one.late));
-  const title = `${notHere.length} not here yet`;
+  const title = `${others.length} not here yet`;
   if (late.length === 0) return { ...row, title, line: null, heard: `${title}.` };
   const many = `${late.length} ${late.length === 1 ? 'is' : 'are'} late, the longest by`;
 
