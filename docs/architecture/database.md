@@ -192,13 +192,17 @@ is deleted it answers nothing.
 `AuditEntry` has no setters, and nobody, support included, can edit or delete one. A trail the
 application can edit answers "who changed this" with "somebody who could also change the answer".
 
-The one exception is age (sc-206776, UK GDPR Art. 5(1)(e)). `app:prune-audit-entries` runs at
-03:45 UTC, before the 04:00 backup, and deletes every entry recorded more than 365 × 24 hours
+There are two exceptions. The first is age (sc-206776, UK GDPR Art. 5(1)(e)).
+`app:prune-audit-entries` runs at 03:45 UTC, before the 04:00 backup, and deletes every entry recorded more than 365 × 24 hours
 before the run started, on every plan and for account entries with no organisation. The Audit
 log reads the same cutoff, `AuditRetention::cutoff()`. The run logs its start, its cutoff and its
 count. `deploy/restore.sh` runs it with the other prunes, so a restored backup serves no expired
 entry. Whatever has to outlive a year is kept in a table of its own, as Terms acceptance is, and
 never only here.
+
+The second is a refund Paddle refused. `PaymentRefunds` writes the entry for the request or its
+approval before it asks Paddle, removes that entry, whatever its age, if Paddle refuses, and
+records the refusal as an entry of its own.
 
 Every state change records who, what, when and from where — **including changes made by a
 support agent**. An agent action that is not audited is indistinguishable from a breach.

@@ -10,7 +10,7 @@ use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
 use Psl\Type;
 
-/** UK GDPR Art. 5(1)(e) on the stored trail, on every plan (sc-206776): the one thing that may delete an entry. */
+/** UK GDPR Art. 5(1)(e) on the stored trail, on every plan (sc-206776). */
 final readonly class AuditPruner
 {
     public const int BATCH_SIZE = 1000;

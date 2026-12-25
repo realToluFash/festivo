@@ -16,6 +16,7 @@ use App\Enum\Actor;
 use App\Enum\Plan;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\WatchesDeletedBatches;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -32,6 +33,7 @@ final class AuditEntryPruneTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
     use OnboardsAccounts;
+    use WatchesDeletedBatches;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -76,8 +78,11 @@ final class AuditEntryPruneTest extends ApiTestCase
         }
         $this->entry('kept', self::AROUND_THE_CUTOFF['at']);
         $cutoff = AuditRetention::cutoff(new DateTimeImmutable(self::RUN));
+        self::watchDeletesFrom('audit_entries');
+        self::planSubqueriesOncePerRow();
 
         self::assertSame(4, self::service(AuditPruner::class)->prune($cutoff, 2));
+        self::assertSame([2, 2, 0], self::deletedBatches());
         self::assertSame(['kept'], self::kept());
         self::assertSame(0, self::service(AuditPruner::class)->prune($cutoff, 2));
         self::assertSame(['kept'], self::kept());
