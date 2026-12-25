@@ -5,6 +5,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { ShapeMark, TextAction } from '../../components/Summary.tsx';
+import { TITLE_BESIDE_TAG, TitleBesideTag } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
@@ -276,17 +277,20 @@ export function MoneyRow({
 
 export function CapsHead({ title, right }: { title: string; right?: ReactNode }) {
   return (
-    <View style={styles.caps}>
-      <Text
-        size={12.5}
-        weight="semibold"
-        accessibilityRole="header"
-        style={[styles.capsTitle, styles.secondary]}
-      >
-        {title.toUpperCase()}
-      </Text>
-      {right}
-    </View>
+    <TitleBesideTag
+      style={styles.caps}
+      title={
+        <Text
+          size={12.5}
+          weight="semibold"
+          accessibilityRole="header"
+          style={[styles.capsTitle, styles.secondary]}
+        >
+          {title.toUpperCase()}
+        </Text>
+      }
+      tag={right != null && <View style={styles.capsRight}>{right}</View>}
+    />
   );
 }
 
@@ -479,8 +483,14 @@ const styles = StyleSheet.create({
   amount: { fontVariant: ['tabular-nums'], flexShrink: 0, textAlign: 'right' },
   endUnder: { alignSelf: 'flex-start', paddingTop: 2 },
   markWord: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexShrink: 0 },
-  caps: { minHeight: 36, flexDirection: 'row', alignItems: 'center', paddingTop: tokens.spaceXs },
-  capsTitle: { flex: 1, letterSpacing: 12.5 * 0.08 },
+  caps: {
+    minHeight: 36,
+    alignContent: 'center',
+    justifyContent: 'space-between',
+    paddingTop: tokens.spaceXs,
+  },
+  capsTitle: { ...TITLE_BESIDE_TAG, letterSpacing: 12.5 * 0.08 },
+  capsRight: { flexShrink: 0, maxWidth: '100%' },
   strip: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
