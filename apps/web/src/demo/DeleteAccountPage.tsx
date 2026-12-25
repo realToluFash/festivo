@@ -283,7 +283,8 @@ function SignIn({ deletion, step }: { deletion: Deletion; step: Extract<Step, { 
   );
   const [tries, setTries] = useState(0);
   const wrong = lines.password ?? (step.trouble === 'wrong' ? SIGN_IN_WRONG : null);
-  const sso = typed.email?.trim().toLowerCase() === SSO_EMAIL || step.sso;
+  const email = typed.email ?? (step.sso ? SSO_EMAIL : '');
+  const sso = email.trim().toLowerCase() === SSO_EMAIL;
 
   return (
     <>
@@ -293,7 +294,7 @@ function SignIn({ deletion, step }: { deletion: Deletion; step: Extract<Step, { 
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          const missing = sso ? {} : fieldLines(typed.email ?? '', typed.password ?? '');
+          const missing = sso ? {} : fieldLines(email, typed.password ?? '');
           setLines(missing);
           setTries((count) => count + 1);
           if (missing.email == null && missing.password == null) act(sso ? 'sso' : 'continue');
@@ -305,7 +306,7 @@ function SignIn({ deletion, step }: { deletion: Deletion; step: Extract<Step, { 
             label="Email address"
             type="email"
             autoComplete="email"
-            value={typed.email ?? (step.sso ? SSO_EMAIL : '')}
+            value={email}
             error={lines.email ?? null}
             focused={lines.email == null ? 0 : tries}
             onChange={(value) => type('email', value)}
@@ -350,7 +351,7 @@ function NumberStep({
 }) {
   const [country, setCountry] = useState('GB');
   const [number, setNumber] = useState(
-    step.trouble === 'short' ? '7700 900' : step.trouble === 'long' ? '7700 900142 88' : '',
+    step.trouble === 'short' ? '7700 90' : step.trouble === 'long' ? '7700 900142 88' : '',
   );
   const [trouble, setTrouble] = useState(step.trouble);
   const [turn, setTurn] = useState(0);
@@ -359,7 +360,7 @@ function NumberStep({
   function send(event: FormEvent): void {
     event.preventDefault();
     if (locked) return;
-    const found = numberTrouble(number);
+    const found = numberTrouble(number, country);
     setTrouble(found);
     setTurn((count) => count + 1);
     if (found == null)

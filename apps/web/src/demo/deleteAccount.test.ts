@@ -200,9 +200,22 @@ describe('deleting an account', () => {
   });
 
   it('checks a mobile number before it sends', () => {
-    expect(numberTrouble('')).toBe('blank');
-    expect(numberTrouble('7700 900')).toBe('short');
-    expect(numberTrouble('07700 900142')).toBeNull();
-    expect(numberTrouble('7700 900142 88')).toBe('long');
+    expect(numberTrouble('', 'GB')).toBe('blank');
+    expect(numberTrouble('7700 90', 'GB')).toBe('short');
+    expect(numberTrouble('07700 900142', 'GB')).toBeNull();
+    expect(numberTrouble('7700 900142 88', 'GB')).toBe('long');
+    expect(numberTrouble('06 12 34 56', 'FR')).toBe('short');
+    expect(numberTrouble('06 12 34 56 78 9', 'FR')).toBe('long');
+  });
+
+  it.each([
+    ['FR', '06 12 34 56 78'],
+    ['ES', '612 34 56 78'],
+    ['IE', '085 012 3456'],
+    ['PT', '912 345 678'],
+    ['GH', '023 123 4567'],
+    ['DE', '01512 3456789'],
+  ])('takes a number of the length %s uses', (country, number) => {
+    expect(numberTrouble(number, country)).toBeNull();
   });
 });

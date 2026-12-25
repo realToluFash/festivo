@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -58,6 +58,42 @@ describe('the delete-account page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
     expect(screen.getByText('Enter your mobile number.')).toBeDefined();
     expect(document.activeElement).toBe(screen.getByLabelText('Mobile number'));
+  });
+
+  it('sends a code to a French number once France is picked', () => {
+    open('number');
+    type('Country', 'FR');
+    type('Mobile number', '06 12 34 56 78');
+    click('Send code');
+    expect(screen.getByText('We sent a code to +33 ••• ••• 5678.')).toBeDefined();
+  });
+
+  it.each(['number-short', 'number-long'])('still refuses the number drawn at %s', (state) => {
+    open(state);
+    const drawn = screen.getByText(/^That number is too/u).textContent;
+    click('Send code');
+    expect(screen.getByText(/^That number is too/u).textContent).toBe(drawn);
+  });
+
+  it('brings the password back when the work address is changed to another', () => {
+    open('sign-in-sso');
+    expect(screen.queryByLabelText('Password')).toBeNull();
+    type('Email address', 'folake@ire.events');
+    expect(screen.getByLabelText('Password')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDefined();
+  });
+
+  it('moves the focus to the organisation once it is deleted', async () => {
+    open('public-org');
+    const opener = screen.getByRole('button', { name: 'Delete organisation…' });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Ire Events' } });
+    fireEvent.click(dialog.getByRole('button', { name: /^Delete/u }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement?.textContent).toContain('Deleted'));
+    expect(document.activeElement?.tagName).toBe('LI');
   });
 
   it('answers a wrong password with today’s words and nothing about deletion', () => {

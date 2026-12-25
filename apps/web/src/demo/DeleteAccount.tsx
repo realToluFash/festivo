@@ -15,6 +15,7 @@ import {
   TitleRow,
 } from '../components/SettingsParts.tsx';
 import { Glyph } from '../components/Glyph.tsx';
+import { focusWhenFree } from '../layers.ts';
 import { offButton } from '../offButton.ts';
 import { Providers } from './BoardPage.tsx';
 import {
@@ -299,6 +300,7 @@ export function Organisations({
   const { flow, setFlow, act, turn } = deletion;
   const [open, setOpen] = useState<{ org: Owned; which: 'transfer' | 'delete' } | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const rows = useRef<HTMLUListElement>(null);
   const loading = retrying && flow?.step.at === 'orgs' && flow.step.load === 'loading';
 
   useEffect(() => {
@@ -316,7 +318,11 @@ export function Organisations({
   const { step } = flow;
   const view = viewOf(flow);
   const settle = (how: 'Transferred' | 'Deleted') => {
-    if (open != null) setFlow(sorted(flow, open.org.id, how));
+    if (open != null) {
+      const { id } = open.org;
+      setFlow(sorted(flow, id, how));
+      focusWhenFree(() => rows.current?.querySelector<HTMLElement>(`[data-org="${id}"]`) ?? null);
+    }
     setOpen(null);
   };
 
@@ -341,7 +347,7 @@ export function Organisations({
           {view.lines.map((line) => (
             <Note key={line}>{line}</Note>
           ))}
-          <ul className="desk-rows del-orgs">
+          <ul ref={rows} className="desk-rows del-orgs">
             {flow.owned.map((org) => (
               <OrgRow
                 key={org.id}
@@ -409,6 +415,7 @@ function OrgRow({
     <li
       ref={row}
       className="del-org"
+      data-org={org.id}
       tabIndex={-1}
       aria-describedby={missed == null ? undefined : id}
     >

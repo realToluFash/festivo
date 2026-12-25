@@ -1,4 +1,10 @@
-import { PASSWORD_MINIMUM_LENGTH, formatCountdown, meetsPasswordLength } from '@soirely/domain';
+import {
+  PASSWORD_MINIMUM_LENGTH,
+  type PhoneLengthProblem,
+  formatCountdown,
+  meetsPasswordLength,
+  phoneLengthProblem,
+} from '@soirely/domain';
 
 import { RESEND_SECONDS } from './rules.ts';
 
@@ -251,12 +257,17 @@ const NUMBER_TROUBLE: Partial<Record<Trouble, string>> = {
   long: 'That number is too long. Check it and try again.',
 };
 
-export function numberTrouble(typed: string): Trouble | null {
-  const digits = typed.replace(/\D/gu, '').replace(/^0/u, '');
-  if (digits === '') return 'blank';
-  if (digits.length < 10) return 'short';
+const LENGTH_TROUBLE: Record<PhoneLengthProblem, Trouble> = {
+  blank: 'blank',
+  noCountry: 'blank',
+  tooShort: 'short',
+  tooLong: 'long',
+};
 
-  return digits.length > 10 ? 'long' : null;
+export function numberTrouble(typed: string, country: string): Trouble | null {
+  const problem = phoneLengthProblem(typed, country);
+
+  return problem == null ? null : LENGTH_TROUBLE[problem];
 }
 
 export function numberLine(trouble: Trouble | null): string | null {
