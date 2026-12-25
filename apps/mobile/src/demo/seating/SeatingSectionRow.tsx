@@ -13,6 +13,7 @@ import { SECTION_INSET, SECTION_SWATCH, editBeside } from './seatingRowRoom.ts';
 
 const NAME_SIZE = 16;
 const LINE_SIZE = 14;
+const EDIT_SIZE = 15;
 
 interface Edit {
   label: string;
@@ -45,9 +46,9 @@ export function SectionRow({
   const [lineWord, setLineWord] = useWidth();
   const [label, setLabel] = useWidth();
   const lead = <Swatch hex={hex} side={SECTION_SWATCH} />;
-  const title = breakableName(name);
+  const words = { title: breakableName(name), line: breakableName(line) };
 
-  if (edit == null) return <Row title={title} line={line} lead={lead} />;
+  if (edit == null) return <Row {...words} lead={lead} />;
 
   const beside = editBeside({ row, word: Math.max(nameWord, lineWord), edit: label });
   const measured = [
@@ -55,7 +56,7 @@ export function SectionRow({
     { text: onePerLine([line]), size: LINE_SIZE, weight: 'medium', onWidth: setLineWord },
     {
       text: edit.label,
-      size: tokens.typeButton.size,
+      size: EDIT_SIZE,
       weight: 'semibold',
       onWidth: setLabel,
     },
@@ -84,7 +85,7 @@ export function SectionRow({
           onWidth={(_, width) => onWidth(width)}
         />
       ))}
-      <Row title={title} line={line} lead={lead} trail={beside ? action : undefined} />
+      <Row {...words} lead={lead} trail={beside ? action : undefined} />
       {!beside && action}
     </View>
   );
