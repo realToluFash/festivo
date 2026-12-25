@@ -98,6 +98,9 @@ describe('/demo/how-service-went (sc-4029)', () => {
     expect(within(card('The kitchen')).getAllByText('No item was preparing.')).toHaveLength(4);
     expect(screen.getByText('Nothing ran out.')).toBeTruthy();
     expect(screen.getByText('No flagged guest was due an order.')).toBeTruthy();
+    expect(
+      within(card('Flagged guests')).getByText('Counts only. A diet rules nothing out.'),
+    ).toBeTruthy();
     expect(screen.getAllByText('Nobody worked this section.')).toHaveLength(4);
     expect(screen.getByText('No requests were raised.')).toBeTruthy();
     expect(within(card('Courses')).getAllByText('Not fired')).toHaveLength(4);
@@ -169,6 +172,29 @@ describe('/demo/how-service-went (sc-4029)', () => {
     const requests = card('Requests');
     expect(within(requests).getByRole('cell', { name: '20:48' })).toBeTruthy();
     expect(within(requests).queryByRole('columnheader', { name: 'Declined by' })).toBeNull();
+  });
+
+  it('says guest details were erased in Flagged guests, and still names staff (sc-210687)', async () => {
+    await open('guestErased');
+    const flagged = card('Flagged guests');
+    expect(within(flagged).getByText('Guest details were erased.')).toBeTruthy();
+    expect(within(flagged).queryByRole('table')).toBeNull();
+    expect(within(flagged).queryByText('Counts only. A diet rules nothing out.')).toBeNull();
+    expect(screen.queryByText('No flagged guest was due an order.')).toBeNull();
+    expect(screen.queryByText('Staff names were permanently erased.')).toBeNull();
+    expect(within(card('What ran out')).getByText('20:52 · Gbenga Salami')).toBeTruthy();
+    expect(screen.getByText('Finished')).toBeTruthy();
+  });
+
+  it('says both were erased, each in its own place (sc-210687)', async () => {
+    await open('guestAndStaffErased');
+    expect(screen.getByText('Staff names were permanently erased.')).toBeTruthy();
+    const flagged = card('Flagged guests');
+    expect(within(flagged).getByText('Guest details were erased.')).toBeTruthy();
+    expect(within(flagged).queryByText('Counts only. A diet rules nothing out.')).toBeNull();
+    expect(
+      within(card('Requests')).queryByRole('columnheader', { name: 'Declined by' }),
+    ).toBeNull();
   });
 
   it('names who acted, and says nothing was erased, on the ordinary night', async () => {

@@ -29,11 +29,13 @@ import {
   downloadedLine,
   eventLine,
   flagCells,
+  flagsNote,
   headerLine,
   hswStateOf,
   insteadWords,
   kitchenCells,
   markWord,
+  noFlagsLine,
   nobodyLine,
   overviewLine,
   personCells,
@@ -113,7 +115,7 @@ function HowServiceWent({ name }: { name: HswState }) {
           </Link>
           <div className="hig-event">
             <strong>{s.event}</strong>
-            {s.staffErased ? (
+            {s.staffErased || s.guestsErased ? (
               <span className="hsw-finished-pill">Finished</span>
             ) : (
               <span className="hig-live-pill">Live · today</span>
@@ -360,9 +362,9 @@ function Cards({ s }: { s: Summary }) {
         )}
       </Card>
 
-      <Card id="hsw-flags" title={CARD.flags} note={NOTE.flags}>
+      <Card id="hsw-flags" title={CARD.flags} note={flagsNote(s)}>
         {s.flags.length === 0 ? (
-          <Empty line={EMPTY.flags} />
+          <Empty line={noFlagsLine(s)} />
         ) : (
           <Table cols={COLS.flags}>
             {s.flags.map((f) => (
