@@ -1275,3 +1275,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **25 déc. 2026. Reprendre un programme antérieur** (sc-207077). L’**événement d’origine**
   est celui que l’organisateur choisit. Dans l’aperçu, distinguer la **durée prévue** de la
   **durée réelle**. L’avis de conflit mentionne le nouvel aperçu lorsqu’il est disponible.
+
+- **Suppression des données du personnel après un événement** (sc-206833).
+  Utilisez « Les données du personnel ont été supprimées » dans la fiche web et dans
+  l’application. Dans le Budget partagé, indiquez ce que les montants excluent.

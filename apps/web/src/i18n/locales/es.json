@@ -5683,8 +5683,8 @@
     "dismiss": "Descartar",
     "notDismissedOffline": "No se ha descartado. Compruebe su conexión e inténtelo de nuevo.",
     "notDismissedRefused": "No se ha descartado. Inténtelo de nuevo en un momento.",
-    "noteAlone": "Note",
-    "noteAloneHelp": "{{n, number}} of {{max, number}}."
+    "noteAlone": "Nota",
+    "noteAloneHelp": "{{n, number}} de {{max, number}}."
   },
   "scheduleStart": {
     "title": "Partir del programa de otro evento",
@@ -6983,10 +6983,10 @@
     },
     "cantMakeIt": "No puede venir",
     "cantMakeItName": "{{name}}, no puede venir",
-    "neededOnly_one": "{{count, number}} person needed",
-    "neededOnly_many": "{{count, number}} people needed",
-    "neededOnly_other": "{{count, number}} people needed",
-    "removeAskErased": "Its shifts go with it."
+    "neededOnly_one": "Hace falta {{count, number}} persona",
+    "neededOnly_many": "Hacen falta {{count, number}} de personas",
+    "neededOnly_other": "Hacen falta {{count, number}} personas",
+    "removeAskErased": "También se eliminarán sus turnos."
   },
   "stations": {
     "tab": "Zonas",
@@ -7130,10 +7130,10 @@
     "saidLead": "{{name}} es responsable de {{station}}.",
     "saidNoLead": "{{station}} no tiene responsable.",
     "stationChange": "Cambiar zona, {{name}}",
-    "sectionsSubErased": "From the seating plan, in its order.",
-    "addNoteErased": "It starts with nothing to serve.",
-    "renameNoteErased": "The new name shows on every tray.",
-    "saidAddedErased": "{{name}} added."
+    "sectionsSubErased": "Las zonas aparecen en el orden del plano de mesas.",
+    "addNoteErased": "La nueva zona no tiene nada que servir al principio.",
+    "renameNoteErased": "El nuevo nombre aparece en todas las bandejas.",
+    "saidAddedErased": "Se ha añadido {{name}}."
   },
   "budget": {
     "title": "Presupuesto",
@@ -7413,7 +7413,7 @@
         "ifAll": "Si vienen todos, el total sería de {{ifAll}}, frente a un tope de {{ceiling}}.",
         "nothingYet": "Aquí aún no se ha calculado ningún coste.",
         "nothingAllowed": "Aquí no hay ningún coste calculado; cualquier importe superaría el tope.",
-        "notCompared": "Not compared with the costs, because staff pay was erased."
+        "notCompared": "No se compara con los costes porque se eliminaron los pagos al personal."
       },
       "difference": {
         "less": "Los topes por categoría suman {{amount}}: {{difference}} menos que el tope del evento.",
@@ -7452,7 +7452,7 @@
     "menuLine_other": "Del menú · {{shown}} vienen",
     "menuLine_many": "Del menú · {{shown}} vienen",
     "notBackMenu": "No se ha vuelto a añadir. El presupuesto ya tiene un coste del menú.",
-    "staffPayErased": "Staff pay was erased",
+    "staffPayErased": "Se eliminaron los pagos al personal",
     "excludesStaffPay": "No incluye los pagos al personal.",
     "excludesAfter": "{{words}}. No incluye los pagos al personal."
   },
@@ -13100,15 +13100,15 @@
     "dueBoth": "Datos de los invitados y del personal",
     "dueGuests": "Datos de los invitados",
     "dueStaff": "Datos del personal",
-    "fixedSays": "Guest and staff details are erased {{period}} after an event ends",
-    "staffGone": "Staff data is names, hours for each person, individual pay and the names on schedule items. An hours total stays only where it can’t show who worked.",
+    "fixedSays": "Los datos de los invitados y del personal se eliminan {{period}} después de que termine el evento",
+    "staffGone": "Se eliminan los nombres, las horas y la remuneración de cada persona, así como los nombres asignados a los elementos del programa. El total de horas solo se conserva si no permite identificar a quienes trabajaron.",
     "staffServiceGone": "Staff data includes staff names, each person’s hours and pay, names assigned to schedule items and records of who did what during service. This includes who handled guest requests, plates, trays and run-outs. We keep the event’s total hours worked only if it cannot reveal who worked. The service history stays, including times and reasons.",
     "serviceReport": "To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.",
     "noServiceReport": "There is no service report to download. We will still erase the staff names recorded for this event.",
     "openServiceReport": "How service went",
     "openServiceReportLabel": "How service went, {{event}}",
-    "staffOwner": "To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.",
-    "staffAdmin": "To keep staff records first, ask an owner to export all data before the run."
+    "staffOwner": "Para conservar los registros del personal, exporte todos los datos antes de la eliminación. Puede descargar el archivo una sola vez, en las 24 horas siguientes a su preparación.",
+    "staffAdmin": "Para conservar los registros del personal, pida a una persona propietaria que exporte todos los datos antes de la eliminación."
   },
   "howServiceWent": {
     "title": "Cómo fue el servicio",
@@ -13715,11 +13715,11 @@
     }
   },
   "staffErased": {
-    "title": "Staff details were erased",
-    "line": "Names, hours for each person and pay for this event were erased after it ended. They can’t come back.",
-    "worked": "{{hours}} worked in all",
-    "hidden": "The hours are not shown, because they could show who worked.",
-    "refused": "Not saved. This event’s staff details were erased, so its times can’t be corrected."
+    "title": "Se eliminaron los datos del personal",
+    "line": "Se eliminaron los nombres, las horas y la remuneración de cada persona tras el evento. Estos datos no se pueden recuperar.",
+    "worked": "Total de horas trabajadas: {{hours}}",
+    "hidden": "No se muestran las horas porque podrían revelar quién trabajó.",
+    "refused": "No se ha guardado. Los datos del personal de este evento se eliminaron y ya no se pueden corregir las horas."
   },
   "deleteAccount": {
     "section": "Delete your account",

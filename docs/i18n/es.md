@@ -1184,3 +1184,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   es el evento anterior elegido. En la vista previa, distinga la **duración prevista** de la
   **duración real**. El aviso de conflicto solo menciona la nueva vista previa cuando está
   disponible.
+
+- **Eliminación de los datos del personal después de un evento** (sc-206833).
+  Use «Se eliminaron los datos del personal» en la ficha de la web y de la aplicación.
+  En el Presupuesto compartido, indique qué pagos quedan fuera de las cifras.

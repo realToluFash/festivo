@@ -5684,7 +5684,7 @@
     "notDismissedOffline": "Non ignoré. Vérifiez votre connexion et réessayez.",
     "notDismissedRefused": "Non ignoré. Réessayez dans un instant.",
     "noteAlone": "Note",
-    "noteAloneHelp": "{{n, number}} of {{max, number}}."
+    "noteAloneHelp": "{{n, number}} sur {{max, number}}."
   },
   "scheduleStart": {
     "title": "Reprendre un programme antérieur",
@@ -6983,10 +6983,10 @@
     },
     "cantMakeIt": "Ne pourra pas venir",
     "cantMakeItName": "{{name}}, ne pourra pas venir",
-    "neededOnly_one": "{{count, number}} person needed",
-    "neededOnly_many": "{{count, number}} people needed",
-    "neededOnly_other": "{{count, number}} people needed",
-    "removeAskErased": "Its shifts go with it."
+    "neededOnly_one": "{{count, number}} personne nécessaire",
+    "neededOnly_many": "{{count, number}} de personnes nécessaires",
+    "neededOnly_other": "{{count, number}} personnes nécessaires",
+    "removeAskErased": "Les services associés seront aussi supprimés."
   },
   "stations": {
     "tab": "Postes",
@@ -7130,10 +7130,10 @@
     "saidLead": "{{name}} est responsable du poste {{station}}.",
     "saidNoLead": "Le poste {{station}} n’a pas de responsable.",
     "stationChange": "Changer de poste, {{name}}",
-    "sectionsSubErased": "From the seating plan, in its order.",
-    "addNoteErased": "It starts with nothing to serve.",
-    "renameNoteErased": "The new name shows on every tray.",
-    "saidAddedErased": "{{name}} added."
+    "sectionsSubErased": "Les zones suivent l’ordre du plan de table.",
+    "addNoteErased": "Au départ, le poste n’a rien à servir.",
+    "renameNoteErased": "Le nouveau nom apparaît sur chaque plateau.",
+    "saidAddedErased": "Poste ajouté : {{name}}."
   },
   "budget": {
     "title": "Budget",
@@ -7413,7 +7413,7 @@
         "ifAll": "Si tous viennent, le total serait de {{ifAll}}, pour un plafond de {{ceiling}}.",
         "nothingYet": "Rien n’est encore chiffré ici.",
         "nothingAllowed": "Rien n’est chiffré ici ; le moindre montant dépasserait le plafond.",
-        "notCompared": "Not compared with the costs, because staff pay was erased."
+        "notCompared": "La comparaison avec les coûts est indisponible, car la rémunération du personnel a été supprimée."
       },
       "difference": {
         "less": "Les plafonds par catégorie totalisent {{amount}}, soit {{difference}} de moins que le plafond de l’événement.",
@@ -7452,7 +7452,7 @@
     "menuLine_other": "D’après le menu · {{shown}} viennent",
     "menuLine_many": "D’après le menu · {{shown}} viennent",
     "notBackMenu": "Non remise. Le budget a déjà un coût d’après le menu.",
-    "staffPayErased": "Staff pay was erased",
+    "staffPayErased": "Rémunération du personnel supprimée",
     "excludesStaffPay": "Hors rémunération du personnel.",
     "excludesAfter": "{{words}}. Hors rémunération du personnel."
   },
@@ -13100,15 +13100,15 @@
     "dueBoth": "Données des invités et du personnel",
     "dueGuests": "Données des invités",
     "dueStaff": "Données du personnel",
-    "fixedSays": "Guest and staff details are erased {{period}} after an event ends",
-    "staffGone": "Staff data is names, hours for each person, individual pay and the names on schedule items. An hours total stays only where it can’t show who worked.",
+    "fixedSays": "Les données des invités et du personnel sont supprimées {{period}} après la fin de l’événement",
+    "staffGone": "Les noms, les heures et la rémunération de chaque membre du personnel sont supprimés, ainsi que les noms des personnes affectées aux éléments du programme. Le total des heures n’est conservé que s’il ne permet pas d’identifier qui a travaillé.",
     "staffServiceGone": "Staff data includes staff names, each person’s hours and pay, names assigned to schedule items and records of who did what during service. This includes who handled guest requests, plates, trays and run-outs. We keep the event’s total hours worked only if it cannot reveal who worked. The service history stays, including times and reasons.",
     "serviceReport": "To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.",
     "noServiceReport": "There is no service report to download. We will still erase the staff names recorded for this event.",
     "openServiceReport": "How service went",
     "openServiceReportLabel": "How service went, {{event}}",
-    "staffOwner": "To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.",
-    "staffAdmin": "To keep staff records first, ask an owner to export all data before the run."
+    "staffOwner": "Pour conserver les dossiers du personnel, exportez toutes les données avant la suppression. Vous pouvez télécharger l’archive une seule fois, dans les 24 heures suivant sa mise à disposition.",
+    "staffAdmin": "Pour conserver les dossiers du personnel, demandez à un propriétaire d’exporter toutes les données avant la suppression."
   },
   "howServiceWent": {
     "title": "Comment s’est passé le service",
@@ -13715,11 +13715,11 @@
     }
   },
   "staffErased": {
-    "title": "Staff details were erased",
-    "line": "Names, hours for each person and pay for this event were erased after it ended. They can’t come back.",
-    "worked": "{{hours}} worked in all",
-    "hidden": "The hours are not shown, because they could show who worked.",
-    "refused": "Not saved. This event’s staff details were erased, so its times can’t be corrected."
+    "title": "Les données du personnel ont été supprimées",
+    "line": "Les noms, les heures et la rémunération de chaque membre du personnel ont été supprimés après l’événement. Ces données ne peuvent pas être récupérées.",
+    "worked": "Temps de travail total : {{hours}}",
+    "hidden": "Les heures ne sont pas affichées, car elles pourraient révéler qui a travaillé.",
+    "refused": "L’enregistrement a échoué. Les données du personnel de cet événement ont été supprimées et les heures ne peuvent plus être corrigées."
   },
   "deleteAccount": {
     "section": "Delete your account",

@@ -1215,3 +1215,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   evento anterior escolhido. Use **duração prevista** para a duração do plano e **duração real**
   para a duração registada. O aviso de conflito menciona a nova pré-visualização quando está
   disponível.
+
+- **Eliminação dos dados da equipa após um evento** (sc-206833).
+  Use «Os dados da equipa foram eliminados» no cartão da web e da aplicação.
+  No Orçamento partilhado, indique que valores ficam de fora.
