@@ -3,6 +3,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
+import { RESOURCES } from '../i18n/index.ts';
 import { routes } from '../routes/index.tsx';
 
 const tested = config();
@@ -128,6 +129,29 @@ describe('/demo/events/evt-wed-4/schedule/start-from', () => {
     expect(document.activeElement).toBe(alert);
     press('Add 12 items');
     expect(await screen.findByRole('heading', { name: /^Schedule · / }, WAIT)).toBeTruthy();
+  });
+
+  it('does not say nothing changed when no answer came back', SLOW, async () => {
+    await start('answerLost');
+    press('Add 13 items');
+    const alert = await screen.findByRole('alert', {}, WAIT);
+    expect(alert.textContent).toBe('Could not confirm whether the items were added. Try again.');
+    await vi.waitFor(() => expect(document.activeElement).toBe(alert), WAIT);
+    press('Add 13 items');
+    expect(await screen.findByRole('heading', { name: /^Schedule · / }, WAIT)).toBeTruthy();
+  });
+
+  it.each([
+    ['es-ES', RESOURCES.es],
+    ['fr-FR', RESOURCES.fr],
+    ['pt-BR', RESOURCES.pt],
+  ])('reads the signed-in page’s catalogue in %s', SLOW, async (locale, words) => {
+    const { scheduleStart, schedule } = words;
+    await open(`/start-from?state=noneTicked&locale=${locale}`, scheduleStart.title);
+    expect(screen.getByText(scheduleStart.intro)).toBeTruthy();
+    expect(screen.getByText(scheduleStart.tickOne)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 4, name: schedule.main })).toBeTruthy();
+    expect(screen.queryByText('Main')).toBeNull();
   });
 
   it('shows the new preview when the earlier schedule changed', SLOW, async () => {

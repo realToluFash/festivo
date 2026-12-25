@@ -438,8 +438,8 @@ export function sourceLine(source: Source, words: StartWords, reader: Reader): s
   ].join(' · ');
 }
 
-export type Answer = 'adds' | 'fails' | 'changes' | 'filled' | 'gone';
-export type Notice = 'notAdded' | 'changed' | 'gone';
+export type Answer = 'adds' | 'fails' | 'lost' | 'changes' | 'filled' | 'gone';
+export type Notice = 'notAdded' | 'unconfirmed' | 'changed' | 'gone';
 
 export interface StartAt {
   name: string;
@@ -494,6 +494,11 @@ const STATES = {
   allLeftOut: at('Every item left out', { picked: 'week' }),
   addFails: chosen('Press Add: not added, then Try again adds', { next: 'fails' }),
   notAdded: chosen('Not added, the choices kept', { notice: 'notAdded', unticked: ['cake'] }),
+  answerLost: chosen('Press Add: no answer came back, then Try again adds', { next: 'lost' }),
+  unconfirmed: chosen('Not known whether the items were added, the choices kept', {
+    notice: 'unconfirmed',
+    unticked: ['cake'],
+  }),
   changesNext: chosen('Press Add: the earlier schedule changed, a new preview', {
     next: 'changes',
   }),
@@ -548,16 +553,32 @@ export const START_PAGES: readonly { name: string; states: readonly DemoLink[] }
           'previewFailed',
         ] as const
       ).map(link),
-      {
-        to: startScheduleAt('ranLonger', 'locale=fr-FR'),
-        name: 'In French, for 320 CSS px (narrow the window)',
-      },
+      ...(
+        [
+          ['es-ES', 'Spanish'],
+          ['fr-FR', 'French'],
+          ['pt-BR', 'Portuguese'],
+        ] as const
+      ).map(([locale, language]) => ({
+        to: startScheduleAt('ranLonger', `locale=${locale}`),
+        name: `In ${language}, for 320 CSS px (narrow the window)`,
+      })),
     ],
   },
   {
     name: 'Add, and what can come back',
     states: (
-      ['addFails', 'notAdded', 'changesNext', 'changed', 'filledNext', 'goneNext', 'gone'] as const
+      [
+        'addFails',
+        'notAdded',
+        'answerLost',
+        'unconfirmed',
+        'changesNext',
+        'changed',
+        'filledNext',
+        'goneNext',
+        'gone',
+      ] as const
     ).map(link),
   },
 ];
