@@ -29,7 +29,7 @@ final class CrontabTest extends FunctionalTestCase
             Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
             static fn (string $line): ?string => Regex\first_match(
                 $line,
-                '/^(?:\d{1,2} \d{1,2}|\*\/5 \*) \* \* \* php \/app\/bin\/console (app:prune-[a-z-]+) --no-interaction$/',
+                '/^(?:\d{1,2} \d{1,2}|\*\/5 \*|\* \*) \* \* \* php \/app\/bin\/console (app:prune-[a-z-]+) --no-interaction$/',
             )[1] ?? null,
         )));
 

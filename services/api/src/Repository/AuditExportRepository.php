@@ -8,6 +8,7 @@ use App\Entity\AuditExport;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\AuditExportStatus;
+use DateInterval;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Types\Types;
@@ -77,13 +78,26 @@ final class AuditExportRepository extends ServiceEntityRepository
         );
     }
 
-    /** Marks it Ready with its file, once: false when another try already finished it. */
-    public function claimReady(AuditExport $export, string $fileKey, DateTimeImmutable $at): bool
+    /** Marks it Ready with its file, once: false when it is finished already, or a later try took over, since the prune may delete an earlier try's file at any moment. */
+    public function claimReady(AuditExport $export, int $attempt, string $fileKey, DateTimeImmutable $at): bool
     {
         return $this->claimFinish($export, <<<'SQL'
             UPDATE audit_exports SET status = :status, file_key = :key, ready_at = :at, updated_at = :at
-            WHERE id = :id AND status = :preparing
-            SQL, AuditExportStatus::Ready, $at, ['key' => $fileKey]);
+            WHERE id = :id AND status = :preparing AND attempts = :attempt
+            SQL, AuditExportStatus::Ready, $at, ['key' => $fileKey, 'attempt' => $attempt]);
+    }
+
+    /** Read in one statement, so an export turning ready is seen as preparing or as ready and never as neither. */
+    public function findHeldFiles(DateTimeImmutable $now): HeldExportFiles
+    {
+        return HeldExportFiles::fromRows($this->getEntityManager()->getConnection()->fetchAllAssociative(
+            <<<'SQL'
+                SELECT id, status, attempts, file_key FROM audit_exports
+                WHERE status = :preparing OR (status = :ready AND ready_at > :readyAfter)
+                SQL,
+            ['preparing' => AuditExportStatus::Preparing->value, 'ready' => AuditExportStatus::Ready->value, 'readyAfter' => $now->sub(new DateInterval(AuditExport::LINK_LIFETIME))],
+            ['readyAfter' => Types::DATETIME_IMMUTABLE],
+        ));
     }
 
     /** Marks it failed, unless another try finished it first. */

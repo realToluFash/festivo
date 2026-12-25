@@ -902,6 +902,56 @@ final class OrganisationExportTest extends ApiTestCase
     }
 
     #[Test]
+    public function aTryStillWritingOrUploadingPastFiveMinutesIsNotStartedAgain(): void
+    {
+        $export = new OrganisationExport($this->fresh(), $this->freshUser($this->owner), new DateTimeImmutable(self::ASKED_AT));
+        $export->attempting(new DateTimeImmutable(self::ASKED_AT));
+        self::em()->persist($export);
+        self::em()->flush();
+        $repository = self::service(OrganisationExportRepository::class);
+        $seen = [];
+        $path = Filesystem\create_temporary_file(prefix: 'organisation-export-test-');
+
+        try {
+            self::service(OrganisationArchive::class)->write($this->fresh(), $path, static function () use ($repository, $export, &$seen): void {
+                if ([] === $seen) {
+                    self::mockTime(new DateTimeImmutable('2026-10-17T13:26:00+00:00'));
+                    $repository->working($export, 1, new DateTimeImmutable('2026-10-17T13:26:00+00:00'));
+                }
+
+                $seen[] = self::service(OrganisationExports::class)->prepareDue();
+            });
+        } finally {
+            Filesystem\delete_file($path);
+        }
+
+        self::assertGreaterThan(Iter\count(self::TABLES), Iter\count($seen), 'told after each table, and as the archive is packed');
+        self::assertSame([0], Vec\values(Dict\unique($seen)));
+        self::assertSame(1, $this->latest()->getAttempts());
+    }
+
+    #[Test]
+    public function anUploadUnderWayIsSeenWorking(): void
+    {
+        $env = static fn (string $name): string => Type\string()->coerce($_SERVER[$name]);
+        $slow = new S3ClientWithAnotherTryFirst(Configuration::create([
+            'endpoint' => $env('STORAGE_ENDPOINT'),
+            'region' => $env('STORAGE_REGION'),
+            'accessKeyId' => $env('STORAGE_KEY'),
+            'accessKeySecret' => $env('STORAGE_SECRET'),
+            'pathStyleEndpoint' => 'true',
+        ]), static function (): void {
+            self::mockTime(new DateTimeImmutable('2026-10-17T13:26:00+00:00'));
+        });
+        self::getContainer()->set(ObjectStore::class, new ObjectStore($slow, $env('STORAGE_BUCKET_PRIVATE'), $env('STORAGE_BUCKET_PUBLIC'), $env('STORAGE_PUBLIC_ENDPOINT')));
+
+        $this->as($this->owner, 'POST', $this->path(''));
+
+        self::assertSame(OrganisationExportStatus::Ready, $this->latest()->getStatus());
+        self::assertEquals(new DateTimeImmutable('2026-10-17T13:26:00+00:00'), $this->latest()->getAttemptedAt());
+    }
+
+    #[Test]
     public function eachTryKeepsItsOwnArchiveAndOnceOneIsReadyNoLaterTryCanFinishIt(): void
     {
         $export = new OrganisationExport($this->fresh(), $this->freshUser($this->owner), new DateTimeImmutable(self::ASKED_AT));
@@ -917,7 +967,7 @@ final class OrganisationExportTest extends ApiTestCase
         $export = $this->latest();
 
         $repository = self::service(OrganisationExportRepository::class);
-        self::assertFalse($repository->claimReady($export, 'organisation-exports/slow.zip', new DateTimeImmutable('2026-10-17T13:31:00+00:00')));
+        self::assertFalse($repository->claimReady($export, 3, 'organisation-exports/slow.zip', new DateTimeImmutable('2026-10-17T13:31:00+00:00')));
         self::assertFalse($repository->claimFailed($export, new DateTimeImmutable('2026-10-17T13:31:00+00:00')));
 
         self::assertSame(OrganisationExportStatus::Ready, $this->latest()->getStatus());
@@ -934,8 +984,9 @@ final class OrganisationExportTest extends ApiTestCase
         $store = null;
         $key = static fn (int $attempt): string => Str\format('organisation-exports/%s/%s-%d.zip', $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $attempt);
         $winner = static function () use (&$store, $export, $key): void {
-            $store?->keep($key(1), 'the first try', 'application/zip');
-            self::service(OrganisationExportRepository::class)->claimReady($export, $key(1), new DateTimeImmutable('2026-10-17T13:25:00+00:00'));
+            $store?->keep($key(3), 'the third try', 'application/zip');
+            self::em()->getConnection()->executeStatement('UPDATE organisation_exports SET attempts = 3 WHERE id = ?', [$export->getId()->toRfc4122()]);
+            self::service(OrganisationExportRepository::class)->claimReady($export, 3, $key(3), new DateTimeImmutable('2026-10-17T13:25:00+00:00'));
         };
         $env = static fn (string $name): string => Type\string()->coerce($_SERVER[$name]);
         $slow = new S3ClientWithAnotherTryFirst(Configuration::create([
@@ -951,8 +1002,8 @@ final class OrganisationExportTest extends ApiTestCase
 
         self::assertSame(1, self::service(OrganisationExports::class)->prepareDue());
 
-        self::assertSame([OrganisationExportStatus::Ready, $key(1)], [$this->latest()->getStatus(), $this->latest()->getFileKey()]);
-        self::assertSame([true, false], [$store->exists($env('STORAGE_BUCKET_PRIVATE'), $key(1)), $store->exists($env('STORAGE_BUCKET_PRIVATE'), $key(2))]);
+        self::assertSame([OrganisationExportStatus::Ready, $key(3)], [$this->latest()->getStatus(), $this->latest()->getFileKey()]);
+        self::assertSame([true, false], [$store->exists($env('STORAGE_BUCKET_PRIVATE'), $key(3)), $store->exists($env('STORAGE_BUCKET_PRIVATE'), $key(2))]);
     }
 
     #[Test]

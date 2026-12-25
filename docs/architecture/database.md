@@ -147,6 +147,14 @@ export files (`PurgedExportRemover`). Anything new kept in the object store for 
 organisation or an event needs one. A row that holds an organisation's id with no foreign key
 goes through a `PurgedRowRemoverInterface`, as the assistant's do (`UnownedRecordRemover`).
 
+**A prepared export's file** outlives its download by a minute at most (sc-209171, UK GDPR
+Art. 5(1)(e)). `app:prune-prepared-exports` lists `audit-exports/` and
+`organisation-exports/` every minute and deletes each file that is not a live download or the
+latest try of an export still preparing, so what a refused deletion, a stopped try or a restore
+left behind goes too. A used archive is in the record of deletions, so a restored database has
+it used. A download under way when its file is deleted finishes because
+the private bucket is versioned; the old version is served by no route and expires in a day.
+
 **A team invitation nobody accepted** goes within 30 days of its link expiring, of the
 decline or of the withdrawal, or with its organisation's purge if that comes first
 (sc-206888, UK GDPR Art. 5(1)(e)). `UnacceptedInvitationEraser` deletes the row 28 days
