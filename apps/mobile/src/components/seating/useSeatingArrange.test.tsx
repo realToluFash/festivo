@@ -262,6 +262,74 @@ describe('closing Edit section from Name (sc-209767)', () => {
   });
 });
 
+describe('a name typed while the rename before it is unanswered (sc-209767)', () => {
+  const SHORT = 'Garden-side tables';
+  const names = () => rename.mock.calls.map(([, , changes]) => changes.name);
+  const renameTo = async (name: string) => {
+    await edit();
+    await type(name);
+    await go(() => arrange.closeSection());
+  };
+
+  it('sends the old name typed back, and ends on it', async () => {
+    let answer: (now: Seating) => void = () => undefined;
+    rename.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    await renameTo(SHORT);
+    await renameTo(LONG);
+    await go(() => answer(seatingWith(SHORT, 2)));
+
+    expect(names()).toEqual([SHORT, LONG]);
+    expect(seating.plan?.sections[1]?.name).toBe(LONG);
+  });
+
+  it('sends the same name once', async () => {
+    let answer: (now: Seating) => void = () => undefined;
+    rename.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    await renameTo(SHORT);
+    await renameTo(SHORT);
+    await go(() => answer(seatingWith(SHORT, 2)));
+
+    expect(names()).toEqual([SHORT]);
+  });
+
+  it.each([
+    ['refused', 422],
+    ['met a colleague’s change', 412],
+  ])('compares with the plan again once the rename %s', async (_, status) => {
+    rename.mockRejectedValueOnce(
+      new ApiError({ type: 'invalid', title: 'Invalid', status } as ConstructorParameters<
+        typeof ApiError
+      >[0]),
+    );
+    await renameTo(SHORT);
+    await renameTo(LONG);
+    expect(names()).toEqual([SHORT]);
+    await renameTo(SHORT);
+
+    expect(names()).toEqual([SHORT, SHORT]);
+  });
+
+  it.each([SHORT, LONG])('sends %s after the retries ran out', async (name) => {
+    vi.useFakeTimers();
+    try {
+      rename.mockRejectedValueOnce(new Error('offline'));
+      rename.mockRejectedValueOnce(new Error('offline'));
+      rename.mockRejectedValueOnce(new Error('offline'));
+      await renameTo(SHORT);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(arrange.save).toBe('notSaved');
+      await renameTo(name);
+
+      expect(names()).toEqual([SHORT, SHORT, SHORT, name]);
+      expect(seating.plan?.sections[1]?.name).toBe(name);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('a refused name while other writes are answered (sc-209767)', () => {
   it('keeps its error when a colour is saved', async () => {
     await edit();
@@ -340,6 +408,25 @@ describe('a write answered after the person moved on (sc-209767)', () => {
     await go(() => answered.closeForm());
 
     expect(arrange.shows.kind).toBe('room');
+  });
+
+  it('closes the form reopened on the same section', async () => {
+    await edit();
+    const answered = arrange.whenAnswered();
+    await go(() => arrange.closeSection());
+    await edit();
+    await go(() => answered.closeForm());
+
+    expect(arrange.shows.kind).toBe('room');
+  });
+
+  it('leaves a form open on a different section', async () => {
+    await edit();
+    const answered = arrange.whenAnswered();
+    await edit('garden');
+    await go(() => answered.closeForm());
+
+    expect(arrange.shows).toEqual({ kind: 'sectionEdit', id: 'garden' });
   });
 
   it('chooses the item where no form is open', async () => {

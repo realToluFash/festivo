@@ -38,6 +38,11 @@ interface SectionName {
   tried: string | null;
 }
 
+/** A section's last rename without an answer yet; its name is null once the retries ran out, when any name typed is sent. */
+interface SentName {
+  name: string | null;
+}
+
 const UNTYPED: SectionName = { typed: null, tried: null };
 const ADDED_SECTION = 'section';
 
@@ -94,6 +99,7 @@ export function useSeatingArrange({
   const showing = useRef(shows);
   const [sectionName, setSectionName] = useState(UNTYPED);
   const triedName = useRef(sectionName.tried);
+  const sentNames = useRef(new Map<string, SentName>());
   /** The section whose form just closed, which its list brings into view once. */
   const [backToSection, setBackToSection] = useState<string | null>(null);
   const [refusals, setRefusals] = useState<Record<string, { words: string }>>({});
@@ -139,7 +145,10 @@ export function useSeatingArrange({
         return true;
       },
       closeForm: () => {
-        if (showing.current === from) show({ kind: 'room' });
+        const now = showing.current;
+        const sameSection =
+          from.kind === 'sectionEdit' && now.kind === 'sectionEdit' && now.id === from.id;
+        if (now === from || sameSection) show({ kind: 'room' });
       },
     };
   };
@@ -175,8 +184,9 @@ export function useSeatingArrange({
     if (shows.kind !== 'sectionEdit' || sectionName.typed == null || !editable) return true;
     const section = plan?.sections.find((one) => one.id === shows.id);
     const name = sectionName.typed.trim();
-    if (plan == null || section == null || name === section.name || name === sectionName.tried)
-      return true;
+    if (plan == null || section == null || name === sectionName.tried) return true;
+    const unanswered = sentNames.current.get(section.id);
+    if (name === (unanswered == null ? section.name : unanswered.name)) return true;
     setSectionName((now) => ({ ...now, tried: name }));
     const field = sectionField(section.id);
     const refused = sectionNameRefused(t, plan.sections, section.id, name);
@@ -184,7 +194,12 @@ export function useSeatingArrange({
       refuse(field, refused);
       return false;
     }
-    void writer.write(
+    const sent: SentName = { name };
+    sentNames.current.set(section.id, sent);
+    const answered = () => {
+      if (sentNames.current.get(section.id) === sent) sentNames.current.delete(section.id);
+    };
+    const write = writer.write(
       (latest) =>
         api.changeSeatingSection(
           event.id,
@@ -195,10 +210,15 @@ export function useSeatingArrange({
       {
         field,
         done: () => {
+          answered();
           if (triedName.current === name) clearRefusal(field);
         },
+        refused: answered,
       },
     );
+    void write.then(() => {
+      sent.name = null;
+    });
     return true;
   };
   /** A tap on the plan never takes the focus out of Name, so every way out of Edit section asks first. */
