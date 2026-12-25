@@ -179,6 +179,7 @@
     "web:budgetMenu.subtotal"
   ],
   "fr": [
+    "web:support.billing.cancellation.form.date",
     "web:support.billing.cancellation.origin.paddle",
     "web:frontPage.contact",
     "web:tellGuests.chipSms",

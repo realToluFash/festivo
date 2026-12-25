@@ -11416,7 +11416,7 @@
           "lastDay": "Dernier jour pour résilier : {{day}}",
           "legal": "Avis du service juridique : {{legal}}",
           "reopened": "Dossier rouvert : {{why}} · {{keptAt}} · {{by}}, {{at}}",
-          "closed": "{{name}} — {{details}}"
+          "closed": "{{name}} : {{details}}"
         },
         "why": {
           "repeated": "Le message au dossier réitérait un message antérieur",
@@ -11485,7 +11485,7 @@
         },
         "form": {
           "pick": "Choisissez une option",
-          "date": "Date de réception",
+          "date": "Date",
           "origin": "À qui l’acheteur a-t-il envoyé sa demande ?",
           "originSoirely": "L’assistance transmet la demande à Paddle le jour de sa réception",
           "originPaddle": "Paddle a déjà la demande",
@@ -11616,7 +11616,7 @@
           "purchaseSaved": "Achat corrigé : facture {{to}} à la place de la facture {{from}}.",
           "purchaseJoined": "Message transféré vers la résiliation de la facture {{number}}.",
           "sentRecorded": "Envoi enregistré : {{to}}.",
-          "sentCorrected": "Envoi corrigé : de {{from}} à {{to}}.",
+          "sentCorrected": "Date d’envoi corrigée. Avant : {{from}}. Après : {{to}}.",
           "handoffPassed": "Transmission à Paddle enregistrée.",
           "handoffFailed": "Échec de transmission à Paddle enregistré.",
           "acknowledged": "Accusé de réception enregistré.",
@@ -11641,7 +11641,7 @@
             "unknown": "Date limite inconnue faute de justificatif de réception de l’avis",
             "longest": "Le délai le plus long s’applique faute de justificatif de réception de l’avis",
             "onTime": "Avis reçu dans les délais",
-            "given": "{{reads}}. Échéance plus tardive accordée à l’acheteur : {{day}}"
+            "given": "{{reads}}. Date limite plus tardive accordée à l’acheteur : {{day}}"
           },
           "kind": {
             "on_time": "Avis reçu dans les délais",
@@ -11653,7 +11653,7 @@
             "not_proven": "Aucun justificatif de réception de l’avis",
             "no_later": "Aucune date limite plus tardive accordée à l’acheteur"
           },
-          "nameOn": "{{kind}} le {{day}}",
+          "nameOn": "{{kind}} : {{day}}",
           "entry": "{{name}} · {{source}}, daté du {{dated}} · saisi par {{by}}, {{at}}",
           "corrects": "Corrige « {{name}} » (saisie du {{at}}) : {{why}}",
           "superseded": "Remplacé",

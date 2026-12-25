@@ -11416,7 +11416,7 @@
           "lastDay": "Último dia para cancelar: {{day}}",
           "legal": "Parecer da equipa jurídica: {{legal}}",
           "reopened": "Reaberto: {{why}} · {{keptAt}} · {{by}}, {{at}}",
-          "closed": "{{name}} — {{details}}"
+          "closed": "{{name}}: {{details}}"
         },
         "why": {
           "repeated": "A mensagem do processo repetia uma mensagem anterior",
@@ -11485,7 +11485,7 @@
         },
         "form": {
           "pick": "Escolha uma opção",
-          "date": "Data de receção",
+          "date": "Data",
           "origin": "A quem enviou o comprador o pedido?",
           "originSoirely": "O apoio encaminha o pedido para a Paddle no dia em que o recebe",
           "originPaddle": "A Paddle já tem o pedido",
@@ -11648,12 +11648,12 @@
             "late": "Aviso recebido fora do prazo",
             "late_unknown": "Aviso enviado fora do prazo, com data de receção desconhecida",
             "missing": "Foi comunicada uma falha ou a falta do aviso",
-            "later_given": "Foi concedida uma data limite posterior ao comprador",
+            "later_given": "Data limite posterior concedida ao comprador",
             "later_reported": "Foi indicada uma data limite posterior que ainda não foi confirmada",
             "not_proven": "Sem comprovativo de receção do aviso",
             "no_later": "Não foi concedida uma data limite posterior ao comprador"
           },
-          "nameOn": "{{kind}} em {{day}}",
+          "nameOn": "{{kind}}: {{day}}",
           "entry": "{{name}} · {{source}}, com data de {{dated}} · registo de {{by}} em {{at}}",
           "corrects": "Corrige «{{name}}», com registo em {{at}}: {{why}}",
           "superseded": "Substituído",
