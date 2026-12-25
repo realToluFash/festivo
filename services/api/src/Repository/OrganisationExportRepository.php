@@ -62,13 +62,17 @@ final class OrganisationExportRepository extends ServiceEntityRepository
             ->getResult();
     }
 
-    /** Counts a try as this one's, once: false when the export is no longer preparing or another try started after `$triedBefore`. */
+    /** Counts a try as this one's, once: false when the export is no longer preparing, another try started after `$triedBefore`, or one holds the row, as a try writing a long table does. */
     public function claimTry(OrganisationExport $export, DateTimeImmutable $at, DateTimeImmutable $triedBefore): bool
     {
         $claimed = $this->getEntityManager()->getConnection()->executeStatement(
             <<<'SQL'
                 UPDATE organisation_exports SET attempts = attempts + 1, attempted_at = :at, updated_at = :at
-                WHERE id = :id AND status = :preparing AND (attempted_at IS NULL OR attempted_at <= :before)
+                WHERE id = (
+                    SELECT id FROM organisation_exports
+                    WHERE id = :id AND status = :preparing AND (attempted_at IS NULL OR attempted_at <= :before)
+                    FOR UPDATE SKIP LOCKED
+                )
                 SQL,
             ['at' => $at, 'id' => $export->getId()->toRfc4122(), 'preparing' => OrganisationExportStatus::Preparing->value, 'before' => $triedBefore],
             ['at' => Types::DATETIME_IMMUTABLE, 'before' => Types::DATETIME_IMMUTABLE],

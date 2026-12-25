@@ -40,6 +40,7 @@ use App\Tests\Traits\PutsPeopleOnEvents;
 use App\Tests\Traits\UnpacksArchives;
 use AsyncAws\Core\Configuration;
 use DateTimeImmutable;
+use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\ParameterType;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -928,6 +929,32 @@ final class OrganisationExportTest extends ApiTestCase
         self::assertGreaterThan(Iter\count(self::TABLES), Iter\count($seen), 'told after each table, and as the archive is packed');
         self::assertSame([0], Vec\values(Dict\unique($seen)));
         self::assertSame(1, $this->latest()->getAttempts());
+    }
+
+    #[Test]
+    public function aRetryPassesOverAnExportWhoseTryIsStillWritingATableRatherThanWaitForIt(): void
+    {
+        $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
+        [$user, $organisation, $export] = [Uuid::v7()->toRfc4122(), Uuid::v7()->toRfc4122(), Uuid::v7()->toRfc4122()];
+        $at = '2026-10-17 13:20:00';
+        $elsewhere->insert('users', ['id' => $user, 'name' => 'Person', 'origin' => 'self_registered', 'created_at' => $at, 'updated_at' => $at]);
+        $elsewhere->insert('organisations', ['id' => $organisation, 'name' => 'Slow Events', 'country_code' => 'NG', 'currency' => 'NGN', 'timezone' => 'Africa/Lagos', 'contact_address' => 'slow@ire.events', 'locale' => 'en', 'created_at' => $at, 'updated_at' => $at]);
+        $elsewhere->insert('organisation_exports', ['id' => $export, 'organisation_id' => $organisation, 'asked_by_id' => $user, 'asked_at' => $at, 'status' => 'preparing', 'attempts' => 1, 'attempted_at' => $at, 'created_at' => $at, 'updated_at' => $at]);
+
+        try {
+            $elsewhere->beginTransaction();
+            $elsewhere->executeStatement("UPDATE organisation_exports SET attempted_at = '2026-10-17 13:29:00' WHERE id = ?", [$export]);
+            self::em()->getConnection()->executeStatement("SET LOCAL lock_timeout = '2s'");
+            $repository = self::service(OrganisationExportRepository::class);
+            $stillDue = $repository->find($export) ?? self::fail('the export was not committed');
+
+            self::assertFalse($repository->claimTry($stillDue, new DateTimeImmutable('2026-10-17T13:30:00+00:00'), new DateTimeImmutable('2026-10-17T13:25:00+00:00')));
+        } finally {
+            $elsewhere->rollBack();
+            $elsewhere->delete('organisations', ['id' => $organisation]);
+            $elsewhere->delete('users', ['id' => $user]);
+            $elsewhere->close();
+        }
     }
 
     #[Test]
