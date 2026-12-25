@@ -193,6 +193,7 @@ import { SUPPORT_OVERRIDE_PAGES } from './supportOverride.ts';
 import { SUPPORT_VERSION_PAGES } from './supportPlansVersion.ts';
 import { SUPPORT_CANCELLATION_PAGES } from './supportCancellation.ts';
 import { SUPPORT_REFUND_PAGES } from './supportRefund.ts';
+import { SUPPORT_SWITCH_PAGES } from './supportSwitch.ts';
 import { SUPPORT_TRIAL_PAGES } from './supportTrial.ts';
 import { STATIONS_PAGES } from './stations.ts';
 import { TeamPage } from './Team.tsx';
@@ -1029,6 +1030,12 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             Organisation not found (sc-3952) · desktop, and the desk reflowed at 320
           </h3>
           <BoardPages pages={SUPPORT_BILLING_PAGES} />
+          <h3>
+            Switching organisation on Billing in the support console: loading, one card still
+            loading, and the page not loaded with Try again (sc-207960) · desktop, and the desk
+            reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_SWITCH_PAGES} />
           <h3>
             Credits on Billing in the support console: Grant credits, Credit back, their refusals,
             and Awaiting approval above 10,000 (sc-147455) · desktop, and the desk reflowed at 320

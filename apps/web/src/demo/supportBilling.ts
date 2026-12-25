@@ -640,12 +640,7 @@ export function paddleLink(source: Source, subscriptionRef: string | null): stri
 }
 
 export const SUPPORT_BILLING_WORDS = {
-  console: 'Soirely Support',
-  staff: 'Staff only · Ana Lima, billing support',
-  title: 'Billing',
-  notFound: 'Organisation not found',
   didNotLoad: (section: string) => `${section} did not load.`,
-  loading: (section: string) => `Loading ${section.toLowerCase()}…`,
   tryAgain: 'Try again',
   openInPaddle: 'Open in Paddle',
   newTab: 'opens in a new tab',
