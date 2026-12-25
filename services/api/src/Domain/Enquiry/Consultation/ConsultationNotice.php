@@ -58,7 +58,7 @@ final readonly class ConsultationNotice implements NotificationTypeInterface, Na
 
     public function nameKeys(): array
     {
-        return ['by' => 'byId'];
+        return ['by' => 'byId', 'byId' => null];
     }
 
     public function audienceKind(): NotificationAudienceKind

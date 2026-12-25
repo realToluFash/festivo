@@ -14,6 +14,7 @@
 40 3 * * * php /app/bin/console app:prune-notification-items --no-interaction
 45 3 * * * php /app/bin/console app:prune-audit-entries --no-interaction
 50 3 * * * php /app/bin/console app:erase-staff-contacts --no-interaction
+51 3 * * * php /app/bin/console app:erase-staff-notice-links --no-interaction
 52 3 * * * php /app/bin/console app:erase-assistant-text --no-interaction
 54 3 * * * php /app/bin/console app:erase-lapsed-enquiries --no-interaction
 56 3 * * * php /app/bin/console app:erase-unaccepted-invitations --no-interaction
