@@ -427,7 +427,13 @@ describe('Text me before each cue (sc-14611)', () => {
     card({ ...OFF, code: CODE });
     fireEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
 
-    expect(await screen.findAllByText(/can’t be sent tonight/)).not.toHaveLength(0);
+    expect(
+      await screen.findByText('Texts can’t be sent tonight. Keep this screen open.', {
+        selector: '.tm-aside',
+      }),
+    ).toBeDefined();
+    expect(screen.queryByRole('textbox', { name: 'Code from WhatsApp' })).toBeNull();
+    expect(screen.queryByText('Texts stopped.')).toBeNull();
   });
 
   it('says a number neither channel reached, with Change it', () => {
@@ -660,6 +666,27 @@ describe('Text me before each cue (sc-14611)', () => {
       press('Text me');
       expect(numberField()).toBeDefined();
       expect(stoppedLine()).toBeNull();
+    });
+
+    it('goes to Stopped on Not now after Change it, even when the server does not answer', async () => {
+      const asked = answering({
+        '/api/cue-links/texts/keep': () => json({ status: 503 }, 503),
+      });
+      const onChanged = vi.fn();
+      const withCode = (texts: CueTexts) => (
+        <TextMeCard token="tok_tunde" texts={texts} at={AT} offline={false} onChanged={onChanged} />
+      );
+      const { rerender } = render(withCode({ ...ON, code: { ...NEW_CODE, changing: true } }));
+      rerender(withCode({ ...OFF, code: NEW_CODE }));
+      press('Change it');
+
+      press('Not now');
+      await waitFor(() => expect(onChanged).toHaveBeenCalled());
+
+      expect(asked.some((one) => one.startsWith('/api/cue-links/texts/keep'))).toBe(true);
+      expectStoppedAboveHeading();
+      expect(screen.queryByRole('textbox', { name: 'Code from WhatsApp' })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Text me' }));
     });
 
     it('keeps the line through the code step and Change it, until the new number is on', async () => {

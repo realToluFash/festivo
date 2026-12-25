@@ -214,6 +214,7 @@ export function TextMeCard({
       numberLine: null,
       refusal: null,
       press: null,
+      codeLeft: on == null && texts.code != null,
       kept: false,
     });
     focusNext.current = on == null ? 'textMe' : 'change';
