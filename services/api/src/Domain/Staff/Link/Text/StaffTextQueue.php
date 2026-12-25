@@ -90,7 +90,7 @@ final readonly class StaffTextQueue
             'organisation_id' => $event->getOrganisation()->getId()->toRfc4122(),
             'trigger' => Json\encode(Trigger::at($now)->toArray()),
             'due_at' => $now,
-            'audience' => Json\encode(Audience::person($entry->getId(), $number, $event->getOrganisation()->getLocale())->toArray()),
+            'audience' => Json\encode(Audience::person($entry->getId(), '', $event->getOrganisation()->getLocale())->toArray()),
             'payload' => Json\encode(['textId' => $source, ...SmsMeteredUse::payload($rates)]),
             'priority' => NotificationPriority::Normal->value,
             'status' => ScheduledNotificationStatus::FannedOut->value,

@@ -17,6 +17,7 @@
 56 3 * * * php /app/bin/console app:erase-unaccepted-invitations --no-interaction
 57 3 * * * php /app/bin/console app:erase-account-mail --no-interaction
 58 3 * * * php /app/bin/console app:erase-member-notices --no-interaction
+*/5 * * * * php /app/bin/console app:erase-staff-texts --no-interaction
 */5 * * * * php /app/bin/console app:erase-removed-guests --no-interaction
 */5 * * * * php /app/bin/console app:erase-requested-guests --no-interaction
 */5 * * * * php /app/bin/console app:deletions:send-unsent --no-interaction

@@ -86,6 +86,8 @@ final class NotificationWorker implements StopsReleasedInterface
 
     public const string PUSH_OFF = 'push switched off';
 
+    public const string NUMBER_ERASED = 'its number was erased';
+
     /** A text or a WhatsApp message waiting for credits lapses after this, or when its event starts (sc-3946). */
     public const string CREDITS_WAIT = 'PT48H';
 
@@ -617,6 +619,13 @@ final class NotificationWorker implements StopsReleasedInterface
         }
 
         $fixed = Type\nullable(Type\string())->coerce($row['address']);
+
+        // The roster can still hold a number whose stored copies are already due to be gone (sc-207430).
+        if (null === $fixed && NotificationChannel::Sms === $channel && NotificationAudienceKind::Guest !== $recipient->kind) {
+            $this->finishDelivery($id, NotificationDeliveryStatus::Cancelled, self::NUMBER_ERASED);
+
+            return;
+        }
 
         if (null !== $fixed) {
             $recipient = new Recipient($recipient->kind, $recipient->id, $recipient->name, $recipient->locale, $fixed);
@@ -1549,6 +1558,8 @@ final class NotificationWorker implements StopsReleasedInterface
             if ($pushNotTaken && NotificationChannel::Push->value === $finished['channel'] && NotificationAudienceKind::Staff->value === $finished['recipient_kind']) {
                 $this->textInPlaceOfPush(Type\string()->coerce($finished['scheduled_notification_id']));
             }
+
+            $this->forgetRemovedWorker(Type\string()->coerce($finished['scheduled_notification_id']));
         }
 
         // The database keeps only a code's hash: its words go once the send is over, not when the rows are pruned.
@@ -1561,18 +1572,25 @@ final class NotificationWorker implements StopsReleasedInterface
             ['id' => $id, 'codeTypes' => $this->notificationRegistry->codeTypes()],
             ['codeTypes' => ArrayParameterType::STRING],
         );
+    }
 
-        $this->connection->executeStatement(
+    /** Once nothing of the removal is left to send, whether or not anything went (sc-207430). */
+    private function forgetRemovedWorker(string $scheduledId): void
+    {
+        $over = $this->connection->executeStatement(
             <<<'SQL'
                 UPDATE scheduled_notifications s
                 SET audience = jsonb_set(s.audience, '{conditions}', (s.audience -> 'conditions') || '{"mobile": null, "name": ""}'::jsonb)
-                FROM notification_deliveries d
-                WHERE d.id = :id AND s.id = d.scheduled_notification_id
+                WHERE s.id = :id
                   AND s.audience -> 'conditions' ->> 'removed' IS NOT NULL
                   AND NOT EXISTS (SELECT 1 FROM notification_deliveries p WHERE p.scheduled_notification_id = s.id AND p.status = :pending)
                 SQL,
-            ['id' => $id, 'pending' => NotificationDeliveryStatus::Pending->value],
+            ['id' => $scheduledId, 'pending' => NotificationDeliveryStatus::Pending->value],
         );
+
+        if (0 < $over) {
+            $this->connection->executeStatement('UPDATE notification_deliveries SET address = NULL WHERE scheduled_notification_id = :id AND address IS NOT NULL', ['id' => $scheduledId]);
+        }
     }
 
     private function finishScheduled(string $id, ScheduledNotificationStatus $status, ?string $outcome): void
@@ -1586,6 +1604,7 @@ final class NotificationWorker implements StopsReleasedInterface
             ['status' => $status->value, 'outcome' => $outcome, 'now' => $this->clock->now(), 'id' => $id, 'pending' => ScheduledNotificationStatus::Pending->value],
             ['now' => Types::DATETIME_IMMUTABLE],
         );
+        $this->forgetRemovedWorker($id);
     }
 
     /** @return array<string, mixed> its organisation's from the event when an event's guest audience names none, so a text is metered (sc-112821) */

@@ -381,6 +381,7 @@ logged by its key at error level, and the rest are discarded as usual. It covers
 | A guest taken off a list (sc-3774)                                 | `deletions/`      | `app:replay-deletions`      |
 | A companion removed by editing their guest (sc-156285)             | `deletions/`      | `app:replay-deletions`      |
 | A team invitation erased unaccepted, with its emails (sc-206888)   | `deletions/`      | `app:replay-deletions`      |
+| A worker taken off an event's staff list (sc-207430)               | `deletions/`      | `app:replay-deletions`      |
 | A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/` | `app:replay-guest-erasures` |
 
 `app:replay-deletions` (sc-156088) leaves each thing as its latest entry says it stood. An

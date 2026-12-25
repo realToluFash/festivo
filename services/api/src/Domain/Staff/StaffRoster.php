@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Staff;
 
 use App\Audit\Auditor;
-use App\Domain\Staff\Link\Text\StaffLinkTextWithdrawal;
+use App\Deletion\DeletionRecorder;
 use App\Domain\Staff\Model\StaffDetails;
 use App\Domain\Staff\ShiftNotice\ShiftNotices;
 use App\Entity\Event;
@@ -16,10 +16,9 @@ use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\EventPhase;
+use App\Enum\RecordedDeletionKind;
 use App\Http\Exception\ApiException;
-use App\Repository\ShiftAttendanceRepository;
 use App\Repository\StaffMemberRepository;
-use App\Repository\StaffRateRepository;
 use App\Repository\StaffShiftRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -47,9 +46,8 @@ final readonly class StaffRoster
         private ShiftNotices $shiftNotices,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
-        private ShiftAttendanceRepository $shiftAttendanceRepository,
-        private StaffRateRepository $staffRateRepository,
-        private StaffLinkTextWithdrawal $staffLinkTextWithdrawal,
+        private RosterEntryRemover $rosterEntryRemover,
+        private DeletionRecorder $deletionRecorder,
     ) {
     }
 
@@ -124,20 +122,9 @@ final readonly class StaffRoster
             }
 
             $this->audit(self::REMOVED, $entry, $by);
-            $this->staffLinkTextWithdrawal->withdraw($entry);
             $this->shiftNotices->removed($entry);
-            $this->staffPlan->release($entry);
-            $ownRate = $this->staffRateRepository->findOneBy(['person' => $entry]);
-
-            foreach ($this->shiftAttendanceRepository->findOfPerson($entry) as $attendance) {
-                if ($attendance->worked()) {
-                    $attendance->outliveRemoval($ownRate);
-                } else {
-                    $this->entityManager->remove($attendance);
-                }
-            }
-
-            $this->entityManager->remove($entry);
+            $this->rosterEntryRemover->remove($entry);
+            $this->deletionRecorder->deleted(RecordedDeletionKind::StaffMember, [$entry->getId()], $this->clock->now(), $by->getId());
             $this->entityManager->flush();
         });
 

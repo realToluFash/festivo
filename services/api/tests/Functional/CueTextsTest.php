@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
+use App\Domain\Messaging\MemberNotices\MemberNoticeEraser;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Webhook\WhatsAppStatusWebhook;
@@ -1065,6 +1066,26 @@ final class CueTextsTest extends ApiTestCase
 
         self::assertSame([['soirely_cue_later', 'en', ['Ìrè Events', 'Tunde', 'Welcome', '14:10'], $token]], $this->corrections());
         self::assertSame(['sent', 'held', 'held'], Vec\map($this->texts($token)['cues'], static fn (array $cue): mixed => $cue['text']), 'the cue page is unchanged');
+    }
+
+    #[Test]
+    public function aCueTextAndItsCorrectionLoseThePersonsNameWithinThirtyDaysOfTheirSend(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:10']);
+        $this->runAt('2027-03-06T12:51:00Z');
+        $names = static fn (): array => Type\dict(Type\string(), Type\nullable(Type\string()))->coerce(self::service(Connection::class)->fetchAllKeyValue("SELECT type, payload ->> 'name' FROM scheduled_notifications WHERE type LIKE 'run_of_show.cue_%' ORDER BY type"));
+
+        self::mockTime(new DateTimeImmutable('2027-04-03T12:49:00Z'));
+        self::service(MemberNoticeEraser::class)->eraseNames();
+        self::assertSame(['run_of_show.cue_later' => 'Tunde', 'run_of_show.cue_soon' => 'Tunde'], $names());
+
+        self::mockTime(new DateTimeImmutable('2027-04-03T12:51:00Z'));
+        self::service(MemberNoticeEraser::class)->eraseNames();
+        self::assertSame(['run_of_show.cue_later' => null, 'run_of_show.cue_soon' => null], $names());
+        self::assertSame(2, self::service(Connection::class)->fetchOne("SELECT COUNT(*) FROM scheduled_notifications WHERE type LIKE 'run_of_show.cue_%' AND payload ->> 'startsAt' IS NOT NULL"), 'the rest stays');
     }
 
     #[Test]
