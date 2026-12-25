@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Erasure;
 
 use App\AI\InteractionEraser;
+use App\Domain\RunOfShow\Card\RunOfShowCardEraser;
 use App\Domain\Staff\Absence\ShiftAbsenceNotice;
 use App\Domain\Staff\Http\StaffHoursSerialiser;
 use App\Entity\Event;
@@ -26,7 +27,7 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
-/** Erases who worked an event (sc-206777): its roster, their hours, their pay, who came in by a door code, who its schedule names and who pressed it. The jobs, shifts, stations, schedule and audit log stay. */
+/** Erases who worked an event (sc-206777): its roster, their hours, their pay, who came in by a door code, who its schedule names, and who pressed it with the links its stored cards keep to them (sc-210734). The jobs, shifts, stations, schedule and audit log stay. */
 final readonly class StaffingEraser
 {
     /** SQL true of an event `e` with any of it still held. */
@@ -39,8 +40,8 @@ final readonly class StaffingEraser
             OR EXISTS (SELECT 1 FROM event_people p WHERE p.event_id = e.id AND p.door_code_id IS NOT NULL)
             OR EXISTS (SELECT 1 FROM schedule_items i WHERE i.event_id = e.id AND i.owner_name IS NOT NULL)
             OR EXISTS (SELECT 1 FROM schedule_presses q WHERE q.event_id = e.id AND (q.pressed_by_id IS NOT NULL OR q.pressed_by_name IS NOT NULL))
-        ))
-        SQL;
+            OR
+        SQL . ' ' . RunOfShowCardEraser::LEFT_TO_ERASE . '))';
 
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -49,6 +50,7 @@ final readonly class StaffingEraser
         private StaffingRecords $staffingRecords,
         private InteractionEraser $interactionEraser,
         private ServiceAttributionEraser $serviceAttributionEraser,
+        private RunOfShowCardEraser $runOfShowCardEraser,
         private ClockInterface $clock,
     ) {
     }
@@ -153,6 +155,7 @@ final readonly class StaffingEraser
 
         $run('UPDATE schedule_items SET owner_name = NULL, changed_by_id = NULL WHERE event_id IN (:events)');
         $run('UPDATE schedule_presses SET pressed_by_id = NULL, pressed_by_name = NULL WHERE event_id IN (:events)');
+        $this->runOfShowCardEraser->wipe(Vec\keys($kept));
         $run('DELETE FROM event_links WHERE event_id IN (:events) AND purpose = :cues', ['cues' => LinkPurpose::Cues->value]);
 
         $staffLines = ['staffTime' => CostBasis::PerStaffHour->value];
