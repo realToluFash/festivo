@@ -2838,6 +2838,14 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
     expect(tablet).toMatch(/onBar={setBarBox}\s+onFoot={onFoot}/);
   });
 
+  it('opens Add table’s menu above its own bar, however many rows the bar wraps to', () => {
+    const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
+
+    expect(tablet).toMatch(
+      /part="add"[^/]*{m\.pop\?\.kind === 'addMenu' && <AddMenu go={go} \/>}\s+<AddTools /,
+    );
+  });
+
   const TABLETS = [
     ['landscape', 880, 700],
     ['landscape', 1066, 900],
