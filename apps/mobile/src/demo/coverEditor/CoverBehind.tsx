@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TextField } from '../../components/Field.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { PaneBell, useBellInPane } from '../events/EventFrame.tsx';
 import { BarWords, Words } from '../overviewStages/StageMarks.tsx';
 import { CoverThumb } from './CoverArt.tsx';
 import { Helper, type KitGlyph, KitMark, LOOK, PillButton } from './CoverEditorKit.tsx';
@@ -23,6 +24,8 @@ const TEAL = '#2A9D8F';
 const EVENT_NAME = 'Adaeze & Tunde’s wedding';
 const ROW_INSET = 38;
 const END_SETTLES_MS = 400;
+const WIDE_TOP = 8;
+const OPENS_AT_COVER_MS = 1200;
 
 function Heading({ glyph, title, aside }: { glyph: KitGlyph; title: string; aside?: string }) {
   return (
@@ -117,6 +120,7 @@ export function AboutPage({
 }) {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
+  const bellHere = useBellInPane();
 
   useEffect(() => {
     if (!atEnd) return undefined;
@@ -255,18 +259,21 @@ export function AboutPage({
       showsVerticalScrollIndicator={false}
       testID="demo.coverEditor.about"
     >
-      <Pressable
-        onPress={onBack}
-        style={({ pressed }) => [styles.backPill, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel="Back to event"
-        testID="demo.coverEditor.about.back"
-      >
-        <KitMark name="back" size={16} ink={tokens.colorInk} weight={2.4} />
-        <Words size={15} line={1.2} weight="semibold">
-          Back to event
-        </Words>
-      </Pressable>
+      <View style={styles.wideTop}>
+        <Pressable
+          onPress={onBack}
+          style={({ pressed }) => [styles.backPill, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Back to event"
+          testID="demo.coverEditor.about.back"
+        >
+          <KitMark name="back" size={16} ink={tokens.colorInk} weight={2.4} />
+          <Words size={15} line={1.2} weight="semibold">
+            Back to event
+          </Words>
+        </Pressable>
+        {bellHere && <PaneBell />}
+      </View>
       {title}
       <View style={styles.columns}>
         <View style={styles.column}>{whenWhere}</View>
@@ -433,18 +440,40 @@ export function NewEventForm({
   flow,
   actions,
   wide,
+  inset,
   onCancel,
   onElse,
 }: {
   flow: Flow;
   actions: PartActions;
   wide: boolean;
+  /** False where the frame around the form already clears the status bar, as an iPad on its side. */
+  inset: boolean;
   onCancel: () => void;
   onElse: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const went = useRef(false);
+  const [seen, setSeen] = useState(0);
+  const [card, setCard] = useState<{ y: number; tall: number } | null>(null);
+
+  useEffect(() => {
+    const later = setTimeout(() => {
+      went.current = true;
+    }, OPENS_AT_COVER_MS);
+
+    return () => clearTimeout(later);
+  }, []);
+
+  useEffect(() => {
+    if (went.current || seen === 0 || card == null) return;
+    const whole = card.y + card.tall + 24 - seen;
+    scroll.current?.scrollTo({
+      y: wide ? Math.max(0, Math.min(card.y - 8, whole)) : card.y - 8,
+      animated: false,
+    });
+  }, [seen, card, wide]);
 
   const about = (
     <PageCard>
@@ -519,11 +548,9 @@ export function NewEventForm({
   );
   const cover = (
     <View
-      onLayout={(event) => {
-        if (wide || went.current) return;
-        went.current = true;
-        scroll.current?.scrollTo({ y: event.nativeEvent.layout.y - 8, animated: false });
-      }}
+      onLayout={({ nativeEvent: { layout } }) =>
+        setCard({ y: layout.y + (wide ? WIDE_TOP : 0), tall: layout.height })
+      }
     >
       <PageCard>
         <Heading glyph="photo" title={W.title} />
@@ -548,7 +575,7 @@ export function NewEventForm({
   );
 
   return (
-    <View style={[styles.form, { paddingTop: insets.top }]}>
+    <View style={[styles.form, { paddingTop: inset ? insets.top : 0 }]}>
       <View style={[styles.bar, wide && styles.barWide]}>
         <View style={styles.barTitle} pointerEvents="none">
           <BarWords size={17} weight="bold" accessibilityRole="header" accessible>
@@ -570,6 +597,7 @@ export function NewEventForm({
       <ScrollView
         ref={scroll}
         style={styles.grow}
+        onLayout={(event) => setSeen(event.nativeEvent.layout.height)}
         contentContainerStyle={wide ? styles.formWide : styles.formPhone}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -626,6 +654,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   phonePage: { gap: 16, paddingTop: 8, paddingHorizontal: 20 },
   widePage: { gap: 12, paddingTop: 8, paddingHorizontal: 32, paddingBottom: 40 },
+  wideTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24, marginTop: 4 },
   column: { flex: 1, minWidth: 0, gap: 16 },
   backPill: {
@@ -689,7 +718,7 @@ const styles = StyleSheet.create({
   },
   barCancel: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
   formPhone: { gap: 16, paddingTop: 8, paddingHorizontal: 20, paddingBottom: 140 },
-  formWide: { paddingTop: 4, paddingHorizontal: 32, paddingBottom: 32 },
+  formWide: { paddingTop: WIDE_TOP - 4, paddingHorizontal: 32, paddingBottom: 32 },
   foot: {
     paddingTop: 12,
     paddingHorizontal: 20,

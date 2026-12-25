@@ -162,7 +162,7 @@ export function PillButton({
 
 const NOTICE = {
   fail: { jewel: 'ruby', glyph: 'x' },
-  heed: { jewel: 'topaz', glyph: 'alert' },
+  heed: { jewel: 'topaz', glyph: 'warn' },
 } as const;
 
 export type NoticeKind = keyof typeof NOTICE;

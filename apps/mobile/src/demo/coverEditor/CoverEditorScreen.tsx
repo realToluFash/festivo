@@ -188,6 +188,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
           flow={flow}
           actions={actions}
           wide={device !== 'phone'}
+          inset={device !== 'side'}
           onCancel={() => router.replace('/demo' as Href)}
           onElse={tellElse}
         />
@@ -411,7 +412,7 @@ function FormHost({
     );
 
   return (
-    <Landscape column={null} at="Today" overlay={over}>
+    <Landscape column={null} at="Today" search={false} events={[]} overlay={over}>
       {form}
     </Landscape>
   );

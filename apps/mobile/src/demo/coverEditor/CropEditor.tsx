@@ -51,7 +51,7 @@ import {
 import { ACTION_LABEL, BLUR_LINE, EDITOR_LINE, W } from './coverEditorWords.ts';
 
 const SIDE = 20;
-const LAYER_CLEAR = 40;
+const LAYER_CLEAR = 30;
 const KNOB = 28;
 const ROUND = 44;
 const DONE_ACROSS = 72;

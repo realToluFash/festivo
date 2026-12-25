@@ -91,7 +91,7 @@ function PhotoControls({ flow, top, actions }: { flow: Flow; top: number; action
       <DescribeField
         label={W.describe}
         value={flow.described}
-        help={whole ? W.cardHelp : W.describeHelp}
+        help={whole && flow.guestsCanOpen ? W.cardHelp : W.describeHelp}
         counter={describeCount([...flow.described].length, DESCRIBE_MOST)}
         off={busy}
         onChange={actions.onDescribe}
