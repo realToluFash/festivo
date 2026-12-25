@@ -145,6 +145,7 @@ import { isStopState } from '../../src/demo/messages/StopWriting.ts';
 import { isSoirelyStopState } from '../../src/demo/messages/SoirelyStop.ts';
 import { isReasonState } from '../../src/demo/messages/TrySms.ts';
 import { SEATING_BOARDS } from '../../src/demo/seating/SeatingBoards.ts';
+import { KITCHEN_SHEET_BOARDS } from '../../src/demo/kitchenSheet/kitchenSheet.ts';
 import { SHARE_BOARDS } from '../../src/demo/shareTables/shareTables.ts';
 import { RUN_BOARDS, RUN_READ_BOARDS } from '../../src/demo/runView/runViewModel.ts';
 import { LOCK_CARD_BOARDS } from '../../src/demo/night/lockCard.ts';
@@ -3979,6 +3980,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Menu and dietary · the event’s Menu and its picks (sc-3914) · phone, tablet portrait and landscape',
     boards: MENU_PICKS_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Give the kitchen final numbers from the app (sc-209019) · Overview, Menu and Kitchen sheet, phone, tablet portrait and landscape',
+    boards: KITCHEN_SHEET_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'Service · Kitchen station, the tray model (sc-4015) · tablet landscape, tablet portrait and phone',

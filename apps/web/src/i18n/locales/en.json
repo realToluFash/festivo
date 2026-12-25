@@ -12853,12 +12853,12 @@
     "tryAgain": "Try again",
     "organisation": "Your organisation",
     "organisations": "Your organisations",
-    "onlyOwner": "You are the only owner of {{organisation}}. Pass it to someone else or delete it, then you can delete your account.",
+    "onlyOwner": "You are the only owner of {{organisation}}. Transfer ownership or delete the organisation before you continue.",
     "onlyOwnerAlone": "You are the only owner of {{organisation}}. Delete it, then you can delete your account.",
-    "onlyOwnerMany": "You are the only owner of these. Pass each one to someone else or delete it, then you can delete your account.",
+    "onlyOwnerMany": "You are the only owner of these organisations. Transfer ownership or delete each one before you continue.",
     "allSorted": "Nothing is left to sort out.",
     "late": "You are now the only owner of {{organisation}}.",
-    "lateBody": "Nothing was deleted. Sort it out here, then carry on.",
+    "lateBody": "Nothing was deleted. Transfer ownership or delete the organisation before you continue.",
     "missed": "Transfer or delete {{organisation}} before you continue.",
     "transfer": "Transfer ownership",
     "deleteOrganisation": "Delete organisation…",
@@ -13006,7 +13006,7 @@
       "kept": {
         "title": "What we keep, and for how long",
         "terms": "If you accepted our Terms for an organisation: your name, your email address or mobile number, and what you accepted and when, until six years after that organisation is permanently deleted.",
-        "security": "A record of what you did in Soirely, with your name, IP address and device. Some entries include your email address or mobile number.",
+        "security": "A record of what you did in Soirely, with your name, IP address and device, for 365 days after each entry. Some entries include your email address or mobile number.",
         "stopped": "If you stopped messages, or email to you failed: a coded form of your number or address, so that they stay stopped."
       },
       "hosts": {

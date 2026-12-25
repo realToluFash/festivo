@@ -6,6 +6,9 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
+import es from '../i18n/locales/es.json';
+import fr from '../i18n/locales/fr.json';
+import pt from '../i18n/locales/pt.json';
 import { routes } from '../routes/index.tsx';
 import { SAMPLE } from './rules.ts';
 import type { Answer } from './textMe.ts';
@@ -289,6 +292,157 @@ describe('The cue page’s Text me card (sc-14611)', () => {
     for (const line of waitingLines()) expect(line).toMatch(waits);
     expect(card().textContent).not.toMatch(/\{\{/);
     expect(button(stop)).toBeDefined();
+  });
+
+  const OFFER = 'Text me 10 minutes before I’m on';
+  const NOT_NOW = 'Not now';
+  const stoppedLine = () => within(card()).queryByText('Texts stopped.', { selector: '.tm-aside' });
+  const stopFromNumber = () => fireEvent.click(screen.getByText('STOP from the number', PANEL));
+
+  function expectStoppedAboveHeading(): void {
+    const heading = within(card()).getByRole('heading', { name: OFFER });
+    expect(stoppedLine()?.nextElementSibling?.contains(heading)).toBe(true);
+  }
+
+  it('7e: a STOP while the new number is typed shows why, keeping the digits and the focus', async () => {
+    await open('change', 'Change number');
+    const status = within(card()).getByRole('status');
+    const field = within(card()).getByLabelText('Mobile number') as HTMLInputElement;
+    type('Mobile number', '07700 9006');
+    field.focus();
+    expect(stoppedLine()).toBeNull();
+
+    stopFromNumber();
+    expectStoppedAboveHeading();
+    expect(status.textContent).toBe('Texts stopped.');
+    expect(within(card()).getByLabelText('Mobile number')).toBe(field);
+    expect(field.value).toBe('07700 9006');
+    expect(document.activeElement).toBe(field);
+    expect(within(card()).queryByRole('button', { name: /^Keep/ })).toBeNull();
+
+    fireEvent.click(button(NOT_NOW));
+    expectStoppedAboveHeading();
+    await focused(() => button('Text me'));
+
+    fireEvent.click(button('Text me'));
+    expect(within(card()).getByLabelText('Mobile number')).toBeDefined();
+    expect(stoppedLine()).toBeNull();
+  });
+
+  it('7f: a STOP after the new number’s code was sent stays shown until that code turns texts on', async () => {
+    await open('changeCode', 'Change number');
+    expect(stoppedLine()).toBeNull();
+
+    stopFromNumber();
+    expectStoppedAboveHeading();
+    type('Code from WhatsApp', SAMPLE.code);
+    fireEvent.click(button('Turn on texts'));
+    await within(card()).findByRole('heading', { name: 'Texts on' }, ANSWERED);
+    expect(stoppedLine()).toBeNull();
+    expect(
+      within(card()).getByText('We’ll text +44 •••• 0677 about 10 minutes before each cue.'),
+    ).toBeDefined();
+  });
+
+  it('7e: the line stays from the number through the code step, and through Change it', async () => {
+    await open('changeStopped', OFFER);
+    expectStoppedAboveHeading();
+
+    type('Mobile number', '07700 900677');
+    fireEvent.click(button('Send code'));
+    await within(card()).findByLabelText('Code from WhatsApp', {}, ANSWERED);
+    expectStoppedAboveHeading();
+
+    fireEvent.click(button('Change it'));
+    expect(within(card()).getByLabelText('Mobile number')).toBeDefined();
+    expectStoppedAboveHeading();
+  });
+
+  it('7e: an offline page learns of the STOP when it reconnects, the digits kept', async () => {
+    await open('change', 'Change number');
+    fireEvent.click(screen.getByText('Lose the connection', PANEL));
+    stopFromNumber();
+    type('Mobile number', '07700 9006');
+    expect(stoppedLine()).toBeNull();
+
+    fireEvent.click(screen.getByText('Reconnect', PANEL));
+    expectStoppedAboveHeading();
+    expect((within(card()).getByLabelText('Mobile number') as HTMLInputElement).value).toBe(
+      '07700 9006',
+    );
+  });
+
+  const CANT_SEND = 'Texts can’t be sent tonight. Keep this screen open.';
+
+  function expectCantSendAfterStop(): void {
+    expectStoppedAboveHeading();
+    expect(within(card()).getByRole('status').textContent).toBe(CANT_SEND);
+    expect(within(card()).queryByText(/can’t move to this number/)).toBeNull();
+    expect(within(card()).queryByRole('button', { name: /^Keep/ })).toBeNull();
+  }
+
+  it.each([
+    ['change', 'Mobile number', '07700 900677', 'Send code'],
+    ['changeCode', 'Code from WhatsApp', SAMPLE.code, 'Use this number'],
+  ])(
+    '7g: from %s, a STOP during the wait leaves a credits refusal no number to keep',
+    async (from, label, typed, press) => {
+      await open(from, 'Change number');
+      answer('credits');
+      type(label, typed);
+      fireEvent.click(button(press));
+      stopFromNumber();
+      expect(within(card()).getByLabelText(label)).toBeDefined();
+
+      await within(card()).findByText(CANT_SEND, { selector: '.tm-aside' }, ANSWERED);
+      expectCantSendAfterStop();
+    },
+  );
+
+  it('7g: the line stays beside the credits refusal, and a top-up goes to Stopped', async () => {
+    await open('changeStopped', OFFER);
+    answer('credits');
+    type('Mobile number', '07700 900677');
+    fireEvent.click(button('Send code'));
+    await within(card()).findByText(CANT_SEND, { selector: '.tm-aside' }, ANSWERED);
+    expectCantSendAfterStop();
+
+    fireEvent.click(screen.getByText('Credits topped up', PANEL));
+    expectStoppedAboveHeading();
+    expect(within(card()).queryByText(CANT_SEND)).toBeNull();
+
+    fireEvent.click(button('Text me'));
+    expect(within(card()).getByLabelText('Mobile number')).toBeDefined();
+    expect(stoppedLine()).toBeNull();
+  });
+
+  it('9: a top-up with no STOP goes to Off, with no stopped line', async () => {
+    await open('cantSend', OFFER);
+
+    fireEvent.click(screen.getByText('Credits topped up', PANEL));
+    expect(button('Text me')).toBeDefined();
+    expect(stoppedLine()).toBeNull();
+  });
+
+  it('8: a STOP outside Change number still goes to Stopped', async () => {
+    await open('on', 'Texts on');
+
+    stopFromNumber();
+    expectStoppedAboveHeading();
+    expect(button('Text me')).toBeDefined();
+    expect(within(card()).queryByLabelText('Mobile number')).toBeNull();
+  });
+
+  it.each([
+    ['es', es],
+    ['fr', fr],
+    ['pt', pt],
+  ])('7e: the line reads in %s', async (lang, { cueTexts }) => {
+    await open(`changeStopped&lang=${lang}`, cueTexts.offer);
+    expect(
+      within(card()).getByText(cueTexts.stopped, { selector: '.tm-aside' }).nextElementSibling
+        ?.textContent,
+    ).toBe(cueTexts.offer);
   });
 
   it('takes the no-answer line off the code step once anything is typed', async () => {

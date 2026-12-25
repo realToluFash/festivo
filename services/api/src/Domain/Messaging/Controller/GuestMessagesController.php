@@ -37,6 +37,7 @@ use App\Enum\Permission;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
 use App\Http\Input;
 use App\Locale\GuestLanguage;
 use App\Realtime\SubscriberTokenIssuer;
@@ -520,12 +521,7 @@ final readonly class GuestMessagesController
             ]);
         }
 
-        $key = $request->headers->get('Idempotency-Key');
-        $key = null === $key ? null : Str\trim($key);
-
-        if (null === $key || '' === $key || Str\length($key) > GuestMessage::IDEMPOTENCY_KEY_MAXIMUM) {
-            throw new ApiException(ErrorCode::IdempotencyKeyRequired, 'guest_message.idempotency_key_invalid');
-        }
+        $key = self::attemptKey($request->headers->get('Idempotency-Key') ?? '');
 
         $sent = $this->changeNotices->send($event, $this->user(), $body['note'] ?? '', $key, $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null), $kind, $guestId, $noticeId);
 
@@ -649,13 +645,7 @@ final readonly class GuestMessagesController
 
     private static function attemptKey(string $key): string
     {
-        $key = Str\trim($key);
-
-        if ('' === $key || Str\length($key) > GuestMessage::IDEMPOTENCY_KEY_MAXIMUM) {
-            throw new ApiException(ErrorCode::IdempotencyKeyRequired, 'guest_message.idempotency_key_invalid');
-        }
-
-        return $key;
+        return IdempotencyKey::keyWithin($key, GuestMessage::IDEMPOTENCY_KEY_MAXIMUM, 'guest_message.idempotency_key_invalid');
     }
 
     /** @return array{?string, list<GuestChannel>} Send to {name} again's one guest, or null for everyone not reached, and the channels picked */

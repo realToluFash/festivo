@@ -1,10 +1,19 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Keyboard,
   type LayoutRectangle,
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
   View,
@@ -34,6 +43,7 @@ import {
 import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { CardBackdrop } from '../../components/EventCard.tsx';
@@ -52,6 +62,7 @@ import {
   type Seating,
   type ViewName,
   addBarShown,
+  askingFor,
   editable,
   itemOf,
   length,
@@ -576,6 +587,7 @@ function RoomOutside({
   m,
   go,
   inside,
+  sharing,
   strip,
   scrolls,
   held,
@@ -584,6 +596,7 @@ function RoomOutside({
   m: Seating;
   go: Go;
   inside: ReactNode;
+  sharing: ReactNode;
   strip: Strip;
   scrolls: boolean;
   held: boolean;
@@ -593,6 +606,16 @@ function RoomOutside({
   const plan = ready && m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
   const foot = plan && (addBarShown(m) || p != null);
+  const column = useRef<ScrollViewInstance>(null);
+  const reduced = useReducedMotion();
+  const [sharingHeight, setSharingHeight] = useState(0);
+  const passSharing = useEffectEvent(() =>
+    column.current?.scrollTo({ y: sharingHeight, animated: !reduced }),
+  );
+  const asks = sharingHeight > 0 ? askingFor(m) : null;
+  useEffect(() => {
+    if (asks != null) passSharing();
+  }, [asks]);
   const controls = (ready || m.load === 'loading') && (
     <View style={styles.stripPinned}>
       <View style={styles.strip} testID="seating.strip">
@@ -661,6 +684,7 @@ function RoomOutside({
     );
   return (
     <ScrollView
+      ref={column}
       style={styles.grow}
       contentContainerStyle={styles.roomScroll}
       stickyHeaderIndices={controls === false ? [] : [0]}
@@ -669,6 +693,7 @@ function RoomOutside({
       testID="seating.roomScroll"
     >
       {controls}
+      <View onLayout={(e) => setSharingHeight(e.nativeEvent.layout.height)}>{sharing}</View>
       {room}
     </ScrollView>
   );
@@ -679,6 +704,7 @@ function RoomArea({
   go,
   event,
   style,
+  sharing,
   strip,
   scrolls = false,
   held,
@@ -688,6 +714,8 @@ function RoomArea({
   go: Go;
   event: EventShown;
   style: object;
+  /** Share tables with guests, where it scrolls with the column under the pinned View switch and Print. */
+  sharing?: ReactNode;
   strip: Strip;
   /** Whether the room is a column that scrolls by itself, rather than part of a page that does. */
   scrolls?: boolean;
@@ -789,6 +817,7 @@ function RoomArea({
           m={m}
           go={go}
           inside={inside}
+          sharing={sharing}
           strip={strip}
           scrolls={scrolls}
           held={held}
@@ -1107,6 +1136,9 @@ export function SeatingTablet({
   const panelBox = useRef<ViewInstance>(null);
   const adds = layout === 'landscape' && addingSection(m);
   const docks = adds && Platform.OS === 'ios';
+  // Edit is tapped far down the panel: a scroller of its own opens the form at its Name.
+  const panelKey =
+    panelShows(m) === 'arrange' && arrangeShows(m) === 'sectionEdit' ? 'sectionEdit' : 'panel';
   const keys = useKeysCover(panelBox, useWindowOrigin(), { on: docks });
   const docked = docks && keys.cover > 0;
   const seatingFrame = useRef<ViewInstance>(null);
@@ -1114,7 +1146,13 @@ export function SeatingTablet({
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const roomBox = useRef<ViewInstance>(null);
   const { scroller: panelScroll, onScroll: panelScrolled, reveal } = useReveal(0);
-  const { scroller: pageScroll, onScroll: pageScrolled, reveal: pageReveal } = useReveal(0);
+  const {
+    scroller: pageScroll,
+    offset: pageOffset,
+    onScroll: pageScrolled,
+    reveal: pageReveal,
+  } = useReveal(0);
+  const panelTop = useRef(0);
   const [roomTop, setRoomTop] = useState(0);
   const [shareHeight, setShareHeight] = useState(0);
   const uprightMost =
@@ -1130,9 +1168,21 @@ export function SeatingTablet({
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
   }, [roomHeight, panelScroll]);
+  // Upright the scroller stays, for its place and its reveal, so the form's top is scrolled to.
+  useEffect(() => {
+    if (panelKey !== 'sectionEdit') return;
+    panelScroll.current?.scrollTo({ y: 0, animated: false });
+    if (pageOffset.current > panelTop.current)
+      pageScroll.current?.scrollTo({ y: panelTop.current, animated: false });
+  }, [panelKey, panelScroll, pageScroll, pageOffset]);
   useEffect(() => {
     if (m.offline) Keyboard.dismiss();
   }, [m.offline]);
+  const sharing = m.load === 'ready' && (
+    <View style={styles.stripLine}>
+      <ShareCard m={m} place="phone" />
+    </View>
+  );
   if (layout === 'landscape')
     return (
       <EventFrame
@@ -1190,9 +1240,11 @@ export function SeatingTablet({
               </>
             )}
           </View>
-          <View style={seatingKeyboard.cover > 0 && styles.away}>
-            <ShareCard m={m} place="side" />
-          </View>
+          {!strip.shown && (
+            <View style={seatingKeyboard.cover > 0 && styles.away}>
+              <ShareCard m={m} place="side" />
+            </View>
+          )}
           <View onLayout={seatingKeyboard.measureBanner}>
             <SeatBanner />
           </View>
@@ -1202,6 +1254,7 @@ export function SeatingTablet({
               go={go}
               event={event}
               style={styles.grow}
+              sharing={sharing}
               strip={strip}
               scrolls
               held={held}
@@ -1210,7 +1263,7 @@ export function SeatingTablet({
             {panel && (
               <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
                 {Platform.OS === 'android' ? (
-                  <SeatingKeysPanel>{panelBody}</SeatingKeysPanel>
+                  <SeatingKeysPanel key={panelKey}>{panelBody}</SeatingKeysPanel>
                 ) : docks ? (
                   <SeatingSidePanel
                     dock={{
@@ -1222,7 +1275,7 @@ export function SeatingTablet({
                     {panelBody}
                   </SeatingSidePanel>
                 ) : (
-                  <SeatingSideScroll>{panelBody}</SeatingSideScroll>
+                  <SeatingSideScroll key={panelKey}>{panelBody}</SeatingSideScroll>
                 )}
               </View>
             )}
@@ -1309,7 +1362,15 @@ export function SeatingTablet({
             testID="seating.pageScroll"
           >
             {top}
-            {panel && panelBody}
+            {panel && (
+              <View
+                onLayout={(e) => {
+                  panelTop.current = e.nativeEvent.layout.y;
+                }}
+              >
+                {panelBody}
+              </View>
+            )}
           </ScrollView>
         </RevealContext.Provider>
       ) : (

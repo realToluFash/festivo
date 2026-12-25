@@ -57,6 +57,7 @@ export const STAFF_RATES_STATES: readonly string[] = [
   'staff_rates_after_read_only',
   'staff_rates_erased',
   'staff_rates_erased_no_total',
+  'staff_rates_erased_stale',
 ];
 
 const hourly = (minor: number): Rate => ({ kind: 'hourly', minor });
@@ -89,7 +90,8 @@ export function ratesSample(state = 'staff_rates'): RatesSample {
       'kunle:waiter': setBy('Folake Adeyemi', '2026-10-19'),
     },
   };
-  if (state.startsWith('staff_rates_after')) sample.clocks = sampleClocks();
+  if (state.startsWith('staff_rates_after') || state === 'staff_rates_erased_stale')
+    sample.clocks = sampleClocks();
   if (state === 'staff_rates_saved') {
     sample.rates.waiter = hourly(1500);
     sample.changed.waiter = { who: null, day: null, was: hourly(1400), removed: false };
@@ -344,6 +346,8 @@ export interface RatesStart {
   draft: Draft;
   pressed: boolean;
   refuse: boolean;
+  /** sc-210538: open since before the erasure, so every save is refused. */
+  stale: boolean;
   manages: boolean;
 }
 
@@ -374,6 +378,7 @@ export function startOf(state: string, manages: boolean): RatesStart {
     staff_rates_decimals: { ...job('waiter', '14.505'), pressed: true },
     staff_rates_zero: job('waiter', '0'),
     staff_rates_refused: { ...job('waiter', '15'), pressed: true, refuse: true },
+    staff_rates_erased_stale: job('waiter', '15'),
     staff_rates_own: {
       panel: { kind: 'own', person: 'kunle', job: 'waiter' },
       draft: draftOf(hourly(1600)),
@@ -391,6 +396,7 @@ export function startOf(state: string, manages: boolean): RatesStart {
     draft: draftOf(null),
     pressed: false,
     refuse: false,
+    stale: state === 'staff_rates_erased_stale',
     manages:
       manages && state !== 'staff_rates_read_only' && state !== 'staff_rates_after_read_only',
     ...opened[state],
@@ -553,6 +559,10 @@ export const STAFF_RATES_PAGES: readonly DemoGroup[] = [
       {
         to: at('staff_rates_erased', { as: 'kemi' }),
         name: 'No budget permission: not available (as Kemi)',
+      },
+      {
+        to: at('staff_rates_erased_stale'),
+        name: 'A page left open across the run: Save rate is refused, then Close',
       },
       { to: at('staff_erased'), name: 'The Budget’s Staff line, its pay erased' },
     ],

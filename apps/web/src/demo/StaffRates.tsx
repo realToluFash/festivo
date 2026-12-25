@@ -2,6 +2,7 @@ import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } fr
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
+import { focusWhenFree } from '../layers.ts';
 import { Chevron, RowWords, TextAction } from '../components/SettingsParts.tsx';
 import {
   Amount,
@@ -19,7 +20,7 @@ import { money } from './budget.ts';
 import { budgetAt, viewerOf } from './budgetSample.ts';
 import { BUDGET_WORDS } from './budgetWords.ts';
 import { type SampleEvent } from './events.ts';
-import { jobName, jobsAt, personName } from './shifts.ts';
+import { JW, jobName, jobsAt, personName } from './shifts.ts';
 import {
   type Draft,
   type OwnRate,
@@ -56,13 +57,16 @@ import {
 import { STAFF_RATES_WORDS as W } from './staffRatesWords.ts';
 import { StaffingErased } from './StaffingErased.tsx';
 import { ERASED_CLOCK, STAFF_ERASED, erasedTotal } from './staffingErased.ts';
+import { SaveRefused } from './SaveRefused.tsx';
 import './staffRates.css';
 
 /** sc-101 at a desk: Budget / Staff rates, one page per event. Setting a rate needs Manage the budget. */
 export function StaffRatesPage({ event, state }: { event: SampleEvent; state: string }) {
   const [params] = useSearchParams();
   const manages = viewerOf(params.get('as')).manages;
-  const erased = state.startsWith('staff_rates_erased');
+  const stale = state === 'staff_rates_erased_stale';
+  const [read, setRead] = useState(false);
+  const erased = stale ? read : state.startsWith('staff_rates_erased');
 
   return (
     <BudgetShell
@@ -71,13 +75,19 @@ export function StaffRatesPage({ event, state }: { event: SampleEvent; state: st
         { label: BUDGET_WORDS.budget, to: budgetAt(erased ? 'staff_erased' : undefined) },
         { label: W.title },
       ]}
-      {...(erased ? { now: ERASED_CLOCK } : {})}
+      {...(erased || stale ? { now: ERASED_CLOCK } : {})}
     >
       {() =>
         erased ? (
-          <RatesErased total={state === 'staff_rates_erased'} />
+          <RatesErased total={state !== 'staff_rates_erased_no_total'} />
         ) : (
-          <StaffRates first={startOf(state, manages)} />
+          <StaffRates
+            first={startOf(state, manages)}
+            onErased={() => {
+              setRead(true);
+              focusWhenFree(() => document.getElementById('staffing-erased'));
+            }}
+          />
         )
       }
     </BudgetShell>
@@ -98,7 +108,7 @@ function RatesErased({ total }: { total: boolean }) {
   );
 }
 
-function StaffRates({ first }: { first: RatesStart }) {
+function StaffRates({ first, onErased }: { first: RatesStart; onErased: () => void }) {
   const [sample, setSample] = useState(first.sample);
   const [panel, setPanel] = useState<Panel>(first.panel);
   const [draft, setDraft] = useState<Draft>(first.draft);
@@ -109,7 +119,9 @@ function StaffRates({ first }: { first: RatesStart }) {
       : null,
   );
   const [said, setSaid] = useState<{ key: string; words: string } | null>(null);
+  const [refused, setRefused] = useState(false);
   const { manages } = first;
+  const acts = manages && !refused;
   const head = headlineOf(sample);
   const { plan } = sample;
   const after = sample.clocks == null ? null : afterHeadlineOf(sample);
@@ -127,6 +139,10 @@ function StaffRates({ first }: { first: RatesStart }) {
     setPressed(false);
     setServer(null);
     setSaid(null);
+  };
+  const refuse = () => {
+    setRefused(true);
+    return true;
   };
   const back = useRef<string | null>(null);
   // No dependency list: the row's button exists only once the editor has unmounted.
@@ -154,6 +170,7 @@ function StaffRates({ first }: { first: RatesStart }) {
   const saveJob = (job: string): boolean => {
     const rate = typedRate(draft.typed, draft.kind);
     if (rate == null) return false;
+    if (first.stale) return refuse();
     if (first.refuse) {
       setServer(refusedWords(sample.rates[job] ?? null));
       return false;
@@ -172,22 +189,25 @@ function StaffRates({ first }: { first: RatesStart }) {
     return true;
   };
   const removeJob = (job: string) =>
-    done(
-      {
-        ...sample,
-        rates: { ...sample.rates, [job]: null },
-        changed: {
-          ...sample.changed,
-          [job]: { who: null, day: null, was: sample.rates[job] ?? null, removed: true },
-        },
-      },
-      job,
-      W.removed(jobName(plan, job)),
-      `job:${job}`,
-    );
+    first.stale
+      ? refuse()
+      : done(
+          {
+            ...sample,
+            rates: { ...sample.rates, [job]: null },
+            changed: {
+              ...sample.changed,
+              [job]: { who: null, day: null, was: sample.rates[job] ?? null, removed: true },
+            },
+          },
+          job,
+          W.removed(jobName(plan, job)),
+          `job:${job}`,
+        );
   const saveOwn = (own: Pick<OwnRate, 'person' | 'job'>): boolean => {
     const rate = typedRate(draft.typed, draft.kind);
     if (rate == null) return false;
+    if (first.stale) return refuse();
     const key = `${own.person}:${own.job}`;
     const before = sample.own.find((one) => one.person === own.person && one.job === own.job);
     done(
@@ -209,12 +229,14 @@ function StaffRates({ first }: { first: RatesStart }) {
     return true;
   };
   const backToJobRate = (own: OwnRate) =>
-    done(
-      { ...sample, own: sample.own.filter((one) => one !== own) },
-      own.job,
-      W.backOn(personName(plan, own.person), jobName(plan, own.job)),
-      `job:${own.job}`,
-    );
+    first.stale
+      ? refuse()
+      : done(
+          { ...sample, own: sample.own.filter((one) => one !== own) },
+          own.job,
+          W.backOn(personName(plan, own.person), jobName(plan, own.job)),
+          `job:${own.job}`,
+        );
 
   if (plan.jobs.length === 0)
     return (
@@ -255,7 +277,7 @@ function StaffRates({ first }: { first: RatesStart }) {
           {head.unrated.length > 0 && <p className="srt-line">{unratedLine(sample, head)}</p>}
         </section>
       )}
-      {manages && firstUnrated != null && panel?.kind !== 'job' && (
+      {acts && firstUnrated != null && panel?.kind !== 'job' && (
         <div className="bud-plan-line srt-next">
           <span className="srt-open" aria-hidden="true" />
           <p>{W.nextUp(jobName(plan, firstUnrated.job), hoursWords(firstUnrated.minutes))}</p>
@@ -280,7 +302,9 @@ function StaffRates({ first }: { first: RatesStart }) {
 
                 return (
                   <li key={job.id} data-srt={`job:${job.id}`}>
-                    {panel?.kind === 'job' && panel.job === job.id ? (
+                    {panel?.kind === 'job' && panel.job === job.id && refused ? (
+                      <RateRefused name={job.name} onClose={onErased} />
+                    ) : panel?.kind === 'job' && panel.job === job.id ? (
                       <RateEditor
                         name={job.name}
                         draft={draft}
@@ -315,7 +339,7 @@ function StaffRates({ first }: { first: RatesStart }) {
                         scheduledCost={cost}
                         worked={workedLine(sample, job.id, jobWorked(sample, job.id, rate), rate)}
                         workedCost={jobWorked(sample, job.id, rate).cost}
-                        {...(manages ? { onOpen: () => open({ kind: 'job', job: job.id }) } : {})}
+                        {...(acts ? { onOpen: () => open({ kind: 'job', job: job.id }) } : {})}
                       />
                     ) : (
                       <BudgetRow
@@ -335,7 +359,7 @@ function StaffRates({ first }: { first: RatesStart }) {
                         }
                         open={false}
                         label={`${job.name}, ${rate == null ? W.noRateYet : rateText(rate)}`}
-                        {...(manages ? { onOpen: () => open({ kind: 'job', job: job.id }) } : {})}
+                        {...(acts ? { onOpen: () => open({ kind: 'job', job: job.id }) } : {})}
                       />
                     )}
                     {said?.key === job.id && <Said words={said.words} />}
@@ -351,7 +375,7 @@ function StaffRates({ first }: { first: RatesStart }) {
             <Block
               title={W.ownRates}
               action={
-                manages && panel?.kind !== 'add' ? (
+                acts && panel?.kind !== 'add' ? (
                   <span data-srt="add">
                     <TextAction
                       label={W.addOne}
@@ -362,7 +386,8 @@ function StaffRates({ first }: { first: RatesStart }) {
                 ) : undefined
               }
             >
-              {panel?.kind === 'add' && (
+              {panel?.kind === 'add' && refused && <RateRefused onClose={onErased} />}
+              {panel?.kind === 'add' && !refused && (
                 <AddOwn
                   sample={sample}
                   draft={draft}
@@ -392,7 +417,12 @@ function StaffRates({ first }: { first: RatesStart }) {
                       <li key={key} data-srt={`own:${key}`}>
                         {panel?.kind === 'own' &&
                         panel.person === own.person &&
-                        panel.job === own.job ? (
+                        panel.job === own.job &&
+                        refused ? (
+                          <RateRefused onClose={onErased} />
+                        ) : panel?.kind === 'own' &&
+                          panel.person === own.person &&
+                          panel.job === own.job ? (
                           <RateEditor
                             name={personName(plan, own.person)}
                             draft={draft}
@@ -432,7 +462,7 @@ function StaffRates({ first }: { first: RatesStart }) {
                             ]}
                             end={<Amount value={money(ownCost(sample, own))} />}
                             open={false}
-                            {...(manages
+                            {...(acts
                               ? {
                                   onOpen: () =>
                                     open({ kind: 'own', person: own.person, job: own.job }),
@@ -679,6 +709,21 @@ function RateEditor({
             }}
           />
           {extra}
+        </div>
+      </div>
+    </Opened>
+  );
+}
+
+/** Names the job, never a person: their name was erased with their pay. */
+function RateRefused({ name, onClose }: { name?: string; onClose: () => void }) {
+  return (
+    <Opened>
+      <div className="srt-editor">
+        {name != null && <p className="srt-name">{name}</p>}
+        <SaveRefused />
+        <div className="bud-opened-actions">
+          <TextAction label={JW.close} onClick={onClose} />
         </div>
       </div>
     </Opened>

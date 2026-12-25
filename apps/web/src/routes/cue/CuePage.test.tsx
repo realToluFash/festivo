@@ -171,6 +171,34 @@ describe('The cue page (sc-3896)', () => {
     expect(pageAsks(asked)).toHaveLength(2);
   });
 
+  it('offers Text me again on reconnecting once the credits are back (sc-209954)', async () => {
+    const texts = (refused: 'credits' | null) => ({
+      ...ON,
+      texts: { cues: [cue('20:15', 'Toasts')], host: 'Ìrè Events', country: 'NG', refused },
+    });
+    let lost = false;
+    let answer = texts('credits');
+    await open([
+      () => {
+        if (lost) throw new TypeError('offline');
+        return json(answer);
+      },
+    ]);
+    expect(
+      await screen.findByText('Texts can’t be sent tonight. Keep this screen open.'),
+    ).toBeDefined();
+    lost = true;
+    act(() => void window.dispatchEvent(new Event('offline')));
+    answer = texts(null);
+    expect(screen.queryByRole('button', { name: 'Text me' })).toBeNull();
+
+    lost = false;
+    act(() => void window.dispatchEvent(new Event('online')));
+
+    expect(await screen.findByRole('button', { name: 'Text me' })).toBeDefined();
+    expect(screen.queryByText('Texts can’t be sent tonight. Keep this screen open.')).toBeNull();
+  });
+
   it('asks again when the event signals, so a press shows within seconds', async () => {
     const asked = await open([
       () => json(ON),

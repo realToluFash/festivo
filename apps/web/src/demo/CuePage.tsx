@@ -32,7 +32,7 @@ import {
   waitingSaid,
 } from './textMe.ts';
 import { useLoad } from './useDataControl.ts';
-import { type Card, useTextMe } from './useTextMe.ts';
+import { type Card, afterStop, useTextMe } from './useTextMe.ts';
 import '../components/SettingsParts.css';
 import './runView.css';
 import './cuePage.css';
@@ -167,9 +167,16 @@ function CueLive({
     setHeld(null);
     setCard({
       ...held?.missed,
-      said: stopped
-        ? ON_WORDS[lang].stopped
-        : waitingSaid(card.on?.waiting ?? [], server.on?.waiting ?? [], ahead, ON_WORDS[lang]),
+      ...(stopped
+        ? afterStop(card, ON_WORDS[lang].stopped)
+        : {
+            said: waitingSaid(
+              card.on?.waiting ?? [],
+              server.on?.waiting ?? [],
+              ahead,
+              ON_WORDS[lang],
+            ),
+          }),
     });
   };
 

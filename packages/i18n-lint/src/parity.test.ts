@@ -281,6 +281,77 @@ describe('the checks catch what they are for', () => {
     },
   );
 
+  describe('reads the spaces inside an ICU slot as ICU does', () => {
+    const icu = {
+      name: 'fixture',
+      catalogues: '',
+      file: () => '',
+      syntax: 'icu' as const,
+    };
+    const fr =
+      (message: string) =>
+      (_: unknown, locale: string): Catalogue =>
+        locale === 'fr' ? { late: message } : {};
+
+    it.each([
+      ['U+00A0', '\u00A0'],
+      ['U+202F', '\u202F'],
+    ])('refuses %s, which prints the style as text', (named, space) => {
+      const plural = `{days, plural, one {{days, number,${space}::group-auto} jour} other {{days, number, ::group-auto} jours}}`;
+
+      expect(bareNumbers(icu, fr(plural))).toEqual([
+        { locale: 'fr', key: 'late', slot: `{days, number,${named}::group-auto}` },
+      ]);
+      expect(bareNumbers(icu, fr(`{seats, number,${space}::group-auto} places`))).toEqual([
+        { locale: 'fr', key: 'late', slot: `{seats, number,${named}::group-auto}` },
+      ]);
+    });
+
+    it.each([
+      [
+        'before the name',
+        '{\u00A0days, number, ::group-auto}',
+        '{U+00A0days, number, ::group-auto}',
+      ],
+      [
+        'after the name',
+        '{days\u00A0, number, ::group-auto}',
+        '{daysU+00A0, number, ::group-auto}',
+      ],
+      ['before the type', '{days,\u00A0number, ::group-auto}', '{days,U+00A0number, ::group-auto}'],
+      [
+        'after the type',
+        '{days, number\u00A0, ::group-auto}',
+        '{days, numberU+00A0, ::group-auto}',
+      ],
+      [
+        'after the style',
+        '{days, number, ::group-auto\u00A0}',
+        '{days, number, ::group-autoU+00A0}',
+      ],
+      [
+        'in the head of a plural',
+        '{days,\u00A0plural, one {un jour} other {des jours}}',
+        '{days,U+00A0plural, one ',
+      ],
+    ])('refuses a no-break space %s', (_, message, slot) => {
+      expect(bareNumbers(icu, fr(message))).toEqual([{ locale: 'fr', key: 'late', slot }]);
+    });
+
+    it('passes a no-break space in the words of a plural branch', () => {
+      const plural =
+        '{days, plural, one {\u00A0jour} other {{days, number, ::group-auto}\u00A0jours}}';
+
+      expect(bareNumbers(icu, fr(plural))).toEqual([]);
+    });
+
+    it('passes an ordinary space, and a no-break one in the words', () => {
+      expect(bareNumbers(icu, fr('Délai\u00A0: {days, number, ::group-auto}\u00A0jours'))).toEqual(
+        [],
+      );
+    });
+  });
+
   describe('notices a French mark with a space that breaks', () => {
     const catalogueOf = (catalogues: string, syntax: SlotSyntax) => ({
       name: 'fixture',

@@ -851,6 +851,7 @@
     "kitchen_sheet.changes.named": "{dish} · {name}",
     "kitchen_sheet.changes.in_course": "{course} · {name}",
     "kitchen_sheet.changes.since_page": "Alterações desde {date}, {time}",
+    "kitchen_sheet.attempt_closed": "Esta cópia não foi guardada. Inicie uma nova tentativa para guardar uma cópia.",
     "guest_message.notice.subject": "{event}: uma mensagem de {hosts}",
     "guest_message.notice.dear": "Olá, {greeting},",
     "guest_message.notice.body": "Recebeu uma mensagem da parte de {hosts} sobre o evento {event}. Está na sua página.",

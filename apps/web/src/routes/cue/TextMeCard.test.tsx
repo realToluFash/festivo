@@ -64,7 +64,14 @@ function answering(answers: Record<string, () => Response>): string[] {
 
 function card(texts: CueTexts, { offline = false, onChanged = () => {} } = {}) {
   return render(
-    <TextMeCard token="tok_tunde" texts={texts} at={AT} offline={offline} onChanged={onChanged} />,
+    <TextMeCard
+      token="tok_tunde"
+      texts={texts}
+      at={AT}
+      askedAt={0}
+      offline={offline}
+      onChanged={onChanged}
+    />,
   );
 }
 
@@ -171,6 +178,7 @@ describe('Text me before each cue (sc-14611)', () => {
         token="tok_tunde"
         texts={{ ...OFF, code: CODE }}
         at={AT}
+        askedAt={0}
         offline={false}
         onChanged={() => {}}
       />,
@@ -323,6 +331,7 @@ describe('Text me before each cue (sc-14611)', () => {
         token="tok_tunde"
         texts={{ ...OFF, on: { number: '+234 •••• 4567', channel: 'whatsapp' } }}
         at={AT}
+        askedAt={0}
         offline={false}
         onChanged={() => {}}
       />,
@@ -427,7 +436,13 @@ describe('Text me before each cue (sc-14611)', () => {
     card({ ...OFF, code: CODE });
     fireEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
 
-    expect(await screen.findAllByText(/can’t be sent tonight/)).not.toHaveLength(0);
+    expect(
+      await screen.findByText('Texts can’t be sent tonight. Keep this screen open.', {
+        selector: '.tm-aside',
+      }),
+    ).toBeDefined();
+    expect(screen.queryByRole('textbox', { name: 'Code from WhatsApp' })).toBeNull();
+    expect(screen.queryByText('Texts stopped.')).toBeNull();
   });
 
   it('says a number neither channel reached, with Change it', () => {
@@ -453,6 +468,7 @@ describe('Text me before each cue (sc-14611)', () => {
         token="tok_tunde"
         texts={{ ...OFF, code: { ...CODE, unreachable: true } }}
         at={AT}
+        askedAt={0}
         offline={false}
         onChanged={() => {}}
       />,
@@ -476,6 +492,7 @@ describe('Text me before each cue (sc-14611)', () => {
         token="tok_tunde"
         texts={{ ...OFF, code: { ...CODE, unreachable: true } }}
         at={AT}
+        askedAt={0}
         offline={false}
         onChanged={() => {}}
       />,
@@ -535,7 +552,14 @@ describe('Text me before each cue (sc-14611)', () => {
   describe('when a STOP sent from the number turns texts off (sc-206843)', () => {
     const ON: CueTexts = { ...OFF, on: { number: '+234 •••• 4567', channel: 'whatsapp' } };
     const live = (texts: CueTexts) => (
-      <TextMeCard token="tok_tunde" texts={texts} at={AT} offline={false} onChanged={() => {}} />
+      <TextMeCard
+        token="tok_tunde"
+        texts={texts}
+        at={AT}
+        askedAt={0}
+        offline={false}
+        onChanged={() => {}}
+      />
     );
 
     it('shows and announces that texts stopped, and gives focus back to Text me', () => {
@@ -588,6 +612,376 @@ describe('Text me before each cue (sc-14611)', () => {
       rerender(live(ON));
 
       expect(screen.queryByText('Texts stopped.')).toBeNull();
+    });
+  });
+
+  describe('when the STOP comes during Change number (sc-209657)', () => {
+    const OFFER = 'Text me 10 minutes before I’m on';
+    const CANT_SEND = 'Texts can’t be sent tonight. Keep this screen open.';
+    const ON: CueTexts = { ...OFF, on: { number: '+234 •••• 4567', channel: 'whatsapp' } };
+    const NEW_CODE = { ...CODE, number: '+234 •••• 0677' };
+    const live = (texts: CueTexts) => (
+      <TextMeCard
+        token="tok_tunde"
+        texts={texts}
+        at={AT}
+        askedAt={0}
+        offline={false}
+        onChanged={() => {}}
+      />
+    );
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    const type = (name: string, value: string) =>
+      fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
+    const numberField = () =>
+      screen.getByRole('textbox', { name: 'Mobile number' }) as HTMLInputElement;
+    const stoppedLine = () => screen.queryByText('Texts stopped.', { selector: '.tm-aside' });
+    const said = () => screen.getAllByRole('status')[0]?.textContent;
+
+    function expectStoppedAboveHeading(): void {
+      const heading = screen.getByRole('heading', { name: OFFER });
+      expect(stoppedLine()?.nextElementSibling?.contains(heading)).toBe(true);
+    }
+
+    function changing(texts: CueTexts = ON) {
+      const view = render(live(texts));
+      press('Change number');
+      return view;
+    }
+
+    function held(path: string): (answer: Response) => void {
+      let answer: (response: Response) => void = () => {};
+      vi.spyOn(globalThis, 'fetch').mockImplementation((input) =>
+        new URL(String(input)).pathname === path
+          ? new Promise((resolve) => {
+              answer = resolve;
+            })
+          : Promise.resolve(json({ whatsAppFirst: true })),
+      );
+      return (response) => answer(response);
+    }
+
+    it('shows why above the heading, keeping the digits and the focus', () => {
+      answering({});
+      const { rerender } = changing();
+      const field = numberField();
+      type('Mobile number', '0803');
+      field.focus();
+      expect(stoppedLine()).toBeNull();
+
+      rerender(live(OFF));
+
+      expectStoppedAboveHeading();
+      expect(said()).toBe('Texts stopped.');
+      expect(numberField()).toBe(field);
+      expect(field.value).toBe('0803');
+      expect(document.activeElement).toBe(field);
+      expect(screen.queryByRole('button', { name: /^Keep/ })).toBeNull();
+    });
+
+    it('goes to Stopped on Not now, and opens from there with no stopped line', () => {
+      answering({});
+      const { rerender } = changing();
+      rerender(live(OFF));
+
+      press('Not now');
+      expectStoppedAboveHeading();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Text me' }));
+
+      press('Text me');
+      expect(numberField()).toBeDefined();
+      expect(stoppedLine()).toBeNull();
+    });
+
+    it('goes to Stopped on Not now after Change it, even when the server does not answer', async () => {
+      const asked = answering({
+        '/api/cue-links/texts/keep': () => json({ status: 503 }, 503),
+      });
+      const onChanged = vi.fn();
+      const withCode = (texts: CueTexts) => (
+        <TextMeCard
+          token="tok_tunde"
+          texts={texts}
+          at={AT}
+          askedAt={0}
+          offline={false}
+          onChanged={onChanged}
+        />
+      );
+      const { rerender } = render(withCode({ ...ON, code: { ...NEW_CODE, changing: true } }));
+      rerender(withCode({ ...OFF, code: NEW_CODE }));
+      press('Change it');
+
+      press('Not now');
+      await waitFor(() => expect(onChanged).toHaveBeenCalled());
+
+      expect(asked.some((one) => one.startsWith('/api/cue-links/texts/keep'))).toBe(true);
+      expectStoppedAboveHeading();
+      expect(screen.queryByRole('textbox', { name: 'Code from WhatsApp' })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Text me' }));
+    });
+
+    it('keeps the line through the code step and Change it, until the new number is on', async () => {
+      answering({
+        '/api/cue-links/texts/code': () => json(null, 204),
+        '/api/cue-links/texts/verify': () => json(null, 204),
+      });
+      const { rerender } = changing();
+      rerender(live(OFF));
+      type('Mobile number', '0803 123 0677');
+      press('Send code');
+      await screen.findByText('Your code is on its way.');
+      rerender(live({ ...OFF, code: NEW_CODE }));
+      expect(screen.getByRole('textbox', { name: 'Code from WhatsApp' })).toBeDefined();
+      expectStoppedAboveHeading();
+
+      press('Change it');
+      expect(numberField()).toBeDefined();
+      expectStoppedAboveHeading();
+
+      type('Mobile number', '0803 123 0677');
+      press('Send code');
+      await screen.findByText('Your code is on its way.');
+      type('Code from WhatsApp', '123456');
+      press('Turn on texts');
+      await waitFor(() => expect(said()).toMatch(/^Texts on\./));
+      rerender(live({ ...OFF, on: { number: NEW_CODE.number, channel: 'whatsapp' } }));
+      expect(screen.getByRole('heading', { name: 'Texts on' })).toBeDefined();
+      expect(stoppedLine()).toBeNull();
+    });
+
+    it('shows on the code step too, keeping the code being typed', () => {
+      const { rerender } = render(live({ ...ON, code: { ...NEW_CODE, changing: true } }));
+      type('Code from WhatsApp', '123');
+
+      rerender(live({ ...OFF, code: NEW_CODE }));
+
+      expectStoppedAboveHeading();
+      expect(
+        (screen.getByRole('textbox', { name: 'Code from WhatsApp' }) as HTMLInputElement).value,
+      ).toBe('123');
+      expect(screen.getByRole('button', { name: 'Turn on texts' })).toBeDefined();
+    });
+
+    it('shows and announces beside a new number that can’t be reached', () => {
+      const code = { ...NEW_CODE, unreachable: true };
+      const { rerender } = render(live({ ...ON, code: { ...code, changing: true } }));
+
+      rerender(live({ ...OFF, code }));
+
+      expectStoppedAboveHeading();
+      expect(said()).toBe('Texts stopped.');
+      expect(screen.getByText('We couldn’t reach +234 •••• 0677. Check the number.')).toBeDefined();
+    });
+
+    it.each(['no_credits', 'cannot_move'])(
+      'has no number to keep when Send code is refused with %s after the STOP',
+      async (reason) => {
+        const answer = held('/api/cue-links/texts/code');
+        const { rerender } = changing();
+        type('Mobile number', '0803 123 0677');
+        press('Send code');
+        rerender(live(OFF));
+        await act(async () => answer(refused(reason)));
+
+        expect(await screen.findByText(CANT_SEND, { selector: '.tm-aside' })).toBeDefined();
+        expectStoppedAboveHeading();
+        expect(said()).toBe(CANT_SEND);
+        expect(screen.queryByText(/They stay on/)).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Keep/ })).toBeNull();
+      },
+    );
+
+    it.each([
+      ['Use this number', '/api/cue-links/texts/verify'],
+      ['Send a new code', '/api/cue-links/texts/code/resend'],
+    ])('has no number to keep when %s is refused after the STOP', async (name, path) => {
+      const answer = held(path);
+      const { rerender } = render(live({ ...ON, code: { ...NEW_CODE, changing: true } }));
+      type('Code from WhatsApp', '123456');
+      press(name);
+      rerender(live({ ...OFF, code: NEW_CODE }));
+      await act(async () => answer(refused('cannot_move')));
+
+      expect(await screen.findByText(CANT_SEND, { selector: '.tm-aside' })).toBeDefined();
+      expectStoppedAboveHeading();
+      expect(screen.queryByRole('button', { name: /^Keep/ })).toBeNull();
+    });
+
+    it('goes to Stopped when the change was already refused, its earlier code left behind', async () => {
+      answering({ '/api/cue-links/texts/code/resend': () => refused('cannot_move') });
+      const { rerender } = render(live({ ...ON, code: { ...NEW_CODE, changing: true } }));
+      press('Send a new code');
+      await screen.findByRole('button', { name: 'Keep +234 •••• 4567' });
+
+      rerender(live({ ...OFF, code: NEW_CODE }));
+
+      expectStoppedAboveHeading();
+      expect(screen.getByRole('button', { name: 'Text me' })).toBeDefined();
+    });
+
+    it('says both when the code’s own SMS is refused for credits, and goes to Stopped once they return', async () => {
+      answering({ '/api/cue-links/texts/code': () => json(null, 204) });
+      const { rerender } = changing();
+      rerender(live(OFF));
+      type('Mobile number', '0803 123 0677');
+      press('Send code');
+      await screen.findByText('Your code is on its way.');
+      rerender(live({ ...OFF, code: NEW_CODE }));
+
+      rerender(live({ ...OFF, refused: 'credits' }));
+      expectStoppedAboveHeading();
+      expect(screen.getByText(CANT_SEND, { selector: '.tm-aside' })).toBeDefined();
+      expect(said()).toBe(CANT_SEND);
+
+      rerender(live(OFF));
+      expectStoppedAboveHeading();
+      expect(screen.queryByText(CANT_SEND)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Text me' })).toBeDefined();
+    });
+
+    it('has no stopped line in a change with no STOP', () => {
+      answering({});
+      changing();
+
+      expect(screen.getByRole('heading', { name: 'Change number' })).toBeDefined();
+      expect(stoppedLine()).toBeNull();
+    });
+  });
+
+  describe('when the credits come back after a refusal (sc-209954)', () => {
+    const CANT_SEND = 'Texts can’t be sent tonight. Keep this screen open.';
+    const ON: CueTexts = { ...OFF, on: { number: '+234 •••• 4567', channel: 'whatsapp' } };
+    const REFUSED: CueTexts = { ...OFF, refused: 'credits' };
+    const NEW_CODE = { ...CODE, number: '+234 •••• 0677' };
+    const LATER = Number.MAX_SAFE_INTEGER;
+    const live = (texts: CueTexts, askedAt = 0) => (
+      <TextMeCard
+        token="tok_tunde"
+        texts={texts}
+        at={AT}
+        askedAt={askedAt}
+        offline={false}
+        onChanged={() => {}}
+      />
+    );
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    const type = (name: string, value: string) =>
+      fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
+    const line = (text: string) => screen.queryByText(text, { selector: '.tm-aside' });
+    const said = () => screen.getAllByRole('status')[0]?.textContent;
+
+    function expectFreshForm(): void {
+      press('Text me');
+      const field = screen.getByRole('textbox', { name: 'Mobile number' }) as HTMLInputElement;
+      expect(field.value).toBe('');
+      expect(document.activeElement).toBe(field);
+      expect(line('Texts stopped.')).toBeNull();
+    }
+
+    it.each([
+      ['Send code', '/api/cue-links/texts/code'],
+      ['Send a new code', '/api/cue-links/texts/code/resend'],
+      ['Turn on texts', '/api/cue-links/texts/verify'],
+    ])('goes back to Off after %s was refused, with a fresh form', async (name, path) => {
+      answering({ [path]: () => refused('no_credits') });
+      const before = name === 'Send code' ? OFF : { ...OFF, code: CODE };
+      const { rerender } = render(live(before));
+      if (name === 'Send code') {
+        press('Text me');
+        type('Mobile number', '0803 123 4567');
+      } else type('Code from WhatsApp', '123456');
+      press(name);
+      await waitFor(() => expect(line(CANT_SEND)).not.toBeNull());
+
+      rerender(live(before));
+      expect(line(CANT_SEND), 'an answer asked for before the refusal').not.toBeNull();
+      rerender(live(REFUSED, LATER));
+      expect(line(CANT_SEND)).not.toBeNull();
+      expect(said()).toBe(CANT_SEND);
+
+      rerender(live(OFF, LATER));
+      expect(line(CANT_SEND)).toBeNull();
+      expect(said()).toBe('');
+      expect(line('Texts stopped.')).toBeNull();
+      expectFreshForm();
+    });
+
+    it.each([
+      ['Send code', '/api/cue-links/texts/code'],
+      ['Send a new code', '/api/cue-links/texts/code/resend'],
+      ['Use this number', '/api/cue-links/texts/verify'],
+    ])('goes back to Stopped when a STOP came before %s was refused', async (name, path) => {
+      let answer: (response: Response) => void = () => {};
+      vi.spyOn(globalThis, 'fetch').mockImplementation((input) =>
+        new URL(String(input)).pathname === path
+          ? new Promise((resolve) => {
+              answer = resolve;
+            })
+          : Promise.resolve(json({ whatsAppFirst: true })),
+      );
+      const { rerender } = render(
+        live(name === 'Send code' ? ON : { ...ON, code: { ...NEW_CODE, changing: true } }),
+      );
+      if (name === 'Send code') {
+        press('Change number');
+        type('Mobile number', '0803 123 0677');
+      } else type('Code from WhatsApp', '123456');
+      press(name);
+      rerender(live(REFUSED));
+      await act(async () => answer(refused('cannot_move')));
+      rerender(live(REFUSED, LATER));
+      expect(line(CANT_SEND)).not.toBeNull();
+      expect(line('Texts stopped.')).not.toBeNull();
+      expect(screen.queryByRole('button', { name: /^Keep/ })).toBeNull();
+
+      rerender(live(OFF, LATER));
+      expect(line(CANT_SEND)).toBeNull();
+      expect(line('Texts stopped.')).not.toBeNull();
+      expectFreshForm();
+    });
+
+    it('shows both lines when the refusal is the first this page hears of the STOP', async () => {
+      const asked = answering({ '/api/cue-links/texts/code': () => refused('no_credits') });
+      const { rerender } = render(live(ON));
+      press('Change number');
+      type('Mobile number', '0803 123 0677');
+      press('Send code');
+      await screen.findByRole('button', { name: /^Keep/ });
+
+      rerender(live(REFUSED, LATER));
+
+      expect(line('Texts stopped.')).not.toBeNull();
+      expect(line(CANT_SEND)).not.toBeNull();
+      expect(said()).toBe(CANT_SEND);
+      expect(screen.queryByRole('button', { name: /^Keep/ })).toBeNull();
+      expect(asked.some((one) => one.startsWith('/api/cue-links/texts/keep'))).toBe(false);
+    });
+
+    it('goes to Stopped when the STOP comes after the change was seen refused', async () => {
+      const asked = answering({ '/api/cue-links/texts/code': () => refused('cannot_move') });
+      const { rerender } = render(live(ON));
+      press('Change number');
+      type('Mobile number', '0803 123 0677');
+      press('Send code');
+      await screen.findByRole('button', { name: /^Keep/ });
+      expect(asked).toContain('/api/cue-links/texts/keep {"token":"tok_tunde"}');
+
+      rerender(live(REFUSED, LATER));
+
+      expect(line('Texts stopped.')).not.toBeNull();
+      expect(said()).toBe('Texts stopped.');
+      expect(line(CANT_SEND)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Text me' })).toBeDefined();
+    });
+
+    it('counts down instead when every cue is 10 minutes away or less by then', () => {
+      const { rerender } = render(live(REFUSED));
+
+      rerender(live({ ...OFF, cues: [cue('19:08', 'Welcome')] }));
+
+      expect(screen.getByRole('heading', { name: 'You’re on in about 8 minutes' })).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Text me' })).toBeNull();
     });
   });
 

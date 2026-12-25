@@ -1,5 +1,11 @@
 import type { Milestone } from '@soirely/domain';
 
+import {
+  type ShareAct,
+  type ShareStanding,
+  SHARING_KNOWN,
+  stepSharing,
+} from '../../kit/tableSharing.ts';
 import { instantOf } from '../events/EventsModel.ts';
 import type { TellChange } from '../messages/MessagesModel.ts';
 import { sheetOf } from '../messages/TellKinds.ts';
@@ -10,23 +16,12 @@ import {
   trayCount,
 } from '../seating/SeatingModel.ts';
 
-export type ShareAct = 'share' | 'stop';
-
 /** What the sample's server does with a press: a `lost` answer never reaches the app, whether or not the change was made. */
 export type ShareAnswer = 'done' | 'failed' | 'refused' | 'lostDone' | 'lostNot';
 
-export type ShareSaid = 'shared' | 'stopped' | 'notShared' | 'refused';
-
-export interface Sharing {
+export interface Sharing extends ShareStanding {
   sharedOn: string | null;
   by: string | null;
-  asking: ShareAct | null;
-  /** `unsure` once an answer is lost: neither state is claimed, and neither act is offered, until a check says which. */
-  stage: 'known' | 'sending' | 'unsure' | 'checking';
-  still: boolean;
-  failed: boolean;
-  refused: boolean;
-  said: ShareSaid | null;
   seated: number;
   answers: readonly ShareAnswer[];
   checksLost: number;
@@ -35,14 +30,9 @@ export interface Sharing {
 }
 
 const START: Sharing = {
+  ...SHARING_KNOWN,
   sharedOn: null,
   by: null,
-  asking: null,
-  stage: 'known',
-  still: false,
-  failed: false,
-  refused: false,
-  said: null,
   seated: 0,
   answers: [],
   checksLost: 0,
@@ -59,15 +49,7 @@ export type ShareAction =
   | { type: 'checked'; today: string };
 
 function landed(s: Sharing, shared: boolean, today: string): Sharing {
-  return {
-    ...s,
-    sharedOn: shared ? (s.sharedOn ?? today) : null,
-    serverShared: shared,
-    asking: null,
-    stage: 'known',
-    still: false,
-    failed: false,
-  };
+  return { ...s, sharedOn: shared ? (s.sharedOn ?? today) : null, serverShared: shared };
 }
 
 function answered(s: Sharing, today: string): Sharing {
@@ -76,46 +58,41 @@ function answered(s: Sharing, today: string): Sharing {
   const wants = s.asking === 'share';
   switch (answer) {
     case 'done':
-      return { ...landed(next, wants, today), said: wants ? 'shared' : 'stopped' };
+      return landed(stepSharing(next, { type: 'done' }), wants, today);
     case 'failed':
-      return { ...next, stage: 'known', failed: true };
     case 'refused':
-      return { ...next, stage: 'known', asking: null, refused: true, said: 'refused' };
+      return stepSharing(next, { type: answer });
     default:
       return {
-        ...next,
-        stage: 'unsure',
-        asking: null,
-        said: null,
+        ...stepSharing(next, { type: 'lost' }),
         serverShared: answer === 'lostDone' ? wants : !wants,
       };
   }
 }
 
+/** The product's own rules (`stepSharing`), with the sample's server answering them. */
 export function reduceShare(s: Sharing, action: ShareAction): Sharing {
   switch (action.type) {
     case 'ask':
-      return s.stage !== 'known' || s.refused
-        ? s
-        : { ...s, asking: action.act, failed: false, said: null };
-    case 'keep':
-      return s.stage === 'sending' ? s : { ...s, asking: null, failed: false };
-    case 'send':
-      return s.stage !== 'known' || s.asking == null
-        ? s
-        : { ...s, stage: 'sending', failed: false, seated: action.seated, held: false };
+      return s.refused ? s : stepSharing(s, action);
+    case 'send': {
+      const sent = stepSharing(s, action);
+
+      return sent === s ? s : { ...sent, seated: action.seated, held: false };
+    }
     case 'answered':
       return s.stage === 'sending' ? answered(s, action.today) : s;
-    case 'check':
-      return s.stage === 'unsure' ? { ...s, stage: 'checking' } : s;
     case 'checked':
       if (s.stage !== 'checking') return s;
       return s.checksLost > 0
-        ? { ...s, stage: 'unsure', still: true, checksLost: s.checksLost - 1 }
-        : {
-            ...landed(s, s.serverShared, action.today),
-            said: s.serverShared ? 'shared' : 'notShared',
-          };
+        ? { ...stepSharing(s, { type: 'readFailed' }), checksLost: s.checksLost - 1 }
+        : landed(
+            stepSharing(s, { type: 'read', shared: s.serverShared }),
+            s.serverShared,
+            action.today,
+          );
+    default:
+      return stepSharing(s, action);
   }
 }
 
@@ -161,10 +138,6 @@ export function permissionsAfter(
   return s.refused ? permissions.filter((one) => one !== 'seating.manage') : permissions;
 }
 
-export function isPassed(s: Pick<Sharing, 'by' | 'sharedOn'>, today: string): boolean {
-  return s.sharedOn == null && s.by != null && s.by < today;
-}
-
 export function tablesChange(seated: number): TellChange {
   const change = sheetOf('tellTables', null);
   const { figures } = change;
@@ -177,54 +150,7 @@ export function tablesChange(seated: number): TellChange {
   };
 }
 
-const LOCALE = 'en-US';
-
-export function shareDay(date: string, locale: string = LOCALE): string {
-  return new Intl.DateTimeFormat(locale, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${date}T12:00:00Z`));
-}
-
-const guests = (n: number) => (n === 1 ? '1 guest' : `${n} guests`);
-
 export const SHARE_WORDS = {
-  title: 'Share tables with guests',
-  line: 'Guests who are coming will see their table on their page. You can still change the plan.',
-  notShared: 'Not shared',
-  unseated: (n: number) =>
-    n === 1 ? '1 guest doesn’t have a seat yet.' : `${n} guests don’t have a seat yet.`,
-  by: (day: string) => `Share tables by ${day}. Nothing is shared until you share it.`,
-  byPassed: (day: string) =>
-    `Share tables by ${day}. That date has passed, and nothing is shared yet.`,
-  share: 'Share tables with guests',
-  shared: 'Tables are shared with guests',
-  since: (day: string) => `Since ${day}. Each guest’s page follows the plan as you change it.`,
-  stop: 'Stop sharing',
-  stopped: 'Guests’ pages no longer show their table.',
-  askShare: 'Share tables with guests?',
-  askShareLine: (n: number) =>
-    `${guests(n)} who ${n === 1 ? 'is' : 'are'} coming will see their table on their page from now on. If you change the plan, their page changes with it.`,
-  askUnseated: (n: number) =>
-    `${guests(n)} who ${n === 1 ? 'is' : 'are'} coming ${n === 1 ? 'doesn’t' : 'don’t'} have a seat yet. They’ll see nothing about seating until they do.`,
-  shareGo: 'Share tables',
-  sharing: 'Sharing tables…',
-  notYet: 'Not yet',
-  shareFailed: 'We could not share the tables. Check your connection and try again.',
-  askStop: 'Stop sharing tables?',
-  askStopLine:
-    'Guests’ pages stop showing their table straight away. The plan stays as it is, and you can share it again later.',
-  stopGo: 'Stop sharing',
-  stopping: 'Stopping sharing…',
-  keepSharing: 'Keep sharing',
-  stopFailed: 'We could not stop sharing the tables. Check your connection and try again.',
-  refused: 'You can see this. Changing it needs the Manage seating permission.',
-  unsure: 'We could not confirm whether the tables are shared with guests.',
-  still: 'We still cannot confirm whether the tables are shared with guests.',
-  check: 'Check status',
-  checking: 'Checking status…',
   milestone: 'Share tables',
   milestoneShared: 'Tables shared',
 } as const;
@@ -355,7 +281,7 @@ export const SHARE_STATES = {
     title: 'Sharing still not confirmed',
     what: 'The check failed; the second finds them shared',
     on: 'seating',
-    share: { ...DUE, stage: 'unsure', still: true, serverShared: true, seated: 84 },
+    share: { ...DUE, stage: 'unsure', missed: 1, serverShared: true, seated: 84 },
   },
   shareLost: {
     title: 'The connection is lost while sharing',

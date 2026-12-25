@@ -122,6 +122,15 @@ describe('Switching organisation on Billing in the support console (sc-207960)',
     expect(expectNeutral()).toEqual([]);
   });
 
+  it.each([
+    ['es', 'Facturación', 'Cargando la facturación…'],
+    ['pt', 'Faturação', 'A carregar a faturação…'],
+  ])('says it is loading in %s', async (lang, heading, line) => {
+    await open(`switchLoading&org=org-ire-weddings&lang=${lang}`, heading);
+    expect(screen.getByRole('status').textContent).toBe(line);
+    expect(named()).toBeNull();
+  });
+
   it('reads in French while it loads and once it did not load', async () => {
     await open('switchLoading&org=org-ire-weddings&lang=fr', 'Facturation');
     expect(screen.getByText('Chargement de la facturation…')).toBeDefined();

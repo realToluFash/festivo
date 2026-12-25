@@ -50,6 +50,15 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Recuperación en la hoja de cocina** (sc-209123). Use «Volver a comprobar»
+  para consultar el estado de la copia. La confirmación «Esta copia no se ha
+  guardado» se comparte con la API y se mantiene si se entregó otra copia a cocina.
+
+- **Comprobar si las mesas están compartidas** (sc-209491). Use «Comprobar el estado»
+  y «Comprobando el estado…». Los dos avisos dejan abierta la posibilidad de que las mesas
+  estén compartidas. Si se confirma que no se han podido dejar de compartir, indique cómo
+  volver a intentarlo.
+
 - **Tarjeta de invitación y portada** (sc-204385). Use «tarjeta de invitación» para el diseño que
   abre el invitado y «Portada» para la sección de edición. El interruptor, la fila de Portada y el
   registro de actividad comparten «Los invitados pueden abrir la imagen completa».
@@ -1195,3 +1204,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   todos modos los nombres del personal. Si falta el nombre de quien llevaba
   una bandeja en pausa, use «La bandeja está en pausa». En el historial, use
   «Alguien» cuando no se pueda mostrar el nombre.
+
+- **Eliminar una cuenta** (sc-207050). Use «eliminar definitivamente» cuando
+  termine el plazo de restauración, y «en forma codificada» para los datos
+  de contacto que se conservan para impedir nuevos envíos. El enlace lleva
+  al «Aviso de privacidad».

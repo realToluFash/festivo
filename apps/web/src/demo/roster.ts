@@ -3,6 +3,7 @@ import { emailProblem, phoneE164, phoneLengthProblem, staffLinkOwed } from '@soi
 import { ADULT } from './adultStaff.ts';
 import type { BriefingStart } from './briefing.ts';
 import { bisiShifts, lineOf } from './cantMakeIt.ts';
+import { CREW, WAITER_SHIFT } from './crew.ts';
 import { countryName, sampleFields } from './rules.ts';
 import type { DemoLink } from './settings.ts';
 import { type Trail, NOW_AT, SAMPLE_LINK, YOU } from './staffLink.ts';
@@ -63,6 +64,7 @@ export const RW = {
   sub: 'Who works the event, where they work, and what each station serves.',
   roster: 'Roster',
   add: 'Add a person',
+  paste: 'Paste a list',
   empty: 'Nobody on the staff yet',
   emptySub: 'Add the people working this event. They are not made members of the organisation.',
   person: 'Name',
@@ -448,10 +450,14 @@ export interface RosterStart {
   erased: boolean;
   /** The whole of the event's staffing erased, not only the contact details `erased` covers. */
   staffErased: boolean;
+  /** sc-210538: open since before that erasure, so a save is refused. */
+  stale: boolean;
   draft: Draft;
   pressed: boolean;
   warning: string | null;
   bar: string[] | null;
+  /** Where focus lands on arriving from another page. */
+  focus: string | null;
   failed: string | null;
   /** What the demo's Copy link gets back: a link on the clipboard, no link issued, or a link the browser would not copy. */
   copy: 'works' | 'notIssued' | 'refused';
@@ -481,10 +487,12 @@ function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): Ro
     finished: false,
     erased: false,
     staffErased: false,
+    stale: false,
     draft: draftOf(null),
     pressed: false,
     warning: null,
     bar: null,
+    focus: null,
     failed: null,
     copy: 'works',
     held: null,
@@ -528,6 +536,11 @@ function docked(name: string, lang: Partial<RosterStart>): RosterStart {
     ...lang,
   });
 }
+const pastedCrew = () =>
+  CREW.map((one, at) =>
+    entry(`crew${at}`, one.name, 'Waiter', null, WAITER_SHIFT, one.mobile, 'none'),
+  );
+
 const IN_LANG = {
   en: { lang: 'en', noShift: RW.noShift },
   fr: FRENCH,
@@ -1039,6 +1052,17 @@ const STATES = {
       erased: true,
       staffErased: true,
     }),
+  staffErasedStale: () =>
+    start({
+      name: 'A page left open across the run: Add to the roster is refused, then Close',
+      note: 'Press Add: nothing is saved, the form empties, and Close shows the erased page with focus on its heading.',
+      entries: erasedSample(),
+      finished: true,
+      erased: true,
+      stale: true,
+      panel: { kind: 'add' },
+      draft: typed({ name: 'Funmi Bakare', job: 'Waiter' }),
+    }),
   nobodyOnShift: () =>
     start({
       name: 'Nobody on a shift yet',
@@ -1322,6 +1346,14 @@ const STATES = {
       entries: [...sample(), LONG],
       panel: { kind: 'details', id: 'long' },
     }),
+  crewAdded: () =>
+    start({
+      name: 'Fifteen people added from a pasted list',
+      note: 'Focus is on Paste a list, and the number added is said once.',
+      entries: [...sample(), ...pastedCrew()],
+      bar: [`${CREW.length} people added to the roster.`],
+      focus: 'rs-paste',
+    }),
   cantMakeIt: () =>
     start({
       name: 'A person marked Can’t make it: one line on their row',
@@ -1392,7 +1424,7 @@ export const ROSTER_PAGES: readonly { name: string; states: readonly DemoLink[] 
   },
   {
     name: 'Once the event’s staffing is erased (StaffRoster-Erased, sc-206777)',
-    states: (['staffErased', 'staffErasedReadOnly'] as const).map(link),
+    states: (['staffErased', 'staffErasedReadOnly', 'staffErasedStale'] as const).map(link),
   },
   {
     name: 'Adding a person',

@@ -122,6 +122,8 @@ describe('VoiceOver reads Menu before Kitchen sheet (sc-89255)', () => {
       /experimental_accessibilityOrder=\{hasMenu \? \[TITLE_ID, KITCHEN_SHEET_ID\] : undefined\}/u,
     );
     expect(screen).toMatch(/<View nativeID=\{TITLE_ID\} style=\{parts\.flex\}>/u);
-    expect(screen).toMatch(/<View nativeID=\{KITCHEN_SHEET_ID\}>\s*<KitchenSheetPill/u);
+    expect(screen).toMatch(
+      /<View nativeID=\{KITCHEN_SHEET_ID\}>\s*<KitchenSheetPill ref=\{kitchenRef\} onPress=\{onKitchenSheet\} \/>/u,
+    );
   });
 });

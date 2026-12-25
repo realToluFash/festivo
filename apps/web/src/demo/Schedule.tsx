@@ -97,6 +97,7 @@ import {
   readerOf,
   restoredAt,
   scheduleStart,
+  ownerless,
   startsCell,
   tablesOn,
   timeOf,
@@ -114,6 +115,7 @@ import { SHOW_WORDS } from './roomScreen.ts';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
 import { CUE_LINK_WORDS, ownersOf } from './cueLinks.ts';
 import { ERASED_CLOCK } from './staffingErased.ts';
+import { RefusedPanel } from './SaveRefused.tsx';
 import { CueLinks } from './CueLinks.tsx';
 import type { Copied } from './StartSchedule.tsx';
 import { sampleCopy, startScheduleAt } from './startSchedule.ts';
@@ -202,7 +204,7 @@ function ScheduleAt({
         <EventSidebar
           event={event}
           area="schedule"
-          now={first.ownersErased ? ERASED_CLOCK : clockOfKitchen()}
+          now={first.ownersErased || first.staleErased ? ERASED_CLOCK : clockOfKitchen()}
           tell={tell}
           inert={covered}
           waiting={waitingLine(keptInbox())}
@@ -377,6 +379,8 @@ function ScheduleView({
   const [undoOffline, setUndoOffline] = useState(first.undoOffline);
   const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
   const [marks, setMarks] = useState(first.marks);
+  const [ownersErased, setOwnersErased] = useState(first.ownersErased);
+  const [refused, setRefused] = useState(false);
   const clock = first.clock;
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
@@ -385,6 +389,7 @@ function ScheduleView({
   const focusAfter = useRef<string | null>(null);
   const added = useRef(0);
   const manage = first.manage;
+  const acts = manage && !refused;
   const copyWords = startWords(reader.locale);
   const days = first.days;
 
@@ -655,6 +660,13 @@ function ScheduleView({
       focusAfter.current = FIELD_IDS[wrong];
       return;
     }
+    if (first.staleErased && !ownersErased) {
+      if (form.owner.trim() !== '') {
+        setRefused(true);
+        return;
+      }
+      readErased();
+    }
     if (stale && first.conflict != null) {
       setConflict(first.conflict);
       focusAfter.current = 'ro-conflict';
@@ -669,6 +681,18 @@ function ScheduleView({
       itemOf(`added-${added.current}`, form, formPlaces(items, form)),
       RW.added(form.title.trim()),
     );
+  }
+
+  /** The schedule as the API has it once its owners' names are gone. */
+  function readErased() {
+    setOwnersErased(true);
+    setItems(ownerless);
+  }
+
+  function closeRefused() {
+    setRefused(false);
+    readErased();
+    close(SCHEDULE_TITLE);
   }
 
   function useTheirs() {
@@ -764,13 +788,13 @@ function ScheduleView({
           {items.length > 0 && (
             <Link
               className="gs-pill is-secondary ro-run"
-              to={runViewAt(first.ownersErased ? 'ownersErased' : undefined, !manage)}
+              to={runViewAt(ownersErased ? 'ownersErased' : undefined, !manage)}
             >
               <Glyph name="clock" size={17} weight={2.2} />
               {RUN_WORDS.openRun}
             </Link>
           )}
-          {manage && items.length > 0 && (
+          {acts && items.length > 0 && (
             <button
               id="ro-screens"
               type="button"
@@ -781,7 +805,7 @@ function ScheduleView({
               {SHOW_WORDS.open}
             </button>
           )}
-          {manage && ownersOf(items).length > 0 && (
+          {acts && ownersOf(items).length > 0 && (
             <button
               id="ro-cues"
               type="button"
@@ -792,7 +816,7 @@ function ScheduleView({
               {CUE_LINK_WORDS.open}
             </button>
           )}
-          {manage && (
+          {acts && (
             <button
               id="ro-add"
               type="button"
@@ -910,7 +934,7 @@ function ScheduleView({
                   {RW.empty}
                 </h2>
                 <p className="mn-sub">{RW.emptyLine}</p>
-                {manage && (
+                {acts && (
                   <div className="ro-empty-acts">
                     <Pill label={RW.addItem} primary onClick={openAdd} />
                     {items.length === 0 && first.earlier && (
@@ -950,8 +974,8 @@ function ScheduleView({
                     items={table.items}
                     day={day}
                     reader={reader}
-                    manage={manage}
-                    ownersErased={first.ownersErased}
+                    manage={acts}
+                    ownersErased={ownersErased}
                     courses={courses}
                     lit={editing?.id ?? null}
                     shown={table.place === shownPlace}
@@ -961,7 +985,7 @@ function ScheduleView({
                       manage
                         ? {
                             mark: (one) => marks[one.id] ?? null,
-                            can: (one) => placesOf(one).length > 0,
+                            can: (one) => acts && placesOf(one).length > 0,
                             dragging,
                             dropAt,
                             dropWord:
@@ -992,14 +1016,21 @@ function ScheduleView({
               </>
             )}
           </div>
-          {manage && panel != null && form != null && (
+          {refused && (
+            <RefusedPanel
+              className="ro-refused"
+              title={editing == null ? RW.addItem : RW.editItem}
+              onClose={closeRefused}
+            />
+          )}
+          {manage && panel != null && form != null && !refused && (
             <ItemPanel
               items={items}
               form={form}
               editing={editing}
               errors={errors}
               reader={reader}
-              ownersErased={first.ownersErased}
+              ownersErased={ownersErased}
               limit={limit}
               conflict={conflict}
               asking={asking}

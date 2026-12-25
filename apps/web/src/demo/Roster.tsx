@@ -1,9 +1,10 @@
 import { callingCode, formatPhone } from '@soirely/domain';
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { Glyph } from '../components/Glyph.tsx';
+import { focusWhenFree } from '../layers.ts';
 import { useMatches } from '../phoneWidth.ts';
 import { Dialog, type Tell } from '../components/SettingsParts.tsx';
 import { BriefingRefused, useBriefing } from './Briefing.tsx';
@@ -85,6 +86,7 @@ import { HoursLink, StaffingErased } from './StaffingErased.tsx';
 import { staffLangOf } from './staffTabs.ts';
 import { LINK_REFUSAL, refusalFocus, rosterStoppedWhen, textPressed } from './rosterStopped.ts';
 import { StoppedNotice, StoppedRefusal } from './SendingStopped.tsx';
+import { RefusedPanel } from './SaveRefused.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -115,10 +117,13 @@ function RosterAt({
   raw: string | null;
   locale: string | null;
 }) {
+  const location = useLocation();
   const [event] = useState(() => sampleEvent(id));
-  const [first] = useState(() =>
-    rosterIn(briefingRosterStart(raw) ?? rosterStart(raw), staffLangOf(locale)),
-  );
+  const [first] = useState(() => ({
+    ...rosterIn(briefingRosterStart(raw) ?? rosterStart(raw), staffLangOf(locale)),
+    ...fromPaste(location.state),
+  }));
+  const [staffErased, setStaffErased] = useState(first.staffErased);
 
   if (event == null) return <Navigate to="/demo/events" replace />;
   if (event.id !== STATIONS_EVENT)
@@ -146,15 +151,30 @@ function RosterAt({
           <RosterWordsContext value={ROSTER_WORDS[first.lang]}>
             {first.briefing?.access === 'none' ? (
               <BriefingRefused event={event} />
-            ) : first.staffErased ? (
+            ) : staffErased ? (
               <RosterErased event={event} tell={tell} />
             ) : (
-              <RosterView first={first} event={event} tell={tell} />
+              <RosterView
+                first={first}
+                event={event}
+                tell={tell}
+                onErased={() => {
+                  setStaffErased(true);
+                  focusWhenFree(() => document.getElementById('staffing-erased'));
+                }}
+              />
             )}
           </RosterWordsContext>
         )}
       </EventsShell>
     </KeptArea>
+  );
+}
+
+/** What Paste a list hands back: the roster it was opened from, with its crew once they are added. */
+function fromPaste(state: unknown): Partial<Pick<RosterStart, 'entries' | 'bar' | 'focus'>> {
+  return (
+    (state as { roster?: Pick<RosterStart, 'entries' | 'bar' | 'focus'> } | null)?.roster ?? {}
   );
 }
 
@@ -216,17 +236,41 @@ function RosterErased({ event, tell }: { event: SampleEvent; tell: Tell }) {
   );
 }
 
+function Clipboard() {
+  return (
+    <svg
+      width={17}
+      height={17}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.3}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x={8} y={2} width={8} height={4} rx={1} />
+      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+    </svg>
+  );
+}
+
 function RosterView({
   first,
   event,
   tell,
+  onErased,
 }: {
   first: RosterStart;
   event: SampleEvent;
   tell: Tell;
+  onErased: () => void;
 }) {
+  const [refused, setRefused] = useState(false);
   const { rw: RW, lw: LW, lang } = useRosterWords();
   const TW = TEXT_WORDS[lang];
+  const navigate = useNavigate();
   const [entries, setEntries] = useState<Entry[]>(first.entries);
   const [panel, setPanel] = useState<Panel>(first.panel);
   const [draft, setDraft] = useState<Draft>(first.draft);
@@ -285,6 +329,10 @@ function RosterView({
   const span = docked ? 4 : desk && bf.side ? 3 : bf.on ? 6 : 5;
 
   useEffect(() => {
+    if (first.focus != null) {
+      document.getElementById(first.focus)?.focus();
+      return;
+    }
     if (first.held != null) {
       const field = document.getElementById(`rs-held-${first.held.id}`);
       if (field instanceof HTMLInputElement) field.select();
@@ -348,6 +396,10 @@ function RosterView({
     focusAfter.current = 'sn-panel-title';
   }
 
+  function pasteList() {
+    void navigate('paste', { state: { entries } });
+  }
+
   function close() {
     const back = panel == null || panel.kind === 'add' ? 'rs-add' : `rs-name-${panel.id}`;
     setPanel(null);
@@ -382,6 +434,10 @@ function RosterView({
       return;
     }
 
+    if (first.stale) {
+      setRefused(true);
+      return;
+    }
     const made = bf.adopt(entryFrom(draft, editing), editing);
     setPressed(false);
     setWarning(null);
@@ -541,7 +597,7 @@ function RosterView({
     }, ISSUE_MS);
   }
 
-  const acts = manage && !finished && !erased && !bf.concluded;
+  const acts = manage && !finished && !erased && !bf.concluded && !refused;
   const texts = sms != null && acts;
   const bulk = sms == null ? null : bulkCheck(entries, sms);
   const check =
@@ -601,7 +657,7 @@ function RosterView({
                     {TW.bulk(n)}
                   </button>
                 )}
-                {manage && rows.length > 0 && (
+                {manage && !refused && rows.length > 0 && (
                   <button
                     id="rs-add"
                     type="button"
@@ -610,6 +666,12 @@ function RosterView({
                   >
                     <Glyph name="plus" size={17} weight={2.3} />
                     {RW.add}
+                  </button>
+                )}
+                {manage && !refused && rows.length > 0 && (
+                  <button id="rs-paste" type="button" className="desk-text" onClick={pasteList}>
+                    <Clipboard />
+                    {RW.paste}
                   </button>
                 )}
               </div>
@@ -626,15 +688,25 @@ function RosterView({
                   <Glyph name="staff" size={28} weight={2} />
                   <p className="rs-empty-title">{RW.empty}</p>
                   <p className="mn-sub">{RW.emptySub}</p>
-                  {manage && (
-                    <button
-                      id="rs-add"
-                      type="button"
-                      className="gs-pill is-primary"
-                      onClick={() => open({ kind: 'add' })}
-                    >
-                      {RW.add}
-                    </button>
+                  {manage && !refused && (
+                    <div className="rs-empty-acts">
+                      <button
+                        id="rs-add"
+                        type="button"
+                        className="gs-pill is-primary"
+                        onClick={() => open({ kind: 'add' })}
+                      >
+                        {RW.add}
+                      </button>
+                      <button
+                        id="rs-paste"
+                        type="button"
+                        className="gs-pill is-secondary"
+                        onClick={pasteList}
+                      >
+                        {RW.paste}
+                      </button>
+                    </div>
                   )}
                 </div>
               ) : (
@@ -674,6 +746,7 @@ function RosterView({
                                 type="button"
                                 className="rs-name"
                                 aria-current={lit === one.id || undefined}
+                                disabled={refused}
                                 onClick={() => open({ kind: 'details', id: one.id })}
                               >
                                 {one.name}
@@ -757,7 +830,10 @@ function RosterView({
               )}
             </section>
           </div>
-          {panel != null && (manage || panel.kind === 'details') && (
+          {refused && (
+            <RefusedPanel title={editing == null ? RW.add : RW.edit} onClose={onErased} />
+          )}
+          {!refused && panel != null && (manage || panel.kind === 'details') && (
             <aside className="mn-panel" aria-labelledby="sn-panel-title">
               {panel.kind === 'details' && (
                 <Details

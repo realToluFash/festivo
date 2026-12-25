@@ -175,6 +175,16 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Vérification de l’enregistrement sur la fiche cuisine** (sc-209123).
+  Utilisez « Vérifier à nouveau » pour consulter l’état de la copie. L’écran et
+  l’API confirment le même résultat par « Cette copie n’a pas été enregistrée »,
+  même si une autre copie a été remise à la cuisine.
+
+- **Vérifier le partage des tables** (sc-209491). Le bouton indique « Vérifier l’état »,
+  puis « Vérification… ». Les deux avis laissent ouverte la possibilité que les tables
+  soient partagées avec les invités. Quand l’arrêt a échoué, le message invite à vérifier
+  la connexion et à réessayer.
+
 - **Carte d’invitation et image de couverture** (sc-204385). Utilisez « carte d’invitation » pour
   l’image que l’invité ouvre et « Image de couverture » pour la rubrique. L’interrupteur, la ligne
   de couverture et le journal d’audit reprennent « Les invités peuvent ouvrir l’image entière ».
@@ -1286,3 +1296,9 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   les noms du personnel seront tout de même supprimés. Si le nom de la personne
   qui portait le plateau est absent, utilisez « Le plateau est en pause ».
   Dans l’historique, utilisez « Quelqu’un » si le nom ne peut pas être affiché.
+
+- **Suppression d’un compte** (sc-207050). Employez « suppression définitive »
+  pour la fin du délai de restauration, « sous forme codée » pour les
+  coordonnées conservées afin de bloquer les envois, et « Avis de confidentialité »
+  pour le lien vers la notice. Dans la confirmation et l’e-mail, nommez le
+  « journal de sécurité » pour désigner la trace des actions dans Soirely.

@@ -14,23 +14,31 @@ let held: TwoFactorChallenge | null = null;
 let heldAlone = false;
 let heldTyped: string | null = null;
 let heldCarryOn: CarryOn | null = null;
+let heldResume: Resume | null = null;
 
 /** The screen a provider sign-in began on, carrying on as the account (sc-94849). */
 export type CarryOn = (account: Account) => Promise<void>;
 
+/** The screen under the code screens made ready for the account while the code is still being checked; what it answers shows it (sc-209382). */
+export type Resume = (account: Account) => Promise<() => void>;
+
+interface Began {
+  alone?: boolean;
+  typed?: string | null;
+  carryOn?: CarryOn | null;
+  resume?: Resume | null;
+}
+
 /** In memory only: a route parameter would put a credential where logs and history keep it. */
 export function holdChallenge(
   challenge: TwoFactorChallenge,
-  {
-    alone = false,
-    typed = null,
-    carryOn = null,
-  }: { alone?: boolean; typed?: string | null; carryOn?: CarryOn | null } = {},
+  { alone = false, typed = null, carryOn = null, resume = null }: Began = {},
 ): void {
   held = challenge;
   heldAlone = alone;
   heldTyped = typed;
   heldCarryOn = carryOn;
+  heldResume = resume;
 }
 
 export function heldChallenge(): TwoFactorChallenge | null {
@@ -57,19 +65,27 @@ export function dropChallenge(): void {
   heldAlone = false;
   heldTyped = null;
   heldCarryOn = null;
+  heldResume = null;
+}
+
+/** The code passed on a sign-in a door code began: back to it whatever else the account awaits, as without two-factor, and a held link stays held (sc-209382). Null for every other sign-in. */
+export async function resumeAfterCode(account: Account): Promise<(() => void) | null> {
+  const resume = heldResume;
+  if (resume == null) return null;
+
+  dropChallenge();
+  await followAccount(account);
+
+  return resume(account);
 }
 
 /** Where any sign-in goes next: the code screen when two-factor asks for one, else where the account belongs. */
 export async function nextAfterSignIn(
   outcome: SignInOutcome,
-  {
-    alone = false,
-    typed = null,
-    carryOn = null,
-  }: { alone?: boolean; typed?: string | null; carryOn?: CarryOn | null } = {},
+  began: Began = {},
 ): Promise<Landing | '/sign-in-code' | '/two-factor-again' | `/join/${string}`> {
   if ('challenge' in outcome) {
-    holdChallenge(outcome, { alone, typed, carryOn });
+    holdChallenge(outcome, began);
     return '/sign-in-code';
   }
 

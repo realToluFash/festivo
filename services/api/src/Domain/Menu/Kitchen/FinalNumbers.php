@@ -49,6 +49,7 @@ final readonly class FinalNumbers
         private TranslatorInterface $translator,
         private ClockInterface $clock,
         private FormerMember $formerMember,
+        private KitchenCopyAttempts $kitchenCopyAttempts,
     ) {
     }
 
@@ -109,12 +110,13 @@ final readonly class FinalNumbers
     }
 
     /**
-     * @param Sheet  $sheet   the sheet with its names, whoever records it; a recorder without guests.manage keeps its rows with no name, only what each eats, so the next change is found person by person
-     * @param ?Since $changes the copy's changes page, under the recorder's names rule
+     * @param Sheet   $sheet   the sheet with its names, whoever records it; a recorder without guests.manage keeps its rows with no name, only what each eats, so the next change is found person by person
+     * @param ?Since  $changes the copy's changes page, under the recorder's names rule
+     * @param ?string $key     the press's Idempotency-Key: one that already recorded a copy answers with that copy, and one closed since is refused 409
      *
      * @return KitchenCopy as kept: without anybody removed from the event since `$sheet` was read (sc-157623)
      */
-    public function record(Event $event, array $sheet, User $by, bool $names, ?array $changes): KitchenCopy
+    public function record(Event $event, array $sheet, User $by, bool $names, ?array $changes, ?string $key = null): KitchenCopy
     {
         $now = $this->clock->now();
         $held = [...$sheet, 'asOf' => $now->setTimezone(new DateTimeZone($event->getTimeZone()))->format(\DATE_ATOM), 'paper' => $sheet['paper']->value];
@@ -127,8 +129,17 @@ final readonly class FinalNumbers
             $held['changes'] = $changes;
         }
 
-        return $this->entityManager->wrapInTransaction(function () use ($event, $now, $by, $names, $held): KitchenCopy {
-            $copy = new KitchenCopy($event, $now, $by, $names, $held);
+        return $this->entityManager->wrapInTransaction(function () use ($event, $now, $by, $names, $held, $key): KitchenCopy {
+            if (null !== $key) {
+                $this->kitchenCopyAttempts->requireOpen($event, $by, $key);
+                $recorded = $this->kitchenCopyAttempts->find($event, $by, $key);
+
+                if (null !== $recorded) {
+                    return $recorded;
+                }
+            }
+
+            $copy = new KitchenCopy($event, $now, $by, $names, $held, $key);
             $final = $this->kitchenFinalNumbersRepository->findOneForEvent($event) ?? new KitchenFinalNumbers($event);
             $final->setDiffersSince(null);
             $this->entityManager->persist($final);

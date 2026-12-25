@@ -8,6 +8,7 @@ import {
   peopleInParties,
   pickedParty,
   seatingName,
+  sharedCounts,
   shownParties,
   unseatedComing,
   waitingParties,
@@ -204,5 +205,21 @@ describe('a plan heard live, which never says what its guests wrote (sc-202198)'
     expect(bringsNewGuests(seating(guest('ada')), noPlan)).toBe(true);
     expect(bringsNewGuests(seating(guest('ada')), null)).toBe(true);
     expect(bringsNewGuests(seating(), noPlan)).toBe(false);
+  });
+});
+
+describe('sharedCounts', () => {
+  const seat = { id: 'table-1', seat: 1 } as SeatingGuest['seat'];
+
+  it('counts Coming guests alone, by whether they have a chair', () => {
+    const guests = [
+      guest('ada', { seat }),
+      guest('ben'),
+      guest('cleo', { reply: 'maybe', seat }),
+      guest('dayo', { reply: 'noReply' }),
+    ];
+
+    expect(sharedCounts({ guests })).toEqual({ seated: 1, unseated: 1 });
+    expect(sharedCounts({ guests: [] })).toEqual({ seated: 0, unseated: 0 });
   });
 });

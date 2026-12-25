@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import type { Ref } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -7,20 +8,26 @@ import { Panel, SectionHead } from '../../components/TodayParts.tsx';
 import { type ConversationCountsRead, type EventNeed, needsSummary } from '../../kit/eventNeeds.ts';
 import { tokens } from '../../theme/tokens.ts';
 
-/** Needs you with a row that opens its area (sc-209020): Share tables looks and reads as the Messages entry does. */
+export interface OpenNeed {
+  /** The key of the row that is a button. */
+  key: string;
+  glyph: GlyphName;
+  onOpen: () => void;
+  ref?: Ref<ViewInstance>;
+  testID: string;
+}
+
+/** Needs you with rows that open their area: Share tables (sc-209020) and the kitchen's (sc-209019) look and read as the Messages entry does. */
 export function NeedsCard({
   rows,
   opens,
   messages,
-  onOpen,
   onOpenMessages,
   t,
 }: {
   rows: readonly EventNeed[];
-  /** The key of the row that is a button. */
-  opens: string;
+  opens: readonly OpenNeed[];
   messages: ConversationCountsRead | null;
-  onOpen: () => void;
   onOpenMessages: () => void;
   t: TFunction;
 }) {
@@ -55,18 +62,20 @@ export function NeedsCard({
         {rows.map((need, index) => {
           const last = index === rows.length - 1;
           const label = t('todayScreen.needRowHere', { title: need.title, due: need.due });
+          const open = opens.find((one) => one.key === need.key);
 
-          return need.key === opens ? (
+          return open != null ? (
             <OpenRow
               key={need.key}
-              glyph="seating"
+              glyph={open.glyph}
               title={need.title}
               line={need.due}
               late={need.late}
               label={label}
               last={last}
-              onPress={onOpen}
-              testID="event.needsYou.shareTables"
+              onPress={open.onOpen}
+              {...(open.ref == null ? {} : { ref: open.ref })}
+              testID={open.testID}
             />
           ) : (
             <View
@@ -96,6 +105,7 @@ function OpenRow({
   label,
   last,
   onPress,
+  ref,
   testID,
 }: {
   glyph: GlyphName;
@@ -105,10 +115,12 @@ function OpenRow({
   label: string;
   last: boolean;
   onPress: () => void;
+  ref?: Ref<ViewInstance>;
   testID: string;
 }) {
   return (
     <Pressable
+      ref={ref}
       style={({ pressed }) => [
         styles.row,
         styles.entry,
