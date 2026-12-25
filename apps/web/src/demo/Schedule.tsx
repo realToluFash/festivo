@@ -389,6 +389,7 @@ function ScheduleView({
   const focusAfter = useRef<string | null>(null);
   const added = useRef(0);
   const manage = first.manage;
+  const acts = manage && !refused;
   const copyWords = startWords(reader.locale);
   const days = first.days;
 
@@ -793,7 +794,7 @@ function ScheduleView({
               {RUN_WORDS.openRun}
             </Link>
           )}
-          {manage && items.length > 0 && (
+          {acts && items.length > 0 && (
             <button
               id="ro-screens"
               type="button"
@@ -804,7 +805,7 @@ function ScheduleView({
               {SHOW_WORDS.open}
             </button>
           )}
-          {manage && ownersOf(items).length > 0 && (
+          {acts && ownersOf(items).length > 0 && (
             <button
               id="ro-cues"
               type="button"
@@ -815,7 +816,7 @@ function ScheduleView({
               {CUE_LINK_WORDS.open}
             </button>
           )}
-          {manage && (
+          {acts && (
             <button
               id="ro-add"
               type="button"
@@ -933,7 +934,7 @@ function ScheduleView({
                   {RW.empty}
                 </h2>
                 <p className="mn-sub">{RW.emptyLine}</p>
-                {manage && (
+                {acts && (
                   <div className="ro-empty-acts">
                     <Pill label={RW.addItem} primary onClick={openAdd} />
                     {items.length === 0 && first.earlier && (
@@ -973,7 +974,7 @@ function ScheduleView({
                     items={table.items}
                     day={day}
                     reader={reader}
-                    manage={manage}
+                    manage={acts}
                     ownersErased={ownersErased}
                     courses={courses}
                     lit={editing?.id ?? null}
@@ -984,7 +985,7 @@ function ScheduleView({
                       manage
                         ? {
                             mark: (one) => marks[one.id] ?? null,
-                            can: (one) => placesOf(one).length > 0,
+                            can: (one) => acts && placesOf(one).length > 0,
                             dragging,
                             dropAt,
                             dropWord:

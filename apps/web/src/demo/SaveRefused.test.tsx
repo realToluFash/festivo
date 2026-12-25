@@ -34,6 +34,14 @@ function refusedIn(form: HTMLElement) {
   expect(new Set(names)).toEqual(new Set(['Close']));
 }
 
+/** Nothing outside the refusal opens another form, so it can't be left on a row nobody saved. */
+function onlyClose(openers: string) {
+  const live = [...document.querySelectorAll<HTMLButtonElement>(openers)].filter(
+    (one) => !one.disabled,
+  );
+  expect(live.map((one) => one.getAttribute('aria-label') ?? one.textContent)).toEqual([]);
+}
+
 const closeIn = (form: HTMLElement) =>
   fireEvent.click(within(form).getAllByRole('button', { name: 'Close' }).at(-1) as HTMLElement);
 
@@ -45,6 +53,7 @@ describe('a staffing save from a page left open across the erasure (sc-210538)',
     const form = screen.getByRole('complementary', { name: 'Edit item' });
     refusedIn(form);
     expect(form.textContent).not.toContain('Bisi Adeleke');
+    onlyClose('.ro-top button, .ro-tables table button');
     closeIn(form);
 
     const title = screen.getByRole('heading', { level: 1 });
@@ -95,6 +104,7 @@ describe('a staffing save from a page left open across the erasure (sc-210538)',
       const form = document.querySelector<HTMLElement>('[data-srt="job:waiter"]') as HTMLElement;
       refusedIn(form);
       expect(form.textContent).not.toMatch(/£|Julien/);
+      onlyClose('main [data-srt]:not([data-srt="job:waiter"]) button, .srt-next button');
       closeIn(form);
 
       const heading = await screen.findByRole('heading', { name: 'Staff pay was erased' });
@@ -114,6 +124,7 @@ describe('a staffing save from a page left open across the erasure (sc-210538)',
     const form = document.querySelector<HTMLElement>('[data-srt="own:kunle:waiter"]');
     refusedIn(form as HTMLElement);
     expect(form?.textContent).not.toMatch(/£|Kunle/);
+    onlyClose('main [data-srt]:not([data-srt="own:kunle:waiter"]) button, .srt-next button');
   });
 
   it('Add a person is refused, and Close shows the roster erased', SLOW, async () => {
@@ -126,6 +137,7 @@ describe('a staffing save from a page left open across the erasure (sc-210538)',
     const form = screen.getByRole('complementary', { name: 'Add a person' });
     refusedIn(form);
     expect(words()).not.toContain('Funmi Bakare');
+    onlyClose('.mn-list button');
     closeIn(form);
 
     const heading = await screen.findByRole('heading', { name: 'Staff details were erased' });

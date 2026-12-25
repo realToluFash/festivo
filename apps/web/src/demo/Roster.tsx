@@ -597,7 +597,7 @@ function RosterView({
     }, ISSUE_MS);
   }
 
-  const acts = manage && !finished && !erased && !bf.concluded;
+  const acts = manage && !finished && !erased && !bf.concluded && !refused;
   const texts = sms != null && acts;
   const bulk = sms == null ? null : bulkCheck(entries, sms);
   const check =
@@ -657,7 +657,7 @@ function RosterView({
                     {TW.bulk(n)}
                   </button>
                 )}
-                {manage && rows.length > 0 && (
+                {manage && !refused && rows.length > 0 && (
                   <button
                     id="rs-add"
                     type="button"
@@ -668,7 +668,7 @@ function RosterView({
                     {RW.add}
                   </button>
                 )}
-                {manage && rows.length > 0 && (
+                {manage && !refused && rows.length > 0 && (
                   <button id="rs-paste" type="button" className="desk-text" onClick={pasteList}>
                     <Clipboard />
                     {RW.paste}
@@ -688,7 +688,7 @@ function RosterView({
                   <Glyph name="staff" size={28} weight={2} />
                   <p className="rs-empty-title">{RW.empty}</p>
                   <p className="mn-sub">{RW.emptySub}</p>
-                  {manage && (
+                  {manage && !refused && (
                     <div className="rs-empty-acts">
                       <button
                         id="rs-add"
@@ -746,6 +746,7 @@ function RosterView({
                                 type="button"
                                 className="rs-name"
                                 aria-current={lit === one.id || undefined}
+                                disabled={refused}
                                 onClick={() => open({ kind: 'details', id: one.id })}
                               >
                                 {one.name}

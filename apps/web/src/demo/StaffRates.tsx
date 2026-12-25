@@ -121,6 +121,7 @@ function StaffRates({ first, onErased }: { first: RatesStart; onErased: () => vo
   const [said, setSaid] = useState<{ key: string; words: string } | null>(null);
   const [refused, setRefused] = useState(false);
   const { manages } = first;
+  const acts = manages && !refused;
   const head = headlineOf(sample);
   const { plan } = sample;
   const after = sample.clocks == null ? null : afterHeadlineOf(sample);
@@ -276,7 +277,7 @@ function StaffRates({ first, onErased }: { first: RatesStart; onErased: () => vo
           {head.unrated.length > 0 && <p className="srt-line">{unratedLine(sample, head)}</p>}
         </section>
       )}
-      {manages && firstUnrated != null && panel?.kind !== 'job' && (
+      {acts && firstUnrated != null && panel?.kind !== 'job' && (
         <div className="bud-plan-line srt-next">
           <span className="srt-open" aria-hidden="true" />
           <p>{W.nextUp(jobName(plan, firstUnrated.job), hoursWords(firstUnrated.minutes))}</p>
@@ -338,7 +339,7 @@ function StaffRates({ first, onErased }: { first: RatesStart; onErased: () => vo
                         scheduledCost={cost}
                         worked={workedLine(sample, job.id, jobWorked(sample, job.id, rate), rate)}
                         workedCost={jobWorked(sample, job.id, rate).cost}
-                        {...(manages ? { onOpen: () => open({ kind: 'job', job: job.id }) } : {})}
+                        {...(acts ? { onOpen: () => open({ kind: 'job', job: job.id }) } : {})}
                       />
                     ) : (
                       <BudgetRow
@@ -358,7 +359,7 @@ function StaffRates({ first, onErased }: { first: RatesStart; onErased: () => vo
                         }
                         open={false}
                         label={`${job.name}, ${rate == null ? W.noRateYet : rateText(rate)}`}
-                        {...(manages ? { onOpen: () => open({ kind: 'job', job: job.id }) } : {})}
+                        {...(acts ? { onOpen: () => open({ kind: 'job', job: job.id }) } : {})}
                       />
                     )}
                     {said?.key === job.id && <Said words={said.words} />}
@@ -374,7 +375,7 @@ function StaffRates({ first, onErased }: { first: RatesStart; onErased: () => vo
             <Block
               title={W.ownRates}
               action={
-                manages && panel?.kind !== 'add' ? (
+                acts && panel?.kind !== 'add' ? (
                   <span data-srt="add">
                     <TextAction
                       label={W.addOne}
@@ -461,7 +462,7 @@ function StaffRates({ first, onErased }: { first: RatesStart; onErased: () => vo
                             ]}
                             end={<Amount value={money(ownCost(sample, own))} />}
                             open={false}
-                            {...(manages
+                            {...(acts
                               ? {
                                   onOpen: () =>
                                     open({ kind: 'own', person: own.person, job: own.job }),
