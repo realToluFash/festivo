@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useState } from 'react';
+import { useState } from 'react';
 
 export const PREVIEW_HELD_GROUP =
   'An invitation’s preview that loads after its send check opens (sc-207882)';
@@ -28,18 +28,4 @@ export function useHeldPreview(state: string | null, guestId: string | null): He
     waits: isPreviewHeldState(state) && guestId != null && guestId !== answered,
     letThrough: () => setAnswered(guestId),
   };
-}
-
-/** The preview sits above the send check, so when it changes height the check's focused control is brought back into view. */
-export function useFocusKeptInView(
-  above: RefObject<HTMLElement | null>,
-  guestId: string,
-  waits: boolean,
-): void {
-  useLayoutEffect(() => {
-    const check = above.current?.parentElement?.querySelector('.mg-check');
-    const focused = document.activeElement;
-
-    if (check?.contains(focused) === true) focused?.scrollIntoView?.({ block: 'nearest' });
-  }, [above, guestId, waits]);
 }

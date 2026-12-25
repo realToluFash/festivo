@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { NO_ANSWER_MS } from '@soirely/domain';
@@ -1328,6 +1328,130 @@ function openInvitation(message: Record<string, unknown>) {
     { opensMessage: 'm_inv' },
   );
 }
+
+describe('An invitation’s preview that loads after its send check opens (sc-207882)', () => {
+  const PEOPLE = [
+    { ...GUESTS[1]!, id: 'g_ada', name: 'Ada Obi' },
+    { ...GUESTS[1]!, id: 'g_bisi', name: 'Bisi Ade' },
+    { ...GUESTS[1]!, id: 'g_chidi', name: 'Chidi Eze' },
+  ];
+  const FIRST: Record<string, string> = {
+    notInvited: 'g_ada',
+    notReplied: 'g_bisi',
+    coming: 'g_chidi',
+  };
+  const scrolled = vi.fn<(on: Element, how: unknown) => void>();
+  const own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = function (how) {
+      scrolled(this, how);
+    };
+  });
+
+  afterEach(() => {
+    if (own == null) Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    else Object.defineProperty(Element.prototype, 'scrollIntoView', own);
+    scrolled.mockReset();
+  });
+
+  const inset = () => document.querySelector('.mgi-inset');
+  const channel = (name: string) =>
+    within(screen.getByRole('alertdialog')).getByRole('checkbox', { name });
+
+  async function checkOverHeldPreview() {
+    const held = new Map<string, () => void>();
+    const answers = Object.fromEntries(
+      PEOPLE.map(({ id, name }) => [
+        `GET /api/events/ev_1/messages/preview/${id}`,
+        () =>
+          new Promise<Response>((resolve) => {
+            held.set(id, () =>
+              resolve(json({ ...PREVIEW, guest: { ...PREVIEW.guest, id, name } })),
+            );
+          }),
+      ]),
+    );
+    const sent = inviting({
+      ...answers,
+      'GET /api/events/ev_1/messages/guests': () => json({ guests: PEOPLE }),
+      'POST /api/events/ev_1/messages/audience': (body) => {
+        const { conditions } = body as { conditions: { type: string }[] };
+        const guests = PEOPLE.filter(({ id }) => id === FIRST[conditions[0]?.type ?? '']);
+
+        return json({ count: guests.length, conditions, guests });
+      },
+    });
+
+    await waitFor(() => expect(held.has('g_ada')).toBe(true));
+    fireEvent.change(note(), { target: { value: 'Parking is behind the hall.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByRole('button', { name: 'Send to 2 people' });
+
+    return { sent, letThrough: (id: string) => act(async () => held.get(id)!()), held };
+  }
+
+  it.each(['SMS', 'Email'])('keeps %s focused and in view for each preview', async (name) => {
+    const { sent, letThrough, held } = await checkOverHeldPreview();
+
+    for (const [id, to] of [
+      ['g_ada', null],
+      ['g_bisi', /^Hasn’t replied/u],
+      ['g_chidi', /^Coming/u],
+    ] as const) {
+      if (to != null) {
+        const before = checks(sent).length;
+        if (screen.queryByRole('radio', { name: to }) == null)
+          fireEvent.click(document.querySelector('[data-focus="to-chip"]')!);
+        fireEvent.click(await screen.findByRole('radio', { name: to }));
+        await waitFor(() => expect(held.has(id)).toBe(true));
+        await waitFor(() => expect(checks(sent).length).toBeGreaterThan(before));
+        await waitFor(() =>
+          expect(
+            screen.getByRole('button', { name: 'Send to 2 people' }).getAttribute('aria-disabled'),
+          ).toBe('false'),
+        );
+      }
+      expect(inset()?.getAttribute('aria-busy')).toBe('true');
+      channel(name).focus();
+      scrolled.mockClear();
+      await letThrough(id);
+
+      expect(inset()?.querySelector('.mgi-subject')).not.toBeNull();
+      expect(document.activeElement).toBe(channel(name));
+      expect(scrolled.mock.calls).toEqual([[channel(name), { block: 'nearest' }]]);
+    }
+  });
+
+  it('keeps To, the note and the channels as they were', async () => {
+    const { letThrough } = await checkOverHeldPreview();
+    fireEvent.click(channel('SMS'));
+    await screen.findByRole('button', { name: 'Send to 2 people' });
+    const kept = () => [
+      document.querySelector('[data-focus="to-chip"]')?.textContent,
+      note().value,
+      channel('SMS').getAttribute('aria-checked'),
+      channel('Email').getAttribute('aria-checked'),
+    ];
+    const before = kept();
+    await letThrough('g_ada');
+
+    expect(inset()?.querySelector('.mgi-subject')).not.toBeNull();
+    expect(kept()).toEqual(before);
+    expect(before.slice(1)).toEqual(['Parking is behind the hall.', 'false', 'true']);
+  });
+
+  it('leaves the page where it is when nothing in the check has the focus', async () => {
+    const { letThrough } = await checkOverHeldPreview();
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-focus')).toBe('check'));
+    note().focus();
+    scrolled.mockClear();
+    await letThrough('g_ada');
+
+    expect(inset()?.querySelector('.mgi-subject')).not.toBeNull();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+});
 
 describe('The Invitation conversation (sc-3971)', () => {
   it('shows Make live’s send as Soirely’s card under the line saying so, with no bubble, then who is now Invited', async () => {
