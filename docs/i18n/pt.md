@@ -1227,3 +1227,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   equipa serão apagados na mesma. Se faltar o nome de quem levava um tabuleiro
   em pausa, use «O tabuleiro está em pausa». No histórico, use «Alguém» quando
   não for possível mostrar o nome.
+
+- **Eliminar uma conta** (sc-207050). Use «eliminar definitivamente» para
+  o fim do prazo de restauro e «sob forma codificada» para os dados de
+  contacto conservados para impedir novos envios. A ligação aponta para o
+  «Aviso de privacidade».
