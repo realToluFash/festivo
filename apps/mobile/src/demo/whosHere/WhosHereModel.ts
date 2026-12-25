@@ -655,7 +655,7 @@ export const W = {
   forOnly: (n: string) => `For ${n} only. They sign in with one code sent to this number.`,
   mobileBlank: 'Enter their mobile number.',
   coverLine: (p: Staffer) => `${p.name} · ${p.job} · ${W.shift(p)}`,
-  onStation: (st: string) => `On ${st}`,
+  onStation: (st: string) => (st === '' ? 'On no station' : `On ${st}`),
   leads: (st: string) => `Leads ${st}. If they move, it has no lead.`,
   leaves: (st: string) => `Leaves ${st} with nobody here`,
   leftLead: (n: string, st: string) => `${n} left ${st}, so it has no lead now.`,
@@ -869,7 +869,7 @@ export function choiceLabel(name: string, line: string, warns: readonly string[]
 
 export function coverWarnings(s: WhState, p: Staffer): string[] {
   const leads = leadsOf(s, p.id);
-  const alone = onStation(s, p.station).length === 1;
+  const alone = p.station !== '' && onStation(s, p.station).length === 1;
   return [
     ...(leads === p.station ? [W.leads(p.station)] : []),
     ...(alone ? [W.leaves(p.station)] : []),

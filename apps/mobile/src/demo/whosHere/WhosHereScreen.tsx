@@ -282,6 +282,36 @@ function WhosHere({ start }: { start: WhStateName }) {
   );
 }
 
+/** The cover sheet alone, on the state it is given, for a page that offers Cover as Who’s here does. */
+export function CoverSheet({
+  s,
+  opener,
+  apply,
+  close,
+  finish,
+}: {
+  s: WhState;
+  opener: RefObject<ViewInstance | null>;
+  apply: (next: WhState) => void;
+  close: () => void;
+  finish: (after: WhState) => void;
+}) {
+  const phone = useLayout().kind === 'phone';
+
+  return (
+    <Sheet
+      open={s.sheet != null}
+      onClose={close}
+      scrimLabel="Close"
+      opener={opener}
+      docked
+      testID="wh.sheet"
+    >
+      <SheetBody s={s} phone={phone} apply={apply} close={close} finish={finish} />
+    </Sheet>
+  );
+}
+
 function keep(refs: Refs, key: string, v: ViewInstance | null): void {
   if (v == null) refs.current.delete(key);
   else refs.current.set(key, v);
