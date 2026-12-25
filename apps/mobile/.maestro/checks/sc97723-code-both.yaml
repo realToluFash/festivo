@@ -63,6 +63,7 @@ appId: host.exp.Exponent
             id: 'redeem.event.send'
           direction: DOWN
           timeout: 10000
+- runFlow: ../tick-adult.yaml
 - tapOn:
     id: 'redeem.event.send'
 - extendedWaitUntil:

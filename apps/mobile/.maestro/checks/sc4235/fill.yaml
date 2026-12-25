@@ -28,5 +28,6 @@ appId: host.exp.Exponent
     element:
       id: 'redeem.event.send'
     timeout: 10000
+- runFlow: ../../tick-adult.yaml
 - tapOn:
     id: 'redeem.event.send'

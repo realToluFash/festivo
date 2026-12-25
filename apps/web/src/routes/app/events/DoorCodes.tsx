@@ -627,6 +627,7 @@ function MakeDialog({
       {failed != null && (
         <TextAction label={t('doorCodes.tryAgain')} onClick={() => void makeIt()} />
       )}
+      <p className="desk-line is-ink">{t('staffAge.guidance')}</p>
       <ShiftChoice
         offered={shifts}
         picked={form.shift}

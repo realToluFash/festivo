@@ -402,3 +402,37 @@ a.rd-primary {
     animation: none;
   }
 }
+
+.rd-adult {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  box-sizing: border-box;
+  min-height: var(--sizeHit);
+  padding: 10px 0;
+  color: var(--colorInk);
+  font: 500 17px/24px var(--fontFamily);
+  cursor: pointer;
+}
+
+.rd-adult > input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border-radius: 6px;
+  accent-color: var(--colorAccent);
+}
+
+.rd-adult > input[aria-invalid='true'] {
+  box-shadow: 0 0 0 2px var(--colorBroken);
+}
+
+.rd-adult > input:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 3px;
+}
+
+.rd-adult:not(:last-child) {
+  margin-bottom: calc(var(--spaceSm) * -1);
+}

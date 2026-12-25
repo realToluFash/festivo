@@ -201,6 +201,13 @@ signing in sits on a `PhoneSignIn` row, so **no account exists until the code is
   number typed, with the name and number checked as registration and `PUT
 /api/auth/phone` check them. Either answers `{handle, cooldownSeconds}`, the same
   whether or not the number has an account.
+- **Either send needs `adultConfirmed: true`**, the person's own word that they are 18 or
+  older (sc-206778). Missing, false or anything but a JSON `true` is `422
+validation_failed` with a violation on `adultConfirmed`, code
+  `adult_confirmation_required`, and nothing is sent or kept. The attempt holds it, so the
+  code step refuses an unconfirmed attempt the same way, whatever its own body says. It is
+  cleared once the code is right and deleted with an expired attempt, and no account or
+  audit entry records it.
 - The code step is shared, by `handle` in the body: `POST
 /api/auth/phone-sign-in/state`, `…/resend` and `…/text-instead`.
 - `POST /api/staff-links/sign-in` and `POST /api/door-codes/{code}/sign-in` take
@@ -226,7 +233,7 @@ signing in sits on a `PhoneSignIn` row, so **no account exists until the code is
   `Retry-After` being when its oldest send in the hour leaves it.
 - The name typed at a door code is forgotten once the code is right, whether it signs in
   or is refused. A `PhoneSignIn` lives 24 hours: `app:prune-phone-sign-ins` then deletes
-  it, with its number and its codes.
+  it, with its number and its codes, within five minutes.
 - In a browser (`refreshTokenIn: cookie`), a session from a phone code ends with the
   account's last live grant, checked on each refresh; with none live yet (a door code
   behind two-factor) the access token keeps its usual life for the signed-in redeem. In the

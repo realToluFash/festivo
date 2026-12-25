@@ -63,6 +63,7 @@ final readonly class PhoneSignIns
         private SignInRules $signInRules,
         private ClockInterface $clock,
         private PhoneCodeChannels $phoneCodeChannels,
+        private AdultConfirmation $adultConfirmation,
     ) {
     }
 
@@ -79,6 +80,7 @@ final readonly class PhoneSignIns
     /** Refused `429` inside the number's resend cooldown, whichever way in sent its last code. */
     public function send(PhoneSignIn $signIn): void
     {
+        $this->adultConfirmation->require($signIn->isAdultConfirmed());
         $left = $this->secondsLeftForNumber($signIn->getNumber());
 
         if ($left > 0) {
@@ -104,6 +106,8 @@ final readonly class PhoneSignIns
         if (null === $signIn || !$signIn->isOpenAt($this->clock->now())) {
             throw new ApiException(ErrorCode::VerificationCodeExpired, 'code.expired');
         }
+
+        $this->adultConfirmation->require($signIn->isAdultConfirmed());
 
         return $signIn;
     }

@@ -55,6 +55,10 @@ class PhoneSignIn implements TextableContact
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $codesByText = false;
 
+    /** Kept for this attempt alone: gone once its code is proved, and with the row when it expires (sc-206778). */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $adultConfirmed = false;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $provedAt = null;
 
@@ -127,6 +131,7 @@ class PhoneSignIn implements TextableContact
     public function setVerifiedAt(?DateTimeImmutable $verifiedAt): void
     {
         $this->provedAt = $verifiedAt;
+        $this->adultConfirmed = false;
     }
 
     /** Once proved: an account made from it now holds the name, and an existing account never takes it. */
@@ -138,6 +143,16 @@ class PhoneSignIn implements TextableContact
     public function isOpenAt(DateTimeImmutable $now): bool
     {
         return null === $this->provedAt && $now < $this->openUntil;
+    }
+
+    public function confirmAdult(): void
+    {
+        $this->adultConfirmed = true;
+    }
+
+    public function isAdultConfirmed(): bool
+    {
+        return $this->adultConfirmed;
     }
 
     public function wantsCodesByText(): bool

@@ -4281,6 +4281,11 @@
     "placesFree_many": "{{free, number}} de {{count, number}} de plazas libres",
     "placesFree_other": "{{free, number}} de {{count, number}} plazas libres"
   },
+  "staffAge": {
+    "guidance": "Añada e invite solo a miembros del equipo de 18 años o más.",
+    "confirm": "Confirmo que tengo 18 años o más",
+    "blank": "Para continuar, confirme que tiene 18 años o más."
+  },
   "redeem": {
     "enterTitle": "Introduzca un código de acceso",
     "doorCode": "Código de acceso",

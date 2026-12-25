@@ -14,6 +14,7 @@ use App\Domain\Staff\Link\StaffLinkWindow;
 use App\Domain\Staff\ShiftNotice\ShiftNoticeWording;
 use App\Domain\User\CallerSession;
 use App\Domain\User\Http\SignInResponse;
+use App\Domain\User\PhoneSignIn\AdultConfirmation;
 use App\Domain\User\PhoneSignIn\PhoneHint;
 use App\Entity\StaffMember;
 use App\Entity\User;
@@ -105,12 +106,14 @@ final readonly class StaffLinkController
         return new JsonResponse($this->shown($entry));
     }
 
-    /** Sends the code to the entry's own number (sc-4235); answers the same whatever account the number is on. */
+    /** Sends the code to the entry's own number (sc-4235), once the person confirms they are 18 or older (sc-206778); answers the same whatever account the number is on. */
     #[Route('/api/staff-links/sign-in/send', name: 'staff_links_sign_in_send', methods: ['POST'])]
     #[PublicAccess]
     public function send(Request $request): JsonResponse
     {
-        $handle = $this->staffLinkSignIn->send($this->entry($request), $request);
+        $entry = $this->entry($request);
+        $confirmed = Input::body($request, Type\shape([AdultConfirmation::FIELD => Type\optional(Type\mixed())], true))[AdultConfirmation::FIELD] ?? null;
+        $handle = $this->staffLinkSignIn->send($entry, $confirmed, $request);
 
         return new JsonResponse(['handle' => $handle, 'cooldownSeconds' => VerificationChallenge::RESEND_COOLDOWN_SECONDS]);
     }

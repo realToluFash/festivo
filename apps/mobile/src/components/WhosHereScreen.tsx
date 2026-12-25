@@ -43,6 +43,7 @@ import {
 } from '../kit/whosHere.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
+import { AdultGuidance } from './AdultConfirm.tsx';
 import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { CountryPicker } from './CountryPicker.tsx';
 import { Field, focusChecked, TextField } from './Field.tsx';
@@ -921,6 +922,7 @@ function DoorForm({
 
   return (
     <View style={styles.form}>
+      {!refused && <AdultGuidance testID="whosHere.door.adults" />}
       <Field label={t('whosHere.name')} error={shownProblems.name} errorAttempt={open.errorAttempt}>
         <TextField
           ref={nameField}
