@@ -1261,3 +1261,7 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
   come from any eligible event the organiser chooses. Use **planned length** for the original
   plan and **as it ran** for the recorded duration. The final sentence about the new preview
   belongs in the conflict detail once a fresh preview is available.
+
+- **Staff details erased after an event** (sc-206833).
+  Use the same erased staff details card on web and in the app. The private Budget
+  names erased staff pay; the shared Budget labels what the figures exclude.
