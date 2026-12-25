@@ -383,6 +383,7 @@ logged by its key at error level, and the rest are discarded as usual. It covers
 | A companion removed by editing their guest (sc-156285)             | `deletions/`         | `app:replay-deletions`         |
 | A team invitation erased unaccepted, with its emails (sc-206888)   | `deletions/`         | `app:replay-deletions`         |
 | A worker taken off an event's staff list (sc-207430)               | `deletions/`         | `app:replay-deletions`         |
+| An **Export all data** archive once downloaded (sc-209171)         | `deletions/`         | `app:replay-deletions`         |
 | A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/`    | `app:replay-guest-erasures`    |
 | An event's staffing or service names, by retention (sc-207713)     | `staffing-erasures/` | `app:replay-staffing-erasures` |
 

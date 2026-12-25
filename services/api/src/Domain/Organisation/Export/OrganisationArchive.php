@@ -9,6 +9,7 @@ use App\Entity\Organisation;
 use App\Enum\PlanFeature;
 use App\Enum\SeededRole;
 use App\Http\Access\Interfaces\PlanFeaturesInterface;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
@@ -555,8 +556,12 @@ final readonly class OrganisationArchive
     ) {
     }
 
-    /** The .zip is written at $zipPath, every table read in pieces, so no table is ever held in memory whole; the pieces it is made from are gone once it returns. */
-    public function write(Organisation $organisation, string $zipPath): void
+    /**
+     * The .zip is written at $zipPath, every table read in pieces, so no table is ever held in memory whole; the pieces it is made from are gone once it returns.
+     *
+     * @param ?Closure(): void $working told after each batch of rows and as the .zip is packed, so a long archive is never taken for a stopped one
+     */
+    public function write(Organisation $organisation, string $zipPath, ?Closure $working = null): void
     {
         $made = [];
 
@@ -576,7 +581,7 @@ final readonly class OrganisationArchive
                 $csvPath = Filesystem\create_temporary_file(prefix: 'organisation-export-');
                 $made[] = $csvPath;
                 $csvPaths[$name] = $csvPath;
-                $this->table($organisation, $sql, $name, $json, $csvPath);
+                $this->table($organisation, $sql, $name, $json, $csvPath, $working);
             }
 
             \fwrite($json, "\n}");
@@ -591,6 +596,10 @@ final readonly class OrganisationArchive
 
             foreach ($csvPaths as $name => $csvPath) {
                 $zip->addFile($csvPath, $name . '.csv');
+            }
+
+            if (null !== $working) {
+                $zip->registerProgressCallback(0.01, static fn () => $working());
             }
 
             if (!$zip->close()) {
@@ -612,16 +621,17 @@ final readonly class OrganisationArchive
     /**
      * One table, a batch of rows at a time from a cursor: its .csv, and its list in archive.json, laid out as one pretty-printed document would be.
      *
-     * @param resource $json
+     * @param resource         $json
+     * @param ?Closure(): void $working
      */
-    private function table(Organisation $organisation, string $sql, string $name, $json, string $csvPath): void
+    private function table(Organisation $organisation, string $sql, string $name, $json, string $csvPath, ?Closure $working): void
     {
         $csv = self::open($csvPath, 'wb');
         CsvFile::start($csv);
         \fwrite($json, ",\n    " . Json\encode($name) . ': [');
         $rows = 0;
 
-        $this->connection->transactional(function () use ($organisation, $sql, $json, $csv, &$rows): void {
+        $this->connection->transactional(function () use ($organisation, $sql, $json, $csv, $working, &$rows): void {
             $this->connection->executeStatement('DECLARE organisation_archive NO SCROLL CURSOR FOR ' . $sql, ['organisation' => $organisation->getId()->toRfc4122()]);
 
             do {
@@ -639,6 +649,10 @@ final readonly class OrganisationArchive
                     $listed = isset($row['sheet']) ? [...$row, 'sheet' => Json\decode((string) $row['sheet'])] : $row;
                     \fwrite($json, (0 === $rows ? "\n        " : ",\n        ") . Str\replace(Json\encode($listed, pretty: true), "\n", "\n        "));
                     ++$rows;
+                }
+
+                if (null !== $working) {
+                    $working();
                 }
             } while (self::BATCH === Iter\count($batch));
 

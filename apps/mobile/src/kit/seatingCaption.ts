@@ -1,6 +1,7 @@
-import { tokens } from '../../theme/tokens.ts';
-import { PAD_UNDER_TOOLS, type Pad, type View } from './SeatingGeometry.ts';
-import { VIEWS_HEIGHT } from './SeatingTokens.ts';
+import { tokens } from '../theme/tokens.ts';
+import { PAD_UNDER_TOOLS, type Pad, type RoomView } from './seatingRoom.ts';
+
+const TOOLS_HEIGHT = tokens.sizeHitPhonePrimary + 2 * tokens.spaceXxs;
 
 /** The room's name and dimensions as drawn, without the card behind them. */
 export interface CaptionSize {
@@ -9,7 +10,7 @@ export interface CaptionSize {
 }
 
 /** The first line clear of the view switch and Print, where the caption goes when it does not fit between them. */
-export const CAPTION_ROW = tokens.spaceXl + VIEWS_HEIGHT + tokens.spaceXxs;
+export const CAPTION_ROW = tokens.spaceXl + TOOLS_HEIGHT + tokens.spaceXxs;
 export const CAPTION_GAP = tokens.spaceSm;
 
 /** The caption, once it is too wide for the space between the view switch and Print, null while it fits there or any of the three is still to be measured (sc-208108). */
@@ -49,7 +50,7 @@ export function padFor(rowHeight: number | null): Pad {
 /** Where the caption's row is drawn: on the room's top left corner, and held under the tools and inside the drawing, on its card, once the plan is moved. */
 export function rowPlace(
   size: CaptionSize,
-  v: View,
+  v: RoomView,
   width: number,
   bar: { top: number; bottom: number } | null,
 ): { left: number; top: number; maxWidth: number; over: boolean } {

@@ -5721,18 +5721,18 @@
     "allLeftOutLine": "Todos os itens foram excluídos. Escolha outro evento ou volte ao programa.",
     "add_one": "Adicionar {{count, number}} item",
     "add_other": "Adicionar {{count, number}} itens",
-    "add_many": "Adicionar {{count, number}} itens",
+    "add_many": "Adicionar {{count, number}} de itens",
     "addNone": "Adicionar itens",
     "tickOne": "Selecione pelo menos um item para adicionar.",
     "adding": "A adicionar…",
     "added_one": "Foi adicionado {{count, number}} item.",
     "added_other": "Foram adicionados {{count, number}} itens.",
-    "added_many": "Foram adicionados {{count, number}} itens.",
+    "added_many": "Foram adicionados {{count, number}} de itens.",
     "notAdded": "Não foi adicionado nenhum item. Não houve alterações. Tente novamente.",
     "unconfirmed": "Não foi possível confirmar se os itens foram adicionados. Tente novamente.",
     "changed": "O programa de origem ou os horários deste evento mudaram. Não foi adicionado nenhum item. Esta é a nova pré-visualização.",
     "gone": "Já não é possível abrir esse programa. Não foi adicionado nenhum item. Escolha outro evento.",
-    "filled": "Outra pessoa adicionou itens a este programa enquanto fazia a seleção. Não foram adicionados itens do evento de origem."
+    "filled": "Durante a sua seleção, outra pessoa adicionou itens a este programa. Não foram adicionados itens do evento de origem."
   },
   "runView": {
     "title": "Alinhamento",
@@ -9293,7 +9293,7 @@
     "keysOff": "Os atalhos de uma só tecla estão desativados."
   },
   "service": {
-    "unnamed": "Someone",
+    "unnamed": "Alguém",
     "stage": {
       "toServe": "Por servir",
       "dishing": "A empratar",
@@ -9696,7 +9696,7 @@
         "stationNobody": "Ninguém em {{station}}",
         "stationNobodyLine": "Os pratos estão em comandas por servir",
         "paused": "O tabuleiro de {{waiter}} está em pausa",
-        "pausedUnnamed": "The tray is paused",
+        "pausedUnnamed": "O tabuleiro está em pausa",
         "pausedLine": "{{table}} · em pausa por {{lead}}",
         "giveTo": "Passar a…",
         "team": "Equipa"
@@ -13102,11 +13102,11 @@
     "dueStaff": "Dados da equipa",
     "fixedSays": "Os dados dos convidados e da equipa são eliminados {{period}} após o fim do evento",
     "staffGone": "São eliminados os nomes, as horas e a remuneração de cada membro da equipa, bem como os nomes das pessoas responsáveis pelos itens do programa. O total de horas só é conservado se não permitir identificar quem trabalhou.",
-    "staffServiceGone": "Staff data includes staff names, each person’s hours and pay, names assigned to schedule items and records of who did what during service. This includes who handled guest requests, plates, trays and run-outs. We keep the event’s total hours worked only if it cannot reveal who worked. The service history stays, including times and reasons.",
-    "serviceReport": "To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.",
-    "noServiceReport": "There is no service report to download. We will still erase the staff names recorded for this event.",
-    "openServiceReport": "How service went",
-    "openServiceReportLabel": "How service went, {{event}}",
+    "staffServiceGone": "Os dados da equipa incluem os nomes dos seus membros, as horas e a remuneração de cada pessoa, os nomes das pessoas responsáveis pelos itens do programa e o registo de quem fez o quê durante o serviço. Isto inclui quem tratou dos pedidos dos convidados, dos pratos e dos tabuleiros, e quem assinalou que um item se tinha esgotado ou voltado a ficar disponível. Só conservamos o total de horas trabalhadas no evento se não permitir identificar quem trabalhou. O histórico do serviço mantém-se, com as horas e os motivos.",
+    "serviceReport": "Para conservar os nomes da equipa que constam do relatório do serviço, abra o evento na web. Aceda a Vista geral › Como correu o serviço e selecione Transferir CSV antes da execução.",
+    "noServiceReport": "Não há relatório do serviço para transferir. Ainda assim, apagaremos os nomes da equipa registados neste evento.",
+    "openServiceReport": "Como correu o serviço",
+    "openServiceReportLabel": "Como correu o serviço, {{event}}",
     "staffOwner": "Para guardar os registos da equipa, exporte todos os dados antes da eliminação. Pode descarregar o ficheiro uma só vez, nas 24 horas seguintes à sua preparação.",
     "staffAdmin": "Para guardar os registos da equipa, peça a um proprietário que exporte todos os dados antes da eliminação."
   },
@@ -13122,7 +13122,7 @@
     "downloaded_other": "Transferido {{name}} · {{count, number}} ficheiros CSV",
     "notDownloaded": "Não transferido.",
     "eventLine": "{{event}} · {{day}}",
-    "staffErased": "Staff names were permanently erased.",
+    "staffErased": "Os nomes da equipa foram apagados em definitivo.",
     "header_one": "Início {{start}} · fim {{end}} · Serviços do menu avançados: {{fired}} de {{count, number}}",
     "header_many": "Início {{start}} · fim {{end}} · Serviços do menu avançados: {{fired}} de {{count, number}}",
     "header_other": "Início {{start}} · fim {{end}} · Serviços do menu avançados: {{fired}} de {{count, number}}",

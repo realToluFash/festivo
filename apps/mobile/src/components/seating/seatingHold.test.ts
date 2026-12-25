@@ -4,7 +4,9 @@ import { type ReactNode, act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { besideLeft, rowPlace } from '../../kit/seatingCaption.ts';
 import type { Fingers } from '../../kit/seatingHold.ts';
+import type { RoomCaption } from './SeatingRoomSurface.tsx';
 
 type Props = Record<string, unknown> & { children?: ReactNode };
 
@@ -40,7 +42,7 @@ vi.mock('react-native-svg', () => ({
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../../i18n/index.ts', () => ({ dateLocale: () => 'en' }));
-vi.mock('../Text.tsx', () => ({ Text: () => null }));
+vi.mock('../Text.tsx', () => ({ Text: host }));
 vi.mock('./SeatingMarks.tsx', () => ({ SECTION_INK: {}, presenceInk: () => undefined }));
 vi.mock('./SeatingSegments.tsx', () => ({ SEATING_SEGMENTS_MIN_HEIGHT: 56 }));
 vi.mock('./proposedSeats.ts', () => ({ useProposedSeats: () => null }));
@@ -58,14 +60,16 @@ const touch = (name: 'onTouchStart' | 'onTouchEnd' | 'onTouchCancel', nativeEven
     (drawn.get('seating.roomSurface')?.[name] as (e: unknown) => void)({ nativeEvent });
   });
 
-const render = () =>
+const VIEW = { s: 0.2, ox: 0, oy: 0 };
+
+const render = (caption: RoomCaption | null = null, view = VIEW, width = 800) =>
   act(async () => {
     root.render(
       createElement(SeatingRoomSurface, {
         plan,
         rows: [],
-        view: { s: 0.2, ox: 0, oy: 0 },
-        width: 800,
+        view,
+        width,
         height: 560,
         lit: [],
         chosen: null,
@@ -76,6 +80,7 @@ const render = () =>
         system: 'metric',
         touch: {} as never,
         footTops: [],
+        caption,
         onHold,
       }),
     );
@@ -139,5 +144,40 @@ describe('what holds the page around the plan still (sc-203931)', () => {
     native.holds = true;
     await render();
     expect(plansHeld()).toHaveLength(1);
+  });
+});
+
+describe('the room caption as it is drawn (sc-208108)', () => {
+  const size = { w: 142, h: 18 };
+  const caption: RoomCaption = {
+    line: 'Main hall · 20 m × 15 m',
+    said: 'Main hall',
+    viewsEnd: 286,
+    printStart: 313,
+    size,
+    row: size,
+    bar: null,
+  };
+  const placed = () => {
+    const props = drawn.get('seating.roomCaption');
+
+    return { lines: props?.numberOfLines, at: Object.assign({}, ...(props?.style as object[])) };
+  };
+
+  it('on its own row, whole, where it does not fit beside Print', async () => {
+    const view = { s: 0.19, ox: 300, oy: 102 };
+    await render(caption, view, 412);
+    const { left, top } = rowPlace(size, view, 412, null);
+
+    expect(placed().at).toMatchObject({ left, top });
+    expect(placed().lines).toBeUndefined();
+  });
+
+  it('on one line between the view switch and Print, where it fits', async () => {
+    const view = { s: 0.3, ox: 350, oy: 76 };
+    await render({ ...caption, viewsEnd: 285, printStart: 617, row: null }, view, 717);
+
+    expect(placed().at).toMatchObject({ left: besideLeft(size, 350, 285, 617) });
+    expect(placed().lines).toBe(1);
   });
 });

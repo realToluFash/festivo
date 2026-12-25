@@ -1006,7 +1006,7 @@ final class AuditLogTest extends ApiTestCase
         $export = $this->preparing($organisation, $owner, 0, null, askedAt: $asked);
         $clock = new SteppingClock($asked, 'PT1S', static function (int $reading, DateTimeImmutable $now) use ($export): void {
             if (2 === $reading) {
-                self::service(AuditExportRepository::class)->claimReady($export, 'audit-exports/the-other-try.csv', $now);
+                self::service(AuditExportRepository::class)->claimReady($export, 1, 'audit-exports/the-other-try.csv', $now);
             }
         });
 
@@ -1278,7 +1278,7 @@ final class AuditLogTest extends ApiTestCase
         $files = self::service(PreparedFiles::class);
         $bytes = 0;
 
-        foreach ($files->chunks(self::service(AuditExports::class)->download($organisation, $export->getId()->toRfc4122(), $by)) as $chunk) {
+        foreach ($files->chunks(self::service(AuditExports::class)->download($organisation, $export->getId()->toRfc4122(), $by), 'audit.export_expired') as $chunk) {
             $bytes += Str\Byte\length($chunk);
         }
 

@@ -18,6 +18,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { useKeyboardTop, useKeysCover } from '../../components/keyboardWatch.ts';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { useWindowOrigin } from '../../components/Screen.tsx';
+import { SeatingCaptionSizer } from '../../components/seating/SeatingCaptionSizer.tsx';
 import { SeatingKeysPanel } from '../../components/seating/SeatingKeysPanel.tsx';
 import { SeatingSidePanel } from '../../components/seating/SeatingSidePanel.tsx';
 import { useSeatingKeyboard } from '../../components/seating/useSeatingKeyboard.ts';
@@ -100,7 +101,8 @@ import { COLOURS, OFFLINE_AT } from './SeatingSample.ts';
 import { VIEWS_HEIGHT } from './SeatingTokens.ts';
 import { FailedView, ListView, OfflinePill, PrintSheet, TablesView } from './SeatingViews.tsx';
 import { W, say } from './SeatingWords.ts';
-import { type CaptionSize, captionOnRow, padFor } from './roomCaption.ts';
+import { ShareCard, ShareOverlays } from '../shareTables/Sharing.tsx';
+import { type CaptionSize, captionOnRow, padFor } from '../../kit/seatingCaption.ts';
 import { NO_WIDTHS, stripShown, widthLaid } from '../../kit/seatingStrip.ts';
 
 type Go = (action: Action) => void;
@@ -672,33 +674,6 @@ function RoomOutside({
   );
 }
 
-/** The room's name and dimensions laid out unseen at their full size, so the room knows whether they fit beside its tools. */
-function CaptionSizer({
-  m,
-  width,
-  onSize,
-}: {
-  m: Seating;
-  width: number;
-  onSize: (size: CaptionSize) => void;
-}) {
-  return (
-    <Text
-      size={12.5}
-      weight="semibold"
-      accessible={false}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.captionSizer, { maxWidth: width - 2 * tokens.spaceXl }]}
-      onLayout={({ nativeEvent: { layout } }) =>
-        onSize({ w: Math.ceil(layout.width), h: Math.ceil(layout.height) })
-      }
-    >
-      {roomLine(m)}
-    </Text>
-  );
-}
-
 function RoomArea({
   m,
   go,
@@ -836,7 +811,7 @@ function RoomArea({
     >
       {inside}
       {m.load === 'ready' && m.view === 'Floor plan' && size != null && (
-        <CaptionSizer m={m} width={size.w} onSize={setCaptionSize} />
+        <SeatingCaptionSizer line={roomLine(m)} width={size.w} onSize={setCaptionSize} />
       )}
       {m.load === 'ready' && (
         <RoomOverlays
@@ -1141,13 +1116,16 @@ export function SeatingTablet({
   const { scroller: panelScroll, onScroll: panelScrolled, reveal } = useReveal(0);
   const { scroller: pageScroll, onScroll: pageScrolled, reveal: pageReveal } = useReveal(0);
   const [roomTop, setRoomTop] = useState(0);
+  const [shareHeight, setShareHeight] = useState(0);
+  const uprightMost =
+    m.load === 'ready' && shareHeight > 0 ? UPRIGHT_ROOM - shareHeight - 14 : UPRIGHT_ROOM;
   const [panelNeed, setPanelNeed] = useState(0);
   const formUp =
     keysTop != null &&
     roomTop > 0 &&
     (m.load === 'start' || m.arrange === 'sectionAdd' || m.arrange === 'sectionEdit');
   const roomHeight = formUp
-    ? Math.min(UPRIGHT_ROOM, Math.max(UPRIGHT_ROOM_LEAST, keysTop - roomTop - 14 - panelNeed))
+    ? Math.min(uprightMost, Math.max(UPRIGHT_ROOM_LEAST, keysTop - roomTop - 14 - panelNeed))
     : null;
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
@@ -1169,6 +1147,7 @@ export function SeatingTablet({
           <>
             <Overlays m={m} go={go} />
             <Sheets m={m} go={go} />
+            <ShareOverlays m={m} />
           </>
         }
       >
@@ -1210,6 +1189,9 @@ export function SeatingTablet({
                 {m.spoken != null && <ReadOut words={m.spoken} />}
               </>
             )}
+          </View>
+          <View style={seatingKeyboard.cover > 0 && styles.away}>
+            <ShareCard m={m} place="side" />
           </View>
           <View onLayout={seatingKeyboard.measureBanner}>
             <SeatBanner />
@@ -1261,6 +1243,7 @@ export function SeatingTablet({
         </Title>
         <HeadParts m={m} go={go} />
       </View>
+      <ShareCard m={m} place="upright" onHeight={setShareHeight} />
       {m.load === 'noPlan' ? (
         <NoPlanCard m={m} go={go} event={event} />
       ) : (
@@ -1277,6 +1260,7 @@ export function SeatingTablet({
                 ? styles.uprightGrows
                 : [
                     styles.uprightRoom,
+                    { height: uprightMost },
                     m.fields.focus != null && styles.uprightShort,
                     roomHeight != null && { height: roomHeight },
                   ]
@@ -1302,6 +1286,7 @@ export function SeatingTablet({
         <>
           <Overlays m={m} go={go} />
           <Sheets m={m} go={go} />
+          <ShareOverlays m={m} />
           <SeatBar bottom={Math.max(insets.bottom, tokens.spaceLg)} side={tokens.space5xl} />
         </>
       }
@@ -1403,7 +1388,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceLg,
   },
-  uprightRoom: { height: UPRIGHT_ROOM, borderRadius: tokens.spaceXxl },
+  uprightRoom: { borderRadius: tokens.spaceXxl },
   uprightShort: { height: 380 },
   uprightGrows: { borderRadius: tokens.spaceXxl },
   roomScroll: { flexGrow: 1 },
@@ -1420,7 +1405,6 @@ const styles = StyleSheet.create({
   hint: { maxWidth: 300, textAlign: 'center', lineHeight: 15 * 1.45 },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
   topRight: { position: 'absolute', right: tokens.spaceXl, top: tokens.spaceXl },
-  captionSizer: { position: 'absolute', left: 0, top: 0, opacity: 0, pointerEvents: 'none' },
   startBars: {
     position: 'absolute',
     left: tokens.spaceXl,

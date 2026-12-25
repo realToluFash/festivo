@@ -87,7 +87,8 @@ unavailable base image is a stack that cannot be brought up on a new machine.
 
 Two buckets. `soirely-public` is readable by anybody — an invitation page is opened by a
 guest with no account. `soirely-private` is not, and holds guest imports and support
-attachments.
+attachments. The API's tests use a third, `soirely-private-test`, so a scheduler running on
+the stack never deletes their files.
 
 > **Local storage is more permissive than production.** LocalStack does not enforce a
 > public access block, so an anonymous read of a private object succeeds here and would be

@@ -140,8 +140,8 @@ final readonly class AuditExports
             return;
         }
 
-        if (!$this->auditExportRepository->claimReady($export, $key, $this->clock->now())) {
-            $this->preparedFiles->discard($key);
+        if (!$this->auditExportRepository->claimReady($export, $attempt, $key, $this->clock->now())) {
+            $this->preparedFiles->discardUnfinished($key);
 
             return;
         }

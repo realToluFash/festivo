@@ -33,8 +33,10 @@ import {
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { fieldText, metricUnit, readField, tableSizeText } from '../../kit/seatingArrange.ts';
+import { type CaptionSize, captionOnRow, padFor } from '../../kit/seatingCaption.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import {
+  type Pad,
   type RoomView,
   SMALL_MAP_FROM,
   fitRoom,
@@ -72,6 +74,7 @@ import { CardSays, GlassStep, OnCard, StepButton, SummaryCard } from '../Summary
 import { LayoutPreview, LayoutsPanel, useLayoutsPick } from './SeatingLayoutsPick.tsx';
 import { BareShapeTile, SeatIcon } from './SeatingMarks.tsx';
 import { SeatingArrangePanel } from './SeatingArrangePanel.tsx';
+import { SeatingCaptionSizer } from './SeatingCaptionSizer.tsx';
 import { SeatingKeysPanel } from './SeatingKeysPanel.tsx';
 import { SeatingMiniMap } from './SeatingMiniMap.tsx';
 import { SeatingPeopleList, SeatingPresence } from './SeatingPresence.tsx';
@@ -886,6 +889,10 @@ function RoomPlan({
   const side = (cm: number) => sideWords(t, dateLocale(), cm, system);
   const choiceRow = choice == null ? null : (rows.find((row) => row.id === choice.id) ?? null);
   const size = { width: side(plan.widthCm), roomLength: side(plan.lengthCm) };
+  const [captionSize, setCaptionSize] = useState<CaptionSize | null>(null);
+  const captionRow = out ? null : captionOnRow(captionSize, viewsEnd, printStart);
+  const rowHeight = captionRow?.h ?? null;
+  const pad = useMemo(() => padFor(rowHeight), [rowHeight]);
   const caption: RoomCaption = {
     line:
       plan.roomName == null
@@ -897,6 +904,8 @@ function RoomPlan({
         : t('seating.roomGroup', { ...size, name: plan.roomName }),
     viewsEnd,
     printStart,
+    size: captionSize,
+    row: captionRow,
     bar,
   };
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
@@ -908,14 +917,17 @@ function RoomPlan({
   const [mapTop, setMapTop] = useState<number | null>(null);
   const [menu, setMenu] = useAddMenu(!adds || !editable);
   const roomKey = `${plan.id}.${plan.widthCm}.${plan.lengthCm}`;
-  const fittedFor = useRef<string | null>(null);
+  const fitted = useRef<{ key: string; pad: Pad; view: RoomView } | null>(null);
 
   useEffect(() => {
     if (box == null) return;
-    if (fittedFor.current === roomKey && view != null) return;
-    fittedFor.current = roomKey;
-    setView(fitRoom(box, plan));
-  }, [box, roomKey, plan, view]);
+    const last = fitted.current;
+    const unmoved = last != null && last.view === view;
+    if (view != null && last?.key === roomKey && (last.pad === pad || !unmoved)) return;
+    const next = fitRoom(box, plan, pad);
+    fitted.current = { key: roomKey, pad, view: next };
+    setView(next);
+  }, [box, roomKey, plan, view, pad]);
 
   const touch = useMemo(
     () => ({
@@ -999,7 +1011,11 @@ function RoomPlan({
       <RoundTool
         label={t('seating.fit')}
         name="fit"
-        onPress={() => setView(fitRoom(box, plan))}
+        onPress={() => {
+          const next = fitRoom(box, plan, pad);
+          fitted.current = { key: roomKey, pad, view: next };
+          setView(next);
+        }}
         testID="seating.fit"
       />
     </View>
@@ -1030,6 +1046,9 @@ function RoomPlan({
           rings={rings}
           onHold={onHold}
         />
+      )}
+      {!out && box != null && (
+        <SeatingCaptionSizer line={caption.line} width={box.w} onSize={setCaptionSize} />
       )}
       {!out && adds && (
         <View

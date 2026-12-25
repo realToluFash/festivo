@@ -57,6 +57,7 @@ import { Sheets, tile } from './SeatingSheets.tsx';
 import { Overlays } from './SeatingTablet.tsx';
 import { FailedView } from './SeatingViews.tsx';
 import { W, say } from './SeatingWords.ts';
+import { ShareCard, ShareOverlays } from '../shareTables/Sharing.tsx';
 
 type Go = (action: Action) => void;
 
@@ -292,6 +293,7 @@ function Body({ m, go }: { m: Seating; go: Go }) {
           {W.readOnly}
         </Text>
       )}
+      <ShareCard m={m} place="phone" />
       <RoomCard m={m} lit={lit} />
       <Without m={m} go={go} />
       <Segments
@@ -392,6 +394,7 @@ export function SeatingPhone({
         <>
           <Sheets m={m} go={go} />
           <Overlays m={m} go={go} />
+          <ShareOverlays m={m} />
           {!guest && !barInPage && (
             <SeatBar
               bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + undoRoom}

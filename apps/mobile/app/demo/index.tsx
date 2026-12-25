@@ -145,6 +145,7 @@ import { isStopState } from '../../src/demo/messages/StopWriting.ts';
 import { isSoirelyStopState } from '../../src/demo/messages/SoirelyStop.ts';
 import { isReasonState } from '../../src/demo/messages/TrySms.ts';
 import { SEATING_BOARDS } from '../../src/demo/seating/SeatingBoards.ts';
+import { SHARE_BOARDS } from '../../src/demo/shareTables/shareTables.ts';
 import { RUN_BOARDS, RUN_READ_BOARDS } from '../../src/demo/runView/runViewModel.ts';
 import { LOCK_CARD_BOARDS } from '../../src/demo/night/lockCard.ts';
 import { MY_NIGHT_BOARDS } from '../../src/demo/myNight/myNightModel.ts';
@@ -3798,6 +3799,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       ...STAFF_STOP_BOARDS,
       ...BRIEFING_STOP_BOARDS,
     ].map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Share tables with guests (sc-209020) · Overview and Seating, phone, tablet portrait and landscape',
+    boards: SHARE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Seating · A The room',

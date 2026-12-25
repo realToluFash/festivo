@@ -4084,7 +4084,7 @@
     "placesFree_other": "{{free, number}} sur {{count, number}} places libres"
   },
   "service": {
-    "unnamed": "Someone",
+    "unnamed": "Quelqu’un",
     "stage": {
       "toServe": "À servir",
       "dishing": "En dressage",
@@ -4635,7 +4635,7 @@
         "stationNobody": "Personne à {{station}}",
         "stationNobodyLine": "Ses plats sont dans des commandes à servir",
         "paused": "Le plateau de {{waiter}} est en pause",
-        "pausedUnnamed": "The tray is paused",
+        "pausedUnnamed": "Le plateau est en pause",
         "pausedLine": "{{table}} · mis en pause par {{lead}}",
         "giveTo": "Donner à…",
         "team": "Équipe"
@@ -7610,7 +7610,7 @@
     "failed": "Le déroulé du service n’a pas pu être chargé.",
     "tryAgain": "Réessayer",
     "eventLine": "{{event}} · {{day}}",
-    "staffErased": "Staff names were permanently erased.",
+    "staffErased": "Les noms du personnel ont été définitivement supprimés.",
     "header_one": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",
     "header_many": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",
     "header_other": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",

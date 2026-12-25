@@ -282,9 +282,13 @@ function ScheduleView({
   const main = t('schedule.main');
   const items = schedule.items;
   const days = daysOf(event.startsAt, schedule);
-  const [chosenDay, setDay] = useState<string>(
-    () => (arrival?.kind === 'added' ? arrival.day : days[0]) ?? '',
-  );
+  const [chosenDay, setDay] = useState<string>(() => {
+    if (arrival?.kind === 'added') return arrival.day;
+    const filled =
+      arrival?.kind === 'filled' ? days.find((one) => itemsOn(items, one).length > 0) : null;
+
+    return filled ?? days[0] ?? '';
+  });
   const [panel, setPanel] = useState<Panel>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [pressed, setPressed] = useState(false);

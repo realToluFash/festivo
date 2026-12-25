@@ -212,6 +212,15 @@ function seatEveryone(m: Seating): Seating {
   }, m);
 }
 
+/** sc-209020: everyone seated but one guest coming alone. */
+export function oneUnseated(m: Seating): Seating {
+  const last = m.tray.find((party) => partySize(party) === 1);
+  if (last == null) return m;
+  const others = seatEveryone({ ...m, tray: m.tray.filter((party) => party !== last) });
+
+  return settled({ ...others, tray: [last] });
+}
+
 /** sc-5223: the household coming without its named guest, first in Without a seat; or, with its named companions seated, only its unnamed place. */
 function household(m: Seating, placeLeft: boolean): Seating {
   if (!placeLeft) return { ...m, tray: [CHIEF_HOUSEHOLD, ...m.tray] };

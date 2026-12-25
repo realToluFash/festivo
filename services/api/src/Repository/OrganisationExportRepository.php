@@ -7,10 +7,13 @@ namespace App\Repository;
 use App\Entity\Organisation;
 use App\Entity\OrganisationExport;
 use App\Enum\OrganisationExportStatus;
+use DateInterval;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
+use Psl\Type;
 use Symfony\Component\Uid\Uuid;
 
 /** @extends ServiceEntityRepository<OrganisationExport> */
@@ -59,13 +62,17 @@ final class OrganisationExportRepository extends ServiceEntityRepository
             ->getResult();
     }
 
-    /** Counts a try as this one's, once: false when the export is no longer preparing or another try started after `$triedBefore`. */
+    /** Counts a try as this one's, once: false when the export is no longer preparing, another try started after `$triedBefore`, or one holds the row, as a try writing a long table does. */
     public function claimTry(OrganisationExport $export, DateTimeImmutable $at, DateTimeImmutable $triedBefore): bool
     {
         $claimed = $this->getEntityManager()->getConnection()->executeStatement(
             <<<'SQL'
                 UPDATE organisation_exports SET attempts = attempts + 1, attempted_at = :at, updated_at = :at
-                WHERE id = :id AND status = :preparing AND (attempted_at IS NULL OR attempted_at <= :before)
+                WHERE id = (
+                    SELECT id FROM organisation_exports
+                    WHERE id = :id AND status = :preparing AND (attempted_at IS NULL OR attempted_at <= :before)
+                    FOR UPDATE SKIP LOCKED
+                )
                 SQL,
             ['at' => $at, 'id' => $export->getId()->toRfc4122(), 'preparing' => OrganisationExportStatus::Preparing->value, 'before' => $triedBefore],
             ['at' => Types::DATETIME_IMMUTABLE, 'before' => Types::DATETIME_IMMUTABLE],
@@ -76,6 +83,19 @@ final class OrganisationExportRepository extends ServiceEntityRepository
         }
 
         return 1 === $claimed;
+    }
+
+    /** The try numbered `$attempt` is still writing or uploading, so no run takes it for stopped. */
+    public function working(OrganisationExport $export, int $attempt, DateTimeImmutable $at): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            <<<'SQL'
+                UPDATE organisation_exports SET attempted_at = :at
+                WHERE id = :id AND status = :preparing AND attempts = :attempt
+                SQL,
+            ['at' => $at, 'id' => $export->getId()->toRfc4122(), 'preparing' => OrganisationExportStatus::Preparing->value, 'attempt' => $attempt],
+            ['at' => Types::DATETIME_IMMUTABLE],
+        );
     }
 
     /** Marks the download used, once: false when another request already did. */
@@ -97,13 +117,43 @@ final class OrganisationExportRepository extends ServiceEntityRepository
         return 1 === $claimed;
     }
 
-    /** Marks it Ready with its archive, once: false when another try already finished it. */
-    public function claimReady(OrganisationExport $export, string $archiveKey, DateTimeImmutable $at): bool
+    /**
+     * @param non-empty-list<string> $ids
+     *
+     * @return int how many were not used already
+     */
+    public function markUsed(array $ids, DateTimeImmutable $at): int
+    {
+        return Type\int()->coerce($this->getEntityManager()->getConnection()->executeStatement(
+            <<<'SQL'
+                UPDATE organisation_exports SET downloaded_at = :at, updated_at = :at
+                WHERE id IN (:ids) AND status = :ready AND downloaded_at IS NULL
+                SQL,
+            ['at' => $at, 'ids' => $ids, 'ready' => OrganisationExportStatus::Ready->value],
+            ['at' => Types::DATETIME_IMMUTABLE, 'ids' => ArrayParameterType::STRING],
+        ));
+    }
+
+    /** Marks it Ready with its archive, once: false when it is finished already, or a later try took over, since the prune may delete an earlier try's archive at any moment. */
+    public function claimReady(OrganisationExport $export, int $attempt, string $archiveKey, DateTimeImmutable $at): bool
     {
         return $this->claimFinish($export, <<<'SQL'
             UPDATE organisation_exports SET status = :status, archive_key = :key, ready_at = :at, updated_at = :at
-            WHERE id = :id AND status = :preparing
-            SQL, OrganisationExportStatus::Ready, $at, ['key' => $archiveKey]);
+            WHERE id = :id AND status = :preparing AND attempts = :attempt
+            SQL, OrganisationExportStatus::Ready, $at, ['key' => $archiveKey, 'attempt' => $attempt]);
+    }
+
+    /** Read in one statement, so an export turning ready is seen as preparing or as ready and never as neither. */
+    public function findHeldFiles(DateTimeImmutable $now): HeldExportFiles
+    {
+        return HeldExportFiles::fromRows($this->getEntityManager()->getConnection()->fetchAllAssociative(
+            <<<'SQL'
+                SELECT id, status, attempts, archive_key AS file_key FROM organisation_exports
+                WHERE status = :preparing OR (status = :ready AND downloaded_at IS NULL AND ready_at > :readyAfter)
+                SQL,
+            ['preparing' => OrganisationExportStatus::Preparing->value, 'ready' => OrganisationExportStatus::Ready->value, 'readyAfter' => $now->sub(new DateInterval(OrganisationExport::LINK_LIFETIME))],
+            ['readyAfter' => Types::DATETIME_IMMUTABLE],
+        ));
     }
 
     /** Marks it Didn't finish once it has had its tries, unless another try finished it first. */
@@ -116,7 +166,7 @@ final class OrganisationExportRepository extends ServiceEntityRepository
                 SQL, OrganisationExportStatus::Failed, $at);
     }
 
-    /** @param array<string, string> $more */
+    /** @param array<string, int|string> $more */
     private function claimFinish(OrganisationExport $export, string $sql, OrganisationExportStatus $status, DateTimeImmutable $at, array $more = []): bool
     {
         $claimed = $this->getEntityManager()->getConnection()->executeStatement(
