@@ -62,6 +62,7 @@ import {
   type Seating,
   type ViewName,
   addBarShown,
+  askingFor,
   editable,
   itemOf,
   length,
@@ -611,9 +612,9 @@ function RoomOutside({
   const passSharing = useEffectEvent(() =>
     column.current?.scrollTo({ y: sharingHeight, animated: !reduced }),
   );
-  const asks = (m.picked != null || m.placing != null) && sharingHeight > 0;
+  const asks = sharingHeight > 0 ? askingFor(m) : null;
   useEffect(() => {
-    if (asks) passSharing();
+    if (asks != null) passSharing();
   }, [asks]);
   const controls = (ready || m.load === 'loading') && (
     <View style={styles.stripPinned}>

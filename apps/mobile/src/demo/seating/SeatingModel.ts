@@ -796,6 +796,11 @@ export function addBarShown(m: Seating): boolean {
   return !m.readOnly && m.picked == null;
 }
 
+/** The guest picked or the table being placed: what the room waits on a tap for. */
+export function askingFor(m: Seating): string | null {
+  return m.picked ?? m.placing;
+}
+
 export function handlesLive(m: Seating): boolean {
   return arrangeable(m) && m.tab === 'Arrange';
 }

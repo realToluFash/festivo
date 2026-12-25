@@ -3,6 +3,10 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { reduce } from './SeatingActs.ts';
+import { askingFor } from './SeatingModel.ts';
+import { startOf } from './SeatingStart.ts';
+
 describe('the way back to the strip (sc-204115)', () => {
   const read = (file: string) => readFileSync(join(__dirname, file), 'utf8');
 
@@ -62,6 +66,40 @@ describe('the room takes its strip from the widths it lays out (sc-204115)', () 
       /\{!strip\.shown && \(\s*<View[^\n]*>\s*<ShareCard m=\{m\} place="side" \/>/,
     );
     expect(tablet.match(/place="side"/g)).toHaveLength(1);
+  });
+
+  it('asks anew for each guest picked and each kind of table placed (#209766)', () => {
+    const start = startOf(null, 'landscape');
+    const first = reduce(start, { type: 'pick', id: 'lucia' });
+    const second = reduce(first, { type: 'pick', id: 'amaka' });
+    const round = reduce(start, { type: 'startPlacing', kind: 'round' });
+    const rect = reduce(round, { type: 'startPlacing', kind: 'rect' });
+
+    expect([start, first, second, round, rect].map(askingFor)).toEqual([
+      null,
+      'lucia',
+      'amaka',
+      'round',
+      'rect',
+    ]);
+    expect(askingFor(reduce(second, { type: 'cancelPick' }))).toBeNull();
+    expect(askingFor(reduce(rect, { type: 'stopPlacing' }))).toBeNull();
+  });
+
+  it('scrolls the column past the sharing card at each ask, once the card is measured (#209766)', () => {
+    const outside = body('RoomOutside');
+
+    expect(outside).toContain(
+      'column.current?.scrollTo({ y: sharingHeight, animated: !reduced }),',
+    );
+    expect(outside).toContain('const asks = sharingHeight > 0 ? askingFor(m) : null;');
+    expect(outside).toMatch(
+      /useEffect\(\(\) => \{\s*if \(asks != null\) passSharing\(\);\s*\}, \[asks\]\);/,
+    );
+    expect(outside).toMatch(/<ScrollView\s+ref=\{column\}/);
+    expect(outside).toContain(
+      'onLayout={(e) => setSharingHeight(e.nativeEvent.layout.height)}>{sharing}<',
+    );
   });
 
   it('keeps each width under its own name', () => {
