@@ -24,7 +24,6 @@ class AccountDeletion
 {
     use Timestampable;
 
-    /** What the receipt promises. */
     public const string PROMISED_WITHIN = 'P30D';
 
     /** What Soirely holds itself to, two days inside the promise. */

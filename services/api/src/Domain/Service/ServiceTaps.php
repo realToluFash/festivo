@@ -215,7 +215,7 @@ final readonly class ServiceTaps
             $user->getName(),
             ...Vec\map($unlinked, static fn (array $entry): string => $entry['name']),
             ...Vec\map($theirs, static fn (StaffMember $entry): string => $entry->getFullName()),
-            ...$this->namesBeside($event, $ids),
+            ...$this->namesBeside($event, ...$ids),
         ], static fn (string $name): bool => '' !== $name);
         $forgotten = static fn (string $name, ?string $id): string => Iter\contains(null === $id ? $names : $ids, $id ?? $name) ? '' : $name;
         $taps = Type\vec(Type\shape(['id' => Type\string(), 'answer' => Type\nullable(Type\string()), 'refused' => Type\nullable(Type\string())]))->coerce($this->connection->fetchAllAssociative(
@@ -251,12 +251,8 @@ final readonly class ServiceTaps
         }
     }
 
-    /**
-     * @param list<string> $ids
-     *
-     * @return list<string> what the kept answers call them, which the host may have changed since
-     */
-    private function namesBeside(Event $event, array $ids): array
+    /** @return list<string> what the kept answers call them, which the host may have changed since */
+    private function namesBeside(Event $event, string ...$ids): array
     {
         return Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
             <<<'SQL'
@@ -265,7 +261,7 @@ final readonly class ServiceTaps
                      jsonb_path_query(COALESCE(answer, refused)::jsonb, '$.** ? (@.id == $ids[*]).name ? (@.type() == "string")', CAST(:ids AS jsonb)) AS found(name)
                 WHERE event_id = :event
                 SQL,
-            ['event' => $event->getId()->toRfc4122(), 'ids' => Json\encode(['ids' => $ids])],
+            ['event' => $event->getId()->toRfc4122(), 'ids' => Json\encode(['ids' => Vec\values($ids)])],
         ));
     }
 
