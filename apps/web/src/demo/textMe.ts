@@ -291,6 +291,7 @@ export interface CardStart {
     waiting: readonly string[];
   };
   changing?: boolean;
+  stoppedInForm?: boolean;
   country?: string;
   typed?: string;
   check?: boolean;
@@ -472,6 +473,14 @@ export const TEXT_ME_STATES = {
     typed: TYPED,
     refusal: 'country',
   }),
+  changeStopped: state(
+    '7e Change number: a STOP from +44 •••• 0142 while the new number is typed',
+    { step: 'entering', stoppedInForm: true, typed: '07700 9006' },
+  ),
+  changeCodeStopped: state(
+    '7f Change number: a STOP from +44 •••• 0142 after the new number’s code was sent',
+    { step: 'code', stoppedInForm: true, typed: '07700 900677', pending: NEW_NUMBER },
+  ),
   stopped: state('8 Stopped: Texts stopped., Text me again', { step: 'stopped' }),
   cantSend: state('9 Can’t send, texts off: in place of Text me', { step: 'cantSend' }),
   offline: state(
@@ -538,6 +547,10 @@ export const TEXT_ME_PAGES: readonly { name: string; states: readonly DemoLink[]
       ...(['es', 'fr', 'pt'] as const).map((lang) => ({
         to: `${textAt('onWaitingBoth')}&lang=${lang}`,
         name: `6f Each text waiting for credits, read in ${lang}`,
+      })),
+      ...(['es', 'fr', 'pt'] as const).map((lang) => ({
+        to: `${textAt('changeStopped')}&lang=${lang}`,
+        name: `7e The stopped line and the heading, read in ${lang}`,
       })),
     ],
   },

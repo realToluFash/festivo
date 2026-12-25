@@ -28,6 +28,8 @@ export interface Card {
   step: Step;
   on: OnNumber | null;
   changing: boolean;
+  /** A STOP turned the old number off during Change number, and the change goes on (sc-209657). */
+  stoppedInForm: boolean;
   country: string;
   typed: string;
   numberLine: string | null;
@@ -51,6 +53,7 @@ function cardOf(start: CardStart): Card {
     step: start.step,
     on: start.on == null ? null : { ...start.on },
     changing: start.changing ?? false,
+    stoppedInForm: start.stoppedInForm ?? false,
     country,
     typed: start.typed ?? '',
     numberLine: checked,
@@ -64,6 +67,22 @@ function cardOf(start: CardStart): Card {
     answer: 'ok',
     round: 0,
     focus: null,
+  };
+}
+
+const IN_FORM: ReadonlySet<Step> = new Set(['entering', 'code', 'unreachable']);
+
+/** A STOP sent from the number: a change under way keeps its step and what was typed, anything else is Stopped. */
+export function afterStop(card: Card, said: string): Partial<Card> {
+  const stoppedInForm = card.changing && IN_FORM.has(card.step);
+
+  return {
+    step: stoppedInForm ? card.step : 'stopped',
+    stoppedInForm,
+    on: null,
+    changing: false,
+    press: null,
+    said,
   };
 }
 

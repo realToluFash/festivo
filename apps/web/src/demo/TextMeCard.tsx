@@ -24,7 +24,7 @@ import {
   waitingSaid,
 } from './textMe.ts';
 import './textMe.css';
-import type { Card, Press } from './useTextMe.ts';
+import { type Card, type Press, afterStop } from './useTextMe.ts';
 
 const COUNTRY_CHOICES = COUNTRIES.filter(({ code }) => callingCode(code) != null);
 
@@ -74,10 +74,11 @@ export function TextMeCard({
 
   const kept = card.on == null ? '' : maskedNumber(card.on.e164);
 
-  function startEntering(changing: boolean): void {
+  function startEntering(changing: boolean, stoppedInForm = false): void {
     set({
       step: 'entering',
       changing,
+      stoppedInForm,
       typed: '',
       numberLine: null,
       refusal: null,
@@ -89,8 +90,9 @@ export function TextMeCard({
 
   function leave(): void {
     set({
-      step: card.on == null ? 'off' : 'on',
+      step: card.on != null ? 'on' : card.stoppedInForm ? 'stopped' : 'off',
       changing: false,
+      stoppedInForm: false,
       numberLine: null,
       refusal: null,
       press: null,
@@ -165,6 +167,7 @@ export function TextMeCard({
       step: 'on',
       on: number,
       changing: false,
+      stoppedInForm: false,
       pending: null,
       typed: '',
       press: null,
@@ -302,7 +305,7 @@ export function TextMeCard({
                 <button
                   className="button button-primary tm-button tm-primary"
                   type="button"
-                  onClick={() => startEntering(card.changing)}
+                  onClick={() => startEntering(card.changing, card.stoppedInForm)}
                 >
                   {W.changeIt}
                 </button>
@@ -321,7 +324,7 @@ export function TextMeCard({
               onRight={turnedOn}
               onCredits={creditsShort}
               onResend={() => sendCode(true)}
-              onChange={() => startEntering(card.changing)}
+              onChange={() => startEntering(card.changing, card.stoppedInForm)}
             />
           )}
           {card.step === 'kept' && (
@@ -372,7 +375,7 @@ function Head({ card, line, words }: { card: Card; line: TextLine; words: OnWord
 
   return (
     <>
-      {card.step === 'stopped' && (
+      {(card.step === 'stopped' || card.stoppedInForm) && (
         <p className="tm-text tm-aside">
           <Glyph name="slash" size={22} weight={2.2} />
           {words.stopped}
@@ -686,9 +689,8 @@ export function TextMeDemo({
           <button
             type="button"
             className="rv-act"
-            onClick={() =>
-              set({ step: 'stopped', on: null, changing: false, press: null, said: words.stopped })
-            }
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => set(afterStop(card, words.stopped))}
           >
             STOP from the number
           </button>
