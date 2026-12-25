@@ -249,7 +249,7 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
       )}
 
       {step.kind === 'delete' && (
-        <Delete organisation={organisation} onKeep={() => rest('delete')} />
+        <Delete organisation={organisation} onlyOwner={onlyOwner} onKeep={() => rest('delete')} />
       )}
     </section>
   );
@@ -660,7 +660,15 @@ function OnlyOwner({
   );
 }
 
-function Delete({ organisation, onKeep }: { organisation: Membership; onKeep: () => void }) {
+function Delete({
+  organisation,
+  onlyOwner,
+  onKeep,
+}: {
+  organisation: Membership;
+  onlyOwner: boolean;
+  onKeep: () => void;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [preview, setPreview] = useState<Preview>({ kind: 'counting' });
@@ -759,6 +767,11 @@ function Delete({ organisation, onKeep }: { organisation: Membership; onKeep: ()
               )}
               {preview.kind === 'failed' && <p>{t('ownership.deleteUncounted')}</p>}
             </div>
+            {onlyOwner && (
+              <p>
+                {t('deleteAccount.restore')} <strong>{t('deleteAccount.restoreOnly')}</strong>
+              </p>
+            )}
           </div>
           {preview.kind === 'failed' && (
             <button

@@ -1805,6 +1805,8 @@ export interface ClientOptions {
   onSignedIn?: () => void | Promise<void>;
   /** Called when the API refuses a request because the account is behind an onboarding gate. */
   onGate?: (gate: Gate) => void;
+  /** Called when a sign-in was right but its account is being deleted, with the day it is gone by (sc-206806). */
+  onBeingDeleted?: (by: string | null) => void;
   fetch?: typeof fetch;
   /** Fed every response's `Date` header; the shared one unless a test gives its own (sc-3585). */
   clock?: ServerClock;
@@ -1899,7 +1901,7 @@ export class ApiClient {
         this.options.onGate?.(error.code as Gate);
       }
 
-      throw error;
+      throw this.told(error);
     }
 
     return response;
@@ -10420,10 +10422,16 @@ export class ApiClient {
     });
   }
 
+  private told(error: ApiError): ApiError {
+    if (error.is('account_being_deleted')) this.options.onBeingDeleted?.(error.problem.by ?? null);
+
+    return error;
+  }
+
   private async issued(
     response: Response,
   ): Promise<{ tokens: IssuedTokens; body: Record<string, unknown> }> {
-    if (!response.ok) throw new ApiError(await toProblem(response), response);
+    if (!response.ok) throw this.told(new ApiError(await toProblem(response), response));
 
     const body: unknown = await response.json();
     const tokens = asIssuedTokens(body, this.delivery());

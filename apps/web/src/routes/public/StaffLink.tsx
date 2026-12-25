@@ -7,7 +7,7 @@ import {
 import { formatWallClock, wallOfZoned } from '@soirely/domain';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams, useSearchParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 
 import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
@@ -206,6 +206,7 @@ function Shown({ load }: { load: Load }) {
         body={t('staffLink.goneBody')}
         next={t('staffLink.goneNext')}
         foot={t('staffLink.foot')}
+        over
       />
     );
   if (load.window.state === 'ended')
@@ -215,6 +216,7 @@ function Shown({ load }: { load: Load }) {
         body={t('staffLink.endedBody')}
         next={t('staffLink.endedNext')}
         foot={t('staffLink.foot')}
+        over
       />
     );
   if (load.window.state === 'not_yet') {
@@ -350,18 +352,30 @@ function Ended({
   body,
   next,
   foot,
+  over = false,
 }: {
   title: string;
   body: string;
   next: string;
   foot: string;
+  /** Their access is over, so the way to delete the account is here and no longer on their night (sc-206806). */
+  over?: boolean;
 }) {
+  const { t } = useTranslation();
+
   return (
     <>
       <div className="wl-card">
         <h1 className="wl-title">{title}</h1>
         <p>{body}</p>
         <p>{next}</p>
+        {over && (
+          <p>
+            <Link className="myn-delete-link" to="/delete-account">
+              {t('deleteAccount.public.title')}
+            </Link>
+          </p>
+        )}
       </div>
       <p className="wl-foot">{foot}</p>
     </>

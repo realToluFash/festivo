@@ -6,7 +6,7 @@
  * is not read until boot — passing the value here would capture whatever it was
  * before load() ran, which is nothing.
  */
-import { ApiClient } from '@soirely/api-client';
+import { ApiClient, type ClientOptions } from '@soirely/api-client';
 import { connection } from '@soirely/domain';
 
 import { config } from './config.ts';
@@ -19,10 +19,23 @@ export const SIGNED_OUT = 'soirely:signed-out';
 
 export const GATED = 'soirely:gated';
 
-export const api = new ApiClient({
+export const BEING_DELETED = 'soirely:being-deleted';
+
+const shared: ClientOptions = {
   baseUrl: () => config().apiBaseUrl,
   locale: () => dateLocale(),
   timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+  // Every request tells the offline band whether Soirely answered (sc-22586).
+  fetch: (input, init) => {
+    const answer = fetch(input, { ...init, referrerPolicy: 'strict-origin' });
+    connection.observe(answer, init);
+
+    return answer;
+  },
+};
+
+export const api = new ApiClient({
+  ...shared,
   tokens,
   refreshTokenIn: 'cookie',
   onSignedOut: (why) => {
@@ -33,14 +46,24 @@ export const api = new ApiClient({
   onGate: () => {
     window.dispatchEvent(new Event(GATED));
   },
-  // Every request tells the offline band whether Soirely answered (sc-22586).
-  fetch: (input, init) => {
-    const answer = fetch(input, { ...init, referrerPolicy: 'strict-origin' });
-    connection.observe(answer, init);
-
-    return answer;
+  onBeingDeleted: (by) => {
+    window.dispatchEvent(new CustomEvent(BEING_DELETED, { detail: by }));
   },
 });
+
+/** The API on a token of its own, which never becomes this browser's session (sc-206806). */
+export function apiAs(token: string): ApiClient {
+  return new ApiClient({
+    ...shared,
+    tokens: {
+      access: () => token,
+      refresh: () => null,
+      save: () => undefined,
+      clear: () => undefined,
+    },
+    refreshTokenIn: 'body',
+  });
+}
 
 window.addEventListener('offline', () => connection.deviceOffline());
 window.addEventListener('online', () => connection.deviceOnline());

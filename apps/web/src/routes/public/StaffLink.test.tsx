@@ -119,6 +119,10 @@ describe('A person’s own link (sc-3912)', () => {
     ).toBeTruthy();
     expect(screen.queryByText(/stopped working/u)).toBeNull();
     expect(screen.getByText('Nothing stays on this device.')).toBeTruthy();
+    // Their access is over, so this is the only way left to the deletion (sc-206806).
+    expect(
+      screen.getByRole('link', { name: 'Delete your Soirely account' }).getAttribute('href'),
+    ).toBe('/delete-account');
   });
 
   it('says only that an unknown, replaced or removed link does not work', async () => {

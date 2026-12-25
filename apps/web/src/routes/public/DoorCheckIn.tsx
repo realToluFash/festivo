@@ -695,6 +695,11 @@ export function LinkGone() {
           <h1 className="ci-title">{t('staffLink.goneTitle')}</h1>
           <p>{t('staffLink.goneBody')}</p>
           <p>{t('staffLink.goneNext')}</p>
+          <p>
+            <Link className="myn-delete-link" to="/delete-account">
+              {t('deleteAccount.public.title')}
+            </Link>
+          </p>
         </div>
         <p className="ci-foot">{t('staffLink.foot')}</p>
       </div>
