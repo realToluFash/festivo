@@ -1,0 +1,710 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  ARROW_STEP,
+  CARD_DESCRIBED,
+  DESCRIBED,
+  FILLED,
+  FRAME_RATIO,
+  type Flow,
+  type Framing,
+  MOVED,
+  NO_COVER,
+  PHOTOS,
+  type Photo,
+  STATES,
+  STATE_ORDER,
+  ZOOM_MOST,
+  acted,
+  adjusting,
+  atPosition,
+  blurLine,
+  coverHref,
+  coverRowLine,
+  coverStateOf,
+  coverToSave,
+  cropAcross,
+  cropWindow,
+  describedAs,
+  done,
+  drawn,
+  editorCancelled,
+  editorDiscarded,
+  editorKept,
+  failsOf,
+  fillScale,
+  flowOf,
+  frameAcross,
+  framed,
+  guestsMayOpen,
+  handsOf,
+  hasMoved,
+  held,
+  isDraft,
+  keyed,
+  moved,
+  opened,
+  opensAtEnd,
+  partCancelled,
+  partChanged,
+  partVerb,
+  photoActions,
+  picked,
+  pinched,
+  railShare,
+  reach,
+  removed,
+  reopened,
+  room,
+  save,
+  saveAnswered,
+  saveFails,
+  saysWebsiteUnderChange,
+  saysWhatGuestsLose,
+  showsStale,
+  showsSwitch,
+  shownCover,
+  startOf,
+  stepped,
+  uploadAnswer,
+  uploadAnswered,
+  zoomAtShare,
+  zoomValue,
+  zoomed,
+  zoomsIn,
+  zoomsOut,
+} from './coverEditorRules.ts';
+
+const { wide, tall, square, tiny, card } = PHOTOS;
+
+function filledAtEveryEdge(photo: Photo, framing: Framing) {
+  const crop = cropWindow(photo, framing);
+
+  expect(crop.left).toBeGreaterThanOrEqual(-1e-6);
+  expect(crop.top).toBeGreaterThanOrEqual(-1e-6);
+  expect(crop.left + crop.across).toBeLessThanOrEqual(photo.across + 1e-6);
+  expect(crop.top + crop.down).toBeLessThanOrEqual(photo.down + 1e-6);
+}
+
+describe('initial fill', () => {
+  it('fills the frame’s width with a photo wider than tall enough, and its height with a panorama', () => {
+    expect(drawn(wide, 1)).toEqual({ across: 1, down: 0.75 });
+    expect(drawn(tall, 1).across).toBe(1);
+    expect(drawn({ across: 4000, down: 1000 }, 1).down).toBeCloseTo(FRAME_RATIO);
+    expect(drawn({ across: 1920, down: 1080 }, 1)).toEqual({ across: 1, down: FRAME_RATIO });
+  });
+
+  it('opens centred with nothing moved', () => {
+    expect(hasMoved(FILLED)).toBe(false);
+    expect(cropWindow(wide, FILLED)).toEqual({ left: 0, top: 378, across: 4032, down: 2268 });
+  });
+
+  it('is never smaller than the frame, whatever the photo', () => {
+    for (const photo of [wide, tall, square, tiny, card]) {
+      expect(drawn(photo, 1).across).toBeGreaterThanOrEqual(1);
+      expect(drawn(photo, 1).down).toBeGreaterThanOrEqual(FRAME_RATIO);
+      filledAtEveryEdge(photo, FILLED);
+    }
+  });
+});
+
+describe('the limits of movement', () => {
+  it('gives a 4:3 photo room up and down only as it opens', () => {
+    expect(reach(wide, 1)).toEqual({ x: 0, y: (0.75 - FRAME_RATIO) / 2 });
+    expect(room(wide, FILLED)).toEqual({ left: false, right: false, up: true, down: true });
+    expect(room(tall, FILLED)).toEqual({ left: false, right: false, up: true, down: true });
+  });
+
+  it('gives an exact 16:9 photo no room until it is zoomed', () => {
+    const exact = { across: 1920, down: 1080 };
+
+    expect(room(exact, FILLED)).toEqual({ left: false, right: false, up: false, down: false });
+    expect(room(exact, zoomed(exact, FILLED, 2)).left).toBe(true);
+  });
+
+  it('stops a drag at each edge with the frame still filled, at both zoom limits', () => {
+    for (const photo of [wide, tall, square, tiny, card]) {
+      for (const zoom of [1, 2.5, ZOOM_MOST]) {
+        for (const [x, y] of [
+          [-9, 0],
+          [9, 0],
+          [0, -9],
+          [0, 9],
+          [9, 9],
+          [-9, -9],
+        ] as const) {
+          filledAtEveryEdge(photo, held(photo, { zoom, x, y }));
+        }
+      }
+    }
+  });
+
+  it('rests the arrow that has no room and wakes it again on moving away', () => {
+    const top = held(wide, { zoom: 1, x: 0, y: 9 });
+
+    expect(room(wide, top).down).toBe(false);
+    expect(room(wide, top).up).toBe(true);
+    expect(room(wide, moved(wide, top, 'up')).down).toBe(true);
+  });
+
+  it('keeps the zoom between initial fill and four times it', () => {
+    expect(held(wide, { zoom: 0.4, x: 0, y: 0 }).zoom).toBe(1);
+    expect(held(wide, { zoom: 9, x: 0, y: 0 }).zoom).toBe(ZOOM_MOST);
+    expect(zoomsOut(FILLED)).toBe(false);
+    expect(zoomsIn(FILLED)).toBe(true);
+    expect(zoomsIn(zoomed(wide, FILLED, ZOOM_MOST))).toBe(false);
+  });
+});
+
+describe('an arrow, the rail and a pinch', () => {
+  it('moves a step for a tap, and less where less room is left', () => {
+    expect(moved(wide, zoomed(wide, FILLED, 2), 'left').x).toBeCloseTo(-ARROW_STEP);
+    expect(moved(wide, FILLED, 'down').y).toBeCloseTo(ARROW_STEP);
+    expect(moved(wide, moved(wide, FILLED, 'down'), 'down').y).toBeCloseTo(reach(wide, 1).y);
+  });
+
+  it('makes the boards’ crop with three presses of Zoom in and one of Move down', () => {
+    const made = moved(wide, stepped(wide, stepped(wide, stepped(wide, FILLED, 1), 1), 1), 'down');
+
+    expect(made.zoom).toBeCloseTo(MOVED.zoom);
+    expect(made.y).toBeCloseTo(MOVED.y);
+  });
+
+  it('steps back to initial fill and no further', () => {
+    expect(stepped(wide, stepped(wide, FILLED, 1), -1).zoom).toBeCloseTo(1);
+    expect(stepped(wide, FILLED, -1).zoom).toBe(1);
+    expect(stepped(wide, { zoom: 3.9, x: 0, y: 0 }, 1).zoom).toBe(ZOOM_MOST);
+  });
+
+  it('keeps what is at the frame’s middle there as the zoom changes', () => {
+    const before = held(wide, { zoom: 2, x: 0.3, y: -0.1 });
+    const after = zoomed(wide, before, 3);
+    const middle = (framing: Framing) => {
+      const crop = cropWindow(wide, framing);
+
+      return [crop.left + crop.across / 2, crop.top + crop.down / 2];
+    };
+
+    expect(middle(after)[0]).toBeCloseTo(middle(before)[0] ?? 0);
+    expect(middle(after)[1]).toBeCloseTo(middle(before)[1] ?? 0);
+  });
+
+  it('pulls the photo back inside the frame when zooming out near an edge', () => {
+    const edge = held(wide, { zoom: 4, x: 9, y: 9 });
+
+    filledAtEveryEdge(wide, zoomed(wide, edge, 1));
+    expect(zoomed(wide, edge, 1)).toEqual({ zoom: 1, x: 0, y: reach(wide, 1).y });
+  });
+
+  it('zooms by the fingers’ spread and moves with their middle, inside the same limits', () => {
+    expect(pinched(wide, FILLED, 2, 0, 0)).toEqual({ zoom: 2, x: 0, y: 0 });
+    expect(pinched(wide, FILLED, 2, 0.1, 0).x).toBeCloseTo(0.1);
+    expect(pinched(wide, FILLED, 9, 0, 0).zoom).toBe(ZOOM_MOST);
+    expect(pinched(wide, { zoom: 2, x: 0, y: 0 }, 0.1, 0, 0).zoom).toBe(1);
+    filledAtEveryEdge(wide, pinched(wide, FILLED, 3, 5, -5));
+  });
+
+  it('puts the rail’s knob at its start for initial fill and at its end for four times', () => {
+    expect(railShare(1)).toBe(0);
+    expect(railShare(ZOOM_MOST)).toBe(1);
+    expect(railShare(1.6)).toBeCloseTo(0.2);
+    expect(zoomAtShare(0.5)).toBe(2.5);
+    expect(zoomAtShare(4)).toBe(ZOOM_MOST);
+  });
+});
+
+describe('the crop in the photo’s own pixels, and the blurry lines', () => {
+  it('counts the crop’s width in source pixels', () => {
+    expect(cropAcross(wide, 1)).toBe(4032);
+    expect(cropAcross(wide, 4)).toBe(1008);
+    expect(cropAcross(tall, 1)).toBe(3024);
+    expect(cropAcross(square, 1)).toBe(1080);
+    expect(cropAcross(tiny, 4)).toBe(50);
+  });
+
+  it('says a photo is small as it opens when its crop has fewer than 1200 pixels across', () => {
+    expect(blurLine(square, 1)).toBe('small');
+    expect(blurLine(square, ZOOM_MOST)).toBe('small');
+    expect(blurLine(tiny, 1)).toBe('small');
+    expect(blurLine({ across: 1200, down: 675 }, 1)).toBeNull();
+    expect(blurLine({ across: 1199, down: 675 }, 1)).toBe('small');
+  });
+
+  it('warns a photo 4032 across past 3.36 times, clears at it and still stops at four', () => {
+    expect(blurLine(wide, 1)).toBeNull();
+    expect(blurLine(wide, 3.36)).toBeNull();
+    expect(blurLine(wide, 3.37)).toBe('zoom');
+    expect(blurLine(wide, 3.6)).toBe('zoom');
+    expect(blurLine(wide, ZOOM_MOST)).toBe('zoom');
+    expect(blurLine(wide, zoomed(wide, { zoom: 3.6, x: 0, y: 0 }, 3.36).zoom)).toBeNull();
+  });
+
+  it('never warns a portrait 3024 across below 2.52 times', () => {
+    expect(blurLine(tall, 2.52)).toBeNull();
+    expect(blurLine(tall, 2.6)).toBe('zoom');
+  });
+});
+
+describe('the Photo control', () => {
+  it('is valued by its zoom over initial fill', () => {
+    expect(zoomValue(1)).toBe('Zoom 100%');
+    expect(zoomValue(1.6)).toBe('Zoom 160%');
+    expect(zoomValue(ZOOM_MOST)).toBe('Zoom 400%');
+  });
+
+  it('offers only what can still be done', () => {
+    expect(photoActions(wide, FILLED, false)).toEqual(['zoomIn', 'moveUp', 'moveDown']);
+    expect(photoActions(wide, MOVED, false)).toEqual([
+      'zoomIn',
+      'zoomOut',
+      'moveLeft',
+      'moveUp',
+      'moveDown',
+      'moveRight',
+      'reset',
+    ]);
+    expect(photoActions(wide, zoomed(wide, FILLED, ZOOM_MOST), false)).not.toContain('zoomIn');
+    expect(photoActions(wide, MOVED, true)).toEqual([]);
+  });
+
+  it('does each action as its button does', () => {
+    expect(acted(wide, MOVED, 'reset')).toEqual(FILLED);
+    expect(acted(wide, FILLED, 'zoomIn').zoom).toBeCloseTo(1.2);
+    expect(acted(wide, MOVED, 'moveLeft')).toEqual(moved(wide, MOVED, 'left'));
+  });
+
+  it('moves with the arrow keys and zooms with plus and minus', () => {
+    expect(keyed(wide, MOVED, 'ArrowLeft')).toEqual(moved(wide, MOVED, 'left'));
+    expect(keyed(wide, MOVED, 'ArrowDown')).toEqual(moved(wide, MOVED, 'down'));
+    expect(keyed(wide, FILLED, '+')?.zoom).toBeCloseTo(1.2);
+    expect(keyed(wide, FILLED, '=')?.zoom).toBeCloseTo(1.2);
+    expect(keyed(wide, MOVED, '-')?.zoom).toBeCloseTo(1.4);
+    expect(keyed(wide, FILLED, '-')).toBeNull();
+    expect(keyed(wide, FILLED, 'ArrowLeft')).toBeNull();
+    expect(keyed(wide, FILLED, 'a')).toBeNull();
+  });
+});
+
+describe('a cover saved earlier, and an iPad’s frame', () => {
+  it('shows a saved position: 0 the top, 50 the middle, 100 the foot', () => {
+    expect(cropWindow(tall, atPosition(tall, 0)).top).toBeCloseTo(0);
+    expect(atPosition(tall, 50)).toEqual(FILLED);
+    const foot = cropWindow(tall, atPosition(tall, 100));
+
+    expect(foot.top + foot.down).toBeCloseTo(tall.down);
+  });
+
+  it('draws the frame 640 across for a wide photo and smaller for a tall one', () => {
+    expect(frameAcross(wide, 570)).toBe(640);
+    expect(frameAcross(wide, 750)).toBe(640);
+    expect(frameAcross(tall, 570)).toBe(408);
+    expect(frameAcross(tall, 750)).toBe(544);
+    expect(frameAcross({ across: 1000, down: 4000 }, 570)).toBe(400);
+  });
+
+  it('has a fill scale that makes the frame one wide', () => {
+    expect(fillScale(wide) * wide.across).toBe(1);
+  });
+});
+
+const crop = STATES.reopened.flow.saved;
+const sharedCard = STATES.stale.flow.saved;
+
+function sent(flow: Flow): Flow {
+  const out = done(flow);
+  const { answer, flow: after } = uploadAnswer(out);
+
+  return uploadAnswered(after, after.attempts, answer);
+}
+
+function savedOnce(flow: Flow): Flow {
+  const out = save(flow);
+  const { fails, flow: after } = saveFails(out);
+
+  return saveAnswered(after, after.saves, !fails);
+}
+
+describe('Done, the upload and the part', () => {
+  it('opens the picked photo centred and filled, with Done live', () => {
+    const flow = picked(flowOf(NO_COVER), 'wide');
+
+    expect(flow.editor).toMatchObject({
+      photo: 'wide',
+      framing: FILLED,
+      sending: null,
+      line: null,
+    });
+  });
+
+  it('rests while a large photo opens', () => {
+    const opening = picked(flowOf(NO_COVER), 'wide', true);
+
+    expect(done(opening)).toBe(opening);
+    expect(framed(opening, MOVED)).toBe(opening);
+    expect(done(opened(opening)).editor?.sending).toBe(1);
+  });
+
+  it('uploads with the editor open and returns to the part with a preview that is not saved', () => {
+    const out = done(framed(picked(flowOf(NO_COVER), 'wide'), MOVED));
+
+    expect(out.editor?.sending).toBe(1);
+    const back = uploadAnswered(out, 1, 'uploaded');
+
+    expect(back.editor).toBeNull();
+    expect(back.pending).toEqual({ photo: 'wide', framing: MOVED, upload: 1 });
+    expect(isDraft(back)).toBe(true);
+    expect(partVerb(back)).toBe('use');
+    expect(partChanged(back)).toBe(true);
+    expect(back.uploads).toBe(1);
+  });
+
+  it('keeps the framing when the crop could not be prepared, and Done tries again', () => {
+    const start = framed(picked(flowOf(NO_COVER, { prepare: 1 }), 'wide'), MOVED);
+    const failed = sent(start);
+
+    expect(failed.editor).toMatchObject({ framing: MOVED, line: 'notPrepared', sending: null });
+    expect(failed.uploads).toBe(0);
+    const again = sent(failed);
+
+    expect(again.editor).toBeNull();
+    expect(again.pending?.framing).toEqual(MOVED);
+    expect(again.uploads).toBe(1);
+  });
+
+  it('keeps the framing when the upload fails, and clears the line while Done tries again', () => {
+    const failed = sent(framed(picked(flowOf(crop, { upload: 1 }), 'tall'), MOVED));
+
+    expect(failed.editor).toMatchObject({ framing: MOVED, line: 'notUploaded' });
+    expect(shownCover(failed)).toEqual(crop.cover);
+    expect(done(failed).editor?.line).toBeNull();
+  });
+
+  it('says a photo could not be opened in the part and keeps the cover it had', () => {
+    const refused = picked(flowOf(crop, { open: 1 }), 'wide');
+
+    expect(refused.editor).toBeNull();
+    expect(refused.line).toBe('notOpened');
+    expect(shownCover(refused)).toEqual(crop.cover);
+    expect(partChanged(refused)).toBe(false);
+    expect(picked(refused, 'wide').line).toBeNull();
+    expect(picked(refused, 'wide').editor?.photo).toBe('wide');
+  });
+});
+
+describe('Cancel in the editor', () => {
+  const sending = done(framed(picked(flowOf(NO_COVER), 'wide'), MOVED));
+
+  it('abandons an upload and stays at the same framing with Done live', () => {
+    const stopped = editorCancelled(sending);
+
+    expect(stopped.editor).toMatchObject({ framing: MOVED, sending: null, asking: false });
+    expect(done(stopped).editor?.sending).toBe(2);
+  });
+
+  it('ignores a late result from the abandoned attempt', () => {
+    const stopped = editorCancelled(sending);
+
+    expect(uploadAnswered(stopped, 1, 'uploaded')).toBe(stopped);
+    expect(uploadAnswered(stopped, 1, 'notUploaded')).toBe(stopped);
+  });
+
+  it('ignores it after another Done too, and takes the new attempt’s answer', () => {
+    const again = done(editorCancelled(sending));
+
+    expect(uploadAnswered(again, 1, 'uploaded')).toBe(again);
+    expect(uploadAnswered(again, 1, 'notUploaded')).toBe(again);
+    const back = uploadAnswered(again, 2, 'uploaded');
+
+    expect(back.pending?.upload).toBe(2);
+    expect(back.uploads).toBe(1);
+  });
+
+  it('ignores an answer once the editor has closed', () => {
+    const left = editorDiscarded(editorCancelled(editorCancelled(sending)));
+
+    expect(left.editor).toBeNull();
+    expect(uploadAnswered(left, 1, 'uploaded')).toBe(left);
+    expect(left.pending).toBeNull();
+  });
+
+  it('asks before discarding a change when idle, and closes at once with nothing moved', () => {
+    const asked = editorCancelled(framed(picked(flowOf(crop), 'tall'), MOVED));
+
+    expect(asked.editor?.asking).toBe(true);
+    expect(editorKept(asked).editor).toMatchObject({ asking: false, framing: MOVED });
+    expect(shownCover(editorDiscarded(asked))).toEqual(crop.cover);
+    expect(editorCancelled(picked(flowOf(crop), 'tall')).editor).toBeNull();
+  });
+
+  it('asks on the second Cancel after an upload was stopped', () => {
+    expect(editorCancelled(editorCancelled(sending)).editor?.asking).toBe(true);
+  });
+});
+
+describe('Adjust crop', () => {
+  const pending = describedAs(sent(framed(picked(flowOf(NO_COVER), 'wide'), MOVED)), DESCRIBED);
+
+  it('reopens the same photo at the same framing', () => {
+    expect(adjusting(pending).editor).toMatchObject({
+      photo: 'wide',
+      framing: MOVED,
+      start: MOVED,
+      from: 'adjust',
+    });
+  });
+
+  it('returns to the preview already uploaded, with its description, when cancelled', () => {
+    const changed = framed(adjusting(pending), { zoom: 2, x: 0, y: 0 });
+    const left = editorDiscarded(editorCancelled(changed));
+
+    expect(editorCancelled(changed).editor?.asking).toBe(true);
+    expect(left.pending).toEqual(pending.pending);
+    expect(left.described).toBe(DESCRIBED);
+    expect(left.uploads).toBe(1);
+    expect(editorCancelled(adjusting(pending)).editor).toBeNull();
+  });
+
+  it('uploads nothing when Done comes with the same framing', () => {
+    const back = done(adjusting(pending));
+
+    expect(back.editor).toBeNull();
+    expect(back.attempts).toBe(1);
+    expect(back.uploads).toBe(1);
+    expect(back.pending).toEqual(pending.pending);
+  });
+
+  it('replaces the preview only once the changed crop has uploaded, and keeps the description', () => {
+    const closer = { zoom: 2, x: 0, y: 0 };
+    const out = done(framed(adjusting(pending), closer));
+
+    expect(out.pending).toEqual(pending.pending);
+    const failed = uploadAnswered(out, 2, 'notUploaded');
+
+    expect(failed.pending).toEqual(pending.pending);
+    const back = sent(failed);
+
+    expect(back.pending).toEqual({ photo: 'wide', framing: closer, upload: 3 });
+    expect(back.described).toBe(DESCRIBED);
+    expect(back.uploads).toBe(2);
+  });
+
+  it('is not offered on a saved cover', () => {
+    expect(adjusting(flowOf(crop))).toEqual(flowOf(crop));
+  });
+});
+
+describe('Use this photo and Save', () => {
+  it('confirms a first cover and replaces a saved one', () => {
+    const first = sent(picked(flowOf(NO_COVER), 'wide'));
+    const over = sent(picked(flowOf(crop), 'tall'));
+
+    expect(partVerb(first)).toBe('use');
+    expect(partVerb(over)).toBe('save');
+    expect(savedOnce(first).saved.cover).toEqual({ kind: 'crop', photo: 'wide', framing: FILLED });
+    expect(savedOnce(first).closed).toBe('saved');
+  });
+
+  it('makes one upload serve two saves when the first save fails', () => {
+    const pending = describedAs(sent(picked(flowOf(NO_COVER, { save: 1 }), 'wide')), DESCRIBED);
+    const failed = savedOnce(pending);
+
+    expect(failed.line).toBe('notSavedFirst');
+    expect(failed.pending).toEqual(pending.pending);
+    expect(failed.described).toBe(DESCRIBED);
+    expect(failed.noticed).toBe(1);
+    expect(isDraft(failed)).toBe(true);
+    expect(adjusting(failed).editor?.framing).toEqual(FILLED);
+    const went = savedOnce(failed);
+
+    expect(went.uploads).toBe(1);
+    expect(went.saves).toBe(2);
+    expect(went.saved.described).toBe(DESCRIBED);
+    expect(went.line).toBeNull();
+  });
+
+  it('keeps the saved cover’s line for a replacement whose save fails', () => {
+    const failed = savedOnce(sent(picked(flowOf(crop, { save: 1 }), 'tall')));
+
+    expect(failed.line).toBe('notSaved');
+    expect(failed.saved).toEqual(crop);
+    expect(savedOnce(failed).uploads).toBe(1);
+  });
+
+  it('takes the part back to its top on each failed save', () => {
+    const twice = savedOnce(savedOnce(sent(picked(flowOf(crop, { save: 2 }), 'tall'))));
+
+    expect(twice.noticed).toBe(2);
+    expect(twice.saves).toBe(2);
+    expect(twice.uploads).toBe(1);
+  });
+
+  it('shows a saved crop with no draft labels and no Adjust crop', () => {
+    const again = reopened(savedOnce(sent(picked(flowOf(NO_COVER), 'wide'))));
+
+    expect(isDraft(again)).toBe(false);
+    expect(again.pending).toBeNull();
+    expect(partChanged(again)).toBe(false);
+    expect(showsSwitch(again)).toBe(false);
+    expect(coverRowLine(again.saved)).toBeNull();
+  });
+
+  it('does not send a second save while one is out', () => {
+    const out = save(sent(picked(flowOf(NO_COVER), 'wide')));
+
+    expect(save(out)).toBe(out);
+    expect(saveAnswered(out, 9, true)).toBe(out);
+  });
+
+  it('leaves the event’s cover as it was on Cancel', () => {
+    const left = partCancelled(sent(picked(flowOf(crop), 'tall')));
+
+    expect(left.saved).toEqual(crop);
+    expect(left.pending).toBeNull();
+    expect(left.closed).toBe('cancelled');
+  });
+});
+
+describe('Remove photo and a cover saved earlier', () => {
+  it('brings the default cover in as a preview and saves the event without its photo', () => {
+    const gone = removed(flowOf(crop));
+
+    expect(shownCover(gone)).toEqual({ kind: 'default' });
+    expect(isDraft(gone)).toBe(true);
+    expect(partVerb(gone)).toBe('save');
+    expect(savedOnce(gone).saved).toEqual(NO_COVER);
+    expect(partCancelled(gone).saved).toEqual(crop);
+  });
+
+  it('returns a first cover that was only picked to no photo, with nothing to save', () => {
+    const gone = removed(sent(picked(flowOf(NO_COVER), 'wide')));
+
+    expect(isDraft(gone)).toBe(false);
+    expect(partChanged(gone)).toBe(false);
+  });
+
+  it('keeps an older cover’s position when only its description changes', () => {
+    const older = STATES.older.flow;
+    const typed = describedAs(older, 'The two of them under the arch');
+
+    expect(partChanged(typed)).toBe(true);
+    expect(coverToSave(typed).cover).toEqual({ kind: 'whole', photo: 'tall', position: 30 });
+    expect(savedOnce(typed).saved.described).toBe('The two of them under the arch');
+    expect(coverRowLine(older.saved)).toBe('Showing the top of the photo');
+    expect(showsSwitch(older)).toBe(true);
+  });
+
+  it('stops a description at 250 characters', () => {
+    expect([...describedAs(flowOf(crop), 'é'.repeat(300)).described]).toHaveLength(250);
+  });
+});
+
+describe('a picture guests can open', () => {
+  const current = STATES.card.flow;
+  const stale = STATES.stale.flow;
+
+  it('says the website’s sentence under Change photo when the details are current', () => {
+    expect(saysWebsiteUnderChange(current)).toBe(true);
+    expect(showsStale(current)).toBe(false);
+  });
+
+  it('says it in the old-details notice when they are not, and once only', () => {
+    expect(showsStale(stale)).toBe(true);
+    expect(saysWebsiteUnderChange(stale)).toBe(false);
+  });
+
+  it('turns the switch off with Stop showing it and changes nothing else', () => {
+    const stopped = guestsMayOpen(stale, false);
+
+    expect(shownCover(stopped)).toEqual(stale.saved.cover);
+    expect(showsStale(stopped)).toBe(false);
+    expect(saysWebsiteUnderChange(stopped)).toBe(true);
+    expect(partChanged(stopped)).toBe(true);
+    expect(savedOnce(stopped).saved).toEqual({ ...sharedCard, guestsCanOpen: false });
+  });
+
+  it('says what guests lose before Save, from Change photo and from Replace alike', () => {
+    for (const start of [current, stale]) {
+      const pending = sent(picked(start, 'card'));
+
+      expect(saysWhatGuestsLose(pending)).toBe(true);
+      expect(showsSwitch(pending)).toBe(false);
+      expect(showsStale(pending)).toBe(false);
+    }
+  });
+
+  it('brings back the card with its switch, its description and its notice on Cancel', () => {
+    const left = reopened(partCancelled(sent(picked(stale, 'card'))));
+
+    expect(left.saved).toEqual(sharedCard);
+    expect(showsSwitch(left)).toBe(true);
+    expect(left.guestsCanOpen).toBe(true);
+    expect(showsStale(left)).toBe(true);
+  });
+
+  it('keeps the consequence, the crop and its description when the save fails', () => {
+    const start = { ...stale, fails: { ...stale.fails, save: 1 } };
+    const failed = savedOnce(describedAs(sent(picked(start, 'card')), CARD_DESCRIBED));
+
+    expect(failed.line).toBe('notSaved');
+    expect(saysWhatGuestsLose(failed)).toBe(true);
+    expect(failed.saved).toEqual(sharedCard);
+    expect(failed.described).toBe(CARD_DESCRIBED);
+    expect(savedOnce(failed).uploads).toBe(1);
+  });
+
+  it('clears the viewer and the warning only once the replacement is saved', () => {
+    const went = reopened(savedOnce(sent(picked(stale, 'card'))));
+
+    expect(went.saved.guestsCanOpen).toBe(false);
+    expect(went.saved.outOfDate).toBe(false);
+    expect(showsSwitch(went)).toBe(false);
+    expect(showsStale(went)).toBe(false);
+    expect(coverRowLine(went.saved)).toBeNull();
+    expect(coverRowLine(sharedCard)).toBe('Guests can open the whole picture');
+  });
+});
+
+describe('the states and their links', () => {
+  it('starts every state as its board draws it', () => {
+    expect(STATE_ORDER).toHaveLength(26);
+    expect(STATES.moved.flow.editor?.framing).toEqual(MOVED);
+    expect(STATES.sending.flow.editor?.sending).toBe(1);
+    expect(STATES.leaving.flow.editor?.asking).toBe(true);
+    expect(STATES.unopened.flow.line).toBe('notOpened');
+    expect(STATES.unprepared.flow.editor?.line).toBe('notPrepared');
+    expect(STATES.notSaved.flow).toMatchObject({ line: 'notSaved', uploads: 1, saves: 1 });
+    expect(isDraft(STATES.removed.flow)).toBe(true);
+    expect(blurLine(PHOTOS.wide, STATES.far.flow.editor?.framing.zoom ?? 1)).toBe('zoom');
+    expect(blurLine(PHOTOS.square, 1)).toBe('small');
+    expect(saysWhatGuestsLose(STATES.cardNotSaved.flow)).toBe(true);
+  });
+
+  it('retries a state’s failed save with the upload it already has', () => {
+    for (const state of ['notSaved', 'firstNotSaved', 'cardNotSaved'] as const) {
+      const went = savedOnce(STATES[state].flow);
+
+      expect(went.uploads).toBe(1);
+      expect(went.saves).toBe(2);
+      expect(went.closed).toBe('saved');
+    }
+  });
+
+  it('reads a state, its scroll, its photo and its failures from the link', () => {
+    expect(coverStateOf('stale')).toBe('stale');
+    expect(coverStateOf('nonsense')).toBe('none');
+    expect(coverStateOf(undefined)).toBe('none');
+    expect(opensAtEnd('end')).toBe(true);
+    expect(opensAtEnd(undefined)).toBe(false);
+    expect(handsOf('tiny', 'none')).toBe('tiny');
+    expect(handsOf(undefined, 'small')).toBe('square');
+    expect(failsOf('upload,save')).toEqual({ upload: 1, save: 1 });
+    expect(failsOf(undefined)).toEqual({});
+    expect(startOf('none', { save: 1 }).fails.save).toBe(1);
+    expect(coverHref('cardNotSaved', { atEnd: true })).toBe(
+      '/demo/cover-editor?state=cardNotSaved&at=end',
+    );
+    expect(coverHref('none', { hands: 'tiny', fails: ['upload'] })).toBe(
+      '/demo/cover-editor?state=none&photo=tiny&fails=upload',
+    );
+  });
+});
