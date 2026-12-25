@@ -78,7 +78,7 @@ final readonly class RunOuts
     {
         $record = $item->runOut();
         $by = null === ($record['by'] ?? null) ? null : $this->entityManager->find(User::class, Uuid::fromString($record['by']));
-        $person = TrayRead::person($by, $this->rosterNames->of($item->getEvent()));
+        $person = TrayRead::kept($record['by'] ?? null, $by, $this->rosterNames->of($item->getEvent()));
 
         return new ApiException(ErrorCode::ItemRunOut, null === $person ? 'service.item_run_out_unnamed' : 'service.item_run_out', members: [
             'item' => $item->getItemKey(),
@@ -310,7 +310,7 @@ final readonly class RunOuts
         $userName = function (?string $id) use ($nameOf): ?array {
             $user = null === $id ? null : $this->entityManager->find(User::class, Uuid::fromString($id));
 
-            return null === $user ? null : ['id' => $user->getId()->toRfc4122(), 'name' => $nameOf($user)];
+            return TrayRead::kept($id, $user, $nameOf);
         };
         $stations = $this->servingStations->of($event);
         $entry = Iter\search($stations['courses'], static fn (array $one): bool => $one['course']->getId()->equals($course->getId()));
@@ -369,7 +369,7 @@ final readonly class RunOuts
             'waiting' => Vec\sort_by($rows, static fn (array $row): array => [ServiceRules::isFlagged($needs[$row['guestId']] ?? GuestNeeds::none()) ? 0 : 1, $seats[$row['guestId']]['order'] ?? \PHP_INT_MAX]),
             'changed' => Vec\map(
                 Vec\sort_by($replacements, static fn (ServiceReplacement $one): int => $seats[$one->getGuest()->getId()->toRfc4122()]['order'] ?? \PHP_INT_MAX),
-                function (ServiceReplacement $one) use ($guestRow, $userName): array {
+                function (ServiceReplacement $one) use ($guestRow, $course, $nameOf): array {
                     $changed = Vec\filter_nulls(Vec\map($one->getPlates(), fn (string $id): ?ServicePlate => $this->servicePlateRepository->find(Uuid::fromString($id))));
 
                     return [
@@ -379,7 +379,7 @@ final readonly class RunOuts
                         'bulk' => $one->isBulk(),
                         'byGuest' => $one->isByGuest(),
                         'at' => $one->getAt()->format(\DATE_RFC3339_EXTENDED),
-                        'by' => $userName($one->getBy()?->getId()->toRfc4122()),
+                        'by' => TrayRead::person($one->getBy(), $course->getEvent(), $nameOf),
                         'canChoose' => Iter\count($changed) === Iter\count($one->getPlates()) && Iter\all($changed, static fn (ServicePlate $plate): bool => PlateStage::ToServe === $plate->getStage() && null === $plate->getTray()),
                     ];
                 },

@@ -316,7 +316,7 @@ final readonly class CourseFigures
     {
         $user = null === $userId ? null : $this->userRepository->find(Uuid::fromString($userId));
 
-        return null === $user ? null : ['id' => $user->getId()->toRfc4122(), 'name' => $nameOf($user)];
+        return TrayRead::kept($userId, $user, $nameOf);
     }
 
     /**

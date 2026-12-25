@@ -123,7 +123,7 @@ final readonly class TrayRead
         $waiter = $tray->getWaiter();
         $by = $waiter?->getId()->toRfc4122() === $step['by'] ? $waiter : $this->userRepository->find(Uuid::fromString($step['by']));
 
-        return ['id' => $step['by'], 'name' => $nameOf($by)];
+        return self::kept($step['by'], $by, $nameOf);
     }
 
     /**
@@ -133,23 +133,31 @@ final readonly class TrayRead
      */
     public static function waiter(ServiceTray $tray, Closure $nameOf): ?array
     {
-        $waiter = $tray->getWaiter();
-
-        if (null === $waiter && $tray->getEvent()->isServiceAttributionErased()) {
-            return null;
-        }
-
-        return ['id' => $waiter?->getId()->toRfc4122() ?? '', 'name' => $nameOf($waiter)];
+        return self::person($tray->getWaiter(), $tray->getEvent(), $nameOf);
     }
 
     /**
+     * Who did something that somebody did, from the row's own link.
+     *
+     * @param Closure(?User): string $nameOf
+     *
+     * @return array{id: string, name: string}|null none once the event's service names are erased (sc-207713), and a former member once only their account is deleted (sc-206806)
+     */
+    public static function person(?User $user, Event $event, Closure $nameOf): ?array
+    {
+        return null === $user && $event->isServiceAttributionErased() ? null : ['id' => $user?->getId()->toRfc4122() ?? '', 'name' => $nameOf($user)];
+    }
+
+    /**
+     * The same from an id kept in a row's JSON, which outlives the account it was: `$user` is whoever has it now.
+     *
      * @param Closure(?User): string $nameOf
      *
      * @return array{id: string, name: string}|null
      */
-    public static function person(?User $user, Closure $nameOf): ?array
+    public static function kept(?string $id, ?User $user, Closure $nameOf): ?array
     {
-        return null === $user ? null : ['id' => $user->getId()->toRfc4122(), 'name' => $nameOf($user)];
+        return null === $id ? null : ['id' => $id, 'name' => $nameOf($user)];
     }
 
     /**

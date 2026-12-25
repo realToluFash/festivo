@@ -149,14 +149,14 @@ final readonly class QueueOrders implements SectionsFollowerInterface
      */
     private static function read(SeatingSection $section, array $places, ?ServiceQueue $queue, Closure $nameOf): array
     {
-        $by = $queue?->getChangedBy();
         $at = $queue?->getChangedAt();
+        $by = null === $at ? null : TrayRead::person($queue?->getChangedBy(), $section->getPlan()->getEvent(), $nameOf);
 
         return [
             'section' => ['id' => $section->getId()->toRfc4122(), 'name' => $section->getName()],
             'places' => QueuePlaces::keys($places),
             'version' => $queue?->getVersion() ?? 0,
-            'changed' => null === $by || null === $at ? null : ['by' => ['id' => $by->getId()->toRfc4122(), 'name' => $nameOf($by)], 'at' => $at->format(\DATE_RFC3339_EXTENDED)],
+            'changed' => null === $by || null === $at ? null : ['by' => $by, 'at' => $at->format(\DATE_RFC3339_EXTENDED)],
         ];
     }
 }

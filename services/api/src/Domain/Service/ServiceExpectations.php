@@ -80,9 +80,7 @@ final readonly class ServiceExpectations
         $state = $item?->getState() ?? ItemState::Ready;
 
         if ($saw !== $state) {
-            $by = $item?->getChangedBy();
-
-            throw self::changed([['item' => $itemKey, 'state' => $state->value, 'by' => null === $by ? null : $this->rosterNames->of($item->getCourse()->getEvent())($by)]]);
+            throw self::changed([['item' => $itemKey, 'state' => $state->value, 'by' => $this->changer($item)]]);
         }
     }
 
@@ -100,9 +98,9 @@ final readonly class ServiceExpectations
             ]]);
         }
 
-        $by = ItemState::RunOut === $item->getState() ? $item->getChangedBy() : null;
+        $by = ItemState::RunOut === $item->getState() ? $this->changer($item) : null;
 
-        throw self::changed([['item' => $item->getItemKey(), 'state' => ItemState::RunOut->value, 'by' => null === $by ? null : $this->rosterNames->of($item->getCourse()->getEvent())($by)]]);
+        throw self::changed([['item' => $item->getItemKey(), 'state' => ItemState::RunOut->value, 'by' => $by]]);
     }
 
     /** An undo sees the plates, the tray's plates or the item its step left behind. */
@@ -128,6 +126,17 @@ final readonly class ServiceExpectations
         $this->plates($event, $expected, null === $plate ? [] : [$plate]);
     }
 
+    private function changer(?ServiceItem $item): ?string
+    {
+        if (null === $item?->getChangedAt()) {
+            return null;
+        }
+
+        $event = $item->getCourse()->getEvent();
+
+        return TrayRead::person($item->getChangedBy(), $event, $this->rosterNames->of($event))['name'] ?? null;
+    }
+
     /** @param Closure(?User): string $nameOf */
     private function lastBy(ServicePlate $plate, Closure $nameOf): ?string
     {
@@ -138,9 +147,7 @@ final readonly class ServiceExpectations
             return null;
         }
 
-        $user = $this->userRepository->find($last['by']);
-
-        return $user instanceof User ? $nameOf($user) : null;
+        return $nameOf($this->userRepository->find($last['by']));
     }
 
     /** @param list<array<string, mixed>> $changed */

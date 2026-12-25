@@ -515,8 +515,10 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
                 throw new ApiException(ErrorCode::UndoExpired, 'service.undo_expired');
             }
 
-            // A step whose actor is erased (sc-207713) may be the caller's own, so anyone working the service undoes it.
-            if (false === $step->getBy()?->getId()->equals($by->getId()) && !$grants->holds(Permission::ServiceManage)) {
+            // A step whose actor is erased (sc-207713) may be the caller's own, so anyone working the service undoes it. A deleted account's (sc-206806) never is.
+            $theirs = $step->getBy()?->getId()->equals($by->getId()) ?? $event->isServiceAttributionErased();
+
+            if (!$theirs && !$grants->holds(Permission::ServiceManage)) {
                 throw ApiException::permissionRequired(Permission::ServiceManage);
             }
 
@@ -607,7 +609,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
         return new ApiException(ErrorCode::TrayGiven, 'service.tray_given', members: [
             'waiter' => ['id' => $waiter->getId()->toRfc4122(), 'name' => $name],
-            'givenBy' => null === $lead ? null : ['id' => $lead->getId()->toRfc4122(), 'name' => $nameOf($lead)],
+            'givenBy' => TrayRead::kept($give['by'] ?? null, $lead, $nameOf),
         ], parameters: ['{name}' => $name]);
     }
 
