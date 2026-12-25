@@ -83,6 +83,7 @@ import { SeatingSegments } from './SeatingSegments.tsx';
 import { ArrangeSwitch } from './SeatingPanelFit.tsx';
 import { SeatingSidePanel } from './SeatingSidePanel.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
+import type { SharePlace } from './ShareTables.tsx';
 import { ListColumnContext, RevealContext, useReveal } from './SeatingReveal.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
@@ -96,6 +97,7 @@ const LAYOUT_CAPTION = 120;
 const UPRIGHT_ROOM = 560;
 const DRAWING_HEIGHT = 560;
 const UPRIGHT_ROOM_LEAST = 160;
+const UPRIGHT_GAP = 14;
 const UPRIGHT_PANEL_END = tokens.space6xl * 3;
 const VIEWS_TOP = 76;
 const VIEWS_TOP_UNDER_BAR = 140;
@@ -151,6 +153,7 @@ export function SeatingTablet({
   choice,
   bar,
   summary,
+  share,
   titleRef,
   onView,
   live,
@@ -188,6 +191,8 @@ export function SeatingTablet({
   choice: RoomChoice | null;
   bar: ReactNode;
   summary: ReactNode;
+  /** Sharing the tables with guests (sc-209020), nothing without a plan. */
+  share: (place: SharePlace, onHeight?: (height: number) => void) => ReactNode;
   titleRef: RefObject<TextHandle | null>;
   onView: (was: SeatingView, now: SeatingView) => void;
   /** Colleagues' changes, heard on the presence line (sc-5034). */
@@ -249,6 +254,7 @@ export function SeatingTablet({
     [columnScroll],
   );
   const [roomTop, setRoomTop] = useState(0);
+  const [shareHeight, setShareHeight] = useState(0);
   const [panelNeed, setPanelNeed] = useState(0);
   const [viewsEnd, setViewsEnd] = useState(0);
   const [printStart, setPrintStart] = useState(0);
@@ -261,6 +267,11 @@ export function SeatingTablet({
   };
   const strip = plan != null && stripShown(fontScale, widths);
   const pageScrolls = strip || atAccessibilitySizes(fontScale);
+  // The room gives up the sharing strip's height, so the panel under it stays where it was; a page that scrolls has room for both.
+  const uprightMost =
+    plan == null || shareHeight === 0 || pageScrolls
+      ? UPRIGHT_ROOM
+      : Math.max(UPRIGHT_ROOM_LEAST, UPRIGHT_ROOM - shareHeight - UPRIGHT_GAP);
   const barShown = bar != null || arrange.placing != null;
   const roomTopClear = strip || plan == null ? tokens.spaceXl : VIEWS_TOP;
   const viewsTop = strip
@@ -275,7 +286,7 @@ export function SeatingTablet({
     roomTop > 0 &&
     (starting || arrange.shows.kind === 'sectionAdd' || arrange.shows.kind === 'sectionEdit');
   const roomHeight = formUp
-    ? Math.min(UPRIGHT_ROOM, Math.max(UPRIGHT_ROOM_LEAST, keysTop - roomTop - 14 - panelNeed))
+    ? Math.min(uprightMost, Math.max(UPRIGHT_ROOM_LEAST, keysTop - roomTop - 14 - panelNeed))
     : null;
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
@@ -761,6 +772,7 @@ export function SeatingTablet({
       >
         {head}
         {summary}
+        <View style={seatingKeyboard.cover > 0 && styles.hidden}>{share('side')}</View>
         <View onLayout={seatingKeyboard.measureBanner}>
           <SeatBanner />
         </View>
@@ -801,19 +813,23 @@ export function SeatingTablet({
           scrollEventThrottle={16}
           testID="seating.pageScroll"
         >
-          {roomArea(styles.uprightFrame, styles.uprightRoom)}
+          {plan != null && <View style={styles.uprightCard}>{share('upright')}</View>}
+          {roomArea(styles.uprightFrame, { height: uprightMost })}
           <RevealContext.Provider value={revealInPage}>
             <View style={styles.uprightPanel}>{panel}</View>
           </RevealContext.Provider>
         </ScrollView>
       ) : (
         <>
+          {plan != null && (
+            <View style={styles.uprightCard}>{share('upright', setShareHeight)}</View>
+          )}
           <View
             ref={roomBox}
             onLayout={() => roomBox.current?.measureInWindow((_, y) => setRoomTop(y))}
           >
             {roomArea(styles.uprightFrame, [
-              styles.uprightRoom,
+              { height: uprightMost },
               roomHeight != null && { height: roomHeight },
             ])}
           </View>
@@ -1667,7 +1683,7 @@ const styles = StyleSheet.create({
     borderLeftColor: tokens.colorBorder,
   },
   panelGap: { gap: 14 },
-  upright: { gap: 14 },
+  upright: { gap: UPRIGHT_GAP },
   stripPinned: { backgroundColor: tokens.colorInset },
   strip: {
     flexDirection: 'row',
@@ -1679,7 +1695,6 @@ const styles = StyleSheet.create({
   },
   drawing: { height: DRAWING_HEIGHT, overflow: 'hidden' },
   uprightFrame: { marginHorizontal: tokens.space3xl, borderRadius: tokens.spaceXxl },
-  uprightRoom: { height: UPRIGHT_ROOM },
   uprightCard: { paddingHorizontal: tokens.space3xl },
   uprightPanel: { paddingHorizontal: tokens.space3xl, paddingBottom: UPRIGHT_PANEL_END },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },

@@ -44,6 +44,7 @@ const seen = vi.hoisted(() => ({
   layouts: vi.fn(),
   fromLayout: vi.fn(),
   read: vi.fn(),
+  shareTables: vi.fn(),
   view: 'plan',
   stale: null as { at: Date } | null,
   kind: 'phone',
@@ -145,6 +146,7 @@ vi.mock('../../i18n/index.ts', () => ({ dateLocale: () => 'en' }));
 vi.mock('../../api.ts', () => ({
   api: {
     seating: seen.read,
+    changeTableSharing: seen.shareTables,
     seatingNumbers: () => Promise.resolve(null),
     addSeatingTable: seen.addTable,
     addSeatingRow: seen.addRow,
@@ -172,6 +174,16 @@ vi.mock('../../offline.ts', () => {
     usePullToRefresh: () => ({}),
   };
 });
+vi.mock('expo-network', () => ({
+  getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),
+}));
+vi.mock('../../kit/serverNow.ts', () => ({
+  useServerNow: () => new Date('2026-12-12T12:00:00Z'),
+}));
+vi.mock('./ShareTables.tsx', () => ({
+  ShareTablesCard: (props: Props) => host()({ ...props, testID: 'share' }),
+  ShareTablesAsk: (props: Props) => host()({ ...props, testID: 'share.ask' }),
+}));
 vi.mock('../useOfflineAsOf.ts', () => ({
   useOfflineAsOf: (at: Date | null) => (at == null ? null : 'Offline · as of 18:42'),
 }));
@@ -338,11 +350,13 @@ vi.mock('./usePlanPresence.ts', () => ({
 }));
 
 const { EventSeating } = await import('./EventSeating.tsx');
+const { useTableSharing } = await import('./useTableSharing.ts');
 
 const NEEDS = 'seating.changesNeedConnection';
 const event = {
   id: 'e1',
   name: 'Wedding',
+  timeZone: 'Europe/London',
   permissions: ['seating.manage'],
 } as unknown as OrganisationEvent;
 
@@ -401,19 +415,25 @@ let box: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 
 let opens: { guestId: string; seated: boolean } | null = null;
+const told = { reload: vi.fn(() => Promise.resolve()), offerTables: vi.fn() };
+
+function Seated() {
+  const sharing = useTableSharing({ eventId: event.id, event, change: () => undefined, told });
+
+  return createElement(EventSeating, {
+    event,
+    titleRef: { current: null },
+    opens,
+    onOpened: () => undefined,
+    sharing,
+    onOffline: () => undefined,
+  });
+}
 
 const render = async () => {
   drawn.clear();
   await act(async () => {
-    root.render(
-      createElement(EventSeating, {
-        event,
-        titleRef: { current: null },
-        opens,
-        onOpened: () => undefined,
-        onOffline: () => undefined,
-      }),
-    );
+    root.render(createElement(Seated));
   });
 };
 const open = async (
@@ -492,6 +512,69 @@ describe('no plan yet on a tablet, as the demo draws it (qa3’s #163345)', () =
 
     await call('seating.startPlan', 'onPress');
     expect(shown('seating.roomArea')).not.toBeNull();
+  });
+});
+
+describe('sharing the tables when the answer is lost (sc-209020)', () => {
+  const sharedPlan = {
+    ...plan,
+    sharing: { sharedAt: '2026-12-12T09:00:00+01:00', shareBy: null },
+  };
+  const standing = () => drawn.get('share')?.standing;
+  const lose = async () => {
+    seen.shareTables.mockRejectedValue(new TypeError('Network request failed'));
+    await call('share', 'onAsk', 'share');
+    await call('share.ask', 'onConfirm', () => Promise.resolve());
+  };
+
+  it.each(['phone', 'tabletLandscape', 'tabletPortrait'] as const)(
+    'on %s claims nothing until Check status reads what Soirely has',
+    async (kind) => {
+      await open(kind, plan);
+      await lose();
+      expect(standing()).toMatchObject({ stage: 'unsure', asking: null });
+
+      seen.read.mockRejectedValueOnce(new TypeError('Network request failed'));
+      await call('share', 'onCheck');
+      expect(standing()).toMatchObject({ stage: 'unsure', missed: 1 });
+
+      seen.seating = seatingOf(sharedPlan);
+      await call('share', 'onCheck');
+      expect(standing()).toMatchObject({ stage: 'known', said: 'shared' });
+      expect(drawn.get('share')?.sharedOn).toBe('2026-12-12');
+      expect(seen.shareTables).toHaveBeenCalledOnce();
+      expect(told.offerTables).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not take a read that was out before the answer was lost for the check', async () => {
+    await open('phone', plan);
+    let answer = (_: Seating) => undefined as void;
+    seen.read.mockReturnValueOnce(
+      new Promise<Seating>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await act(async () => seen.live?.heard({ kind: 'reread' }));
+    await lose();
+    await act(async () => answer(seatingOf(plan)));
+
+    expect(standing()).toMatchObject({ stage: 'unsure' });
+  });
+
+  it('shows a change made on the web when the plan is read again', async () => {
+    await open('phone', plan);
+    expect(drawn.get('share')?.sharedOn).toBeNull();
+    seen.seating = seatingOf(sharedPlan);
+    await act(async () => seen.live?.heard({ kind: 'reread' }));
+
+    expect(drawn.get('share')?.sharedOn).toBe('2026-12-12');
+  });
+
+  it('has no sharing controls without a plan', async () => {
+    await open('phone', null);
+
+    expect(shown('share')).toBeNull();
   });
 });
 

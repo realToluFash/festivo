@@ -76,6 +76,20 @@ describe('an event’s Needs you rows', () => {
     expect(rows(done, '2026-11-12T09:00:00Z', ['seating.manage'])).toEqual([]);
   });
 
+  it('opens Seating from Share tables alone, for a member who can share', () => {
+    const own = [
+      milestone('2026-11-20T22:59:00Z', { title: 'Share tables', area: 'seating' }),
+      milestone('2026-11-21T22:59:00Z'),
+    ];
+    const at = '2026-11-10T09:00:00Z';
+
+    expect(rows(own, at, [...MANAGES, 'seating.manage']).map((row) => row.opens)).toEqual([
+      'seating',
+      undefined,
+    ]);
+    expect(rows(own, at, ['seating.read'])).toEqual([]);
+  });
+
   it('leaves out Automatic and Event milestones', () => {
     expect(
       rows(
