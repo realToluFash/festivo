@@ -1,0 +1,307 @@
+import { describe, expect, it } from 'vitest';
+
+import { CREW } from './crew.ts';
+import { NAME_MAX, sample } from './roster.ts';
+import {
+  CW,
+  type CrewRow,
+  LISTS,
+  PASTE_STATES,
+  ROSTER_PASTE_PAGES,
+  type Review,
+  act,
+  addCrew,
+  checkRow,
+  chooseJob,
+  chooseRowJob,
+  chooseShift,
+  crewPlan,
+  editRow,
+  everyoneIssue,
+  followEveryone,
+  jobOfRow,
+  mobileOfRow,
+  needsLook,
+  offered,
+  openRows,
+  readCrew,
+  refuse,
+  shiftOfRow,
+  typeNumber,
+} from './rosterPaste.ts';
+
+const plan = crewPlan();
+const roster = sample();
+const row = (review: Review, id: number) => review.rows.find((one) => one.id === id) as CrewRow;
+const check = (review: Review, id: number) => checkRow(review, plan, roster, row(review, id));
+const parts = (review: Review, id: number) => check(review, id).issues.map((one) => one.part);
+const labels = (review: Review, id: number) =>
+  check(review, id).issues.flatMap((one) => one.fixes.map((fix) => fix.label));
+const WAITERS = 'Waiter|17:00 to 00:00';
+const LATE = 'Waiter|19:00 to 23:00';
+const waiters = (review: Review, shift = WAITERS) =>
+  chooseShift(chooseJob(review, plan, 'Waiter'), shift);
+
+describe('reading a crew list (sc-209812)', () => {
+  it('makes one row per nonblank line, in order, a line with nothing to read included', () => {
+    const review = readCrew('Hi all\n\n  \nBen Carter +44 7700 900522\n🙏🏾\n07700 900523');
+    expect(review.rows.map((one) => one.line)).toEqual([
+      'Hi all',
+      'Ben Carter +44 7700 900522',
+      '🙏🏾',
+      '07700 900523',
+    ]);
+    expect(check(review, 3).name).toBe('Enter their name.');
+    expect(parts(review, 3)).toEqual(['contact']);
+  });
+
+  it('reads fifteen people with nothing to look at, and stores their numbers in E.164', () => {
+    const review = readCrew(LISTS.crew);
+    expect(openRows(review, plan, roster)).toEqual([]);
+    expect(review.rows.map(mobileOfRow)).toEqual(CREW.map((one) => one.mobile));
+  });
+
+  it('never copies the mobile into a missing name', () => {
+    const review = readCrew('+44 7700 900522');
+    expect(row(review, 1).name).toBe('');
+    expect(check(review, 1).name).toBe('Enter their name.');
+  });
+
+  it('refuses a name over 200 characters', () => {
+    const review = readCrew(`${'a'.repeat(NAME_MAX + 1)} +44 7700 900522`);
+    expect(check(review, 1).name).toBe(CW.nameLong);
+    expect(check(editRow(review, 1, { name: 'a'.repeat(NAME_MAX) }), 1).name).toBeNull();
+  });
+});
+
+describe('mobile numbers', () => {
+  it('asks before giving a local number the organisation’s code', () => {
+    const review = readCrew('Ben Carter 07700 900522');
+    expect(row(review, 1).country).toBe('');
+    expect(mobileOfRow(row(review, 1))).toBeNull();
+    expect(labels(review, 1)).toEqual(['Add +44', 'Leave mobile blank']);
+    const added = act(review, roster, row(review, 1), 'code');
+    expect(mobileOfRow(row(added, 1))).toBe('+447700900522');
+    expect(needsLook(check(added, 1))).toBe(false);
+  });
+
+  it('does not offer a code the number is not valid under, and takes another international one', () => {
+    const review = readCrew('Chioma Okafor 0803 123 4567 89');
+    expect(labels(review, 1)).toEqual(['Leave mobile blank']);
+    const typed = editRow(review, 1, typeNumber(row(review, 1), { number: '+234 803 123 4567' }));
+    expect(row(typed, 1).country).toBe('NG');
+    expect(mobileOfRow(row(typed, 1))).toBe('+2348031234567');
+    expect(needsLook(check(typed, 1))).toBe(false);
+  });
+
+  it('leaves the mobile blank only when asked, and can put it back', () => {
+    const review = readCrew('Ben Carter 07700 900522');
+    const blank = act(review, roster, row(review, 1), 'blank');
+    expect(needsLook(check(blank, 1))).toBe(false);
+    expect(check(blank, 1).done.map((one) => one.words)).toEqual(['Mobile left blank.']);
+    const back = editRow(blank, 1, check(blank, 1).done[0]?.undo ?? {});
+    expect(row(back, 1).number).toBe('07700 900522');
+    expect(parts(back, 1)).toEqual(['noCode']);
+  });
+
+  it('refuses a number too short, and one outside its numbering plan', () => {
+    const review = readCrew(LISTS.invalid);
+    expect(check(review, 2).mobile).toBe(
+      'That number looks too short for United Kingdom. Check it and try again.',
+    );
+    expect(check(review, 3).mobile).toBe(
+      'That is not a valid number for United States. Check it and try again.',
+    );
+  });
+
+  it('has the planner choose between two numbers, and the choice can be undone', () => {
+    const review = readCrew(LISTS.twoNumbers);
+    expect(labels(review, 2)).toEqual([
+      'Use +44 7700 900522',
+      'Use 07700 900599',
+      'Leave mobile blank',
+    ]);
+    const first = act(review, roster, row(review, 2), { use: '+44 7700 900522' });
+    expect(needsLook(check(first, 2))).toBe(false);
+    expect(parts(editRow(first, 2, check(first, 2).done[0]?.undo ?? {}), 2)).toEqual(['numbers']);
+    expect(parts(act(review, roster, row(review, 2), { use: '07700 900599' }), 2)).toEqual([
+      'noCode',
+    ]);
+  });
+});
+
+describe('lines that may not be one person', () => {
+  it('asks about a greeting, a heading and a person with no contact alike', () => {
+    const review = readCrew(LISTS.noContact);
+    expect([1, 2, 4].map((id) => parts(review, id))).toEqual([
+      ['contact'],
+      ['contact'],
+      ['contact'],
+    ]);
+    expect(row(review, 2).job).toBeNull();
+    const alone = act(review, roster, row(review, 4), 'alone');
+    expect(needsLook(check(alone, 4))).toBe(false);
+  });
+
+  it('offers Add {name} only once a +2 row has a name', () => {
+    const review = readCrew(LISTS.plusTwo);
+    expect(labels(review, 2)).toEqual(['Add Ben Carter only']);
+    expect(labels(review, 3)).toEqual([]);
+    expect(labels(editRow(review, 3, { name: 'Efe Omo' }), 3)).toEqual(['Add Efe Omo only']);
+    const only = act(review, roster, row(review, 2), 'only');
+    const alone = { ...only, rows: only.rows.filter((one) => one.id === 2) };
+    expect(addCrew(alone, plan, 'k').made.map((one) => one.name)).toEqual(['Ben Carter']);
+  });
+});
+
+describe('shared numbers', () => {
+  it('names the person on the roster, whatever the spacing', () => {
+    const review = readCrew('Kay Ajayi +44 77 00 90 05 09');
+    expect(check(review, 1).issues[0]?.lines).toEqual(['Kunle Ajayi already uses this number']);
+  });
+
+  it('flags both rows of a number twice in the paste, each confirmed by itself', () => {
+    const review = readCrew(LISTS.sharedTwice);
+    expect([2, 3].map((id) => parts(review, id))).toEqual([['shared'], ['shared']]);
+    const one = act(review, roster, row(review, 2), 'anyway');
+    expect([2, 3].map((id) => parts(one, id))).toEqual([[], ['shared']]);
+    const both = act(one, roster, row(one, 3), 'anyway');
+    expect(openRows(both, plan, roster)).toEqual([]);
+    expect(addCrew(both, plan, 'k').made).toHaveLength(3);
+  });
+
+  it('forgets the confirmation once the number changes', () => {
+    const review = readCrew(LISTS.sharedRoster);
+    const kept = act(review, roster, row(review, 2), 'anyway');
+    expect(parts(kept, 2)).toEqual([]);
+    const away = editRow(kept, 2, typeNumber(row(kept, 2), { number: '07700 900598' }));
+    const back = editRow(away, 2, typeNumber(row(away, 2), { number: '07700 900509' }));
+    expect(parts(back, 2)).toEqual(['shared']);
+  });
+
+  it('asks again when a third person turns up on a confirmed number', () => {
+    const review = readCrew(LISTS.sharedRoster);
+    const kept = act(review, roster, row(review, 2), 'anyway');
+    const more = [
+      ...roster,
+      { ...roster[0], id: 'x', mobile: '+447700900509' } as (typeof roster)[0],
+    ];
+    expect(checkRow(kept, plan, more, row(kept, 2)).issues.map((one) => one.part)).toEqual([
+      'shared',
+    ]);
+  });
+
+  it('names the member it matches, and keeps the typed name', () => {
+    const review = readCrew(LISTS.member);
+    expect(check(review, 2).member).toBe('Amara Obi');
+    expect(needsLook(check(review, 2))).toBe(false);
+    expect(addCrew(review, plan, 'k').made[1]?.name).toBe('Mara Obi');
+  });
+});
+
+describe('jobs, shifts and places', () => {
+  it('offers only shifts of the job with open places, and keeps the chosen one', () => {
+    expect(offered(plan, 'Waiter', '').map((one) => one.words)).toEqual([
+      '17:00 to 00:00',
+      '19:00 to 23:00',
+    ]);
+    expect(offered(plan, 'Floor lead', '')).toEqual([]);
+    expect(offered(plan, 'Floor lead', 'Floor lead|16:00 to 01:00')).toHaveLength(1);
+  });
+
+  it('leaves a row’s own choice when everyone’s changes', () => {
+    const all = waiters(readCrew(LISTS.crew));
+    const own = chooseRowJob(all, plan, row(all, 2), 'Bar');
+    const moved = chooseShift(own, LATE);
+    expect(jobOfRow(row(moved, 2), moved.everyone)).toBe('Bar');
+    expect(shiftOfRow(row(moved, 1), moved.everyone)).toBe(LATE);
+    expect(row(followEveryone(moved, 2), 2).job).toBeNull();
+  });
+
+  it('clears an incompatible shift, says so where it was set, and takes no shift as an answer', () => {
+    const all = waiters(readCrew(LISTS.crew));
+    const bar = chooseJob(all, plan, 'Bar');
+    expect(bar.everyone.shift).toBe('');
+    expect(everyoneIssue(bar, plan)?.lines[0]).toContain('17:00 to 00:00 was cleared');
+    expect(everyoneIssue(chooseShift(bar, ''), plan)).toBeNull();
+
+    const own = editRow(all, 3, { shift: LATE });
+    const after = chooseJob(own, plan, 'Bar');
+    expect(row(after, 3).shift).toBe('');
+    expect(parts(after, 3)).toEqual(['lost']);
+    expect(parts(act(after, roster, row(after, 3), 'noShift'), 3)).toEqual([]);
+  });
+
+  it('counts fifteen people for ten places, and clears once five move', () => {
+    const late = waiters(readCrew(LISTS.crew), LATE);
+    expect(everyoneIssue(late, plan)?.lines[0]).toBe(
+      '15 people for 19:00 to 23:00, which has 10 open places. Move 5 to another shift, or leave them without one.',
+    );
+    const moved = [1, 2, 3, 4, 5].reduce(
+      (was, id) => editRow(was, id, { shift: id === 5 ? '' : WAITERS }),
+      late,
+    );
+    expect(everyoneIssue(moved, plan)).toBeNull();
+    expect(openRows(moved, plan, roster)).toEqual([]);
+  });
+
+  it('says it on the row when the row’s own shift is over', () => {
+    const three = ['A', 'B', 'C'].map((one, at) => `${one} Bee +44 7700 90056${at}`).join('\n');
+    const own = [1, 2, 3].reduce(
+      (was, id) => editRow(was, id, { job: 'Door', shift: 'Door|16:30 to 21:00' }),
+      readCrew(three),
+    );
+    expect([1, 2, 3].map((id) => parts(own, id))).toEqual([['over'], ['over'], ['over']]);
+    expect(everyoneIssue(own, plan)).toBeNull();
+  });
+});
+
+describe('Add', () => {
+  it('adds every kept row with its own job and shift, and no link sent', () => {
+    const all = waiters(readCrew(LISTS.crew));
+    const own = chooseRowJob(all, plan, row(all, 2), 'Bar');
+    const answered = act(own, roster, row(own, 2), 'noShift');
+    const { made, said } = addCrew(answered, plan, 'k');
+    expect(made).toHaveLength(15);
+    expect(new Set(made.map((one) => one.id)).size).toBe(15);
+    expect(made[0]).toMatchObject({ job: 'Waiter', shift: '17:00 to 00:00', link: 'none' });
+    expect(made[1]).toMatchObject({ job: 'Bar', shift: null });
+    expect(said).toEqual(['15 people added to the roster.']);
+  });
+
+  it('keeps the review when the world moved, and asks only about what it touched', () => {
+    const review = waiters(readCrew(LISTS.crew));
+    const world = { plan, entries: roster };
+    const after = (outcome: 'places' | 'shiftGone' | 'jobGone' | 'match') => {
+      const next = refuse(review, world, outcome);
+      return {
+        shared: everyoneIssue(next.review, next.world.plan)?.part ?? null,
+        rows: openRows(next.review, next.world.plan, next.world.entries).map((one) => one.id),
+        names: next.review.rows.map((one) => one.name),
+      };
+    };
+    const names = CREW.map((one) => one.name);
+    expect(after('places')).toEqual({ shared: 'over', rows: [], names });
+    expect(after('shiftGone')).toEqual({ shared: 'lost', rows: [], names });
+    expect(after('jobGone')).toEqual({ shared: 'lost', rows: [], names });
+    expect(after('match')).toEqual({ shared: null, rows: [1], names });
+  });
+
+  it('still asks for a shift after a removed job is replaced', () => {
+    const { review, world } = refuse(
+      waiters(readCrew(LISTS.crew)),
+      { plan, entries: roster },
+      'jobGone',
+    );
+    const next = chooseJob(review, world.plan, 'Runner');
+    expect(everyoneIssue(next, world.plan)?.lines[0]).toContain('17:00 to 00:00 was cleared');
+  });
+});
+
+it('links every state from the demo’s home', () => {
+  const linked = ROSTER_PASTE_PAGES.flatMap((page) => page.states.map((state) => state.to));
+  for (const state of PASTE_STATES)
+    expect(
+      linked.some((to) => to.endsWith(state === 'box' ? '/paste' : `/paste?state=${state}`)),
+    ).toBe(true);
+});

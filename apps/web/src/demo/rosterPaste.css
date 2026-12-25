@@ -1,0 +1,97 @@
+/* sc-209812: Paste a list on the Roster, in Import's column and rows (guestImport.css); only what a crew's row adds is here. */
+.rp-check,
+.rp-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.rp-check {
+  gap: var(--spaceLg);
+}
+
+.rp-group {
+  gap: var(--spaceMd);
+}
+
+.rp-row.is-look {
+  box-shadow:
+    inset 0 0 0 1.5px var(--colorAttentionBorder),
+    var(--shadowCard);
+}
+
+.rp-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: var(--spaceMd);
+}
+
+.rp-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--spaceMd);
+}
+
+.rp-issue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  padding: var(--spaceMd);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusField);
+  background: var(--colorAttentionTint);
+  color: var(--colorAttentionText);
+}
+
+.rp-issue:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+.rp-issue-words {
+  display: flex;
+  gap: var(--spaceSm);
+  font: 600 14px/1.45 var(--fontFamily);
+}
+
+.rp-issue-words > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.rp-issue-words p {
+  margin: 0;
+}
+
+.rp-member,
+.rp-assigned {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXxs) var(--spaceSm);
+  margin: 0;
+  color: var(--colorInk);
+  font: 500 15px/1.4 var(--fontFamily);
+}
+
+.rp-member {
+  flex-wrap: nowrap;
+}
+
+.rp-member > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--colorAccentText);
+}
+
+@media (width <= 60rem) {
+  .rp-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width <= 40rem) {
+  .rp-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
