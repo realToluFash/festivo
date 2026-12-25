@@ -70,10 +70,13 @@ final readonly class GuestReplyRecorder
 
     private function record(Guest $guest, GuestChangeKind $kind, ?GuestReply $answer): void
     {
-        $now = $this->clock->now();
         $event = $guest->getEvent();
         $eventId = $event->getId()->toRfc4122();
         $organisationId = $event->getOrganisation()->getId();
+        $this->holdEvent($eventId);
+        $this->waitForOthers($organisationId);
+        // Read after the wait, so this change is never dated before the push it joins.
+        $now = $this->clock->now();
         $id = Uuid::v7();
         $this->connection->insert('guest_reply_changes', [
             'id' => $id->toRfc4122(),
@@ -104,10 +107,26 @@ final readonly class GuestReplyRecorder
         $this->summariesFor($organisationId, $this->members($audience), $now);
     }
 
+    /** Before the organisation's lock, as a guest's page message locks them: the insert's foreign key takes this row lock anyway, and taken second it deadlocks with a message on the same event (sc-209144). */
+    private function holdEvent(string $eventId): void
+    {
+        $this->connection->executeStatement('SELECT 1 FROM events WHERE id = :event FOR KEY SHARE', ['event' => $eventId]);
+    }
+
+    /** One change at a time per organisation until its transaction ends: two that both found no push or summary waiting would each write it, and the second would fail (sc-209144). */
+    private function waitForOthers(Uuid $organisationId): void
+    {
+        $this->connection->executeStatement(
+            'SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))',
+            ['key' => GuestRepliesSummary::NAME . ':' . $organisationId->toRfc4122()],
+        );
+    }
+
+    /** Locked, so the worker sends the push only once this change is there to be counted; one it has already fanned out is no longer pending. */
     private function pushPending(string $eventId): bool
     {
         return false !== $this->connection->fetchOne(
-            'SELECT 1 FROM scheduled_notifications WHERE type = :type AND event_id = :event AND status = :pending',
+            'SELECT 1 FROM scheduled_notifications WHERE type = :type AND event_id = :event AND status = :pending FOR UPDATE',
             ['type' => GuestRepliesPush::NAME, 'event' => $eventId, 'pending' => ScheduledNotificationStatus::Pending->value],
         );
     }
@@ -152,10 +171,7 @@ final readonly class GuestReplyRecorder
             $due[GuestRepliesSummary::NAME . ':' . $organisationId->toRfc4122() . ':' . $member->toRfc4122() . ':' . $day] = [$member, $dueAt];
         }
 
-        $this->connection->executeStatement(
-            'SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))',
-            ['key' => GuestRepliesSummary::NAME . ':' . $organisationId->toRfc4122()],
-        );
+        $this->waitForOthers($organisationId);
 
         $queued = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
             'SELECT cancellation_key FROM scheduled_notifications WHERE cancellation_key IN (:keys) AND status = :pending',
