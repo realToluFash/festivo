@@ -246,11 +246,13 @@
   }
 }
 
-@media (width <= 40rem) {
+@media (width <= 60rem) {
   .sfe .ev-columns {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
+@media (width <= 40rem) {
   .sfe-foot {
     bottom: 0;
   }
