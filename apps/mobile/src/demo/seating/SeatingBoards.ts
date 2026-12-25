@@ -154,6 +154,8 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   sectionChosen: ['a table in Garden side', 'Table 7’s Section, whole at large text'],
   sectionNone: ['a table with no section', 'Table 7’s Section reads No section'],
   sectionLong: ['a long section name', 'Table 7’s Section wraps between words'],
+  sectionNames: ['long section names', 'Arrange’s Sections: Edit under a name it would split'],
+  sectionNamesView: ['long section names, read only', 'Names and counts, no Edit'],
   seat: ['Seat', 'Without a seat'],
   householdWithout: [
     'a household without its named guest',

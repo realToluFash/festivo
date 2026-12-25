@@ -175,6 +175,69 @@ describe('an open row’s chairs and the selected table’s pickers follow the f
   });
 });
 
+describe('each section’s row follows the frame’s locale (sc-209767)', () => {
+  const five = { tables: 5, rows: 0, singleSeats: 0, seats: 50 };
+  const none = { tables: 1, rows: 1, singleSeats: 2, seats: 16 };
+  const empty = { tables: 0, rows: 0, singleSeats: 0, seats: 0 };
+
+  it.each([
+    [
+      'en',
+      'Plum · 5 tables · 50 seats',
+      'Olive · 0 tables',
+      '1 table · 1 row · 2 single seats · 16 seats',
+      'Edit',
+      'Edit Garden side',
+    ],
+    [
+      'es',
+      'Ciruela · 5 mesas · 50 asientos',
+      'Verde oliva · 0 mesas',
+      '1 mesa · 1 fila · 2 asientos sueltos · 16 asientos',
+      'Editar',
+      'Editar Garden side',
+    ],
+    [
+      'fr',
+      'Prune · 5 tables · 50 places',
+      'Vert olive · 0 table',
+      '1 table · 1 rangée · 2 places isolées · 16 places',
+      'Modifier',
+      'Modifier Garden side',
+    ],
+    [
+      'pt',
+      'Ameixa · 5 mesas · 50 lugares',
+      'Verde-azeitona · 0 mesa',
+      '1 mesa · 1 fila · 2 lugares individuais · 16 lugares',
+      'Editar',
+      'Editar Garden side',
+    ],
+  ] as const)('in the %s frame', (lang, plum, olive, unassigned, edit, said) => {
+    const words = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
+
+    expect(words.sectionLine('Plum', five)).toBe(plum);
+    expect(words.sectionLine('Olive', empty)).toBe(olive);
+    expect(words.noSectionLine(none)).toBe(unassigned);
+    expect([words.edit, words.editNamed('Garden side')]).toEqual([edit, said]);
+  });
+
+  it('opens on the names the story checks, each within what the product saves', () => {
+    const { sections, readOnly } = startOf('sectionNames', 'landscape');
+
+    expect(sections.map(({ name }) => name)).toEqual([
+      'Garden side',
+      'Garden-side conservatory tables',
+      'Terrasse côté jardin',
+      'Gartenterrassenhochzeitsbereich',
+    ]);
+    for (const { name } of sections)
+      expect(name.length).toBeLessThanOrEqual(SEATING_LIMITS.sectionNameMaximum);
+    expect(readOnly).toBe(false);
+    expect(startOf('sectionNamesView', 'landscape')).toMatchObject({ sections, readOnly: true });
+  });
+});
+
 describe('the side panel’s headings give their link a row before they split a word (sc-204943)', () => {
   const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
   const product = readFileSync(

@@ -1,3 +1,4 @@
+import type { SectionContents } from '@soirely/api-client';
 import { usualPaper } from '@soirely/domain';
 
 import {
@@ -165,6 +166,8 @@ export const SEATING_STATES = [
   'sectionChosen',
   'sectionNone',
   'sectionLong',
+  'sectionNames',
+  'sectionNamesView',
   'seat',
   'householdWithout',
   'householdPlaceLeft',
@@ -646,31 +649,16 @@ export function listed(items: readonly Item[], tab: ListTab): Item[] {
   return tab === 'Full' ? fullOnes(ordered) : ordered;
 }
 
-/** Each section's row: its colour's name, its tables and its seats (sc-3998). */
-export function sectionRowLine(m: Seating, key: string): string {
-  const its = m.items.filter((it) => it.sec === key);
-  const colour = sectionOf(m, key)?.colour ?? 'Blue';
-  return say.sectionLine(
-    colour,
-    its.filter(isTable).length,
-    its.reduce((n, it) => n + it.chairs.length, 0),
-  );
-}
+/** What stands in a section, or in none for null: its tables, rows, single seats and all their seats. */
+export function sectionContents(m: Seating, key: string | null): SectionContents {
+  const its = m.items.filter((it) => (sectionOf(m, it.sec)?.key ?? null) === key);
 
-export function noSectionLine(m: Seating): string {
-  const its = m.items.filter((it) => sectionOf(m, it.sec) == null);
-  const count = (n: number, one: string, many: string) =>
-    n === 0 ? [] : [`${n} ${n === 1 ? one : many}`];
-  return [
-    ...count(its.filter(isTable).length, 'table', 'tables'),
-    ...count(its.filter((it) => it.kind === 'row').length, 'row', 'rows'),
-    ...count(its.filter((it) => it.kind === 'single').length, 'single seat', 'single seats'),
-    ...count(
-      its.reduce((n, it) => n + it.chairs.length, 0),
-      'seat',
-      'seats',
-    ),
-  ].join(' · ');
+  return {
+    tables: its.filter(isTable).length,
+    rows: its.filter((it) => it.kind === 'row').length,
+    singleSeats: its.filter((it) => it.kind === 'single').length,
+    seats: its.reduce((n, it) => n + it.chairs.length, 0),
+  };
 }
 
 export function sectionDeleteLine(m: Seating, key: string): string {

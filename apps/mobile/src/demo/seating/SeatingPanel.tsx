@@ -31,15 +31,14 @@ import {
   itemOf,
   length,
   namedOn,
-  noSectionLine,
   nobodyComing,
   partySize,
   partyWho,
   requestOf,
   roomLine,
+  sectionContents,
   sectionName,
   sectionOf,
-  sectionRowLine,
   shapeWord,
   titleLine,
   trayCount,
@@ -71,6 +70,8 @@ import {
   VENUE,
 } from './SeatingSample.ts';
 import { sectionIn } from './seatingFrameWords.ts';
+import { SectionRow } from './SeatingSectionRow.tsx';
+import { SECTION_INSET } from './seatingRowRoom.ts';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
@@ -213,29 +214,35 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
   const rows = [
     ...m.sections.map((s) => ({
       key: s.key,
-      inset: 32,
+      inset: SECTION_INSET,
       row: (
-        <Row
-          title={s.name}
-          line={sectionRowLine(m, s.key)}
-          lead={<Swatch hex={hexOf(s.colour)} />}
-          trail={
-            write ? (
-              <TextAction
-                label={W.edit}
-                onPress={() => go({ type: 'arrange', shows: 'sectionEdit', key: s.key })}
-                accessibilityLabel={`${W.edit} ${s.name}`}
-                testID={`seating.section.${s.key}.edit`}
-              />
-            ) : undefined
+        <SectionRow
+          name={s.name}
+          line={words.sectionLine(s.colour, sectionContents(m, s.key))}
+          hex={hexOf(s.colour)}
+          edit={
+            write
+              ? {
+                  label: words.edit,
+                  said: words.editNamed(s.name),
+                  onPress: () => go({ type: 'arrange', shows: 'sectionEdit', key: s.key }),
+                  testID: `seating.section.${s.key}.edit`,
+                }
+              : undefined
           }
         />
       ),
     })),
     {
       key: 'none',
-      inset: 32,
-      row: <Row title={W.noSection} line={noSectionLine(m)} lead={<Swatch hex={null} />} />,
+      inset: SECTION_INSET,
+      row: (
+        <SectionRow
+          name={words.noSection}
+          line={words.noSectionLine(sectionContents(m, null))}
+          hex={null}
+        />
+      ),
     },
   ];
   return (
@@ -254,7 +261,7 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
           ) : undefined
         }
       />
-      {m.sections.length === 0 ? <Small text={W.noSections} /> : <RowList items={rows} />}
+      {m.sections.length === 0 ? <Small text={words.noSections} /> : <RowList items={rows} />}
     </View>
   );
 }
