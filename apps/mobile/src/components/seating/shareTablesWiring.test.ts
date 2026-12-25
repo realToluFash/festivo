@@ -15,7 +15,10 @@ describe('Share tables with guests in Seating (sc-209020)', () => {
     expect(screen).toMatch(
       /onOpenSeating=\{\(\) => \{\s+sharing\.setArriving\(true\);\s+chooseArea\('seating'\);/u,
     );
-    expect(needs).toMatch(/need\.opens === 'seating' \? \(\s+<OpenRow/u);
+    expect(needs).toMatch(
+      /need\.opens === 'seating'\s+\? \{ onPress: onOpenSeating, testID: 'event\.needsYou\.shareTables' \}/u,
+    );
+    expect(needs).toMatch(/open != null \? \(\s+<OpenRow/u);
     expect(needs).toMatch(/accessibilityRole="button"\s+accessibilityLabel=\{label\}/u);
   });
 
