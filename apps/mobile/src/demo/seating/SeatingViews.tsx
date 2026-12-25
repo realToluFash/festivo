@@ -766,7 +766,9 @@ function ListChairs({ m, go, it }: { m: Seating; go: Go; it: Item }) {
     action: 0,
   });
   const keep = (key: keyof ChairWidths, width: number) =>
-    setDrawn((now) => (Math.abs(now[key] - width) <= 1 ? now : { ...now, [key]: width }));
+    setDrawn((now) =>
+      width <= now[key] && now[key] - width <= 1 ? now : { ...now, [key]: width },
+    );
   const party = partyOf(m, m.picked);
   const offers = party != null && seatable(m);
   const labels = it.chairs.map((_, i) => words.seatNumber(i + 1));
