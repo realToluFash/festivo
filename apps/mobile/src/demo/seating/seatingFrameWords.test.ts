@@ -10,7 +10,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { tokens } from '../../theme/tokens.ts';
-import { reduce } from './SeatingActs.ts';
+import { type Action, reduce } from './SeatingActs.ts';
 import { sectionIn, seatingFrameWordsOf } from './seatingFrameWords.ts';
 import type { Seating, SeatingState } from './SeatingModel.ts';
 import { COLOURS, sampleItems } from './SeatingSample.ts';
@@ -239,7 +239,7 @@ describe('each section’s row follows the frame’s locale (sc-209767)', () => 
   });
 
   describe('closing Edit section from Name', () => {
-    const close = { type: 'arrange', shows: 'room', key: 'stage' } as const;
+    const close = { type: 'arrange', shows: 'room' } as const;
     const edit = reduce(startOf('sectionNames', 'landscape'), {
       type: 'arrange',
       shows: 'sectionEdit',
@@ -256,7 +256,7 @@ describe('each section’s row follows the frame’s locale (sc-209767)', () => 
     it('saves a changed name and returns to its row', () => {
       const saved = reduce(type(edit, 'Garden-side tables'), close);
 
-      expect([saved.arrange, saved.sectionKey, nameOf(saved)]).toEqual([
+      expect([saved.arrange, saved.backToSection, nameOf(saved)]).toEqual([
         'room',
         'stage',
         'Garden-side tables',
@@ -275,7 +275,7 @@ describe('each section’s row follows the frame’s locale (sc-209767)', () => 
         name,
         error,
       ]);
-      expect([left.arrange, left.sectionKey, nameOf(left)]).toEqual([
+      expect([left.arrange, left.backToSection, nameOf(left)]).toEqual([
         'room',
         'stage',
         'Garden-side conservatory tables',
@@ -288,6 +288,31 @@ describe('each section’s row follows the frame’s locale (sc-209767)', () => 
 
       expect(corrected.sectionForm.error).toBeNull();
       expect([saved.arrange, nameOf(saved)]).toEqual(['room', 'Garden-side tables']);
+    });
+
+    it.each([
+      [
+        'a table is chosen and let go',
+        [
+          { type: 'tapItem', id: 't7' },
+          { type: 'tapFloor', at: { x: 0, y: 0 } },
+        ],
+      ],
+      [
+        'Seat is opened and left',
+        [
+          { type: 'tab', tab: 'Seat' },
+          { type: 'tab', tab: 'Arrange' },
+        ],
+      ],
+      ['Room settings is opened and closed', [{ type: 'arrange', shows: 'roomSettings' }, close]],
+    ] satisfies [string, Action[]][])('brings the row back once, not again after %s', (_, then) => {
+      const closed = reduce(edit, close);
+      const later = then.reduce(reduce, closed);
+
+      expect(closed.backToSection).toBe('stage');
+      expect([later.tab, later.arrange, later.chosen]).toEqual(['Arrange', 'room', null]);
+      expect(later.backToSection).toBeNull();
     });
   });
 });

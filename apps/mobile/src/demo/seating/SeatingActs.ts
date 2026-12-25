@@ -277,6 +277,7 @@ function letGo(m0: Seating): Seating {
     chosen: null,
     chair: null,
     arrange: 'room',
+    backToSection: null,
     fields: NO_FIELDS,
     ghost: null,
     tip: null,
@@ -1021,7 +1022,7 @@ function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
     case 'setView':
       return { ...m, view: a.view, pop: null, listOpen: null };
     case 'tab':
-      return { ...m, tab: a.tab, pop: null };
+      return { ...m, tab: a.tab, backToSection: null, pop: null };
     case 'tapItem':
       if (m.picked != null) return seatAt(m, a.id);
       if (!handlesLive(m)) return opened(m, a.id, null);
@@ -1125,6 +1126,7 @@ function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
         tab: 'Arrange' as const,
         arrange: a.shows,
         sectionKey: a.key ?? null,
+        backToSection: a.shows === 'room' && m.arrange === 'sectionEdit' ? m.sectionKey : null,
       };
       if (a.shows === 'roomSettings')
         return {

@@ -90,6 +90,7 @@ export function blank(layout: Layout): Seating {
     tab: 'Arrange',
     arrange: 'room',
     sectionKey: null,
+    backToSection: null,
     chosen: null,
     chair: null,
     picked: null,

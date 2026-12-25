@@ -1117,7 +1117,13 @@ export function SeatingTablet({
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const roomBox = useRef<ViewInstance>(null);
   const { scroller: panelScroll, onScroll: panelScrolled, reveal } = useReveal(0);
-  const { scroller: pageScroll, onScroll: pageScrolled, reveal: pageReveal } = useReveal(0);
+  const {
+    scroller: pageScroll,
+    offset: pageOffset,
+    onScroll: pageScrolled,
+    reveal: pageReveal,
+  } = useReveal(0);
+  const panelTop = useRef(0);
   const [roomTop, setRoomTop] = useState(0);
   const [shareHeight, setShareHeight] = useState(0);
   const uprightMost =
@@ -1133,6 +1139,13 @@ export function SeatingTablet({
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
   }, [roomHeight, panelScroll]);
+  // Upright the scroller stays, for its place and its reveal, so the form's top is scrolled to.
+  useEffect(() => {
+    if (panelKey !== 'sectionEdit') return;
+    panelScroll.current?.scrollTo({ y: 0, animated: false });
+    if (pageOffset.current > panelTop.current)
+      pageScroll.current?.scrollTo({ y: panelTop.current, animated: false });
+  }, [panelKey, panelScroll, pageScroll, pageOffset]);
   useEffect(() => {
     if (m.offline) Keyboard.dismiss();
   }, [m.offline]);
@@ -1312,7 +1325,15 @@ export function SeatingTablet({
             testID="seating.pageScroll"
           >
             {top}
-            {panel && panelBody}
+            {panel && (
+              <View
+                onLayout={(e) => {
+                  panelTop.current = e.nativeEvent.layout.y;
+                }}
+              >
+                {panelBody}
+              </View>
+            )}
           </ScrollView>
         </RevealContext.Provider>
       ) : (

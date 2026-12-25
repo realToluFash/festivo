@@ -410,6 +410,8 @@ export interface Seating {
   tab: Tab;
   arrange: ArrangeShows;
   sectionKey: string | null;
+  /** The section whose form just closed, which its list brings into view once. */
+  backToSection: string | null;
   chosen: string | null;
   chair: number | null;
   picked: string | null;

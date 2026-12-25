@@ -236,7 +236,7 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
         key: s.key,
         inset: SECTION_INSET,
         row:
-          s.key === m.sectionKey ? (
+          s.key === m.backToSection ? (
             <View ref={edited}>
               <Revealed line={edited}>{row}</Revealed>
             </View>
@@ -544,7 +544,7 @@ function SectionForm({ m, go, docked }: { m: Seating; go: Go; docked: boolean })
       <BackHead
         title={adding ? W.addSection : (section?.name ?? W.addSection)}
         line={adding ? undefined : W.appliesOnLeaveOrColour}
-        onClose={() => go({ type: 'arrange', shows: 'room', key: m.sectionKey ?? undefined })}
+        onClose={() => go({ type: 'arrange', shows: 'room' })}
       />
       <RefusalInSight error={f.error}>
         <FieldBox
