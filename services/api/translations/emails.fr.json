@@ -288,12 +288,12 @@
     "retentionNotice.exportStaffAdmin": "Pour conserver les dossiers du personnel, demandez à une personne ayant le rôle Propriétaire dans l’organisation {organisation} d’exporter toutes les données avant le {instant}. Ce rôle est requis pour exporter les données.",
     "retentionNotice.footer": "Vous recevez ce message parce que vous êtes propriétaire ou administrateur de l’organisation {organisation}.",
     "planEnquiry.trialEnds": "L’organisation est en essai Enterprise jusqu’au {day}.",
-    "account_deleted.subject": "Your Soirely account has been deleted",
-    "account_deleted.gone": "Your Soirely account was permanently deleted on {date}.",
-    "account_deleted.apple": "If Soirely still appears in your Apple Account, {link}.",
-    "account_deleted.apple_link": "follow Apple’s steps to remove it",
-    "account_deleted.kept": "Organisations keep shared work, hosts keep their staff records and Soirely keeps security records. If you accepted the Terms, Soirely also keeps proof that you accepted them. These records are kept for different periods. See what we keep and for how long in the {link}.",
-    "account_deleted.kept_link": "Privacy notice",
-    "account_deleted.not_you": "If you did not request this, email {mailbox}.",
-    "account_deleted.text": "Soirely: Your account was permanently deleted on {date}. If you did not request this, email {mailbox}."
+    "account_deleted.subject": "Votre compte Soirely a été supprimé",
+    "account_deleted.gone": "Votre compte Soirely a été définitivement supprimé le {date}.",
+    "account_deleted.apple": "Si Soirely figure encore dans votre compte Apple, {link}.",
+    "account_deleted.apple_link": "suivez les instructions d’Apple pour le retirer",
+    "account_deleted.kept": "Les organisations gardent le travail partagé et les hôtes gardent leurs dossiers du personnel. Soirely conserve les données de sécurité et, si vous avez accepté les Conditions, la preuve de votre acceptation. La durée de conservation varie selon les données. Consultez l’{link} pour savoir ce que nous conservons et pour combien de temps.",
+    "account_deleted.kept_link": "Avis de confidentialité",
+    "account_deleted.not_you": "Si vous n’avez pas demandé cette suppression, écrivez à {mailbox}.",
+    "account_deleted.text": "Soirely: votre compte a été définitivement supprimé le {date}. Si vous ne l'avez pas demandé, écrivez à {mailbox}."
 }

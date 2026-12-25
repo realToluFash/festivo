@@ -1286,3 +1286,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   les noms du personnel seront tout de même supprimés. Si le nom de la personne
   qui portait le plateau est absent, utilisez « Le plateau est en pause ».
   Dans l’historique, utilisez « Quelqu’un » si le nom ne peut pas être affiché.
+
+- **Suppression d’un compte** (sc-207050). Employez « suppression définitive »
+  pour la fin du délai de restauration, « sous forme codée » pour les
+  coordonnées conservées afin de bloquer les envois, et « Avis de confidentialité »
+  pour le lien vers la notice.
