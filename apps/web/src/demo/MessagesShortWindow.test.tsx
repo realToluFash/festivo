@@ -36,6 +36,7 @@ async function messages(state: string) {
 
 const check = () => screen.getByRole('alertdialog');
 const button = (name: string) => within(check()).getByRole('button', { name });
+const receipt = () => document.querySelector('.mg-receipt-words')?.textContent;
 const pane = () => check().closest<HTMLElement>('.mg-stream')!;
 
 describe('A resend check in a short window (sc-207881)', () => {
@@ -68,6 +69,9 @@ describe('A resend check in a short window (sc-207881)', () => {
 
   it('opens from Who it reached and sends once, to that guest', async () => {
     await messages('shortResendWho');
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Reached 92 of 96' })).toBeTruthy();
+
     fireEvent.click(screen.getByRole('button', { name: 'Resend to the 1 not reached' }));
 
     expect(within(check()).getByText('Sending to 1 person cannot be undone.')).toBeTruthy();
@@ -75,6 +79,7 @@ describe('A resend check in a short window (sc-207881)', () => {
     fireEvent.click(button('Send to 1 person'));
 
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(receipt()).toMatch(/^Reached 93 of 96/u), WAIT);
   });
 
   it('keeps the check in the part that scrolls, with room there for a whole focus ring', async () => {
