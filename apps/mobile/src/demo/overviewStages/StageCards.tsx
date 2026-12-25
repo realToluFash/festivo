@@ -998,7 +998,11 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: BOARD.shadowCard,
   },
-  went: { paddingVertical: tokens.spaceXxs, paddingHorizontal: tokens.spaceXl },
+  went: {
+    borderRadius: BOARD.radiusCard,
+    paddingVertical: tokens.spaceXxs,
+    paddingHorizontal: tokens.spaceXl,
+  },
   button: {
     minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',
