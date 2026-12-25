@@ -34,7 +34,6 @@ use DateTimeZone;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Exception;
-use MessageFormatter;
 use Psl\Iter;
 use Psl\Regex;
 use Psl\Str;
@@ -197,7 +196,7 @@ final readonly class PaymentRefunds
                         };
 
                         if (null !== $violation) {
-                            $violations[] = self::violation('amount', $violation, ['remaining' => $this->cash($left, $invoice->getCurrency())]);
+                            $violations[] = self::violation('amount', $violation, ['remaining' => Money::brief($left, $invoice->getCurrency(), $this->translator->getLocale())]);
                         }
                     }
 
@@ -534,11 +533,6 @@ final readonly class PaymentRefunds
     private static function inFlight(): ApiException
     {
         return new ApiException(ErrorCode::Conflict, 'refund.in_flight', members: ['refund' => 'in_flight']);
-    }
-
-    private function cash(int $minor, string $currency): string
-    {
-        return (string) MessageFormatter::formatMessage($this->translator->getLocale(), '{0,number,::currency/' . $currency . ' precision-currency-standard}', [$minor / 10 ** Money::minorDigits($currency)]);
     }
 
     private function now(): DateTimeImmutable

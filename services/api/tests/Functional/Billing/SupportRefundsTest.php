@@ -26,6 +26,7 @@ use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use Monolog\LogRecord;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
@@ -43,6 +44,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mime\Email;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class SupportRefundsTest extends ApiTestCase
 {
@@ -172,7 +174,7 @@ final class SupportRefundsTest extends ApiTestCase
             [['amount' => '-5', 'reason' => 'x'], 'amount', 'Enter more than 0.'],
             [['amount' => '2.555', 'reason' => 'x'], 'amount', 'Enter an amount like 49.50.'],
             [['amount' => 'ten', 'reason' => 'x'], 'amount', 'Enter an amount like 49.50.'],
-            [['amount' => '60.01', 'reason' => 'x'], 'amount', 'Enter $60.00 or less: that is what is left unrefunded.'],
+            [['amount' => '60.01', 'reason' => 'x'], 'amount', 'Enter $60 or less: that is what is left unrefunded.'],
             [['amount' => '10', 'reason' => '  '], 'reason', 'Enter the reason.'],
         ] as [$sent, $field, $words]) {
             $this->refund('october', ['how' => 'part', ...$sent], 422);
@@ -184,6 +186,31 @@ final class SupportRefundsTest extends ApiTestCase
         self::assertSame(['reason'], Vec\keys($this->violations()));
         self::assertSame([], $this->adjustmentsAsked());
         self::assertSame(0, $this->rows('SELECT COUNT(*) FROM payment_refunds'));
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function balances(): iterable
+    {
+        yield 'en-GB' => ['en-GB', '£390', '£390.50'];
+        yield 'pt-PT' => ['pt-PT', "390\u{A0}£", "390,50\u{A0}£"];
+        yield 'pt-BR, numbers follow the language on the page too' => ['pt-BR', "390\u{A0}£", "390,50\u{A0}£"];
+        yield 'es-ES' => ['es-ES', "390\u{A0}GBP", "390,50\u{A0}GBP"];
+        yield 'fr-FR' => ['fr-FR', "390\u{A0}£GB", "390,50\u{A0}£GB"];
+    }
+
+    #[Test]
+    #[DataProvider('balances')]
+    public function theBalanceInARefusalIsWrittenAsLeftUnrefundedWritesIt(string $browser, string $whole, string $pence): void
+    {
+        $this->paid('whole', 39_000, 'GBP');
+        $this->paid('pence', 39_050, 'GBP');
+        $this->signIn($this->ana);
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', $browser);
+
+        foreach (['whole' => $whole, 'pence' => $pence] as $payment => $left) {
+            $this->refund($payment, ['how' => 'part', 'amount' => '400', 'reason' => 'x'], 422);
+            self::assertSame(self::service(TranslatorInterface::class)->trans('validation.refund_amount_left', ['remaining' => $left], null, Str\slice($browser, 0, 2)), $this->violations()['amount'] ?? null);
+        }
     }
 
     #[Test]
