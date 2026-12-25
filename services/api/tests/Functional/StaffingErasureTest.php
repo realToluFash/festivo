@@ -13,17 +13,24 @@ use App\Domain\Staff\Absence\ShiftAbsenceNotice;
 use App\Domain\Staff\Erasure\StaffingEraser;
 use App\Entity\DoorCode;
 use App\Entity\Event;
+use App\Entity\EventPerson;
 use App\Entity\GuestDataRetention;
+use App\Entity\Membership;
 use App\Entity\Organisation;
+use App\Entity\OrganisationExport;
+use App\Entity\PhoneSignIn;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\Permission;
 use App\Enum\Plan;
+use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\RunsGuestDataRetention;
+use App\Tests\Traits\UnpacksArchives;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
@@ -32,14 +39,17 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use stdClass;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** The fixed retention run erases who worked an event, their hours and their pay with its guests, and keeps the plan (sc-206777). */
 final class StaffingErasureTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
     use RunsGuestDataRetention;
+    use UnpacksArchives;
 
     private const string NOW = '2026-10-17T13:20:00+00:00';
 
@@ -129,15 +139,196 @@ final class StaffingErasureTest extends ApiTestCase
     }
 
     #[Test]
-    public function aMixedNoticeNamesWhatEachEventLosesAndAGuestOnlyOneSaysNothingOfStaff(): void
+    public function aMixedNoticeNamesWhatEachEventLosesAndSendsEachReaderToTheExportTheyCanUse(): void
     {
+        $admin = $this->member('bisi@lumen.pt', SeededRole::Admin, 'Europe/Lisbon');
         $this->staffed(['Kunle Ajayi' => 240]);
+        $this->ended('Guests alone', '2025-10-23T13:20:00+00:00');
+        $this->onAnEventWithNoGuests('Staff alone', fn (): string => $this->item('First dance', 'Ifeoma Nduka', 'DJ'));
+        self::service(GuestDataRetentions::class)->runDue();
+
+        $notices = Dict\from_entries(Vec\map($this->notices(), static fn (array $notice): array => [$notice['address'], $notice]));
+        self::assertCount(2, $notices);
+
+        foreach ($notices as $address => ['subject' => $subject, 'body' => $body]) {
+            self::assertStringContainsString('Guest and staff data deletion', $subject, $address);
+            self::assertMatchesRegularExpression("/· Adunni & Femi's wedding, ended [^·\\n]+ · Guest and staff data$/mu", $body, $address);
+            self::assertMatchesRegularExpression('/· Guests alone, ended [^·\n]+ · Guest data$/mu', $body, $address);
+            self::assertMatchesRegularExpression('/· Staff alone, ended [^·\n]+ · Staff data$/mu', $body, $address);
+
+            foreach (['whatMixed', 'whatStaff', 'export'] as $line) {
+                self::assertStringContainsString($this->noticeLine($line), $body, $address . ' ' . $line);
+            }
+        }
+
+        $toOwner = $notices['ada@lumen.pt']['body'];
+        $toAdmin = $notices[$admin->getPrimaryEmailAddress()?->getAddress() ?? '']['body'];
+        self::assertStringContainsString('data-and-control/export', $toOwner);
+        self::assertStringNotContainsString('ask an owner of Lumen', $toOwner);
+        self::assertStringContainsString('ask an owner of Lumen', $toAdmin);
+        self::assertStringNotContainsString('data-and-control/export', $toAdmin, 'an admin is refused that page');
+    }
+
+    #[Test]
+    public function aGuestOnlyNoticeSaysNothingOfStaff(): void
+    {
         self::service(GuestDataRetentions::class)->runDue();
 
         $notice = $this->notices()[0] ?? self::fail('no notice');
-        self::assertStringContainsString('Guest and staff data deletion', $notice['subject']);
-        self::assertStringContainsString('Guest and staff data', $notice['body']);
-        self::assertStringContainsString('data-and-control/export', $notice['body'], 'the owner is sent to Export all data');
+        self::assertStringContainsString('Guest data will be erased', $notice['subject']);
+        self::assertStringContainsString($this->noticeLine('what'), $notice['body']);
+        self::assertStringNotContainsStringIgnoringCase('staff', $notice['subject'] . $notice['body']);
+    }
+
+    #[Test]
+    public function anArchiveHoldsWhatPeopleRemovedFromTheRosterWerePaidUntilTheRunAndNothingOfStaffAfter(): void
+    {
+        [$shift] = $this->staffed(['Kunle Ajayi' => 240, 'Sade Lawal' => 180, 'Tolu Bello' => 60]);
+        $kunle = $this->removedWithPay('Kunle Ajayi', ['kind' => 'hourly', 'amount' => '15', 'currency' => 'NGN']);
+        $sade = $this->removedWithPay('Sade Lawal', ['kind' => 'flat', 'amount' => '120.50', 'currency' => 'NGN']);
+        $this->corrected($kunle, 'Folake Adeyemi', 'Julien Moreau');
+        $this->item('First dance', 'Ifeoma Nduka', 'DJ');
+        $staffLine = $this->line(['label' => 'Staff', 'category' => 'staffing', 'basis' => 'per_staff_hour']);
+        $payer = $this->payer('Mr and Mrs Obi');
+        $rest = $this->payer('Aunt Funmi');
+        $this->sent('PUT', '/budget/payers/splits', ['lineIds' => [$staffLine], 'split' => ['mode' => 'fixed', 'amounts' => [['payerId' => $payer, 'amount' => '33.33']], 'restId' => $rest], 'currency' => 'NGN']);
+
+        $before = $this->archive();
+        $removed = ['removed_name', 'removed_pay', 'removed_amount_minor', 'removed_amount_currency', 'in_corrected_by', 'out_corrected_by'];
+        $expected = [
+            $kunle => ['Kunle Ajayi', 'hourly', 1500, 'NGN', 'Folake Adeyemi', 'Julien Moreau'],
+            $sade => ['Sade Lawal', 'flat', 12050, 'NGN', null, null],
+        ];
+
+        foreach ($expected as $person => $values) {
+            self::assertSame([$values], $this->columns($before['json']['staff_attendance'], $removed, 'staff_id', $person));
+            self::assertSame([Vec\map($values, static fn (string|int|null $value): string => (string) $value)], $this->columns($before['csv']['staff_attendance'], $removed, 'staff_id', $person));
+        }
+
+        $split = ['split', 'value', 'value_currency'];
+        self::assertSame([['fixed', 3333, 'NGN']], $this->columns($before['json']['cost_payers'], $split, 'payer_id', $payer));
+        self::assertSame([['Ifeoma Nduka', 'DJ']], $this->columns($before['json']['run_of_show'], ['owner_name', 'owner_role']));
+
+        $this->erased();
+        $after = $this->archive();
+
+        foreach (['staff', 'staff_shift_people', 'staff_attendance', 'staff_rates'] as $table) {
+            self::assertSame([[], []], [$after['json'][$table], $after['csv'][$table]], $table);
+        }
+
+        self::assertSame([$shift], Vec\map($after['json']['staff_shifts'], static fn (array $row): mixed => $row['id']), 'the shift stays');
+        self::assertSame([['2026-10-24T13:20:00Z', 480]], $this->columns($after['json']['events'], ['staffing_erased_at', 'kept_worked_minutes']));
+        self::assertSame([['2026-10-24T13:20:00Z', '480']], $this->columns($after['csv']['events'], ['staffing_erased_at', 'kept_worked_minutes']));
+        self::assertSame([[null, 'DJ']], $this->columns($after['json']['run_of_show'], ['owner_name', 'owner_role']));
+        self::assertSame([['', 'DJ']], $this->columns($after['csv']['run_of_show'], ['owner_name', 'owner_role']));
+        self::assertSame([[null, null, null]], $this->columns($after['json']['cost_payers'], $split));
+        self::assertSame([['', '', '']], $this->columns($after['csv']['cost_payers'], $split));
+
+        foreach (['Kunle Ajayi', 'Sade Lawal', 'Tolu Bello', 'Ifeoma Nduka', 'Folake Adeyemi', 'Julien Moreau'] as $name) {
+            self::assertStringNotContainsString($name, Json\encode($after), $name);
+        }
+    }
+
+    #[Test]
+    public function aPersonRemovedFromTheRosterIsEnoughToPutAnEventInTheRunAndLosesTheirNamePayAndCorrections(): void
+    {
+        $this->withoutGuests();
+        $this->staffed(['Kunle Ajayi' => 240]);
+        $kunle = $this->removedWithPay('Kunle Ajayi', ['kind' => 'flat', 'amount' => '120', 'currency' => 'NGN']);
+        $this->corrected($kunle, 'Folake Adeyemi', 'Julien Moreau');
+        $this->sent('DELETE', '/budget/staff-rates/jobs/' . $this->jobId());
+        $held = 'SELECT removed_name, removed_pay, removed_amount_minor, in_corrected_by, out_corrected_by FROM shift_attendances WHERE person_id = :id';
+        self::assertSame([['Kunle Ajayi', 'flat', 12000, 'Folake Adeyemi', 'Julien Moreau']], self::service(Connection::class)->fetchAllNumeric($held, ['id' => $kunle]));
+        self::assertSame([0, 0], [$this->rows('staff_members WHERE event_id = :id', ''), $this->rows('staff_rates WHERE event_id = :id', '')], 'nothing else puts it in the run');
+
+        $this->erased();
+
+        self::assertSame([], self::service(Connection::class)->fetchAllNumeric($held, ['id' => $kunle]));
+        self::assertTrue($this->get('/staff/hours')['erased']);
+    }
+
+    /** @param list<string> $gone what of their coming in was lost before the run, so that the rest alone puts the event in it */
+    #[Test]
+    #[DataProvider('comingInByADoorCode')]
+    public function whoCameInByADoorCodeIsErasedWithTheirAccessAndTheNameTheyGave(array $gone): void
+    {
+        $this->withoutGuests();
+        $code = $this->doorCode();
+        $tolu = $this->account('tolu@example.com', 'Africa/Lagos');
+        $this->endedAt(null);
+        $this->as($tolu, 'POST', '/api/door-codes/K7QM2XRP/redeem', new stdClass());
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $this->endedAt('2025-10-24 13:20:00');
+        self::em()->persist(PhoneSignIn::throughDoorCode(Str\repeat('a', 64), self::em()->find(DoorCode::class, $code) ?? self::fail('gone'), '+2348031110001', 'NG', 'Tolu Bello', 'en', new DateTimeImmutable(self::NOW)));
+        self::em()->flush();
+        self::assertSame([1, 1, 1], $this->cameIn());
+
+        foreach ($gone as $table) {
+            self::service(Connection::class)->executeStatement('DELETE FROM ' . $table . ' WHERE door_code_id = :code', ['code' => $code->toRfc4122()]);
+        }
+
+        $this->erased();
+
+        self::assertSame([0, 0, 0], $this->cameIn());
+        self::assertSame([], self::service(Connection::class)->fetchAllNumeric('SELECT id FROM event_people WHERE event_id = :id AND user_id = :user', ['id' => $this->eventId, 'user' => $tolu->getId()->toRfc4122()]), 'their access goes, not only its link to the code');
+    }
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function comingInByADoorCode(): iterable
+    {
+        yield 'as they came in' => [[]];
+        yield 'the name they gave is all that is left' => [['event_people']];
+        yield 'their access is all that is left' => [['door_code_redemptions']];
+    }
+
+    #[Test]
+    public function aMemberWhoCameInByADoorCodeStaysOnTheEventWithNoLinkToIt(): void
+    {
+        $member = $this->member('bisi@lumen.pt', SeededRole::Member, 'Europe/Lisbon');
+        $code = $this->doorCode();
+        $membership = self::em()->getRepository(Membership::class)->findOneBy(['user' => $member->getId()]) ?? self::fail('no membership');
+        $person = new EventPerson(self::em()->find(Event::class, Uuid::fromString($this->eventId)) ?? self::fail('gone'), $membership, EventRole::CanView, null);
+        $person->setDoorCode(self::em()->find(DoorCode::class, $code));
+        self::em()->persist($person);
+        self::em()->flush();
+
+        $this->erased();
+
+        self::assertSame([[null]], self::service(Connection::class)->fetchAllNumeric('SELECT door_code_id FROM event_people WHERE event_id = :id AND membership_id = :member', ['id' => $this->eventId, 'member' => $membership->getId()->toRfc4122()]));
+    }
+
+    #[Test]
+    public function staffTimeIsNeverAddedToAnErasedEventThatHasNoneAndOtherCostsStillAre(): void
+    {
+        $this->staffed(['Kunle Ajayi' => 240]);
+        $this->erased();
+        $staff = ['label' => 'Staff', 'category' => 'staffing', 'basis' => 'per_staff_hour'];
+
+        $this->refused('POST', '/budget/lines', $staff);
+        self::assertSame(0, $this->rows('budget_lines WHERE event_id = :id', ''));
+
+        $flowers = $this->line(['label' => 'Flowers', 'category' => 'flowers', 'basis' => 'fixed', 'amount' => '500', 'currency' => 'NGN']);
+        $this->refused('PUT', '/budget/lines/' . $flowers, $staff);
+        self::assertSame(1, $this->rows("budget_lines WHERE event_id = :id AND basis = 'fixed'", ''));
+    }
+
+    #[Test]
+    public function aStaffLineRemovedBeforeTheErasureIsNotPutBackAfterIt(): void
+    {
+        $this->staffed(['Kunle Ajayi' => 240]);
+        $staffLine = $this->line(['label' => 'Staff', 'category' => 'staffing', 'basis' => 'per_staff_hour']);
+        $flowers = $this->line(['label' => 'Flowers', 'category' => 'flowers', 'basis' => 'fixed', 'amount' => '500', 'currency' => 'NGN']);
+
+        foreach ([$staffLine, $flowers] as $line) {
+            $this->sent('DELETE', '/budget/lines/' . $line, null, 204);
+        }
+
+        $this->erased();
+
+        $this->refused('DELETE', '/budget/lines/' . $staffLine . '/removal', null);
+        self::assertSame(0, $this->rows('budget_lines WHERE event_id = :id AND removed_at IS NULL', ''));
+        $this->sent('DELETE', '/budget/lines/' . $flowers . '/removal');
+        self::assertSame(1, $this->rows('budget_lines WHERE event_id = :id AND removed_at IS NULL', ''));
     }
 
     #[Test]
@@ -146,7 +337,7 @@ final class StaffingErasureTest extends ApiTestCase
         $this->staffed(['Kunle Ajayi' => 240, 'Sade Lawal' => 180]);
         $staffLine = $this->line(['label' => 'Staff', 'category' => 'staffing', 'basis' => 'per_staff_hour']);
         $flowers = $this->line(['label' => 'Flowers', 'category' => 'flowers', 'basis' => 'fixed', 'amount' => '500', 'currency' => 'NGN']);
-        $payer = Type\shape(['id' => Type\string()], true)->coerce($this->sent('POST', '/budget/payers', ['name' => 'Mr and Mrs Obi'], 201)['payer'] ?? null)['id'];
+        $payer = $this->payer('Mr and Mrs Obi');
         $this->sent('PUT', '/budget/payers/splits', ['lineIds' => [$staffLine, $flowers], 'split' => ['mode' => 'percent', 'shares' => [['payerId' => $payer, 'percent' => '100']]]]);
         $this->sent('PUT', '/budget/ceiling', ['whole' => '1000']);
 
@@ -304,8 +495,8 @@ final class StaffingErasureTest extends ApiTestCase
     {
         $this->staffed(['Kunle Ajayi' => 240, 'Sade Lawal' => 180]);
         $staffLine = $this->line(['label' => 'Staff', 'category' => 'staffing', 'basis' => 'per_staff_hour']);
-        $payer = Type\shape(['id' => Type\string()], true)->coerce($this->sent('POST', '/budget/payers', ['name' => 'Mr and Mrs Obi'], 201)['payer'] ?? null)['id'];
-        $rest = Type\shape(['id' => Type\string()], true)->coerce($this->sent('POST', '/budget/payers', ['name' => 'Aunt Funmi'], 201)['payer'] ?? null)['id'];
+        $payer = $this->payer('Mr and Mrs Obi');
+        $rest = $this->payer('Aunt Funmi');
         $this->sent('PUT', '/budget/payers/splits', ['lineIds' => [$staffLine], 'split' => ['mode' => 'fixed', 'amounts' => [['payerId' => $payer, 'amount' => '33.33']], 'restId' => $rest], 'currency' => 'NGN']);
         $token = Type\string()->coerce($this->sent('POST', '/budget/share-links', ['scope' => 'payer', 'payerId' => $payer], 201)['token'] ?? null);
 
@@ -352,16 +543,126 @@ final class StaffingErasureTest extends ApiTestCase
     public function anOldDoorCodeLetsNobodyInOnceErased(): void
     {
         $this->staffed(['Kunle Ajayi' => 240]);
-        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('gone');
-        $event = self::em()->find(Event::class, Uuid::fromString($this->eventId)) ?? self::fail('gone');
-        self::em()->persist(new DoorCode($event, 'K7QM2XRP', EventRole::CanView, null, 40, new DateTimeImmutable('2031-01-01T00:00:00+00:00'), $owner));
-        self::em()->flush();
+        $this->doorCode();
         $this->erased();
 
         $this->as($this->owner, 'POST', '/api/door-codes/K7QM2XRP/redeem', []);
 
         self::assertSame([409, ErrorCode::StaffingErased->value], [$this->statusCode(), $this->code()]);
         self::assertSame(0, $this->rows('event_people WHERE event_id = :id AND door_code_id IS NOT NULL', ''));
+    }
+
+    /** What the notice's own line says, in the English its reader has. */
+    private function noticeLine(string $line): string
+    {
+        return self::service(TranslatorInterface::class)->trans('retentionNotice.' . $line, [], 'emails', 'en');
+    }
+
+    private function withoutGuests(): void
+    {
+        self::service(Connection::class)->executeStatement('DELETE FROM guests WHERE event_id = :id', ['id' => $this->eventId]);
+    }
+
+    /** @param callable(): mixed $fill */
+    private function onAnEventWithNoGuests(string $name, callable $fill): void
+    {
+        $before = $this->eventId;
+        $this->eventId = $this->ended($name, '2025-10-22T13:20:00+00:00');
+        $this->withoutGuests();
+        $fill();
+        $this->eventId = $before;
+    }
+
+    /** Null while it is on: a door code opens nothing once the event has ended. */
+    private function endedAt(?string $at): void
+    {
+        self::service(Connection::class)->executeStatement('UPDATE events SET ended_at = :at WHERE id = :id', ['at' => $at, 'id' => $this->eventId]);
+        self::em()->clear();
+    }
+
+    private function doorCode(): Uuid
+    {
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('gone');
+        $event = self::em()->find(Event::class, Uuid::fromString($this->eventId)) ?? self::fail('gone');
+        $code = new DoorCode($event, 'K7QM2XRP', EventRole::CanView, null, 40, new DateTimeImmutable('2031-01-01T00:00:00+00:00'), $owner);
+        self::em()->persist($code);
+        self::em()->flush();
+
+        return $code->getId();
+    }
+
+    /** @return list<int> the redemptions, the access and the sign-ins the event's door codes gave */
+    private function cameIn(): array
+    {
+        return Vec\map(
+            ['door_code_redemptions', 'event_people', 'phone_sign_ins'],
+            fn (string $table): int => $this->rows($table . ' WHERE door_code_id IN (SELECT id FROM door_codes WHERE event_id = :id)', ''),
+        );
+    }
+
+    /**
+     * @param array<string, string> $rate
+     *
+     * @return string who they were on the roster
+     */
+    private function removedWithPay(string $name, array $rate): string
+    {
+        $person = Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT id FROM staff_members WHERE event_id = :id AND full_name = :name', ['id' => $this->eventId, 'name' => $name]));
+        $this->sent('PUT', '/budget/staff-rates/people/' . $person, $rate);
+        $this->sent('DELETE', '/staff/' . $person, null, 204);
+
+        return $person;
+    }
+
+    private function corrected(string $person, string $inBy, string $outBy): void
+    {
+        self::service(Connection::class)->executeStatement(
+            'UPDATE shift_attendances SET corrected_in_at = clocked_in_at, in_corrected_by = :inBy, corrected_out_at = clocked_out_at, out_corrected_by = :outBy WHERE person_id = :person',
+            ['inBy' => $inBy, 'outBy' => $outBy, 'person' => $person],
+        );
+    }
+
+    private function payer(string $name): string
+    {
+        return Type\shape(['id' => Type\string()], true)->coerce($this->sent('POST', '/budget/payers', ['name' => $name], 201)['payer'] ?? null)['id'];
+    }
+
+    /** @return array{json: array<string, list<array<string, mixed>>>, csv: array<string, list<array<string, string>>>} a new archive's staffing tables, from both its files */
+    private function archive(): array
+    {
+        $exports = '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/export';
+        $this->as($this->owner, 'POST', $exports);
+        self::assertSame(202, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
+        $export = self::em()->getRepository(OrganisationExport::class)->findOneBy([], ['askedAt' => 'DESC', 'id' => 'DESC']) ?? self::fail('no export');
+        $this->client->request('POST', $exports . '/' . $export->getId()->toRfc4122() . '/download', server: ['HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create(self::em()->find(User::class, $this->owner->getId()) ?? self::fail('gone'))]);
+        self::assertSame(200, $this->statusCode());
+        $files = $this->unpacked($this->client->getInternalResponse()->getContent());
+        $tables = ['events', 'run_of_show', 'staff', 'staff_shifts', 'staff_shift_people', 'staff_attendance', 'staff_rates', 'cost_payers'];
+        $json = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($files['archive.json']));
+
+        return [
+            'json' => Dict\from_keys($tables, static fn (string $table): array => Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($json[$table])),
+            'csv' => Dict\from_keys($tables, static function (string $table) use ($files): array {
+                $rows = Vec\map(Str\split(Str\trim(Str\strip_prefix($files[$table . '.csv'], "\u{FEFF}")), "\r\n"), static fn (string $line): array => Type\vec(Type\string())->coerce(\str_getcsv($line, escape: '')));
+
+                return Vec\map(Vec\slice($rows, 1), static fn (array $row): array => Dict\associate($rows[0], $row));
+            }),
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @param list<string>               $columns
+     *
+     * @return list<list<mixed>>
+     */
+    private function columns(array $rows, array $columns, ?string $where = null, ?string $is = null): array
+    {
+        return Vec\map(
+            Vec\filter($rows, static fn (array $row): bool => null === $where || $is === $row[$where]),
+            static fn (array $row): array => Vec\map($columns, static fn (string $column): mixed => $row[$column]),
+        );
     }
 
     private function runAt(string $instant): void

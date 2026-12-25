@@ -37,6 +37,7 @@ use App\Tests\Traits\InvitesPeople;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\ProvesDomains;
 use App\Tests\Traits\PutsPeopleOnEvents;
+use App\Tests\Traits\UnpacksArchives;
 use AsyncAws\Core\Configuration;
 use DateTimeImmutable;
 use Doctrine\DBAL\ParameterType;
@@ -44,7 +45,6 @@ use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
-use Psl\File;
 use Psl\Filesystem;
 use Psl\Iter;
 use Psl\Json;
@@ -69,6 +69,7 @@ final class OrganisationExportTest extends ApiTestCase
     use OnboardsAccounts;
     use ProvesDomains;
     use PutsPeopleOnEvents;
+    use UnpacksArchives;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -1132,24 +1133,7 @@ final class OrganisationExportTest extends ApiTestCase
         $this->download($this->owner, $this->latest()->getId()->toRfc4122());
         self::assertSame(200, $this->statusCode());
 
-        $path = Filesystem\create_temporary_file(prefix: 'organisation-export-test-');
-
-        try {
-            File\write($path, $this->client->getInternalResponse()->getContent(), File\WriteMode::Truncate);
-            $zip = new ZipArchive();
-            self::assertTrue($zip->open($path));
-            $files = [];
-            foreach (Vec\range(0, $zip->numFiles - 1) as $index) {
-                $name = Type\string()->coerce($zip->getNameIndex($index));
-                $files[$name] = Type\string()->coerce($zip->getFromIndex($index));
-            }
-
-            $zip->close();
-
-            return $files;
-        } finally {
-            Filesystem\delete_file($path);
-        }
+        return $this->unpacked($this->client->getInternalResponse()->getContent());
     }
 
     /** @return array<string, list<list<mixed>>> */
