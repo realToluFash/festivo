@@ -238,23 +238,57 @@ describe('each section’s row follows the frame’s locale (sc-209767)', () => 
     expect(startOf('sectionNamesView', 'landscape')).toMatchObject({ sections, readOnly: true });
   });
 
-  it('applies a changed name as Edit section closes, and stays once on one it refuses', () => {
+  describe('closing Edit section from Name', () => {
     const close = { type: 'arrange', shows: 'room', key: 'stage' } as const;
     const edit = reduce(startOf('sectionNames', 'landscape'), {
       type: 'arrange',
       shows: 'sectionEdit',
       key: 'stage',
     });
-    const typed = (name: string) => reduce(edit, { type: 'sectionName', name });
+    const type = (m: Seating, name: string) => reduce(m, { type: 'sectionName', name });
     const nameOf = (m: Seating) => m.sections.find((one) => one.key === 'stage')?.name;
-    const saved = reduce(typed('Garden-side tables'), close);
-    const refused = reduce(typed('Garden side'), close);
+    const refusals = [
+      ['blank', ' ', 'Enter a name for the section.'],
+      ['too long', 'a'.repeat(41), 'Use 40 characters or fewer.'],
+      ['already used', 'Garden side', 'This plan already has a section called Garden side.'],
+    ] as const;
 
-    expect([saved.arrange, nameOf(saved)]).toEqual(['room', 'Garden-side tables']);
-    expect(refused.arrange).toBe('sectionEdit');
-    expect(refused.sectionForm.error).toBe('This plan already has a section called Garden side.');
-    expect(reduce(refused, close).arrange).toBe('room');
-    expect(nameOf(reduce(refused, close))).toBe('Garden-side conservatory tables');
+    it('saves a changed name and returns to its row', () => {
+      const saved = reduce(type(edit, 'Garden-side tables'), close);
+
+      expect([saved.arrange, saved.sectionKey, nameOf(saved)]).toEqual([
+        'room',
+        'stage',
+        'Garden-side tables',
+      ]);
+      expect(
+        reduce(saved, { type: 'arrange', shows: 'sectionEdit', key: 'stage' }).sectionForm.name,
+      ).toBe('Garden-side tables');
+    });
+
+    it.each(refusals)('stays once on a %s name, then keeps the saved one', (_, name, error) => {
+      const refused = reduce(type(edit, name), close);
+      const left = reduce(refused, close);
+
+      expect([refused.arrange, refused.sectionForm.name, refused.sectionForm.error]).toEqual([
+        'sectionEdit',
+        name,
+        error,
+      ]);
+      expect([left.arrange, left.sectionKey, nameOf(left)]).toEqual([
+        'room',
+        'stage',
+        'Garden-side conservatory tables',
+      ]);
+    });
+
+    it.each(refusals)('saves the correction of a %s name', (_, name) => {
+      const corrected = type(reduce(type(edit, name), close), 'Garden-side tables');
+      const saved = reduce(corrected, close);
+
+      expect(corrected.sectionForm.error).toBeNull();
+      expect([saved.arrange, nameOf(saved)]).toEqual(['room', 'Garden-side tables']);
+    });
   });
 });
 
