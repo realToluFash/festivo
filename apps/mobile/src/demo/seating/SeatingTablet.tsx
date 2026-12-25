@@ -18,6 +18,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { useKeyboardTop, useKeysCover } from '../../components/keyboardWatch.ts';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { useWindowOrigin } from '../../components/Screen.tsx';
+import { SeatingCaptionSizer } from '../../components/seating/SeatingCaptionSizer.tsx';
 import { SeatingKeysPanel } from '../../components/seating/SeatingKeysPanel.tsx';
 import { SeatingSidePanel } from '../../components/seating/SeatingSidePanel.tsx';
 import { useSeatingKeyboard } from '../../components/seating/useSeatingKeyboard.ts';
@@ -100,7 +101,7 @@ import { COLOURS, OFFLINE_AT } from './SeatingSample.ts';
 import { VIEWS_HEIGHT } from './SeatingTokens.ts';
 import { FailedView, ListView, OfflinePill, PrintSheet, TablesView } from './SeatingViews.tsx';
 import { W, say } from './SeatingWords.ts';
-import { type CaptionSize, captionOnRow, padFor } from './roomCaption.ts';
+import { type CaptionSize, captionOnRow, padFor } from '../../kit/seatingCaption.ts';
 import { NO_WIDTHS, stripShown, widthLaid } from '../../kit/seatingStrip.ts';
 
 type Go = (action: Action) => void;
@@ -672,33 +673,6 @@ function RoomOutside({
   );
 }
 
-/** The room's name and dimensions laid out unseen at their full size, so the room knows whether they fit beside its tools. */
-function CaptionSizer({
-  m,
-  width,
-  onSize,
-}: {
-  m: Seating;
-  width: number;
-  onSize: (size: CaptionSize) => void;
-}) {
-  return (
-    <Text
-      size={12.5}
-      weight="semibold"
-      accessible={false}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.captionSizer, { maxWidth: width - 2 * tokens.spaceXl }]}
-      onLayout={({ nativeEvent: { layout } }) =>
-        onSize({ w: Math.ceil(layout.width), h: Math.ceil(layout.height) })
-      }
-    >
-      {roomLine(m)}
-    </Text>
-  );
-}
-
 function RoomArea({
   m,
   go,
@@ -836,7 +810,7 @@ function RoomArea({
     >
       {inside}
       {m.load === 'ready' && m.view === 'Floor plan' && size != null && (
-        <CaptionSizer m={m} width={size.w} onSize={setCaptionSize} />
+        <SeatingCaptionSizer line={roomLine(m)} width={size.w} onSize={setCaptionSize} />
       )}
       {m.load === 'ready' && (
         <RoomOverlays
@@ -1420,7 +1394,6 @@ const styles = StyleSheet.create({
   hint: { maxWidth: 300, textAlign: 'center', lineHeight: 15 * 1.45 },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
   topRight: { position: 'absolute', right: tokens.spaceXl, top: tokens.spaceXl },
-  captionSizer: { position: 'absolute', left: 0, top: 0, opacity: 0, pointerEvents: 'none' },
   startBars: {
     position: 'absolute',
     left: tokens.spaceXl,

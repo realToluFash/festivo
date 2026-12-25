@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { tokens } from '../../theme/tokens.ts';
-import { PAD_UNDER_TOOLS, fit } from './SeatingGeometry.ts';
-import { VIEWS_HEIGHT } from './SeatingTokens.ts';
-import { CAPTION_ROW, besideLeft, captionOnRow, padFor, rowPlace } from './roomCaption.ts';
+import { tokens } from '../theme/tokens.ts';
+import { PAD_UNDER_TOOLS, fitRoom } from './seatingRoom.ts';
+import { CAPTION_ROW, besideLeft, captionOnRow, padFor, rowPlace } from './seatingCaption.ts';
+
+const TOOLS_HEIGHT = 56;
 
 const CAPTION = { w: 142, h: 18 };
 /** The drawing on a 2560 × 1600 tablet on its side, at density 420 and at 320. */
 const DENSE = { w: 412, h: 487, viewsEnd: 286, printStart: 313 };
 const ROOMY = { w: 717, h: 679, viewsEnd: 285, printStart: 617 };
 const ROOMS = [
-  { name: 'Main hall', w: 2000, l: 1500 },
-  { name: 'Main hall', w: 1500, l: 1500 },
-  { name: 'Main hall', w: 1000, l: 3000 },
+  { widthCm: 2000, lengthCm: 1500 },
+  { widthCm: 1500, lengthCm: 1500 },
+  { widthCm: 1000, lengthCm: 2000 },
 ];
 
 describe('the room caption and Print (sc-208108)', () => {
@@ -41,24 +42,27 @@ describe('the room caption and Print (sc-208108)', () => {
     expect(padFor(null)).toBe(PAD_UNDER_TOOLS);
   });
 
-  it.each(ROOMS)('opens $w × $l with the caption between the tools and the wall', (room) => {
-    for (const h of [CAPTION.h, 2 * CAPTION.h]) {
-      const size = { w: CAPTION.w, h };
-      const v = fit(DENSE.w, DENSE.h, room, padFor(h));
-      const at = rowPlace(size, v, DENSE.w, null);
+  it.each(ROOMS)(
+    'opens $widthCm × $lengthCm with the caption between the tools and the wall',
+    (room) => {
+      for (const h of [CAPTION.h, 2 * CAPTION.h]) {
+        const size = { w: CAPTION.w, h };
+        const v = fitRoom(DENSE, room, padFor(h));
+        const at = rowPlace(size, v, DENSE.w, null);
 
-      expect(at.over).toBe(false);
-      expect(at.top).toBeGreaterThan(tokens.spaceXl + VIEWS_HEIGHT);
-      expect(at.top + h).toBeLessThan(v.oy);
-      expect(at.left).toBeGreaterThanOrEqual(tokens.spaceXl);
-      expect(at.left + size.w).toBeLessThanOrEqual(DENSE.w - tokens.spaceXl);
-    }
-  });
+        expect(at.over).toBe(false);
+        expect(at.top).toBeGreaterThan(tokens.spaceXl + TOOLS_HEIGHT);
+        expect(at.top + h).toBeLessThan(v.oy);
+        expect(at.left).toBeGreaterThanOrEqual(tokens.spaceXl);
+        expect(at.left + size.w).toBeLessThanOrEqual(DENSE.w - tokens.spaceXl);
+      }
+    },
+  );
 
   it('opens a room limited by its height with no card, however the height rounds', () => {
-    const room = { name: 'Main hall', w: 1000, l: 1500 };
+    const room = { widthCm: 1000, lengthCm: 1500 };
     for (let px = 1000; px <= 1500; px += 1) {
-      const v = fit(DENSE.w, px / 2.625, room, padFor(CAPTION.h));
+      const v = fitRoom({ w: DENSE.w, h: px / 2.625 }, room, padFor(CAPTION.h));
 
       expect(rowPlace(CAPTION, v, DENSE.w, null).over, `${px} px`).toBe(false);
     }
@@ -89,7 +93,7 @@ describe('the room caption and Print (sc-208108)', () => {
   });
 
   it('goes under a message bar that takes its row', () => {
-    const v = fit(DENSE.w, DENSE.h, ROOMS[0]!, padFor(CAPTION.h));
+    const v = fitRoom(DENSE, ROOMS[0]!, padFor(CAPTION.h));
     const at = rowPlace(CAPTION, v, DENSE.w, { top: 76, bottom: 194 });
 
     expect(at.top).toBe(194 + tokens.spaceXxs);
