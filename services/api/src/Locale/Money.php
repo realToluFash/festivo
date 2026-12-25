@@ -78,4 +78,14 @@ final readonly class Money
 
         return false === $formatted ? $written . ' ' . $currency : $formatted;
     }
+
+    /** "£390" and "£390.50", as the web's Plan & billing and Support Billing write an amount: a whole one has no decimals (sc-207581). */
+    public static function brief(int $minor, string $currency, string $locale): string
+    {
+        $written = self::written($minor, $currency);
+        $precision = 0 === $minor % 10 ** self::minorDigits($currency) ? 'precision-integer' : 'precision-currency-standard';
+        $formatted = MessageFormatter::formatMessage(SupportedLocales::plurals(SupportedLocales::narrow($locale)), '{0,number,::currency/' . $currency . ' ' . $precision . '}', [Type\float()->coerce($written)]);
+
+        return false === $formatted ? $written . ' ' . $currency : $formatted;
+    }
 }

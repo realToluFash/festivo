@@ -34,6 +34,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Json;
@@ -41,6 +42,7 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** sc-147454: support lifts a limit or turns on a feature for one organisation until a day at most the catalogue's 30 days away, and ends it early. */
 final class SupportOverrideTest extends ApiTestCase
@@ -277,6 +279,54 @@ final class SupportOverrideTest extends ApiTestCase
 
         self::assertSame(0, $this->audited('organisation.override_added'));
         self::assertSame(0, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM support_overrides')));
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function windows(): iterable
+    {
+        yield 'en-GB' => ['en-GB', '12 Dec 2026', '10 Jan 2027'];
+        yield 'en-US' => ['en-US', 'Dec 12, 2026', 'Jan 10, 2027'];
+        yield 'pt-PT' => ['pt-PT', '12/12/2026', '10/01/2027'];
+        yield 'es-ES' => ['es-ES', '12 dic 2026', '10 ene 2027'];
+        yield 'fr-FR' => ['fr-FR', '12 déc. 2026', '10 janv. 2027'];
+    }
+
+    #[Test]
+    #[DataProvider('windows')]
+    public function theDaysInARefusalAreWrittenAsTheEndsHelpWritesThem(string $browser, string $first, string $last): void
+    {
+        $language = Str\slice($browser, 0, 2);
+        $translator = self::service(TranslatorInterface::class);
+
+        $early = $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2026-12-11']), $browser));
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(['endsOn' => $translator->trans('validation.override_ends_early', ['first' => $first], null, $language)], $early);
+
+        $late = $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2027-01-11']), $browser));
+        self::assertSame(['endsOn' => $translator->trans('validation.override_ends_late', ['last' => $last, 'days' => 30], null, $language)], $late);
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function limits(): iterable
+    {
+        yield 'en-GB' => ['en-GB', '100,000', '100 GB'];
+        yield 'pt-PT' => ['pt-PT', "100\u{A0}000", '100 GB'];
+        yield 'pt-BR, numbers follow the language on the page too' => ['pt-BR', "100\u{A0}000", '100 GB'];
+        yield 'es-ES' => ['es-ES', '100.000', '100 GB'];
+        yield 'fr-FR' => ['fr-FR', "100\u{202F}000", "100\u{202F}Go"];
+    }
+
+    #[Test]
+    #[DataProvider('limits')]
+    public function thePlansLimitInARefusalIsWrittenAsTheValueHelpWritesIt(string $browser, string $emails, string $storage): void
+    {
+        self::service(PlanChanger::class)->change($this->organisation, Plan::Enterprise, 'Ada Okafor', 'Signed');
+
+        foreach ([[CatalogueLimit::Email, $emails], [CatalogueLimit::StorageBytes, $storage]] as [$limit, $written]) {
+            $refused = $this->violations($this->as($this->staff, 'POST', $this->path(), ['limit' => $limit->value, 'value' => '1', 'endsOn' => '2026-12-18', 'reason' => 'Wedding on Saturday'], $browser));
+            self::assertResponseStatusCodeSame(422);
+            self::assertSame(['value' => self::service(TranslatorInterface::class)->trans('validation.override_value_above', ['plan' => $written], null, Str\slice($browser, 0, 2))], $refused, $limit->value);
+        }
     }
 
     #[Test]
