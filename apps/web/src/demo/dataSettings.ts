@@ -175,6 +175,10 @@ export const DATA_WORDS = {
   } satisfies Record<Due, string>,
   staffGone:
     'Staff data is names, hours for each person, individual pay and the names on schedule items. An hours total stays only where it can’t show who worked.',
+  staffServiceGone:
+    'Staff data is names, hours for each person, individual pay, the names on schedule items, and who handled requests, plates, trays and run-outs during service. An hours total stays only where it can’t show who worked. What happened during service stays, with its times and reasons.',
+  serviceExport:
+    'To keep a record of who did what during service, use Download CSV on the event’s How service went page before the run.',
   staffOwner:
     'To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.',
   staffAdmin: 'To keep staff records first, ask an owner to export all data before the run.',
@@ -244,6 +248,8 @@ export interface DataPage {
   said: string | null;
   /** sc-206777: the fixed run erases staffing as well as guests. */
   staffToo?: boolean;
+  /** sc-207713: staff data takes in who acted during service. */
+  serviceToo?: boolean;
 }
 
 /** Turning it on or changing the period sends the notice now, so the run is 7 × 24 hours from now and replaces any noticed before. */
@@ -510,6 +516,8 @@ export const DATA_STATES = [
   'rt_staff_mixed',
   'rt_staff_only',
   'rt_staff_empty',
+  'rt_staff_service_mixed',
+  'rt_staff_service_only',
   'rt_refused_owner',
   'rt_refused_plan',
   'rt_refused_owner_page',
@@ -605,6 +613,12 @@ export function dataStart(state: string, viewer: Pick<Viewer, 'key'>, locale: st
       };
     case 'rt_staff_empty':
       return { ...rest, page: fixedPage(PAST_EVENTS, true) };
+    case 'rt_staff_service_mixed':
+    case 'rt_staff_service_only': {
+      const { page } = dataStart(state.replace('_service', ''), viewer, locale);
+
+      return { ...rest, page: { ...page, serviceToo: true } };
+    }
     case 'rt_refused_owner':
       return { ...rest, page: OFF_PAGE, asking: '90 days', refusal: 'owner_required' };
     case 'rt_refused_plan':

@@ -20,11 +20,12 @@ import {
   NOT_BUILT,
   NOT_DOWNLOADED,
   NOT_FIRED,
+  STAFF_GONE,
   type Summary,
   TITLE,
   TRY_AGAIN,
   courseCells,
-  declinedCells,
+  declinedTable,
   downloadedLine,
   eventLine,
   flagCells,
@@ -33,11 +34,13 @@ import {
   insteadWords,
   kitchenCells,
   markWord,
+  nobodyLine,
   overviewLine,
   personCells,
   requestCells,
   requestTotal,
   sectionCells,
+  sectionsNote,
   sentBackCells,
   summaryOf,
 } from './howServiceWent.ts';
@@ -110,7 +113,11 @@ function HowServiceWent({ name }: { name: HswState }) {
           </Link>
           <div className="hig-event">
             <strong>{s.event}</strong>
-            <span className="hig-live-pill">Live · today</span>
+            {s.staffErased ? (
+              <span className="hsw-finished-pill">Finished</span>
+            ) : (
+              <span className="hig-live-pill">Live · today</span>
+            )}
           </div>
           <ul className="hig-areas">
             {AREAS.map((area) => (
@@ -135,6 +142,7 @@ function HowServiceWent({ name }: { name: HswState }) {
                 <h1>{TITLE}</h1>
                 <p className="hig-meta">{eventLine(s)}</p>
                 {load === 'ready' && <p className="hsw-line">{headerLine(s)}</p>}
+                {load === 'ready' && s.staffErased && <p className="hsw-gone">{STAFF_GONE}</p>}
               </div>
               <button
                 type="button"
@@ -211,14 +219,14 @@ function Card({
 }: {
   id: string;
   title: string;
-  note: string;
+  note: string | null;
   children: ReactNode;
 }) {
   return (
     <section className="hsw-card" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
       {children}
-      <p className="hsw-note">{note}</p>
+      {note != null && <p className="hsw-note">{note}</p>}
     </section>
   );
 }
@@ -267,6 +275,8 @@ function Empty({ line }: { line: string }) {
 }
 
 function Cards({ s }: { s: Summary }) {
+  const declined = declinedTable(s);
+
   return (
     <>
       <Card id="hsw-courses" title={CARD.courses} note={NOTE.courses}>
@@ -362,7 +372,7 @@ function Cards({ s }: { s: Summary }) {
         )}
       </Card>
 
-      <Card id="hsw-sections" title={CARD.sections} note={NOTE.sections}>
+      <Card id="hsw-sections" title={CARD.sections} note={sectionsNote(s)}>
         {s.sections.length === 0 ? (
           <Empty line={EMPTY.sections} />
         ) : (
@@ -379,27 +389,26 @@ function Cards({ s }: { s: Summary }) {
             {s.sections.map((x) => (
               <tbody key={x.section} className="hsw-section">
                 <Row cells={sectionCells(x)} />
-                {x.people.length === 0 ? (
+                {nobodyLine(s, x) != null && (
                   <tr className="hsw-person">
-                    <td colSpan={COLS.sections.length}>{EMPTY.nobodyOnSection}</td>
+                    <td colSpan={COLS.sections.length}>{nobodyLine(s, x)}</td>
                   </tr>
-                ) : (
-                  x.people.map((p) => {
-                    const cells = personCells(p);
-
-                    return (
-                      <tr key={p.name} className="hsw-person">
-                        <th scope="row">
-                          <span className="visually-hidden">{x.section} · </span>
-                          {p.name}
-                        </th>
-                        {cells.slice(1).map((cell, i) => (
-                          <td key={i}>{cell}</td>
-                        ))}
-                      </tr>
-                    );
-                  })
                 )}
+                {x.people.map((p) => {
+                  const cells = personCells(p);
+
+                  return (
+                    <tr key={p.name} className="hsw-person">
+                      <th scope="row">
+                        <span className="visually-hidden">{x.section} · </span>
+                        {p.name}
+                      </th>
+                      {cells.slice(1).map((cell, i) => (
+                        <td key={i}>{cell}</td>
+                      ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             ))}
           </table>
@@ -432,9 +441,9 @@ function Cards({ s }: { s: Summary }) {
               {s.declined.length === 0 ? (
                 <Empty line={EMPTY.declined} />
               ) : (
-                <Table cols={COLS.declined}>
-                  {s.declined.map((d) => (
-                    <Row key={`${d.table}-${d.at}`} cells={declinedCells(d)} />
+                <Table cols={declined.cols}>
+                  {declined.rows.map((cells) => (
+                    <Row key={cells.join()} cells={cells} />
                   ))}
                 </Table>
               )}

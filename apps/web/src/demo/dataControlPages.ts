@@ -221,6 +221,13 @@ export const DATA_CONTROL_PAGES: PageLinks = [
       retention('rt_staff_only', 'A run for staff data alone, an owner'),
       retention('rt_staff_only', 'The same, an admin', VIEWERS.julien),
       retention('rt_staff_empty', 'A run with no events: no export guidance'),
+      retention(
+        'rt_staff_service_mixed',
+        'Staff data takes in who acted during service, an owner (sc-207713)',
+      ),
+      retention('rt_staff_service_mixed', 'The same, an admin', VIEWERS.julien),
+      retention('rt_staff_service_only', 'The same, a run for staff data alone, an owner'),
+      retention('rt_staff_service_only', 'The same, an admin', VIEWERS.julien),
       retention('rt_fixed', 'Never on Enterprise, a member has none', VIEWERS.ana),
       retention('rt_locked', 'Locked: left Enterprise with it Off, an owner'),
       retention('rt_locked', 'Locked: left Enterprise with it Off, an admin', VIEWERS.julien),

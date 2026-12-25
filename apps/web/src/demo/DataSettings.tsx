@@ -184,7 +184,10 @@ export function DataSettings({
           )}
           {fixed && page.run.some((one) => one.due === 'staff' || one.due === 'both') && (
             <>
-              <p className="desk-foot">{W.staffGone}</p>
+              <p className="desk-foot">
+                {page.serviceToo === true ? W.staffServiceGone : W.staffGone}
+              </p>
+              {page.serviceToo === true && <p className="desk-foot">{W.serviceExport}</p>}
               <p className="desk-foot">{viewer.owns ? W.staffOwner : W.staffAdmin}</p>
               {viewer.owns && (
                 <Link className="desk-text" to={dataControlPath('export', viewer)}>

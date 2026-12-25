@@ -11,6 +11,7 @@ import {
   csvField,
   csvOf,
   declinedCells,
+  declinedTable,
   downloadedLine,
   filesOf,
   flagCells,
@@ -18,11 +19,14 @@ import {
   hswStateOf,
   insteadWords,
   medianSeconds,
+  nobodyLine,
   overviewLine,
   personCells,
   ranOutCells,
   requestTotal,
   rowShown,
+  sectionCells,
+  sectionsNote,
   summaryOf,
   waitMinutes,
   waitWord,
@@ -203,7 +207,7 @@ describe('Download CSV', () => {
     );
   });
 
-  it.each(['populated', 'notFired', 'nobodyServed', 'quiet'] as const)(
+  it.each(['populated', 'staffErased', 'notFired', 'nobodyServed', 'quiet'] as const)(
     'gives every data row as many fields as its header, %s',
     (state) => {
       for (const file of filesOf(summaryOf(state))) {
@@ -220,6 +224,55 @@ describe('Download CSV', () => {
     expect(rows).toContainEqual(['Section C', 'Tomi Ade', '1', '4', '', '4', '1', '0']);
     expect(rows.at(-2)).toEqual(['No section', '', '1', '8', '1100', '6', '1', '0']);
     expect(rows.at(-1)?.slice(0, 2)).toEqual(['No section', 'Grace Udo']);
+  });
+});
+
+describe('once staff names were erased (sc-207713)', () => {
+  const before = summaryOf('populated');
+  const after = summaryOf('staffErased');
+  const names = [
+    ...before.sections.flatMap((s) => s.people.map((p) => p.name)),
+    ...before.ranOut.flatMap((r) => [r.ranOut.by, r.again?.by]),
+    ...before.declined.map((d) => d.by),
+  ].filter((name) => name != null);
+
+  it('names nobody in the page’s figures or in the CSV', () => {
+    const files = filesOf(after).map((f) => f.text);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      expect(JSON.stringify(after)).not.toContain(name);
+      expect(files.join()).not.toContain(name);
+    }
+  });
+
+  it('keeps each run-out’s times, and Not again', () => {
+    expect(after.ranOut.map((r) => ranOutCells(r).slice(3, 5))).toEqual([
+      ['20:31', '20:49'],
+      ['20:52', NOT_AGAIN],
+    ]);
+  });
+
+  it('keeps a declined request’s reason, kind, table and time, with no Declined by', () => {
+    expect(declinedTable(before).cols.at(-1)).toBe('Declined by');
+    expect(declinedTable(after).cols).toEqual(['Reason', 'Kind', 'Table', 'Declined at']);
+    expect(declinedTable(after).rows).toEqual(
+      declinedTable(before).rows.map((cells) => cells.slice(0, -1)),
+    );
+  });
+
+  it('keeps every section’s totals, and never says nobody worked it', () => {
+    expect(after.sections.map(sectionCells)).toEqual(before.sections.map(sectionCells));
+    expect(after.sections.map((x) => nobodyLine(after, x))).toEqual([null, null, null, null]);
+    expect(sectionsNote(after)).toBeNull();
+    const quiet = summaryOf('notFired');
+    expect(quiet.sections.map((x) => nobodyLine(quiet, x))).toContain(EMPTY.nobodyOnSection);
+  });
+
+  it('keeps the CSV’s eight files and their columns, with one row a section', () => {
+    const heads = (s: typeof after) => filesOf(s).map((f) => [f.name, f.text.split('\r\n')[0]]);
+    expect(heads(after)).toEqual(heads(before));
+    const text = filesOf(after).find((f) => f.name === 'sections-and-waiters.csv')?.text ?? '';
+    expect(recordsOf(text)).toHaveLength(1 + after.sections.length);
   });
 });
 

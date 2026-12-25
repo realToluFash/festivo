@@ -2,6 +2,7 @@
 
 export const HSW_STATES = [
   'populated',
+  'staffErased',
   'loading',
   'failed',
   'notFired',
@@ -19,6 +20,8 @@ export const APP_STATES: readonly HswState[] = HSW_STATES.filter(
 
 export const HSW_STATE_WHAT: Record<HswState, string> = {
   populated: 'Ended after three of four courses: every card with its rows',
+  staffErased:
+    'The same night once staff names were erased (sc-207713): times with nobody named, and each section’s totals alone',
   loading: '“Working out how service went…” as a status, Download CSV unavailable',
   failed: '“How service went did not load.” as an alert, with Try again',
   notFired: 'Ended before any course was fired: Not fired and None, every empty line',
@@ -41,6 +44,7 @@ export const NOT_DOWNLOADED = 'Not downloaded.';
 export const NONE = 'None';
 export const NOT_FIRED = 'Not fired';
 export const NOT_AGAIN = 'Not again';
+export const STAFF_GONE = 'Staff names were erased after this event ended. They can’t come back.';
 
 export const CARD = {
   courses: 'Courses',
@@ -175,7 +179,8 @@ export interface KitchenCourse {
 
 export interface Mark {
   at: string;
-  by: string;
+  /** Null once erased (sc-207713). */
+  by: string | null;
 }
 
 export interface RunOutRow {
@@ -235,10 +240,13 @@ export interface DeclinedRow {
   kind: RequestKind;
   table: string;
   at: string;
-  by: string;
+  /** Null once erased (sc-207713). */
+  by: string | null;
 }
 
 export interface Summary {
+  /** The noticed run cleared who acted during service (sc-207713). */
+  staffErased: boolean;
   event: string;
   date: string;
   firstDay: string;
@@ -258,6 +266,7 @@ export interface Summary {
 const min = (m: number, s = 0): number => m * 60 + s;
 
 const NIGHT: Summary = {
+  staffErased: false,
   event: 'Adaeze & Tunde’s wedding',
   date: 'Saturday, Nov 28',
   firstDay: '2026-11-28',
@@ -483,8 +492,26 @@ const quietSection = (s: SectionRow): SectionRow => ({
   people: s.people.map((p) => ({ ...p, done: p.done + p.declined, declined: 0 })),
 });
 
+const unnamed = (mark: Mark): Mark => ({ ...mark, by: null });
+
+export function withStaffErased(s: Summary): Summary {
+  return {
+    ...s,
+    staffErased: true,
+    ranOut: s.ranOut.map((r) => ({
+      ...r,
+      ranOut: unnamed(r.ranOut),
+      again: r.again == null ? null : unnamed(r.again),
+    })),
+    sections: s.sections.map((x) => ({ ...x, people: [] })),
+    declined: s.declined.map((d) => ({ ...d, by: null })),
+  };
+}
+
 export function summaryOf(state: HswState): Summary {
   switch (state) {
+    case 'staffErased':
+      return withStaffErased(NIGHT);
     case 'notFired':
       return {
         ...NIGHT,
@@ -623,7 +650,9 @@ export function kitchenCells(i: KitchenItem): Cell[] {
 }
 
 export function markWord(m: Mark | null): string {
-  return m == null ? NOT_AGAIN : `${m.at} · ${m.by}`;
+  if (m == null) return NOT_AGAIN;
+
+  return m.by == null ? m.at : `${m.at} · ${m.by}`;
 }
 
 export function insteadWords(r: RunOutRow): string[] {
@@ -706,7 +735,27 @@ export function quoted(reason: string): string {
 }
 
 export function declinedCells(d: DeclinedRow): Cell[] {
-  return [quoted(d.reason), KIND_WORD[d.kind], d.table, d.at, d.by];
+  return [quoted(d.reason), KIND_WORD[d.kind], d.table, d.at, d.by ?? NONE];
+}
+
+/** Once staff names are erased, "Declined by" has nobody to name, so its column goes. */
+export function declinedTable(s: Summary): { cols: readonly string[]; rows: Cell[][] } {
+  const end = s.staffErased ? COLS.declined.indexOf('Declined by') : undefined;
+
+  return {
+    cols: COLS.declined.slice(0, end),
+    rows: s.declined.map((d) => declinedCells(d).slice(0, end)),
+  };
+}
+
+/** A section with no person's line: nobody worked it, or who did was erased and nothing is said. */
+export function nobodyLine(s: Summary, section: SectionRow): string | null {
+  return section.people.length === 0 && !s.staffErased ? EMPTY.nobodyOnSection : null;
+}
+
+/** The sections' note is about each person's figures, which go with the names. */
+export function sectionsNote(s: Summary): string | null {
+  return s.staffErased ? null : NOTE.sections;
 }
 
 export function zipName(s: Summary): string {
@@ -756,7 +805,7 @@ export function filesOf(s: Summary): { name: (typeof CSV_FILES)[number]; text: s
     r.course,
     r.station,
     iso(s, r.ranOut.at),
-    r.ranOut.by,
+    r.ranOut.by ?? '',
     iso(s, r.again?.at ?? null),
     r.again?.by ?? '',
     insteadWords(r).join('; '),
@@ -831,7 +880,7 @@ export function filesOf(s: Summary): { name: (typeof CSV_FILES)[number]; text: s
       name: 'requests-declined.csv',
       text: csvOf(
         COLS.declined,
-        s.declined.map((d) => [d.reason, KIND_WORD[d.kind], d.table, iso(s, d.at), d.by]),
+        s.declined.map((d) => [d.reason, KIND_WORD[d.kind], d.table, iso(s, d.at), d.by ?? '']),
       ),
     },
   ];

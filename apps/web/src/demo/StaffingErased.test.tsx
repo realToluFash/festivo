@@ -574,6 +574,23 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
     expect(screen.queryByText(EXPORT)).toBeNull();
   });
 
+  it('says staff data takes in who acted during service (sc-207713)', SLOW, async () => {
+    await at('state=rt_staff_service_mixed');
+
+    expect(screen.getByText(/who handled requests, plates, trays and run-outs/)).toBeTruthy();
+    expect(screen.getByText(/use Download CSV on the event’s How service went page/)).toBeTruthy();
+    expect(within(main()).getByRole('link', { name: 'Export all data' })).toBeTruthy();
+  });
+
+  it('says the same to an admin of a run for staff data alone', SLOW, async () => {
+    await at('state=rt_staff_service_only&as=julien');
+
+    expect(screen.getByText('Staff data')).toBeTruthy();
+    expect(screen.queryByText('Guest data')).toBeNull();
+    expect(screen.getByText(/who handled requests, plates, trays and run-outs/)).toBeTruthy();
+    expect(within(main()).queryByRole('link', { name: 'Export all data' })).toBeNull();
+  });
+
   it('gives no export guidance for an empty run', SLOW, async () => {
     await at('state=rt_staff_empty');
 

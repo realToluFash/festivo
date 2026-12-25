@@ -151,6 +151,37 @@ describe('/demo/how-service-went (sc-4029)', () => {
     expect(screen.getByText(/Downloaded how-service-went-2026-11-28.zip/)).toBeTruthy();
   });
 
+  it('shows the erased night with its times and totals and nobody named (sc-207713)', async () => {
+    await open('staffErased');
+    expect(
+      screen.getByText('Staff names were erased after this event ended. They can’t come back.'),
+    ).toBeTruthy();
+    const ranOut = card('What ran out');
+    expect(within(ranOut).getByRole('cell', { name: '20:31' })).toBeTruthy();
+    expect(within(ranOut).getByRole('cell', { name: '20:49' })).toBeTruthy();
+    expect(within(ranOut).getByRole('cell', { name: 'Not again' })).toBeTruthy();
+    const sections = card('Sections and waiters');
+    expect(
+      within(sections)
+        .getAllByRole('rowheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Section A', 'Section B', 'Section C', 'No section']);
+    expect(within(sections).queryByText('Nobody worked this section.')).toBeNull();
+    expect(within(sections).queryByText(/A person’s figures/)).toBeNull();
+    const requests = card('Requests');
+    expect(within(requests).getByRole('cell', { name: '20:48' })).toBeTruthy();
+    expect(within(requests).queryByRole('columnheader', { name: 'Declined by' })).toBeNull();
+  });
+
+  it('names who acted, and says nothing was erased, on the ordinary night', async () => {
+    await open('populated');
+    expect(screen.queryByText(/Staff names were erased/)).toBeNull();
+    expect(within(card('What ran out')).getByText('20:52 · Gbenga Salami')).toBeTruthy();
+    expect(
+      within(card('Requests')).getByRole('columnheader', { name: 'Declined by' }),
+    ).toBeTruthy();
+  });
+
   it('opens with the confirmation already said', async () => {
     await open('downloaded');
     expect(
