@@ -158,7 +158,7 @@ export function GuestsCard({ guests, onPress }: { guests: GuestCounts; onPress: 
           <Chevron />
         </View>
         <View style={styles.bar}>
-          {REPLIES.map(({ key }) => (
+          {REPLIES.filter(({ key }) => guests[key] > 0).map(({ key }) => (
             <View key={key} style={[styles.share, { flexGrow: guests[key] }, SHARES[key]]}>
               {key === 'held' && <View style={styles.heldHalf} />}
             </View>
@@ -276,6 +276,7 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     gap: tokens.spaceHair,
+    minHeight: tokens.spaceLg + tokens.spaceSm + tokens.spaceHair,
     paddingTop: tokens.spaceLg,
     paddingHorizontal: tokens.spaceHair,
     paddingBottom: tokens.spaceHair,

@@ -1,4 +1,4 @@
-import { needsHost } from '@soirely/domain';
+import { needsHost, wallDay } from '@soirely/domain';
 import { init } from 'i18next';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
@@ -88,6 +88,7 @@ const WEDDING = {
   zone: 'Europe/London',
 };
 const NOVEMBER = { startsAt: WEDDING.startsAt, endsAt: WEDDING.endsAt };
+const SEPTEMBER = { startsAt: '2026-09-24T17:00:00Z', endsAt: '2026-09-26T14:00:00Z' };
 const DEVICES = ['Pacific/Auckland', 'America/Los_Angeles', 'Asia/Tokyo', 'Europe/London'];
 const DEVICE_ZONE = process.env.TZ;
 const SEP_12 = '2026-09-12T08:41:00Z';
@@ -127,6 +128,10 @@ function onEveryDevice(check: () => void): void {
     process.env.TZ = zone;
     check();
   }
+}
+
+function places(staff: readonly { id: string; station: string | null; leads: string | null }[]) {
+  return staff.map(({ id, station, leads }) => [id, station, leads]);
 }
 
 function withDates(told: Told, dates: { startsAt: string; endsAt: string }): Told {
@@ -399,12 +404,17 @@ describe('Setting up', () => {
     }
 
     const { setUp, figures, reader } = SAMPLES.setupEndedView;
-    expect(setUp?.needed.map((row) => [row.label, row.line, row.to])).toEqual([
-      ['Dates', en.eventLive.endPassedReader, null],
+    expect(setUp?.needed.map((row) => [row.label, row.line, row.to, row.heard])).toEqual([
+      [
+        'Dates',
+        en.eventLive.endPassedReader,
+        null,
+        `Dates, still open. ${en.eventLive.endPassedReader}`,
+      ],
     ]);
-    expect(setUp?.canWait.map((row) => [row.label, row.value, row.to])).toEqual([
-      ['Venue', 'Optional', null],
-      ['Reply by', 'Optional', null],
+    expect(setUp?.canWait.map((row) => [row.label, row.value, row.to, row.heard])).toEqual([
+      ['Venue', 'Optional', null, 'Venue, still open, Optional'],
+      ['Reply by', 'Optional', null, 'Reply by, still open, Optional'],
     ]);
     expect([setUp?.step, figures, reader.budget]).toEqual([null, [], false]);
     expect(settingsLine(reader)).toBe('Guests’ page, your notifications');
@@ -446,31 +456,92 @@ describe('Setting up', () => {
     expect(replies.coming.map((row) => row.title)).toContain('Replies close');
   });
 
-  it('makes the same event live: its own name, hosts, dates and reply date, in Planning', () => {
-    const ready = withHosts(withDates(TOLD.setupEndedNoHost, NOVEMBER), ['Adaeze Obi']);
-    const live = staged(wentLive({ ...ready, replyBy: '2026-10-20' }));
-    const sooner = staged(
-      wentLive(
-        withDates(TOLD.setup, { startsAt: '2026-10-01T17:00:00Z', endsAt: '2026-10-01T22:00:00Z' }),
-      ),
-    );
+  it('makes a draft live as its own record, whichever dates were saved', () => {
+    const cases = [
+      { dates: NOVEMBER, replyBy: '2026-10-20', away: 'In 54 days', when: 'Thu 5 to Sat 7 Nov' },
+      { dates: SEPTEMBER, replyBy: '2026-09-20', away: 'In 12 days', when: 'Thu 24 to Sat 26 Sep' },
+    ];
 
-    expect([live.stage, live.name, live.event.id]).toEqual([
-      'planning',
-      'Adaeze & Tunde’s wedding',
-      TOLD.setup.event.id,
-    ]);
-    expect([live.event.hosts, live.replyBy, live.venue]).toEqual([
-      ['Adaeze Obi'],
-      '2026-10-20',
-      null,
-    ]);
-    expect(live.pills.map((pill) => pill.word)).toEqual(['Live', 'In 12 days']);
-    expect(live.figures.map((figure) => figure.value)).toEqual(['96', '21', '40', '£18,400']);
-    expect(live.people.line).toBe('Hosts · Adaeze Obi');
-    expect(sooner.pills.map((pill) => pill.word)).toEqual(['Live', 'In 19 days']);
+    for (const { dates, replyBy, away, when } of cases) {
+      const saved = withHosts(withDates(TOLD.setupEndedNoHost, dates), ['Adaeze Obi']);
+      const ready = { ...saved, replyBy };
+      const live = wentLive(ready);
+      const seen = staged(live);
+
+      expect(staged(ready).pills.map((pill) => pill.word)).toEqual(['Draft', away]);
+      expect(live).toEqual({ ...ready, event: { ...ready.event, status: 'live' } });
+      expect([seen.stage, seen.now, seen.event.id, seen.name]).toEqual([
+        'planning',
+        SEP_12,
+        TOLD.setup.event.id,
+        'Adaeze & Tunde’s wedding',
+      ]);
+      expect([seen.event.hosts, seen.replyBy, seen.venue, seen.when]).toEqual([
+        ['Adaeze Obi'],
+        replyBy,
+        null,
+        `${when} · 18:00`,
+      ]);
+      expect(seen.pills.map((pill) => pill.word)).toEqual(['Live', away]);
+      expect([seen.guests.list, seen.guests.invited]).toEqual([156, 0]);
+      expect(seen.figures.map((figure) => [figure.label, figure.value, figure.line])).toEqual([
+        ['Coming', '0', 'of 0 invited'],
+        ['No reply', '0', `Reply by ${dayWords(replyBy).split(' ').slice(1).join(' ')}`],
+      ]);
+      expect(seen.needs).toEqual({ rows: [], count: 0, failed: null });
+      expect(seen.coming.map((row) => [row.title, row.day])).toEqual([
+        ['Replies close', replyBy],
+        ['Adaeze & Tunde’s wedding starts', wallDay(dates.startsAt, seen.zone)],
+        ['Adaeze & Tunde’s wedding ends', wallDay(dates.endsAt, seen.zone)],
+      ]);
+      expect(seen.people.line).toBe('Hosts · Adaeze Obi');
+    }
     expect(ASKED).toEqual({ setupEndedAsked: 'makeLiveEndPassed' });
     expect(SAMPLES.setupEndedAsked.setUp).toEqual(SAMPLES.setupEnded.setUp);
+  });
+
+  it('brings no task and nothing dated after the event into a draft made live', () => {
+    for (const state of ['setup', 'setupNoHost', 'setupEnded', 'setupEndedNoHost'] as const) {
+      for (const dates of [NOVEMBER, SEPTEMBER]) {
+        const live = wentLive(withDates(TOLD[state], dates));
+        const seen = staged(live);
+
+        expect([state, seen.stage, seen.now]).toEqual([state, 'planning', TOLD[state].now]);
+        expect(seen.coming.filter((row) => row.day > wallDay(dates.endsAt, seen.zone))).toEqual([]);
+        expect([live.tasks, live.picksClose, live.budget, live.waiting]).toEqual([
+          [],
+          null,
+          null,
+          0,
+        ]);
+        expect(seen.needs).toEqual({ rows: [], count: 0, failed: null });
+        expect(seen.figures.map((figure) => figure.label)).toEqual(['Coming', 'No reply']);
+      }
+    }
+  });
+
+  it('shows the saved dates on About this event once the draft is live', () => {
+    const cases = [
+      { dates: NOVEMBER, when: 'Thu 5 to Sat 7 Nov' },
+      { dates: SEPTEMBER, when: 'Thu 24 to Sat 26 Sep' },
+    ];
+
+    for (const { dates, when } of cases) {
+      const live = wentLive(withHosts(withDates(TOLD.setupEndedNoHost, dates), ['Adaeze Obi']));
+      seenAs('setupEndedNoHost', live);
+      const about = pageShownOf(seenOf('setupEndedNoHost')).event;
+
+      expect([about.status, about.date, about.starts, about.hosts]).toEqual([
+        'Live',
+        when,
+        '18:00',
+        ['Adaeze Obi'],
+      ]);
+      expect(about.guests).toEqual({ coming: 0, notReplied: 0, cantMake: 0 });
+      expect(pageShownOf(seenOf('setupEndedNoHost')).listed).toBe(156);
+    }
+    seenAs('setupEndedNoHost', null);
+    expect(seenOf('setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
   });
 
   it('uses the app’s own words', () => {
@@ -727,11 +798,19 @@ describe('On the day', () => {
     const moved = cover(staff, 'ifeoma', 'Bar');
     const lead = cover(staff, 'bisi', 'Bar');
 
-    expect(moved?.move).toEqual({ id: 'ifeoma', from: null, to: 'Bar', led: null });
+    expect(moved?.move).toEqual({ id: 'ifeoma', number: 1, from: null, to: 'Bar', led: null });
     expect(moved?.staff.filter((one, index) => one !== staff[index]).map((one) => one.id)).toEqual([
       'ifeoma',
     ]);
-    expect(lead?.move).toEqual({ id: 'bisi', from: 'Hot kitchen', to: 'Bar', led: 'Hot kitchen' });
+    expect(staff.map((one) => one.placedBy)).toEqual(staff.map(() => null));
+    expect(moved?.staff.find((one) => one.id === 'ifeoma')?.placedBy).toBe(1);
+    expect(lead?.move).toEqual({
+      id: 'bisi',
+      number: 1,
+      from: 'Hot kitchen',
+      to: 'Bar',
+      led: 'Hot kitchen',
+    });
     expect(lead?.staff.find((one) => one.id === 'bisi')?.leads).toBeNull();
     expect(cover(staff, 'ngozi', 'Bar')).toBeNull();
     expect(cover(staff, 'nobody', 'Bar')).toBeNull();
@@ -747,12 +826,40 @@ describe('On the day', () => {
     const bar = BARS.dayCovered;
     if (bar?.move == null) throw new Error('The covered state has lost its move.');
     const undone = undoCover(TOLD.dayCovered.staff, bar.move);
+    const fromGarden = cover(TOLD.day.staff, 'chidi', 'Bar');
+    if (fromGarden == null) throw new Error('Chidi Okeke could not be moved.');
+    const back = undoCover(fromGarden.staff, fromGarden.move);
 
     expect(bar.words).toBe('Ifeoma Nduka is on Bar.');
     expect(undone.refused).toBeNull();
-    expect(undone.staff).toEqual(TOLD.day.staff);
+    expect(places(undone.staff)).toEqual(places(TOLD.day.staff));
+    expect(undone.staff.find((one) => one.id === 'ifeoma')?.placedBy).toBe(2);
+    expect(back.refused).toBeNull();
+    expect(places(back.staff)).toEqual(places(TOLD.day.staff));
+    expect(undoCover(undone.staff, bar.move).refused).toBe('movedAgain');
     expect(undoneWords('Ifeoma Nduka', null)).toBe('Ifeoma Nduka. On no station.');
     expect(undoneWords('Bisi Okon', 'Hot kitchen')).toBe('Bisi Okon is on Hot kitchen.');
+  });
+
+  it('refuses the first Undo once the person was moved away and back to the same station', () => {
+    const first = cover(TOLD.day.staff, 'ifeoma', 'Bar');
+    const away = first == null ? null : cover(first.staff, 'ifeoma', 'Main hall');
+    const again = away == null ? null : cover(away.staff, 'ifeoma', 'Bar');
+    if (first == null || away == null || again == null)
+      throw new Error('Ifeoma Nduka could not be moved.');
+    const answer = undoCover(again.staff, first.move);
+    const needs = (staff: typeof again.staff) => staged({ ...TOLD.day, staff }).needs;
+
+    expect([first.move.number, away.move.number, again.move.number]).toEqual([1, 2, 3]);
+    expect([first.move.to, again.move.to]).toEqual(['Bar', 'Bar']);
+    expect([answer.refused, answer.staff]).toEqual(['movedAgain', again.staff]);
+    expect(answer.staff.find((one) => one.id === 'ifeoma')?.station).toBe('Bar');
+    expect(staffFacts(answer.staff, TOLD.day.now).nobodyOn).toEqual([]);
+    expect(needs(answer.staff)).toEqual(needs(first.staff));
+    expect(needs(answer.staff).rows.map((row) => row.title)).toEqual(titles('dayCovered'));
+    expect(needs(answer.staff).count).toBe(3);
+    expect(undoCover(again.staff, away.move).refused).toBe('movedAgain');
+    expect(undoCover(again.staff, again.move).refused).toBeNull();
   });
 
   it('refuses an Undo that came too late and leaves the newest move standing', () => {
@@ -764,6 +871,10 @@ describe('On the day', () => {
     const newLead = undoCover(led.since, led.move);
 
     expect([late.refused, late.staff]).toEqual(['movedAgain', stale.since]);
+    expect(staged({ ...TOLD.dayUndoStale, staff: late.staff }).needs.count).toBe(4);
+    expect(staffFacts(late.staff, TOLD.day.now).nobodyOn.map((one) => one.station)).toEqual([
+      'Bar',
+    ]);
     expect([newLead.refused, newLead.staff]).toEqual(['newLead', led.since]);
     expect(refusedWords('movedAgain', 'Ifeoma Nduka')).toBe(
       'Not undone. Ifeoma Nduka was moved again, so the latest move stands.',
@@ -828,7 +939,24 @@ describe('On the day', () => {
     expect(
       moved.staff.filter((one) => one.name === 'Wale Akande').map((one) => one.station),
     ).toEqual(['Main hall', 'Bar']);
-    expect(undoCover(moved.staff, moved.move).staff).toEqual(staff);
+    expect(places(undoCover(moved.staff, moved.move).staff)).toEqual(places(staff));
+
+    const other = cover(moved.staff, 'wale', 'Garden room');
+    const chosen = cover(moved.staff, 'wale-garden', 'Main hall');
+    if (other == null || chosen == null) throw new Error('Neither Wale Akande could be moved.');
+    const undone = undoCover(other.staff, moved.move);
+
+    expect(undone.refused).toBeNull();
+    expect(
+      undone.staff.filter((one) => one.name === 'Wale Akande').map((one) => [one.id, one.station]),
+    ).toEqual([
+      ['wale', 'Garden room'],
+      ['wale-garden', 'Garden room'],
+    ]);
+    expect([undoCover(chosen.staff, moved.move).refused, chosen.move.number]).toEqual([
+      'movedAgain',
+      2,
+    ]);
   });
 });
 
@@ -1041,8 +1169,9 @@ describe('the three pages behind This event', () => {
     seenAs('setupEndedNoHost', wentLive(saved));
     expect(pageShownOf(seenOf('setupEndedNoHost')).event).toMatchObject({
       status: 'Live',
+      dateShort: 'Thu 5 to Sat 7 Nov',
       hosts: ['Adaeze Obi'],
-      guests: { coming: 96, notReplied: 21, cantMake: 9 },
+      guests: { coming: 0, notReplied: 0, cantMake: 0 },
     });
     seenAs('setupEndedNoHost', null);
     expect(seenOf('setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);

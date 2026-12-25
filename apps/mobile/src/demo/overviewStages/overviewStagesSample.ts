@@ -21,6 +21,7 @@ import {
   coveredWords,
   dayNeeds,
   dayWords,
+  nextMove,
   planningNeeds,
   refusedWords,
   setUpOf,
@@ -215,6 +216,7 @@ function staffer(
     name,
     job,
     station,
+    placedBy: null,
     leads: null,
     starts: `${DAY_ONE}T${shift[0]}:00Z`,
     ends: `${DAY_ONE}T${shift[1]}:00Z`,
@@ -251,7 +253,9 @@ const NAMESAKE = staffer(
 const SECOND_WALE = staffer('wale-garden', 'Wale Akande', 'Waiter', 'Garden room', EVENING, true);
 
 function changed(staff: readonly Staffer[], id: string, change: Partial<Staffer>): Staffer[] {
-  return staff.map((one) => (one.id === id ? { ...one, ...change } : one));
+  const moved = change.station === undefined ? {} : { placedBy: nextMove(staff) };
+
+  return staff.map((one) => (one.id === id ? { ...one, ...change, ...moved } : one));
 }
 
 function covered(id: string): { staff: readonly Staffer[]; move: Move } {
@@ -490,17 +494,9 @@ export function seenOf(state: StageState): Told {
   return SEEN.get(state) ?? TOLD[state];
 }
 
-/** Made live, the draft is this same event in Planning: its own name, hosts, dates, venue and reply date, with the Planning sample's guests and tasks, seen on that sample's day where the event is still to come by then. */
+/** Made live, the draft is its own record and nothing more: the same clock, reader, hosts, dates, venue, reply date and guests. Pressing Make live moves no day and invites nobody, so nothing comes from another sample. */
 export function wentLive(draft: Told): Told {
-  const later = Date.parse(PLANNING.now) < Date.parse(draft.event.startsAt);
-
-  return {
-    ...PLANNING,
-    event: { ...draft.event, status: 'live' },
-    now: later ? PLANNING.now : draft.now,
-    reader: draft.reader,
-    replyBy: draft.replyBy,
-  };
+  return { ...draft, event: { ...draft.event, status: 'live' } };
 }
 
 export interface BarStart {

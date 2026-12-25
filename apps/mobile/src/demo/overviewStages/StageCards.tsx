@@ -473,14 +473,13 @@ function SetUpRows({ rows, open }: { rows: readonly SetUpRow[]; open: Open }) {
         </View>
       </>
     );
-    const said = [row.label, row.line, row.value].filter((part) => part != null).join('. ');
     const testID = `demo.overviewStages.setUp.${row.key}`;
 
     return (
       <Fragment key={row.key}>
         {index > 0 && <Hairline inset={to == null ? 0 : 32} />}
         {to == null ? (
-          <View style={styles.setUpRow} accessible accessibilityLabel={said} testID={testID}>
+          <View style={styles.setUpRow} accessible accessibilityLabel={row.heard} testID={testID}>
             {inside}
           </View>
         ) : (

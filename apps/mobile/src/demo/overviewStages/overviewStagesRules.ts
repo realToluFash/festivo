@@ -379,6 +379,7 @@ export interface Staffer {
   name: string;
   job: string;
   station: string | null;
+  placedBy: number | null;
   leads: string | null;
   starts: string;
   ends: string;
@@ -449,9 +450,14 @@ export function staffHere(staff: readonly Staffer[]): number {
 
 export interface Move {
   id: string;
+  number: number;
   from: string | null;
   to: string;
   led: string | null;
+}
+
+export function nextMove(staff: readonly Staffer[]): number {
+  return 1 + Math.max(0, ...staff.map((one) => one.placedBy ?? 0));
 }
 
 export function cover(
@@ -461,10 +467,12 @@ export function cover(
 ): { staff: readonly Staffer[]; move: Move } | null {
   const person = staff.find((one) => one.id === id);
   if (person == null || !person.here || person.station === station) return null;
+  const number = nextMove(staff);
+  const placed = { station, leads: null, placedBy: number };
 
   return {
-    staff: staff.map((one) => (one.id === id ? { ...one, station, leads: null } : one)),
-    move: { id, from: person.station, to: station, led: person.leads },
+    staff: staff.map((one) => (one.id === id ? { ...one, ...placed } : one)),
+    move: { id, number, from: person.station, to: station, led: person.leads },
   };
 }
 
@@ -475,14 +483,13 @@ export function undoCover(
   move: Move,
 ): { staff: readonly Staffer[]; refused: UndoRefusal | null } {
   const person = staff.find((one) => one.id === move.id);
-  if (person == null || person.station !== move.to) return { staff, refused: 'movedAgain' };
+  if (person?.placedBy !== move.number) return { staff, refused: 'movedAgain' };
   if (move.led != null && staff.some((one) => one.leads === move.led))
     return { staff, refused: 'newLead' };
+  const back = { station: move.from, leads: move.led, placedBy: nextMove(staff) };
 
   return {
-    staff: staff.map((one) =>
-      one.id === move.id ? { ...one, station: move.from, leads: move.led } : one,
-    ),
+    staff: staff.map((one) => (one.id === move.id ? { ...one, ...back } : one)),
     refused: null,
   };
 }
