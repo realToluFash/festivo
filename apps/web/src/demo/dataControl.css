@@ -55,12 +55,14 @@
 
 .dc-find {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spaceXl);
+  gap: var(--spaceXs) var(--spaceXl);
 }
 
 .dc-find .desk-box {
-  flex: 1;
+  flex: 1 1 17rem;
+  min-width: 0;
 }
 
 .dc-find .desk-text {

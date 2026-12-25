@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { DATA_CONTROL_PAGES } from './dataControlPages.ts';
 import {
   CHANGED,
@@ -156,6 +157,13 @@ describe('A guest’s request and Their data (sc-30193)', () => {
     expect(after).toMatchObject({ name: 'Erased guest', email: null, phone: null });
     expect(after?.reply).toBe(before?.reply);
     expect(after?.companions.map((one) => one.name)).toEqual([null]);
+  });
+
+  it('puts Find their records under the field where the two do not fit side by side (sc-209145)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'dataControl.css');
+
+    expect(cssRule('.dc-find', sheet)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.dc-find .desk-box', sheet)).toMatch(/flex: 1 1 17rem;\s+min-width: 0;/u);
   });
 
   it('links every state from the demo’s home', () => {
