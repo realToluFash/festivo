@@ -1565,7 +1565,8 @@ describe('a seating question open as the connection drops', () => {
       await call('seating.view', 'onPick', 'list');
       seen.boxes = {
         [column]: { y: 100, height: 449 },
-        'seating.roomArea': { y: 90, height: 700 },
+        'seating.shareBox': { y: 90, height: 200 },
+        'seating.roomArea': { y: 290, height: 700 },
         'seating.drawing': { y: 90 + STRIP, height: 560 },
         'seating.listPane': { y: 230, height: 560 },
         line: { y: 556, height: 44 },

@@ -565,8 +565,6 @@ export function SeatingTablet({
   );
   const roomArea = (frame: object, height?: object) => (
     <View
-      ref={strip && !pinned ? columnFirst : undefined}
-      collapsable={false}
       style={[styles.room, frame, !strip && height]}
       onLayout={(e) => laid('room', e)}
       testID="seating.roomArea"
@@ -813,7 +811,16 @@ export function SeatingTablet({
           scrollEventThrottle={16}
           testID="seating.pageScroll"
         >
-          {plan != null && <View style={styles.uprightCard}>{share('upright')}</View>}
+          {plan != null && (
+            <View
+              ref={columnFirst}
+              collapsable={false}
+              style={styles.uprightCard}
+              testID="seating.shareBox"
+            >
+              {share('upright')}
+            </View>
+          )}
           {roomArea(styles.uprightFrame, { height: uprightMost })}
           <RevealContext.Provider value={revealInPage}>
             <View style={styles.uprightPanel}>{panel}</View>
