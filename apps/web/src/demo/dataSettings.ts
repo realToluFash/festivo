@@ -150,17 +150,13 @@ export function endedWords(event: PastEvent, zone: ReaderZone, locale: string): 
   return `Ended ${dayWords(event.endedAt, zone, locale, true)}`;
 }
 
-/** The lines under an event in the next run: when it ended, what of it goes, and why a report is not there to download. */
+/** The lines under an event in the next run: when it ended, what of it goes, and how to keep its service names or why there is no report of them. */
 export function runLines(event: PastEvent, zone: ReaderZone, locale: string): string[] {
-  const lines = [endedWords(event, zone, locale)];
-
-  if (event.due != null) lines.push(DATA_WORDS.due[event.due]);
-  if (event.service != null)
-    lines.push(event.serviceOnly === true ? DATA_WORDS.serviceOnly : DATA_WORDS.service);
-  if (event.service != null && event.service !== 'ready')
-    lines.push(DATA_WORDS.serviceNotReady[event.service]);
-
-  return lines;
+  return [
+    endedWords(event, zone, locale),
+    ...(event.due == null ? [] : [DATA_WORDS.due[event.due]]),
+    ...(event.service == null ? [] : [DATA_WORDS.serviceWords[event.service]]),
+  ];
 }
 
 export interface RunGuidance {
@@ -168,7 +164,6 @@ export interface RunGuidance {
   /** Names, hours and pay, which Export all data holds. */
   staffing: boolean;
   service: boolean;
-  report: boolean;
 }
 
 /** What the foot of a fixed run explains: service names are not in Export all data, so a run of those alone never points there (sc-207713). */
@@ -179,7 +174,6 @@ export function runGuidance(run: readonly PastEvent[]): RunGuidance {
       (one) => (one.due === 'staff' || one.due === 'both') && one.serviceOnly !== true,
     ),
     service: run.some((one) => one.service != null),
-    report: run.some((one) => one.service === 'ready'),
   };
 }
 
@@ -231,17 +225,15 @@ export const DATA_WORDS = {
   } satisfies Record<Due, string>,
   staffGone:
     'Staff data is names, hours for each person, individual pay and the names on schedule items. An hours total stays only where it can’t show who worked.',
-  service: 'Includes who acted during service',
-  serviceOnly: 'From its staff data, only who acted during service',
-  serviceGone:
-    'Staff data includes who handled requests, plates, trays and run-outs during service. What happened stays, with its times and reasons.',
+  staffServiceGone:
+    'Staff data includes staff names, each person’s hours and pay, names assigned to schedule items and records of who did what during service. This includes who handled guest requests, plates, trays and run-outs. We keep the event’s total hours worked only if it cannot reveal who worked. The service history stays, including times and reasons.',
   serviceReport: 'How service went',
-  serviceNotReady: {
-    notEnded: 'How service went is available once service ends.',
-    neverStarted: 'Service never started, so there is no How service went to download.',
-  } satisfies Record<Exclude<ServiceReport, 'ready'>, string>,
-  serviceExport:
-    'To keep the names shown in a service report, open the event’s Overview › How service went and choose Download CSV before the run.',
+  serviceWords: {
+    ready:
+      'To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.',
+    notEnded: 'The service report will be available on the web when service ends.',
+    neverStarted: 'Service never started, so there is no service report.',
+  } satisfies Record<ServiceReport, string>,
   staffOwner:
     'To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.',
   staffAdmin: 'To keep staff records first, ask an owner to export all data before the run.',

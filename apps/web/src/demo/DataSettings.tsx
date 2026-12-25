@@ -183,9 +183,9 @@ export function DataSettings({
           />
           {page.run.length > 0 && !fixed && <p className="desk-foot">{W.holdFoot}</p>}
           {fixed && guidance.guests && <p className="desk-foot">{W.exportFirst}</p>}
-          {fixed && guidance.staffing && <p className="desk-foot">{W.staffGone}</p>}
-          {fixed && guidance.service && <p className="desk-foot">{W.serviceGone}</p>}
-          {fixed && guidance.report && <p className="desk-foot">{W.serviceExport}</p>}
+          {fixed && (guidance.staffing || guidance.service) && (
+            <p className="desk-foot">{guidance.service ? W.staffServiceGone : W.staffGone}</p>
+          )}
           {fixed && guidance.staffing && (
             <>
               <p className="desk-foot">{viewer.owns ? W.staffOwner : W.staffAdmin}</p>

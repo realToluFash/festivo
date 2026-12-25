@@ -574,6 +574,8 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
     expect(screen.queryByText(EXPORT)).toBeNull();
   });
 
+  const KEEP =
+    'To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.';
   const reports = () => within(main()).queryAllByRole('link', { name: /^How service went, / });
   const archive = () => within(main()).queryByRole('link', { name: 'Export all data' });
 
@@ -587,9 +589,11 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
         'How service went, Ada & Kunle’s engagement',
         'How service went, Kemi & Dayo’s wedding',
       ]);
-      expect(screen.getByText('How service went is available once service ends.')).toBeTruthy();
-      expect(screen.getByText(/Overview › How service went and choose Download CSV/)).toBeTruthy();
-      expect(screen.getByText(/who handled requests, plates, trays and run-outs/)).toBeTruthy();
+      expect(screen.getAllByText(KEEP)).toHaveLength(2);
+      expect(
+        screen.getByText('The service report will be available on the web when service ends.'),
+      ).toBeTruthy();
+      expect(screen.getByText(/records of who did what during service/)).toBeTruthy();
       expect(screen.getByText(/^To keep staff records first/)).toBeTruthy();
       expect(archive() != null).toBe(as === 'folake');
     },
@@ -602,22 +606,22 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
       await at(`state=rt_staff_service_only&as=${as}`);
 
       expect(reports()).toHaveLength(1);
-      expect(screen.getByText('From its staff data, only who acted during service')).toBeTruthy();
-      expect(words()).not.toMatch(/export all data|individual pay|Guests page/i);
+      expect(screen.getByText(KEEP)).toBeTruthy();
+      expect(words()).not.toMatch(/export all data|staff records first|Guests page/i);
     },
   );
 
   it.each([
-    ['rt_staff_service_not_ended', 'How service went is available once service ends.'],
     [
-      'rt_staff_service_never_started',
-      'Service never started, so there is no How service went to download.',
+      'rt_staff_service_not_ended',
+      'The service report will be available on the web when service ends.',
     ],
+    ['rt_staff_service_never_started', 'Service never started, so there is no service report.'],
   ])('%s says why there is no report, with no link', SLOW, async (state, why) => {
     await at(`state=${state}`);
 
     expect(screen.getByText(why)).toBeTruthy();
-    expect(screen.getByText(/who handled requests, plates, trays and run-outs/)).toBeTruthy();
+    expect(screen.getByText(/records of who did what during service/)).toBeTruthy();
     expect(reports()).toHaveLength(0);
     expect(words()).not.toMatch(/Download CSV/);
   });

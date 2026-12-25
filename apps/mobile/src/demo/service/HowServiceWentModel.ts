@@ -44,7 +44,7 @@ export const NOT_DOWNLOADED = 'Not downloaded.';
 export const NONE = 'None';
 export const NOT_FIRED = 'Not fired';
 export const NOT_AGAIN = 'Not again';
-export const STAFF_GONE = 'Staff names were erased after this event ended. They can’t come back.';
+export const STAFF_GONE = 'Staff names were permanently erased.';
 
 export const CARD = {
   courses: 'Courses',
