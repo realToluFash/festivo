@@ -84,16 +84,34 @@ export function TextMeCard({
   const [busy, setBusy] = useState(false);
   const focusNext = useRef<Focus | null>(null);
   const [whatsAppFirst, setWhatsAppFirst] = useState<boolean | null>(null);
+  const textMe = useRef<HTMLButtonElement>(null);
   const refs = {
     number: useRef<HTMLInputElement>(null),
     code: useRef<HTMLInputElement>(null),
     change: useRef<HTMLButtonElement>(null),
-    textMe: useRef<HTMLButtonElement>(null),
+    textMe,
     keep: useRef<HTMLButtonElement>(null),
   };
   const set = (next: Partial<Local>) => setLocal((was) => ({ ...was, ...next }));
   const host = texts.host ?? '';
   const line = textLine(texts.cues, at);
+  const isOn = texts.on != null;
+  const [wasOn, setWasOn] = useState(isOn);
+  const cardFocused = useRef(false);
+
+  // The page can turn texts off without a press here: a STOP sent from the number (sc-206843).
+  if (wasOn !== isOn) {
+    setWasOn(isOn);
+    if (!isOn)
+      set({
+        stopped: true,
+        changing: false,
+        kept: false,
+        press: null,
+        said: t('cueTexts.stopped'),
+      });
+    else if (local.stopped) set({ stopped: false, said: '' });
+  }
 
   useEffect(() => {
     const target = focusNext.current == null ? null : refs[focusNext.current].current;
@@ -102,6 +120,12 @@ export function TextMeCard({
     focusNext.current = null;
     target.focus();
   });
+
+  // The button in focus may have gone with the texts, which leaves the focus nowhere.
+  useEffect(() => {
+    if (!isOn && cardFocused.current && document.activeElement === document.body)
+      textMe.current?.focus();
+  }, [isOn]);
 
   useEffect(() => {
     if (!local.entering || local.country === '') return;
@@ -448,7 +472,16 @@ export function TextMeCard({
     );
 
   return (
-    <section className="tm-card" aria-labelledby="tm-h">
+    <section
+      className="tm-card"
+      aria-labelledby="tm-h"
+      onFocus={() => {
+        cardFocused.current = true;
+      }}
+      onBlur={() => {
+        cardFocused.current = false;
+      }}
+    >
       <p className="tm-said" role="status">
         {showsUnreachable ? '' : local.said}
       </p>

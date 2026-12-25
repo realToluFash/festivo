@@ -36,11 +36,12 @@ final readonly class NumberlessReceiver
     {
         $keyword = SmsKeywordReader::read($body ?? '');
         $stops = null !== $keyword && SmsKeywordAction::Stop === $keyword->action;
-        $number = $stops ? $this->whatsAppIdentities->stop($userId, $at) : $this->whatsAppIdentities->numberOf($userId);
+        $number = $stops ? $this->whatsAppIdentities->stop($userId, $providerId, $at) : $this->whatsAppIdentities->numberOf($userId);
 
         if (null !== $number) {
             $this->inboundReceiver->whatsApp($number, $body, $providerId, $quotedId);
         } elseif ($stops) {
+            // Answers only a STOP still kept: one that stopped cue texts, or that Meta sent again, has none.
             $this->unmatchedStopAnswerer->answer($userId, $phoneNumberId, $keyword->language ?? 'en', $at);
         }
     }

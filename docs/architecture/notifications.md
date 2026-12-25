@@ -372,6 +372,19 @@ From there the message is handled as if the number had come with it.
   receipt to name the number applies it, dated when it was sent, so what the guest agreed to since
   then stands.
 
+A cue owner is often on no guest list (sc-206843), so the receipts on their cue texts teach an ID
+too, kept apart from the guests' in `cue_text_whatsapp_ids` by `CueWhatsAppIds`. Such an ID can only
+stop messages: it applies the same STOP as one that came with the number, and never reaches a
+conversation or an answer. It is held per sign-up and goes with the sign-up's number, so a receipt
+for an old text links nothing. A receipt on the verification code teaches nothing.
+The newer message wins across both tables: a guest receipt is refused while a cue link verified as late
+or later gives the ID or the number to someone else.
+
+Stopping cue texts erases the link that matched the STOP, and Meta can send the same STOP again. So
+each numberless STOP is acted on once, by a keyed hash of its message (`whatsapp_handled_stops`).
+
+Another scope that messages numbers outside the guest lists implements `NumberWhatsAppIdsInterface`.
+
 Which numbers share IDs is configuration: `docs/ops/whatsapp-portfolios.md`.
 
 ## Deleted events

@@ -532,6 +532,65 @@ describe('Text me before each cue (sc-14611)', () => {
     await waitFor(() => expect(asked).toContain('/api/cue-links/texts/stop {"token":"tok_tunde"}'));
   });
 
+  describe('when a STOP sent from the number turns texts off (sc-206843)', () => {
+    const ON: CueTexts = { ...OFF, on: { number: '+234 •••• 4567', channel: 'whatsapp' } };
+    const live = (texts: CueTexts) => (
+      <TextMeCard token="tok_tunde" texts={texts} at={AT} offline={false} onChanged={() => {}} />
+    );
+
+    it('shows and announces that texts stopped, and gives focus back to Text me', () => {
+      const { rerender } = render(live(ON));
+      expect(screen.queryByText('Texts stopped.')).toBeNull();
+      screen.getByRole('button', { name: 'Stop texts' }).focus();
+
+      rerender(live(OFF));
+
+      expect(screen.getByRole('status').textContent).toBe('Texts stopped.');
+      expect(screen.getAllByText('Texts stopped.')).toHaveLength(2);
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Text me' }));
+    });
+
+    it('leaves the focus alone when it was not on the card', () => {
+      const { rerender } = render(live(ON));
+
+      rerender(live(OFF));
+
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('stays gone with no cue left to start', () => {
+      const { container, rerender } = render(live({ ...ON, cues: [] }));
+
+      rerender(live({ ...OFF, cues: [] }));
+
+      expect(container.textContent).toBe('');
+    });
+
+    it('keeps the new number being typed, with no number left to keep', () => {
+      answering({});
+      const { rerender } = render(live(ON));
+      fireEvent.click(screen.getByRole('button', { name: 'Change number' }));
+      const field = () =>
+        screen.getByRole('textbox', { name: 'Mobile number' }) as HTMLInputElement;
+      fireEvent.change(field(), { target: { value: '0803' } });
+
+      rerender(live(OFF));
+
+      expect(field().value).toBe('0803');
+      expect(screen.getByRole('status').textContent).toBe('Texts stopped.');
+      expect(screen.queryByRole('button', { name: /^Keep/ })).toBeNull();
+    });
+
+    it('drops the line once texts are on again', () => {
+      const { rerender } = render(live(ON));
+      rerender(live(OFF));
+
+      rerender(live(ON));
+
+      expect(screen.queryByText('Texts stopped.')).toBeNull();
+    });
+  });
+
   it('keeps the number on when the texts cannot move to the new one', async () => {
     answering({ '/api/cue-links/texts/verify': () => refused('cannot_move') });
     card({
