@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { needsHost, wallDay } from '@soirely/domain';
 import { init } from 'i18next';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -418,6 +421,17 @@ describe('Setting up', () => {
     ]);
     expect([setUp?.step, figures, reader.budget]).toEqual([null, [], false]);
     expect(settingsLine(reader)).toBe('Guests’ page, your notifications');
+  });
+
+  it('draws a row that is only read as its words: no arrow, no button role, nothing to press', () => {
+    const cards = readFileSync(join(import.meta.dirname, 'StageCards.tsx'), 'utf8');
+    const from = cards.indexOf('{to == null ? (\n          <View style={styles.setUpRow}');
+    const read = cards.slice(from, cards.indexOf(') : (', from));
+
+    expect(from).toBeGreaterThan(0);
+    expect(read).toContain('accessible accessibilityLabel={row.heard}');
+    expect(read).not.toMatch(/accessibilityRole|onPress|Pressable|Chevron/);
+    expect(cards.slice(from).split('</Pressable>')[0]).toContain('accessibilityRole="button"');
   });
 
   it('takes one draft from passed dates and no host to Planning, dates first', () => {
