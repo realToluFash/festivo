@@ -14,6 +14,7 @@ export const STAFF_ERASED = {
   ceiling: 'Not compared with the costs, because staff pay was erased.',
   needed: (n: number) => (n === 1 ? '1 person needed' : `${n} people needed`),
   notCounted: 'Not counted',
+  notSaved: 'Not saved. This event’s staff details were erased.',
   refused: 'Not saved. This event’s staff details were erased, so its times can’t be corrected.',
 };
 

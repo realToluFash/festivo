@@ -814,6 +814,8 @@ export interface ScheduleStart {
   clock: string | null;
   /** sc-206777: every owner's name erased a year on, so a role stands alone and nobody reads as missing. */
   ownersErased: boolean;
+  /** sc-210538: open since before the erasure, so a save that names an owner is refused. */
+  staleErased: boolean;
 }
 
 /** sc-3894: an open Move. `gone` once the moved item itself was deleted under it (#154583). */
@@ -846,7 +848,10 @@ export type ScreensStart =
 
 const FRIDAY = DAYS[1];
 
-const withoutOwners = (): Item[] => sampleItems().map((one) => ({ ...one, owner: null }));
+export const ownerless = (items: readonly Item[]): Item[] =>
+  items.map((one) => ({ ...one, owner: null }));
+
+const withoutOwners = (): Item[] => ownerless(sampleItems());
 
 function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
   return {
@@ -879,6 +884,7 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     staleNext: null,
     marksNext: null,
     ownersErased: false,
+    staleErased: false,
     offlineNext: false,
     moved: null,
     movedId: null,
@@ -1329,6 +1335,14 @@ const STATES = {
       marks: ACTED,
       manage: false,
     }),
+  ownersErasedStale: () =>
+    start({
+      name: 'A page left open across the run: Save item is refused, then Close',
+      staleErased: true,
+      marks: ACTED,
+      panel: { kind: 'edit', id: 'speeches' },
+      form: { ...formOf(speeches()), title: 'Speeches and toasts', owner: 'Bisi Adeleke' },
+    }),
   noOwners: () =>
     start({
       name: 'No item has an owner: no Cue links offered',
@@ -1695,7 +1709,9 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
   },
   {
     name: 'Once owner names are erased (Schedule-OwnerErased, sc-206777)',
-    states: (['ownersErased', 'ownersErasedEditing', 'ownersErasedReadOnly'] as const).map(link),
+    states: (
+      ['ownersErased', 'ownersErasedEditing', 'ownersErasedReadOnly', 'ownersErasedStale'] as const
+    ).map(link),
   },
   {
     name: 'At 40rem and under (narrow the window)',

@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } 
 
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { Glyph } from '../components/Glyph.tsx';
+import { focusWhenFree } from '../layers.ts';
 import { useMatches } from '../phoneWidth.ts';
 import { Dialog, type Tell } from '../components/SettingsParts.tsx';
 import { BriefingRefused, useBriefing } from './Briefing.tsx';
@@ -85,6 +86,7 @@ import { HoursLink, StaffingErased } from './StaffingErased.tsx';
 import { staffLangOf } from './staffTabs.ts';
 import { LINK_REFUSAL, refusalFocus, rosterStoppedWhen, textPressed } from './rosterStopped.ts';
 import { StoppedNotice, StoppedRefusal } from './SendingStopped.tsx';
+import { RefusedPanel } from './SaveRefused.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -121,6 +123,7 @@ function RosterAt({
     ...rosterIn(briefingRosterStart(raw) ?? rosterStart(raw), staffLangOf(locale)),
     ...fromPaste(location.state),
   }));
+  const [staffErased, setStaffErased] = useState(first.staffErased);
 
   if (event == null) return <Navigate to="/demo/events" replace />;
   if (event.id !== STATIONS_EVENT)
@@ -148,10 +151,18 @@ function RosterAt({
           <RosterWordsContext value={ROSTER_WORDS[first.lang]}>
             {first.briefing?.access === 'none' ? (
               <BriefingRefused event={event} />
-            ) : first.staffErased ? (
+            ) : staffErased ? (
               <RosterErased event={event} tell={tell} />
             ) : (
-              <RosterView first={first} event={event} tell={tell} />
+              <RosterView
+                first={first}
+                event={event}
+                tell={tell}
+                onErased={() => {
+                  setStaffErased(true);
+                  focusWhenFree(() => document.getElementById('staffing-erased'));
+                }}
+              />
             )}
           </RosterWordsContext>
         )}
@@ -249,11 +260,14 @@ function RosterView({
   first,
   event,
   tell,
+  onErased,
 }: {
   first: RosterStart;
   event: SampleEvent;
   tell: Tell;
+  onErased: () => void;
 }) {
+  const [refused, setRefused] = useState(false);
   const { rw: RW, lw: LW, lang } = useRosterWords();
   const TW = TEXT_WORDS[lang];
   const navigate = useNavigate();
@@ -420,6 +434,10 @@ function RosterView({
       return;
     }
 
+    if (first.stale) {
+      setRefused(true);
+      return;
+    }
     const made = bf.adopt(entryFrom(draft, editing), editing);
     setPressed(false);
     setWarning(null);
@@ -811,7 +829,10 @@ function RosterView({
               )}
             </section>
           </div>
-          {panel != null && (manage || panel.kind === 'details') && (
+          {refused && (
+            <RefusedPanel title={editing == null ? RW.add : RW.edit} onClose={onErased} />
+          )}
+          {!refused && panel != null && (manage || panel.kind === 'details') && (
             <aside className="mn-panel" aria-labelledby="sn-panel-title">
               {panel.kind === 'details' && (
                 <Details
