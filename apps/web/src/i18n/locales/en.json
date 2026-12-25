@@ -9149,6 +9149,7 @@
         "stationNobody": "Nobody on {{station}}",
         "stationNobodyLine": "Its dishes are on orders still to be served",
         "paused": "{{waiter}}’s tray is paused",
+        "pausedUnnamed": "The tray is paused",
         "pausedLine": "{{table}} · paused by {{lead}}",
         "giveTo": "Give to…",
         "team": "Team"

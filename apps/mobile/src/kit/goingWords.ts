@@ -74,9 +74,10 @@ export function alertWords(
       };
     case 'paused':
       return {
-        title: t('service.room.alerts.paused', {
-          waiter: alert.waiter?.name ?? t('service.unnamed'),
-        }),
+        title:
+          alert.waiter?.name == null
+            ? t('service.room.alerts.pausedUnnamed')
+            : t('service.room.alerts.paused', { waiter: alert.waiter.name }),
         line: t('service.room.alerts.pausedLine', {
           table: nameOf(alert.table),
           lead: alert.pausedBy?.name ?? t('service.unnamed'),

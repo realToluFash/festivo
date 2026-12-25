@@ -191,6 +191,19 @@ describe('How it’s going (sc-34107)', () => {
     expect(onGoToTable).toHaveBeenCalledWith(expect.objectContaining({ table: 'table:12' }));
   });
 
+  it('names nobody in a paused alert once the waiter is erased, and keeps the table and who paused it', () => {
+    const now = going();
+    read.now = {
+      ...now,
+      alerts: now.alerts.map((one) => (one.kind === 'paused' ? { ...one, waiter: null } : one)),
+    };
+    show();
+    const alerts = within(screen.getByRole('region', { name: 'Alerts' }));
+
+    expect(alerts.getByText('The tray is paused')).toBeTruthy();
+    expect(alerts.getByText('Table 9 · paused by Ifeoma Nduka')).toBeTruthy();
+  });
+
   it('pauses a tray at once, with its waiter and every plate on it as the lead saw them', async () => {
     const pause = vi.spyOn(api, 'leadPauseTray').mockResolvedValue();
     show();

@@ -9696,6 +9696,7 @@
         "stationNobody": "Ninguém em {{station}}",
         "stationNobodyLine": "Os pratos estão em comandas por servir",
         "paused": "O tabuleiro de {{waiter}} está em pausa",
+        "pausedUnnamed": "The tray is paused",
         "pausedLine": "{{table}} · em pausa por {{lead}}",
         "giveTo": "Passar a…",
         "team": "Equipa"
