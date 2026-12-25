@@ -285,7 +285,7 @@
     "retentionNotice.serviceReport": "To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.",
     "retentionNotice.noServiceReport": "There is no service report to download. We will still erase the staff names recorded for this event.",
     "retentionNotice.gone": "Os dados eliminados não podem ser recuperados.",
-    "retentionNotice.exportStaffAdmin": "To keep staff records first, ask an owner of {organisation} to export all data before {instant}. Only an owner can.",
+    "retentionNotice.exportStaffAdmin": "Para guardar os registos da equipa, peça a um proprietário da organização {organisation} que exporte todos os dados antes de {instant}. Só os proprietários o podem fazer.",
     "retentionNotice.footer": "Recebe esta mensagem porque é proprietário ou administrador de {organisation}.",
     "planEnquiry.trialEnds": "A organização está num teste do Enterprise até {day}."
 }

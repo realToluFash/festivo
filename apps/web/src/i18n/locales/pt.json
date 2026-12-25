@@ -5683,8 +5683,8 @@
     "dismiss": "Dispensar",
     "notDismissedOffline": "Não foi dispensado. Verifique a sua ligação e tente novamente.",
     "notDismissedRefused": "Não foi dispensado. Tente novamente dentro de instantes.",
-    "noteAlone": "Note",
-    "noteAloneHelp": "{{n, number}} of {{max, number}}."
+    "noteAlone": "Nota",
+    "noteAloneHelp": "{{n, number}} de {{max, number}}."
   },
   "scheduleStart": {
     "title": "Partir de um programa anterior",
@@ -6983,10 +6983,10 @@
     },
     "cantMakeIt": "Não pode vir",
     "cantMakeItName": "{{name}}, não pode vir",
-    "neededOnly_one": "{{count, number}} person needed",
-    "neededOnly_many": "{{count, number}} people needed",
-    "neededOnly_other": "{{count, number}} people needed",
-    "removeAskErased": "Its shifts go with it."
+    "neededOnly_one": "É necessária {{count, number}} pessoa",
+    "neededOnly_many": "São necessárias {{count, number}} de pessoas",
+    "neededOnly_other": "São necessárias {{count, number}} pessoas",
+    "removeAskErased": "Os respetivos turnos também serão eliminados."
   },
   "stations": {
     "tab": "Postos",
@@ -7130,10 +7130,10 @@
     "saidLead": "{{name}} é responsável pelo posto {{station}}.",
     "saidNoLead": "O posto {{station}} não tem responsável.",
     "stationChange": "Mudar de posto, {{name}}",
-    "sectionsSubErased": "From the seating plan, in its order.",
-    "addNoteErased": "It starts with nothing to serve.",
-    "renameNoteErased": "The new name shows on every tray.",
-    "saidAddedErased": "{{name}} added."
+    "sectionsSubErased": "As zonas seguem a ordem do plano de mesas.",
+    "addNoteErased": "O novo posto começa sem nada para servir.",
+    "renameNoteErased": "O novo nome aparece em todos os tabuleiros.",
+    "saidAddedErased": "Adicionou {{name}}."
   },
   "budget": {
     "title": "Orçamento",
@@ -7413,7 +7413,7 @@
         "ifAll": "Se vierem todos, o total seria de {{ifAll}}, para um teto de {{ceiling}}.",
         "nothingYet": "Ainda não há custos calculados aqui.",
         "nothingAllowed": "Não há custos calculados aqui; qualquer montante ultrapassa o teto.",
-        "notCompared": "Not compared with the costs, because staff pay was erased."
+        "notCompared": "A comparação com os custos está indisponível porque a remuneração da equipa foi eliminada."
       },
       "difference": {
         "less": "Os tetos por categoria somam {{amount}}, menos {{difference}} do que o teto do evento.",
@@ -7452,7 +7452,7 @@
     "menuLine_other": "Do menu · {{shown}} vêm",
     "menuLine_many": "Do menu · {{shown}} vêm",
     "notBackMenu": "Não foi reposta. O orçamento já tem um custo do menu.",
-    "staffPayErased": "Staff pay was erased",
+    "staffPayErased": "Remuneração da equipa eliminada",
     "excludesStaffPay": "Não inclui a remuneração da equipa.",
     "excludesAfter": "{{words}}. Não inclui a remuneração da equipa."
   },
@@ -13100,15 +13100,15 @@
     "dueBoth": "Dados dos convidados e da equipa",
     "dueGuests": "Dados dos convidados",
     "dueStaff": "Dados da equipa",
-    "fixedSays": "Guest and staff details are erased {{period}} after an event ends",
-    "staffGone": "Staff data is names, hours for each person, individual pay and the names on schedule items. An hours total stays only where it can’t show who worked.",
+    "fixedSays": "Os dados dos convidados e da equipa são eliminados {{period}} após o fim do evento",
+    "staffGone": "São eliminados os nomes, as horas e a remuneração de cada membro da equipa, bem como os nomes das pessoas responsáveis pelos itens do programa. O total de horas só é conservado se não permitir identificar quem trabalhou.",
     "staffServiceGone": "Staff data includes staff names, each person’s hours and pay, names assigned to schedule items and records of who did what during service. This includes who handled guest requests, plates, trays and run-outs. We keep the event’s total hours worked only if it cannot reveal who worked. The service history stays, including times and reasons.",
     "serviceReport": "To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.",
     "noServiceReport": "There is no service report to download. We will still erase the staff names recorded for this event.",
     "openServiceReport": "How service went",
     "openServiceReportLabel": "How service went, {{event}}",
-    "staffOwner": "To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.",
-    "staffAdmin": "To keep staff records first, ask an owner to export all data before the run."
+    "staffOwner": "Para guardar os registos da equipa, exporte todos os dados antes da eliminação. Pode descarregar o ficheiro uma só vez, nas 24 horas seguintes à sua preparação.",
+    "staffAdmin": "Para guardar os registos da equipa, peça a um proprietário que exporte todos os dados antes da eliminação."
   },
   "howServiceWent": {
     "title": "Como correu o serviço",
@@ -13715,10 +13715,10 @@
     }
   },
   "staffErased": {
-    "title": "Staff details were erased",
-    "line": "Names, hours for each person and pay for this event were erased after it ended. They can’t come back.",
-    "worked": "{{hours}} worked in all",
-    "hidden": "The hours are not shown, because they could show who worked.",
-    "refused": "Not saved. This event’s staff details were erased, so its times can’t be corrected."
+    "title": "Os dados da equipa foram eliminados",
+    "line": "Os nomes, as horas e a remuneração de cada membro da equipa foram eliminados após o evento. Estes dados não podem ser recuperados.",
+    "worked": "Total de horas trabalhadas: {{hours}}",
+    "hidden": "As horas não são apresentadas porque poderiam revelar quem trabalhou.",
+    "refused": "Não foi guardado. Os dados da equipa deste evento foram eliminados e já não é possível corrigir as horas."
   }
 }
