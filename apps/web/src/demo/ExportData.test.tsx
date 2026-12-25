@@ -15,6 +15,9 @@ async function exporting(query = '') {
   await screen.findByRole('heading', { level: 1, name: 'Export all data' }, FIRST_LOAD);
 }
 
+const STAFF_ROW =
+  'For each event, staff names, mobile numbers, email addresses, linked organisation members, jobs, hours worked, individual hourly rates and flat fees. Also includes all event jobs and their shifts, with shift times, how many people are needed and who is assigned.';
+
 describe('Data and control › Export all data (sc-612)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 
@@ -40,7 +43,7 @@ describe('Data and control › Export all data (sc-612)', () => {
       'Each event’s seating',
       'Each event’s menu',
       'Each event’s run of show',
-      'Each event’s staff',
+      STAFF_ROW,
       'Each event’s cost lines',
       'The organisation’s vendors',
       'Enquiries',
@@ -55,9 +58,7 @@ describe('Data and control › Export all data (sc-612)', () => {
     async (query) => {
       await exporting(query);
 
-      expect(screen.getByText(/^Each event’s staff:/u).textContent).toContain(
-        'hours worked and hourly rate or flat fee',
-      );
+      expect(screen.getByText(/^For each event, staff names/u).textContent).toBe(STAFF_ROW);
     },
   );
 
