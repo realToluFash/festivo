@@ -1,0 +1,21 @@
+# sc-59384: on ${EVENT_ID}, open the run-out panel from the alert's Choose, tap the bulk ${LATER}, Cancel its confirmation, and see whether the panel is still open, with no scroll after the Cancel. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${LATER}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000 }
+- tapOn: { id: 'going.choose.*' }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'runOut.bulk.${LATER}' }, timeout: 5000 }
+- takeScreenshot: lead-${L}-panel-before-product
+- tapOn: { id: 'runOut.bulk.${LATER}' }
+- extendedWaitUntil: { visible: { id: runOut.confirm }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: lead-${L}-confirm-product
+- tapOn: { id: 'runOut.confirm.cancel' }
+- extendedWaitUntil: { notVisible: { id: runOut.confirm }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 5000 }
+- takeScreenshot: lead-${L}-after-cancel-product
+- assertVisible: { id: runOut.panel }

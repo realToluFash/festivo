@@ -1,0 +1,38 @@
+# sc-203693: Waiting for credits opened from the sent message ${MSG} of event ${EV}, which still
+# holds a notice, and each way back to that same message. On an iPad on its side Back is in the
+# pane, so pass BACK=messages.held.back; on a phone and an upright iPad pass BACK=frame.back.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held.open'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: held-message
+- tapOn:
+    id: 'messages.held.open'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: held-queue
+- tapOn:
+    id: '${BACK}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held.open'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: held-back
+- tapOn:
+    id: 'messages.who'
+- waitForAnimationToEnd
+- takeScreenshot: held-who

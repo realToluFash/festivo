@@ -1,0 +1,23 @@
+# sc-59384: the waiter's Next on ${EVENT_ID}; wait for the connection to go (the tester stops the api), then tap plate ${PLATE}'s run-out Chicken (Not on) and Bring after: both kept, Waiting to send. Shots tagged ${L}. Needs ${METRO_URL}, ${EVENT_ID}, ${PLATE}, ${L}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.next' }
+- scrollUntilVisible:
+    { element: { id: 'next.runOut.${PLATE}.chicken' }, timeout: 30000, centerElement: true }
+- extendedWaitUntil: { visible: { id: 'next.runOut.${PLATE}.chicken' }, timeout: 5000 }
+- takeScreenshot: next-before-offline
+- scrollUntilVisible: { element: { text: 'No connection.*' }, direction: UP, timeout: 240000 }
+- extendedWaitUntil: { visible: { text: 'No connection.*' }, timeout: 5000 }
+- takeScreenshot: next-offline-top
+- scrollUntilVisible:
+    { element: { id: 'next.runOut.${PLATE}.chicken' }, timeout: 30000, centerElement: true }
+- tapOn: { id: 'next.runOut.${PLATE}.chicken' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible:
+    { element: { id: 'next.bringAfter.${PLATE}.chicken' }, timeout: 30000, centerElement: true }
+- tapOn: { id: 'next.bringAfter.${PLATE}.chicken' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: '.*Waiting to send.*' }, timeout: 10000 }
+- takeScreenshot: next-kept-offline

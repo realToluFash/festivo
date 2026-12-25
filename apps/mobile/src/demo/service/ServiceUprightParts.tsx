@@ -1,0 +1,151 @@
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
+import { Text } from '../../components/Text.tsx';
+import { tokens } from '../../theme/tokens.ts';
+import { Glyph } from '../queue/QueueParts.tsx';
+import { PATHS, shared } from './HowItsGoingParts.tsx';
+import { OFFLINE_LINE } from './ServiceFireModel.ts';
+import type { View as RoomView } from './ServiceRoomModel.ts';
+import { fireParts, viewsA11y, viewsFor } from './serviceUprightLayout.ts';
+
+const NOTE = 'Firing and moving the room on are sc-4009’s, in their own demo (/demo/service-fire).';
+
+const COURSES_IN_ALL = 4;
+
+const MAINS_FIRED_AT = '20:12';
+
+const underWayLine = (course: string, number: number) =>
+  `Service · ${course} · course ${number} of ${COURSES_IN_ALL} since ${MAINS_FIRED_AT}`;
+
+const VIEW_WORDS: Record<RoomView, string> = {
+  going: 'How it’s going',
+  plan: 'Plan',
+  list: 'List',
+};
+
+export function ViewButtons({
+  current,
+  onPick,
+  upright,
+  testPrefix,
+  manage = true,
+}: {
+  current: RoomView;
+  onPick: (v: RoomView) => void;
+  upright: boolean;
+  testPrefix: string;
+  manage?: boolean;
+}) {
+  return (
+    <View
+      style={[styles.views, upright && styles.viewsWrap]}
+      accessibilityRole={viewsA11y(upright, false).row}
+    >
+      {viewsFor(manage).map((v) => (
+        <Pressable
+          key={v}
+          onPress={() => onPick(v)}
+          accessibilityRole={viewsA11y(upright, current === v).role}
+          accessibilityState={viewsA11y(upright, current === v).state}
+          style={[styles.view, current === v && styles.viewOn]}
+          testID={`${testPrefix}.view.${v}`}
+        >
+          <Text size={15} weight={current === v ? 'bold' : 'semibold'}>
+            {VIEW_WORDS[v]}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** sc-4009's service line once started, for everyone who reads Service: a lead with service.manage also gets Fire and Next course, offline both stay drawn and off, the line under them saying why. */
+export function FireControls({
+  course,
+  number,
+  manage,
+  online,
+  wide,
+  testPrefix,
+}: {
+  course: string;
+  number: number;
+  manage: boolean;
+  online: boolean;
+  wide: boolean;
+  testPrefix: string;
+}) {
+  const [pressed, setPressed] = useState(0);
+  const press = () => setPressed((n) => n + 1);
+  const parts = fireParts(course, manage, online);
+  useReadOut(pressed === 0 ? null : NOTE, { answer: pressed });
+  return (
+    <View style={styles.fire} testID={`${testPrefix}.bar`}>
+      <View style={styles.line}>
+        <View style={styles.phase} />
+        <Text size={16} weight="semibold" style={[shared.grow, styles.number]}>
+          {underWayLine(course, number)}
+        </Text>
+      </View>
+      {parts.buttons && (
+        <View style={styles.controls}>
+          <PrimaryButton
+            label={parts.label}
+            off={!online}
+            grow={!wide}
+            onPress={press}
+            testID={`${testPrefix}.fire`}
+          />
+          <SecondaryButton
+            label="Next course"
+            off={!online}
+            grow={!wide}
+            onPress={press}
+            testID={`${testPrefix}.next`}
+          />
+        </View>
+      )}
+      {parts.offline && (
+        <View style={styles.line} testID={`${testPrefix}.offline`}>
+          <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={16} />
+          <Text size={14} weight="semibold" style={shared.grow}>
+            {OFFLINE_LINE}
+          </Text>
+        </View>
+      )}
+      {online && pressed > 0 && (
+        <Text size={14} style={shared.secondary}>
+          {NOTE}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  views: {
+    flexDirection: 'row',
+    alignSelf: 'flex-start',
+    gap: 4,
+    padding: 4,
+    borderRadius: 26,
+    backgroundColor: tokens.colorTrack,
+  },
+  viewsWrap: { flexWrap: 'wrap' },
+  view: {
+    minHeight: tokens.sizeHit,
+    paddingHorizontal: tokens.spaceLg,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewOn: { backgroundColor: tokens.colorCard },
+  fire: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
+  controls: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
+  line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 24 },
+  phase: { width: 12, height: 12, borderRadius: 6, backgroundColor: tokens.colorAccent },
+  number: { fontVariant: ['tabular-nums'] },
+});

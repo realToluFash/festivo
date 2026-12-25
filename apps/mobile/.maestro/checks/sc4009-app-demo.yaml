@@ -1,0 +1,44 @@
+# sc-4009: the app's /demo/service-fire states, for the side-by-side pairs. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/service-fire?state=notStarted
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Start service'
+    timeout: 30000
+- takeScreenshot: demo-notStarted
+- openLink: ${METRO_URL}/--/demo/service-fire?state=started
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'fire.fire'
+    timeout: 30000
+- takeScreenshot: demo-started
+- openLink: ${METRO_URL}/--/demo/service-fire?state=fireAll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'fire.sheet'
+    timeout: 30000
+- takeScreenshot: demo-fireAll
+- openLink: ${METRO_URL}/--/demo/service-fire?state=fireChoose
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'fire.table.Table 14'
+    timeout: 30000
+- takeScreenshot: demo-fireChoose
+- openLink: ${METRO_URL}/--/demo/service-fire?state=fireNothing
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: 'Choose at least one table. Nothing was fired.'
+    timeout: 30000
+- takeScreenshot: demo-fireNothing
+- openLink: ${METRO_URL}/--/demo/service-fire?state=refusedFire
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'fire.refusal'
+    timeout: 30000
+- takeScreenshot: demo-refusedFire

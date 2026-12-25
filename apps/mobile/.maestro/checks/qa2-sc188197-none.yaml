@@ -1,0 +1,21 @@
+# sc-188197 (qa2): a follow-up to MC, whose only recipient left the list: the refusal and the disabled composer (sc-178356, sc-184409). EV, MC.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MC}
+- extendedWaitUntil:
+    visible:
+      id: messages.conversation.back
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: none-open
+- runFlow:
+    when:
+      visible:
+        id: messages.mini
+    commands:
+      - tapOn:
+          id: messages.mini
+      - waitForAnimationToEnd
+- assertVisible:
+    id: messages.conversation.back
+- takeScreenshot: none-after-tap
