@@ -191,7 +191,7 @@ final class OrganisationExportTest extends ApiTestCase
         'text_stop_lifts' => 'a keyed hash only, in no export',
         'staff_stop_links' => 'a keyed hash only, in no export: a staff text\'s stop link, which names a number, not a person (sc-77904)',
         'guest_suppressions' => 'a keyed hash only, in no export: the guest\'s details show the opt-outs of the addresses on record (pm, 25 Nov, sc-3942; sc-3969)',
-        'guest_whatsapp_consents' => 'a keyed hash only, in no export: the guest\'s details show the agreement in force on the number on record (sc-3950)',
+        'guest_whatsapp_consents' => 'a number\'s keyed hash: the guest\'s details show the agreement in force on it (sc-3950), and the agreements linked to a guest are in their data export (sc-206754)',
         'whatsapp_identities' => 'a WhatsApp ID shared by every organisation with the number; a guest\'s own is in their data export (sc-206510)',
         'whatsapp_identity_changes' => "Soirely's own records: keyed hashes of WhatsApp IDs Meta has replaced (sc-206510)",
         'whatsapp_pending_stops' => 'a keyed hash only, in no export: a STOP from a WhatsApp ID no guest is known by yet (sc-206510)',
