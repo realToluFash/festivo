@@ -149,6 +149,7 @@ import {
   SHARE_WORDS,
   type ShareState,
   shareCounts,
+  permissionsAfter,
   shareMilestones,
   shareStart,
   tablesChange,
@@ -727,8 +728,9 @@ export function EventScreen({
       }
     />
   );
-  const needsReader = readerOf(
-    reads || sharingReader === 'reads' ? 'needsYouReadOnly' : needsStateOf(state),
+  const needsReader = permissionsAfter(
+    sharing.s,
+    readerOf(reads || sharingReader === 'reads' ? 'needsYouReadOnly' : needsStateOf(state)),
   );
   const needs =
     needsDates === 'loaded'

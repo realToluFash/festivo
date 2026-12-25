@@ -153,6 +153,14 @@ export function shareMilestones(s: Sharing, timeZone: string): Milestone[] {
   ];
 }
 
+/** The member's permissions as the last answer left them: a refusal says seating.manage has gone, and every other area stays. */
+export function permissionsAfter(
+  s: Pick<Sharing, 'refused'>,
+  permissions: readonly string[],
+): readonly string[] {
+  return s.refused ? permissions.filter((one) => one !== 'seating.manage') : permissions;
+}
+
 export function isPassed(s: Pick<Sharing, 'by' | 'sharedOn'>, today: string): boolean {
   return s.sharedOn == null && s.by != null && s.by < today;
 }

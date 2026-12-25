@@ -82,7 +82,7 @@ export interface SharingHere extends ReturnType<typeof useSharing> {
   /** Opened from Overview's row: a screen reader lands on the card. */
   arriving: boolean;
   onArrived: () => void;
-  /** Share or Stop, whichever the card shows: what each question and Tell guests go back to. */
+  /** What each question and Tell guests go back to: Share or Stop, or the card's heading once a refusal takes them away. */
   setAction: (node: ViewInstance | null) => void;
   opener: { readonly current: ScreenReaderTarget | null };
   onAsk: () => void;
@@ -180,7 +180,10 @@ function Card({
             />
           )}
           <Text
-            ref={heading}
+            ref={(node) => {
+              heading.current = node;
+              if (!acts) setAction(node);
+            }}
             size={phone ? 17 : 16}
             weight="bold"
             accessibilityRole="header"

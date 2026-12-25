@@ -1,8 +1,10 @@
 import { nextUp } from '@soirely/domain';
+import { createInstance } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
+import en from '../../i18n/locales/en.json';
 import { CLOCKS } from '../events/EventsSample.ts';
-import { readerOf } from '../events/NeedsYouModel.ts';
+import { needRows, readerOf } from '../events/NeedsYouModel.ts';
 import { seatingStateOf } from '../seating/SeatingModel.ts';
 import { oneUnseated, startOf } from '../seating/SeatingStart.ts';
 import {
@@ -14,6 +16,7 @@ import {
   type Sharing,
   isPassed,
   noticeAfter,
+  permissionsAfter,
   reduceShare,
   shareCounts,
   shareDay,
@@ -23,6 +26,13 @@ import {
   sharingOf,
   tablesChange,
 } from './shareTables.ts';
+
+const i18n = createInstance();
+void i18n.init({
+  lng: 'en',
+  resources: { en: { translation: en } },
+  interpolation: { escapeValue: false },
+});
 
 const TODAY = '2026-11-03';
 const ZONE = 'Europe/London';
@@ -165,9 +175,30 @@ describe('the milestone', () => {
     expect(shareDay(SHARE_DUE)).toBe('Wed, Nov 4');
   });
 
-  it('needs seating.manage to be a row', () => {
-    expect(readerOf(null)).toContain('seating.manage');
-    expect(readerOf('needsYouReadOnly')).not.toContain('seating.manage');
+  describe('as a row in Needs you', () => {
+    const manages = readerOf(null);
+    const rowsOf = (s: Sharing, permissions: readonly string[]) =>
+      needRows(shareMilestones(s, ZONE), permissions, now, ZONE, 'en', i18n.t).map(
+        ({ title }) => title,
+      );
+
+    it('needs seating.manage', () => {
+      expect(rowsOf(due, manages)).toEqual(['Share tables']);
+      expect(rowsOf(due, readerOf('needsYouReadOnly'))).toEqual([]);
+    });
+
+    it('goes once the tables are shared', () => {
+      expect(rowsOf(shared, manages)).toEqual([]);
+    });
+
+    it('goes once sharing is refused, and only seating.manage with it', () => {
+      const refused = answer(pressed(due, 'share', 'refused'));
+      expect(rowsOf(refused, permissionsAfter(refused, manages))).toEqual([]);
+      expect(permissionsAfter(refused, manages)).toEqual(
+        manages.filter((one) => one !== 'seating.manage'),
+      );
+      expect(permissionsAfter(due, manages)).toBe(manages);
+    });
   });
 });
 
