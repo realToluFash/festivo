@@ -1289,6 +1289,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Suppression des données du personnel après un événement** (sc-206833).
   Utilisez « Les données du personnel ont été supprimées » dans la fiche web et dans
   l’application. Dans le Budget partagé, indiquez ce que les montants excluent.
+  Dans les consignes d’exportation des paramètres et des e-mails, utilisez
+  « dossiers du personnel » pour les documents à conserver. Après l’ajout
+  d’un lieu à un événement dont les données du personnel ont été supprimées,
+  affichez « Lieu {{name}} ajouté. ».
 
 - **Rapport de service après la suppression des données du personnel** (sc-207793).
   Dans les paramètres et l’e-mail, indiquez le chemin Aperçu › Comment s’est
