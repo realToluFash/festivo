@@ -35,7 +35,7 @@ describe('Send reminder from a guest’s details (sc-155983)', () => {
 
   it('goes back to the guest from a phone’s bar and an upright iPad’s top, saying Back', () => {
     expect(messages).toContain(
-      "const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);",
+      "const goesBack = !forbidden && (pushes || (kind === 'tabletPortrait' && leavesReminder));",
     );
     expect(messages).toMatch(/leavesReminder\s*\? onLeaveReminder/);
     expect(messages).toMatch(

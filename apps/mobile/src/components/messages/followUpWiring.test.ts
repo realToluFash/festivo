@@ -62,7 +62,7 @@ describe('Write a follow-up in the app (sc-129290)', () => {
 
   it('reads again while the list or the open message last failed, and stops once each answers (sc-138230)', () => {
     expect(page).toMatch(
-      /\} else \{\s*failing\.failed\('list'\);\s*setList\(\(was\) => \(was\.kind === 'loaded' \? was : \{ kind: 'failed' \}\)\);/,
+      /\} else \{\s*failing\.failed\('list'\);\s*setList\(\(was\) =>\s*was\.kind === 'loaded' \|\| was\.kind === 'forbidden' \? was : \{ kind: 'failed' \},?\s*\);/,
     );
     expect(page).toMatch(
       /failing\.answered\('list'\);\s*const active = visible\.current;[\s\S]*?setList\(\(was\) => \{[\s\S]*?return \{ kind: 'loaded', rows, automatic: found\.automatic \};/,

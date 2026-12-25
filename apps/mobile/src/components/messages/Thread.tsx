@@ -603,10 +603,10 @@ export function CheckCard({
       : resend == null
         ? t('eventMessages.cantBeTold', { count: names.length })
         : t('eventMessages.who.stillCant', { count: names.length });
-  const morning = told ? morningWait(check, channels, t, currentLocale()) : null;
+  const unsure = going?.unsure;
+  const morning = told && unsure == null ? morningWait(check, channels, t, currentLocale()) : null;
   const waiting = answering(going);
   const notSent = going?.notSent ?? null;
-  const unsure = going?.unsure;
 
   return (
     <View style={styles.card} testID="messages.check">
