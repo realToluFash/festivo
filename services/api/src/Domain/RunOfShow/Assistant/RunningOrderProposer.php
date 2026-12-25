@@ -21,7 +21,6 @@ use App\Enum\ProposalField;
 use App\Enum\ToolAccess;
 use App\Http\Exception\ApiException;
 use App\Http\Exception\ShapeRefusal;
-use App\Locale\VisibleText;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Dict;
@@ -249,17 +248,6 @@ final readonly class RunningOrderProposer
             return self::OUTSIDE;
         }
 
-        $over = VisibleText::tooLong(...);
-
-        return match (true) {
-            '' === $line['title'],
-            $line['lengthMinutes'] < 0,
-            $line['lengthMinutes'] > ScheduleItem::LENGTH_MAXIMUM,
-            $over($line['title'], ScheduleItem::TITLE_MAXIMUM),
-            $over($line['place'], ScheduleItem::PLACE_MAXIMUM),
-            $over($line['ownerName'], ScheduleItem::OWNER_NAME_MAXIMUM),
-            $over($line['ownerRole'], ScheduleItem::OWNER_ROLE_MAXIMUM) => self::LIMITS,
-            default => null,
-        };
+        return ScheduleRules::withinLimits($line['title'], $line['lengthMinutes'], $line['place'], $line['ownerName'], $line['ownerRole']) ? null : self::LIMITS;
     }
 }

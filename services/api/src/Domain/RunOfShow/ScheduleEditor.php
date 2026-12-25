@@ -521,7 +521,7 @@ final readonly class ScheduleEditor
     }
 
     /** @return array<string, mixed> */
-    private static function recorded(ScheduleItem $item): array
+    public static function recorded(ScheduleItem $item): array
     {
         return [
             'title' => $item->getTitle(),

@@ -334,6 +334,13 @@ import {
   asSchedule,
   isMoveUndo,
 } from './schedule.ts';
+import {
+  type ChosenEarlierItem,
+  type EarlierSchedule,
+  type ScheduleSources,
+  asEarlierSchedule,
+  asScheduleSources,
+} from './scheduleSources.ts';
 import type { KeptServiceTap } from './serviceTapQueue.ts';
 import { asFireResult, asServiceRoom } from './serviceRoom.ts';
 import {
@@ -6734,6 +6741,43 @@ export class ApiClient {
   /** The event's running order, sorted by start; refused 403 without run_of_show.read (sc-3893). */
   async schedule(eventId: string): Promise<Schedule> {
     return this.scheduleOf(await this.get<unknown>(this.schedulePath(eventId)));
+  }
+
+  /** The earlier events this empty schedule may start from (sc-206154), its own type first. 403 without run_of_show.manage. */
+  async scheduleSources(eventId: string): Promise<ScheduleSources> {
+    const read = asScheduleSources(
+      await this.get<unknown>(`${this.schedulePath(eventId)}/sources`),
+    );
+    if (read == null)
+      throw new Error('The earlier schedules came back in a shape this client cannot read.');
+
+    return read;
+  }
+
+  /** One earlier schedule on this event's clock; 404 for one the caller cannot start from. */
+  async earlierSchedule(eventId: string, sourceId: string): Promise<EarlierSchedule> {
+    const read = asEarlierSchedule(
+      await this.get<unknown>(
+        `${this.schedulePath(eventId)}/sources/${encodeURIComponent(sourceId)}`,
+      ),
+    );
+    if (read == null)
+      throw new Error('The earlier schedule came back in a shape this client cannot read.');
+
+    return read;
+  }
+
+  /** All or nothing: 409 `schedule_has_items` once the schedule has one, and 409 `schedule_source_changed` with a fresh `preview`. */
+  async startScheduleFrom(
+    eventId: string,
+    sourceId: string,
+    seal: string,
+    items: readonly ChosenEarlierItem[],
+  ): Promise<void> {
+    await this.post<unknown>(
+      `${this.schedulePath(eventId)}/sources/${encodeURIComponent(sourceId)}/start`,
+      { seal, items },
+    );
   }
 
   /** Refused `validation_failed` beside each field, and 409 `schedule_item_limit` once the event holds its most. `callId` names the assistant's propose call whose line this accepts (sc-3995). */

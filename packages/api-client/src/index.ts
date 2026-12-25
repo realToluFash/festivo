@@ -28,6 +28,7 @@ export * from './guestMessages.ts';
 export * from './vendors.ts';
 export * from './againstPlan.ts';
 export * from './budgetSources.ts';
+export * from './scheduleSources.ts';
 export * from './budget.ts';
 export * from './staffRates.ts';
 export * from './margin.ts';

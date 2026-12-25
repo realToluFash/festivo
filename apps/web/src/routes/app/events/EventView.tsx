@@ -52,6 +52,7 @@ import { JobsShiftsArea } from './JobsShiftsArea.tsx';
 import { RosterArea, StaffRefused } from './RosterArea.tsx';
 import { StationsArea } from './StationsArea.tsx';
 import { HoursWorkedArea } from './HoursWorkedArea.tsx';
+import { StartScheduleArea } from './StartScheduleArea.tsx';
 import { PAGE_NEEDS, seesHowServiceWent } from './handoff.ts';
 import { HowServiceWentArea } from './HowServiceWentArea.tsx';
 import { MessagesArea } from './MessagesArea.tsx';
@@ -86,6 +87,7 @@ type Page =
   | 'dates'
   | 'people'
   | 'run'
+  | 'scheduleStart'
   | 'staffJobs'
   | 'staffStations'
   | 'staffHours'
@@ -120,6 +122,11 @@ export function EventPeoplePage() {
 /** The run view: the schedule as the night runs (sc-1404). */
 export function EventRun() {
   return <ForEvent page="run" />;
+}
+
+/** Start from an earlier schedule (sc-206154), behind the empty Schedule's card. */
+export function EventScheduleStart() {
+  return <ForEvent page="scheduleStart" />;
 }
 
 export function EventRoster() {
@@ -453,6 +460,15 @@ function EventOf({
     return shown(
       canOn(load.event, PAGE_NEEDS.schedule) ? (
         <ScheduleOrNight event={load.event} />
+      ) : (
+        <Withheld />
+      ),
+    );
+
+  if (page === 'scheduleStart' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, 'run_of_show.manage') ? (
+        <StartScheduleArea event={load.event} />
       ) : (
         <Withheld />
       ),
