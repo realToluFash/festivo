@@ -59,7 +59,6 @@ export function visitKey(state: SupportSwitchState | null, org: string | null): 
 }
 
 export const SWITCH_WORDS = {
-  loading: { en: 'Loading billing…', fr: 'Chargement de la facturation…' },
   standIn: 'Stand-ins for the answers this page waits for, in the demo only.',
   named: 'The name arrives, with every card ready',
   namedFirst: 'The name arrives before the Billing account card',

@@ -1,4 +1,4 @@
-import { type LocaleCode, narrowLocale } from '@soirely/domain';
+import { narrowLocale } from '@soirely/domain';
 import i18next from 'i18next';
 import { useSearchParams } from 'react-router';
 
@@ -9,8 +9,7 @@ import type { Switching } from './useSwitching.ts';
 /** Billing before its organisation is confirmed: loading, or not loaded with Try again. It names no organisation. */
 export function UnconfirmedBilling({ visit, answer }: Switching) {
   const [params] = useSearchParams();
-  const lang = narrowLocale(params.get('lang'));
-  const t = i18next.getFixedT(lang);
+  const t = i18next.getFixedT(narrowLocale(params.get('lang')));
 
   return (
     <main className="sb-page" id="content" aria-busy={visit.identity === 'loading'}>
@@ -30,7 +29,7 @@ export function UnconfirmedBilling({ visit, answer }: Switching) {
       ) : (
         <>
           <p className="sb-none" role="status">
-            {loadingWords(lang)}
+            {t('support.billing.loading.page')}
           </p>
           <div className="bl-demo-only">
             <p>{W.standIn}</p>
@@ -78,8 +77,4 @@ function StandIn({ name, onAnswer }: { name: string; onAnswer: () => void }) {
       {name}
     </button>
   );
-}
-
-function loadingWords(lang: LocaleCode): string {
-  return lang === 'fr' ? W.loading.fr : W.loading.en;
 }
