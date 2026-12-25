@@ -102,8 +102,9 @@ export function TextMeCard({
   const line = textLine(texts.cues, at);
   const isOn = texts.on != null;
   const [wasOn, setWasOn] = useState(isOn);
+  const left = wasOn && !isOn ? local.kept === 'stays' : local.left;
   const cantSend =
-    (texts.refused === 'credits' && !local.left) ||
+    (texts.refused === 'credits' && !left) ||
     (local.refusedAt != null && askedAt < local.refusedAt);
   const [couldNotSend, setCouldNotSend] = useState(cantSend);
   const cardFocused = useRef(false);
@@ -115,7 +116,7 @@ export function TextMeCard({
       set({
         stopped: true,
         changing: false,
-        left: local.kept === 'stays',
+        left,
         kept: null,
         refusedAt: null,
         press: null,
@@ -132,11 +133,12 @@ export function TextMeCard({
     setCouldNotSend(cantSend);
     if (cantSend && !isOn && (!local.entering || local.sent))
       set({ entering: false, sent: false, said: t('cueTexts.cantSend') });
-    else if (!cantSend && local.said === t('cueTexts.cantSend')) set({ said: '' });
+    else if (!cantSend)
+      setLocal((was) => (was.said === t('cueTexts.cantSend') ? { ...was, said: '' } : was));
   }
 
   const on = texts.on;
-  const code = cantSend || local.left ? null : texts.code;
+  const code = cantSend || left ? null : texts.code;
   const changing = local.changing || (code?.changing ?? false);
 
   // A press is answered for the card as it is by then: a STOP during the wait leaves no number to keep.

@@ -970,6 +970,7 @@ describe('Text me before each cue (sc-14611)', () => {
       rerender(live(REFUSED, LATER));
 
       expect(line('Texts stopped.')).not.toBeNull();
+      expect(said()).toBe('Texts stopped.');
       expect(line(CANT_SEND)).toBeNull();
       expect(screen.getByRole('button', { name: 'Text me' })).toBeDefined();
     });
