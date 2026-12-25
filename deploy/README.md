@@ -435,9 +435,10 @@ compose file that gives the project a throwaway `postgres`, and name it in `REST
 2. In the rendered file point `DATABASE_URL` at the throwaway on every service that has one
    (`api`, `notification-worker`, `service-heartbeat`, `scheduler`): the restore starts each
    it finds again at the end. Give the `postgres` volume a throwaway name too.
-3. Take the backup from the shared server first: run `backup.sh` with
-   `--network soirely-shared-testers` and PGUSER, PGPASSWORD and PGDATABASE from the stack's
-   `DATABASE_URL`. Then start the throwaway with
+3. Take the backup from the shared server first: run `backup.sh` as
+   usual with a second network, `--network soirely-shared-testers`, added to the project's own
+   (which reaches `storage`), and with PGUSER, PGPASSWORD and PGDATABASE from the stack's
+   `DATABASE_URL`. `bucket.sh` keeps the one network. Then start the throwaway with
    `docker compose -p <project> -f <rendered file> up -d --wait postgres`; `restore.sh` does not.
 4. Afterwards put the stack back with a plain `docker compose up -d`, then remove the throwaway
    `postgres` container and its volume.
