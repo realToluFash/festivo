@@ -230,7 +230,7 @@
     "item_not_run_out": "Cet élément n’est pas épuisé.",
     "item_not_for_guest": "Une indication enregistrée pour cet invité exclut cet élément.",
     "staff_shift_started": "Ce service a déjà commencé.",
-    "staff_batch_changed": "Nobody was added: the roster has changed.",
+    "staff_batch_changed": "Personne n’a été ajouté : la liste du personnel a changé.",
     "staffing_erased": "Les données du personnel de cet événement ont été supprimées.",
     "billing_manage_required": "Vous devez gérer la facturation des deux organisations pour faire cela.",
     "already_on_account": "Cette organisation est déjà sur un compte de facturation ou en train d’en rejoindre un.",
