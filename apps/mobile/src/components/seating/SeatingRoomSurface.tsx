@@ -23,6 +23,7 @@ import Svg, { G, Line, Rect } from 'react-native-svg';
 import { SeatingPlanHoldView } from '../../../modules/seating-plan-hold/index.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { fieldText, sizeText } from '../../kit/seatingArrange.ts';
+import { type CaptionSize, besideLeft, rowPlace } from '../../kit/seatingCaption.ts';
 import { CARD_NAME_SIZE, clearStack, nameWidth, stackPlaces } from '../../kit/seatingCard.ts';
 import { fingersAfterDown, fingersAfterUp } from '../../kit/seatingHold.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
@@ -349,6 +350,10 @@ export type RoomCaption = {
   viewsEnd: number;
   /** Where Print starts at the room's top right, 0 before it is measured (sc-5034). */
   printStart: number;
+  /** The line at its full size, null before it is measured. */
+  size: CaptionSize | null;
+  /** Its size again when it takes its own row under the view switch and Print (sc-208108). */
+  row: CaptionSize | null;
   bar: { top: number; bottom: number; right: number } | null;
 };
 
@@ -359,20 +364,21 @@ const NAME_BESIDE_VIEWS =
   tokens.spaceXl + (SEATING_SEGMENTS_MIN_HEIGHT - NAME_LINE) / 2 - tokens.spaceXxs;
 
 function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; width: number }) {
-  const { viewsEnd, printStart, bar } = caption;
+  const { viewsEnd, printStart, size, bar } = caption;
   const nameLine = NAME_LINE * useWindowDimensions().fontScale;
   const end = printStart > 0 ? printStart : width;
   const nameTop = v.oy - NAME_GAP - nameLine;
-  const beside = viewsEnd > 0 && nameTop < VIEWS_BAND + 4 && v.ox < viewsEnd + tokens.spaceMd;
+  const beside = viewsEnd > 0 && nameTop < VIEWS_BAND + 4;
   const under =
     !beside &&
     bar != null &&
     v.ox < bar.right &&
     nameTop + nameLine > bar.top &&
     nameTop < bar.bottom + tokens.spaceXxs;
-  const at = beside
+  const row = caption.row == null ? null : rowPlace(caption.row, v, width, bar);
+  const tools = beside
     ? {
-        left: viewsEnd + tokens.spaceMd,
+        left: besideLeft(size, v.ox, viewsEnd, end),
         top: NAME_BESIDE_VIEWS,
         maxWidth: end - viewsEnd - 2 * tokens.spaceMd,
       }
@@ -381,6 +387,8 @@ function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; wid
         top: under && bar != null ? bar.bottom + tokens.spaceXxs : nameTop,
         maxWidth: width - v.ox - tokens.spaceMd,
       };
+  const at = row == null ? tools : { left: row.left, top: row.top, maxWidth: row.maxWidth };
+  const over = row == null ? beside || under : row.over;
 
   return (
     <Text
@@ -388,8 +396,8 @@ function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; wid
       weight="semibold"
       accessibilityRole="header"
       accessibilityLabel={caption.said}
-      numberOfLines={1}
-      style={[styles.caption, at, (beside || under) && styles.captionOver]}
+      numberOfLines={row == null ? 1 : undefined}
+      style={[styles.caption, at, over && styles.captionOver]}
       testID="seating.roomCaption"
     >
       {caption.line}

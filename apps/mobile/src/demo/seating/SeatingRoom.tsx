@@ -79,7 +79,7 @@ import {
 import { NO_SECTION_EDGE, type Item } from './SeatingSample.ts';
 import { EMPTY_EDGE, OFF_EDGE, OFF_FILL, SUNK, TAKEN_FILL } from './SeatingParts.tsx';
 import { PROPOSED, VIEWS_HEIGHT } from './SeatingTokens.ts';
-import { type CaptionSize, besideLeft, rowPlace } from './roomCaption.ts';
+import { type CaptionSize, besideLeft, rowPlace } from '../../kit/seatingCaption.ts';
 import { SP, isProposed, markedOn, proposedIn } from '../assistant/seatProposal.ts';
 import { say } from './SeatingWords.ts';
 

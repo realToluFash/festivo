@@ -19,6 +19,8 @@ import { createRoot } from 'react-dom/client';
 import type { ViewInstance } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { padFor } from '../../kit/seatingCaption.ts';
+import { type RoomView, fitRoom } from '../../kit/seatingRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { fieldFocused, fieldReshaped } from '../focusedField.ts';
 
@@ -644,6 +646,55 @@ describe('the views and Print at the accessibility text sizes on a tablet (sc-20
       expect(shown('seating.roomArea')?.contains(shown(id))).toBe(true);
       expect(shown(id)?.parentElement?.style.position).toBe('absolute');
     }
+  });
+});
+
+describe('the room’s name and dimensions beside Print (sc-208108)', () => {
+  const laid = (id: string, x: number, width: number, height: number) =>
+    call(id, 'onLayout', { nativeEvent: { layout: { x, y: 0, width, height } } });
+  const viewDrawn = () => drawn.get('room')?.view as RoomView;
+  const captionDrawn = () => drawn.get('room')?.caption as { row: unknown };
+  const measured = async (print: number) => {
+    await open('tabletLandscape', plan);
+    await laid('seating.viewsBox', 16, 270, 56);
+    await laid('seating.printBox', print, 90, 48);
+    await laid('seating.captionSizer', 0, 141.4, 17.6);
+  };
+
+  it('takes a row of its own, and the opening view makes room for it', async () => {
+    await open('tabletLandscape', plan);
+    const before = viewDrawn();
+    await laid('seating.viewsBox', 16, 270, 56);
+    await laid('seating.printBox', 313, 90, 48);
+    await laid('seating.captionSizer', 0, 141.4, 17.6);
+    expect(captionDrawn().row).toEqual({ w: 142, h: 18 });
+    expect(viewDrawn()).toEqual(fitRoom({ w: 800, h: 600 }, plan, padFor(18)));
+    expect(viewDrawn()).not.toEqual(before);
+  });
+
+  it('stays between the tools where it fits there whole', async () => {
+    await measured(617);
+    expect(captionDrawn().row).toBeNull();
+    expect(viewDrawn()).toEqual(fitRoom({ w: 800, h: 600 }, plan));
+  });
+
+  it('leaves a plan the planner has moved where it is', async () => {
+    await measured(617);
+    const moved = { s: 0.3, ox: -40, oy: 12 };
+    const { onView } = drawn.get('room')?.touch as { onView: (view: RoomView) => void };
+    await act(async () => onView(moved));
+    await laid('seating.printBox', 313, 90, 48);
+    expect(captionDrawn().row).not.toBeNull();
+    expect(viewDrawn()).toEqual(moved);
+    await call('seating.fit', 'onPress');
+    expect(viewDrawn()).toEqual(fitRoom({ w: 800, h: 600 }, plan, padFor(18)));
+  });
+
+  it('is not measured where the strip leaves nothing over the drawing', async () => {
+    seen.largeText = true;
+    await open('tabletLandscape', plan);
+    expect(shown('seating.captionSizer')).toBeNull();
+    expect(captionDrawn().row).toBeNull();
   });
 });
 
