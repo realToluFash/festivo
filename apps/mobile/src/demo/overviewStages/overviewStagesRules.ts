@@ -1,3 +1,5 @@
+import { wallDay, wallDayNumber } from '@soirely/domain';
+
 import { daysFrom } from '../../kit/today.ts';
 import { editsIn, readerTakes } from '../events/Reader.ts';
 
@@ -8,6 +10,8 @@ export const STAGE_STATES = [
   'dayOffline',
   'dayCovered',
   'daySameName',
+  'dayBeforeMidnight',
+  'dayAtMidnight',
   'dayLarge',
   'dayCalm',
   'small',
@@ -48,14 +52,61 @@ export function stagesHref(state: StageState, atEnd = false): string {
 
 export type Stage = 'setup' | 'planning' | 'day' | 'finished';
 
-export function stageOf(
-  event: { draft: boolean; startsAt: string; endsAt: string },
-  now: string,
-): Stage {
+export interface Dated {
+  draft: boolean;
+  startsAt: string;
+  endsAt: string;
+  zone: string;
+}
+
+export function stageOf(event: Omit<Dated, 'zone'>, now: string): Stage {
   const at = Date.parse(now);
   if (event.draft) return 'setup';
   if (at < Date.parse(event.startsAt)) return 'planning';
   return at <= Date.parse(event.endsAt) ? 'day' : 'finished';
+}
+
+export type PillMark = 'draft' | 'live' | 'now' | 'finished';
+
+export interface Pill {
+  word: string;
+  mark?: PillMark;
+}
+
+/** The cover's status and how far off the event is, with calendar days counted in the event's own time zone, never the device's. */
+export function coverPills(event: Dated, now: string): Pill[] {
+  const stage = stageOf(event, now);
+  if (stage === 'finished') return [{ word: 'Finished', mark: 'finished' }];
+
+  const today = wallDayNumber(now, event.zone);
+  const first = wallDayNumber(event.startsAt, event.zone);
+  if (stage === 'day') {
+    const days = wallDayNumber(event.endsAt, event.zone) - first + 1;
+    const happening: Pill = { word: 'Happening now', mark: 'now' };
+
+    return days > 1 ? [happening, { word: `Day ${today - first + 1} of ${days}` }] : [happening];
+  }
+
+  const status: Pill = event.draft
+    ? { word: 'Draft', mark: 'draft' }
+    : { word: 'Live', mark: 'live' };
+  if (Date.parse(event.startsAt) <= Date.parse(now)) return [status];
+  const away = first - today;
+
+  return [status, { word: away === 0 ? 'Today' : away === 1 ? 'In 1 day' : `In ${away} days` }];
+}
+
+export function todayOf(now: string, zone: string): string {
+  return wallDay(now, zone);
+}
+
+export function timeWords(at: string, zone: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(at));
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -87,13 +138,9 @@ export function durationHeard(minutes: number): string {
   return rest === 0 ? part(hours, 'hour') : `${part(hours, 'hour')} ${part(rest, 'minute')}`;
 }
 
-function minutesOf(clock: string): number {
-  const [hours = 0, minutes = 0] = clock.split(':').map(Number);
-  return hours * 60 + minutes;
-}
-
-export function minutesLeft(clock: string, ends: string): number {
-  return Math.max(0, minutesOf(ends) - minutesOf(clock));
+/** Whole minutes from one dated moment to a later one, so an item that ends after midnight keeps its time left. */
+export function minutesLeft(now: string, ends: string): number {
+  return Math.max(0, Math.ceil((Date.parse(ends) - Date.parse(now)) / 60_000));
 }
 
 function named(names: readonly string[]): string {

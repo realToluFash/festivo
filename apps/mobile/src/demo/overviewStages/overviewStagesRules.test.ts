@@ -1,5 +1,5 @@
 import { init } from 'i18next';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
 import { cardTags, eventStateOf } from '../events/EventsModel.ts';
@@ -12,6 +12,7 @@ import {
   SECTIONS,
   STAGE_STATES,
   coverIsStacked,
+  coverPills,
   dayNeeds,
   dayWords,
   destinationOf,
@@ -36,6 +37,8 @@ import {
   stageOf,
   stageStateOf,
   stagesHref,
+  timeWords,
+  todayOf,
   untilWords,
 } from './overviewStagesRules.ts';
 import { SAMPLES, shownSample } from './overviewStagesSample.ts';
@@ -44,7 +47,9 @@ const WEDDING = {
   draft: false,
   startsAt: '2026-11-05T18:00:00Z',
   endsAt: '2026-11-07T15:00:00Z',
+  zone: 'Europe/London',
 };
+const DEVICE_ZONE = process.env.TZ;
 const STAGE_OF_PHASE = {
   draft: 'setup',
   live: 'planning',
@@ -68,6 +73,11 @@ function titles(state: keyof typeof SAMPLES): string[] {
   const { needs } = SAMPLES[state];
   return needs === 'failed' ? [] : needs.map((row) => row.title);
 }
+
+afterEach(() => {
+  if (DEVICE_ZONE == null) delete process.env.TZ;
+  else process.env.TZ = DEVICE_ZONE;
+});
 
 describe('the event overview by stage', () => {
   it('reads its state from the route', () => {
@@ -125,8 +135,95 @@ describe('the event overview by stage', () => {
     expect(durationWords(8)).toBe('8 min');
     expect(durationHeard(132)).toBe('2 hours 12 minutes');
     expect(durationHeard(61)).toBe('1 hour 1 minute');
-    expect(minutesLeft('18:12', '19:00')).toBe(48);
-    expect(minutesLeft('19:05', '19:00')).toBe(0);
+    expect(minutesLeft('2026-11-05T18:12:00Z', '2026-11-05T19:00:00Z')).toBe(48);
+    expect(minutesLeft('2026-11-05T19:05:00Z', '2026-11-05T19:00:00Z')).toBe(0);
+  });
+
+  it('keeps the time left of an item that ends after midnight', () => {
+    const ends = '2026-11-06T00:10:00Z';
+
+    expect(minutesLeft('2026-11-05T23:55:00Z', ends)).toBe(15);
+    expect(minutesLeft('2026-11-06T00:00:00Z', ends)).toBe(10);
+    expect(minutesLeft('2026-11-06T00:09:30Z', ends)).toBe(1);
+    expect(minutesLeft('2026-11-06T00:10:00Z', ends)).toBe(0);
+    for (const [state, left, day] of [
+      ['dayBeforeMidnight', 15, 'Day 1 of 3'],
+      ['dayAtMidnight', 10, 'Day 2 of 3'],
+    ] as const) {
+      const { run, now, pills } = SAMPLES[state];
+      expect([state, run == null ? null : minutesLeft(now, run.ends)]).toEqual([state, left]);
+      expect([state, pills.at(-1)?.word]).toEqual([state, day]);
+    }
+  });
+
+  it('counts the day of the event at each boundary, in the event’s zone', () => {
+    const words = (now: string) => coverPills(WEDDING, now).map((pill) => pill.word);
+
+    expect(words('2026-11-04T23:59:59Z')).toEqual(['Live', 'In 1 day']);
+    expect(words('2026-11-05T00:00:00Z')).toEqual(['Live', 'Today']);
+    expect(words('2026-11-05T17:59:59Z')).toEqual(['Live', 'Today']);
+    expect(words('2026-11-05T18:00:00Z')).toEqual(['Happening now', 'Day 1 of 3']);
+    expect(words('2026-11-05T23:59:59Z')).toEqual(['Happening now', 'Day 1 of 3']);
+    expect(words('2026-11-06T00:00:00Z')).toEqual(['Happening now', 'Day 2 of 3']);
+    expect(words('2026-11-07T00:00:00Z')).toEqual(['Happening now', 'Day 3 of 3']);
+    expect(words('2026-11-07T15:00:00Z')).toEqual(['Happening now', 'Day 3 of 3']);
+    expect(words('2026-11-07T15:00:01Z')).toEqual(['Finished']);
+    expect(coverPills({ ...WEDDING, draft: true }, '2026-09-12T08:41:00Z')).toEqual([
+      { word: 'Draft', mark: 'draft' },
+      { word: 'In 54 days' },
+    ]);
+    expect(coverPills({ ...WEDDING, draft: true }, '2026-11-06T08:41:00Z')).toEqual([
+      { word: 'Draft', mark: 'draft' },
+    ]);
+    const oneDay = { ...WEDDING, endsAt: '2026-11-05T23:00:00Z' };
+    expect(coverPills(oneDay, '2026-11-05T18:12:00Z')).toEqual([
+      { word: 'Happening now', mark: 'now' },
+    ]);
+  });
+
+  it('reads days and times in the event’s zone whatever the device’s', () => {
+    const lagos = { ...WEDDING, zone: 'Africa/Lagos', startsAt: '2026-11-05T22:30:00Z' };
+
+    for (const [device, hour] of [
+      ['Pacific/Auckland', 12],
+      ['America/Los_Angeles', 15],
+      ['Europe/London', 23],
+    ] as const) {
+      process.env.TZ = device;
+      const words = (now: string) => coverPills(WEDDING, now).map((pill) => pill.word);
+
+      expect([device, new Date('2026-11-05T23:55:00Z').getHours()]).toEqual([device, hour]);
+
+      expect([device, words('2026-11-05T23:59:59Z')]).toEqual([
+        device,
+        ['Happening now', 'Day 1 of 3'],
+      ]);
+      expect([device, words('2026-11-06T00:00:00Z')]).toEqual([
+        device,
+        ['Happening now', 'Day 2 of 3'],
+      ]);
+      expect([device, todayOf('2026-11-05T23:55:00Z', 'Europe/London')]).toEqual([
+        device,
+        '2026-11-05',
+      ]);
+      expect([device, timeWords('2026-11-06T00:10:00Z', 'Europe/London')]).toEqual([
+        device,
+        '00:10',
+      ]);
+      expect([device, timeWords('2026-09-12T08:41:00Z', 'Europe/London')]).toEqual([
+        device,
+        '09:41',
+      ]);
+      expect([device, coverPills(lagos, '2026-11-05T23:00:00Z').at(-1)?.word]).toEqual([
+        device,
+        'Day 2 of 3',
+      ]);
+      expect([device, SAMPLES.day.asOf, SAMPLES.day.today]).toEqual([
+        device,
+        '18:12',
+        '2026-11-05',
+      ]);
+    }
   });
 
   it('warns only for tasks due before replies close, naming each date', () => {

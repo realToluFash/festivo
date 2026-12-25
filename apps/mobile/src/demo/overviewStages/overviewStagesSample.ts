@@ -5,21 +5,20 @@ import {
   type Destination,
   type Figure,
   type NeedRow,
+  type Pill,
   type Section,
   type Stage,
   type StageState,
   type Task,
+  coverPills,
   dayNeeds,
   planningNeeds,
   stageOf,
+  timeWords,
+  todayOf,
 } from './overviewStagesRules.ts';
 
-export type PillMark = 'draft' | 'live' | 'now' | 'finished';
-
-export interface Pill {
-  word: string;
-  mark?: PillMark;
-}
+export type { Pill, PillMark } from './overviewStagesRules.ts';
 
 export interface ComingRow {
   title: string;
@@ -53,9 +52,10 @@ export interface StageSample {
   draft: boolean;
   startsAt: string;
   endsAt: string;
+  /** The event's own time zone: its days and times are written in it whatever the device's. */
+  zone: string;
   now: string;
   today: string;
-  clock: string;
   stage: Stage;
   when: string;
   venue: string;
@@ -66,6 +66,8 @@ export interface StageSample {
   setUp: { needed: readonly SetUpRow[]; canWait: readonly SetUpRow[] } | null;
   needs: readonly NeedRow[] | 'failed';
   run: { now: string; ends: string; next: string; nextAt: string } | null;
+  /** Whether the day's figures are fresh, so the cover says when they were read. */
+  fresh: boolean;
   service: boolean;
   coming: readonly ComingRow[];
   hosts: string;
@@ -76,7 +78,7 @@ export interface StageSample {
   drawn: readonly Section[] | null;
 }
 
-type Told = Omit<StageSample, 'stage'>;
+type Told = Omit<StageSample, 'stage' | 'today' | 'pills' | 'asOf'>;
 
 const WEDDING_NAME = 'Adaeze & Tunde’s wedding';
 const HOSTS = 'Adaeze Obi and Tunde Bakare';
@@ -101,7 +103,7 @@ const TASKS: readonly Task[] = [
   },
 ];
 
-function wedding(now: string, today: string, clock: string, draft = false) {
+function wedding(now: string, draft = false) {
   return {
     wedding: true,
     canView: false,
@@ -109,12 +111,11 @@ function wedding(now: string, today: string, clock: string, draft = false) {
     draft,
     startsAt: STARTS,
     endsAt: ENDS,
+    zone: 'Europe/London',
     now,
-    today,
-    clock,
     when: 'Thu 5 to Sat 7 Nov · 18:00',
     venue: 'The Ashcombe Rooms, London',
-    asOf: null,
+    fresh: false,
     offlineAsOf: null,
     setUp: null,
     run: null,
@@ -134,9 +135,8 @@ const STARTS_ROW: ComingRow = {
 const ENDS_ROW: ComingRow = { title: `${WEDDING_NAME} ends`, day: '2026-11-07', kind: 'event' };
 
 const SETUP: Told = {
-  ...wedding('2026-09-12T08:41:00Z', '2026-09-12', '9:41', true),
+  ...wedding('2026-09-12T08:41:00Z', true),
   venue: 'Venue to be confirmed',
-  pills: [{ word: 'Draft', mark: 'draft' }, { word: 'In 54 days' }],
   figures: [],
   setUp: {
     needed: [{ key: 'hosts', label: 'Hosts', done: true, line: HOSTS, to: 'hosts' }],
@@ -167,8 +167,7 @@ const NO_REPLY_FIGURE: Figure = {
 };
 
 const PLANNING: Told = {
-  ...wedding('2026-10-24T08:41:00Z', '2026-10-24', '9:41'),
-  pills: [{ word: 'Live', mark: 'live' }, { word: 'In 12 days' }],
+  ...wedding('2026-10-24T08:41:00Z'),
   figures: [
     COMING_FIGURE,
     NO_REPLY_FIGURE,
@@ -263,12 +262,16 @@ function dayFigures(input: {
 }
 
 const DAY: Told = {
-  ...wedding('2026-11-05T18:12:00Z', '2026-11-05', '18:12'),
-  pills: [{ word: 'Happening now', mark: 'now' }, { word: 'Day 1 of 3' }],
-  asOf: '18:12',
+  ...wedding('2026-11-05T18:12:00Z'),
+  fresh: true,
   figures: dayFigures({ arrived: 41, coming: 118, staff: [5, 8], seated: 116 }),
   needs: dayNeeds(DAY_FACTS),
-  run: { now: 'Welcome drinks', ends: '19:00', next: 'Grand entrance', nextAt: '19:30' },
+  run: {
+    now: 'Welcome drinks',
+    ends: '2026-11-05T19:00:00Z',
+    next: 'Grand entrance',
+    nextAt: '2026-11-05T19:30:00Z',
+  },
   service: true,
   coming: [ENDS_ROW],
   peopleStrong: '118 coming',
@@ -276,6 +279,17 @@ const DAY: Told = {
 };
 
 const COVERED: Told = { ...DAY, needs: dayNeeds({ ...DAY_FACTS, nobodyOn: [] }) };
+
+const BEFORE_MIDNIGHT: Told = {
+  ...COVERED,
+  now: '2026-11-05T23:55:00Z',
+  run: {
+    now: 'Last dance',
+    ends: '2026-11-06T00:10:00Z',
+    next: 'Carriages',
+    nextAt: '2026-11-06T00:10:00Z',
+  },
+};
 
 const SAME_NAME: Told = {
   ...DAY,
@@ -298,7 +312,6 @@ const LARGE: Told = {
   endsAt: '2026-11-05T23:00:00Z',
   when: 'Thu 5 Nov · 18:00',
   venue: 'Guildhall, London',
-  pills: [{ word: 'Happening now', mark: 'now' }],
   figures: dayFigures({ arrived: 212, coming: 431, staff: [83, 100], seated: 413 }),
   needs: dayNeeds({
     nobodyOn: ['Cocktail bar', 'Cloakroom'].map((station, index) => ({
@@ -314,7 +327,12 @@ const LARGE: Told = {
     coming: 431,
     didntClockIn: 3,
   }),
-  run: { now: 'Drinks reception', ends: '18:30', next: 'Dinner', nextAt: '18:30' },
+  run: {
+    now: 'Drinks reception',
+    ends: '2026-11-05T18:30:00Z',
+    next: 'Dinner',
+    nextAt: '2026-11-05T18:30:00Z',
+  },
   coming: [{ title: 'Winter charity gala ends', day: '2026-11-05', kind: 'event' }],
   peopleStrong: '431 coming',
   peopleLine: 'of 500 invited',
@@ -327,12 +345,8 @@ const SMALL: Told = {
   startsAt: '2026-11-14T19:00:00Z',
   endsAt: '2026-11-14T23:00:00Z',
   now: '2026-11-14T19:20:00Z',
-  today: '2026-11-14',
-  clock: '19:20',
   when: 'Sat 14 Nov · 19:00',
   venue: 'Home',
-  pills: [{ word: 'Happening now', mark: 'now' }],
-  asOf: '19:20',
   figures: [
     ...dayFigures({ arrived: 12, coming: 18 }),
     { key: 'coming', label: 'Coming', value: '18', line: 'of 20 invited', to: 'coming' },
@@ -346,8 +360,7 @@ const SMALL: Told = {
 };
 
 const FINISHED: Told = {
-  ...wedding('2026-11-09T09:41:00Z', '2026-11-09', '9:41'),
-  pills: [{ word: 'Finished', mark: 'finished' }],
+  ...wedding('2026-11-09T09:41:00Z'),
   figures: [
     ...dayFigures({ arrived: 112, coming: 118 }),
     { key: 'coming', label: 'Coming', value: '118', line: 'of 156 invited', to: 'coming' },
@@ -368,16 +381,24 @@ const LONG_NAME: Told = {
 };
 
 function staged(told: Told): StageSample {
-  return { ...told, stage: stageOf(told, told.now) };
+  return {
+    ...told,
+    stage: stageOf(told, told.now),
+    today: todayOf(told.now, told.zone),
+    pills: coverPills(told, told.now),
+    asOf: told.fresh ? timeWords(told.now, told.zone) : null,
+  };
 }
 
 export const SAMPLES: Record<StageState, StageSample> = {
   setup: staged(SETUP),
   planning: staged(PLANNING),
   day: staged(DAY),
-  dayOffline: staged({ ...DAY, asOf: null, offlineAsOf: '18:07' }),
+  dayOffline: staged({ ...DAY, fresh: false, offlineAsOf: '18:07' }),
   dayCovered: staged(COVERED),
   daySameName: staged(SAME_NAME),
+  dayBeforeMidnight: staged(BEFORE_MIDNIGHT),
+  dayAtMidnight: staged({ ...BEFORE_MIDNIGHT, now: '2026-11-06T00:00:00Z' }),
   dayLarge: staged(LARGE),
   dayCalm: staged(CALM),
   small: staged(SMALL),

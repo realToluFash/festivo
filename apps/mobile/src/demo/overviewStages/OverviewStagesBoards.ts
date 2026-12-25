@@ -48,6 +48,16 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     href: stagesHref('daySameName'),
   },
   {
+    title: 'On the day, five minutes to midnight',
+    what: 'Last dance ends at 00:10 and the clock is 23:55 on Thu 5 Nov: 15 min left, Day 1 of 3',
+    href: stagesHref('dayBeforeMidnight'),
+  },
+  {
+    title: 'On the day, at midnight',
+    what: 'The same item at 00:00 on Fri 6 Nov: 10 min left, Day 2 of 3',
+    href: stagesHref('dayAtMidnight'),
+  },
+  {
     title: 'On the day, a large event with more wrong',
     what: 'One row a kind, three at most; All 4 opens the rest in the card (board 14)',
     href: stagesHref('dayLarge'),

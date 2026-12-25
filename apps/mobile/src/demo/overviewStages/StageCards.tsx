@@ -30,6 +30,7 @@ import {
   minutesLeft,
   needsTone,
   shownNeeds,
+  timeWords,
   untilWords,
 } from './overviewStagesRules.ts';
 import type { ComingRow, SetUpRow, StageSample } from './overviewStagesSample.ts';
@@ -558,16 +559,19 @@ function OpenRow({
 
 export function RunCard({
   run,
-  clock,
+  now,
+  zone,
   offlineAsOf,
   open,
 }: {
   run: NonNullable<StageSample['run']>;
-  clock: string;
+  now: string;
+  zone: string;
   offlineAsOf: string | null;
   open: Open;
 }) {
-  const left = `${minutesLeft(clock, run.ends)} min left`;
+  const left = `${minutesLeft(now, run.ends)} min left`;
+  const nextAt = timeWords(run.nextAt, zone);
 
   return (
     <StageCard testID="demo.overviewStages.run">
@@ -593,7 +597,7 @@ export function RunCard({
         onPress={() => open('runOfShow')}
         style={({ pressed }) => [styles.run, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={`Run of show. Now: ${run.now}, ${left}. Next: ${run.next} at ${run.nextAt}`}
+        accessibilityLabel={`Run of show. Now: ${run.now}, ${left}. Next: ${run.next} at ${nextAt}`}
         testID="demo.overviewStages.runOfShow"
       >
         <View style={styles.grow}>
@@ -617,7 +621,7 @@ export function RunCard({
               {run.next}
             </Words>
             <Words size={15} ink={SECONDARY} figures>
-              {run.nextAt}
+              {nextAt}
             </Words>
           </View>
         </View>

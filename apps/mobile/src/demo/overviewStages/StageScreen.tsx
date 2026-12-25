@@ -125,7 +125,8 @@ function Loaded({ event, open, onRetry }: { event: StageSample; open: Open; onRe
             <RunCard
               key={key}
               run={event.run}
-              clock={event.clock}
+              now={event.now}
+              zone={event.zone}
               offlineAsOf={event.offlineAsOf}
               open={open}
             />
