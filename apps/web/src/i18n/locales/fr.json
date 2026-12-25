@@ -13879,6 +13879,7 @@
     "line": "Les noms, les heures et la rémunération de chaque membre du personnel ont été supprimés après l’événement. Ces données ne peuvent pas être récupérées.",
     "worked": "Temps de travail total : {{hours}}",
     "hidden": "Les heures ne sont pas affichées, car elles pourraient révéler qui a travaillé.",
+    "notSaved": "L’enregistrement a échoué. Les données du personnel de cet événement ont été supprimées.",
     "refused": "L’enregistrement a échoué. Les données du personnel de cet événement ont été supprimées et les heures ne peuvent plus être corrigées."
   },
   "deleteAccount": {

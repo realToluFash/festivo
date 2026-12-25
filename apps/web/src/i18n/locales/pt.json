@@ -13879,6 +13879,7 @@
     "line": "Os nomes, as horas e a remuneração de cada membro da equipa foram eliminados após o evento. Estes dados não podem ser recuperados.",
     "worked": "Total de horas trabalhadas: {{hours}}",
     "hidden": "As horas não são apresentadas porque poderiam revelar quem trabalhou.",
+    "notSaved": "Não foi guardado. Os dados da equipa deste evento foram eliminados.",
     "refused": "Não foi guardado. Os dados da equipa deste evento foram eliminados e já não é possível corrigir as horas."
   },
   "deleteAccount": {

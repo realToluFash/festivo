@@ -34,6 +34,7 @@ import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
 import { FieldWrong } from './GuestFields.tsx';
 import { HoursLink, StaffingErased } from './StaffingErased.tsx';
+import { PanelTop } from './StaffPanelTop.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
 import {
   type StaffTimes,
@@ -956,37 +957,6 @@ function Failed({ words }: { words: string }) {
       <Glyph name="alert" size={17} weight={2.2} />
       {words}
     </p>
-  );
-}
-
-export function PanelTop({
-  title,
-  eyebrow,
-  onClose,
-}: {
-  title: string;
-  eyebrow?: string;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <div className="mn-panel-top">
-      <div className="mn-panel-names">
-        {eyebrow != null && <p className="mn-eyebrow">{eyebrow}</p>}
-        <h2 id="sn-panel-title" tabIndex={-1}>
-          {title}
-        </h2>
-      </div>
-      <button
-        type="button"
-        className="ev-round mn-close"
-        aria-label={t('jobs.close')}
-        onClick={onClose}
-      >
-        <Glyph name="clear" size={16} weight={2.4} />
-      </button>
-    </div>
   );
 }
 
