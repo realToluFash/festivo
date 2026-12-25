@@ -322,9 +322,11 @@ permit = [
 # ServiceQueues' actions, and names its places in the reader's language through
 # ServingPlaceNames (sc-36033); the service floor does not reach back. The
 # assistant reads the organisation's own switch through its interface (sc-3991).
+# The fixed retention run erases an event's staffing with its guests, through StaffingEraser (sc-206777).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Organisation\\"
 permit = [
+    "App\\Domain\\Staff\\Erasure\\StaffingEraser",
     "App\\AI\\Interfaces\\AssistantSwitchInterface",
     "App\\Domain\\Service\\ServiceQueues",
     "App\\Domain\\Service\\ServingPlaceNames",
@@ -520,9 +522,13 @@ permit = [
 # Hours worked are corrected only by a member who manages staff, read from the member's grants (sc-234).
 # A person's own link by text is forecast on the usage meter before the press, as a guest text is (sc-77904).
 # Somebody taken off the list is recorded, so a restore takes them off again (sc-207430).
+# Erased staffing is recorded in the object store for a restore to replay, as deletions are, and what the
+# assistant was told of it goes too (sc-206777).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Staff\\"
 permit = [
+    "App\\AI\\InteractionEraser",
+    "@layer:storage",
     "App\\Domain\\Billing\\Meter\\**",
     "App\\Domain\\Organisation\\MembershipDirectory",
     "@layer:native",
@@ -703,9 +709,11 @@ permit = [
 # A cue link's holder proves a number with an account's phone code and its route (sc-62, sc-750),
 # and the texts before each cue are set aside and charged on the usage meter (sc-14611).
 # Its assistant resource and its running order are declared and loaded through the assistant's (sc-3995).
+# An item of an event whose staffing was erased takes no owner's name (StaffingWriteListener, sc-206777).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\RunOfShow\\"
 permit = [
+    "App\\Domain\\Staff\\Erasure\\StaffingWriteListener",
     "@layer:ai",
     "App\\Domain\\Billing\\Meter\\**",
     "App\\Domain\\User\\Interfaces\\PhoneCodeTextGateInterface",

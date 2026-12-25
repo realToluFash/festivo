@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Staff\Controller;
 
+use App\Domain\Staff\Erasure\StaffingWrite;
 use App\Domain\Staff\Link\StaffLinks;
 use App\Domain\Staff\Station\StationPlan;
 use App\Domain\Staff\WhosHere\Model\WhosHerePlace;
@@ -58,6 +59,7 @@ final readonly class WhosHereController
 
     /** Someone's at the door. `url` is their link, answered once, when a mobile number was given; `station` is ignored for a station lead. */
     #[Route('/api/events/{eventId}/whos-here/walk-ons', name: 'whos_here_walk_on', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::EventsRead, endedLink: 'whos_here.event_ended')]
     public function walkOn(Request $request, string $eventId): JsonResponse
     {
@@ -76,6 +78,7 @@ final readonly class WhosHereController
 
     /** Add a mobile number, for staff.manage and for the lead who added that walk-on; answers their link to copy. */
     #[Route('/api/events/{eventId}/whos-here/people/{staffId}/mobile', name: 'whos_here_mobile', methods: ['PUT'])]
+    #[StaffingWrite]
     #[InEvent(Permission::EventsRead, endedLink: 'whos_here.event_ended')]
     public function mobile(Request $request, #[InThisEvent('staffId')] StaffMember $person): JsonResponse
     {
@@ -93,6 +96,7 @@ final readonly class WhosHereController
 
     /** Cover {station}: the floor lead's and staff.manage's only. Refused `validation_failed` on `absent` for someone who is here, and on `mover` for someone not clocked in or already on that station. */
     #[Route('/api/events/{eventId}/whos-here/cover', name: 'whos_here_cover', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::EventsRead, endedLink: 'whos_here.event_ended')]
     public function cover(Request $request, string $eventId): JsonResponse
     {

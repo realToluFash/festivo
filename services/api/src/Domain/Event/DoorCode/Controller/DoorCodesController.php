@@ -7,6 +7,7 @@ namespace App\Domain\Event\DoorCode\Controller;
 use App\Domain\Event\DoorCode\DoorCodeLink;
 use App\Domain\Event\DoorCode\DoorCodes;
 use App\Domain\Staff\Attendance\JoinCodeShift;
+use App\Domain\Staff\Erasure\StaffingWrite;
 use App\Domain\Staff\ShiftClock;
 use App\Entity\DoorCode;
 use App\Entity\Event;
@@ -70,6 +71,7 @@ final readonly class DoorCodesController
 
     /** `useCap` from 1 to 500 and `expiresAt`, an instant with its offset, are both required; `role` is can_view or can_check_in. `replaces`, a code's id on the same event, is Make a new code: that code stops and leaves the list. */
     #[Route('/api/events/{eventId}/door-codes', name: 'events_door_codes_make', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::PeopleManage)]
     public function make(Request $request, string $eventId): JsonResponse
     {

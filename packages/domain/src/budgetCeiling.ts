@@ -4,9 +4,9 @@ import { amountOfMinor, minorMoney, minorOf, wholeMoney } from './budgetLines.ts
 /** The shape `@soirely/api-client` reads as `CeilingHeld`: a ceiling, its state and the totals it is held against. */
 export interface CeilingHeldInput {
   amount: string;
-  state: 'within' | 'close' | 'over_if_all_come' | 'over';
-  confirmed: string;
-  potential: string;
+  state: 'within' | 'close' | 'over_if_all_come' | 'over' | 'not_compared';
+  confirmed: string | null;
+  potential: string | null;
 }
 
 /** The shape `@soirely/api-client` reads as `CeilingCrossing`, with the category already named. */
@@ -18,17 +18,22 @@ export interface CeilingCrossingInput {
 }
 
 /** The state's word, drawn beside its shape and never alone in colour (sc-90). */
-export function ceilingStateWord(t: Translate, state: CeilingHeldInput['state']): string {
+export function ceilingStateWord(
+  t: Translate,
+  state: Exclude<CeilingHeldInput['state'], 'not_compared'>,
+): string {
   return t(`ceiling.state.${state}`);
 }
 
-/** The sentence a state carries, naming settled or if everyone comes, in whole units (sc-90, Picked 7 Nov). */
+/** The sentence a state carries, naming settled or if everyone comes, in whole units (sc-90, Picked 7 Nov); a total that leaves out erased staff pay is held against nothing (sc-206777). */
 export function ceilingSentence(
   t: Translate,
   held: CeilingHeldInput,
   currency: string,
   locale: string,
 ): string {
+  if (held.state === 'not_compared' || held.confirmed == null || held.potential == null)
+    return t('ceiling.sentence.notCompared');
   const money = (amount: string) => wholeMoney(amount, currency, locale);
   const values = {
     settled: money(held.confirmed),

@@ -1247,3 +1247,56 @@ describe('Send to a payer (sc-1300)', () => {
     expect(within(obi).queryByRole('button', { name: /^Send/u })).toBeNull();
   });
 });
+
+describe('Who is paying once staff pay is erased (sc-206777)', () => {
+  const STAFF = {
+    id: 'staff',
+    label: 'Staff',
+    category: 'staffing',
+    erased: true,
+    payerIds: ['obi', 'funmi'],
+    cost: null,
+    notPriced: false,
+    flagged: false,
+    split: null,
+  };
+  const COVER = {
+    lineId: 'staff',
+    label: 'Staff',
+    erased: true,
+    notPriced: false,
+    part: null,
+    how: null,
+  };
+  const ERASED = payers({
+    staffPayExcluded: true,
+    payers: [
+      { ...OBI, staffPayExcluded: true, covers: [...OBI.covers, COVER] },
+      BAKARE,
+      { ...FUNMI, staffPayExcluded: true, share: null, stillToCome: null, covers: [COVER] },
+    ],
+    lines: [DINNER, PHOTO, CARS, STAFF],
+  });
+  const answers = { 'GET /api/events/ev_1/budget/payers': () => json(ERASED) };
+
+  it('counts nothing for a payer whose only cost it was, and never offers to remove them', async () => {
+    signedIn();
+    serve(answers);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Aunt Funmi/u }));
+    const still = (await screen.findByText('Still to come')).closest('li') as HTMLElement;
+    expect(still.textContent).toContain('Not counted');
+    expect(still.textContent).toContain('Excludes staff pay.');
+    expect(screen.queryByText('Nothing still to come')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+  });
+
+  it('leaves the Staff line out of Choose who pays', async () => {
+    signedIn();
+    serve(answers);
+
+    fireEvent.click(await chooseWhoPays());
+    expect(await screen.findByRole('checkbox', { name: /Dinner/u })).toBeDefined();
+    expect(screen.queryByRole('checkbox', { name: /Staff/u })).toBeNull();
+  });
+});

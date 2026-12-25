@@ -171,6 +171,8 @@
     "validation.staff_name_too_long": "Acorte el nombre a {max} caracteres como máximo.",
     "staff.number_shared": "{name} ya usa este número",
     "staff.finished_keeps": "Este evento ha terminado, así que todas las personas que trabajaron en él siguen en la lista del personal.",
+    "staff.erased": "This event’s staff details were erased, so they can’t be added or changed. Nothing was saved.",
+    "budget.margin_staffing_erased": "This event’s staff pay was erased, so its margin can’t be shown.",
     "staff.job_name_required": "Introduzca un nombre para el puesto.",
     "staff.job_name_too_long": "Use como máximo {max} caracteres para el nombre.",
     "staff.job_name_taken": "Este evento ya tiene un puesto llamado {name}.",

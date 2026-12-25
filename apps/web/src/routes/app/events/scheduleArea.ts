@@ -208,11 +208,11 @@ export function lastsCell(lengthMinutes: number | null, t: TFunction): string {
     : t('schedule.minutes', { count: lengthMinutes });
 }
 
-export function underLine(one: ScheduleItem, t: TFunction): string {
+export function underLine(one: ScheduleItem, t: TFunction, ownersErased = false): string {
   return [
     one.lengthMinutes == null ? null : t('schedule.minutes', { count: one.lengthMinutes }),
     one.ownerRole,
-    one.ownerName ?? t('schedule.noOwner'),
+    one.ownerName ?? (ownersErased ? null : t('schedule.noOwner')),
   ]
     .filter((part): part is string => part != null && part !== '')
     .join(' · ');

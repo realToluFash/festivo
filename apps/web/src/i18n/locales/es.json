@@ -5682,7 +5682,9 @@
     "unlinkedWhy": "Su pase se ha quitado del menú. El elemento conserva su título y su hora.",
     "dismiss": "Descartar",
     "notDismissedOffline": "No se ha descartado. Compruebe su conexión e inténtelo de nuevo.",
-    "notDismissedRefused": "No se ha descartado. Inténtelo de nuevo en un momento."
+    "notDismissedRefused": "No se ha descartado. Inténtelo de nuevo en un momento.",
+    "noteAlone": "Note",
+    "noteAloneHelp": "{{n, number}} of {{max, number}}."
   },
   "scheduleStart": {
     "title": "Partir del programa de otro evento",
@@ -6737,7 +6739,7 @@
     "holdsSeating": "Las mesas de cada evento: su plano, zonas, mesas, filas y asientos, quién se sienta dónde y cuándo se compartieron sus mesas",
     "holdsMenu": "El menú de cada evento: sus pases, con su hora de servir, y sus platos, con variantes, preguntas y opciones; y la biblioteca de platos, también los archivados",
     "holdsRunOfShow": "La escaleta de cada evento: de cada elemento, su título, hora, duración, espacio, responsable y nota, si lo ven los invitados y cuándo empezó y terminó",
-    "holdsStaff": "El personal de cada evento: nombre, número de móvil, correo electrónico, el miembro que es y su puesto; y los puestos de cada evento, con el horario de cada turno, cuántas personas necesita y quién lo cubre",
+    "holdsStaff": "De cada evento, los nombres del personal, sus números de móvil, correos electrónicos, miembros de la organización vinculados, puestos, horas trabajadas, tarifas individuales por hora e importes fijos. También se incluyen todos los puestos del evento y sus turnos, con los horarios, cuántas personas hacen falta y quién está asignado.",
     "holdsCostLines": "Las líneas de coste de cada evento: qué es cada una, su categoría, base de cálculo, tarifa o importe, y nota",
     "holdsVendors": "Los proveedores de la organización: de cada uno, nombre, categoría, persona de contacto, correo electrónico, número de teléfono, sitio web, dirección y nota, también los archivados",
     "holdsEnquiries": "Las consultas: de cada una, nombre, número de teléfono y correo electrónico del cliente, el evento que tiene en mente, a quién está asignada, si está abierta, ganada o perdida, y sus notas",
@@ -6980,7 +6982,11 @@
       "run": "Inicia el servicio, marcha los platos y actúa en cualquier mesa. No accede a nada más del evento."
     },
     "cantMakeIt": "No puede venir",
-    "cantMakeItName": "{{name}}, no puede venir"
+    "cantMakeItName": "{{name}}, no puede venir",
+    "neededOnly_one": "{{count, number}} person needed",
+    "neededOnly_many": "{{count, number}} people needed",
+    "neededOnly_other": "{{count, number}} people needed",
+    "removeAskErased": "Its shifts go with it."
   },
   "stations": {
     "tab": "Zonas",
@@ -7123,7 +7129,11 @@
     "saidFromLead": "{{name}} pasa de {{from}} a {{to}}. {{from}} ya no tiene responsable.",
     "saidLead": "{{name}} es responsable de {{station}}.",
     "saidNoLead": "{{station}} no tiene responsable.",
-    "stationChange": "Cambiar zona, {{name}}"
+    "stationChange": "Cambiar zona, {{name}}",
+    "sectionsSubErased": "From the seating plan, in its order.",
+    "addNoteErased": "It starts with nothing to serve.",
+    "renameNoteErased": "The new name shows on every tray.",
+    "saidAddedErased": "{{name}} added."
   },
   "budget": {
     "title": "Presupuesto",
@@ -7402,7 +7412,8 @@
         "overIfAll": "La cifra confirmada es de {{settled}}. Si vienen todos, sería de {{ifAll}}, frente a un tope de {{ceiling}}.",
         "ifAll": "Si vienen todos, el total sería de {{ifAll}}, frente a un tope de {{ceiling}}.",
         "nothingYet": "Aquí aún no se ha calculado ningún coste.",
-        "nothingAllowed": "Aquí no hay ningún coste calculado; cualquier importe superaría el tope."
+        "nothingAllowed": "Aquí no hay ningún coste calculado; cualquier importe superaría el tope.",
+        "notCompared": "Not compared with the costs, because staff pay was erased."
       },
       "difference": {
         "less": "Los topes por categoría suman {{amount}}: {{difference}} menos que el tope del evento.",
@@ -7440,7 +7451,10 @@
     "menuLine_one": "Del menú · {{shown}} viene",
     "menuLine_other": "Del menú · {{shown}} vienen",
     "menuLine_many": "Del menú · {{shown}} vienen",
-    "notBackMenu": "No se ha vuelto a añadir. El presupuesto ya tiene un coste del menú."
+    "notBackMenu": "No se ha vuelto a añadir. El presupuesto ya tiene un coste del menú.",
+    "staffPayErased": "Staff pay was erased",
+    "excludesStaffPay": "No incluye los pagos al personal.",
+    "excludesAfter": "{{words}}. No incluye los pagos al personal."
   },
   "payers": {
     "title": "Quién paga",
@@ -12653,7 +12667,11 @@
     "coversHalf": "la mitad",
     "coversPercent": "{{percent}} del total",
     "coversFixed": "un importe fijo",
-    "coversRest": "lo que queda"
+    "coversRest": "lo que queda",
+    "notCounted": "Sin contar",
+    "excludesStaffPay": "No incluye los pagos al personal.",
+    "excludesAfter": "{{words}}. No incluye los pagos al personal.",
+    "nothingStillToCome": "Nada pendiente"
   },
   "enquiries": {
     "title": "Consultas",
@@ -13075,7 +13093,14 @@
     "rowLeft_one": "Se conservan tal cual: {{period}} y {{count, number}} evento retenido",
     "rowLeft_other": "Se conservan tal cual: {{period}} y {{count, number}} eventos retenidos",
     "rowLeft_many": "Se conservan tal cual: {{period}} y {{count, number}} de eventos retenidos",
-    "rowLeftNoHolds": "Se conserva tal cual: {{period}}"
+    "rowLeftNoHolds": "Se conserva tal cual: {{period}}",
+    "dueBoth": "Datos de los invitados y del personal",
+    "dueGuests": "Datos de los invitados",
+    "dueStaff": "Datos del personal",
+    "fixedSays": "Guest and staff details are erased {{period}} after an event ends",
+    "staffGone": "Staff data is names, hours for each person, individual pay and the names on schedule items. An hours total stays only where it can’t show who worked.",
+    "staffOwner": "To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.",
+    "staffAdmin": "To keep staff records first, ask an owner to export all data before the run."
   },
   "howServiceWent": {
     "title": "Cómo fue el servicio",
@@ -13679,5 +13704,12 @@
       "linkName": "Nuevo enlace para {{name}}",
       "endedEarly": "Finalizado antes de tiempo"
     }
+  },
+  "staffErased": {
+    "title": "Staff details were erased",
+    "line": "Names, hours for each person and pay for this event were erased after it ended. They can’t come back.",
+    "worked": "{{hours}} worked in all",
+    "hidden": "The hours are not shown, because they could show who worked.",
+    "refused": "Not saved. This event’s staff details were erased, so its times can’t be corrected."
   }
 }

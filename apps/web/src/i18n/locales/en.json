@@ -5371,7 +5371,9 @@
     "unlinkedWhy": "Its course was removed from the menu. The item keeps its title and time.",
     "dismiss": "Dismiss",
     "notDismissedOffline": "Not dismissed. Check your connection and try again.",
-    "notDismissedRefused": "Not dismissed. Try again in a moment."
+    "notDismissedRefused": "Not dismissed. Try again in a moment.",
+    "noteAlone": "Note",
+    "noteAloneHelp": "{{n, number}} of {{max, number}}."
   },
   "scheduleStart": {
     "title": "Start from an earlier schedule",
@@ -6388,7 +6390,7 @@
     "holdsSeating": "Each event’s seating: its plan, sections, tables, rows and seats, who sits where, and when its tables were shared",
     "holdsMenu": "Each event’s menu: its courses with their served time, and their dishes with variants, choices and options; and the dish library, archived dishes too",
     "holdsRunOfShow": "Each event’s run of show: each item’s title, time, length, place, owner and note, whether guests see it, and when it started and ended",
-    "holdsStaff": "Each event’s staff: name, mobile number, email address, the member they are and their job; and each event’s jobs, with each shift’s times, how many it needs and who fills it",
+    "holdsStaff": "For each event, staff names, mobile numbers, email addresses, linked organisation members, jobs, hours worked, individual hourly rates and flat fees. Also includes all event jobs and their shifts, with shift times, how many people are needed and who is assigned.",
     "holdsCostLines": "Each event’s cost lines: what each is, its category, basis, rate or amount, and note",
     "holdsVendors": "The organisation’s vendors: each one’s name, category, contact, email address, phone number, website, address and note, archived vendors too",
     "holdsEnquiries": "Enquiries: each client’s name, phone number and email address, the event they have in mind, who it is assigned to, whether it is open, won or lost, and its notes",
@@ -6621,7 +6623,10 @@
       "run": "Starts service, fires courses and acts on any table. Nothing else of the event."
     },
     "cantMakeIt": "Can’t make it",
-    "cantMakeItName": "{{name}}, Can’t make it"
+    "cantMakeItName": "{{name}}, Can’t make it",
+    "neededOnly_one": "{{count, number}} person needed",
+    "neededOnly_other": "{{count, number}} people needed",
+    "removeAskErased": "Its shifts go with it."
   },
   "stations": {
     "tab": "Stations",
@@ -6753,7 +6758,11 @@
     "saidFromLead": "{{name}} moved from {{from}} to {{to}}. {{from}} has no lead now.",
     "saidLead": "{{name}} leads {{station}}.",
     "saidNoLead": "{{station}} has no lead.",
-    "stationChange": "Change station, {{name}}"
+    "stationChange": "Change station, {{name}}",
+    "sectionsSubErased": "From the seating plan, in its order.",
+    "addNoteErased": "It starts with nothing to serve.",
+    "renameNoteErased": "The new name shows on every tray.",
+    "saidAddedErased": "{{name}} added."
   },
   "budget": {
     "title": "Budget",
@@ -7016,7 +7025,8 @@
         "overIfAll": "Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
         "ifAll": "If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
         "nothingYet": "Nothing is costed here yet.",
-        "nothingAllowed": "Nothing is costed here; one amount puts it over."
+        "nothingAllowed": "Nothing is costed here; one amount puts it over.",
+        "notCompared": "Not compared with the costs, because staff pay was erased."
       },
       "difference": {
         "less": "The category ceilings come to {{amount}}, {{difference}} less than the event’s ceiling.",
@@ -7053,7 +7063,10 @@
     },
     "menuLine_one": "From the menu · {{shown}} coming",
     "menuLine_other": "From the menu · {{shown}} coming",
-    "notBackMenu": "Not put back. The budget already has a cost from the menu."
+    "notBackMenu": "Not put back. The budget already has a cost from the menu.",
+    "staffPayErased": "Staff pay was erased",
+    "excludesStaffPay": "Excludes staff pay.",
+    "excludesAfter": "{{words}}. Excludes staff pay."
   },
   "payers": {
     "title": "Who is paying",
@@ -11863,7 +11876,11 @@
     "coversHalf": "half",
     "coversPercent": "{{percent}} of it",
     "coversFixed": "a fixed amount",
-    "coversRest": "what is left"
+    "coversRest": "what is left",
+    "notCounted": "Not counted",
+    "excludesStaffPay": "Excludes staff pay.",
+    "excludesAfter": "{{words}}. Excludes staff pay.",
+    "nothingStillToCome": "Nothing still to come"
   },
   "enquiries": {
     "title": "Enquiries",
@@ -12266,7 +12283,14 @@
     "rowOnNoRun": "After {{period}}",
     "rowLeft_one": "{{period}} and {{count, number}} held event, kept as they were",
     "rowLeft_other": "{{period}} and {{count, number}} held events, kept as they were",
-    "rowLeftNoHolds": "{{period}}, kept as it was"
+    "rowLeftNoHolds": "{{period}}, kept as it was",
+    "dueBoth": "Guest and staff data",
+    "dueGuests": "Guest data",
+    "dueStaff": "Staff data",
+    "fixedSays": "Guest and staff details are erased {{period}} after an event ends",
+    "staffGone": "Staff data is names, hours for each person, individual pay and the names on schedule items. An hours total stays only where it can’t show who worked.",
+    "staffOwner": "To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.",
+    "staffAdmin": "To keep staff records first, ask an owner to export all data before the run."
   },
   "howServiceWent": {
     "title": "How service went",
@@ -12800,5 +12824,12 @@
       "linkName": "New link for {{name}}",
       "endedEarly": "Ended early"
     }
+  },
+  "staffErased": {
+    "title": "Staff details were erased",
+    "line": "Names, hours for each person and pay for this event were erased after it ended. They can’t come back.",
+    "worked": "{{hours}} worked in all",
+    "hidden": "The hours are not shown, because they could show who worked.",
+    "refused": "Not saved. This event’s staff details were erased, so its times can’t be corrected."
   }
 }

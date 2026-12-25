@@ -688,3 +688,38 @@ describe('Budget / Staff rates (sc-101)', () => {
     expect(within(dialog).queryByText('The budget already has a staff-time cost.')).toBeNull();
   });
 });
+
+describe('Staff rates once the event’s staffing is erased (sc-206777)', () => {
+  const ERASED = {
+    erased: true,
+    keptMinutes: 420,
+    headline: null,
+    jobs: [],
+    own: [],
+    candidates: [],
+  };
+
+  it('keeps the hours worked in all and shows no pay, nor a rate to set', async () => {
+    signedIn();
+    serve({ 'GET /api/events/ev_1/budget/staff-rates': () => json(rates(ERASED)) });
+
+    expect(await screen.findByRole('heading', { name: 'Staff pay was erased' })).toBeTruthy();
+    expect(screen.getByText('7 h worked in all')).toBeTruthy();
+    expect(main().textContent).not.toContain('£');
+    expect(screen.queryByRole('heading', { name: 'No jobs on this event yet' })).toBeNull();
+    expect(within(main()).queryByRole('button', { name: /rate/iu })).toBeNull();
+  });
+
+  it('says why there is no total when it could show who worked', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget/staff-rates': () =>
+        json(rates({ ...ERASED, keptMinutes: null })),
+    });
+
+    expect(
+      await screen.findByText('The hours are not shown, because they could show who worked.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/worked in all/u)).toBeNull();
+  });
+});

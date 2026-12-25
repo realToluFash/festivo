@@ -54,8 +54,44 @@ const PATHS = {
   tick: ['M20 6 9 17l-5-5'],
   clock: ['M12 7v5l3 2'],
   arrow: ['M5 12h14', 'm13 6 6 6-6 6'],
+  strike: ['M5.6 18.4 18.4 5.6'],
   lock: ['M5 11h14v10H5z', 'M8 11V7a4 4 0 0 1 8 0v4'],
 } as const;
+
+const MARK = {
+  now: { paths: PATHS.arrow, word: 'runView.now' },
+  done: { paths: PATHS.tick, word: 'runView.done' },
+  skipped: { paths: PATHS.strike, word: 'runView.skipped' },
+} as const;
+
+const isOver = (row: RunRow<RunItem>) => row.phase === 'done' || row.phase === 'skipped';
+
+/** Once an event's names are erased it ended long ago (sc-206777), so nothing on it is about to start, late or run into. */
+function longOver(view: TrackView): TrackView {
+  const { track } = view;
+
+  return {
+    ...view,
+    track: {
+      ...track,
+      collisions: [],
+      rows: track.rows.map((row) => ({ ...row, expected: null })),
+    },
+  };
+}
+
+function trackSaid(view: TrackView, erased: boolean, t: TFunction): string {
+  const name = said(t, view.name);
+
+  return erased && view.track.figure.kind !== 'done'
+    ? name
+    : said(t, figureSaid(name, view.track.figure));
+}
+
+/** Who owns an item: on an erased event the role alone, and nothing where it has none. */
+function ownerOf(item: RunItem, erased: boolean, t: TFunction): string | null {
+  return erased ? item.ownerRole : (item.ownerName ?? t('runView.noOwner'));
+}
 
 function said(t: TFunction, [key, values]: RunWords): string {
   return values == null ? t(key) : t(key, values);
@@ -172,24 +208,23 @@ function Loaded({
   const { t } = useTranslation();
   const locale = dateLocale();
   const now = zonedAt(useServerNow(), schedule.timeZone);
-  const views = runShown(
+  const erased = schedule.staffingErased === true;
+  const live = runShown(
     schedule.items.map(runItemOf),
     now,
     schedule.timeZone,
     t('runView.main'),
     (day) => dayName(day, locale),
   );
+  const views = erased ? live.map(longOver) : live;
   const [trackKey, setTrackKey] = useState(views[0]?.key ?? '');
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const phone = kind === 'phone';
 
-  useReadOut(
-    views.map((view) => said(t, figureSaid(said(t, view.name), view.track.figure))).join('. '),
-    {
-      quietAtMount: true,
-    },
-  );
+  useReadOut(views.map((view) => trackSaid(view, erased, t)).join('. '), {
+    quietAtMount: true,
+  });
 
   const mark = (item: RunItem, how: 'start' | 'finish') => {
     setBusy(item.id);
@@ -207,7 +242,11 @@ function Loaded({
         (error: unknown) => {
           setBusy(null);
           if (error instanceof ApiError && error.status === 409) {
-            setFailed(error.problem.title);
+            setFailed(
+              error.is('item_started') && error.problem.superseded_by == null
+                ? t('runView.alreadyStarted')
+                : error.problem.title,
+            );
             api.schedule(eventId).then(onSchedule, () => undefined);
           } else {
             setFailed(t('runView.markFailed'));
@@ -215,22 +254,24 @@ function Loaded({
         },
       );
   };
-  const act = { manage, busy, onMark: mark };
+  const act = { erased, manage, busy, onMark: mark };
 
   return (
     <View style={styles.body}>
       <PushedTitle kind={kind} title={title} titleRef={titleRef}>
-        <View style={styles.head}>
-          <Text size={15} style={[styles.secondary, styles.grow]}>
-            {t('runView.sub')}
-          </Text>
-          <View style={styles.clock}>
-            <Glyph paths={PATHS.clock} ink={tokens.colorInk} side={16} circle />
-            <Text size={14} weight="semibold" style={styles.num}>
-              {t('runView.clock', timeSlot(now, locale))}
+        {!erased && (
+          <View style={styles.head}>
+            <Text size={15} style={[styles.secondary, styles.grow]}>
+              {t('runView.sub')}
             </Text>
+            <View style={styles.clock}>
+              <Glyph paths={PATHS.clock} ink={tokens.colorInk} side={16} circle />
+              <Text size={14} weight="semibold" style={styles.num}>
+                {t('runView.clock', timeSlot(now, locale))}
+              </Text>
+            </View>
           </View>
-        </View>
+        )}
       </PushedTitle>
       {reader && (
         <View style={styles.lock}>
@@ -262,6 +303,7 @@ function Loaded({
 }
 
 interface ActProps {
+  erased: boolean;
   manage: boolean;
   busy: string | null;
   onMark: (item: RunItem, how: 'start' | 'finish') => void;
@@ -331,22 +373,18 @@ function FigureMark({ figure }: { figure: RunFigure }) {
   );
 }
 
-function TrackTop({ view }: { view: TrackView }) {
+function TrackTop({ view, erased }: { view: TrackView; erased: boolean }) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const name = said(t, view.name);
 
   return (
     <>
-      <View
-        style={styles.trackTop}
-        accessible
-        accessibilityLabel={said(t, figureSaid(name, view.track.figure))}
-      >
+      <View style={styles.trackTop} accessible accessibilityLabel={trackSaid(view, erased, t)}>
         <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
           {name}
         </Text>
-        {view.track.figure.kind !== 'done' && <FigureMark figure={view.track.figure} />}
+        {!erased && view.track.figure.kind !== 'done' && <FigureMark figure={view.track.figure} />}
       </View>
       {view.track.collisions.map(({ before, fixed }) => (
         <View key={`${before.id}|${fixed.id}`} style={styles.collision}>
@@ -367,12 +405,12 @@ function TabletTrack({ view, narrow, act }: { view: TrackView; narrow: boolean; 
     t('runView.starts'),
     t('runView.lasts'),
     t('runView.item'),
-    t('runView.owner'),
+    t(act.erased ? 'runView.role' : 'runView.owner'),
   ] as const;
 
   return (
     <View style={styles.card}>
-      <TrackTop view={view} />
+      <TrackTop view={view} erased={act.erased} />
       <View
         style={styles.tableHead}
         accessibilityElementsHidden
@@ -398,10 +436,12 @@ function TabletTrack({ view, narrow, act }: { view: TrackView; narrow: boolean; 
       {view.track.rows.map((row) => (
         <TableRow key={row.item.id} row={row} narrow={narrow} act={act} />
       ))}
-      <Text size={14} style={[styles.secondary, styles.nextLine]}>
-        {said(t, nextWords(view.track, locale))}
-        {asksNextStep(view.track, act.manage) && ` ${t('runView.nextStep')}`}
-      </Text>
+      {(!act.erased || view.track.figure.kind === 'done') && (
+        <Text size={14} style={[styles.secondary, styles.nextLine]}>
+          {said(t, nextWords(view.track, locale))}
+          {asksNextStep(view.track, act.manage) && ` ${t('runView.nextStep')}`}
+        </Text>
+      )}
     </View>
   );
 }
@@ -419,11 +459,7 @@ function TableRow({ row, narrow, act }: { row: RunRow<RunItem>; narrow: boolean;
   return (
     <View style={[styles.row, phase === 'now' && styles.rowNow]}>
       <View style={styles.startsCol} accessible accessibilityLabel={startsSaid(row, t)}>
-        <Text
-          size={16}
-          weight="semibold"
-          style={[styles.num, phase === 'done' && styles.secondary]}
-        >
+        <Text size={16} weight="semibold" style={[styles.num, isOver(row) && styles.secondary]}>
           {formatWallClock(wallOfZoned(item.planned), dateLocale())}
         </Text>
         <Second row={row} size={13} />
@@ -447,10 +483,10 @@ function TableRow({ row, narrow, act }: { row: RunRow<RunItem>; narrow: boolean;
         style={[
           styles.ownerCol,
           narrow && styles.ownerNarrow,
-          item.ownerName == null && styles.none,
+          !act.erased && item.ownerName == null && styles.none,
         ]}
       >
-        {item.ownerName ?? t('runView.noOwner')}
+        {ownerOf(item, act.erased, t)}
       </Text>
       {act.manage && (
         <View style={styles.actCol}>
@@ -508,22 +544,23 @@ function ItemLine({ row }: { row: RunRow<RunItem> }) {
 
   return (
     <View style={styles.itemLine}>
-      <Text size={16} weight="semibold" style={phase === 'done' && styles.secondary}>
+      <Text size={16} weight="semibold" style={isOver(row) && styles.secondary}>
         {item.title}
       </Text>
       {phase !== 'waiting' && (
         <View style={[styles.tag, phase === 'now' && styles.tagNow]}>
           <Glyph
-            paths={phase === 'done' ? PATHS.tick : PATHS.arrow}
-            ink={phase === 'done' ? tokens.colorInkSecondary : tokens.colorAccentText}
+            paths={MARK[phase].paths}
+            ink={isOver(row) ? tokens.colorInkSecondary : tokens.colorAccentText}
             side={12}
+            circle={phase === 'skipped'}
           />
           <Text
             size={12}
             weight="semibold"
-            style={phase === 'done' ? styles.secondary : styles.accentText}
+            style={isOver(row) ? styles.secondary : styles.accentText}
           >
-            {phase === 'done' ? t('runView.done') : t('runView.now')}
+            {t(MARK[phase].word)}
           </Text>
         </View>
       )}
@@ -589,6 +626,7 @@ function PhoneTrack({
   const nowRows = track.rows.filter((row) => row.phase === 'now');
   const nextRow =
     track.next == null ? null : (track.rows.find((row) => row.item === track.next?.item) ?? null);
+  const nextOwner = nextRow == null ? null : ownerOf(nextRow.item, act.erased, t);
   const then = track.rows.filter((row) => row.phase === 'waiting' && row !== nextRow);
   const upper = (key: string) => t(key).toLocaleUpperCase(locale);
 
@@ -617,7 +655,7 @@ function PhoneTrack({
         </View>
       )}
       <View style={styles.card}>
-        <TrackTop view={view} />
+        <TrackTop view={view} erased={act.erased} />
       </View>
       <View style={styles.card}>
         <Text size={13} weight="semibold" style={styles.secondary}>
@@ -646,12 +684,16 @@ function PhoneTrack({
                   {t('runView.startedBefore', { title: nowRow.startedBefore.title })}
                 </Text>
               )}
-              <Text
-                size={14}
-                style={nowRow.item.ownerName == null ? styles.none : styles.secondary}
-              >
-                {nowRow.item.ownerName ?? t('runView.noOwner')}
-              </Text>
+              {ownerOf(nowRow.item, act.erased, t) != null && (
+                <Text
+                  size={14}
+                  style={
+                    !act.erased && nowRow.item.ownerName == null ? styles.none : styles.secondary
+                  }
+                >
+                  {ownerOf(nowRow.item, act.erased, t)}
+                </Text>
+              )}
               <Act row={nowRow} act={act} />
             </View>
           ))
@@ -674,10 +716,9 @@ function PhoneTrack({
             )}
           </View>
           <Text size={14} style={styles.secondary}>
-            {t('runView.lastsAndOwner', {
-              lasts: lastsOf(nextRow.item, t),
-              owner: nextRow.item.ownerName ?? t('runView.noOwner'),
-            })}
+            {nextOwner == null
+              ? lastsOf(nextRow.item, t)
+              : t('runView.lastsAndOwner', { lasts: lastsOf(nextRow.item, t), owner: nextOwner })}
           </Text>
           <Act row={nextRow} act={act} />
         </View>

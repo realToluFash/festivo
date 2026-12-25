@@ -64,6 +64,8 @@ final class BudgetRangeTest extends ApiTestCase
     {
         self::assertSame([
             'currency' => 'GBP',
+            'staffingErased' => false,
+            'staffPayExcluded' => false,
             'confirmed' => '0.00',
             'potential' => '0.00',
             'perHead' => ['confirmed' => ['amount' => null, 'heads' => 0], 'potential' => ['amount' => null, 'heads' => 0]],

@@ -33,6 +33,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
 import { FieldWrong } from './GuestFields.tsx';
+import { HoursLink, StaffingErased } from './StaffingErased.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
 import {
   type StaffTimes,
@@ -157,7 +158,9 @@ export function JobsShiftsArea({ event }: { event: OrganisationEvent }) {
         <header className="gs-top">
           <div className="mn-head">
             <h1 className="gs-title">{t('roster.title')}</h1>
-            <p className="mn-sub">{t('roster.sub')}</p>
+            {!(load.kind === 'loaded' && load.plan.erased === true) && (
+              <p className="mn-sub">{t('roster.sub')}</p>
+            )}
           </div>
         </header>
         <StaffTabs on="jobs" eventId={event.id} />
@@ -251,6 +254,7 @@ function JobsShifts({
 }) {
   const { t } = useTranslation();
   const manage = canOn(event, 'staff.manage');
+  const erased = plan.erased === true;
   const times = staffTimes(event, plan.shifts, dateLocale());
   const [view, setView] = useState<'strip' | 'table'>('strip');
   const [panel, setPanel] = useState<Panel>(null);
@@ -581,15 +585,21 @@ function JobsShifts({
       </p>
       <div className="mn-split">
         <div className="mn-list">
-          <CoverageCard
-            event={event}
-            plan={plan}
-            times={times}
-            steps={window.steps}
-            coverage={coverage}
-            view={view}
-            onView={setView}
-          />
+          {erased ? (
+            <StaffingErased>
+              <HoursLink eventId={event.id} />
+            </StaffingErased>
+          ) : (
+            <CoverageCard
+              event={event}
+              plan={plan}
+              times={times}
+              steps={window.steps}
+              coverage={coverage}
+              view={view}
+              onView={setView}
+            />
+          )}
           <section className="sn-card" aria-labelledby="js-jobs">
             <div className="sn-card-top">
               <div className="sn-card-names">
@@ -678,6 +688,7 @@ function JobsShifts({
                             when={range(shift)}
                             names={(id) => personOf(id)?.fullName ?? ''}
                             manage={manage}
+                            erased={erased}
                             lit={panelShift?.id === shift.id}
                             onAssign={() => open({ kind: 'assign', shift: shift.id })}
                             onTimes={() => open({ kind: 'editShift', shift: shift.id })}
@@ -719,6 +730,7 @@ function JobsShifts({
                 job={jobOf(panel.job)}
                 shifts={plan.shifts.filter((one) => one.job === panel.job).sort(byStart)}
                 range={range}
+                erased={erased}
                 failed={failed}
                 busy={busy}
                 onKeep={() => close(backOf(panel))}
@@ -1093,6 +1105,7 @@ function ShiftRow({
   when,
   names,
   manage,
+  erased,
   lit,
   onAssign,
   onTimes,
@@ -1103,6 +1116,7 @@ function ShiftRow({
   when: string;
   names: (id: string) => string;
   manage: boolean;
+  erased: boolean;
   lit: boolean;
   onAssign: () => void;
   onTimes: () => void;
@@ -1119,7 +1133,9 @@ function ShiftRow({
           {when}
         </p>
         <p className="mn-sub">
-          {t('jobs.filled', { on: shift.people.length, count: shift.needed })}
+          {erased
+            ? t('jobs.neededOnly', { count: shift.needed })
+            : t('jobs.filled', { on: shift.people.length, count: shift.needed })}
         </p>
         {manage && (
           <div className="js-job-acts">
@@ -1132,7 +1148,7 @@ function ShiftRow({
             >
               {t('jobs.editTimes')}
             </button>
-            {!full && (
+            {!full && !erased && (
               <button
                 type="button"
                 className="desk-text"
@@ -1146,7 +1162,7 @@ function ShiftRow({
           </div>
         )}
       </div>
-      <Places shift={shift} names={names} manage={manage} onDrop={onDrop} />
+      {!erased && <Places shift={shift} names={names} manage={manage} onDrop={onDrop} />}
       {full && manage && <p className="mn-quiet js-full">{t('jobs.full')}</p>}
     </li>
   );
@@ -1237,6 +1253,7 @@ function RemoveJob({
   job,
   shifts,
   range,
+  erased,
   failed,
   busy,
   onKeep,
@@ -1245,6 +1262,7 @@ function RemoveJob({
   job: StaffJob | null;
   shifts: StaffShift[];
   range: (shift: StaffShift) => string;
+  erased: boolean;
   failed: string | null;
   busy: boolean;
   onKeep: () => void;
@@ -1280,7 +1298,9 @@ function RemoveJob({
                 <li key={one.id}>{t('jobs.shiftOf', { job: name, when: range(one) })}</li>
               ))}
             </ul>
-            <p className="mn-quiet">{t('jobs.removeAskSub')}</p>
+            <p className="mn-quiet">
+              {erased ? t('jobs.removeAskErased') : t('jobs.removeAskSub')}
+            </p>
           </>
         )}
       </div>
@@ -1381,7 +1401,7 @@ function ShiftForm({
       )}
       <div className="mn-panel-body">
         {failed != null && <Failed words={failed} />}
-        {shift != null && (
+        {shift != null && plan.erased !== true && (
           <div className="js-on-shift">
             <p className="desk-label">{t('jobs.onShift', { count: onIt })}</p>
             <Places shift={shift} names={names} manage onDrop={onDrop} />
@@ -1472,7 +1492,7 @@ function ShiftForm({
             <FieldWrong id={`${SHIFT_IDS.needed}-error`}>{problems.needed}</FieldWrong>
           )}
           <p id={`${SHIFT_IDS.needed}-help`} className="desk-help">
-            {shift == null
+            {shift == null || plan.erased === true
               ? t('jobs.neededHelp', { max: SHIFT_NEEDED_MAXIMUM })
               : t('jobs.neededHelpEdit', { max: SHIFT_NEEDED_MAXIMUM })}
           </p>

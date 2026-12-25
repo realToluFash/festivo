@@ -242,6 +242,29 @@ function FootPart({
   );
 }
 
+function AddMenu({ go, capped = false }: { go: Go; capped?: boolean }) {
+  const { addMenu } = useSeatingFrameWords();
+  return (
+    <View style={[styles.menuCard, styles.addMenu, capped && styles.addMenuCapped]}>
+      {addMenu.map(([kind, words]) => (
+        <Pressable
+          key={kind}
+          onPress={() => go({ type: 'startPlacing', kind })}
+          style={({ pressed }) => [styles.menuRow, pressed && styles.pressedFill]}
+          accessibilityRole="menuitem"
+          accessibilityLabel={words}
+          testID={`seating.add.${kind}`}
+        >
+          <ShapeTile kind={kind} hex={null} side={36} />
+          <Text size={15} weight="semibold" accessible={false} style={styles.grow}>
+            {words}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 function Pop({
   m,
   go,
@@ -257,36 +280,17 @@ function Pop({
 }) {
   const pop = m.pop;
   const v = m.shown;
-  const { addMenu } = useSeatingFrameWords();
   if (pop == null || v == null || m.size == null) return null;
   if (pop.kind === 'short' && m.view === 'List') return null;
   if (pop.kind === 'addMenu')
-    return (
-      <FootPart
-        part="addMenu"
-        onFoot={onFoot}
-        style={[styles.menu, styles.addMenu, out && styles.addMenuOut]}
-      >
-        {addMenu.map(([kind, words]) => (
-          <Pressable
-            key={kind}
-            onPress={() => go({ type: 'startPlacing', kind })}
-            style={({ pressed }) => [styles.menuRow, pressed && styles.pressedFill]}
-            accessibilityRole="menuitem"
-            accessibilityLabel={words}
-            testID={`seating.add.${kind}`}
-          >
-            <ShapeTile kind={kind} hex={null} side={36} />
-            <Text size={15} weight="semibold" accessible={false} style={styles.grow}>
-              {words}
-            </Text>
-          </Pressable>
-        ))}
+    return out ? (
+      <FootPart part="addMenu" onFoot={onFoot} style={styles.addMenuOut}>
+        <AddMenu go={go} capped />
       </FootPart>
-    );
+    ) : null;
   if (pop.kind === 'people')
     return (
-      <View style={[styles.menu, styles.people]}>
+      <View style={[styles.menuCard, styles.menu, styles.people]}>
         <Text size={16} weight="bold" accessibilityRole="header">
           {W.onThisPlan}
         </Text>
@@ -329,7 +333,7 @@ function Pop({
   const short = pop.kind === 'short';
   const who = short ? null : (it.chairs[pop.chair]?.who ?? W.taken);
   return (
-    <View style={[styles.menu, styles.popCard, at]}>
+    <View style={[styles.menuCard, styles.menu, styles.popCard, at]}>
       <Text size={15} weight="semibold" style={styles.popText}>
         {short
           ? `${say.short(it.name, free(it))}. ${say.partyIs(lead, partySize(party))}`
@@ -547,6 +551,7 @@ function RoomOverlays({
           onFoot={onFoot}
           style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}
         >
+          {m.pop?.kind === 'addMenu' && <AddMenu go={go} />}
           <AddTools m={m} go={go} />
         </FootPart>
       )}
@@ -1464,16 +1469,23 @@ const styles = StyleSheet.create({
     ...tokens.elevationNative.card.ios,
     elevation: 1,
   },
-  menu: {
-    position: 'absolute',
+  menuCard: {
     padding: tokens.spaceXs,
     borderRadius: 18,
     backgroundColor: tokens.colorCard,
     ...tokens.elevationNative.raised.ios,
     elevation: 8,
   },
-  addMenu: { left: tokens.spaceXl, bottom: 84, width: 380 },
-  addMenuOut: { bottom: tokens.spaceXl, maxWidth: '90%' },
+  menu: { position: 'absolute' },
+  addMenu: { width: 380 },
+  addMenuCapped: { maxWidth: '100%' },
+  addMenuOut: {
+    position: 'absolute',
+    left: tokens.spaceXl,
+    bottom: tokens.spaceXl,
+    width: 380,
+    maxWidth: '90%',
+  },
   menuRow: {
     minHeight: 52,
     flexDirection: 'row',

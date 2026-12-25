@@ -42,9 +42,13 @@ class GuestDataRetention
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $runAt = null;
 
-    /** @var list<string> */
+    /** @var list<string> those its notice named for guest data */
     #[ORM\Column(type: Types::JSON, options: ['jsonb' => true])]
     private array $runEventIds = [];
+
+    /** @var list<string> those its notice named for staffing (sc-206777); a run noticed before staffing was covered names none */
+    #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
+    private array $runStaffingEventIds = [];
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $leftEnterpriseAt = null;
@@ -92,6 +96,12 @@ class GuestDataRetention
         return $this->runEventIds;
     }
 
+    /** @return list<string> */
+    public function getRunStaffingEventIds(): array
+    {
+        return $this->runStaffingEventIds;
+    }
+
     public function getLeftEnterpriseAt(): ?DateTimeImmutable
     {
         return $this->leftEnterpriseAt;
@@ -103,11 +113,15 @@ class GuestDataRetention
         $this->cancelRun();
     }
 
-    /** @param list<string> $eventIds */
-    public function schedule(DateTimeImmutable $runAt, array $eventIds): void
+    /**
+     * @param list<string> $guestEventIds
+     * @param list<string> $staffingEventIds
+     */
+    public function schedule(DateTimeImmutable $runAt, array $guestEventIds, array $staffingEventIds = []): void
     {
         $this->runAt = $runAt;
-        $this->runEventIds = $eventIds;
+        $this->runEventIds = $guestEventIds;
+        $this->runStaffingEventIds = $staffingEventIds;
         $this->leftEnterpriseAt = null;
     }
 
@@ -115,6 +129,7 @@ class GuestDataRetention
     {
         $this->runAt = null;
         $this->runEventIds = [];
+        $this->runStaffingEventIds = [];
     }
 
     /** Enterprise's own setting from now on, Off by default: the fixed period's next run is cancelled. */

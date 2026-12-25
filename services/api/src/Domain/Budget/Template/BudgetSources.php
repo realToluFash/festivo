@@ -13,6 +13,7 @@ use App\Entity\BudgetTemplate;
 use App\Entity\BudgetTemplateLine;
 use App\Entity\Event;
 use App\Entity\User;
+use App\Enum\CostBasis;
 use App\Enum\Permission;
 use App\Enum\PlanFeature;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
@@ -106,6 +107,14 @@ final readonly class BudgetSources
 
     /** @return list<SourceLine> the costs as they would come across, never their quantities; without `vendors` every cost at its planned rate */
     public function lines(BudgetSource $source, Event $into, bool $margin): array
+    {
+        $lines = $this->sourced($source, $into, $margin);
+
+        return $into->isStaffingErased() ? Vec\filter($lines, static fn (SourceLine $line): bool => CostBasis::PerStaffHour !== $line->basis) : $lines;
+    }
+
+    /** @return list<SourceLine> */
+    private function sourced(BudgetSource $source, Event $into, bool $margin): array
     {
         $same = $source->currency === $into->getCurrency();
         $markups = $margin && $same ? $this->markups($source) : null;

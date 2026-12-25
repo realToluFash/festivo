@@ -15,6 +15,7 @@ use App\Domain\RunOfShow\Model\ItemDetails;
 use App\Domain\RunOfShow\Model\MovePlace;
 use App\Domain\RunOfShow\Model\PressLoss;
 use App\Domain\RunOfShow\Model\Replayed;
+use App\Domain\Staff\Erasure\StaffingWriteListener;
 use App\Entity\Event;
 use App\Entity\ScheduleItem;
 use App\Entity\SchedulePress;
@@ -83,6 +84,7 @@ final readonly class ScheduleEditor
                 throw new ApiException(ErrorCode::ScheduleItemLimit, 'run_of_show.item_limit', parameters: ['{max}' => ScheduleItem::PER_EVENT_MAXIMUM]);
             }
 
+            self::refuseAnOwner($event, $details);
             $item = new ScheduleItem($event, $details->title, $details->startsAt, $by);
             self::describe($item, $details, $by);
 
@@ -121,6 +123,7 @@ final readonly class ScheduleEditor
                 throw new ApiException(ErrorCode::PreconditionFailed, 'run_of_show.changed_since', members: ['current' => $this->scheduleSerialiser->item($item), 'changedBy' => $name]);
             }
 
+            self::refuseAnOwner($event, $details);
             $before = self::recorded($item);
             $cues = $this->cueCorrections->before($event);
             self::describe($item, $details, $by);
@@ -148,7 +151,7 @@ final readonly class ScheduleEditor
     public function press(Event $event, ScheduleItem $item, PressKind $kind, DateTimeImmutable $pressedAt, string $key, string $fingerprint, User $by, bool $fromCard = false): void
     {
         [$loss, $sentAgain] = $this->locked($event, function () use ($event, $item, $kind, $pressedAt, $key, $fingerprint, $by, $fromCard): array {
-            $sent = $this->schedulePressRepository->findOneByKey($by, $key);
+            $sent = $this->schedulePressRepository->findOneByKey($event, $by, $key);
 
             if (null !== $sent) {
                 if ($sent->getFingerprint() !== $fingerprint) {
@@ -162,7 +165,8 @@ final readonly class ScheduleEditor
                 return [$this->replay($event)->losses[$sent->getId()->toRfc4122()] ?? self::answered($sent), true];
             }
 
-            $press = new SchedulePress($event, $item, $kind, $this->clamped($event, $pressedAt), $key, $fingerprint, $by, $by->getName(), $fromCard);
+            $actor = $event->isStaffingErased() ? null : $by;
+            $press = new SchedulePress($event, $item, $kind, $this->clamped($event, $pressedAt), $key, $fingerprint, $actor, $actor?->getName(), $fromCard);
             $this->entityManager->persist($press);
             $this->entityManager->flush();
 
@@ -181,7 +185,9 @@ final readonly class ScheduleEditor
 
             if (null === $loss) {
                 $this->auditor->record(self::PRESSED[$kind->value], 'ScheduleItem', $item->getId(), Actor::User, $by->getId(), $by->getName(), ['pressedAt' => [null, $press->getPressedAt()->format(\DATE_ATOM)]]);
-                $this->runOfShowCards->pressed($event, $press);
+                if (null !== $actor) {
+                    $this->runOfShowCards->pressed($event, $press);
+                }
             }
 
             return [$loss, false];
@@ -201,7 +207,7 @@ final readonly class ScheduleEditor
                 ErrorCode::ItemStarted => 'run_of_show.item_started',
                 ErrorCode::TrackBusy => 'run_of_show.track_busy',
                 default => 'run_of_show.item_not_started',
-            }, members: null === $to ? [] : ['superseded_by' => [
+            }, members: null === $to || $event->isStaffingErased() ? [] : ['superseded_by' => [
                 'name' => $to->getPressedByName(),
                 'at' => $to->getPressedAt()->setTimezone($zone)->format(\DATE_ATOM),
             ]]);
@@ -447,6 +453,14 @@ final readonly class ScheduleEditor
         $this->auditor->record(self::CHANGED, 'ScheduleItem', $item->getId(), Actor::User, $by->getId(), $by->getName(), Auditor::diff($before, self::recorded($item)));
 
         return $this->linking($item, null, $by);
+    }
+
+    /** Its role can still be set once the event's staffing was erased, but nobody can be named (sc-206777). */
+    private static function refuseAnOwner(Event $event, ItemDetails $details): void
+    {
+        if (null !== $details->ownerName) {
+            StaffingWriteListener::refuse($event);
+        }
     }
 
     private static function describe(ScheduleItem $item, ItemDetails $details, User $by): void

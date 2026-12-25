@@ -96,7 +96,8 @@ final readonly class SharedBudgetSerialiser
         return match ($link->getScope()) {
             ShareScope::Whole => [
                 ...$read,
-                'total' => $pair($range->confirmedMinor, $range->potentialMinor),
+                'total' => $range->counts() ? $pair($range->confirmedMinor, $range->potentialMinor) : null,
+                'staffPayExcluded' => $range->excludesStaffPay(),
                 'notPriced' => $range->notPriced,
                 'perHead' => [
                     'confirmed' => self::maybe($range->confirmedPerHead(), $money),
@@ -126,10 +127,11 @@ final readonly class SharedBudgetSerialiser
         return [
             ...$read,
             'category' => $category->value,
-            'total' => $pair(
+            'total' => LineCost::counts($in) ? $pair(
                 PayerShares::sum(Vec\map($in, static fn (LineCost $cost): Number => $cost->confirmedMinor)),
                 PayerShares::sum(Vec\map($in, static fn (LineCost $cost): Number => $cost->potentialMinor)),
-            ),
+            ) : null,
+            'staffPayExcluded' => LineCost::excludesStaffPay($in),
             'notPriced' => Iter\count(Vec\filter($in, static fn (LineCost $cost): bool => $cost->line->isNotPriced())),
             'lines' => Vec\map($in, static fn (LineCost $cost): array => self::line($cost, $pair)),
             'payments' => null === $payments ? null : self::payments(
@@ -158,19 +160,21 @@ final readonly class SharedBudgetSerialiser
         return [
             ...$read,
             'payer' => $payer->getName(),
-            'total' => $pair($share->confirmedMinor, $share->potentialMinor),
+            'total' => $share->counts() ? $pair($share->confirmedMinor, $share->potentialMinor) : null,
+            'staffPayExcluded' => $share->excludesStaffPay(),
             'notPriced' => Iter\count(Vec\filter($covers, static fn (SplitPiece $piece): bool => $piece->line->isNotPriced())),
             'covers' => Vec\map($covers, static fn (SplitPiece $piece): array => [
                 'label' => $piece->line->cost->line->getLabel(),
                 'notPriced' => $piece->line->isNotPriced(),
-                'part' => $pair($piece->confirmedMinor, $piece->potentialMinor),
-                'how' => self::how($piece),
-                'percent' => !$piece->rest && PayerSplit::Percent === $piece->line->split ? PayersSerialiser::percent((int) $piece->value) : null,
+                'erased' => $piece->line->cost->erased,
+                'part' => $piece->line->cost->erased ? null : $pair($piece->confirmedMinor, $piece->potentialMinor),
+                'how' => $piece->line->cost->erased ? null : self::how($piece),
+                'percent' => !$piece->line->cost->erased && !$piece->rest && PayerSplit::Percent === $piece->line->split ? PayersSerialiser::percent((int) $piece->value) : null,
             ]),
             'payments' => null === $payments ? null : [
                 'recorded' => $share->paidMinor->compare(0) > 0 || Iter\any($payments, static fn (ScheduledPayment $payment): bool => !$payment->isCancelled() && Iter\contains($engagements, $payment->getEngagement())),
                 'paid' => $money($share->paidMinor),
-                'still' => $pair($still($share->confirmedMinor), $still($share->potentialMinor)),
+                'still' => $share->counts() ? $pair($still($share->confirmedMinor), $still($share->potentialMinor)) : null,
                 'next' => null,
             ],
         ];
@@ -221,7 +225,8 @@ final readonly class SharedBudgetSerialiser
             'category' => $line->getCategory()->value,
             'basis' => $line->getBasis()->value,
             'notPriced' => $line->isNotPriced(),
-            'cost' => $pair($cost->confirmedMinor, $cost->potentialMinor),
+            'erased' => $cost->erased,
+            'cost' => $cost->erased ? null : $pair($cost->confirmedMinor, $cost->potentialMinor),
         ];
     }
 

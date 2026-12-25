@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Controller;
 
 use App\Domain\Staff\Absence\ShiftAbsences;
+use App\Domain\Staff\Erasure\StaffingWrite;
 use App\Domain\Staff\Http\StaffSerialiser;
 use App\Domain\Staff\Link\MyNight;
 use App\Domain\Staff\Link\StaffLinkGrants;
@@ -60,6 +61,7 @@ final readonly class StaffLinkController
 
     /** Answers the link with its plain token once, which is never logged or kept; refused 409 `conflict` with no mobile number. */
     #[Route('/api/events/{eventId}/staff/{staffId}/link', name: 'staff_link_deliver', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function deliver(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
@@ -70,6 +72,7 @@ final readonly class StaffLinkController
 
     /** As deliver, recorded as Shared: the app opens its share sheet with the link, which cannot say whether it went (sc-77903). */
     #[Route('/api/events/{eventId}/staff/{staffId}/link/share', name: 'staff_link_share', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function share(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
@@ -79,6 +82,7 @@ final readonly class StaffLinkController
     }
 
     #[Route('/api/events/{eventId}/staff/{staffId}/link/sent', name: 'staff_link_mark_sent', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function markSent(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
@@ -88,6 +92,7 @@ final readonly class StaffLinkController
     }
 
     #[Route('/api/events/{eventId}/staff/{staffId}/link/replace', name: 'staff_link_replace', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function replace(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {

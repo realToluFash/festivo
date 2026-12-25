@@ -12,6 +12,7 @@ use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Organisation\Interfaces\EnterpriseSettingInterface;
 use App\Domain\Organisation\Members\OwnerCheck;
 use App\Domain\Organisation\Retention\Model\RunEvent;
+use App\Domain\Staff\Erasure\StaffingEraser;
 use App\Entity\Event;
 use App\Entity\GuestDataHold;
 use App\Entity\GuestDataRetention;
@@ -37,7 +38,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** Delete guest data after an event (sc-30194): each run erases exactly the events its notice named, less any held since. Until an organisation is first on Enterprise its runs erase at the fixed period, and nothing can be held (sc-150569); a staff trial is not being on Enterprise (sc-165328). */
+/** Delete guest data after an event (sc-30194): each run erases exactly the events its notice named, less any held since. Until an organisation is first on Enterprise its runs erase at the fixed period, and nothing can be held (sc-150569); a staff trial is not being on Enterprise (sc-165328). A fixed run also erases staffing (sc-206777), each event only of what its notice named. */
 final readonly class GuestDataRetentions implements EnterpriseSettingInterface
 {
     public const string SUBJECT = 'Organisation';
@@ -56,6 +57,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         private RunEvents $runEvents,
         private RetentionNoticeMailer $retentionNoticeMailer,
         private GuestErasures $guestErasures,
+        private StaffingEraser $staffingEraser,
         private OwnerCheck $ownerCheck,
         private Entitlements $entitlements,
         private PlanFeatures $planFeatures,
@@ -116,7 +118,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         $events = [];
 
         foreach (GuestDataRetention::PERIODS as $days) {
-            $events[$days] = $this->runEvents->of($organisation, $days, $runAt);
+            $events[$days] = $this->runEvents->of($organisation, $days, $runAt, false);
         }
 
         return [$runAt, $events];
@@ -125,7 +127,13 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
     /** @return list<RunEvent> the next run's events, less any held since its notice */
     public function nextRunEvents(GuestDataRetention $retention): array
     {
-        return null === $retention->getRunAt() ? [] : $this->runEvents->named($retention->getRunEventIds());
+        return null === $retention->getRunAt() ? [] : $this->runEvents->named($retention);
+    }
+
+    /** @return list<RunEvent> what the run after a fixed one with no events would take as things stand, no notice of it sent yet (sc-206777) */
+    public function projectedEvents(GuestDataRetention $retention, DateTimeImmutable $runAt): array
+    {
+        return $retention->hasFixedPeriod() ? $this->runEvents->of($retention->getOrganisation(), GuestDataRetention::FIXED_DAYS, $runAt, true) : [];
     }
 
     /** @return list<GuestDataHold> */
@@ -289,17 +297,22 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
                 return null;
             }
 
-            $eventIds = $this->runEvents->unheld($retention);
-            $erased = null;
+            $guests = $this->runEvents->guestsDue($retention, $runAt);
+            $staffing = $this->runEvents->staffingDue($retention, $runAt);
+            $erased = [] === $guests ? null : $this->guestErasures->closeEvents($organisation, $guests, $runAt);
 
-            if ([] !== $eventIds) {
-                $erased = $this->guestErasures->closeEvents($organisation, $eventIds, $runAt);
-                [, $guestCount] = $erased;
+            if ([] !== $guests || [] !== $staffing) {
                 $this->auditor->record(self::RAN, self::SUBJECT, $organisation->getId(), changes: [
-                    'events' => [null, $eventIds],
-                    'eventCount' => [null, Iter\count($eventIds)],
-                    'guestCount' => [null, $guestCount],
+                    'events' => [null, Vec\unique([...$guests, ...$staffing])],
+                    'eventCount' => [null, Iter\count(Vec\unique([...$guests, ...$staffing]))],
+                    'guestCount' => [null, $erased[1] ?? 0],
+                    ...[] === $staffing ? [] : ['staffingEventCount' => [null, Iter\count($staffing)]],
                 ], occurredAt: $runAt);
+            }
+
+            if ([] !== $staffing) {
+                $this->entityManager->flush();
+                $this->staffingEraser->erase($organisation, $staffing, $runAt);
             }
 
             $noticed = $this->schedule($retention, $runAt);
@@ -352,10 +365,24 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         }
 
         $runAt = $this->runAfter($noticeAt);
-        $events = $this->runEvents->of($retention->getOrganisation(), $days, $runAt);
-        $retention->schedule($runAt, Vec\map($events, static fn (RunEvent $event): string => $event->id));
+        $events = $this->runEvents->of($retention->getOrganisation(), $days, $runAt, $retention->hasFixedPeriod());
+        $retention->schedule(
+            $runAt,
+            self::ids(Vec\filter($events, static fn (RunEvent $event): bool => $event->guests)),
+            self::ids(Vec\filter($events, static fn (RunEvent $event): bool => $event->staffing)),
+        );
 
         return [] === $events ? null : [$days, $runAt, $events, !$retention->hasFixedPeriod()];
+    }
+
+    /**
+     * @param list<RunEvent> $events
+     *
+     * @return list<string>
+     */
+    private static function ids(array $events): array
+    {
+        return Vec\map($events, static fn (RunEvent $event): string => $event->id);
     }
 
     /** The run a notice sent at `$noticeAt` announces: a release is named in the next run's notice and erased in the one after. */

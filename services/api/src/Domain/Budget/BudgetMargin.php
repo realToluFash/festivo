@@ -89,6 +89,10 @@ final readonly class BudgetMargin
         $price = $cost->line->getClientPriceMinor();
         [$source, $tenths] = self::sourceOf($price, $cost->line->getMarkupTenths(), $cost->line->getCategory(), $markups);
 
+        if ($cost->erased) {
+            return new LineCharge($cost, MarginFigures::none(), ChargeSource::None, null);
+        }
+
         if (null !== $price) {
             return new LineCharge($cost, new MarginFigures(new Number($price), new Number($price), $cost->confirmedMinor, $cost->potentialMinor), $source, null);
         }

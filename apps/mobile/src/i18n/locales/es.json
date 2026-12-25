@@ -3283,15 +3283,18 @@
     "lasts": "Duración",
     "item": "Elemento",
     "owner": "Responsable",
+    "role": "Role",
     "start": "Empezar",
     "finish": "Terminar",
     "startNamed": "Empezar «{{title}}»",
     "finishNamed": "Terminar «{{title}}»",
     "markFailed": "No se ha guardado. Compruebe la conexión y vuelva a intentarlo.",
+    "alreadyStarted": "This item has already started.",
     "now": "Ahora",
     "next": "A continuación",
     "then": "Después",
     "done": "Terminado",
+    "skipped": "Omitido",
     "fixed": "Hora fija",
     "about": "hacia las {{time}}",
     "about_hour1": "hacia la {{time}}",
@@ -5258,6 +5261,12 @@
     "empty": "Aún no hay nadie en ningún turno",
     "emptyLine": "Las horas aparecerán aquí cuando haya personas asignadas a turnos."
   },
+  "staffingErased": {
+    "title": "Staff details were erased",
+    "line": "Names, hours for each person and pay for this event were erased after it ended. They can’t come back.",
+    "worked": "{{hours}} worked in all",
+    "hidden": "The hours are not shown, because they could show who worked."
+  },
   "stations": {
     "saidOffLead": "{{name}} ha dejado {{station}}, que ahora no tiene responsable."
   },
@@ -6614,6 +6623,8 @@
     },
     "notPriced": "Sin precio",
     "notCounted": "Sin contar",
+    "staffPayErased": "Staff pay was erased",
+    "excludesStaffPay": "No incluye los pagos al personal.",
     "noPriceYet": "Aún sin precio",
     "nothingYet": "Todavía nada",
     "unit": {
@@ -6691,6 +6702,7 @@
     "ceiling": {
       "title": "Tope",
       "row": "Todo el evento · {{amount}}",
+      "notCompared": "Ceiling {{amount}} · not compared",
       "state": {
         "within": "Dentro",
         "close": "Cerca",
@@ -6702,7 +6714,8 @@
         "overIfAll": "La cifra confirmada es de {{settled}}. Si vienen todos, sería de {{ifAll}}, frente a un tope de {{ceiling}}.",
         "ifAll": "Si vienen todos, el total sería de {{ifAll}}, frente a un tope de {{ceiling}}.",
         "nothingYet": "Aquí aún no se ha calculado ningún coste.",
-        "nothingAllowed": "Aquí no hay ningún coste calculado; cualquier importe superaría el tope."
+        "nothingAllowed": "Aquí no hay ningún coste calculado; cualquier importe superaría el tope.",
+        "notCompared": "Not compared with the costs, because staff pay was erased."
       }
     },
     "payers": {
@@ -6718,6 +6731,7 @@
       "outOfNone_one": "{{range}} en total. {{none}}, en {{count, number}} coste, aún no tiene pagador.",
       "outOfNone_other": "{{range}} en total. {{none}}, repartido en {{count, number}} costes, aún no tiene pagador.",
       "outOfRange": "{{range}} en total",
+      "outOfRangeExcluding": "{{range}} en total. No incluye los pagos al personal.",
       "costCount_one": "{{count, number}} coste",
       "costCount_other": "{{count, number}} costes",
       "chosenOnComputer": "Quién paga se elige desde un ordenador.",

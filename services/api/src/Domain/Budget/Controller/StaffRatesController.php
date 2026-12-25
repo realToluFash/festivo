@@ -7,6 +7,7 @@ namespace App\Domain\Budget\Controller;
 use App\Domain\Budget\Http\StaffRatesSerialiser;
 use App\Domain\Budget\StaffRateEditor;
 use App\Domain\Budget\StaffRateRules;
+use App\Domain\Staff\Erasure\StaffingWrite;
 use App\Entity\Event;
 use App\Entity\StaffJob;
 use App\Entity\StaffMember;
@@ -45,6 +46,7 @@ final readonly class StaffRatesController
 
     /** `kind` hourly or flat, `amount` an hour or for each person, `currency` the event's. */
     #[Route('/api/events/{eventId}/budget/staff-rates/jobs/{jobId}', name: 'budget_staff_rate_job_set', methods: ['PUT'])]
+    #[StaffingWrite]
     #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function setForJob(Request $request, #[InThisEvent('jobId')] StaffJob $job): JsonResponse
     {
@@ -56,6 +58,7 @@ final readonly class StaffRatesController
 
     /** Back to No rate yet: its hours are not counted until it has one. */
     #[Route('/api/events/{eventId}/budget/staff-rates/jobs/{jobId}', name: 'budget_staff_rate_job_remove', methods: ['DELETE'])]
+    #[StaffingWrite]
     #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function removeForJob(#[InThisEvent('jobId')] StaffJob $job): JsonResponse
     {
@@ -66,6 +69,7 @@ final readonly class StaffRatesController
 
     /** A person's own rate instead of their job's; refused while they have no job. */
     #[Route('/api/events/{eventId}/budget/staff-rates/people/{memberId}', name: 'budget_staff_rate_person_set', methods: ['PUT'])]
+    #[StaffingWrite]
     #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function setForPerson(Request $request, #[InThisEvent('memberId')] StaffMember $person): JsonResponse
     {
@@ -77,6 +81,7 @@ final readonly class StaffRatesController
 
     /** Back on their job's rate. */
     #[Route('/api/events/{eventId}/budget/staff-rates/people/{memberId}', name: 'budget_staff_rate_person_remove', methods: ['DELETE'])]
+    #[StaffingWrite]
     #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function removeForPerson(#[InThisEvent('memberId')] StaffMember $person): JsonResponse
     {

@@ -36,9 +36,10 @@ import {
   afterPairs,
   categoryRows,
   planPairs,
+  plannedSub,
   printedLine,
 } from './againstPlan.ts';
-import { CostEnd, Loading, NotLive } from './BudgetArea.tsx';
+import { CostEnd, Loading, NotCounted, NotLive } from './BudgetArea.tsx';
 import { Pairs } from './BudgetParts.tsx';
 import { BudgetWithheld } from './BudgetWithheld.tsx';
 import { wholeMoney } from './budgetArea.ts';
@@ -182,12 +183,8 @@ export function AgainstPlanBlock({ plan, to }: { plan: AgainstPlanComparison; to
   const { t } = useTranslation();
   const locale = dateLocale();
   const money = (amount: string) => wholeMoney(amount, plan.currency, locale);
-  const rows: readonly [string, string, string][] = [
-    [
-      t('againstPlan.planned'),
-      plan.notPriced === 0 ? '' : t('budget.notPricedCount', { count: plan.notPriced }),
-      plan.planned,
-    ],
+  const rows: readonly [string, string, string | null][] = [
+    [t('againstPlan.planned'), plannedSub(t, plan), plan.planned],
     [t('againstPlan.committed'), t('againstPlan.quoted'), plan.committed],
     [t('againstPlan.paid'), t('againstPlan.markedPaid', { count: plan.payments.paid }), plan.paid],
     [
@@ -205,7 +202,7 @@ export function AgainstPlanBlock({ plan, to }: { plan: AgainstPlanComparison; to
             <BudgetRow
               title={name}
               lines={said === '' ? [] : [said]}
-              end={<Amount value={money(amount)} />}
+              end={<Amount value={amount == null ? t('budget.notCounted') : money(amount)} />}
               to={to}
             />
           </li>
@@ -332,8 +329,7 @@ function Comparison({
   const locale = dateLocale();
   const { after } = plan;
   const unrecorded = after != null && after.perHead.attended == null;
-  const pairs =
-    after == null ? planPairs(t, plan, locale) : afterPairs(t, after, plan.currency, locale);
+  const pairs = after == null ? planPairs(t, plan, locale) : afterPairs(t, plan, after, locale);
 
   return (
     <>
@@ -411,7 +407,9 @@ function ByCategory({
             end: (
               <>
                 <span className="visually-hidden">{t('againstPlan.planned')}</span>
-                {row.notPriced === 0 ? (
+                {row.planned == null ? (
+                  <NotCounted />
+                ) : row.notPriced === 0 ? (
                   <Amount value={wholeMoney(row.planned, currency, locale)} />
                 ) : (
                   <Amount
@@ -465,6 +463,7 @@ function ByCategory({
 }
 
 function quoteEnd(t: TFunction, row: QuoteRow, money: (amount: string) => string): ReactNode {
+  if (row.notCounted) return <NotCounted />;
   if (row.planned == null)
     return <span className="plan-nothing">{t('againstPlan.nothingPlannedShort')}</span>;
 
@@ -645,7 +644,7 @@ function ComparisonSheet({
           </li>
         ))}
         {plan.after != null &&
-          afterPairs(t, plan.after, plan.currency, locale).map((one) => (
+          afterPairs(t, plan, plan.after, locale).map((one) => (
             <li key={one.label}>
               <BudgetRow title={one.label} lines={[one.sub]} end={<Amount value={one.figure} />} />
             </li>
