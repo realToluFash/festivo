@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { serviceClock } from './serviceClock.ts';
+let serviceClock: typeof import('./serviceClock.ts').serviceClock;
 
 const TIMES = [
   ['00:05', new Date(2026, 11, 25, 0, 5)],
@@ -10,17 +10,22 @@ const TIMES = [
   ['17:05', new Date(2026, 11, 25, 17, 5)],
 ] as const;
 
-function dropTheZeroAsHermesDoes() {
+function dropTheZeroAsHermesDoes(deviceZone?: () => string) {
   const RealFormat = Intl.DateTimeFormat;
   function HermesFormat(locale?: string | string[], options?: Intl.DateTimeFormatOptions) {
+    const real = new RealFormat(locale, {
+      ...options,
+      timeZone: options?.timeZone ?? deviceZone?.(),
+    });
     const parts = (moment?: Date | number) =>
-      new RealFormat(locale, options)
+      real
         .formatToParts(moment)
         .map((part) =>
           part.type === 'hour' ? { ...part, value: String(Number(part.value)) } : part,
         );
 
     return {
+      resolvedOptions: () => real.resolvedOptions(),
       formatToParts: parts,
       format: (moment?: Date | number) =>
         parts(moment)
@@ -30,6 +35,11 @@ function dropTheZeroAsHermesDoes() {
   }
   vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: HermesFormat });
 }
+
+beforeEach(async () => {
+  vi.resetModules();
+  ({ serviceClock } = await import('./serviceClock.ts'));
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -47,6 +57,16 @@ describe('the clock on Floor and Service (sc-207089)', () => {
       }
     },
   );
+
+  it('follows the phone into another time zone mid-service', () => {
+    let zone = 'Europe/London';
+    dropTheZeroAsHermesDoes(() => zone);
+    const at = '2026-12-25T08:05:00Z';
+
+    expect(serviceClock(at, 'es')).toBe('08:05');
+    zone = 'Africa/Lagos';
+    expect(serviceClock(at, 'es')).toBe('09:05');
+  });
 
   it.each(['FloorScreen', 'ServiceTab'])('is the only clock %s formats with', (screen) => {
     const source = readFileSync(new URL(`../components/${screen}.tsx`, import.meta.url), 'utf8');
