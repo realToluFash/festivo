@@ -3738,6 +3738,48 @@ describe('events (sc-1486)', () => {
     expect(bodies[2]).toMatchObject({ rates: 'sealed' });
   });
 
+  test('gives final numbers with the press’s key, and asks by it what a lost answer came to (sc-209019)', async () => {
+    const asked: unknown[] = [];
+    let state: Record<string, unknown> = { state: 'saved', copyId: 'c1' };
+    const api = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      fetch: async (url, init) => {
+        const { pathname } = new URL(String(url));
+        asked.push([init?.method, pathname, new Headers(init?.headers).get('Idempotency-Key')]);
+
+        return pathname.endsWith('/attempts')
+          ? new Response(
+              JSON.stringify({
+                ...state,
+                finalNumbers: { due: '2026-12-28', copies: [], changes: null },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            )
+          : new Response(new Uint8Array([37, 80, 68, 70]), {
+              status: 200,
+              headers: { 'Content-Type': 'application/pdf' },
+            });
+      },
+    });
+
+    await api.giveFinalNumbers('e1', 'k1');
+    await api.giveFinalNumbers('e1');
+    await expect(api.kitchenCopyAttempt('e1', 'k1')).resolves.toMatchObject({
+      state: 'saved',
+      copyId: 'c1',
+      finalNumbers: { due: '2026-12-28' },
+    });
+    state = { state: 'notSaved', copyId: null };
+    await expect(api.kitchenCopyAttempt('e1', 'k1')).resolves.toMatchObject({ state: 'notSaved' });
+    state = { state: 'unheard of' };
+    await expect(api.kitchenCopyAttempt('e1', 'k1')).rejects.toThrow('a kitchen copy attempt');
+    expect(asked.slice(0, 3)).toEqual([
+      ['POST', '/api/events/e1/menu/kitchen-sheet/copies', 'k1'],
+      ['POST', '/api/events/e1/menu/kitchen-sheet/copies', null],
+      ['POST', '/api/events/e1/menu/kitchen-sheet/copies/attempts', null],
+    ]);
+  });
+
   test('asks what became of a send by the key and press it went with (sc-203546)', async () => {
     const asked: unknown[] = [];
     const api = new ApiClient({

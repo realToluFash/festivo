@@ -851,6 +851,7 @@
     "kitchen_sheet.changes.named": "{dish} · {name}",
     "kitchen_sheet.changes.in_course": "{course} · {name}",
     "kitchen_sheet.changes.since_page": "Cambios desde el {date}, {time}",
+    "kitchen_sheet.attempt_closed": "This copy was not saved. Soirely had already confirmed this and blocked the delayed request.",
     "guest_message.notice.subject": "{event}: un mensaje de {hosts}",
     "guest_message.notice.dear": "Hola, {greeting}:",
     "guest_message.notice.body": "Tiene un mensaje de {hosts} sobre el evento {event}. Está en su página.",

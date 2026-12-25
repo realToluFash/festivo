@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Menu\Controller;
 
 use App\Domain\Menu\Kitchen\FinalNumbers;
+use App\Domain\Menu\Kitchen\KitchenCopyAttempts;
 use App\Domain\Menu\Kitchen\KitchenSheet;
 use App\Domain\Menu\Kitchen\KitchenSheetDocument;
 use App\Domain\Menu\Kitchen\KitchenSinceCopy;
 use App\Entity\Event;
+use App\Entity\KitchenCopy;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
@@ -51,6 +53,7 @@ final readonly class KitchenSheetController
         private TranslatorInterface $translator,
         private FinalNumbers $finalNumbers,
         private KitchenCopyRepository $kitchenCopyRepository,
+        private KitchenCopyAttempts $kitchenCopyAttempts,
     ) {
     }
 
@@ -77,21 +80,45 @@ final readonly class KitchenSheetController
         return new JsonResponse(['finalNumbers' => $this->finalNumbers->of($event, $this->names($event))], Response::HTTP_OK, ['Cache-Control' => 'no-store']);
     }
 
-    /** Give final numbers… (sc-30812) and Give the changes… (sc-30692): the sheet as Download PDF makes it now, after a page of the changes once there is an earlier copy, kept as the numbers given. A PDF that cannot be made records nothing. */
+    /** Give final numbers… (sc-30812) and Give the changes… (sc-30692): the sheet as Download PDF makes it now, after a page of the changes once there is an earlier copy, kept as the numbers given. A PDF that cannot be made records nothing. An `Idempotency-Key` that already recorded a copy answers with that copy's PDF and records no second; one the check below closed is refused 409 (sc-209019). */
     #[Route('/api/events/{eventId}/menu/kitchen-sheet/copies', name: 'menu_kitchen_sheet_give', methods: ['POST'])]
     #[InEvent(Permission::MenuManage)]
     public function give(Request $request, string $eventId): Response
     {
         $event = $this->event($eventId);
+        $key = $request->headers->get('Idempotency-Key');
+        $key = null === $key ? null : self::attemptKey($key);
+        $given = null === $key ? null : $this->kitchenCopyAttempts->find($event, $this->user(), $key);
+
+        if (null !== $given) {
+            return $this->copyAsGiven($request, $event, $given);
+        }
+
         $names = $this->names($event);
         $full = $this->kitchenSheet->of($event, true);
         $sheet = $names ? $full : [...$full, 'names' => false, 'allergic' => null];
         $changes = $this->finalNumbers->changes($event, $names, $full);
         $locale = self::locale($request);
         $pdf = $this->made($event, $sheet, $locale, $changes);
-        $this->finalNumbers->record($event, $full, $this->user(), $names, $changes);
+        $this->finalNumbers->record($event, $full, $this->user(), $names, $changes, $key);
 
         return $this->download($pdf, $this->fileName($event, $sheet['asOf'], $locale));
+    }
+
+    /** What became of a press whose answer was lost (sc-209019), by its Idempotency-Key: `saved` with its copy's id, or `notSaved`, final because the same key is refused from then on, even while its PDF is still being made. Either way with the copies as they now stand. */
+    #[Route('/api/events/{eventId}/menu/kitchen-sheet/copies/attempts', name: 'menu_kitchen_sheet_attempt', methods: ['POST'])]
+    #[InEvent(Permission::MenuManage)]
+    public function attempt(Request $request, string $eventId): JsonResponse
+    {
+        $key = self::attemptKey(Input::body($request, Type\shape(['key' => Type\string()]))['key']);
+        $event = $this->event($eventId);
+        $copy = $this->kitchenCopyAttempts->settle($event, $this->user(), $key);
+
+        return new JsonResponse([
+            'state' => null === $copy ? 'notSaved' : 'saved',
+            'copyId' => $copy?->getId()->toRfc4122(),
+            'finalNumbers' => $this->finalNumbers->of($event, $this->names($event)),
+        ], Response::HTTP_OK, ['Cache-Control' => 'no-store']);
     }
 
     /** Download this copy: as given, in the reader's language, "As of" the moment it was given, named for that day. */
@@ -101,11 +128,8 @@ final readonly class KitchenSheetController
     {
         $event = $this->event($eventId);
         $copy = $this->kitchenCopyRepository->findOneInEvent($event, $copyId) ?? throw ApiException::notFound('access.not_found');
-        $names = $this->names($event);
-        $sheet = $this->finalNumbers->sheetOf($copy, $names);
-        $locale = self::locale($request);
 
-        return $this->download($this->made($event, $sheet, $locale, $this->finalNumbers->changesOf($copy, $names)), $this->fileName($event, $sheet['asOf'], $locale));
+        return $this->copyAsGiven($request, $event, $copy);
     }
 
     /** Made when pressed, from the sheet as it is now, in the viewer's language; named for the event and the snapshot's day. */
@@ -118,6 +142,15 @@ final readonly class KitchenSheetController
         $locale = self::locale($request);
 
         return $this->download($this->made($event, $sheet, $locale), $this->fileName($event, $sheet['asOf'], $locale));
+    }
+
+    private function copyAsGiven(Request $request, Event $event, KitchenCopy $copy): Response
+    {
+        $names = $this->names($event);
+        $sheet = $this->finalNumbers->sheetOf($copy, $names);
+        $locale = self::locale($request);
+
+        return $this->download($this->made($event, $sheet, $locale, $this->finalNumbers->changesOf($copy, $names)), $this->fileName($event, $sheet['asOf'], $locale));
     }
 
     /**
@@ -140,6 +173,17 @@ final readonly class KitchenSheetController
             'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $name, 'kitchen-sheet.pdf'),
             'Cache-Control' => 'no-store',
         ]);
+    }
+
+    private static function attemptKey(string $key): string
+    {
+        $key = Str\trim($key);
+
+        if ('' === $key || Str\length($key) > KitchenCopy::IDEMPOTENCY_KEY_MAXIMUM) {
+            throw new ApiException(ErrorCode::IdempotencyKeyRequired, 'guest_message.idempotency_key_invalid');
+        }
+
+        return $key;
     }
 
     private static function locale(Request $request): string
