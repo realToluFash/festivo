@@ -1290,4 +1290,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Suppression d’un compte** (sc-207050). Employez « suppression définitive »
   pour la fin du délai de restauration, « sous forme codée » pour les
   coordonnées conservées afin de bloquer les envois, et « Avis de confidentialité »
-  pour le lien vers la notice.
+  pour le lien vers la notice. Dans la confirmation et l’e-mail, nommez le
+  « journal de sécurité » pour désigner la trace des actions dans Soirely.
