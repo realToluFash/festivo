@@ -1214,7 +1214,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **25 dez. 2026. Partir de um programa anterior** (sc-207077). O **evento de origem** é o
   evento anterior escolhido. Use **duração prevista** para a duração do plano e **duração real**
   para a duração registada. O aviso de conflito menciona a nova pré-visualização quando está
-  disponível.
+  disponível. Se outra pessoa já tiver adicionado itens, o aviso começa por «Durante a sua
+  seleção» para identificar quem estava a escolher. A web e a API usam o mesmo texto.
 
 - **Eliminação dos dados da equipa após um evento** (sc-206833).
   Use «Os dados da equipa foram eliminados» no cartão da web e da aplicação.

@@ -5721,18 +5721,18 @@
     "allLeftOutLine": "Todos os itens foram excluídos. Escolha outro evento ou volte ao programa.",
     "add_one": "Adicionar {{count, number}} item",
     "add_other": "Adicionar {{count, number}} itens",
-    "add_many": "Adicionar {{count, number}} itens",
+    "add_many": "Adicionar {{count, number}} de itens",
     "addNone": "Adicionar itens",
     "tickOne": "Selecione pelo menos um item para adicionar.",
     "adding": "A adicionar…",
     "added_one": "Foi adicionado {{count, number}} item.",
     "added_other": "Foram adicionados {{count, number}} itens.",
-    "added_many": "Foram adicionados {{count, number}} itens.",
+    "added_many": "Foram adicionados {{count, number}} de itens.",
     "notAdded": "Não foi adicionado nenhum item. Não houve alterações. Tente novamente.",
     "unconfirmed": "Não foi possível confirmar se os itens foram adicionados. Tente novamente.",
     "changed": "O programa de origem ou os horários deste evento mudaram. Não foi adicionado nenhum item. Esta é a nova pré-visualização.",
     "gone": "Já não é possível abrir esse programa. Não foi adicionado nenhum item. Escolha outro evento.",
-    "filled": "Outra pessoa adicionou itens a este programa enquanto fazia a seleção. Não foram adicionados itens do evento de origem."
+    "filled": "Durante a sua seleção, outra pessoa adicionou itens a este programa. Não foram adicionados itens do evento de origem."
   },
   "runView": {
     "title": "Alinhamento",
