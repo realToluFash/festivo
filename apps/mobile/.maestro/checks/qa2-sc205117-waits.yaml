@@ -1,0 +1,45 @@
+# sc-205117: the send check's waiting line on ${EV} with SMS alone, WhatsApp alone, then both. ${LINE} is yes when somebody waits, no when nobody does. ${SHOT} names the screenshots, ${ORIENT} the orientation.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: 'messages\.(new|mini)' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- runFlow:
+    when: { visible: { id: messages.new }, notVisible: { id: messages.body } }
+    commands:
+      - tapOn: { id: messages.new }
+      - extendedWaitUntil: { visible: { id: 'messages\.(body|mini)' }, timeout: 20000 }
+      - waitForAnimationToEnd: { timeout: 3000 }
+- runFlow:
+    when: { notVisible: { id: messages.body } }
+    commands:
+      - tapOn: { id: messages.mini }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 20000 }
+- tapOn: { id: messages.body }
+- inputText: 'Dinner starts at seven.'
+- hideKeyboard
+- scrollUntilVisible: { element: { id: messages.channel.sms }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: messages.channel.sms }
+- extendedWaitUntil: { visible: { id: messages.smsReach }, timeout: 20000 }
+- runFlow: { file: qa2-sc205117-shoot.yaml, env: { NAME: '${SHOT}-sms' } }
+- tapOn: { id: messages.check.change }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: messages.body }
+- waitForAnimationToEnd: { timeout: 3000 }
+- hideKeyboard
+- scrollUntilVisible: { element: { id: messages.channel.whatsapp }, direction: UP, timeout: 10000 }
+- tapOn: { id: messages.channel.whatsapp }
+- extendedWaitUntil: { visible: { id: messages.whatsAppReach }, timeout: 20000 }
+- runFlow: { file: qa2-sc205117-shoot.yaml, env: { NAME: '${SHOT}-both' } }
+- tapOn: { id: messages.check.change }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: messages.body }
+- waitForAnimationToEnd: { timeout: 3000 }
+- hideKeyboard
+- scrollUntilVisible: { element: { id: messages.channel.sms }, direction: UP, timeout: 10000 }
+- tapOn: { id: messages.channel.sms }
+- extendedWaitUntil: { notVisible: { id: messages.smsReach }, timeout: 20000 }
+- runFlow: { file: qa2-sc205117-shoot.yaml, env: { NAME: '${SHOT}-whatsapp' } }

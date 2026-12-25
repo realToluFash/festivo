@@ -1,0 +1,8 @@
+# sc-158852: on a phone, ${EV} with no plan offers neither start and keeps sc-4027's card.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: '{{t:seating.noPlanPhone}}', timeout: 40000 }
+- assertNotVisible: { id: 'seating\.startFromLayout' }
+- assertNotVisible: { id: 'seating\.startPlan' }
+- takeScreenshot: card

@@ -1,0 +1,28 @@
+# sc-152731: ${EV}'s Seating on a phone with a colleague at a desk: no presence pills or people stack show.
+# The colleague is the harness's (/colleague?event=${EV}&to=here), taken off again when the check ends.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /colleague?to=gone
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.summary'
+    timeout: 30000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /colleague?event=${EV}&to=here
+- extendedWaitUntil:
+    visible:
+      id: 'never.there'
+    timeout: 10000
+    optional: true
+- assertNotVisible:
+    id: 'seating.person.${output.helper.userId}'
+- assertNotVisible:
+    id: 'seating.people'
+- takeScreenshot: phone-no-presence

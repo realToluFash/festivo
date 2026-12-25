@@ -1,0 +1,37 @@
+# sc-22146: on iOS, Edit details' dates of EVENT (starting 14:00), Starts time card, the wheel scrolled and the card closed by a tap outside; Starts' time no longer shows 14:00.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/edit?at=starts&back=1
+- extendedWaitUntil:
+    visible:
+      id: 'event.edit.dates.startTime'
+    timeout: 30000
+- assertVisible:
+    id: 'event.edit.dates.startTime'
+    text: '.*14:00.*'
+- takeScreenshot: before
+- tapOn:
+    id: 'event.edit.dates.startTime'
+- extendedWaitUntil:
+    visible:
+      id: 'events.pick.done'
+    timeout: 10000
+- swipe:
+    start: 35%, 52%
+    end: 35%, 45%
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'events.pick.done'
+- takeScreenshot: picked
+- tapOn:
+    point: '50%,8%'
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'events.pick.done'
+- assertNotVisible:
+    id: 'event.edit.dates.startTime'
+    text: '.*14:00.*'
+- assertVisible:
+    id: 'event.edit.dates.startTime'
+    text: '.*\d\d:\d\d.*'
+- takeScreenshot: kept

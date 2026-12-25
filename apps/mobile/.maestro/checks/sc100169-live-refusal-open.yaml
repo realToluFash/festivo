@@ -1,0 +1,13 @@
+# sc-100169: open Make live's plan-limit refusal on a hosted draft and stop there, so a stack change (paused, stopped) can be made before Ask an owner is pressed. At ${ORIENT}. Needs ${METRO_URL}, ${ORIENT}, ${DRAFT} a hosted draft with the plan's live events in use; signed in without billing.manage.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${DRAFT}
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
+- tapOn: { id: 'events.card.step' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.confirm' }, timeout: 10000 }
+- tapOn: { id: 'events.makeLive.confirm' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.limit.ask' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal

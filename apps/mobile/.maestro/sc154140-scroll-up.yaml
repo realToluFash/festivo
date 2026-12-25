@@ -1,0 +1,10 @@
+# sc-154140: with the keys up, drag the step in its left margin, outside any field, to scroll it up. Screenshot: scrolled.
+appId: host.exp.Exponent
+---
+- swipe:
+    start: 15%, 12%
+    end: 15%, 55%
+    duration: 350
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: scrolled

@@ -1,0 +1,33 @@
+# sc-1361: Next of ${EV} with a tray in hand: Pause the tray, see it read only, then Carry on.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: 'next.pause'
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: 'next.pause'
+- extendedWaitUntil:
+    visible:
+      id: 'next.carryOn'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: paused-foot
+- scrollUntilVisible:
+    element:
+      id: 'next.paused'
+    direction: UP
+    timeout: 20000
+- assertVisible:
+    id: 'next.paused'
+- takeScreenshot: paused-top
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: paused-mid

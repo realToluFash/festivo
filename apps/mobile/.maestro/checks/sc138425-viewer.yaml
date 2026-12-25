@@ -1,0 +1,18 @@
+# sc-138425: a Can view member, List on ${EV}: rows open and show chairs; chair lines carry no actions and no Seat here shows. Vars: METRO_URL, EV, ORIENT, T1.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.list' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.list' }
+- tapOn: { id: 'seating\.tab\.all' }
+- assertNotVisible: { id: 'seating\.act\.${T1}' }
+- tapOn: { id: 'seating\.row\.${T1}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.chair\.${T1}\.1' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: open
+- tapOn: { id: 'seating\.list\.chair\.${T1}\.1' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.list\.unseat' }
+- assertNotVisible: { id: 'seating\.list\.mark' }
+- takeScreenshot: chair-tapped
