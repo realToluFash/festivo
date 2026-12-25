@@ -55,15 +55,53 @@ function shapeStyle({ round, flatSide, sun, bar, seen, ...box }: Shape): ViewSty
 }
 
 const ON_COVER = tokens.colorInkOnDark;
-const NAME_LINES = 3;
 
+/** The cover says the whole name, however long: nothing is cut. A phone on the day keeps to the name and its status; date, time and venue are a press away, in About this event. */
 export function StageCover({ event, layout }: { event: StageSample; layout: CoverLayout }) {
   const stacked = coverIsStacked(useTextScale());
   const phone = layout === 'phone';
   const across = layout === 'landscape' && !stacked;
   const day = event.stage === 'day';
   const shapes = SHAPES[across ? 'across' : phone && day ? 'day' : 'tall'];
-  const place = day ? event.venue : `${event.when} · ${event.venue}`;
+  const place = [event.when, event.venue].filter((part) => part != null).join(' · ');
+  const name = (
+    <Words
+      size={across ? 26 : 24}
+      line={1.15}
+      weight="bold"
+      ink={ON_COVER}
+      tracking={-0.02}
+      accessible
+      accessibilityRole="header"
+      style={across && styles.grow}
+    >
+      {event.name}
+    </Words>
+  );
+  const pills = (
+    <View style={[styles.pills, across && styles.pillsAcross]}>
+      {event.pills.map((pill) => (
+        <CoverPill key={pill.word} pill={pill} />
+      ))}
+      {event.asOf != null && (
+        <Words
+          size={13}
+          weight="medium"
+          ink={ON_COVER}
+          figures
+          accessible
+          style={phone ? styles.asOfEnd : styles.asOf}
+        >
+          {`As of ${event.asOf}`}
+        </Words>
+      )}
+    </View>
+  );
+  const where = (
+    <Words size={16} weight="medium" ink={ON_COVER} accessible style={across && styles.clear}>
+      {place}
+    </Words>
+  );
 
   return (
     <View style={styles.shadow}>
@@ -79,53 +117,35 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
           <View key={index} style={shapeStyle(shape)} />
         ))}
         <View style={[styles.shade, across && styles.shadeAcross]} />
-        <View style={[styles.words, across && styles.grow]}>
-          <Words
-            size={across ? 26 : 24}
-            line={1.15}
-            weight="bold"
-            ink={ON_COVER}
-            tracking={-0.02}
-            accessible
-            accessibilityRole="header"
-            {...(day ? { numberOfLines: NAME_LINES } : {})}
-            style={!day && styles.name}
-          >
-            {event.name}
-          </Words>
-          {phone && !day && (
-            <>
-              <Words size={15} weight="semibold" ink={ON_COVER} accessible>
-                {event.when}
-              </Words>
-              <Words size={15} ink={ON_COVER} accessible>
-                {event.venue}
-              </Words>
-            </>
-          )}
-          {!phone && (
-            <Words size={16} weight="medium" ink={ON_COVER} accessible>
-              {place}
-            </Words>
-          )}
-        </View>
-        <View style={[styles.pills, across && styles.pillsAcross]}>
-          {event.pills.map((pill) => (
-            <CoverPill key={pill.word} pill={pill} />
-          ))}
-          {event.asOf != null && (
-            <Words
-              size={13}
-              weight="medium"
-              ink={ON_COVER}
-              figures
-              accessible
-              style={phone ? styles.asOfEnd : styles.asOf}
-            >
-              {`As of ${event.asOf}`}
-            </Words>
-          )}
-        </View>
+        {across ? (
+          <>
+            <View style={[styles.lineAcross, styles.clear]}>
+              {name}
+              {pills}
+            </View>
+            {where}
+          </>
+        ) : (
+          <>
+            <View style={styles.words}>
+              {name}
+              {phone && !day && (
+                <>
+                  <Words size={15} weight="semibold" ink={ON_COVER} accessible>
+                    {event.when}
+                  </Words>
+                  {event.venue != null && (
+                    <Words size={15} ink={ON_COVER} accessible>
+                      {event.venue}
+                    </Words>
+                  )}
+                </>
+              )}
+              {!phone && where}
+            </View>
+            {pills}
+          </>
+        )}
       </View>
     </View>
   );
@@ -193,23 +213,23 @@ const styles = StyleSheet.create({
   uprightDay: { gap: tokens.spaceMd },
   across: {
     minHeight: 92,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceXxl,
+    justifyContent: 'center',
+    gap: 3,
     paddingVertical: 18,
     paddingHorizontal: tokens.space3xl,
   },
+  lineAcross: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxl },
+  clear: { marginRight: 150 },
   shade: { ...StyleSheet.absoluteFill, backgroundImage: BOARD.coverShade },
   shadeAcross: { backgroundImage: BOARD.coverShadeAcross },
   words: { gap: tokens.spaceHair },
-  name: { marginBottom: tokens.spaceHair },
   pills: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: tokens.spaceSm,
   },
-  pillsAcross: { marginRight: 150 },
+  pillsAcross: { flexShrink: 0, flexWrap: 'nowrap' },
   pill: {
     minHeight: 28,
     flexDirection: 'row',

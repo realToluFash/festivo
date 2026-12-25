@@ -1,5 +1,5 @@
-import { Fragment, type ReactNode, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Fragment, type ReactNode, type RefObject, useState } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -20,21 +20,30 @@ import {
   type Destination,
   type Figure,
   type NeedRow,
+  type Needs,
   type RowMark,
+  type Run,
+  type SetUp,
+  type SetUpRow,
+  type SetUpStep,
   type Stage,
+  WORDS,
   dayWords,
   figureLines,
   figuresAreRows,
   heardFigure,
   heardNeed,
-  minutesLeft,
+  heardRun,
   needsTone,
+  runLeft,
+  showAllHeard,
+  showAllWords,
   shownNeeds,
   timeWords,
   untilWords,
 } from './overviewStagesRules.ts';
-import type { ComingRow, SetUpRow, StageSample } from './overviewStagesSample.ts';
-import { BOARD, jewelFill } from './overviewStagesTokens.ts';
+import type { ComingRow, StageSample } from './overviewStagesSample.ts';
+import { BOARD, JEWELS, jewelFill } from './overviewStagesTokens.ts';
 
 export type Open = (to: Destination) => void;
 
@@ -48,19 +57,20 @@ const ROW_GLYPH: Record<RowMark, StageGlyph> = {
   nobody: 'userX',
   clock: 'clock',
   seat: 'seat',
+  missed: 'missed',
 };
 
 export function FiguresCard({
   figures,
-  phone,
+  pairs,
   open,
 }: {
   figures: readonly Figure[];
-  phone: boolean;
+  pairs: boolean;
   open: Open;
 }) {
   const rows = figuresAreRows(useTextScale());
-  const lines = rows ? figures.map((figure) => [figure]) : figureLines(figures, phone);
+  const lines = rows ? figures.map((figure) => [figure]) : figureLines(figures, pairs);
 
   return (
     <View style={styles.figuresShadow}>
@@ -71,13 +81,7 @@ export function FiguresCard({
             style={[styles.figureLine, index > 0 && styles.figureUnder]}
           >
             {line.map((figure, at) => (
-              <FigurePart
-                key={figure.key}
-                figure={figure}
-                row={rows}
-                beside={at > 0}
-                onPress={() => open(figure.to)}
-              />
+              <FigurePart key={figure.key} figure={figure} row={rows} beside={at > 0} open={open} />
             ))}
           </View>
         ))}
@@ -90,13 +94,14 @@ function FigurePart({
   figure,
   row,
   beside,
-  onPress,
+  open,
 }: {
   figure: Figure;
   row: boolean;
   beside: boolean;
-  onPress: () => void;
+  open: Open;
 }) {
+  const { to } = figure;
   const label = (
     <Words size={row ? 14 : 13} weight="medium" ink={SECONDARY} style={row && styles.figureLabel}>
       {figure.label}
@@ -107,52 +112,59 @@ function FigurePart({
       {figure.value}
     </Words>
   );
-  const line = (
+  const line = figure.line != null && (
     <Words size={13} ink={SECONDARY} figures>
       {figure.line}
     </Words>
   );
+  const arrow = to != null && <Chevron small />;
+  const inside = row ? (
+    <>
+      <View style={styles.figureWraps}>
+        {label}
+        <View style={styles.figureSaid}>
+          {value}
+          {line}
+        </View>
+      </View>
+      {arrow}
+    </>
+  ) : (
+    <>
+      <View style={styles.figureHead}>
+        {label}
+        {arrow}
+      </View>
+      <View style={styles.figureValue}>
+        {value}
+        {figure.suffix != null && (
+          <Words size={13} weight="medium" ink={SECONDARY}>
+            {figure.suffix}
+          </Words>
+        )}
+      </View>
+      {line}
+    </>
+  );
+  const box = [row ? styles.figureRow : styles.figure, beside && styles.figureBeside];
+  const testID = `demo.overviewStages.figure.${figure.key}`;
+
+  if (to == null)
+    return (
+      <View style={box} accessible accessibilityLabel={heardFigure(figure)} testID={testID}>
+        {inside}
+      </View>
+    );
 
   return (
     <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        row ? styles.figureRow : styles.figure,
-        beside && styles.figureBeside,
-        pressed && styles.pressed,
-      ]}
+      onPress={() => open(to)}
+      style={({ pressed }) => [...box, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={heardFigure(figure)}
-      testID={`demo.overviewStages.figure.${figure.key}`}
+      testID={testID}
     >
-      {row ? (
-        <>
-          <View style={styles.figureWraps}>
-            {label}
-            <View style={styles.figureSaid}>
-              {value}
-              {line}
-            </View>
-          </View>
-          <Chevron small />
-        </>
-      ) : (
-        <>
-          <View style={styles.figureHead}>
-            {label}
-            <Chevron small />
-          </View>
-          <View style={styles.figureValue}>
-            {value}
-            {figure.suffix != null && (
-              <Words size={13} weight="medium" ink={SECONDARY}>
-                {figure.suffix}
-              </Words>
-            )}
-          </View>
-          {line}
-        </>
-      )}
+      {inside}
     </Pressable>
   );
 }
@@ -160,32 +172,27 @@ function FigurePart({
 export function NeedsCard({
   stage,
   needs,
+  offline,
+  startsOpen,
   open,
+  onCover,
   onRetry,
+  coverRef,
 }: {
   stage: Stage;
-  needs: StageSample['needs'];
+  needs: Needs;
+  offline: boolean;
+  startsOpen: boolean;
   open: Open;
+  onCover: (station: string) => void;
   onRetry: () => void;
+  coverRef: RefObject<ViewInstance | null>;
 }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(startsOpen);
   const badge = useMarkSize(22);
-
-  if (needs === 'failed')
-    return (
-      <StageCard foot={4} testID="demo.overviewStages.needs">
-        <CardHeading glyph="inbox" title="Needs you" />
-        <View style={styles.failedRow}>
-          <JewelDisc jewel="ruby" glyph="failed" weight={2.6} />
-          <Words size={16} weight="semibold" accessible style={styles.grow}>
-            The dates did not load.
-          </Words>
-          <TintButton label="Try again" glyph="refresh" onPress={onRetry} />
-        </View>
-      </StageCard>
-    );
-
-  const shown = shownNeeds(stage, needs, all);
+  const shown = shownNeeds(stage, needs.rows, all);
+  const tone = needsTone(needs.rows);
+  const partFailed = needs.failed != null;
 
   return (
     <StageCard foot={4} testID="demo.overviewStages.needs">
@@ -193,20 +200,21 @@ export function NeedsCard({
         glyph="inbox"
         title="Needs you"
         end={
-          shown.allOf != null ? (
-            <AllPill
-              count={shown.allOf}
-              open={all}
-              tone={needsTone(needs)}
-              onPress={() => setAll((now) => !now)}
+          shown.showAll != null ? (
+            <ShowAll
+              shown={shown.rows.length}
+              total={shown.showAll}
+              tone={tone}
+              onPress={() => setAll(true)}
             />
           ) : (
-            needs.length > 0 && (
+            needs.count != null &&
+            needs.count > 0 && (
               <View
                 style={[
                   styles.count,
                   { minWidth: badge, minHeight: badge, borderRadius: badge / 2 },
-                  jewelFill(needsTone(needs)),
+                  jewelFill(tone),
                 ]}
               >
                 <Words
@@ -217,39 +225,48 @@ export function NeedsCard({
                   figures
                   accessible
                 >
-                  {String(needs.length)}
+                  {String(needs.count)}
                 </Words>
               </View>
             )
           )
         }
       />
-      {needs.length === 0 && (
-        <View style={styles.need} accessible accessibilityLabel="Nothing needs you">
+      {needs.rows.length === 0 && !partFailed && (
+        <View style={styles.need} accessible accessibilityLabel={WORDS.nothingNeedsYou}>
           <JewelDisc jewel="emerald" glyph="tick" weight={2.8} />
           <Words size={16} weight="semibold" style={styles.grow}>
-            Nothing needs you
+            {WORDS.nothingNeedsYou}
           </Words>
+        </View>
+      )}
+      {needs.failed != null && (
+        <View style={styles.failedRow}>
+          <JewelDisc jewel="ruby" glyph="failed" weight={2.6} />
+          <Words size={16} weight="semibold" accessible style={styles.grow}>
+            {needs.failed}
+          </Words>
+          <TintButton label="Try again" glyph="refresh" onPress={onRetry} />
         </View>
       )}
       {shown.rows.map((row, index) => (
         <Fragment key={row.key}>
-          {index > 0 && <Hairline inset={40} />}
-          <NeedLine row={row} open={open} />
+          {(index > 0 || partFailed) && <Hairline inset={40} />}
+          <NeedLine row={row} offline={offline} open={open} onCover={onCover} coverRef={coverRef} />
         </Fragment>
       ))}
     </StageCard>
   );
 }
 
-function AllPill({
-  count,
-  open,
+function ShowAll({
+  shown,
+  total,
   tone,
   onPress,
 }: {
-  count: number;
-  open: boolean;
+  shown: number;
+  total: number;
   tone: 'topaz' | 'ruby' | 'violet' | 'emerald';
   onPress: () => void;
 }) {
@@ -258,31 +275,38 @@ function AllPill({
       onPress={onPress}
       style={({ pressed }) => [styles.allTarget, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`All ${count}. ${open ? 'Closes' : 'Opens'} the rest here`}
-      accessibilityState={{ expanded: open }}
+      accessibilityLabel={showAllHeard(shown, total)}
+      accessibilityState={{ expanded: false }}
       testID="demo.overviewStages.all"
     >
       <View style={[styles.all, jewelFill(tone)]}>
         <Words size={13} line={1.2} weight="bold" ink={tokens.colorInkOnDark} figures>
-          {`All ${count}`}
+          {showAllWords(total)}
         </Words>
-        <Glyph name={open ? 'up' : 'down'} size={14} ink={tokens.colorInkOnDark} weight={2.6} />
+        <Glyph name="down" size={14} ink={tokens.colorInkOnDark} weight={2.6} />
       </View>
     </Pressable>
   );
 }
 
-function NeedLine({ row, open }: { row: NeedRow; open: Open }) {
+function NeedLine({
+  row,
+  offline,
+  open,
+  onCover,
+  coverRef,
+}: {
+  row: NeedRow;
+  offline: boolean;
+  open: Open;
+  onCover: (station: string) => void;
+  coverRef: RefObject<ViewInstance | null>;
+}) {
   const under = useTextScale() >= COVER_GOES_UNDER;
   const station = row.cover;
-  const words = (
-    <Pressable
-      onPress={() => open(row.to)}
-      style={({ pressed }) => [styles.need, styles.grow, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={heardNeed(row)}
-      testID={`demo.overviewStages.need.${row.key}`}
-    >
+  const { to } = row;
+  const inside = (
+    <>
       <JewelDisc jewel={row.tone} glyph={ROW_GLYPH[row.mark]} />
       <View style={styles.needWords}>
         <Words size={16} weight="semibold">
@@ -294,60 +318,118 @@ function NeedLine({ row, open }: { row: NeedRow; open: Open }) {
           </Words>
         )}
       </View>
+    </>
+  );
+  const testID = `demo.overviewStages.need.${row.key}`;
+  if (to == null)
+    return (
+      <View style={styles.need} accessible accessibilityLabel={heardNeed(row)} testID={testID}>
+        {inside}
+      </View>
+    );
+
+  const words = (
+    <Pressable
+      onPress={() => open(to)}
+      style={({ pressed }) => [styles.need, styles.grow, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={heardNeed(row)}
+      testID={testID}
+    >
+      {inside}
       {station == null && <Chevron />}
     </Pressable>
   );
   if (station == null) return <View style={styles.row}>{words}</View>;
 
   return (
-    <View style={under ? styles.needUnder : styles.needBeside}>
-      <View style={under ? null : styles.wordsBeside}>{words}</View>
-      <Pressable
-        onPress={() => open('cover')}
-        style={({ pressed }) => [styles.coverTarget, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={`Cover ${station}`}
-        testID="demo.overviewStages.cover.open"
-      >
-        <View style={styles.coverPill}>
-          <Glyph name="arrow" size={15} ink={tokens.colorInkOnDark} weight={2.4} />
-          <Words size={15} weight="semibold" ink={tokens.colorInkOnDark}>
-            Cover
-          </Words>
-        </View>
-      </Pressable>
-    </View>
+    <>
+      <View style={under ? styles.needUnder : styles.needBeside}>
+        <View style={under ? null : styles.wordsBeside}>{words}</View>
+        <Pressable
+          ref={coverRef}
+          onPress={() => onCover(station)}
+          disabled={offline}
+          style={({ pressed }) => [styles.coverTarget, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`Cover ${station}`}
+          accessibilityState={{ disabled: offline }}
+          {...(offline ? { accessibilityHint: WORDS.needsConnection } : {})}
+          testID="demo.overviewStages.cover.open"
+        >
+          <View style={[styles.coverPill, offline && styles.coverOff]}>
+            <Glyph
+              name={offline ? 'wifiOff' : 'arrow'}
+              size={15}
+              ink={offline ? SECONDARY : tokens.colorInkOnDark}
+              weight={2.4}
+            />
+            <Words size={15} weight="semibold" ink={offline ? SECONDARY : tokens.colorInkOnDark}>
+              Cover
+            </Words>
+          </View>
+        </Pressable>
+      </View>
+      {offline && (
+        <Words size={14} line={1.35} ink={SECONDARY} accessible style={styles.needsConnection}>
+          {WORDS.needsConnection}
+        </Words>
+      )}
+    </>
   );
 }
 
-export function SetUpCard({ rows, open }: { rows: NonNullable<StageSample['setUp']>; open: Open }) {
+const STEP: Record<SetUpStep, { label: string; glyph: StageGlyph | null; opens: Destination }> = {
+  makeLive: { label: WORDS.makeLive, glyph: null, opens: 'makeLive' },
+  addHost: { label: WORDS.addHost, glyph: 'plus', opens: 'hosts' },
+  changeDates: { label: WORDS.changeDates, glyph: 'calendar', opens: 'dates' },
+};
+
+export function SetUpCard({ setUp, open }: { setUp: SetUp; open: Open }) {
   const tick = useMarkSize(17);
+  const ready = setUp.needed.length === 0;
+  const { step } = setUp;
 
   return (
     <StageCard testID="demo.overviewStages.setUp">
       <CardHeading glyph="clipboard" title="Set up" />
       <GroupLabel>Needed to go live</GroupLabel>
-      <SetUpRows rows={rows.needed} open={open} />
-      <View style={styles.canWait}>
-        <GroupLabel>Can wait</GroupLabel>
-      </View>
-      <SetUpRows rows={rows.canWait} open={open} />
-      <View style={styles.ready}>
-        <View style={styles.readyWords}>
+      {ready ? (
+        <View style={styles.readyRow}>
           <View style={styles.box}>
             <Glyph name="tick" size={tick} ink={BOARD.colorReady} weight={2.8} />
           </View>
-          <View style={[styles.grow, styles.twoLines]}>
-            <Words size={15} weight="semibold" ink={BOARD.colorReady} accessible>
-              Ready to go live
-            </Words>
-            <Words size={14} line={1.4} ink={SECONDARY} accessible>
-              The venue and a reply date can wait. Guests can’t be invited until this event is live.
-            </Words>
-          </View>
+          <Words size={16} weight="semibold" ink={BOARD.colorReady} accessible style={styles.grow}>
+            Ready to go live
+          </Words>
         </View>
-        <JewelButton label="Make live" onPress={() => open('makeLive')} />
-      </View>
+      ) : (
+        <SetUpRows rows={setUp.needed} open={open} />
+      )}
+      {setUp.canWait.length > 0 && (
+        <>
+          <View style={styles.canWait}>
+            <GroupLabel>Can wait</GroupLabel>
+          </View>
+          <SetUpRows rows={setUp.canWait} open={open} />
+        </>
+      )}
+      {(ready || step != null) && (
+        <View style={ready ? styles.goReady : styles.go}>
+          {ready && (
+            <Words size={14} line={1.4} ink={SECONDARY} accessible>
+              {WORDS.guestsBlocked}
+            </Words>
+          )}
+          {step != null && (
+            <JewelButton
+              label={STEP[step].label}
+              glyph={STEP[step].glyph}
+              onPress={() => open(STEP[step].opens)}
+            />
+          )}
+        </View>
+      )}
     </StageCard>
   );
 }
@@ -361,30 +443,18 @@ function GroupLabel({ children }: { children: string }) {
 }
 
 function SetUpRows({ rows, open }: { rows: readonly SetUpRow[]; open: Open }) {
-  const tick = useMarkSize(17);
-
-  return rows.map((row, index) => (
-    <Fragment key={row.key}>
-      {index > 0 && <Hairline inset={32} />}
-      <Pressable
-        onPress={() => open(row.to)}
-        style={({ pressed }) => [styles.setUpRow, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={[row.label, row.done ? 'done' : 'still open', row.line, row.value]
-          .filter((part) => part != null)
-          .join(', ')}
-        testID={`demo.overviewStages.setUp.${row.key}`}
-      >
-        <View style={styles.box}>
-          {row.done ? (
-            <Glyph name="tick" size={tick} ink={BOARD.colorDone} weight={2.8} />
-          ) : (
+  return rows.map((row, index) => {
+    const { to } = row;
+    const inside = (
+      <>
+        {to != null && (
+          <View style={styles.box}>
             <View style={styles.openRing} />
-          )}
-        </View>
+          </View>
+        )}
         <View style={[styles.grow, styles.oneApart]}>
           <View style={styles.setUpWords}>
-            <Words size={16} weight={row.done ? 'regular' : 'semibold'}>
+            <Words size={16} weight="semibold">
               {row.label}
             </Words>
             {row.value != null && (
@@ -399,32 +469,57 @@ function SetUpRows({ rows, open }: { rows: readonly SetUpRow[]; open: Open }) {
             </Words>
           )}
         </View>
-        <Chevron />
-      </Pressable>
-    </Fragment>
-  ));
+      </>
+    );
+    const said = [row.label, row.line, row.value].filter((part) => part != null).join('. ');
+    const testID = `demo.overviewStages.setUp.${row.key}`;
+
+    return (
+      <Fragment key={row.key}>
+        {index > 0 && <Hairline inset={to == null ? 0 : 32} />}
+        {to == null ? (
+          <View style={styles.setUpRow} accessible accessibilityLabel={said} testID={testID}>
+            {inside}
+          </View>
+        ) : (
+          <Pressable
+            onPress={() => open(to)}
+            style={({ pressed }) => [styles.setUpRow, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={row.heard}
+            testID={testID}
+          >
+            {inside}
+            <Chevron />
+          </Pressable>
+        )}
+      </Fragment>
+    );
+  });
 }
 
 export function ComingUpCard({ event, open }: { event: StageSample; open: Open }) {
-  const finished = event.stage === 'finished';
+  const nothing = event.coming.length === 0;
   const tick = useMarkSize(17);
 
   return (
     <StageCard testID="demo.overviewStages.coming">
       <CardHeading glyph="calendar" title="Coming up" />
-      {finished ? (
+      {nothing ? (
         <>
           <View style={styles.nothing}>
             <View style={styles.box}>
               <Glyph name="tick" size={tick} ink={BOARD.colorReady} weight={2.8} />
             </View>
             <Words size={15} line={1.4} ink={SECONDARY} accessible style={styles.grow}>
-              Nothing coming up. Every date on this event has passed.
+              {WORDS.nothingComing}
             </Words>
           </View>
-          <View style={styles.duplicate}>
-            <TintButton label="Duplicate" glyph="copy" wide onPress={() => open('duplicate')} />
-          </View>
+          {event.stage === 'finished' && event.reader.creates && (
+            <View style={styles.duplicate}>
+              <TintButton label="Duplicate" glyph="copy" wide onPress={() => open('duplicate')} />
+            </View>
+          )}
         </>
       ) : (
         event.coming.map((row, index) => (
@@ -440,7 +535,7 @@ export function ComingUpCard({ event, open }: { event: StageSample; open: Open }
           </Fragment>
         ))
       )}
-      <Hairline inset={finished ? 0 : 36} />
+      <Hairline inset={nothing ? 0 : 36} />
       <OpenRow glyph="events" title="All dates" onPress={() => open('allDates')} />
     </StageCard>
   );
@@ -564,14 +659,14 @@ export function RunCard({
   offlineAsOf,
   open,
 }: {
-  run: NonNullable<StageSample['run']>;
+  run: Run;
   now: string;
   zone: string;
   offlineAsOf: string | null;
   open: Open;
 }) {
-  const left = `${minutesLeft(now, run.ends)} min left`;
-  const nextAt = timeWords(run.nextAt, zone);
+  const left = runLeft(run, now);
+  const topaz = JEWELS.topaz[0];
 
   return (
     <StageCard testID="demo.overviewStages.run">
@@ -579,7 +674,14 @@ export function RunCard({
         glyph="clock"
         title="Run of show"
         end={
-          offlineAsOf == null ? (
+          run.behind > 0 ? (
+            <View style={styles.onTime} accessible accessibilityLabel={`${run.behind} min behind`}>
+              <Glyph name="clock" size={13} ink={topaz} weight={2.6} />
+              <Words size={13} weight="semibold" ink={topaz} figures>
+                {`${run.behind} min behind`}
+              </Words>
+            </View>
+          ) : offlineAsOf == null ? (
             <View style={styles.onTime} accessible accessibilityLabel="On time">
               <Glyph name="tick" size={13} ink={BOARD.colorDone} weight={3} />
               <Words size={13} weight="semibold" ink={BOARD.colorDone}>
@@ -597,33 +699,41 @@ export function RunCard({
         onPress={() => open('runOfShow')}
         style={({ pressed }) => [styles.run, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={`Run of show. Now: ${run.now}, ${left}. Next: ${run.next} at ${nextAt}`}
+        accessibilityLabel={heardRun(run, now, zone)}
         testID="demo.overviewStages.runOfShow"
       >
         <View style={styles.grow}>
-          <View style={styles.runLine}>
-            <Words size={13} weight="semibold" ink={tokens.colorAccent} style={styles.runWhen}>
-              Now
-            </Words>
-            <Words size={16} weight="semibold" style={styles.grow}>
-              {run.now}
-            </Words>
-            <Words size={15} weight="medium" figures>
-              {left}
-            </Words>
-          </View>
-          <Hairline />
-          <View style={styles.runLine}>
-            <Words size={13} weight="semibold" ink={SECONDARY} style={styles.runWhen}>
-              Next
-            </Words>
-            <Words size={16} weight="semibold" style={styles.grow}>
-              {run.next}
-            </Words>
-            <Words size={15} ink={SECONDARY} figures>
-              {nextAt}
-            </Words>
-          </View>
+          {run.now != null && (
+            <View style={styles.runLine}>
+              <Words size={13} weight="semibold" ink={tokens.colorAccent} style={styles.runWhen}>
+                Now
+              </Words>
+              <Words size={16} weight="semibold" style={styles.grow}>
+                {run.now}
+              </Words>
+              {left != null && (
+                <Words size={15} weight="medium" figures>
+                  {left}
+                </Words>
+              )}
+            </View>
+          )}
+          {run.now != null && run.next != null && <Hairline />}
+          {run.next != null && (
+            <View style={styles.runLine}>
+              <Words size={13} weight="semibold" ink={SECONDARY} style={styles.runWhen}>
+                Next
+              </Words>
+              <Words size={16} weight="semibold" style={styles.grow}>
+                {run.next}
+              </Words>
+              {run.nextAt != null && (
+                <Words size={15} ink={SECONDARY} figures>
+                  {timeWords(run.nextAt, zone)}
+                </Words>
+              )}
+            </View>
+          )}
         </View>
         <Chevron />
       </Pressable>
@@ -631,12 +741,12 @@ export function RunCard({
   );
 }
 
-export function ServiceCard({ open }: { open: Open }) {
+export function ServiceCard({ line, open }: { line: string; open: Open }) {
   return (
     <StageCard testID="demo.overviewStages.service">
       <CardHeading glyph="flame" title="Service" />
-      <Words size={14} line={1.4} ink={SECONDARY} accessible style={styles.sentence}>
-        Service hasn’t started
+      <Words size={14} line={1.4} ink={SECONDARY} figures accessible style={styles.sentence}>
+        {line}
       </Words>
       <OpenRow glyph="seat" title="Floor" value="All tables" onPress={() => open('floor')} />
       <Hairline inset={36} />
@@ -686,11 +796,11 @@ export function WentCard({ open }: { open: Open }) {
 
 export function JewelButton({
   label,
-  glyph,
+  glyph = null,
   onPress,
 }: {
   label: string;
-  glyph?: StageGlyph;
+  glyph?: StageGlyph | null;
   onPress: () => void;
 }) {
   return (
@@ -846,7 +956,9 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorAccent,
   },
-  count: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  coverOff: { backgroundColor: BOARD.colorHairline },
+  needsConnection: { marginTop: -3, marginBottom: 9, marginLeft: 40 },
+  count: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7 },
   allTarget: {
     minHeight: tokens.sizeHit,
     justifyContent: 'center',
@@ -890,15 +1002,14 @@ const styles = StyleSheet.create({
     borderColor: SECONDARY,
     borderRadius: tokens.spaceMd,
   },
-  ready: { gap: tokens.spacePillEnd, marginTop: tokens.spaceXxs, marginBottom: tokens.spaceMd },
-  readyWords: {
+  readyRow: {
+    minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: tokens.spaceLg,
-    paddingTop: tokens.spaceLg,
-    borderTopWidth: 1,
-    borderTopColor: BOARD.colorHairline,
   },
+  go: { marginTop: tokens.spaceSm, marginBottom: tokens.spaceMd },
+  goReady: { gap: tokens.spaceLg, marginTop: tokens.spaceXs, marginBottom: tokens.spaceMd },
   nothing: {
     flexDirection: 'row',
     alignItems: 'flex-start',
