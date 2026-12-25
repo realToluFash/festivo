@@ -401,6 +401,7 @@ describe('Cover with the connection lost', () => {
 
 describe('Undo after Cover', () => {
   const placed = (s: WhState) => s.list.map((p) => [p.id, p.station, p.movedFrom]);
+  const covers = (s: WhState) => notHere(s).map((r) => [r.p.id, r.coveredBy]);
 
   it('puts the person and the lead back, drops the row’s cover and says so', () => {
     const start = seed('populated');
@@ -418,7 +419,12 @@ describe('Undo after Cover', () => {
     const once = moveChosen(choose(openCover(seed('populated'), 4), 12));
     const twice = moveChosen(choose(openCover(once, 7), 12));
 
-    expect(placed(undoMove(twice).next)).toEqual(placed(once));
+    const { next } = undoMove(twice);
+
+    expect(covers(once)).toContainEqual([4, ['Samuel Okafor']]);
+    expect(covers(twice)).toContainEqual([7, ['Samuel Okafor']]);
+    expect(placed(next)).toEqual(placed(once));
+    expect(covers(next)).toEqual(covers(once));
   });
 
   it('says when they go back to no station', () => {

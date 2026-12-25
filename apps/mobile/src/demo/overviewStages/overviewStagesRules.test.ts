@@ -1122,7 +1122,7 @@ describe('On the day', () => {
     }
     expect([sent.sheet, sent.toast]).toEqual([
       null,
-      { kind: 'moved', id: 6, from: '', to: 'Bar', move: 1, lead: false },
+      { kind: 'moved', id: 6, covered: 2, from: '', to: 'Bar', move: 1, lead: false },
     ]);
     expect(movedIn(staff, sent)).toBe('ifeoma');
     expect(

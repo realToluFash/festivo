@@ -56,6 +56,8 @@ export type Sheet =
 export interface Moved {
   kind: 'moved';
   id: number;
+  /** The row this move covered: an Undo takes them off that row and no other. */
+  covered: number;
   from: string;
   to: string;
   move: number;
@@ -318,7 +320,7 @@ export function seed(k: WhStateName): WhState {
       person(12).movedFrom = { station: 'Door', at: at(18, 4) };
       person(12).placedBy = 1;
       person(4).coveredBy = [12];
-      s.toast = { kind: 'moved', id: 12, from: 'Door', to: 'Section B', move: 1 };
+      s.toast = { kind: 'moved', id: 12, covered: 4, from: 'Door', to: 'Section B', move: 1 };
       if (k === 'covered') break;
       return { ...moveInStations(s, 12, 'Bar'), toast: s.toast };
     case 'cover_lead':
@@ -337,6 +339,7 @@ export function seed(k: WhStateName): WhState {
       s.toast = {
         kind: 'moved',
         id: 5,
+        covered: 4,
         from: LEAD.station,
         to: 'Section B',
         move: 1,
@@ -361,6 +364,7 @@ export function seed(k: WhStateName): WhState {
       s.toast = {
         kind: 'moved',
         id: SECOND_COVER.id,
+        covered: 4,
         from: SECOND_COVER.from,
         to: 'Section B',
         move: 2,
@@ -891,6 +895,7 @@ export function moveChosen(s: WhState): WhState {
     toast: {
       kind: 'moved',
       id: mover.id,
+      covered: t.id,
       from,
       to: t.station,
       move,
@@ -927,7 +932,7 @@ export function undoMove(s: WhState): { next: WhState; said: string | null } {
   const moved = undoable(s);
   const person = moved == null ? undefined : byId(s, moved.id);
   if (moved == null || person == null) return { next: s, said: null };
-  const { from, lead, move, before } = moved;
+  const { covered, from, lead, move, before } = moved;
   const refusal: UndoRefusal | null =
     person.placedBy !== move
       ? 'movedAgain'
@@ -951,7 +956,9 @@ export function undoMove(s: WhState): { next: WhState; said: string | null } {
     next: {
       ...s,
       leads: lead === true ? { ...s.leads, [from]: person.id } : s.leads,
-      list: s.list.map((q) => (q.id === person.id ? back : withoutCoverer(q, person.id))),
+      list: s.list.map((q) =>
+        q.id === person.id ? back : q.id === covered ? withoutCoverer(q, person.id) : q,
+      ),
       toast: null,
     },
     said: undoneWords(person.name, from === '' ? null : from),
