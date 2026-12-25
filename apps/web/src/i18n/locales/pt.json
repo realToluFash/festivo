@@ -11076,8 +11076,8 @@
         "awaiting": "A aguardar aprovação",
         "declined": "Reembolso recusado",
         "unmade": "Reembolso não efetuado",
-        "download": "Baixar",
-        "downloadName": "Baixar a fatura {{number}}"
+        "download": "Transferir",
+        "downloadName": "Transferir a fatura {{number}}"
       },
       "usage": {
         "meter": "Medidor",
