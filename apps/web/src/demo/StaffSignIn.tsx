@@ -158,8 +158,8 @@ function LinkPage({ state, landing }: { state: LinkState; landing: string }) {
             <Primary
               busy={step.busy !== 'no'}
               onClick={() => {
-                setStep({ ...step, adultWrong: !step.adult, busy: step.adult ? 'busy' : 'no' });
-                if (!step.adult) document.getElementById(ADULT_ID)?.focus();
+                if (step.adult) setStep({ ...step, adultWrong: false, busy: 'busy' });
+                else go({ ...step, adultWrong: true, busy: 'no' }, 'adult');
               }}
             >
               {S.sendCode}
