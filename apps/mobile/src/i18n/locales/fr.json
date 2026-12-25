@@ -3831,6 +3831,28 @@
       "offlineWaiting_many": "Hors ligne depuis {{time}} · {{count, number}} d’arrivées en attente de synchronisation"
     }
   },
+  "kitchenSheet": {
+    "download": "Télécharger le PDF",
+    "making": "Création du PDF",
+    "loading": "Chargement de la fiche cuisine…",
+    "finalNumbers": "Chiffres définitifs",
+    "due": "Date limite des chiffres définitifs",
+    "give": "Donner les chiffres définitifs…",
+    "giveTitle": "Donner les chiffres définitifs à la cuisine",
+    "giveBody": "Téléchargez la fiche cuisine en PDF et remettez-la vous-même à la cuisine. Soirely conserve cette copie comme trace des chiffres donnés et ne l’envoie à personne.",
+    "giveFailed": "Le PDF n’a pas pu être créé, donc rien n’a été enregistré.",
+    "givenKitchen": "Chiffres donnés à la cuisine. Une copie est conservée sur cette page.",
+    "copy": "Donnés à la cuisine le {{date}} à {{time}} par {{name}}",
+    "copyDownload": "Télécharger cette copie",
+    "copyFailed": "La copie n’a pas pu être téléchargée. Réessayez.",
+    "checking": "Checking whether this copy was saved…",
+    "checkFailed": "We could not confirm whether this copy was saved. Check your connection, then select Check again.",
+    "checkAgain": "Check again",
+    "notSaved": "This copy was not saved.",
+    "notSavedOther": "This copy was not saved. Another copy was given to the kitchen on {{date}} at {{time}} by {{name}}.",
+    "whyOff": "Check whether this copy was saved before giving final numbers again.",
+    "loadFailed": "The kitchen sheet could not be loaded. Check your connection and try again."
+  },
   "menuPicks": {
     "kitchenSheet": "Fiche cuisine",
     "downloading": "Téléchargement",

@@ -203,8 +203,10 @@ import type {
 } from './guestMessages.ts';
 import {
   type FinalNumbers,
+  type KitchenCopyAttempt,
   type KitchenSheet,
   asFinalNumbers,
+  asKitchenCopyAttempt,
   asKitchenSheet,
 } from './kitchenSheet.ts';
 import {
@@ -6748,11 +6750,37 @@ export class ApiClient {
     return asFinalNumbers(body?.finalNumbers);
   }
 
-  /** Give final numbers…: the PDF as `kitchenSheetPdf` makes it, recorded as given; 503 records nothing. Refused 403 without menu.manage. */
+  /** Give final numbers…: the PDF as `kitchenSheetPdf` makes it, recorded as given; `service_unavailable` records nothing, then or later. Refused 403 without menu.manage. With a `key`, a lost answer can be asked about with `kitchenCopyAttempt`, which refuses that key 409 once it has said nothing was saved (sc-209019). */
   async giveFinalNumbers(
     eventId: string,
+    key?: string,
+    signal?: AbortSignal,
   ): Promise<{ name: string | null; bytes: Uint8Array<ArrayBuffer> }> {
-    return this.pdfAt(`${this.menuPath(eventId)}/kitchen-sheet/copies`);
+    return this.pdfAt(`${this.menuPath(eventId)}/kitchen-sheet/copies`, {
+      ...(key == null ? {} : { headers: { 'Idempotency-Key': key } }),
+      ...(signal == null ? {} : { signal }),
+    });
+  }
+
+  async kitchenCopyAttempt(
+    eventId: string,
+    key: string,
+    signal?: AbortSignal,
+  ): Promise<KitchenCopyAttempt> {
+    const found = asKitchenCopyAttempt(
+      await this.post<unknown>(
+        `${this.menuPath(eventId)}/kitchen-sheet/copies/attempts`,
+        { key },
+        signal == null ? undefined : { signal },
+      ),
+    );
+
+    if (found == null)
+      throw new Error(
+        'The API answered a kitchen copy attempt in a shape this client does not know. Check KitchenSheetController in services/api.',
+      );
+
+    return found;
   }
 
   /** Download this copy: as given, in the request's language. */
@@ -6767,8 +6795,9 @@ export class ApiClient {
 
   private async pdfAt(
     path: string,
+    init: Pick<RequestOptions, 'headers' | 'signal'> = {},
   ): Promise<{ name: string | null; type: string | null; bytes: Uint8Array<ArrayBuffer> }> {
-    const response = await this.answered(path, { method: 'POST' });
+    const response = await this.answered(path, { ...init, method: 'POST' });
 
     return {
       name: downloadName(response.headers.get('Content-Disposition')),

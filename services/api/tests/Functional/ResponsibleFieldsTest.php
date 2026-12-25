@@ -39,6 +39,7 @@ use App\Entity\GuestWhatsAppConsent;
 use App\Entity\Invitation;
 use App\Entity\JoinOfferDismissal;
 use App\Entity\KitchenCopy;
+use App\Entity\KitchenCopyClosedAttempt;
 use App\Entity\KnownDevice;
 use App\Entity\MealAnswer;
 use App\Entity\Membership;
@@ -170,6 +171,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         Invitation::class . '::invitedBy' => self::HISTORY,
         JoinOfferDismissal::class . '::user' => self::ACCOUNT,
         KitchenCopy::class . '::recordedBy' => self::HISTORY,
+        KitchenCopyClosedAttempt::class . '::recordedBy' => self::HISTORY,
         KnownDevice::class . '::user' => self::ACCOUNT,
         MealAnswer::class . '::chosenBy' => self::HISTORY,
         Membership::class . '::user' => self::MEMBERSHIP,

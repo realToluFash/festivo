@@ -117,6 +117,11 @@ export interface FinalNumbers {
   changes: KitchenChangesSince | null;
 }
 
+/** What became of a press of Give final numbers… whose answer was lost (sc-209019), with the copies as they now stand: `notSaved` is final, as the API refuses that press from then on. */
+export type KitchenCopyAttempt =
+  | { state: 'saved'; copyId: string; finalNumbers: FinalNumbers }
+  | { state: 'notSaved'; finalNumbers: FinalNumbers };
+
 export interface KitchenSheet {
   asOf: string;
   paper: 'a4' | 'letter';
@@ -247,6 +252,18 @@ export function asFinalNumbers(raw: unknown): FinalNumbers {
             lines: list(record(one.changes).lines).flatMap(asChange),
           },
   };
+}
+
+export function asKitchenCopyAttempt(raw: unknown): KitchenCopyAttempt | null {
+  const one = record(raw);
+  if (typeof one.finalNumbers !== 'object' || one.finalNumbers == null) return null;
+  const finalNumbers = asFinalNumbers(one.finalNumbers);
+
+  if (one.state === 'notSaved') return { state: 'notSaved', finalNumbers };
+
+  return one.state === 'saved' && typeof one.copyId === 'string'
+    ? { state: 'saved', copyId: one.copyId, finalNumbers }
+    : null;
 }
 
 export function asKitchenSheet(raw: unknown, final: unknown = null): KitchenSheet | null {
