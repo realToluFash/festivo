@@ -6984,6 +6984,7 @@
     "cantMakeIt": "No puede venir",
     "cantMakeItName": "{{name}}, no puede venir",
     "neededOnly_one": "{{count, number}} person needed",
+    "neededOnly_many": "{{count, number}} people needed",
     "neededOnly_other": "{{count, number}} people needed",
     "removeAskErased": "Its shifts go with it."
   },
