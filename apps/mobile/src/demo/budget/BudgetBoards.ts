@@ -51,6 +51,30 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   reminder_overdue: ['the reminder, overdue', 'Overdue · last reminder; it opens Due now'],
   reminder_mixed: ['the reminder, mixed', '1 overdue, 2 due in the next 3 days'],
   reminder_due: ['the reminder, coming due', '2 due in the next 3 days on one event'],
+  staff_erased: [
+    'staff pay erased',
+    'Staff reads Not counted; the total, per head and Planned exclude staff pay',
+  ],
+  staff_erased_range: ['staff pay erased, a range', 'The same words under two figures'],
+  staff_erased_only: [
+    'staff pay erased, no other cost',
+    'Not counted in place of the total and per head',
+  ],
+  payers_staff_erased: [
+    'payers, staff pay erased',
+    'Each share leaves it out; Not counted where it was all of it',
+  ],
+  payers_staff_erased_only: [
+    'payers, staff pay erased, no other cost',
+    'One payer, and Not counted throughout',
+  ],
+  payer_erased_fixed: [
+    'a payer, a fixed staff amount erased',
+    'Mr and Mrs Obi’s other costs, and no amount for Staff',
+  ],
+  payer_erased_only: ['a payer who covered only staff', 'Their share reads Not counted'],
+  payer_erased_zero: ['a payer left with a cost worth £0', 'A true £0, and Excludes staff pay.'],
+  payer_erased_none: ['a payer with no staff pay', 'Unchanged, with no extra words'],
   payers: ['Who is paying', 'A row per payer with its link’s state'],
   payer_never_sent: ['a payer, never sent', 'Send to Adaeze and Tunde'],
   payer_opened: ['a payer, opened', 'Opened 3 times, Send again'],

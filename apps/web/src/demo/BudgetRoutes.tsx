@@ -5,7 +5,8 @@ import { viewerOf } from './budgetSample.ts';
 import { DECIDE_STATES } from './decide.ts';
 import { DecidePage } from './Decide.tsx';
 import { type SampleEvent } from './events.ts';
-import { PAYERS_STATES } from './payers.ts';
+import { PAYERS_ERASED_STATES, PAYERS_STATES } from './payers.ts';
+import { PayersErasedPage } from './PayersErased.tsx';
 import { PayersPage } from './Payers.tsx';
 import { PLANNING_STATES, PLAN_STATES } from './plan.ts';
 import { PlanPage } from './Plan.tsx';
@@ -31,6 +32,8 @@ export function BudgetEntry({ event }: { event: SampleEvent }) {
     return <NotAvailablePage key={key} event={event} />;
 
   if (PAYERS_STATES.includes(state)) return <PayersPage key={key} event={event} state={state} />;
+  if (PAYERS_ERASED_STATES.includes(state))
+    return <PayersErasedPage key={key} event={event} state={state} />;
   if (SHARE_STATES.includes(state)) return <SharePage key={key} event={event} state={state} />;
   if (PLAN_STATES.includes(state)) return <PlanPage key={key} event={event} state={state} />;
   if (PLANNING_STATES.includes(state))

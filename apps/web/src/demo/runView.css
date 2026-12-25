@@ -136,8 +136,8 @@
   background: var(--colorAccentTint);
 }
 
-.rv-row.is-done td,
-.rv-row.is-done th {
+.rv-row:is(.is-done, .is-skipped) td,
+.rv-row:is(.is-done, .is-skipped) th {
   color: var(--colorInkSecondary);
 }
 
@@ -188,7 +188,7 @@
   overflow-wrap: anywhere;
 }
 
-.rv-row.is-done .rv-title {
+.rv-row:is(.is-done, .is-skipped) .rv-title {
   color: var(--colorInkSecondary);
 }
 
@@ -214,7 +214,7 @@
   color: var(--colorAccentText);
 }
 
-.rv-phase.is-done {
+.rv-phase:is(.is-done, .is-skipped) {
   padding-inline: 0;
   color: var(--colorInkSecondary);
 }

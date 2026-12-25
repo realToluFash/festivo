@@ -12,7 +12,14 @@ import { useLater } from '../useLater.ts';
 import { BudgetCard, BudgetDialog, BudgetShell, OpenMark } from './BudgetParts.tsx';
 import { LINK_WORDS, type LinkState, budgetAt } from './budgetSample.ts';
 import { type SampleEvent } from './events.ts';
-import { type PayerEntry, SEND_MS, type SendKind, bookSource, startOf } from './payers.ts';
+import {
+  type Book,
+  type PayerEntry,
+  SEND_MS,
+  type SendKind,
+  bookSource,
+  startOf,
+} from './payers.ts';
 import { PAYERS_WORDS as W } from './payersWords.ts';
 import './payers.css';
 
@@ -36,6 +43,74 @@ const linkWords = ({ link, passphrase }: Pick<PayerEntry, 'link' | 'passphrase'>
 
 const unsent = (link: LinkState): boolean => link === 'notSent' || link === 'revoked';
 
+/** sc-1300's Send for each payer in the book: its link's state in words, and the foot of its pane. */
+export function useSending(
+  event: SampleEvent,
+  book: Book,
+  first: Pick<Sending, 'payerId' | 'kind'> | null = null,
+  shares = false,
+) {
+  const [links, setLinks] = useState<Links>(() =>
+    Object.fromEntries(
+      book.payers.map((one) => [
+        one.id,
+        one.passphrase === true ? { link: one.link, passphrase: true } : { link: one.link },
+      ]),
+    ),
+  );
+  const [send, setSend] = useState<Sending | null>(first == null ? null : { ...first, n: 0 });
+  const later = useLater();
+  const link = `${window.location.origin}/demo/share/payer`;
+  const linked = (id: string, to: LinkState) =>
+    setLinks((now) => ({ ...now, [id]: { ...linkOf(now, id), link: to } }));
+
+  async function copy(payerId: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(link);
+      setSend((now) => ({ payerId, kind: 'copied', n: (now?.n ?? 0) + 1 }));
+    } catch {
+      setSend((now) => ({ payerId, kind: 'refused', n: (now?.n ?? 0) + 1 }));
+    }
+  }
+
+  function sendPressed(payer: Payer): void {
+    if (send?.payerId === payer.id && send.kind === 'busy') return;
+    const share = () =>
+      shares
+        ? setSend((now) => ({ payerId: payer.id, kind: 'shared', n: (now?.n ?? 0) + 1 }))
+        : void copy(payer.id);
+    if (!unsent(linkOf(links, payer.id).link)) {
+      share();
+
+      return;
+    }
+    setSend((now) => ({ payerId: payer.id, kind: 'busy', n: now?.n ?? 0 }));
+    later(SEND_MS, () => {
+      linked(payer.id, 'sent');
+      share();
+    });
+  }
+
+  return {
+    rowLine: (payer: Payer) => linkWords(linkOf(links, payer.id)),
+    pane: (payer: Payer) => (
+      <SendFoot
+        key={payer.id}
+        payer={payer}
+        link={link}
+        state={linkOf(links, payer.id)}
+        send={send?.payerId === payer.id ? send : null}
+        eventName={event.name}
+        onSend={() => sendPressed(payer)}
+        onShared={() => {
+          setSend(null);
+          if (linkOf(links, payer.id).link === 'notSent') linked(payer.id, 'sent');
+        }}
+      />
+    ),
+  };
+}
+
 /** Who is paying at a desk (sc-91): the product's own screen on the demo's sample data, with sc-1300's Send in the payer's pane. */
 export function PayersPage({ event, state }: { event: SampleEvent; state: string }) {
   const { t } = useTranslation();
@@ -54,48 +129,7 @@ export function PayersPage({ event, state }: { event: SampleEvent; state: string
         }
       : null,
   );
-  const [links, setLinks] = useState<Links>(() =>
-    Object.fromEntries(
-      demo.book.payers.map((one) => [
-        one.id,
-        one.passphrase === true ? { link: one.link, passphrase: true } : { link: one.link },
-      ]),
-    ),
-  );
-  const [send, setSend] = useState<Sending | null>(
-    demo.send == null ? null : { ...demo.send, n: 0 },
-  );
-  const later = useLater();
-  const link = `${window.location.origin}/demo/share/payer`;
-  const linked = (id: string, to: LinkState) =>
-    setLinks((now) => ({ ...now, [id]: { ...linkOf(now, id), link: to } }));
-
-  async function copy(payerId: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(link);
-      setSend((now) => ({ payerId, kind: 'copied', n: (now?.n ?? 0) + 1 }));
-    } catch {
-      setSend((now) => ({ payerId, kind: 'refused', n: (now?.n ?? 0) + 1 }));
-    }
-  }
-
-  function sendPressed(payer: Payer): void {
-    if (send?.payerId === payer.id && send.kind === 'busy') return;
-    const share = () =>
-      demo.shares
-        ? setSend((now) => ({ payerId: payer.id, kind: 'shared', n: (now?.n ?? 0) + 1 }))
-        : void copy(payer.id);
-    if (!unsent(linkOf(links, payer.id).link)) {
-      share();
-
-      return;
-    }
-    setSend((now) => ({ payerId: payer.id, kind: 'busy', n: now?.n ?? 0 }));
-    later(SEND_MS, () => {
-      linked(payer.id, 'sent');
-      share();
-    });
-  }
+  const { rowLine, pane } = useSending(event, demo.book, demo.send, demo.shares);
 
   return (
     <PayersScreen
@@ -132,22 +166,8 @@ export function PayersPage({ event, state }: { event: SampleEvent; state: string
         </BudgetShell>
       )}
       extra={{
-        rowLine: (payer) => linkWords(linkOf(links, payer.id)),
-        renderPane: (payer) => (
-          <SendFoot
-            key={payer.id}
-            payer={payer}
-            link={link}
-            state={linkOf(links, payer.id)}
-            send={send?.payerId === payer.id ? send : null}
-            eventName={event.name}
-            onSend={() => sendPressed(payer)}
-            onShared={() => {
-              setSend(null);
-              if (linkOf(links, payer.id).link === 'notSent') linked(payer.id, 'sent');
-            }}
-          />
-        ),
+        rowLine,
+        renderPane: pane,
       }}
     />
   );

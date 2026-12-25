@@ -54,6 +54,7 @@ export const SW = {
   sections: 'Seating sections',
   sectionsSub:
     'From the seating plan, in its order. A table moved to another section takes its waiters with it.',
+  sectionsSubErased: 'From the seating plan, in its order.',
   sectionsFoot: 'Sections are added, renamed and removed in the seating plan.',
   noSections: 'No sections yet. Once the seating plan has sections, each one appears here.',
   dishes: 'What each station serves',
@@ -100,7 +101,9 @@ export const SW = {
   name: 'Name',
   nameHelp: 'At most 60 characters. Each station on this event has its own name.',
   addNote: 'It starts with nobody on it and serves nothing.',
+  addNoteErased: 'It starts with nothing to serve.',
   renameNote: 'The new name shows on the roster, on each person’s shift and on every tray.',
+  renameNoteErased: 'The new name shows on every tray.',
   addCta: 'Add place',
   saveName: 'Save name',
   blank: 'Enter a name for the station.',
@@ -289,7 +292,7 @@ export function checkName(state: Stations, raw: string, except: string | null): 
 
 let added = 0;
 
-export function addPlace(state: Stations, raw: string): Changed {
+export function addPlace(state: Stations, raw: string, erased = false): Changed {
   added += 1;
   const name = raw.trim();
   const place: Station = {
@@ -303,7 +306,7 @@ export function addPlace(state: Stations, raw: string): Changed {
 
   return {
     state: { ...state, stations: [...placesOf(state), place, ...sectionsOf(state)] },
-    said: `${name} added. Nobody is on it yet.`,
+    said: erased ? `${name} added.` : `${name} added. Nobody is on it yet.`,
   };
 }
 
@@ -541,6 +544,7 @@ export interface StationsStart {
   clock: Date | null;
   /** The courses fired for any table (sc-4009), each with the time of its first fire. */
   fired: Readonly<Record<string, string>>;
+  erased: boolean;
 }
 
 function start(o: Partial<StationsStart> & Pick<StationsStart, 'name' | 'note'>): StationsStart {
@@ -556,7 +560,18 @@ function start(o: Partial<StationsStart> & Pick<StationsStart, 'name' | 'note'>)
     removed: false,
     clock: null,
     fired: {},
+    erased: false,
     ...o,
+  };
+}
+
+function withoutStaff(): Stations {
+  const all = base();
+
+  return {
+    ...all,
+    floor: null,
+    stations: all.stations.map((one) => ({ ...one, people: [], lead: null })),
   };
 }
 
@@ -709,6 +724,21 @@ const STATES = {
       },
       removed: true,
     }),
+  staffErased: () =>
+    start({
+      name: 'The event’s staffing erased: places and what they serve stay',
+      note: 'No people, leads or No station card, and no control to choose anyone.',
+      state: withoutStaff(),
+      erased: true,
+    }),
+  staffErasedReadOnly: () =>
+    start({
+      name: 'The same, without staff.manage',
+      note: 'The plan as text, and the same words.',
+      state: withoutStaff(),
+      erased: true,
+      manage: false,
+    }),
   noFloorLead: () =>
     start({
       name: 'No floor lead',
@@ -745,6 +775,10 @@ function link(state: StationsStateName): DemoLink {
 }
 
 export const STATIONS_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
+  {
+    name: 'Once the event’s staffing is erased (Stations-Erased, sc-206777)',
+    states: (['staffErased', 'staffErasedReadOnly'] as const).map(link),
+  },
   {
     name: 'Stations, places and sections',
     states: (

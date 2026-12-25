@@ -26,6 +26,7 @@ import { withFrom } from '../events/opener.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { SelectRow } from '../SelectRow.tsx';
+import { StaffingErased } from '../StaffingErased.tsx';
 import { COUNTRIES, type Country } from '../countries.ts';
 import { AdultGuidance } from '../staffAge/AdultConfirm.tsx';
 import {
@@ -192,70 +193,72 @@ function WhosHere({ start }: { start: WhStateName }) {
             </View>
           )}
         </Body>
-        <DemoOnly title="Demo only: the board’s switches">
-          {lead && s.lostRead == null && (
-            <>
+        {s.system !== 'staffErased' && (
+          <DemoOnly title="Demo only: the board’s switches">
+            {lead && s.lostRead == null && (
+              <>
+                <SecondaryButton
+                  label="The floor lead moves you to cover Section B"
+                  onPress={() => setS(loseLead(s, 'moved'))}
+                  testID="wh.demo.coverMe"
+                />
+                <SecondaryButton
+                  label="The floor lead makes Joy Okoro Section A’s lead in Stations"
+                  onPress={() => setS(loseLead(s, 'ended'))}
+                  testID="wh.demo.unlead"
+                />
+              </>
+            )}
+            {s.lostRead != null && (
+              <Text size={14} style={styles.secondary} testID="wh.demo.returning">
+                You no longer lead Section A, so this read refuses you. Back to Your night within 10
+                seconds once no sheet is open; a press refused with 403 goes back at once.
+              </Text>
+            )}
+            {dropOne != null && (
               <SecondaryButton
-                label="The floor lead moves you to cover Section B"
-                onPress={() => setS(loseLead(s, 'moved'))}
-                testID="wh.demo.coverMe"
+                label={`Stations moves ${dropOne.name} to Bar`}
+                onPress={() => setS(moveInStations(s, dropOne.id, 'Bar'))}
+                testID="wh.demo.dropCover"
               />
-              <SecondaryButton
-                label="The floor lead makes Joy Okoro Section A’s lead in Stations"
-                onPress={() => setS(loseLead(s, 'ended'))}
-                testID="wh.demo.unlead"
-              />
-            </>
-          )}
-          {s.lostRead != null && (
-            <Text size={14} style={styles.secondary} testID="wh.demo.returning">
-              You no longer lead Section A, so this read refuses you. Back to Your night within 10
-              seconds once no sheet is open; a press refused with 403 goes back at once.
-            </Text>
-          )}
-          {dropOne != null && (
+            )}
             <SecondaryButton
-              label={`Stations moves ${dropOne.name} to Bar`}
-              onPress={() => setS(moveInStations(s, dropOne.id, 'Bar'))}
-              testID="wh.demo.dropCover"
+              label="A push to an event’s page is tapped here"
+              onPress={() => router.push(withFrom('/demo/events/evt-wed-4', 'whosHere') as Href)}
+              testID="wh.demo.push"
             />
-          )}
-          <SecondaryButton
-            label="A push to an event’s page is tapped here"
-            onPress={() => router.push(withFrom('/demo/events/evt-wed-4', 'whosHere') as Href)}
-            testID="wh.demo.push"
-          />
-          <SecondaryButton
-            label="Start again"
-            onPress={() => setS(seed(start))}
-            testID="wh.demo.reset"
-          />
-          <SecondaryButton
-            label="The next person due clocks in"
-            onPress={() => apply(clockIn(s))}
-            testID="wh.demo.clockIn"
-          />
-          <SecondaryButton
-            label={s.epic36 ? 'Epic 36 exists · texting the link' : 'Epic 36 does not exist yet'}
-            onPress={() => setS({ ...s, epic36: !s.epic36 })}
-            testID="wh.demo.epic36"
-          />
-          <SecondaryButton
-            label={s.failNext ? 'The next save fails once · on' : 'Make the next save fail once'}
-            onPress={() => setS({ ...s, failNext: !s.failNext })}
-            testID="wh.demo.fail"
-          />
-          <SecondaryButton
-            label={s.ended ? 'The event has ended' : 'End the event now'}
-            onPress={() => setS({ ...s, ended: true })}
-            testID="wh.demo.end"
-          />
-          <SecondaryButton
-            label={s.system === 'stale' ? 'Come back online' : 'Lose the connection'}
-            onPress={() => setS({ ...s, system: s.system === 'stale' ? 'live' : 'stale' })}
-            testID="wh.demo.online"
-          />
-        </DemoOnly>
+            <SecondaryButton
+              label="Start again"
+              onPress={() => setS(seed(start))}
+              testID="wh.demo.reset"
+            />
+            <SecondaryButton
+              label="The next person due clocks in"
+              onPress={() => apply(clockIn(s))}
+              testID="wh.demo.clockIn"
+            />
+            <SecondaryButton
+              label={s.epic36 ? 'Epic 36 exists · texting the link' : 'Epic 36 does not exist yet'}
+              onPress={() => setS({ ...s, epic36: !s.epic36 })}
+              testID="wh.demo.epic36"
+            />
+            <SecondaryButton
+              label={s.failNext ? 'The next save fails once · on' : 'Make the next save fail once'}
+              onPress={() => setS({ ...s, failNext: !s.failNext })}
+              testID="wh.demo.fail"
+            />
+            <SecondaryButton
+              label={s.ended ? 'The event has ended' : 'End the event now'}
+              onPress={() => setS({ ...s, ended: true })}
+              testID="wh.demo.end"
+            />
+            <SecondaryButton
+              label={s.system === 'stale' ? 'Come back online' : 'Lose the connection'}
+              onPress={() => setS({ ...s, system: s.system === 'stale' ? 'live' : 'stale' })}
+              testID="wh.demo.online"
+            />
+          </DemoOnly>
+        )}
       </ScrollView>
       <Sheet
         open={s.sheet != null}
@@ -345,6 +348,7 @@ function Body({
         <SecondaryButton label={W.backToEvents} onPress={goBack} link testID="wh.notFound.back" />
       </View>
     );
+  if (s.system === 'staffErased') return <StaffingErased toHours testID="wh.staffErased" />;
   if (s.system === 'empty')
     return (
       <View style={styles.block} testID="wh.empty">

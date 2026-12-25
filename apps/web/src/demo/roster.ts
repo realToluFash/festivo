@@ -446,6 +446,8 @@ export interface RosterStart {
   manage: boolean;
   finished: boolean;
   erased: boolean;
+  /** The whole of the event's staffing erased, not only the contact details `erased` covers. */
+  staffErased: boolean;
   draft: Draft;
   pressed: boolean;
   warning: string | null;
@@ -478,6 +480,7 @@ function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): Ro
     manage: true,
     finished: false,
     erased: false,
+    staffErased: false,
     draft: draftOf(null),
     pressed: false,
     warning: null,
@@ -1017,6 +1020,25 @@ const STATES = {
       panel: { kind: 'edit', id: 'kunle' },
       draft: { ...draftOf(byId('kunle')), number: '', email: '' },
     }),
+  staffErased: () =>
+    start({
+      name: 'The event’s staffing erased: where its hours are',
+      note: 'No names, rows, links or numbers, and never Nobody on the staff yet. Hours worked opens the event’s total.',
+      entries: [],
+      finished: true,
+      erased: true,
+      staffErased: true,
+    }),
+  staffErasedReadOnly: () =>
+    start({
+      name: 'The same words without staff.manage',
+      note: 'Nothing here can be changed by anyone, so there is no line about permission.',
+      entries: [],
+      manage: false,
+      finished: true,
+      erased: true,
+      staffErased: true,
+    }),
   nobodyOnShift: () =>
     start({
       name: 'Nobody on a shift yet',
@@ -1367,6 +1389,10 @@ export const ROSTER_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'finishedErased',
       ] as const
     ).map(link),
+  },
+  {
+    name: 'Once the event’s staffing is erased (StaffRoster-Erased, sc-206777)',
+    states: (['staffErased', 'staffErasedReadOnly'] as const).map(link),
   },
   {
     name: 'Adding a person',

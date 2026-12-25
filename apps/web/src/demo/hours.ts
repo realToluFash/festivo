@@ -373,6 +373,11 @@ export const HOURS_STATES = [
   'loading',
   'failed',
   'empty',
+  'staff_erased',
+  'staff_erased_read_only',
+  'staff_erased_no_total',
+  'staff_erased_no_total_read_only',
+  'staff_erased_stale',
 ] as const;
 
 export type HoursState = (typeof HOURS_STATES)[number];
@@ -386,6 +391,10 @@ export interface HoursStart {
   removed: Removed[];
   live: boolean;
   manage: boolean;
+  /** Set once the event's staffing is erased: whether its worked total could be kept. */
+  erased: 'total' | 'noTotal' | null;
+  /** A page left open across the run: the next save is refused, and the erased page follows. */
+  stale: boolean;
   open: { key: string; draft: TimesDraft; pressed: boolean } | null;
 }
 
@@ -413,6 +422,17 @@ function withRemoved(plan: Plan, clocks: Clocks): Pick<HoursStart, 'plan' | 'clo
 }
 
 export function hoursStart(state: HoursState): HoursStart {
+  if (state.startsWith('staff_erased') && state !== 'staff_erased_stale')
+    return {
+      plan: { ...samplePlan(), people: [], shifts: [] },
+      clocks: {},
+      removed: [],
+      live: false,
+      manage: !state.endsWith('read_only'),
+      erased: state.startsWith('staff_erased_no_total') ? 'noTotal' : 'total',
+      stale: false,
+      open: null,
+    };
   const plan = samplePlan();
   const clocks = sampleClocks();
   const rows = rowsOf(plan, clocks);
@@ -421,6 +441,7 @@ export function hoursStart(state: HoursState): HoursStart {
   const leadDraft = draftOf(lead);
   const opened: Partial<Record<HoursState, HoursStart['open']>> = {
     correct: { key: LEAD, draft: leadDraft, pressed: false },
+    staff_erased_stale: { key: LEAD, draft: { ...leadDraft, outTime: '01:15' }, pressed: false },
     correct_in: { key: NO_SHOW, draft: draftOf(noShow), pressed: false },
     correct_blank: { key: LEAD, draft: { ...leadDraft, inTime: '' }, pressed: true },
     correct_order: {
@@ -454,6 +475,8 @@ export function hoursStart(state: HoursState): HoursStart {
     ...(state === 'removed' ? withRemoved(plan, clocks) : {}),
     live: state === 'list_live',
     manage: state !== 'read_only',
+    erased: null,
+    stale: state === 'staff_erased_stale',
     open: opened[state] ?? null,
   };
 }
@@ -475,6 +498,16 @@ export const HOURS_PAGES: readonly { name: string; states: readonly DemoLink[] }
       link('loading', 'Loading'),
       link('failed', 'Cannot load'),
       link('empty', 'Nobody on a shift'),
+    ],
+  },
+  {
+    name: 'Hours worked, once the event’s staffing is erased (StaffHours-Erased, sc-206777)',
+    states: [
+      link('staff_erased', 'The event’s worked total, and nothing for one person'),
+      link('staff_erased_read_only', 'Without staff.manage: the same words'),
+      link('staff_erased_no_total', 'No total: it could show who worked'),
+      link('staff_erased_no_total_read_only', 'No total, without staff.manage: the same words'),
+      link('staff_erased_stale', 'A page left open across the run: Save times is refused'),
     ],
   },
   {

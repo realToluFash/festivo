@@ -41,6 +41,7 @@ export function BudgetShell({
   trail = [],
   told = null,
   without = [],
+  now = NOW,
   children,
 }: {
   event: SampleEvent;
@@ -48,6 +49,7 @@ export function BudgetShell({
   without?: readonly Area[];
   trail?: readonly { label: string; to?: string; onClick?: () => void }[];
   told?: string | null;
+  now?: Date;
   children: (tell: Tell) => ReactNode;
 }) {
   return (
@@ -59,7 +61,7 @@ export function BudgetShell({
             <EventSidebar
               event={event}
               area={area}
-              now={NOW}
+              now={now}
               tell={tell}
               inert={covered}
               without={without}
@@ -442,17 +444,19 @@ export function OpenedActions({
   );
 }
 
-/** A line whose cost comes from elsewhere, opened by its name: its sentence, no rate, no Save; Cancel and Remove, Escape cancels. */
+/** A line whose cost comes from elsewhere, opened by its name: its sentence, no rate, no Save; Cancel and Remove, or Close alone where it cannot be removed. Escape closes it. */
 export function OpenedFixedLine({
   name,
   sentence,
+  whoPays,
   onCancel,
   onRemove,
 }: {
   name: string;
   sentence: string;
+  whoPays?: string;
   onCancel: () => void;
-  onRemove: () => void;
+  onRemove?: () => void;
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -481,9 +485,20 @@ export function OpenedFixedLine({
       <div ref={box} className="bud-opened-cost" role="group" aria-label={name}>
         <p className="bud-opened-name">{name}</p>
         <p className="desk-note">{sentence}</p>
+        {whoPays != null && (
+          <Rows>
+            <li>
+              <BudgetRow title="Who pays" lines={[whoPays]} />
+            </li>
+          </Rows>
+        )}
         <div className="bud-opened-actions">
-          <TextAction ref={cancel} label={W.cancel} onClick={onCancel} />
-          <TextAction label={W.remove} onClick={onRemove} />
+          <TextAction
+            ref={cancel}
+            label={onRemove == null ? W.close : W.cancel}
+            onClick={onCancel}
+          />
+          {onRemove != null && <TextAction label={W.remove} onClick={onRemove} />}
         </div>
       </div>
     </Opened>
