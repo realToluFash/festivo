@@ -1,0 +1,16 @@
+# sc-1300: on the phone, a payer's detail with its link state and the Send bar above the tab bar, top and foot. Needs ${METRO_URL}, ${EV}, ${PAYER}, ${TAG}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'budget\.payer\..*' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'budget.payer.${PAYER}' }, direction: DOWN, timeout: 20000 }
+- tapOn: { id: 'budget.payer.${PAYER}' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'budget.payer.card' }, timeout: 15000 }
+- assertVisible: { id: 'budget.payer.card' }
+- takeScreenshot: ${TAG}-top
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: 'budget.send.${PAYER}' }, timeout: 10000 }
+- takeScreenshot: ${TAG}-foot

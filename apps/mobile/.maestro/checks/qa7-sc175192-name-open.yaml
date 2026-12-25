@@ -1,0 +1,12 @@
+# sc-175192 (qa7): Settings › Your account › Name with " Okafor" added, keyboard hidden, left for a TalkBack double-tap on Save. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/account
+- extendedWaitUntil: { visible: '{{t:account.title}}', timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'account.name' }, timeout: 30000 }
+- tapOn: { id: 'account.name' }
+- tapOn: { id: 'account.name.field' }
+- inputText: ' Okafor'
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'account.name.save' }, timeout: 5000 }
+- takeScreenshot: name-typed

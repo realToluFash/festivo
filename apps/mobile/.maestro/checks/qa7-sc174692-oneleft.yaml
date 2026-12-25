@@ -1,0 +1,29 @@
+# sc-174692: a message with one recipient left, for contrast, in the app: the Messages list, its conversation's receipt, and Who it reached. ${EV2} is the event, ${MSG3} the message, ${ORIENT} the orientation, ${METRO_URL} the bundler.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV2}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG3}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- tapOn:
+    id: 'messages.row.${MSG3}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible: '.*{{t:eventMessages.noRecipientsLeft}}.*'
+- takeScreenshot: thread
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 15000
+- waitForAnimationToEnd
+- assertNotVisible: '.*{{t:eventMessages.noRecipientsLeft}}.*'
+- takeScreenshot: who
