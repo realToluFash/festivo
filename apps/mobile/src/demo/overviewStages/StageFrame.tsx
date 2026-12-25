@@ -10,7 +10,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
-import { Glyph } from '../../components/Glyph.tsx';
+import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { type Anchor, anchorUnder } from '../../components/Summary.tsx';
@@ -30,6 +30,7 @@ import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import type { Open } from './StageCards.tsx';
 import { BarWords, Dots, Mark, type StageGlyph } from './StageMarks.tsx';
+import { type PageAction, pageActions } from './overviewStagesRules.ts';
 import type { StageSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 
@@ -94,7 +95,7 @@ export function StageFrame({
           paddingHorizontal: side,
         }}
       >
-        <TopBar back={layout !== 'landscape'} open={open} />
+        <TopBar back={layout !== 'landscape'} canView={event.canView} open={open} />
       </View>
       {layout === 'portrait' && <AreaStrip onArea={onArea} />}
       {event.offlineAsOf != null && (
@@ -163,7 +164,13 @@ export function StageFrame({
   );
 }
 
-function TopBar({ back, open }: { back: boolean; open: Open }) {
+const PAGE_ACTION: Record<PageAction, { glyph: GlyphName; label: string }> = {
+  edit: { glyph: 'edit', label: 'Edit' },
+  share: { glyph: 'link', label: 'Share' },
+  duplicate: { glyph: 'copy', label: 'Duplicate' },
+};
+
+function TopBar({ back, canView, open }: { back: boolean; canView: boolean; open: Open }) {
   const actions = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
 
@@ -219,26 +226,11 @@ function TopBar({ back, open }: { back: boolean; open: Open }) {
         at={at}
         opener={actions}
         onClose={() => setAt(null)}
-        items={[
-          {
-            glyph: 'edit',
-            label: 'Edit',
-            onPress: () => open('edit'),
-            testID: 'demo.overviewStages.menu.edit',
-          },
-          {
-            glyph: 'link',
-            label: 'Share',
-            onPress: () => open('share'),
-            testID: 'demo.overviewStages.menu.share',
-          },
-          {
-            glyph: 'copy',
-            label: 'Duplicate',
-            onPress: () => open('duplicate'),
-            testID: 'demo.overviewStages.menu.duplicate',
-          },
-        ]}
+        items={pageActions(canView).map((action) => ({
+          ...PAGE_ACTION[action],
+          onPress: () => open(action),
+          testID: `demo.overviewStages.menu.${action}`,
+        }))}
       />
     </View>
   );

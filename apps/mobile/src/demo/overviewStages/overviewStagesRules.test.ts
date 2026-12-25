@@ -26,6 +26,7 @@ import {
   largerTextGrowth,
   minutesLeft,
   needsTone,
+  pageActions,
   pageOf,
   opensAtEnd,
   opensSentence,
@@ -237,6 +238,12 @@ describe('the event overview by stage', () => {
     expect(largerTextGrowth(1.35) * 1.35).toBeCloseTo(1.35);
     expect(largerTextGrowth(2)).toBe(1);
     expect(largerTextGrowth(3.1)).toBe(1);
+  });
+
+  it('offers a Member who can view neither Edit nor Duplicate', () => {
+    expect(pageActions(false)).toEqual(['edit', 'share', 'duplicate']);
+    expect(pageActions(true)).toEqual(['share']);
+    expect(STAGE_STATES.filter((state) => SAMPLES[state].canView)).toEqual(['canView']);
   });
 
   it('keeps every card of a stage in both arrangements', () => {

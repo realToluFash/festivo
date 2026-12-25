@@ -47,6 +47,8 @@ export interface Replies {
 export interface StageSample {
   /** The boards' own wedding, which the demo's other flows are drawn with. */
   wedding: boolean;
+  /** The reader is a Member who can view, so what the role cannot do is not offered. */
+  canView: boolean;
   name: string;
   draft: boolean;
   startsAt: string;
@@ -102,6 +104,7 @@ const TASKS: readonly Task[] = [
 function wedding(now: string, today: string, clock: string, draft = false) {
   return {
     wedding: true,
+    canView: false,
     name: WEDDING_NAME,
     draft,
     startsAt: STARTS,
@@ -197,6 +200,7 @@ const PLANNING: Told = {
 
 const CAN_VIEW: Told = {
   ...PLANNING,
+  canView: true,
   figures: [
     COMING_FIGURE,
     NO_REPLY_FIGURE,

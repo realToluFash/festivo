@@ -1,4 +1,5 @@
 import { daysFrom } from '../../kit/today.ts';
+import { editsIn, readerTakes } from '../events/Reader.ts';
 
 export const STAGE_STATES = [
   'setup',
@@ -18,6 +19,19 @@ export const STAGE_STATES = [
 ] as const;
 
 export type StageState = (typeof STAGE_STATES)[number];
+
+const PAGE_ACTIONS = ['edit', 'share', 'duplicate'] as const;
+
+export type PageAction = (typeof PAGE_ACTIONS)[number];
+
+/** Edit goes to a role holding events.manage and Duplicate to one holding events.create, as in the product; Share is anyone's. */
+export function pageActions(canView: boolean): PageAction[] {
+  return PAGE_ACTIONS.filter((action) =>
+    action === 'edit'
+      ? editsIn(null, canView)
+      : action !== 'duplicate' || !canView || readerTakes('duplicate'),
+  );
+}
 
 export function stageStateOf(name: string | undefined): StageState {
   return STAGE_STATES.find((state) => state === name) ?? 'planning';
