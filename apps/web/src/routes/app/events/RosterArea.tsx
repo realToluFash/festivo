@@ -32,7 +32,7 @@ import { Link } from 'react-router';
 import { api } from '../../../api.ts';
 import { ConfirmDialog } from '../../../components/ConfirmDialog.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
-import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { LayersContext, focusWhenFree, useDeskLayers } from '../../../layers.ts';
 import { type CopyOutcome, copyIssued, plainItem } from '../../../copyIssued.ts';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -53,7 +53,8 @@ import { useStartingCountry } from './useStartingCountry.ts';
 import { SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { EventCrumb } from './EventOverview.tsx';
-import { HoursLink, StaffingErased } from './StaffingErased.tsx';
+import { RefusedPanel } from './SaveRefused.tsx';
+import { HoursLink, STAFFING_ERASED, StaffingErased } from './StaffingErased.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
 import { useBriefing } from './Briefing.tsx';
 import { removalLine } from './notices.ts';
@@ -78,6 +79,7 @@ const FIELD_IDS = {
   email: 'rs-f-email',
   job: 'rs-f-job',
 } as const;
+const TITLE = 'rs-title';
 const BAR_MS = 10_000;
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; plan: StaffPlan };
@@ -243,6 +245,13 @@ export function RosterArea({
   }, [event.id, attempt, answeredAgain]);
   useKeptAsShown(keptKeys.staff(event.id), load.kind === 'loaded' ? load.plan : null);
 
+  /** The page behind a refused save is out of date: what stands now takes its place. */
+  async function closeRefused() {
+    const latest = await api.staffPlan(event.id).catch(() => null);
+    setLoad(latest == null ? { kind: 'failed' } : { kind: 'loaded', plan: latest });
+    focusWhenFree(() => document.getElementById(latest == null ? TITLE : STAFFING_ERASED));
+  }
+
   const topics = useMemo(() => [realtimeTopic('EventStaff', event.id)], [event.id]);
   useHubTopics(
     topics,
@@ -285,7 +294,9 @@ export function RosterArea({
           <MovedHere />
           <header className="gs-top">
             <div className="mn-head">
-              <h1 className="gs-title">{t('roster.title')}</h1>
+              <h1 id={TITLE} className="gs-title" tabIndex={-1}>
+                {t('roster.title')}
+              </h1>
               {!erased && <p className="mn-sub">{t('roster.sub')}</p>}
             </div>
           </header>
@@ -325,6 +336,7 @@ export function RosterArea({
               onStaff={(staff) => setLoad({ kind: 'loaded', plan: { ...load.plan, staff } })}
               onPlan={(plan) => setLoad({ kind: 'loaded', plan })}
               reload={() => setAttempt((n) => n + 1)}
+              onRefusedClose={() => void closeRefused()}
               onConcluded={() => {
                 setAttempt((n) => n + 1);
                 void api.taggedEvent(event.id).then(
@@ -347,6 +359,7 @@ function Roster({
   onStaff,
   onPlan,
   reload,
+  onRefusedClose,
   onConcluded,
 }: {
   event: OrganisationEvent;
@@ -354,6 +367,7 @@ function Roster({
   onStaff: (staff: StaffEntry[]) => void;
   onPlan: (plan: StaffPlan) => void;
   reload: () => void;
+  onRefusedClose: () => void;
   /** The API said the event is over on a page that did not know: the event and the roster are read again, so the page shows the Finished state. */
   onConcluded: () => void;
 }) {
@@ -370,6 +384,7 @@ function Roster({
   const [problems, setProblems] = useState<Problems>({});
   const [warning, setWarning] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [saveRefused, setSaveRefused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [bar, setBar] = useState<string[] | null>(null);
   const [live, setLive] = useState({ text: '', said: 0 });
@@ -411,7 +426,7 @@ function Roster({
     people: staff,
     rules: plan.rules,
     times,
-    manage,
+    manage: manage && !saveRefused,
     finished,
     onEntry: (entry) => relinked(entry),
     onRoster: onStaff,
@@ -708,6 +723,10 @@ function Roster({
       } else if (error instanceof ApiError && error.code === 'staff_number_shared') {
         setWarning(error.problem.sharedWith ?? '');
         focusAfter.current = 'rs-warning';
+      } else if (error instanceof ApiError && error.code === 'staffing_erased') {
+        setSaveRefused(true);
+        setWarning(null);
+        setDraft(draftOf(null, country));
       } else if (error instanceof ApiError && error.code === 'validation_failed') {
         const fields = error.fieldErrors();
         refused({
@@ -766,7 +785,7 @@ function Roster({
   }
 
   const unsent = staff.some((one) => one.mobile != null && staffLinkOwed(one.link));
-  const acts = manage && !finished;
+  const acts = manage && !finished && !saveRefused;
   const owing = acts ? staff.filter(owed).length : 0;
   const summary = acts && owing === 0 ? staffLinkTextSummary(staff) : null;
   const next =
@@ -803,7 +822,7 @@ function Roster({
                 when={stoppedWhen(halt.stop.stoppedAt, event.timeZone, t)}
               />
             )}
-            {staff.length > 0 && briefing.card}
+            {staff.length > 0 && !saveRefused && briefing.card}
             <section className="sn-card">
               <div className="sn-card-top">
                 <div className="sn-card-names">
@@ -830,7 +849,7 @@ function Roster({
                     {t('roster.textLinks', { count: owing })}
                   </button>
                 )}
-                {manage && staff.length > 0 && (
+                {manage && !saveRefused && staff.length > 0 && (
                   <button
                     id="rs-add"
                     type="button"
@@ -855,7 +874,7 @@ function Roster({
                   <Glyph name="staff" size={28} weight={2} />
                   <p className="rs-empty-title">{t('roster.empty')}</p>
                   <p className="mn-sub">{t('roster.emptySub')}</p>
-                  {manage && (
+                  {manage && !saveRefused && (
                     <button
                       id="rs-add"
                       type="button"
@@ -900,6 +919,7 @@ function Roster({
                                 type="button"
                                 className="rs-name"
                                 aria-current={lit === one.id || undefined}
+                                disabled={saveRefused}
                                 onClick={() => open({ kind: 'details', id: one.id })}
                               >
                                 {one.fullName}
@@ -976,7 +996,14 @@ function Roster({
               )}
             </section>
           </div>
-          {panel != null &&
+          {saveRefused && (
+            <RefusedPanel
+              title={t(panel?.kind === 'edit' ? 'roster.edit' : 'roster.add')}
+              onClose={onRefusedClose}
+            />
+          )}
+          {!saveRefused &&
+            panel != null &&
             (panel.kind === 'add' || opened != null) &&
             (manage || panel.kind === 'details') && (
               <aside className="mn-panel" aria-labelledby="sn-panel-title">

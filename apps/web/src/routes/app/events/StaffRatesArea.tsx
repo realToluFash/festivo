@@ -18,7 +18,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { Chevron, RowWords, TextAction } from '../../../components/SettingsParts.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { dateLocale } from '../../../i18n/index.ts';
-import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { LayersContext, focusWhenFree, useDeskLayers } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
 import { useAnsweredAgain } from '../../../tabKept.ts';
@@ -49,7 +49,8 @@ import {
   workedLine,
 } from './staffRatesArea.ts';
 import { MovedHere } from './MovedHere.tsx';
-import { StaffingErased } from './StaffingErased.tsx';
+import { SaveRefused } from './SaveRefused.tsx';
+import { STAFFING_ERASED, StaffingErased } from './StaffingErased.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -68,6 +69,8 @@ interface Draft {
 }
 
 const BLANK: Draft = { kind: 'hourly', typed: '', who: '' };
+
+const TITLE = 'srt-title';
 
 const RULES = ['ruleHourly', 'ruleFlat', 'ruleOpen', 'ruleUnrated'] as const;
 const AFTER_RULES = ['afterScheduled', 'afterWorked', 'afterFlat', 'ruleUnrated'] as const;
@@ -152,6 +155,13 @@ export function StaffRatesArea({ event }: { event: OrganisationEvent }) {
     };
   }, [event.id, attempt, answeredAgain]);
 
+  /** The page behind a refused save is out of date: what stands now takes its place. */
+  async function closeRefused() {
+    const latest = await api.staffRates(event.id).catch(() => null);
+    setLoad(latest == null ? { kind: 'failed' } : { kind: 'loaded', rates: latest });
+    focusWhenFree(() => document.getElementById(latest == null ? TITLE : STAFFING_ERASED));
+  }
+
   return (
     <LayersContext value={layers}>
       <div className="desk ev desk-page ev-page bt">
@@ -187,7 +197,7 @@ export function StaffRatesArea({ event }: { event: OrganisationEvent }) {
           </div>
           <MovedHere />
           <div className="bt-title-row">
-            <h1 className="bt-title" tabIndex={-1}>
+            <h1 id={TITLE} className="bt-title" tabIndex={-1}>
               {t('staffRates.title')}
             </h1>
           </div>
@@ -213,6 +223,7 @@ export function StaffRatesArea({ event }: { event: OrganisationEvent }) {
               rates={load.rates}
               manages={canOn(event, 'budget.manage')}
               onRates={(rates) => setLoad({ kind: 'loaded', rates })}
+              onRefusedClose={() => void closeRefused()}
             />
           )}
         </div>
@@ -242,11 +253,13 @@ function StaffRatesPage({
   rates,
   manages,
   onRates,
+  onRefusedClose,
 }: {
   event: OrganisationEvent;
   rates: StaffRates;
   manages: boolean;
   onRates: (rates: StaffRates) => void;
+  onRefusedClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const language = moneyLanguage(i18n.language);
@@ -258,6 +271,8 @@ function StaffRatesPage({
   const [server, setServer] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ key: string; words: string } | null>(null);
+  const [refused, setRefused] = useState(false);
+  const acts = manages && !refused;
   const [mine, setMine] = useState<Record<string, MineChanged>>({});
   const jobRate = (id: string) => rates.jobs.find((one) => one.id === id)?.rate ?? null;
   const ownRate = (member: string) =>
@@ -314,6 +329,11 @@ function StaffRatesPage({
       setSaid({ key, words });
       back.current = key;
     } catch (error) {
+      if (error instanceof ApiError && error.code === 'staffing_erased') {
+        setRefused(true);
+        setDraft(BLANK);
+        return true;
+      }
       setServer(
         error instanceof ApiError && error.status === 403
           ? t('staffRates.refused', {
@@ -438,7 +458,7 @@ function StaffRatesPage({
           {unrated != null && <p className="srt-line">{unrated}</p>}
         </section>
       )}
-      {manages && firstUnrated != null && panel?.kind !== 'job' && (
+      {acts && firstUnrated != null && panel?.kind !== 'job' && (
         <div className="srt-strip">
           <span className="srt-open" aria-hidden="true" />
           <p>
@@ -466,7 +486,9 @@ function StaffRatesPage({
 
                 return (
                   <li key={job.id} data-srt={jobKey(job.id)}>
-                    {panel?.kind === 'job' && panel.job === job.id ? (
+                    {refused && panel?.kind === 'job' && panel.job === job.id ? (
+                      <RateRefused name={job.name} onClose={onRefusedClose} />
+                    ) : panel?.kind === 'job' && panel.job === job.id ? (
                       <RateEditor
                         name={job.name}
                         question={t('staffRates.howPaid', { job: job.name })}
@@ -502,7 +524,7 @@ function StaffRatesPage({
                         worked={workedLine(t, job) ?? ''}
                         workedCost={job.worked.cost}
                         currency={currency}
-                        {...(manages ? { onOpen: () => open({ kind: 'job', job: job.id }) } : {})}
+                        {...(acts ? { onOpen: () => open({ kind: 'job', job: job.id }) } : {})}
                       />
                     ) : (
                       <BudgetRow
@@ -524,7 +546,7 @@ function StaffRatesPage({
                           )
                         }
                         label={t('staffRates.rowLabel', { name: job.name, rate: rateWords })}
-                        {...(manages
+                        {...(acts
                           ? { open: false, onOpen: () => open({ kind: 'job', job: job.id }) }
                           : {})}
                       />
@@ -543,7 +565,7 @@ function StaffRatesPage({
           <Block
             title={t('staffRates.ownRates')}
             action={
-              manages && panel?.kind !== 'add' ? (
+              acts && panel?.kind !== 'add' ? (
                 <span data-srt="add">
                   <TextAction
                     label={t('staffRates.addOne')}
@@ -554,7 +576,8 @@ function StaffRatesPage({
               ) : undefined
             }
           >
-            {panel?.kind === 'add' && (
+            {refused && panel?.kind === 'add' && <RateRefused onClose={onRefusedClose} />}
+            {!refused && panel?.kind === 'add' && (
               <AddOwn
                 rates={rates}
                 draft={draft}
@@ -583,7 +606,9 @@ function StaffRatesPage({
 
                   return (
                     <li key={key} data-srt={key}>
-                      {panel?.kind === 'own' && panel.member === own.member.id ? (
+                      {refused && panel?.kind === 'own' && panel.member === own.member.id ? (
+                        <RateRefused onClose={onRefusedClose} />
+                      ) : panel?.kind === 'own' && panel.member === own.member.id ? (
                         <RateEditor
                           name={own.member.name}
                           question={t('staffRates.howPaidPerson', { person: own.member.name })}
@@ -619,7 +644,7 @@ function StaffRatesPage({
                           title={own.member.name}
                           lines={ownLines(t, own, theirJob, currency, locale)}
                           end={<Amount value={minorMoney(own.cost, currency, locale)} />}
-                          {...(manages
+                          {...(acts
                             ? {
                                 open: false,
                                 onOpen: () => open({ kind: 'own', member: own.member.id }),
@@ -873,6 +898,23 @@ function RateEditor({
           <TextAction label={t('staffRates.cancel')} onClick={onCancel} />
           <TextAction label={t('staffRates.saveRate')} onClick={save} />
           {extra}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Names the job, never a person: their name was erased with their pay. */
+function RateRefused({ name, onClose }: { name?: string; onClose: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="bt-opened">
+      <div className="bt-opened-in srt-editor">
+        {name != null && <p className="srt-name">{name}</p>}
+        <SaveRefused />
+        <div className="bt-opened-actions">
+          <TextAction label={t('jobs.close')} onClick={onClose} />
         </div>
       </div>
     </div>

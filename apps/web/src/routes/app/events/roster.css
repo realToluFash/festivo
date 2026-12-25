@@ -301,6 +301,12 @@
   text-decoration: underline;
 }
 
+.rs-name:disabled {
+  color: var(--colorInk);
+  text-decoration: none;
+  cursor: default;
+}
+
 .rs-link {
   display: inline-flex;
   align-items: center;

@@ -2568,4 +2568,64 @@ describe('The Schedule once the event’s staffing is erased (sc-206777)', () =>
     expect(await screen.findByLabelText(/^Role/u)).toBeDefined();
     expect(screen.queryByLabelText(/^Owner/u)).toBeNull();
   });
+
+  it('refuses an owner saved from a stale page, then edits the title alone (sc-210538)', async () => {
+    let gone = false;
+    const nobody = { ...DRINKS, ownerName: null };
+    const sent = await onSchedule({
+      'GET /api/events/ev_1/schedule': () =>
+        json({
+          schedule: gone
+            ? schedule([nobody, PHOTOS], { staffingErased: true })
+            : schedule([DRINKS, PHOTOS]),
+        }),
+      'PUT /api/events/ev_1/schedule/items/it_drinks': (body) => {
+        const named = (body as { ownerName: string | null }).ownerName != null;
+        gone = true;
+
+        return named
+          ? problem('staffing_erased', 409)
+          : json({
+              schedule: schedule([{ ...nobody, title: 'Toasts' }, PHOTOS], {
+                staffingErased: true,
+              }),
+              itemId: 'it_drinks',
+            });
+      },
+    });
+    const retitle = (title: string) => {
+      fireEvent.change(document.getElementById('ro-title') as HTMLElement, {
+        target: { value: title },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save item' }));
+    };
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Welcome drinks' }));
+    fireEvent.change(document.getElementById('ro-owner') as HTMLElement, {
+      target: { value: 'Bisi Adeleke' },
+    });
+    retitle('Speeches and toasts');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Not saved. This event’s staff details were erased.');
+    expect(document.activeElement).toBe(alert);
+    const form = screen.getByRole('complementary', { name: 'Edit item' });
+    expect(form.querySelectorAll('input, select, textarea')).toHaveLength(0);
+    expect(form.textContent).not.toMatch(/Bisi|Ebele|Speeches/u);
+    expect(document.querySelectorAll('.ro-top button, .ro-tables table button')).toHaveLength(0);
+    const closes = within(form).getAllByRole('button', { name: 'Close' });
+    expect(within(form).getAllByRole('button')).toEqual(closes);
+    fireEvent.click(closes.at(-1) as HTMLElement);
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
+    );
+    expect(document.body.textContent).not.toMatch(/Ebele|Bisi|Speeches/u);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Welcome drinks' }));
+    expect(document.getElementById('ro-owner')).toBeNull();
+    retitle('Toasts');
+    expect(await screen.findByRole('button', { name: 'Toasts' })).toBeDefined();
+    expect(sent.filter((one) => one.line.startsWith('PUT'))).toHaveLength(2);
+  });
 });
