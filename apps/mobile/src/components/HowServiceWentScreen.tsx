@@ -5,10 +5,11 @@ import {
   type WentCells,
   type WentWords,
   courseCells,
-  declinedCells,
+  declinedTable,
   flagCells,
   formatEventWeekday,
   kitchenCells,
+  nobodyWorked,
   ranOutCells,
   requestCells,
   requestTotal,
@@ -122,6 +123,11 @@ export function HowServiceWentScreen({ eventId, onBack }: { eventId: string; onB
                 {wentHeader(seen.went, words)}
               </Text>
             )}
+            {seen.kind === 'shown' && seen.went.staffErased && (
+              <Text size={15} style={styles.secondary} testID="went.staffErased">
+                {t('howServiceWent.staffErased')}
+              </Text>
+            )}
           </View>
           {seen.kind === 'loading' && <Loading line={t('howServiceWent.loading')} />}
           {seen.kind === 'failed' && (
@@ -179,6 +185,7 @@ interface Shown {
 
 function Cards({ went, ...shown }: Shown & { went: HowServiceWentRead }) {
   const { words } = shown;
+  const declined = declinedTable(went, words);
 
   return (
     <>
@@ -209,7 +216,7 @@ function Cards({ went, ...shown }: Shown & { went: HowServiceWentRead }) {
       <Card id="flags" words={words}>
         <Rows card="flags" rows={went.flags.map((flag) => flagCells(flag, words))} {...shown} />
       </Card>
-      <Card id="sections" words={words}>
+      <Card id="sections" words={words} noted={!went.staffErased}>
         <Sections went={went} {...shown} />
       </Card>
       <Card id="requests" words={words}>
@@ -224,11 +231,7 @@ function Cards({ went, ...shown }: Shown & { went: HowServiceWentRead }) {
             <Text size={17} weight="semibold" accessibilityRole="header">
               {words.say('card.declined')}
             </Text>
-            <Rows
-              card="declined"
-              rows={went.declined.map((row) => declinedCells(row, words))}
-              {...shown}
-            />
+            <Rows card="declined" columns={declined.columns} rows={declined.rows} {...shown} />
           </View>
         )}
       </Card>
@@ -239,10 +242,12 @@ function Cards({ went, ...shown }: Shown & { went: HowServiceWentRead }) {
 function Card({
   id,
   words,
+  noted = true,
   children,
 }: {
   id: Exclude<WentCard, 'declined'>;
   words: WentWords;
+  noted?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -251,9 +256,11 @@ function Card({
         {words.say(`card.${id}`)}
       </Text>
       {children}
-      <Text size={14} style={[styles.secondary, styles.note]}>
-        {words.say(`note.${id}`)}
-      </Text>
+      {noted && (
+        <Text size={14} style={[styles.secondary, styles.note]}>
+          {words.say(`note.${id}`)}
+        </Text>
+      )}
     </View>
   );
 }
@@ -279,9 +286,11 @@ function Rows({
   total,
   notFired = [],
   words,
+  columns = wentColumns(card, words),
   kind,
 }: Shown & {
   card: WentCard;
+  columns?: readonly string[];
   rows: readonly WentCells[];
   total?: WentCells;
   notFired?: readonly boolean[];
@@ -290,7 +299,7 @@ function Rows({
 
   return (
     <RowSet
-      columns={wentColumns(card, words)}
+      columns={columns}
       rows={[
         ...rows.map((cells, at) => ({ cells, look: { notFired: notFired[at] === true } })),
         ...(total == null ? [] : [{ cells: total, look: { strong: true } }]),
@@ -303,6 +312,15 @@ function Rows({
 
 function Sections({ went, words, kind }: Shown & { went: HowServiceWentRead }) {
   if (went.sections.length === 0) return <Empty line={words.say('empty.sections')} />;
+  if (went.staffErased && kind === 'tabletLandscape')
+    return (
+      <Rows
+        card="sections"
+        rows={went.sections.map((section) => sectionRows(section, words).row)}
+        words={words}
+        kind={kind}
+      />
+    );
 
   return (
     <View style={styles.blocks}>
@@ -320,7 +338,7 @@ function Sections({ went, words, kind }: Shown & { went: HowServiceWentRead }) {
               none={words.say('none')}
               kind={kind}
             />
-            {people.length === 0 && (
+            {nobodyWorked(went, section) && (
               <View style={styles.blockIndent}>
                 <Empty line={words.say('empty.nobodyOnSection')} />
               </View>

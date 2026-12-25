@@ -12,10 +12,18 @@ const ADMIN = membership({ role: { id: 'role_2', seededAs: 'administrator', name
 
 const GUESTS = 'To keep a guest list first, use Export on the event’s Guests page.';
 const STAFF = /^Staff data is names, hours for each person/u;
+const SERVED = /^Staff data includes staff names, .* records of who did what during service\./u;
+const REPORT = /^To keep the staff names shown in the service report, open the event on the web\./u;
+const NO_REPORT = /^There is no service report to download\./u;
 const TO_OWNER = /^To keep staff records first, export all data before the run/u;
 const TO_ADMIN = 'To keep staff records first, ask an owner to export all data before the run.';
 
-function due(name: string, guests: boolean, staffing: boolean): RunEvent {
+function due(
+  name: string,
+  guests: boolean,
+  staffing: boolean,
+  report: 'ready' | 'none' | null = null,
+): RunEvent {
   return {
     id: name,
     name,
@@ -23,6 +31,8 @@ function due(name: string, guests: boolean, staffing: boolean): RunEvent {
     ended: 'Friday 24 Oct 2025',
     guests,
     staffing,
+    service: report != null,
+    serviceReport: report === 'ready',
   };
 }
 
@@ -120,6 +130,52 @@ describe('Delete guest data after an event on the fixed run (sc-206777)', () => 
     expect(exportLink()).toBeNull();
     expect(screen.queryByText(TO_OWNER)).toBeNull();
     expect(screen.queryByText(GUESTS)).toBeNull();
+  });
+
+  it.each([
+    ['an Owner', OWNER],
+    ['an Admin', ADMIN],
+  ])(
+    'sends %s to the service report of a service-only event, never to Export all data (sc-207713)',
+    async (_, organisation) => {
+      await onPage(organisation, [due('Terrace lunch', false, false, 'ready')]);
+
+      expect(screen.getByText('Staff data')).toBeDefined();
+      expect(screen.getByText(REPORT)).toBeDefined();
+      expect(
+        screen.getByRole('link', { name: 'How service went, Terrace lunch' }).getAttribute('href'),
+      ).toBe('/app/events/Terrace%20lunch/how-service-went');
+      expect(screen.getByText(SERVED)).toBeDefined();
+      for (const absent of [STAFF, NO_REPORT, GUESTS, TO_OWNER, TO_ADMIN])
+        expect(screen.queryByText(absent)).toBeNull();
+      expect(exportLink()).toBeNull();
+    },
+  );
+
+  it('says there is no report to download, with no way to one, where service never started', async () => {
+    await onPage(OWNER, [due('Lagoon supper', false, false, 'none')]);
+
+    expect(screen.getByText(NO_REPORT)).toBeDefined();
+    expect(screen.getByText(SERVED)).toBeDefined();
+    expect(screen.queryByText(REPORT)).toBeNull();
+    expect(screen.queryByRole('link', { name: /How service went/u })).toBeNull();
+    expect(exportLink()).toBeNull();
+  });
+
+  it('gives each event of a mixed run its own guidance, and Export all data once', async () => {
+    await onPage(OWNER, [
+      due('Guests alone', true, false),
+      due('Everything', true, true, 'ready'),
+      due('Hours alone', false, true),
+    ]);
+
+    expect(screen.getAllByText(REPORT)).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: /^How service went, / })).toHaveLength(1);
+    expect(screen.getByText(GUESTS)).toBeDefined();
+    expect(screen.getByText(SERVED)).toBeDefined();
+    expect(screen.queryByText(STAFF)).toBeNull();
+    expect(screen.getByText(TO_OWNER)).toBeDefined();
+    expect(exportLink()).not.toBeNull();
   });
 
   it.each([

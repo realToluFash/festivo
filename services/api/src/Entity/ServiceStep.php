@@ -4,22 +4,27 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Doctrine\Interfaces\ServiceAttributionInterface;
 use App\Doctrine\Type\MillisecondDateTimeType;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Psl\Dict;
 use Symfony\Component\Uid\Uuid;
 
 /**
  * One step of a service as undo sees it (sc-4005): what it touched as it was before, and what it made, so a step that moved a tray's plates together is undone as one.
  *
- * @phpstan-type Before array{plates: array<string, array<array-key, mixed>>, trays: array<string, array<array-key, mixed>>, items: array<string, array<array-key, mixed>>}
+ * @phpstan-import-type Snapshot from ServicePlate
+ * @phpstan-import-type TrayStep from ServiceTray
+ *
+ * @phpstan-type Before array{plates: array<string, array<array-key, mixed>>, trays: array<string, list<TrayStep>>, items: array<string, array<array-key, mixed>>}
  * @phpstan-type Made array{plates: list<string>, trays: list<string>, items: list<string>}
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'service_steps')]
 #[ORM\Index(name: 'idx_service_step_event', columns: ['event_id', 'at'])]
-class ServiceStep
+class ServiceStep implements ServiceAttributionInterface
 {
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -59,7 +64,7 @@ class ServiceStep
      * @param Before       $before
      * @param Made         $made
      */
-    public function __construct(Event $event, string $kind, array $subjects, array $before, array $made, User $by, DateTimeImmutable $at)
+    public function __construct(Event $event, string $kind, array $subjects, array $before, array $made, ?User $by, DateTimeImmutable $at)
     {
         $this->id = Uuid::v7();
         $this->event = $event;
@@ -117,5 +122,30 @@ class ServiceStep
     public function undo(): void
     {
         $this->undone = true;
+    }
+
+    public function getEvent(): Event
+    {
+        return $this->event;
+    }
+
+    public function clearAttribution(): void
+    {
+        $this->by = null;
+        $this->before = self::unattributed($this->before);
+    }
+
+    /**
+     * @param Before $before
+     *
+     * @return Before
+     */
+    public static function unattributed(array $before): array
+    {
+        return [
+            'plates' => Dict\map($before['plates'], static fn (array $plate): array => [...$plate, 'steps' => ServicePlate::unattributedSteps($plate['steps']), 'sentBack' => ServicePlate::unattributedSentBack($plate['sentBack'])]),
+            'trays' => Dict\map($before['trays'], ServiceTray::unattributed(...)),
+            'items' => Dict\map($before['items'], static fn (array $item): array => [...$item, 'changedBy' => null]),
+        ];
     }
 }

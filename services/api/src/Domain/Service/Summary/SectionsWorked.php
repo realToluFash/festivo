@@ -101,7 +101,7 @@ final readonly class SectionsWorked
      */
     private function people(Night $night, Closure $at, array $plates, array $requests): array
     {
-        if ($night->event->isStaffingErased()) {
+        if ($night->event->isStaffingErased() || $night->event->isServiceAttributionErased()) {
             return [];
         }
 
@@ -134,6 +134,10 @@ final readonly class SectionsWorked
             $section = $at($plate->table) ?? 'gone';
 
             foreach ($plate->ticks() as $tick) {
+                if (null === $tick['by']) {
+                    continue;
+                }
+
                 $worked[$section][$tick['by']] ??= [];
 
                 if (isset($served[$section][$plate->guest])) {
@@ -144,7 +148,11 @@ final readonly class SectionsWorked
         }
 
         foreach ($night->trays as $tray) {
-            $worked[$at($tray->getTableKey()) ?? 'gone'][$tray->getSteps()[0]['by']]['trays'][] = true;
+            $by = $tray->getSteps()[0]['by'];
+
+            if (null !== $by) {
+                $worked[$at($tray->getTableKey()) ?? 'gone'][$by]['trays'][] = true;
+            }
         }
 
         foreach ($requests as $request) {

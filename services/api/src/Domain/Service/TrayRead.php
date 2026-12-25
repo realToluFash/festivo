@@ -72,7 +72,7 @@ final readonly class TrayRead
     /**
      * @param Closure(?User): string $nameOf
      *
-     * @return array{at: string, by: array{id: string, name: string}}|null
+     * @return array{at: string, by: array{id: string, name: string}|null}|null
      */
     private function paused(ServiceTray $tray, Closure $nameOf): ?array
     {
@@ -88,7 +88,7 @@ final readonly class TrayRead
     /**
      * @param Closure(?User): string $nameOf
      *
-     * @return array{at: string, by: array{id: string, name: string}}|null who gave the tray to its waiter, for "Given to you by {lead}" on Next (sc-34107)
+     * @return array{at: string, by: array{id: string, name: string}|null}|null who gave the tray to its waiter, for "Given to you by {lead}" on Next (sc-34107)
      */
     private function given(ServiceTray $tray, Closure $nameOf): ?array
     {
@@ -98,16 +98,58 @@ final readonly class TrayRead
     }
 
     /**
-     * @param array{at: string, by: string, ...} $step
-     * @param Closure(?User): string             $nameOf
+     * @param array{at: string, by: ?string, ...} $step
+     * @param Closure(?User): string              $nameOf
      *
-     * @return array{at: string, by: array{id: string, name: string}}
+     * @return array{at: string, by: array{id: string, name: string}|null}
      */
     private function step(ServiceTray $tray, array $step, Closure $nameOf): array
     {
-        $by = $tray->getWaiterId() === $step['by'] ? $tray->getWaiter() : $this->userRepository->find(Uuid::fromString($step['by']));
+        return ['at' => $step['at'], 'by' => $this->stepBy($tray, $step, $nameOf)];
+    }
 
-        return ['at' => $step['at'], 'by' => ['id' => $step['by'], 'name' => $nameOf($by)]];
+    /**
+     * @param array{by: ?string, ...} $step
+     * @param Closure(?User): string  $nameOf
+     *
+     * @return array{id: string, name: string}|null none once who took it is erased (sc-207713)
+     */
+    public function stepBy(ServiceTray $tray, array $step, Closure $nameOf): ?array
+    {
+        if (null === $step['by']) {
+            return null;
+        }
+
+        $waiter = $tray->getWaiter();
+        $by = $waiter?->getId()->toRfc4122() === $step['by'] ? $waiter : $this->userRepository->find(Uuid::fromString($step['by']));
+
+        return ['id' => $step['by'], 'name' => $nameOf($by)];
+    }
+
+    /**
+     * @param Closure(?User): string $nameOf
+     *
+     * @return array{id: string, name: string}|null none once the event's service names are erased (sc-207713), and a former member once only their account is deleted (sc-206806)
+     */
+    public static function waiter(ServiceTray $tray, Closure $nameOf): ?array
+    {
+        $waiter = $tray->getWaiter();
+
+        if (null === $waiter && $tray->getEvent()->isServiceAttributionErased()) {
+            return null;
+        }
+
+        return ['id' => $waiter?->getId()->toRfc4122() ?? '', 'name' => $nameOf($waiter)];
+    }
+
+    /**
+     * @param Closure(?User): string $nameOf
+     *
+     * @return array{id: string, name: string}|null
+     */
+    public static function person(?User $user, Closure $nameOf): ?array
+    {
+        return null === $user ? null : ['id' => $user->getId()->toRfc4122(), 'name' => $nameOf($user)];
     }
 
     /**
@@ -133,7 +175,7 @@ final readonly class TrayRead
             'id' => $tray->getId()->toRfc4122(),
             'courseId' => $tray->getCourse()->getId()->toRfc4122(),
             'table' => $tray->getTableKey(),
-            'waiter' => ['id' => $tray->getWaiterId(), 'name' => $nameOf($tray->getWaiter())],
+            'waiter' => self::waiter($tray, $nameOf),
             'plates' => Vec\map($plates, static fn (ServicePlate $plate): string => $plate->getId()->toRfc4122()),
             'stops' => Vec\map(
                 Vec\filter($stops, static fn (array $stop): bool => $stop['id'] === $passId || isset($marks[$stop['id']])),

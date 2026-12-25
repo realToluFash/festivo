@@ -50,6 +50,10 @@ cannot be sent, it is not tried again.
 | What a device was answered on the day's service screens        | The account's id is cleared; the name stays as it was answered       | 24 hours                                           |
 | An invitation still open, sent to them by another organisation | As it was, because it is the organisation's to withdraw              | Its own expiry and clean-up (sc-207053, sc-206888) |
 
+A service record with no waiter is a former member's until the retention run erases the event's
+service names (`events.service_attribution_erased_at`, sc-207713). From then on it names nobody.
+`TrayRead::waiter()` tells the two apart.
+
 A new table that names a person needs a decision here. A foreign key to `users` says what
 becomes of the link; a copied name has to be added to `AccountRemover::NAMED`, and an id
 inside JSON to `AccountRemover::INSIDE`, because no constraint covers either.

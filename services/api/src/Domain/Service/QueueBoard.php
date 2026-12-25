@@ -141,7 +141,7 @@ final readonly class QueueBoard
             'owedSince' => $owedSince[0] ?? null,
             'owed' => Iter\count($owed),
             'served' => [] !== $orders && Iter\all($orders, static fn (ServicePlate $plate): bool => PlateStage::Served === $plate->getStage()),
-            'trays' => Vec\values(Dict\from_entries(Vec\map(Vec\values($onTrays), static fn (ServiceTray $tray): array => [$tray->getWaiterId(), ['id' => $tray->getWaiterId(), 'name' => $nameOf($tray->getWaiter())]]))),
+            'trays' => Vec\values(Dict\unique_by(Vec\filter_nulls(Vec\map(Vec\values($onTrays), static fn (ServiceTray $tray): ?array => TrayRead::waiter($tray, $nameOf))), static fn (array $waiter): string => $waiter['id'])),
             'course' => [
                 'due' => Iter\count($ofCourse),
                 'served' => $counts['stages'][PlateStage::Served->value] ?? 0,
@@ -174,7 +174,12 @@ final readonly class QueueBoard
                 continue;
             }
 
-            $id = $tray->getWaiterId();
+            $id = $tray->getWaiter()?->getId()->toRfc4122();
+
+            if (null === $id) {
+                continue;
+            }
+
             $carrying[$id] ??= ['table' => $tray->getTableKey(), 'plates' => Iter\count(Vec\filter($plates, static fn (ServicePlate $one): bool => $one->getTray() === $tray && self::isCarried($one, $stateOf($one))))];
         }
 

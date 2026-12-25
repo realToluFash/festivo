@@ -51,6 +51,7 @@ import {
   questionOf,
   reasonFault,
   releasedWords,
+  reportWords,
 } from './deleteGuestData.ts';
 import { DATA_AND_CONTROL } from './ExportAllData.tsx';
 import { useGuestDataRetention } from './useGuestDataRetention.ts';
@@ -334,7 +335,9 @@ function Loaded({
           <Head title={t('guestData.nextRun', { when: page.nextRun.written })} />
           <NextRun
             run={page.nextRun.events}
-            linesOf={(event) => (fixed ? [ended(event), dueWords(t, event)] : [ended(event)])}
+            linesOf={(event) =>
+              fixed ? [ended(event), dueWords(t, event), ...reportWords(t, event)] : [ended(event)]
+            }
             busy={busy}
             onHold={
               fixed
@@ -351,9 +354,15 @@ function Loaded({
           {fixed && page.nextRun.events.some((event) => event.guests) && (
             <p className="desk-foot">{t('guestData.exportFirst')}</p>
           )}
+          {fixed && page.nextRun.events.some((event) => event.staffing || event.service) && (
+            <p className="desk-foot">
+              {page.nextRun.events.some((event) => event.service)
+                ? t('guestData.staffServiceGone')
+                : t('guestData.staffGone')}
+            </p>
+          )}
           {fixed && page.nextRun.events.some((event) => event.staffing) && (
             <>
-              <p className="desk-foot">{t('guestData.staffGone')}</p>
               <p className="desk-foot">
                 {page.ownerChanges ? t('guestData.staffOwner') : t('guestData.staffAdmin')}
               </p>
@@ -557,8 +566,18 @@ function NextRun({
   return (
     <ul className="desk-rows">
       {run.map((event) => (
-        <li key={event.id} className="desk-row">
+        <li key={event.id} className="desk-row data-run">
           <RowWords title={event.name} lines={linesOf(event)} />
+          {onHold == null && event.service && event.serviceReport && (
+            <Link
+              className="desk-text"
+              aria-label={t('guestData.openServiceReportLabel', { event: event.name })}
+              to={`/app/events/${encodeURIComponent(event.id)}/how-service-went`}
+            >
+              {t('guestData.openServiceReport')}
+              <Glyph name="chevron" size={16} weight={2.4} />
+            </Link>
+          )}
           {onHold != null && (
             <button
               type="button"

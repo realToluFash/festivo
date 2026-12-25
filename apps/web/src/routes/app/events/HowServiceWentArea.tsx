@@ -5,10 +5,11 @@ import {
   type WentCells,
   type WentWords,
   courseCells,
-  declinedCells,
+  declinedTable,
   flagCells,
   formatEventWeekday,
   kitchenCells,
+  nobodyWorked,
   ranOutCells,
   requestCells,
   requestTotal,
@@ -121,6 +122,9 @@ export function HowServiceWentArea({
               {load.kind === 'loaded' && (
                 <p className="went-line">{wentHeader(load.read, words)}</p>
               )}
+              {load.kind === 'loaded' && load.read.staffErased && (
+                <p className="went-gone">{t('howServiceWent.staffErased')}</p>
+              )}
             </div>
             <button
               ref={button}
@@ -196,26 +200,28 @@ function Loading({ line }: { line: string }) {
 function Card({
   id,
   words,
+  noted = true,
   children,
 }: {
   id: Exclude<WentCard, 'declined'>;
   words: WentWords;
+  noted?: boolean;
   children: ReactNode;
 }) {
   return (
     <section className="went-card" aria-labelledby={`went-${id}`}>
       <h2 id={`went-${id}`}>{words.say(`card.${id}`)}</h2>
       {children}
-      <p className="went-note">{words.say(`note.${id}`)}</p>
+      {noted && <p className="went-note">{words.say(`note.${id}`)}</p>}
     </section>
   );
 }
 
-function Columns({ card, words }: { card: WentCard; words: WentWords }) {
+function Columns({ columns }: { columns: readonly string[] }) {
   return (
     <thead>
       <tr>
-        {wentColumns(card, words).map((column) => (
+        {columns.map((column) => (
           <th key={column} scope="col">
             {column}
           </th>
@@ -269,18 +275,20 @@ function Table({
   card,
   rows,
   words,
+  columns = wentColumns(card, words),
   total,
 }: {
   card: WentCard;
   rows: readonly WentCells[];
   words: WentWords;
+  columns?: readonly string[];
   total?: WentCells;
 }) {
   if (rows.length === 0) return <p className="went-empty">{words.say(`empty.${card}`)}</p>;
 
   return (
     <table className="went-table">
-      <Columns card={card} words={words} />
+      <Columns columns={columns} />
       <tbody>
         {rows.map((cells, at) => (
           <Row key={at} cells={cells} />
@@ -296,11 +304,13 @@ function Table({
 }
 
 function Cards({ read, words }: { read: HowServiceWentRead; words: WentWords }) {
+  const declined = declinedTable(read, words);
+
   return (
     <>
       <Card id="courses" words={words}>
         <table className="went-table">
-          <Columns card="courses" words={words} />
+          <Columns columns={wentColumns('courses', words)} />
           <tbody>
             {read.courses.map((course) => (
               <Row
@@ -337,7 +347,7 @@ function Cards({ read, words }: { read: HowServiceWentRead; words: WentWords }) 
       <Card id="flags" words={words}>
         <Table card="flags" rows={read.flags.map((flag) => flagCells(flag, words))} words={words} />
       </Card>
-      <Card id="sections" words={words}>
+      <Card id="sections" words={words} noted={!read.staffErased}>
         <Sections read={read} words={words} />
       </Card>
       <Card id="requests" words={words}>
@@ -350,11 +360,7 @@ function Cards({ read, words }: { read: HowServiceWentRead; words: WentWords }) 
         {read.requests.length > 0 && (
           <div className="went-course">
             <h3>{words.say('card.declined')}</h3>
-            <Table
-              card="declined"
-              rows={read.declined.map((row) => declinedCells(row, words))}
-              words={words}
-            />
+            <Table card="declined" columns={declined.columns} rows={declined.rows} words={words} />
           </div>
         )}
       </Card>
@@ -368,20 +374,21 @@ function Sections({ read, words }: { read: HowServiceWentRead; words: WentWords 
 
   return (
     <table className="went-table">
-      <Columns card="sections" words={words} />
+      <Columns columns={wentColumns('sections', words)} />
       {read.sections.map((section) => {
         const { id, row, people } = sectionRows(section, words);
 
         return (
           <tbody key={id}>
             <Row cells={row} />
-            {people.length === 0 ? (
+            {nobodyWorked(read, section) && (
               <tr className="went-person">
                 <td colSpan={row.length}>{words.say('empty.nobodyOnSection')}</td>
               </tr>
-            ) : (
-              people.map((cells, at) => <Row key={at} cells={cells} inside={String(row[0])} />)
             )}
+            {people.map((cells, at) => (
+              <Row key={at} cells={cells} inside={String(row[0])} />
+            ))}
           </tbody>
         );
       })}

@@ -50,6 +50,10 @@ class GuestDataRetention
     #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
     private array $runStaffingEventIds = [];
 
+    /** @var list<string> those its notice named for who did what during service (sc-207713); a run noticed before that was covered names none */
+    #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
+    private array $runServiceEventIds = [];
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $leftEnterpriseAt = null;
 
@@ -102,6 +106,12 @@ class GuestDataRetention
         return $this->runStaffingEventIds;
     }
 
+    /** @return list<string> */
+    public function getRunServiceEventIds(): array
+    {
+        return $this->runServiceEventIds;
+    }
+
     public function getLeftEnterpriseAt(): ?DateTimeImmutable
     {
         return $this->leftEnterpriseAt;
@@ -116,12 +126,14 @@ class GuestDataRetention
     /**
      * @param list<string> $guestEventIds
      * @param list<string> $staffingEventIds
+     * @param list<string> $serviceEventIds
      */
-    public function schedule(DateTimeImmutable $runAt, array $guestEventIds, array $staffingEventIds = []): void
+    public function schedule(DateTimeImmutable $runAt, array $guestEventIds, array $staffingEventIds = [], array $serviceEventIds = []): void
     {
         $this->runAt = $runAt;
         $this->runEventIds = $guestEventIds;
         $this->runStaffingEventIds = $staffingEventIds;
+        $this->runServiceEventIds = $serviceEventIds;
         $this->leftEnterpriseAt = null;
     }
 
@@ -130,6 +142,7 @@ class GuestDataRetention
         $this->runAt = null;
         $this->runEventIds = [];
         $this->runStaffingEventIds = [];
+        $this->runServiceEventIds = [];
     }
 
     /** Enterprise's own setting from now on, Off by default: the fixed period's next run is cancelled. */

@@ -15,6 +15,7 @@ use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Psl\Dict;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -34,6 +35,19 @@ use Symfony\Component\Uid\Uuid;
  */
 final readonly class ServiceTaps
 {
+    /** Every field of an answer or a refusal that says who did something. */
+    private const array ACTORS = ['by', 'waiter', 'changedBy', 'availableBy', 'givenBy', 'takenBy', 'from', 'to'];
+
+    /** Every field of an answer that lists who the roster has somewhere, which goes with the staffing. */
+    private const array ROSTERED = ['people', 'cooks'];
+
+    /** What a refusal that names a person says once they are erased. */
+    private const array UNNAMED = [
+        'service.tray_not_yours' => 'service.tray_not_yours_unnamed',
+        'service.tray_given' => 'service.tray_given_unnamed',
+        'service.item_run_out' => 'service.item_run_out_unnamed',
+    ];
+
     public function __construct(
         private ServiceTapRepository $serviceTapRepository,
         private Connection $connection,
@@ -60,7 +74,7 @@ final readonly class ServiceTaps
         $this->connection->executeStatement('SELECT pg_advisory_lock(hashtextextended(:hold, 0))', ['hold' => $hold]);
 
         try {
-            $earlier = $this->earlier($by, $sent);
+            $earlier = $this->earlier($event, $by, $sent);
 
             if (null !== $earlier) {
                 return $earlier;
@@ -95,8 +109,8 @@ final readonly class ServiceTaps
         return (int) $this->connection->fetchOne('SELECT COUNT(*) FROM service_taps WHERE made_at < :since', ['since' => $this->since()->format('Y-m-d H:i:s')]);
     }
 
-    /** The first answer to the same key, for the device that never heard it; the same key on a different request is a 422. */
-    private function earlier(User $by, IdempotencyKey $sent): ?JsonResponse
+    /** The first answer to the same key, for the device that never heard it, naming nobody once who did what is erased (sc-207713); the same key on a different request is a 422. */
+    private function earlier(Event $event, User $by, IdempotencyKey $sent): ?JsonResponse
     {
         $tap = $this->serviceTapRepository->findKept($by, $sent->key, $this->since());
 
@@ -109,12 +123,45 @@ final readonly class ServiceTaps
         }
 
         $refused = $tap->getRefused();
+        $erased = $event->isServiceAttributionErased();
 
         if (null !== $refused) {
+            if ($erased) {
+                $refused = [...$refused, 'message' => self::UNNAMED[$refused['message']] ?? $refused['message'], 'members' => self::without($refused['members'], self::ACTORS, null), 'parameters' => Dict\diff_by_key($refused['parameters'], ['{name}' => true])];
+            }
+
             throw new ApiException(ErrorCode::from($refused['code']), $refused['message'], [], null, $refused['headers'], $refused['members'], Dict\map($refused['parameters'], self::replayed(...)));
         }
 
-        return new JsonResponse($tap->getAnswer(), $tap->getStatus());
+        $answer = $tap->getAnswer();
+
+        if (null !== $answer && $erased) {
+            $answer = self::without($answer, self::ACTORS, null);
+        }
+
+        if (null !== $answer && $event->isStaffingErased()) {
+            $answer = self::without($answer, self::ROSTERED, []);
+        }
+
+        return new JsonResponse($answer, $tap->getStatus());
+    }
+
+    /**
+     * @template K of array-key
+     *
+     * @param array<K, mixed> $answer
+     * @param list<string>    $fields
+     * @param array{}|null    $empty  what a fresh read has in their place
+     *
+     * @return array<K, mixed>
+     */
+    private static function without(array $answer, array $fields, ?array $empty): array
+    {
+        return Dict\map_with_key($answer, static fn (int|string $key, mixed $value): mixed => match (true) {
+            \is_string($key) && Iter\contains($fields, $key) => $empty,
+            \is_array($value) => self::without($value, $fields, $empty),
+            default => $value,
+        });
     }
 
     private function answered(Event $event, User $by, IdempotencyKey $sent, JsonResponse $response): void

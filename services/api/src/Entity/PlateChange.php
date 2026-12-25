@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Doctrine\Interfaces\ServiceAttributionInterface;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -13,7 +14,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity]
 #[ORM\Table(name: 'plate_changes')]
 #[ORM\Index(name: 'idx_plate_change_guest', columns: ['guest_id', 'course_id'])]
-class PlateChange
+class PlateChange implements ServiceAttributionInterface
 {
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -91,5 +92,15 @@ class PlateChange
     public function getMadeBy(): ?User
     {
         return $this->madeBy;
+    }
+
+    public function getEvent(): Event
+    {
+        return $this->event;
+    }
+
+    public function clearAttribution(): void
+    {
+        $this->madeBy = null;
     }
 }

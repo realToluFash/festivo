@@ -35,9 +35,12 @@ const EVENT = {
 
 const figures = { tables: 5, served: 38, trays: 31, done: 4, declined: 1 };
 
+const idle = { tables: 1, served: 0, trays: 0, done: 0, declined: 0 };
+
 const READ: HowServiceWentRead = {
   startedAt: '2026-11-28T19:32:00+01:00',
   endedAt: '2026-11-28T22:05:00+01:00',
+  staffErased: false,
   firstDay: '2026-11-28',
   courses: [
     {
@@ -113,6 +116,7 @@ const READ: HowServiceWentRead = {
       people: [{ name: 'Mei Chen', ...figures }],
     },
     { id: null, name: null, ...figures, medianWait: null, people: [] },
+    { id: 's2', name: 'Terrace', ...idle, medianWait: null, people: [] },
   ],
   requests: [
     { kind: 'table', done: 8, declined: 1, open: 1 },
@@ -246,8 +250,36 @@ describe('How service went (sc-4029)', () => {
       ['Section A', '5', '38', '17 min', '31', '4', '1'],
       ['Section A · Mei Chen', '5', '38', '', '31', '4', '1'],
       ['No section', '5', '38', 'None', '31', '4', '1'],
+      ['Terrace', '1', '0', 'None', '0', '0', '0'],
       ['Nobody worked this section.'],
     ]);
+  });
+
+  it('keeps every figure and names nobody once staff names are erased (sc-207713)', async () => {
+    const erased: HowServiceWentRead = {
+      ...READ,
+      staffErased: true,
+      ranOut: READ.ranOut.map((one) => ({ ...one, by: null })),
+      sections: READ.sections.map((one) => ({ ...one, people: [] })),
+      declined: READ.declined.map((one) => ({ ...one, by: null })),
+    };
+    open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(erased) });
+
+    expect(await screen.findByText('Staff names were permanently erased.')).toBeTruthy();
+    expect(rowsOf('Sections and waiters').slice(1)).toEqual([
+      ['Section A', '5', '38', '17 min', '31', '4', '1'],
+      ['No section', '5', '38', 'None', '31', '4', '1'],
+      ['Terrace', '1', '0', 'None', '0', '0', '0'],
+    ]);
+    expect(card('Sections and waiters').querySelector('.went-note')).toBeNull();
+    expect(rowsOf('What ran out')[1]?.[3]).toBe('20:31');
+    expect(rowsOf('Requests')[7]).toEqual([
+      '“No more bread rolls.”',
+      'Something for the table',
+      'Table 7',
+      '20:48',
+    ]);
+    expect(screen.queryByText('Declined by')).toBeNull();
   });
 
   it('totals the requests and gives the reason each was declined', async () => {

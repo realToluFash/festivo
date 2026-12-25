@@ -18,9 +18,9 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * The record of staffing erasures (sc-206777), event ids and the minutes each kept, outside the database so a restore of an older backup can replay it. A run writes one entry, under its own instant, so a run tried again writes the same one.
+ * The record of staffing erasures (sc-206777), event ids and the minutes each kept, with the events whose service lost who did what (sc-207713), outside the database so a restore of an older backup can replay it. A run writes one entry, under its own instant, so a run tried again writes the same one.
  *
- * @phpstan-type Kept array{erasedAt: DateTimeImmutable, events: array<string, ?int>}
+ * @phpstan-type Kept array{erasedAt: DateTimeImmutable, events: array<string, ?int>, service: list<string>}
  */
 final readonly class StaffingRecords
 {
@@ -35,13 +35,16 @@ final readonly class StaffingRecords
     ) {
     }
 
-    /** @param array<string, ?int> $events each event's kept minutes */
-    public function keep(Uuid $organisation, DateTimeImmutable $erasedAt, array $events): void
+    /**
+     * @param array<string, ?int> $events  each event's kept minutes
+     * @param list<string>        $service
+     */
+    public function keep(Uuid $organisation, DateTimeImmutable $erasedAt, array $events, array $service): void
     {
         $at = $erasedAt->setTimezone(new DateTimeZone('UTC'));
         $this->objectStore->keep(
             self::PREFIX . $organisation->toRfc4122() . '-' . $at->format('Ymd\THis\Z') . '.json',
-            Json\encode(['erasedAt' => $at->format('Y-m-d\TH:i:s\Z'), 'events' => $events]),
+            Json\encode(['erasedAt' => $at->format('Y-m-d\TH:i:s\Z'), 'events' => $events, 'service' => $service]),
             'application/json',
         );
     }
@@ -76,8 +79,9 @@ final readonly class StaffingRecords
         $record = Type\shape([
             'erasedAt' => Type\non_empty_string(),
             'events' => Type\dict(Type\non_empty_string(), Type\nullable(Type\int())),
+            'service' => Type\optional(Type\vec(Type\non_empty_string())),
         ])->coerce(Json\decode($json));
 
-        return ['erasedAt' => new DateTimeImmutable($record['erasedAt']), 'events' => $record['events']];
+        return ['erasedAt' => new DateTimeImmutable($record['erasedAt']), 'events' => $record['events'], 'service' => $record['service'] ?? []];
     }
 }

@@ -8774,6 +8774,7 @@
     "keysOff": "Single-key shortcuts are off."
   },
   "service": {
+    "unnamed": "Someone",
     "stage": {
       "toServe": "To serve",
       "dishing": "Dishing",
@@ -9148,6 +9149,7 @@
         "stationNobody": "Nobody on {{station}}",
         "stationNobodyLine": "Its dishes are on orders still to be served",
         "paused": "{{waiter}}’s tray is paused",
+        "pausedUnnamed": "The tray is paused",
         "pausedLine": "{{table}} · paused by {{lead}}",
         "giveTo": "Give to…",
         "team": "Team"
@@ -12290,6 +12292,11 @@
     "dueStaff": "Staff data",
     "fixedSays": "Guest and staff details are erased {{period}} after an event ends",
     "staffGone": "Staff data is names, hours for each person, individual pay and the names on schedule items. An hours total stays only where it can’t show who worked.",
+    "staffServiceGone": "Staff data includes staff names, each person’s hours and pay, names assigned to schedule items and records of who did what during service. This includes who handled guest requests, plates, trays and run-outs. We keep the event’s total hours worked only if it cannot reveal who worked. The service history stays, including times and reasons.",
+    "serviceReport": "To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.",
+    "noServiceReport": "There is no service report to download. We will still erase the staff names recorded for this event.",
+    "openServiceReport": "How service went",
+    "openServiceReportLabel": "How service went, {{event}}",
     "staffOwner": "To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.",
     "staffAdmin": "To keep staff records first, ask an owner to export all data before the run."
   },
@@ -12304,6 +12311,7 @@
     "downloaded_other": "Downloaded {{name}} · {{count, number}} CSV files",
     "notDownloaded": "Not downloaded.",
     "eventLine": "{{event}} · {{day}}",
+    "staffErased": "Staff names were permanently erased.",
     "header_one": "Started {{start}} · ended {{end}} · {{fired}} of {{count, number}} course fired",
     "header_other": "Started {{start}} · ended {{end}} · {{fired}} of {{count, number}} courses fired",
     "endedAt_one": "Service ended at {{time}} · {{fired}} of {{count, number}} course fired",

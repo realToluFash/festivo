@@ -282,14 +282,13 @@ final readonly class CourseFigures
             $pause = $tray->pausedSince();
 
             if (null !== $pause) {
-                $by = $tray->getWaiterId() === $pause['by'] ? $tray->getWaiter() : $this->userRepository->find(Uuid::fromString($pause['by']));
                 $alerts[] = [
                     'kind' => 'paused',
                     'id' => 'paused:' . $tray->getId()->toRfc4122(),
                     'table' => $tray->getTableKey(),
                     'tray' => $tray->getId()->toRfc4122(),
-                    'waiter' => ['id' => $tray->getWaiterId(), 'name' => $nameOf($tray->getWaiter())],
-                    'pausedBy' => ['id' => $pause['by'], 'name' => $nameOf($by)],
+                    'waiter' => TrayRead::waiter($tray, $nameOf),
+                    'pausedBy' => $this->trayRead->stepBy($tray, $pause, $nameOf),
                     'since' => new DateTimeImmutable($pause['at']),
                 ];
             }
@@ -313,11 +312,11 @@ final readonly class CourseFigures
      *
      * @return ?array{id: string, name: string}
      */
-    private function named(string $userId, Closure $nameOf): ?array
+    private function named(?string $userId, Closure $nameOf): ?array
     {
-        $user = $this->userRepository->find(Uuid::fromString($userId));
+        $user = null === $userId ? null : $this->userRepository->find(Uuid::fromString($userId));
 
-        return null === $user ? null : ['id' => $userId, 'name' => $nameOf($user)];
+        return null === $user ? null : ['id' => $user->getId()->toRfc4122(), 'name' => $nameOf($user)];
     }
 
     /**
