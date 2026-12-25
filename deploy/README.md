@@ -425,6 +425,30 @@ RESTORE_KEY=… RESTORE_SECRET=… RESTORE_PROJECT=soirely-qa RESTORE_COMPOSE_FI
 
 The identity file must be under a path Docker can mount (on Docker Desktop, not `/tmp`).
 
+A QA stack on the shared Postgres (`soirely-shared`) has no `postgres` service of its own, so
+the commands above do not fit it: `deploy/restore.sh` closes the API and then fails at
+"Replacing the database", where it runs `compose exec postgres`, and the API stays closed.
+Nothing is restored into the shared database. Rehearse on such a stack with a rendered
+compose file that gives the project a throwaway `postgres`, and name it in `RESTORE_COMPOSE_FILE`:
+
+1. Render from the base file only, `docker compose -p <project> -f compose.yaml config`. Without
+   `-f compose.yaml` the stack's `.env` adds the shared-stack file, which keeps the services on
+   the `soirely-shared-testers` network, where the shared server also answers to `postgres`.
+2. In the rendered file change `DATABASE_URL` on every service that has one (`api`,
+   `notification-worker`, `service-heartbeat`, and `scheduler` if its profile is on): the restore
+   starts each it finds again at the end. The host stays `postgres`; the user, password and
+   database become the rendered `postgres` service's `POSTGRES_USER`, `POSTGRES_PASSWORD` and
+   `POSTGRES_DB` (the throwaway is made with those, `soirely` by default), not the shared
+   stack's `soirely_<name>` ones, or the migrations cannot sign in. Give the `postgres` volume a throwaway name too.
+3. Take the backup from the shared server first: run `backup.sh` as
+   usual with a second network, `--network soirely-shared-testers`, added to the project's own
+   (which reaches `storage`), and with PGUSER, PGPASSWORD and PGDATABASE from the stack's
+   `DATABASE_URL`. `bucket.sh` keeps the one network. Then start the throwaway with
+   `docker compose -p <project> -f <rendered file> up -d --wait postgres`; `restore.sh` does not.
+4. Afterwards remove the throwaway `postgres` container first, so the name `postgres` has one
+   server behind it, then put the stack back with a plain `docker compose up -d`, then remove the
+   throwaway volume.
+
 ## Writing the scripts
 
 - Never pipe a command into `grep -q` under `set -o pipefail`. `grep -q` exits at its

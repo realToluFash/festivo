@@ -1,5 +1,8 @@
 import { tokens } from '../theme/tokens.ts';
 
+/** The least width a bar's words keep beside its actions, which go under them once less is left. */
+export const BAR_WORDS_WRAP_WIDTH = 160;
+
 /** A word’s drawn width with a point over for rounding. */
 function whole(widestWord: number): number {
   return Math.ceil(widestWord) + 1;

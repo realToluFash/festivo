@@ -121,6 +121,12 @@ function open(id = ORG) {
   return router;
 }
 
+/** `fireEvent.click` leaves focus where it was; a browser puts it on the button, which a dialog returns it to. */
+function press(button: HTMLElement): void {
+  button.focus();
+  fireEvent.click(button);
+}
+
 function card(name: string): HTMLElement {
   const section = screen.getByRole('heading', { level: 2, name }).closest('section');
   if (section == null) throw new Error(`No ${name} card`);
@@ -1036,7 +1042,7 @@ describe('Credits in the support console (sc-147455)', () => {
       });
       const credit = card('Credits');
 
-      fireEvent.click(
+      press(
         within(credit).getByRole('button', {
           name: /^Credit back: WhatsApp · 312 messages, .+…$/u,
         }),
@@ -1088,9 +1094,7 @@ describe('Credits in the support console (sc-147455)', () => {
         }),
       ).toBeTruthy();
 
-      fireEvent.click(
-        within(credit).getByRole('button', { name: 'Approve: Credit back · 524 credits…' }),
-      );
+      press(within(credit).getByRole('button', { name: 'Approve: Credit back · 524 credits…' }));
       const ask = await screen.findByRole('alertdialog', { name: 'Approve 524 credits?' });
       fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
 

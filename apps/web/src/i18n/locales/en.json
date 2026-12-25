@@ -10311,6 +10311,7 @@
         "cancellations": "Cancellations did not load."
       },
       "loading": {
+        "page": "Loading billing…",
         "subscription": "Loading subscription…",
         "account": "Loading billing account…",
         "rail": "Loading payment rail…",
