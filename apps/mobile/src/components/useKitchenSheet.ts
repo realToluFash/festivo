@@ -192,6 +192,7 @@ export function useKitchenSheet({
     const mine: KitchenPress = { key: randomUUID(), after: s.final?.copies[0]?.id ?? null };
     press.current = mine;
     go({ type: 'press' });
+    let file: WrittenFile | null;
     try {
       await keepPress(accountId, eventId, mine);
       let pdf: Pdf;
@@ -214,26 +215,28 @@ export function useKitchenSheet({
         return;
       }
       await settled(mine.key);
-      const file = await writeToShare(
+      file = await writeToShare(
         pdf.bytes,
         pdf.name ?? `${t('menuPicks.kitchenSheet')}.pdf`,
         PDF,
       ).catch(() => null);
       await sendingSaid();
       go({ type: 'recorded' });
-      if (!here.current) {
-        file?.discard();
-        return;
-      }
-      void read(false);
-      if (file == null) return;
-      await sheetsGone();
-      await onceSaid(t('kitchenSheet.givenKitchen'));
-      if (here.current) hand(file);
-      else file.discard();
     } finally {
       pressing.current = false;
     }
+    if (!here.current) {
+      file?.discard();
+      return;
+    }
+    void read(false);
+    if (file == null) return;
+    await sheetsGone();
+    await onceSaid(t('kitchenSheet.givenKitchen'));
+    // The question may have been opened again meanwhile.
+    await sheetsGone();
+    if (here.current) hand(file);
+    else file.discard();
   };
 
   return {
