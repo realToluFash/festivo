@@ -74,7 +74,7 @@ import { I18nextProvider, useTranslation } from 'react-i18next';
 import type { BackScreen } from './opener.ts';
 import { rootBackOf, sidebarBackOf } from './rootBack.ts';
 
-const PANE_SIDE = 30;
+export const PANE_SIDE = 30;
 
 const PHONE_BAR: readonly (readonly [string, GlyphName, AreaKey | 'more'])[] = [
   ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area], area] as const),

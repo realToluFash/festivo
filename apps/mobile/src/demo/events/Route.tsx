@@ -30,6 +30,8 @@ import { autoStateOf } from '../messages/AutomaticModel.ts';
 import { CopyCut, copyCutOf } from '../messages/CopyCut.ts';
 import { messagesStateOf } from '../messages/MessagesModel.ts';
 import { seatingStateOf } from '../seating/SeatingModel.ts';
+import { kitchenStateOf } from '../kitchenSheet/kitchenSheet.ts';
+import { kitchenLangOf } from '../kitchenSheet/kitchenWords.ts';
 import { shareStart, shareStateOf } from '../shareTables/shareTables.ts';
 import { guestsFromOf, guestsStateOf } from '../guests/GuestsModel.ts';
 import { budgetStateOf, isStaffPayErased } from '../budget/BudgetModel.ts';
@@ -244,6 +246,7 @@ export function EventRoute() {
   const messages = area === 'messages' ? messagesStateOf(params.state) : null;
   const auto = area === 'messages' && params.auto != null ? autoStateOf(params.auto) : null;
   const share = shareStateOf(params.state);
+  const kitchen = kitchenStateOf(params.state);
   const shareOpens = shareStart(share);
   const seating = shareOpens.plan ?? (area === 'seating' ? seatingStateOf(params.state) : null);
   // Without seating.read the event has no Seating, as Budget and Staff without theirs (sc-209020).
@@ -291,7 +294,7 @@ export function EventRoute() {
         : {})}
     >
       <EventScreen
-        key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${auto ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${costs ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}:${share ?? ''}`}
+        key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${auto ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${costs ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}:${share ?? ''}:${kitchen ?? ''}`}
         id={params.id}
         state={state}
         area={noBudget || noStaff || noSeating ? null : area}
@@ -299,6 +302,8 @@ export function EventRoute() {
         auto={auto}
         seating={seating}
         share={share}
+        kitchen={kitchen}
+        kitchenLang={kitchenLangOf(params.lang)}
         guests={guests}
         budget={budget}
         costs={costs}
