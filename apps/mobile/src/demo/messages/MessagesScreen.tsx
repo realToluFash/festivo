@@ -184,6 +184,9 @@ const MENU_AFTER_MS = 300;
 
 const LANDS_AFTER_MS = 4000;
 
+/** The room under a tablet's pane, as in the product. On its side the panel already stops above the home bar; upright the pane clears it too. */
+const PANE_FOOT = 22;
+
 function reachedTitle(m: Messages, of: ReachedOf): string {
   if (of === 'before') return beforeSentOf(m.autoBefore ?? 'emailOnly').title;
   if (of === 'parking' || of === 'receipts') return PARKING;
@@ -1460,7 +1463,7 @@ export function MessagesScreen({
                 styles.pane,
                 {
                   paddingHorizontal: landscape ? 28 : 24,
-                  paddingBottom: Math.max(insets.bottom, 22),
+                  paddingBottom: landscape ? PANE_FOOT : insets.bottom + PANE_FOOT,
                 },
               ]}
             >

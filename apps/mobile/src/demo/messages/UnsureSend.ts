@@ -88,8 +88,8 @@ export const UNSURE_SEND_BOARDS: Record<UnsureSendState, readonly [string, strin
     'Check status opens You do not have access to this, with nothing of the message',
   ],
   sendUnsureEmailOnly: [
-    'the check at 0 credits, the answer to Send by email only lost',
-    'Press Send by email only; the three ticks stay, and Check status finds it going by Email',
+    'the check at 0 credits in quiet hours, the answer to Send by email only lost',
+    'Press Send by email only; the three ticks stay, the wait until 09:00 goes, and Check status finds it going by Email',
   ],
   sendUnsureReopened: [
     'Messages after the app was closed on an unconfirmed send',
