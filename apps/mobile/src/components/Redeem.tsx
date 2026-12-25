@@ -45,6 +45,7 @@ import { Glyph } from './Glyph.tsx';
 import { focusChecked } from './Field.tsx';
 import { deviceNow } from './CreateWalkWindow.tsx';
 import { SingleSignOnContinue } from './SingleSignOnContinue.tsx';
+import { PrivacyLink } from './LegalLinks.tsx';
 import { ProviderButtons, failedOver } from './ProviderSignIn.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { ShapeMark } from './StatusMark.tsx';
@@ -407,12 +408,15 @@ function EnterStep({
     <StepScreen
       nav={<NavBar onLeft={close} testID="redeem.nav" />}
       foot={
-        <PrimaryButton
-          label={t('redeem.continue')}
-          busy={step.busy}
-          onPress={send}
-          testID="redeem.enter.continue"
-        />
+        <>
+          <PrimaryButton
+            label={t('redeem.continue')}
+            busy={step.busy}
+            onPress={send}
+            testID="redeem.enter.continue"
+          />
+          <PrivacyLink docked />
+        </>
       }
     >
       {step.signedOut === true && <SignedOutInView />}
@@ -467,7 +471,7 @@ function TooManyStep({ step }: { step: TooMany }) {
   );
 }
 
-/** The event before anything is asked; signed out, a name and a number (sc-72, sc-4235), both kept above Send code with the keys up whenever they fit (sc-97734), and the 18-or-older box docked with it, or with the fields at the accessibility sizes, where docked it would leave them a strip (sc-206778); signed in, Join as the account. */
+/** The event before anything is asked; signed out, a name and a number (sc-72, sc-4235), both kept above Send code with the keys up whenever they fit (sc-97734), and the 18-or-older box docked with it, or with the fields at the accessibility sizes, Privacy under it (sc-206779), where docked it would leave them a strip (sc-206778); signed in, Join as the account. */
 function EventStep({
   step,
   account,
@@ -640,12 +644,15 @@ function EventStep({
         ) : (
           <View style={styles.sendFoot}>
             {!over && confirm}
-            <PrimaryButton
-              label={t('redeem.phone.sendCode')}
-              busy={joining}
-              onPress={() => void send()}
-              testID="redeem.event.send"
-            />
+            <View style={styles.sendAndPrivacy}>
+              <PrimaryButton
+                label={t('redeem.phone.sendCode')}
+                busy={joining}
+                onPress={() => void send()}
+                testID="redeem.event.send"
+              />
+              {!over && <PrivacyLink docked />}
+            </View>
           </View>
         )
       }
@@ -708,7 +715,12 @@ function EventStep({
           </View>
         )}
       </FieldsAboveSend>
-      {!signedIn && over && <View style={styles.adultInScroll}>{confirm}</View>}
+      {!signedIn && over && (
+        <View style={styles.adultInScroll}>
+          {confirm}
+          <PrivacyLink />
+        </View>
+      )}
     </StepScreen>
   );
 }
@@ -894,6 +906,7 @@ const styles = StyleSheet.create({
   refused: { color: tokens.colorBrokenText },
   inFoot: { gap: tokens.spaceXl },
   sendFoot: { gap: tokens.spaceMd },
+  sendAndPrivacy: { gap: tokens.spaceXs },
   adultInScroll: { marginTop: tokens.spaceLg },
   you: { gap: tokens.spaceXs },
 });
