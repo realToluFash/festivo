@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { SELECT_SIZE } from '../../kit/seatingValueRoom.ts';
 import { SWITCH_AROUND, halvesHold, stateBeside } from '../../kit/seatingWordRoom.ts';
 
 const read = (file: string) => readFileSync(join(__dirname, file), 'utf8');
@@ -81,5 +82,51 @@ describe('Snap to grid and its On or Off (sc-205642)', () => {
     expect(drawn).toContain('dot: { width: 10,');
     expect(drawn).toMatch(/beside: \{[^}]*gap: tokens\.spaceXs,/u);
     expect(SWITCH_AROUND).toBe(42);
+  });
+});
+
+describe('Section with the field beside it (sc-207371)', () => {
+  const panel = read('SeatingArrangePanel.tsx');
+
+  it('goes one above the other by the widest word of both values, measured as they draw', () => {
+    const drawn = control('SelectPair');
+
+    expect(drawn).toContain('setRow(widthOf(event))');
+    expect(drawn).toMatch(
+      /words=\{\[onePerLine\(values\)\]\}\s+size=\{SELECT_SIZE\}\s+weight="medium"/u,
+    );
+    expect(drawn).toContain('const beside = selectsHold(row, word);');
+    expect(panel).toMatch(/size=\{SELECT_SIZE\}\s+weight="medium"/u);
+    expect(SELECT_SIZE).toBe(15);
+  });
+
+  it('pairs a table’s Section with Shape, and a row’s with its label', () => {
+    expect(panel).toContain('values={[sectionName, t(SHAPE_KEY[item.one.shape])]}');
+    expect(panel).toContain(
+      '<SelectPair values={[sectionName]} first={nameField} second={sectionSelect} />',
+    );
+  });
+
+  it('breaks a value at its hyphens and never cuts it short', () => {
+    const select = /\nfunction SelectBox\([\s\S]*?\n\}\n/u.exec(panel)?.[0] ?? '';
+
+    expect(select).toContain('{breakableName(value)}');
+    expect(select).not.toContain('numberOfLines');
+  });
+});
+
+describe('an open List row’s chairs on a tablet (sc-207371)', () => {
+  const list = read('SeatingTabletList.tsx');
+
+  it('take one layout from every chair’s own words', () => {
+    expect(list).toContain("labels: chairs.map(({ seat }) => t('seating.seatN', { n: seat })),");
+    expect(list).toContain('says: chairs.map((one) => chairWord(row.id, one).word),');
+    expect(list).toContain('<View onLayout={onRoom}>');
+    expect(list).toContain('layout != null && { width: layout.label },');
+  });
+
+  it('put the action on the line below only where the chair has one', () => {
+    expect(list).toContain('const under = layout?.under === true && offer.pill != null;');
+    expect(list).toContain('<View style={under && styles.actionUnder}>');
   });
 });

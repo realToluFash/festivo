@@ -43,6 +43,7 @@ import {
 } from '../../kit/seatingArrange.ts';
 import { type ListRow, listRows } from '../../kit/seatingList.ts';
 import { namedOn } from '../../kit/seatingPresence.ts';
+import { SELECT_CHEVRON, SELECT_SIZE } from '../../kit/seatingValueRoom.ts';
 import {
   kindWords,
   noSectionLine,
@@ -65,7 +66,7 @@ import { Text, type TextHandle } from '../Text.tsx';
 import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
 import { SeatingLinkHead } from './SeatingLinkHead.tsx';
 import { ChairMark, SECTION_INK } from './SeatingMarks.tsx';
-import { SnapRow } from './SeatingPanelFit.tsx';
+import { SelectPair, SnapRow } from './SeatingPanelFit.tsx';
 import { ColleagueNote } from './SeatingPresence.tsx';
 import { SeatingSectionActions } from './SeatingSectionActions.tsx';
 import { SeatingSwatch } from './SeatingSwatch.tsx';
@@ -403,14 +404,16 @@ function SelectBox({
         testID={testID}
       >
         <Text
-          size={16}
+          size={SELECT_SIZE}
           weight="medium"
           accessible={false}
           style={[styles.grow, off && styles.offInk]}
         >
-          {value}
+          {breakableName(value)}
         </Text>
-        {!off && <Glyph name="down" size={16} ink={tokens.colorInkSecondary} weight={2.2} />}
+        {!off && (
+          <Glyph name="down" size={SELECT_CHEVRON} ink={tokens.colorInkSecondary} weight={2.2} />
+        )}
       </Pressable>
     </Field>
   );
@@ -517,6 +520,35 @@ function ItemFields({
   const nameKey = item.kind === 'row' ? 'label' : 'name';
   const nameValue = item.kind === 'row' ? item.one.label : item.one.name;
   const over = overlapsWith(plan, row, arrange.name);
+  const sectionName = section?.name ?? t('seating.noSection');
+  const sectionSelect = (
+    <SelectBox
+      label={t('seating.section')}
+      value={sectionName}
+      off={off}
+      onOpen={() => setSelect('section')}
+      testID="seating.select.section"
+    />
+  );
+  const nameField = (
+    <ApplyField
+      label={t(item.kind === 'row' ? 'seating.label' : 'seating.name')}
+      value={nameValue}
+      refusal={refusal(nameKey)}
+      off={off}
+      onApply={(typed) => {
+        if (typed.trim() === '') {
+          arrange.refuse(
+            nameKey,
+            t(item.kind === 'row' ? 'seating.notSaved' : 'seating.tableBlank'),
+          );
+          return;
+        }
+        change(nameKey, { [nameKey]: typed.trim() });
+      }}
+      testID="seating.field.name"
+    />
+  );
 
   return (
     <View style={styles.gap}>
@@ -542,35 +574,16 @@ function ItemFields({
           onMark={onMark}
         />
       )}
-      <ApplyField
-        label={t(item.kind === 'row' ? 'seating.label' : 'seating.name')}
-        value={nameValue}
-        refusal={refusal(nameKey)}
-        off={off}
-        onApply={(typed) => {
-          if (typed.trim() === '') {
-            arrange.refuse(
-              nameKey,
-              t(item.kind === 'row' ? 'seating.notSaved' : 'seating.tableBlank'),
-            );
-            return;
-          }
-          change(nameKey, { [nameKey]: typed.trim() });
-        }}
-        testID="seating.field.name"
-      />
-      <Two>
-        <Half>
-          <SelectBox
-            label={t('seating.section')}
-            value={section?.name ?? t('seating.noSection')}
-            off={off}
-            onOpen={() => setSelect('section')}
-            testID="seating.select.section"
-          />
-        </Half>
-        {item.kind === 'table' && (
-          <Half>
+      {item.kind === 'row' ? (
+        <SelectPair values={[sectionName]} first={nameField} second={sectionSelect} />
+      ) : (
+        nameField
+      )}
+      {item.kind === 'table' && (
+        <SelectPair
+          values={[sectionName, t(SHAPE_KEY[item.one.shape])]}
+          first={sectionSelect}
+          second={
             <SelectBox
               label={t('seating.shape')}
               value={t(SHAPE_KEY[item.one.shape])}
@@ -578,9 +591,10 @@ function ItemFields({
               onOpen={() => setSelect('shape')}
               testID="seating.select.shape"
             />
-          </Half>
-        )}
-      </Two>
+          }
+        />
+      )}
+      {item.kind === 'seat' && sectionSelect}
       {item.kind === 'seat' && (
         <SingleSeatState
           plan={plan}
@@ -1506,6 +1520,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceSm,
     paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
     borderRadius: tokens.spaceMd,
     borderWidth: 1,
     borderColor: tokens.colorFieldBorder,

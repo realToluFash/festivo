@@ -1,12 +1,14 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useContext, useState } from 'react';
 import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 
 import { breakableName } from '../../kit/nameBreaks.ts';
 import { onePerLine } from '../../kit/seatingListColumns.ts';
+import { SELECT_SIZE, selectsHold } from '../../kit/seatingValueRoom.ts';
 import { halvesHold, stateBeside } from '../../kit/seatingWordRoom.ts';
+import { capUnderTitle } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
-import { Text } from '../Text.tsx';
+import { Text, TitleCap } from '../Text.tsx';
 import { MeasuredWords } from '../Title.tsx';
 import { SEATING_SEGMENTS_MIN_HEIGHT, SeatingSegments } from './SeatingSegments.tsx';
 
@@ -108,7 +110,39 @@ export function SnapRow({
   );
 }
 
+/** Two fields on one row while each select's value fits there whole, and one above the other once a word of either would split (sc-207371). */
+export function SelectPair({
+  values,
+  first,
+  second,
+}: {
+  values: readonly string[];
+  first: ReactNode;
+  second: ReactNode;
+}) {
+  const [row, setRow] = useWidth();
+  const [word, setWord] = useWidth();
+  const cap = useContext(TitleCap);
+  const beside = selectsHold(row, word);
+
+  return (
+    <View style={beside ? styles.pair : styles.stack} onLayout={(event) => setRow(widthOf(event))}>
+      <MeasuredWords
+        words={[onePerLine(values)]}
+        size={SELECT_SIZE}
+        weight="medium"
+        maxFontSizeMultiplier={cap == null ? undefined : capUnderTitle(cap, SELECT_SIZE)}
+        onWidth={(_, width) => setWord(width)}
+      />
+      <View style={beside && styles.label}>{first}</View>
+      <View style={beside && styles.label}>{second}</View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  pair: { flexDirection: 'row', gap: tokens.spaceMd, alignItems: 'flex-start' },
+  stack: { gap: 14 },
   row: {
     minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',

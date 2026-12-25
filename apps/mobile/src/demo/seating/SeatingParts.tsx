@@ -11,6 +11,7 @@ import { ReadOut } from '../../components/ReadOut.tsx';
 import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { breakableName } from '../../kit/nameBreaks.ts';
+import { SELECT_CHEVRON, SELECT_SIZE } from '../../kit/seatingValueRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { FrameIn } from '../assistant/assistantModel.ts';
 import { useAssistant } from '../assistant/AssistantState.tsx';
@@ -19,7 +20,6 @@ import { TextAction, TurningMark } from '../../components/SummaryRows.tsx';
 import type { Bar, SaveLine } from './SeatingModel.ts';
 import type { Chair, ChairState, Kind, Person } from './SeatingSample.ts';
 import { PROPOSED } from './SeatingTokens.ts';
-import { SELECT_CHEVRON } from './seatingValueRoom.ts';
 import { W, say } from './SeatingWords.ts';
 import { type SeatingFrameWords, seatingFrameWordsOf } from './seatingFrameWords.ts';
 
@@ -554,8 +554,6 @@ export function FieldBox({
     </Field>
   );
 }
-
-export const SELECT_SIZE = 15;
 
 /** A select at 48 (Section, Shape, Rotation): its value and a chevron; it opens a list of choices. */
 export function SelectBox({

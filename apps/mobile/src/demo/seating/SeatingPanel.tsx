@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useRef, useState } from 'react';
+import { type ReactNode, useRef } from 'react';
 import {
   Platform,
   Pressable,
@@ -14,11 +14,8 @@ import { OnOffSwitch } from '../../components/OnOffSwitch.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { Avatar, Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
-import { Text, TitleCap } from '../../components/Text.tsx';
-import { MeasuredWords } from '../../components/Title.tsx';
+import { Text } from '../../components/Text.tsx';
 import { breakableName, linesFor } from '../../kit/nameBreaks.ts';
-import { onePerLine } from '../../kit/seatingListColumns.ts';
-import { capUnderTitle } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { membersOf } from '../assistant/seatProposal.ts';
 import type { Action } from './SeatingActs.ts';
@@ -51,13 +48,12 @@ import {
 } from './SeatingModel.ts';
 import { AccessRequests } from './SeatingRequests.tsx';
 import { SeatingLinkHead } from '../../components/seating/SeatingLinkHead.tsx';
-import { SnapRow } from '../../components/seating/SeatingPanelFit.tsx';
+import { SelectPair, SnapRow } from '../../components/seating/SeatingPanelFit.tsx';
 import { Revealed } from '../../components/seating/SeatingReveal.tsx';
 import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
 import {
   FieldBox,
   Notice,
-  SELECT_SIZE,
   SelectBox,
   StateMark,
   Swatch,
@@ -75,12 +71,9 @@ import {
   VENUE,
 } from './SeatingSample.ts';
 import { sectionIn } from './seatingFrameWords.ts';
-import { selectsHold } from './seatingValueRoom.ts';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
-
-const PANEL_GAP = 14;
 
 function Title({ title, line }: { title: string; line?: string }) {
   return (
@@ -181,39 +174,6 @@ function Two({ children }: { children: ReactNode }) {
 
 function Half({ children }: { children: ReactNode }) {
   return <View style={styles.half}>{children}</View>;
-}
-
-/** Two fields on one row while each select's value fits there whole, and one above the other once a word of either would split (sc-207371). */
-function SelectPair({
-  values,
-  first,
-  second,
-}: {
-  values: readonly string[];
-  first: ReactNode;
-  second: ReactNode;
-}) {
-  const [row, setRow] = useState(0);
-  const [word, setWord] = useState(0);
-  const cap = useContext(TitleCap);
-  const beside = selectsHold(row, word);
-
-  return (
-    <View
-      style={beside ? styles.two : styles.stack}
-      onLayout={(event) => setRow(event.nativeEvent.layout.width)}
-    >
-      <MeasuredWords
-        words={[onePerLine(values)]}
-        size={SELECT_SIZE}
-        weight="medium"
-        maxFontSizeMultiplier={cap == null ? undefined : capUnderTitle(cap, SELECT_SIZE)}
-        onWidth={(_, width) => setWord(width)}
-      />
-      <View style={beside && styles.half}>{first}</View>
-      <View style={beside && styles.half}>{second}</View>
-    </View>
-  );
 }
 
 function Small({ text }: { text: string }) {
@@ -1228,7 +1188,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: tokens.colorInset,
   },
-  stack: { gap: PANEL_GAP },
   two: { flexDirection: 'row', gap: tokens.spaceMd, alignItems: 'flex-start' },
   half: { flex: 1, minWidth: 0 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: tokens.spaceSm },
