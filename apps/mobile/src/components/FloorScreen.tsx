@@ -69,6 +69,7 @@ import { type QuickWords } from '../kit/quickWords.ts';
 import { seatShowsChoices } from '../kit/askWords.ts';
 import { itemName } from '../kit/goingWords.ts';
 import { heldRunOutLine } from '../kit/runOutWords.ts';
+import { serviceClock } from '../kit/serviceClock.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useQueueFollow } from '../kit/useQueueFollow.ts';
@@ -157,11 +158,7 @@ const hidden = {
 } as const;
 
 export function clock(at: Date): string {
-  return new Intl.DateTimeFormat(dateLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(at);
+  return serviceClock(at, dateLocale());
 }
 
 export function seatName(t: TFunction, guest: ServiceGuestRead): string {
