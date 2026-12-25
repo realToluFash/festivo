@@ -466,6 +466,24 @@ export function stateAfterAuthenticator(flow: Pick<Flow, 'stops'>): RedeemState 
   return flow.stops === 'joining' ? 'join-as-stopped' : 'join-as';
 }
 
+export interface RedeemParams {
+  state?: string;
+  code?: string;
+  back?: string;
+}
+
+/** The route's params on a return from the recovery step; `back` is new each time, so a second return in one visit starts the flow again (sc-209382). */
+export function recoveredTo(state: string, code: string | undefined, at: number): RedeemParams {
+  return { state, ...(code != null && { code }), back: String(at) };
+}
+
+/** What the flow restarts on: the state, the door code it opens and the return it came by. */
+export function redeemKey({ state, code, back }: RedeemParams): string {
+  const door = code == null ? null : redeemed(code);
+
+  return [redeemStateOf(state), door?.code ?? '', back ?? ''].join('-');
+}
+
 /** A state opened on the door code the person came with, never another. */
 export function flowOn(state: RedeemState, code: Redeemable): Flow {
   const flow = flowAt(state);

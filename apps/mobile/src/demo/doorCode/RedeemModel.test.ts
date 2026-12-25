@@ -38,6 +38,8 @@ import {
   phoneTitle,
   REDEEM_STATES,
   type RedeemStep,
+  recoveredTo,
+  redeemKey,
   redeemStateOf,
   refusalOf,
   sendCheck,
@@ -465,6 +467,28 @@ describe('two-factor on the way in, back to the same door code (sc-209382)', () 
     expect(W.twoFactorTitle).toBe(twoFactor.title);
     expect(W.twoFactorWrong).toBe(twoFactor.codeWrong);
     expect(twoFactorIntro(KEMI.email)).toBe(twoFactor.intro?.replace('{{email}}', KEMI.email));
+  });
+});
+
+describe('the return from the recovery step (sc-209382)', () => {
+  it('starts the flow again on a second return in the same visit', () => {
+    const first = recoveredTo('join-as', BAR.code, 1);
+    const second = recoveredTo('join-as', BAR.code, 2);
+
+    expect(redeemKey(second)).not.toBe(redeemKey(first));
+  });
+
+  it('carries the state and the door code it goes back to', () => {
+    expect(recoveredTo('join-as', BAR.code, 1)).toMatchObject({ state: 'join-as', code: BAR.code });
+    expect(recoveredTo('join-as', undefined, 1)).not.toHaveProperty('code');
+  });
+
+  it('is what the recovery step sends and the route restarts on', () => {
+    const recovery = readFileSync(join('app', 'demo', '(steps)', 'recovery.tsx'), 'utf8');
+    const redeem = readFileSync(join('src', 'demo', 'doorCode', 'Redeem.tsx'), 'utf8');
+
+    expect(recovery).toContain('recoveredTo(door, doorCode, Date.now())');
+    expect(redeem).toContain('key={redeemKey(params)}');
   });
 });
 

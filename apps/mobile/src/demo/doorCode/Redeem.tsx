@@ -87,6 +87,7 @@ import {
   openedBy,
   phoneTitle,
   PROVIDER_ORG,
+  redeemKey,
   redeemStateOf,
   refusalOf,
   sendCheck,
@@ -102,15 +103,13 @@ const NEXT_STEP_MS = 500;
 
 /** Joining with a door code (sc-72, sc-4235): the welcome or the camera, the code, the event and a name, a number and the 18+ box (sc-206778), then inside the event. */
 export function RedeemRoute() {
-  const { state, code } = useLocalSearchParams<{ state?: string; code?: string }>();
+  const params = useLocalSearchParams<{ state?: string; code?: string; back?: string }>();
+  const { state, code } = params;
   const name = redeemStateOf(state);
   const door = code == null ? null : redeemed(code);
 
   return (
-    <RedeemFlow
-      key={`${name}-${door?.code ?? ''}`}
-      start={door == null ? flowAt(name) : flowOn(name, door)}
-    />
+    <RedeemFlow key={redeemKey(params)} start={door == null ? flowAt(name) : flowOn(name, door)} />
   );
 }
 

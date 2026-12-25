@@ -6,6 +6,7 @@ import { Animated, StyleSheet, type TextInputInstance, View } from 'react-native
 
 import { PrimaryButton, QuietButton } from '../../../src/components/Buttons.tsx';
 import { closeFlow, DemoScreen, NavBar, finish, goBack } from '../../../src/demo/DemoScreen.tsx';
+import { recoveredTo } from '../../../src/demo/doorCode/RedeemModel.ts';
 import { tap } from '../../../src/steps/haptics.ts';
 import { InsideField } from '../../../src/steps/InsideField.tsx';
 import { Heading, Plain, Says } from '../../../src/steps/Lines.tsx';
@@ -60,7 +61,7 @@ export default function RecoveryCode() {
       else
         closeFlow({
           pathname: '/demo/redeem',
-          params: { state: door, ...(doorCode != null && { code: doorCode }) },
+          params: { ...recoveredTo(door, doorCode, Date.now()) },
         });
     }, 600);
   }
