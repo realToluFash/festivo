@@ -25,8 +25,16 @@ async function open(to: string) {
 
 const button = (name: string) => screen.queryByRole('button', { name });
 const press = (name: string) => fireEvent.click(button(name) as HTMLElement);
-const box = () => screen.getByLabelText('Names and numbers') as HTMLTextAreaElement;
+const box = () => screen.getByLabelText('The crew list') as HTMLTextAreaElement;
 const paste = (text: string) => fireEvent.change(box(), { target: { value: text } });
+const helped = () => {
+  const ids = box().getAttribute('aria-describedby')?.split(' ') ?? [];
+  return ids.map((id) => document.getElementById(id)?.textContent).join(' ');
+};
+const everyones = (what: 'job' | 'shift') =>
+  within(screen.getByRole('region', { name: 'Job and shift for everyone' })).getByLabelText(
+    what === 'job' ? /^Job/ : /^Shift/,
+  );
 const title = () => screen.getByRole('heading', { level: 1 }).textContent;
 const person = (name: string) => within(screen.getByRole('group', { name }));
 const live = () =>
@@ -69,6 +77,10 @@ describe('the paste box', () => {
     expect(screen.getByRole('alert').textContent).toContain('Nothing to read.');
     expect(document.activeElement).toBe(box());
     expect(title()).toBe('Paste a list');
+    paste(' \n   \n');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    paste('Ben');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('Back keeps the text and the corrections, and changed text starts again', async () => {
@@ -77,8 +89,11 @@ describe('the paste box', () => {
     press('Read the list');
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
     expect(live()).toBe('2 rows read. 1 row needs a look.');
-    fireEvent.change(person('No name').getByLabelText('Name'), { target: { value: 'Ben Carter' } });
+    fireEvent.change(person('No name yet').getByLabelText('Name'), {
+      target: { value: 'Ben Carter' },
+    });
     press('Back');
+    expect(helped()).toContain(CW.same);
     expect(box().value).toBe(LISTS.noName);
     press('Read the list');
     expect(screen.getByRole('group', { name: 'Ben Carter' })).toBeTruthy();
@@ -86,17 +101,17 @@ describe('the paste box', () => {
     paste(`${LISTS.noName}\n+44 7700 900524`);
     press('Read the list');
     expect(screen.queryByRole('group', { name: 'Ben Carter' })).toBeNull();
-    expect(screen.getAllByRole('group', { name: 'No name' })).toHaveLength(2);
+    expect(screen.getAllByRole('group', { name: 'No name yet' })).toHaveLength(2);
   });
 
   it('says before reading that a changed list starts a new check', async () => {
     await open('/paste?state=back');
-    expect(screen.queryByText(CW.changed)).toBeNull();
+    expect(helped()).not.toContain(CW.changed);
     paste(`${LISTS.noName}\nChioma Okafor`);
-    expect(screen.getByText(CW.changed, { selector: '.desk-help' })).toBeTruthy();
+    expect(helped()).toContain(CW.changed);
     expect(live()).toBe(CW.changed);
     paste(LISTS.noName);
-    expect(screen.queryByText(CW.changed, { selector: '.desk-help' })).toBeNull();
+    expect(helped()).toContain(CW.same);
   });
 
   it('keeps a list over 200 lines in the field, and reads it once it is cut to 200', async () => {
@@ -120,7 +135,7 @@ describe('the paste box', () => {
     paste(first(200));
     expect(screen.queryByRole('alert')).toBeNull();
     press('Read the list');
-    expect(title()).toBe('Check 200 people');
+    expect(title()).toBe('200 people to add');
   });
 
   it('Cancel goes back to the roster with nobody added, and the text is gone', async () => {
@@ -131,7 +146,7 @@ describe('the paste box', () => {
     expect(document.activeElement).toBe(button('Paste a list'));
     expect(screen.queryByRole('rowheader', { name: 'Ben Carter' })).toBeNull();
     press('Paste a list');
-    await screen.findByLabelText('Names and numbers');
+    await screen.findByLabelText('The crew list');
     expect(router.state.location.pathname).toBe(`${ROSTER}/paste`);
     expect(box().value).toBe('');
   });
@@ -147,10 +162,14 @@ describe('the rows', () => {
     expect(document.activeElement?.id).toBe('rp-2-noCode');
     press('Add +44: Ben Carter');
     expect(live()).toBe('3 rows need a look.');
-    expect(document.activeElement?.textContent).toBe('Ben Carter');
+    expect(document.activeElement).toBe(button('Undo: Added +44: +44 7700 900522'));
+    press('Done: Ben Carter');
+    expect(button('Add +44 to 2 more rows')).toBeNull();
+    press('Edit: Ben Carter');
     press('Add +44 to 2 more rows');
     expect(live()).toBe('+44 added to 2 more rows. 1 row needs a look.');
     expect(screen.queryByRole('button', { name: /more row/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Undo: Added \+44/ })).toHaveLength(3);
   });
 
   it('closes a fine row to one line; Edit opens it and only Done closes it', async () => {
@@ -163,19 +182,40 @@ describe('the rows', () => {
     press('Done: Adaeze Nwankwo');
     await vi.waitFor(() => expect(document.activeElement).toBe(button('Edit: Adaeze Nwankwo')));
     expect(button('Done: Row 2')).toBeNull();
-    fireEvent.change(person('No name').getByLabelText('Name'), { target: { value: 'Ben Carter' } });
+    fireEvent.change(person('No name yet').getByLabelText('Name'), {
+      target: { value: 'Ben Carter' },
+    });
     expect(person('Ben Carter').getByLabelText('Name')).toBeTruthy();
     expect(button('Done: Ben Carter')).toBeTruthy();
   });
 
-  it.each(['tooFew', 'staleJob'])(
-    'says the choice for everyone needs a look in %s',
-    async (state) => {
-      await open(`/paste?state=${state}`);
-      expect(screen.queryByText(/Nothing needs a look/)).toBeNull();
-      expect(screen.getByText(/^The job and shift for everyone need a look before/)).toBeTruthy();
-    },
-  );
+  it.each([
+    ['tooFew', 'rp-all-shift'],
+    ['sharedCleared', 'rp-all-shift'],
+    ['staleShift', 'rp-all-shift'],
+    ['staleJob', 'rp-all-job'],
+    ['rowCleared', 'rp-2-own-shift'],
+  ])('Add moves focus to the choice to settle in %s', async (state, control) => {
+    await open(`/paste?state=${state}`);
+    press('Add 15 people');
+    expect(document.activeElement?.id).toBe(control);
+    const told = document.activeElement?.getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(told)?.querySelector('h3')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe(
+      control.startsWith('rp-all')
+        ? 'Nobody was added. Look at Job and shift for everyone first.'
+        : 'Nobody was added. 1 row needs a look first.',
+    );
+  });
+
+  it('names a job cleared to none at the Job control, which is where it is settled', async () => {
+    await open('/paste?state=assigned');
+    fireEvent.change(everyones('job'), {
+      target: { value: '' },
+    });
+    press('Add 15 people');
+    expect(document.activeElement?.id).toBe('rp-all-job');
+  });
 
   it('ties the mobile field to what is wrong with it', async () => {
     await open('/paste?state=invalid');
@@ -187,34 +227,39 @@ describe('the rows', () => {
 
   it('removes a row and undoes it; with none left there is no Add', async () => {
     await open('/paste?state=twoNumbers');
-    press('Remove row: Adaeze Nwankwo');
-    expect(title()).toBe('Check 1 person');
+    press('Remove: Adaeze Nwankwo');
+    expect(title()).toBe('1 of 1 row needs a look');
+    expect(document.activeElement).toBe(button('Undo: Adaeze Nwankwo'));
+    expect(screen.getByText('Removed. It will not be added.')).toBeTruthy();
     press('Undo: Adaeze Nwankwo');
-    expect(title()).toBe('Check 2 people');
-    press('Remove row: Adaeze Nwankwo');
-    press('Remove row: Ben Carter');
-    expect(title()).toBe('Nobody to add');
+    expect(title()).toBe('1 of 2 rows needs a look');
+    press('Remove: Adaeze Nwankwo');
+    press('Remove: Ben Carter');
+    expect(title()).toBe('Nothing to add');
     expect(screen.queryByRole('button', { name: /^Add \d/ })).toBeNull();
   });
 
   it('gives one person their own job and shift, and hands them back to everyone’s', async () => {
     await open('/paste?state=member');
-    fireEvent.change(screen.getByLabelText('Job'), { target: { value: 'Waiter' } });
-    fireEvent.change(screen.getByLabelText('Shift'), {
+    fireEvent.change(everyones('job'), { target: { value: 'Waiter' } });
+    fireEvent.change(everyones('shift'), {
       target: { value: 'Waiter|17:00 to 00:00' },
     });
     expect(person('Adaeze Nwankwo').getByText('Waiter · 17:00 to 00:00')).toBeTruthy();
     press('Edit: Adaeze Nwankwo');
     const job = () => screen.getByLabelText('Job, Adaeze Nwankwo') as HTMLSelectElement;
-    expect(job().selectedOptions[0]?.textContent).toBe('As everyone (Waiter)');
+    expect(job().selectedOptions[0]?.textContent).toBe('As everyone: Waiter');
     fireEvent.change(job(), { target: { value: 'Runner' } });
     expect(person('Adaeze Nwankwo').getByText(/17:00 to 00:00 is a Waiter shift/)).toBeTruthy();
     press('Confirm no shift: Adaeze Nwankwo');
     expect(person('Adaeze Nwankwo').queryByText(/is a Waiter shift/)).toBeNull();
-    expect(person('Adaeze Nwankwo').getAllByText('Set on this row')).toHaveLength(2);
-    fireEvent.change(job(), { target: { value: 'everyone' } });
     expect(person('Adaeze Nwankwo').queryByText('Set on this row')).toBeNull();
     press('Done: Adaeze Nwankwo');
+    expect(person('Adaeze Nwankwo').getAllByText('Set on this row')).toHaveLength(1);
+    press('Edit: Adaeze Nwankwo');
+    fireEvent.change(job(), { target: { value: 'everyone' } });
+    press('Done: Adaeze Nwankwo');
+    expect(person('Adaeze Nwankwo').queryByText('Set on this row')).toBeNull();
     expect(person('Adaeze Nwankwo').getByText('Waiter · 17:00 to 00:00')).toBeTruthy();
   });
 });
@@ -223,7 +268,7 @@ describe('Add', () => {
   it('adds the crew once, says how many, and focuses Paste a list on the roster', async () => {
     await open('');
     press('Paste a list');
-    await screen.findByLabelText('Names and numbers');
+    await screen.findByLabelText('The crew list');
     paste(LISTS.crew);
     press('Read the list');
     add('Add 15 people');
@@ -236,17 +281,19 @@ describe('Add', () => {
 
   it('adds nobody when the shift filled meanwhile, and keeps the review', async () => {
     await open('/paste?state=check');
-    fireEvent.change(screen.getByLabelText('Job'), { target: { value: 'Waiter' } });
-    fireEvent.change(screen.getByLabelText('Shift'), {
+    fireEvent.change(everyones('job'), { target: { value: 'Waiter' } });
+    fireEvent.change(everyones('shift'), {
       target: { value: 'Waiter|17:00 to 00:00' },
     });
     press('Places filled since');
     add('Add 15 people');
-    expect(screen.getByRole('alert').textContent).toBe(
-      'Nobody was added. The 17:00 to 00:00 Waiter shift now has 10 open places. The rest is as you left it.',
+    const box = within(screen.getByRole('alert'));
+    expect(box.getByText('Nobody was added')).toBeTruthy();
+    expect(box.getByRole('listitem').textContent).toBe(
+      'Waiter, 17:00 to 00:00 now has 10 open places, and 15 people are set for it.',
     );
-    expect(screen.getByText(/15 people for 17:00 to 00:00, which has 10 open places/)).toBeTruthy();
-    expect(document.activeElement?.id).toBe('rp-all-issue');
+    expect(screen.getByText(/^15 people are set for Waiter, 17:00 to 00:00, and 10/)).toBeTruthy();
+    expect(document.activeElement?.id).toBe('rp-all-shift');
     expect(screen.getByRole('group', { name: 'Ope Salami' })).toBeTruthy();
   });
 
@@ -256,15 +303,15 @@ describe('Add', () => {
     const offered = () => changes.filter((name) => button(name) != null);
     expect(offered()).toEqual([]);
     expect(button('A number joined the roster')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Job'), { target: { value: 'Waiter' } });
+    fireEvent.change(everyones('job'), { target: { value: 'Waiter' } });
     expect(offered()).toEqual(['The job was removed']);
-    fireEvent.change(screen.getByLabelText('Shift'), {
+    fireEvent.change(everyones('shift'), {
       target: { value: 'Waiter|17:00 to 00:00' },
     });
     expect(offered()).toEqual(changes);
     press('Places filled since');
-    fireEvent.change(screen.getByLabelText('Job'), { target: { value: '' } });
-    press('Confirm no shift');
+    fireEvent.change(everyones('job'), { target: { value: '' } });
+    press('Confirm no shift for everyone');
     expect(button('Everyone is added')?.getAttribute('aria-pressed')).toBe('true');
     add('Add 15 people');
     await screen.findByRole('table', { name: 'Roster' });
@@ -275,8 +322,8 @@ describe('Add', () => {
     await open('/paste?state=check');
     press('No answer comes back');
     add('Add 15 people');
-    expect(screen.getByRole('alert').textContent).toContain('It is safe to press Add again');
-    expect(document.activeElement?.id).toBe('rp-refused');
+    expect(screen.getByRole('alert').textContent).toContain('Press Add again without changing');
+    expect(document.activeElement).toBe(button('Add 15 people'));
     add('Add 15 people');
     await screen.findByRole('table', { name: 'Roster' });
     expect(screen.getAllByRole('rowheader')).toHaveLength(12 + 15);

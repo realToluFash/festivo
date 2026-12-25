@@ -101,7 +101,7 @@ describe('mobile numbers', () => {
     const review = readCrew('Ben Carter 07700 900522');
     expect(row(review, 1).country).toBe('');
     expect(mobileOfRow(row(review, 1))).toBeNull();
-    expect(labels(review, 1)).toEqual(['Add +44', 'Leave mobile blank']);
+    expect(labels(review, 1)).toEqual(['Add +44', 'Leave the number blank']);
     const added = act(review, roster, row(review, 1), 'code');
     expect(mobileOfRow(row(added, 1))).toBe('+447700900522');
     expect(needsLook(check(added, 1))).toBe(false);
@@ -109,7 +109,7 @@ describe('mobile numbers', () => {
 
   it('does not offer a code the number is not valid under, and takes another international one', () => {
     const review = readCrew('Chioma Okafor 0803 123 4567 89');
-    expect(labels(review, 1)).toEqual(['Leave mobile blank']);
+    expect(labels(review, 1)).toEqual(['Leave the number blank']);
     const typed = editRow(review, 1, typeNumber(row(review, 1), { number: '+234 803 123 4567' }));
     expect(row(typed, 1).country).toBe('NG');
     expect(mobileOfRow(row(typed, 1))).toBe('+2348031234567');
@@ -131,7 +131,7 @@ describe('mobile numbers', () => {
     const blank = act(read, roster, row(read, 5), 'blank');
     const gone = editRow(blank, 6, { removed: true });
     const one = act(gone, roster, row(gone, 1), 'code');
-    expect(one.codedOn).toBe(1);
+    expect(check(one, 1).done.map((each) => each.words)).toEqual(['Added +44: +44 7700 900522']);
     expect(likeCoded(one).map((each) => each.id)).toEqual([2, 7]);
     const all = codeRest(one);
     expect(likeCoded(all)).toEqual([]);
@@ -139,6 +139,10 @@ describe('mobile numbers', () => {
       [3, 4, 5, 6, 8].map((id) => row(one, id)),
     );
     expect(mobileOfRow(row(all, 2))).toBe('+447700900524');
+    expect(check(all, 2).done.map((each) => each.by)).toEqual(['code']);
+    const undone = editRow(all, 2, check(all, 2).done[0]?.undo ?? {});
+    expect(row(undone, 2).number).toBe('07700 900524');
+    expect(parts(undone, 2)).toEqual(['noCode']);
     expect(parts(all, 7)).toEqual(['shared']);
   });
 
@@ -146,7 +150,7 @@ describe('mobile numbers', () => {
     const review = readCrew('Ben Carter 07700 900522');
     const blank = act(review, roster, row(review, 1), 'blank');
     expect(needsLook(check(blank, 1))).toBe(false);
-    expect(check(blank, 1).done.map((one) => one.words)).toEqual(['Mobile left blank.']);
+    expect(check(blank, 1).done.map((one) => one.words)).toEqual(['Mobile number left blank']);
     const back = editRow(blank, 1, check(blank, 1).done[0]?.undo ?? {});
     expect(row(back, 1).number).toBe('07700 900522');
     expect(parts(back, 1)).toEqual(['noCode']);
@@ -167,7 +171,7 @@ describe('mobile numbers', () => {
     expect(labels(review, 2)).toEqual([
       'Use +44 7700 900522',
       'Use 07700 900599',
-      'Leave mobile blank',
+      'Leave the number blank',
     ]);
     const first = act(review, roster, row(review, 2), { use: '+44 7700 900522' });
     expect(needsLook(check(first, 2))).toBe(false);
@@ -193,9 +197,12 @@ describe('lines that may not be one person', () => {
 
   it('offers Add {name} only once a +2 row has a name', () => {
     const review = readCrew(LISTS.plusTwo);
-    expect(labels(review, 2)).toEqual(['Add Ben Carter only']);
-    expect(labels(review, 3)).toEqual([]);
-    expect(labels(editRow(review, 3, { name: 'Efe Omo' }), 3)).toEqual(['Add Efe Omo only']);
+    expect(labels(review, 2)).toEqual(['Add Ben Carter only', 'Remove this row']);
+    expect(labels(review, 3)).toEqual(['Remove this row']);
+    expect(labels(editRow(review, 3, { name: 'Efe Omo' }), 3)).toEqual([
+      'Add Efe Omo only',
+      'Remove this row',
+    ]);
     const only = act(review, roster, row(review, 2), 'only');
     const alone = { ...only, rows: only.rows.filter((one) => one.id === 2) };
     expect(addCrew(alone, plan, 'k').made.map((one) => one.name)).toEqual(['Ben Carter']);
@@ -206,7 +213,7 @@ describe('shared numbers', () => {
   it('names the person on the roster, whatever the spacing', () => {
     const review = readCrew('Kay Ajayi +44 77 00 90 05 09');
     expect(check(review, 1).issues[0]?.lines).toEqual([
-      'Kunle Ajayi already uses this number. They are on the roster.',
+      'Kunle Ajayi already uses this number. They are on this event’s roster.',
     ]);
   });
 
@@ -218,6 +225,9 @@ describe('shared numbers', () => {
     ]);
     const one = act(review, roster, row(review, 2), 'anyway');
     expect([2, 3].map((id) => parts(one, id))).toEqual([[], ['shared']]);
+    expect(check(one, 2).done.map((each) => each.words)).toEqual([
+      'Will be added with the number Bola Carter uses',
+    ]);
     const both = act(one, roster, row(one, 3), 'anyway');
     expect(openRows(both, plan, roster)).toEqual([]);
     expect(addCrew(both, plan, 'k').made).toHaveLength(3);
@@ -271,6 +281,15 @@ describe('jobs, shifts and places', () => {
     expect(row(followEveryone(moved, 2), 2).job).toBeNull();
   });
 
+  it('lets a row with everyone’s job as its own follow their shift, and keeps it once the job differs', () => {
+    const all = waiters(readCrew(LISTS.crew));
+    const own = editRow(chooseRowJob(all, plan, row(all, 2), 'Waiter'), 2, { shift: null });
+    const later = chooseShift(own, LATE);
+    expect(shiftOfRow(row(later, 2), later.everyone)).toBe(LATE);
+    const bar = chooseJob(later, plan, 'Bar');
+    expect(row(bar, 2)).toMatchObject({ job: 'Waiter', shift: LATE, lost: null });
+  });
+
   it('clears an incompatible shift, says so where it was set, and takes no shift as an answer', () => {
     const all = waiters(readCrew(LISTS.crew));
     const bar = chooseJob(all, plan, 'Bar');
@@ -278,7 +297,14 @@ describe('jobs, shifts and places', () => {
     expect(everyoneIssue(bar, plan)?.lines[0]).toBe(
       '17:00 to 00:00 is a Waiter shift, so it was cleared when the job changed to Bar. Choose a Bar shift, or confirm no shift.',
     );
+    expect(everyoneIssue(bar, plan)?.fixes[0]?.label).toBe('Confirm no shift for everyone');
     expect(everyoneIssue(chooseShift(bar, ''), plan)).toBeNull();
+    expect(everyoneIssue(chooseJob(all, plan, 'Floor lead'), plan)?.lines[0]).toContain(
+      'Floor lead has no shift with open places. Confirm no shift, or choose another job.',
+    );
+    expect(everyoneIssue(chooseJob(all, plan, ''), plan)?.lines[0]).toContain(
+      'when the job changed to No job yet. Confirm no shift, or choose a job.',
+    );
 
     const own = editRow(all, 3, { shift: LATE });
     const after = chooseJob(own, plan, 'Bar');
@@ -290,7 +316,7 @@ describe('jobs, shifts and places', () => {
   it('counts fifteen people for ten places, and clears once five move', () => {
     const late = waiters(readCrew(LISTS.crew), LATE);
     expect(everyoneIssue(late, plan)?.lines[0]).toBe(
-      '15 people for 19:00 to 23:00, which has 10 open places. Move 5 to another shift, or leave them without one.',
+      '15 people are set for Waiter, 19:00 to 23:00, and 10 places are open. Give 5 people another shift, or no shift.',
     );
     const moved = [1, 2, 3, 4, 5].reduce(
       (was, id) => editRow(was, id, { shift: id === 5 ? '' : WAITERS }),
@@ -324,7 +350,7 @@ describe('Add', () => {
     expect(new Set(made.map((one) => one.id)).size).toBe(15);
     expect(made[0]).toMatchObject({ job: 'Waiter', shift: '17:00 to 00:00', link: 'none' });
     expect(made[1]).toMatchObject({ job: 'Bar', shift: null });
-    expect(said).toEqual(['15 people added to the roster.']);
+    expect(said).toBe('15 people added to the roster.');
   });
 
   it('keeps the review when the world moved, and asks only about what it touched', () => {
@@ -344,10 +370,11 @@ describe('Add', () => {
     expect(after('match')).toEqual({ shared: null, rows: [1], names });
   });
 
-  it('still asks for a shift after a removed job is replaced', () => {
+  it('takes another job for everyone as the answer to a removed one', () => {
     const { review, world } = refused(waiters(readCrew(LISTS.crew)), 'jobGone');
     const next = chooseJob(review, world.plan, 'Runner');
-    expect(everyoneIssue(next, world.plan)?.lines[0]).toContain('17:00 to 00:00 is a Waiter shift');
+    expect(next.everyone).toEqual({ job: 'Runner', shift: '', lost: null });
+    expect(everyoneIssue(next, world.plan)).toBeNull();
   });
 
   it('marks a row’s own shift when everyone’s job is removed, and the row still follows', () => {
@@ -356,7 +383,7 @@ describe('Add', () => {
     const { review, world } = refused(own, 'jobGone');
     const at = (now: Review, id: number) => checkRow(now, world.plan, roster, row(now, id));
     expect(row(review, 3)).toMatchObject({ job: null, shift: '' });
-    expect(at(review, 3).issues.map((one) => one.lines[0])).toEqual([CW.jobGone('Waiter')]);
+    expect(at(review, 3).issues.map((one) => one.lines[0])).toEqual([CW.jobGone('Waiter', true)]);
     expect(openRows(review, world.plan, roster).map((one) => one.id)).toEqual([3]);
 
     const runner = chooseJob(review, world.plan, 'Runner');
@@ -369,12 +396,18 @@ describe('Add', () => {
   it('names what changed', () => {
     const review = waiters(readCrew(LISTS.crew));
     const why = (change: Change) => refused(review, change).why;
-    expect(why('places')).toBe('The 17:00 to 00:00 Waiter shift now has 10 open places.');
-    expect(why('shiftGone')).toBe(
-      'The 17:00 to 00:00 Waiter shift was removed from Jobs and shifts.',
+    expect(why('places')).toBe(
+      'Waiter, 17:00 to 00:00 now has 10 open places, and 15 people are set for it.',
     );
-    expect(why('jobGone')).toBe('The Waiter job was removed from Jobs and shifts.');
+    expect(why('shiftGone')).toBe(
+      'Waiter, 17:00 to 00:00 was removed from this event. 15 people were set to it.',
+    );
+    expect(why('jobGone')).toBe('Waiter was removed from this event. 15 people were set to it.');
     expect(why('match')).toBe('+44 7700 900521, on row 1, is now on the roster.');
+    const one = editRow(readCrew(LISTS.crew), 6, { job: 'Waiter', shift: '' });
+    expect(refused(one, 'jobGone').why).toBe(
+      'Waiter was removed from this event. Femi Cole was set to it.',
+    );
   });
 
   it('refuses nothing when the change touches no row in the list', () => {

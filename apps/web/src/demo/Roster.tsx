@@ -225,6 +225,26 @@ function RosterErased({ event, tell }: { event: SampleEvent; tell: Tell }) {
   );
 }
 
+function Clipboard() {
+  return (
+    <svg
+      width={17}
+      height={17}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.3}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x={8} y={2} width={8} height={4} rx={1} />
+      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+    </svg>
+  );
+}
+
 function RosterView({
   first,
   event,
@@ -620,12 +640,6 @@ function RosterView({
                   </button>
                 )}
                 {manage && rows.length > 0 && (
-                  <button id="rs-paste" type="button" className="desk-text" onClick={pasteList}>
-                    <Glyph name="list" size={17} weight={2.3} />
-                    {RW.paste}
-                  </button>
-                )}
-                {manage && rows.length > 0 && (
                   <button
                     id="rs-add"
                     type="button"
@@ -634,6 +648,12 @@ function RosterView({
                   >
                     <Glyph name="plus" size={17} weight={2.3} />
                     {RW.add}
+                  </button>
+                )}
+                {manage && rows.length > 0 && (
+                  <button id="rs-paste" type="button" className="desk-text" onClick={pasteList}>
+                    <Clipboard />
+                    {RW.paste}
                   </button>
                 )}
               </div>
@@ -653,20 +673,20 @@ function RosterView({
                   {manage && (
                     <div className="rs-empty-acts">
                       <button
-                        id="rs-paste"
-                        type="button"
-                        className="gs-pill is-secondary"
-                        onClick={pasteList}
-                      >
-                        {RW.paste}
-                      </button>
-                      <button
                         id="rs-add"
                         type="button"
                         className="gs-pill is-primary"
                         onClick={() => open({ kind: 'add' })}
                       >
                         {RW.add}
+                      </button>
+                      <button
+                        id="rs-paste"
+                        type="button"
+                        className="gs-pill is-secondary"
+                        onClick={pasteList}
+                      >
+                        {RW.paste}
                       </button>
                     </div>
                   )}

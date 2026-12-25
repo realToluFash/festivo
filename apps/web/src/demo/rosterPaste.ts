@@ -27,8 +27,15 @@ import type { DemoLink } from './settings.ts';
 const people = (n: number) => (n === 1 ? '1 person' : `${n} people`);
 const rowsNeed = (n: number) => (n === 1 ? '1 row needs' : `${n} rows need`);
 const moreRows = (n: number) => (n === 1 ? '1 more row' : `${n} more rows`);
-const places = (n: number) =>
+const openPlaces = (n: number) =>
   n === 0 ? 'no open places' : n === 1 ? '1 open place' : `${n} open places`;
+const placesOpen = (n: number) =>
+  n === 0 ? 'no places are open' : n === 1 ? '1 place is open' : `${n} places are open`;
+const areSet = (n: number) => (n === 1 ? '1 person is set' : `${n} people are set`);
+const listed = (names: readonly string[]) =>
+  names.length < 2
+    ? names.join('')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1] ?? ''}`;
 
 const stillOpen = (open: number, shared: boolean) => {
   if (open > 0) return `${rowsNeed(open)} a look.`;
@@ -40,93 +47,122 @@ export const LINES_MAX = 200;
 export const CW = {
   title: RW.paste,
   adults: ADULT.guidance,
-  label: 'Names and numbers',
-  hint: 'One person per line: their name, then a mobile number or an email.',
-  nothing: 'Nothing to read. Paste one person per line.',
+  stepsLabel: 'Steps',
+  steps: ['Paste', 'Check the rows'],
+  stepDone: 'done',
+  intro:
+    'Paste the crew’s names and numbers from a message. You check every row next, and nobody is added until you do.',
+  label: 'The crew list',
+  hint: 'One person on each line: their name, then a mobile number or an email address. The list is read in this browser and is not kept.',
+  nothing: 'Nothing to read. Paste one person on each line.',
   tooMany: (n: number) => `That list has ${n} lines. Paste up to ${LINES_MAX} at a time.`,
-  changed: 'You changed the list. Reading it starts a new check, without your corrections.',
+  same: 'Read the same list again and everything you corrected and chose is kept.',
+  changed: 'The list has changed. Reading it starts a new check, without your earlier corrections.',
   read: 'Read the list',
   cancel: RW.cancel,
   back: 'Back',
-  check: (n: number) => (n === 0 ? 'Nobody to add' : `Check ${people(n)}`),
-  look: (n: number) => `${rowsNeed(n)} a look before you can add anybody.`,
-  lookShared: 'The job and shift for everyone need a look before you can add anybody.',
-  fine: 'Nothing needs a look. You can still correct a row or remove it.',
-  nobody: 'Every row is removed. Undo one, or go back to the list.',
+  check: (open: number, n: number) => {
+    if (n === 0) return 'Nothing to add';
+    if (open === 0) return `${people(n)} to add`;
+
+    return `${open} of ${n === 1 ? '1 row' : `${n} rows`} ${open === 1 ? 'needs' : 'need'} a look`;
+  },
+  checkLine:
+    'One row for each line, in the order you pasted them. Nobody is added until you press Add.',
+  nobody: 'Every row was removed. Undo one below, or go back to the list.',
+  rows: 'Rows to check',
   everyone: 'Job and shift for everyone',
-  everyoneHelp: 'You can change one person’s on their row.',
   row: (n: number) => `Row ${n}`,
-  noName: 'No name',
-  asPasted: 'As pasted',
-  mobile: 'Mobile',
+  noName: 'No name yet',
+  asPasted: 'As pasted:',
   code: 'Code',
+  country: (row: number) => `${RW.country}, row ${row}`,
   chooseCode: 'Choose a country code',
   nameLong: `Keep the name to ${NAME_MAX} characters or fewer.`,
+  noCodeTitle: 'No country code',
   noCode: (country: string, code: string) =>
-    `This number has no country code. The event’s organisation is in ${country}, where numbers start ${code}.`,
+    `This number has no country code. The event’s organisation is in ${country}, where numbers start ${code}. If this number is from somewhere else, choose its country or type it with its code.`,
   noCodeWrong: (country: string, code: string) =>
-    `This number has no country code and is not valid for ${country} (${code}).`,
+    `This number has no country code, and it is not a valid number for ${country} (${code}), where the event’s organisation is. Choose its country, or type it with its code.`,
   add: (code: string) => `Add ${code}`,
+  codeAdded: (code: string, number: string) => `Added ${code}: ${number}`,
   invalid: (country: string) =>
     `That is not a valid number for ${country}. Check it and try again.`,
-  invalidAnywhere: 'That is not a valid number. Check it and its country code.',
-  leaveBlank: 'Leave mobile blank',
-  leftBlank: 'Mobile left blank.',
-  two: (n: number) => `This line has ${n} numbers. Choose one, or leave the mobile blank.`,
+  invalidAnywhere: 'That does not look like a phone number. Start with + and the country code.',
+  leaveBlank: 'Leave the number blank',
+  leftBlank: 'Mobile number left blank',
+  twoTitle: (n: number) => (n === 2 ? 'Two numbers' : `${n} numbers`),
+  two: (n: number) => `This line has ${n} phone numbers. Choose one to keep.`,
   use: (number: string) => `Use ${number}`,
-  used: (number: string) => `Using ${number}.`,
-  noContact: 'This line has no mobile or email. Add one, or remove the row if it is not a person.',
+  used: (number: string) => `Kept ${number}`,
+  noContactTitle: 'No number or email',
+  noContact:
+    'If this is a person, add a mobile number or an email above, or add them without a number. If it is a heading or a greeting, remove the row.',
   alone: 'Add without a number',
-  aloneDone: 'Added without a number.',
-  plus: (n: number) =>
-    `This line says “+${n}”. Each person on the staff needs their own name and row.`,
-  plusNoName: 'Enter a name to add one person from this line.',
+  aloneDone: 'Will be added without a number',
+  plusTitle: (n: number) => `+${n} on this line`,
+  plus: (name: string) =>
+    `Each person needs their own name. Add ${name} only, or remove the row. To add the others, go Back and give each one a line.`,
+  plusNoName:
+    'Each person needs their own name. Enter this person’s name above to add them only, or remove the row.',
   only: (name: string) => `Add ${name} only`,
-  onlyDone: (name: string) => `Only ${name} is added from this line.`,
+  onlyDone: (name: string) => `Only ${name} will be added`,
+  sharedTitle: 'Shared number',
   uses: RW.uses,
   anyway: RW.addAnyway,
-  anywayDone: 'Kept with the shared number.',
+  anywayDone: (names: readonly string[]) =>
+    `Will be added with the number ${listed(names)} ${names.length === 1 ? 'uses' : 'use'}`,
   member: RW.member,
   assigned: 'Job and shift',
-  onRoster: 'They are on the roster.',
+  onRoster: 'They are on this event’s roster.',
   inList: (n: number) => `They are row ${n} of this list.`,
   addMore: (code: string, n: number) => `Add ${code} to ${moreRows(n)}`,
   addedMore: (code: string, n: number) => `${code} added to ${moreRows(n)}.`,
-  noContactShort: 'No mobile or email',
-  asEveryone: (now: string) => `As everyone (${now})`,
+  noNumber: 'No number',
+  asEveryone: (now: string) => `As everyone: ${now}`,
+  noJobNow: 'no job yet',
+  noShiftNow: 'no shift yet',
   own: 'Set on this row',
   edit: 'Edit',
   done: 'Done',
-  open: (n: number) => `${places(n)[0]?.toUpperCase() ?? ''}${places(n).slice(1)}.`,
-  noneOpen: (job: string) => `No ${job} shift has an open place.`,
+  clearedTitle: 'Shift cleared',
   cleared: (shift: string, was: string, job: string) =>
-    job === ''
-      ? `${shift} is a ${was} shift, so it was cleared with the job.`
-      : `${shift} is a ${was} shift, so it was cleared when the job changed to ${job}. Choose a ${job} shift, or confirm no shift.`,
-  shiftGone: (shift: string) =>
-    `${shift} was removed from Jobs and shifts. Choose another shift, or confirm no shift.`,
-  jobGone: (job: string) =>
-    `${job} was removed from Jobs and shifts. Choose another job, or confirm no job.`,
+    `${shift} is a ${was} shift, so it was cleared when the job changed to ${job || RW.noJob}.`,
+  chooseJob: 'Confirm no shift, or choose a job.',
+  chooseShift: (job: string) => `Choose a ${job} shift, or confirm no shift.`,
+  noneOpen: (job: string) =>
+    `${job} has no shift with open places. Confirm no shift, or choose another job.`,
+  shiftGoneTitle: 'Shift removed',
+  shiftGone: (shift: string) => `${shift} was removed from this event.`,
+  chooseAnother: 'Choose another shift, or confirm no shift.',
+  jobGoneTitle: 'Job removed',
+  jobGone: (job: string, shift: boolean) =>
+    `${job} was removed from this event${shift ? ', and its shift went with it' : ''}. Choose another job, or confirm no job.`,
   noShift: 'Confirm no shift',
   noJob: 'Confirm no job',
-  over: (asked: number, open: number, shift: string) =>
-    `${people(asked)} for ${shift}, which has ${places(open)}. Move ${asked - open} to another shift, or leave them without one.`,
-  remove: 'Remove row',
-  removed: 'Removed. Not added.',
+  forEveryone: (fix: string) => `${fix} for everyone`,
+  overTitle: 'Not enough places',
+  over: (asked: number, open: number, job: string, shift: string) =>
+    `${areSet(asked)} for ${job}, ${shift}, and ${placesOpen(open)}. Give ${people(asked - open)} another shift, or no shift.`,
+  remove: 'Remove',
+  removeRow: 'Remove this row',
+  removed: 'Removed. It will not be added.',
   undo: 'Undo',
   go: (n: number) => `Add ${people(n)}`,
   adding: 'Adding…',
   stopped: (n: number) => `Nobody was added. ${rowsNeed(n)} a look first.`,
-  stoppedShared: 'Nobody was added. The job and shift for everyone need a look first.',
-  stale: (what: string) => `Nobody was added. ${what} The rest is as you left it.`,
-  placesNow: (shift: string, job: string, open: number) =>
-    `The ${shift} ${job} shift now has ${places(open)}.`,
-  shiftWent: (shift: string, job: string) =>
-    `The ${shift} ${job} shift was removed from Jobs and shifts.`,
-  jobWent: (job: string) => `The ${job} job was removed from Jobs and shifts.`,
+  stoppedShared: 'Nobody was added. Look at Job and shift for everyone first.',
+  staleTitle: 'Nobody was added',
+  stale:
+    'The roster changed while you were checking. Fix what is marked below, then add again. Everything else you checked is kept.',
+  placesNow: (job: string, shift: string, open: number, asked: number) =>
+    `${job}, ${shift} now has ${openPlaces(open)}, and ${areSet(asked)} for it.`,
+  went: (what: string, names: readonly string[]) =>
+    `${what} was removed from this event. ${names.length === 1 ? `${names[0] ?? ''} was` : `${names.length} people were`} set to it.`,
   joined: (number: string, n: number) => `${number}, on row ${n}, is now on the roster.`,
+  failedTitle: 'We can’t tell whether they were added',
   failed:
-    'No answer came back. What you checked is still here. It is safe to press Add again: nobody is added twice.',
+    'The connection dropped before an answer came back. Press Add again without changing anything: nobody is added twice.',
   readSaid: (n: number, open: number, shared: boolean) =>
     `${n === 1 ? '1 row' : `${n} rows`} read. ${stillOpen(open, shared) ?? 'Nothing needs a look.'}`,
   settled: (open: number, shared: boolean) =>
@@ -199,6 +235,7 @@ export interface CrewRow {
   email: string;
   numbers: readonly string[];
   picked: string | null;
+  coded: boolean;
   left: { country: string; number: string } | null;
   plus: number;
   only: boolean;
@@ -206,7 +243,7 @@ export interface CrewRow {
   shared: { number: string; ids: readonly string[] } | null;
   removed: boolean;
   open: boolean;
-  /** Null follows everyone's. A row with its own job always has its own shift. */
+  /** Null follows everyone's. Beside a job of the row's own, a null shift is only valid while that job is everyone's too. */
   job: string | null;
   shift: string | null;
   lost: Lost;
@@ -214,7 +251,6 @@ export interface CrewRow {
 
 export interface Review {
   text: string;
-  codedOn: number | null;
   rows: readonly CrewRow[];
   everyone: Pair;
 }
@@ -287,7 +323,6 @@ export function readCrew(text: string): Review {
 
   return {
     text,
-    codedOn: null,
     everyone: NOBODY,
     rows: lines.map((line, at): CrewRow => {
       const read = readLines(line)[0];
@@ -302,6 +337,7 @@ export function readCrew(text: string): Review {
         email: read?.email ?? '',
         numbers: numbers.length > 1 ? numbers : [],
         picked: null,
+        coded: false,
         left: null,
         plus: read?.companions ?? 0,
         only: false,
@@ -329,14 +365,8 @@ function withJob(plan: CrewPlan, was: Pair, job: string): Pair {
   if (shift?.job === job) return { job, shift: was.shift, lost: null };
   if (shift != null)
     return { job, shift: '', lost: { why: 'job', words: shift.words, was: shift.job } };
-  if (was.lost?.why !== 'jobGone') return { job, shift: '', lost: was.lost };
 
-  return {
-    job,
-    shift: '',
-    lost:
-      was.lost.shift == null ? null : { why: 'job', words: was.lost.shift, was: was.lost.words },
-  };
+  return { job, shift: '', lost: was.lost?.why === 'jobGone' ? null : was.lost };
 }
 
 export function chooseJob(review: Review, plan: CrewPlan, job: string): Review {
@@ -346,7 +376,19 @@ export function chooseJob(review: Review, plan: CrewPlan, job: string): Review {
     ...review,
     everyone,
     rows: review.rows.map((row) => {
-      if (row.job != null || row.shift == null) return row;
+      if (row.job != null)
+        return row.shift == null && row.job !== job
+          ? { ...row, shift: review.everyone.shift }
+          : row;
+      if (row.shift == null) return row;
+      if (row.lost?.why === 'jobGone')
+        return {
+          ...row,
+          lost:
+            row.lost.shift == null
+              ? null
+              : { why: 'job', words: row.lost.shift, was: row.lost.words },
+        };
       const next = withJob(
         plan,
         { job: review.everyone.job, shift: row.shift, lost: row.lost },
@@ -386,12 +428,19 @@ export function typeNumber(row: CrewRow, next: { country?: string; number?: stri
       ? splitNumber(next.number)
       : typed;
 
-  return { ...settled, picked: row.numbers.length > 0 ? TYPED : null, left: null, shared: null };
+  return {
+    ...settled,
+    picked: row.numbers.length > 0 ? TYPED : null,
+    coded: false,
+    left: null,
+    shared: null,
+  };
 }
 
 export const pickNumber = (written: string) => ({
   ...splitNumber(written),
   picked: written,
+  coded: false,
   left: null,
   shared: null,
 });
@@ -399,6 +448,7 @@ export const pickNumber = (written: string) => ({
 export const leaveBlank = (row: CrewRow) => ({
   country: '',
   number: '',
+  coded: false,
   left: { country: row.country, number: row.number },
   picked: row.numbers.length > 0 ? TYPED : null,
   shared: null,
@@ -441,12 +491,21 @@ export function keepShared(review: Review, entries: readonly Entry[], row: CrewR
 }
 
 export type Act =
-  'code' | 'blank' | 'alone' | 'only' | 'anyway' | 'noShift' | 'noJob' | { use: string };
+  'code' | 'blank' | 'alone' | 'only' | 'anyway' | 'noShift' | 'noJob' | 'remove' | { use: string };
+
+export type Settled = 'code' | 'blank' | 'use' | 'alone' | 'only' | 'anyway';
 
 export interface Issue {
   part: 'numbers' | 'noCode' | 'contact' | 'plus' | 'shared' | 'lost' | 'over';
+  title: string;
   lines: readonly string[];
   fixes: readonly { label: string; act: Act }[];
+}
+
+export interface Done {
+  by: Settled;
+  words: string;
+  undo: Partial<CrewRow>;
 }
 
 export interface RowCheck {
@@ -454,7 +513,7 @@ export interface RowCheck {
   mobile: string | null;
   email: string | null;
   issues: readonly Issue[];
-  done: readonly { words: string; undo: Partial<CrewRow> }[];
+  done: readonly Done[];
   member: string | null;
 }
 
@@ -466,36 +525,49 @@ const localFits = (row: CrewRow) =>
   !coded(row.number) &&
   faultOf(row.number, ORG_COUNTRY) == null;
 
+const CODE = { country: ORG_COUNTRY, coded: true } as const;
+
 export const orgCode = () => callingCode(ORG_COUNTRY) ?? '';
 
 export const likeCoded = (review: Review): CrewRow[] => review.rows.filter(localFits);
 
 export const codeRest = (review: Review): Review => ({
   ...review,
-  rows: review.rows.map((row) => (localFits(row) ? { ...row, country: ORG_COUNTRY } : row)),
+  rows: review.rows.map((row) => (localFits(row) ? { ...row, ...CODE } : row)),
 });
 
 const LEAVE = { label: CW.leaveBlank, act: 'blank' } as const;
+const REMOVE = { label: CW.removeRow, act: 'remove' } as const;
 
-export function lostLine(lost: NonNullable<Lost>, job: string): string {
-  if (lost.why === 'shiftGone') return CW.shiftGone(lost.words);
-  if (lost.why === 'jobGone') return CW.jobGone(lost.words);
+function lostWords(lost: NonNullable<Lost>, job: string, plan: CrewPlan) {
+  if (lost.why === 'jobGone')
+    return { title: CW.jobGoneTitle, line: CW.jobGone(lost.words, lost.shift != null) };
+  const next =
+    job === ''
+      ? CW.chooseJob
+      : offered(plan, job, '').length === 0
+        ? CW.noneOpen(job)
+        : lost.why === 'shiftGone'
+          ? CW.chooseAnother
+          : CW.chooseShift(job);
 
-  return CW.cleared(lost.words, lost.was, job);
+  return lost.why === 'shiftGone'
+    ? { title: CW.shiftGoneTitle, line: `${CW.shiftGone(lost.words)} ${next}` }
+    : { title: CW.clearedTitle, line: `${CW.cleared(lost.words, lost.was, job)} ${next}` };
 }
 
-function lostIssue(lost: Lost, job: string): Issue | null {
-  return lost == null
-    ? null
-    : {
-        part: 'lost',
-        lines: [lostLine(lost, job)],
-        fixes: [
-          lost.why === 'jobGone'
-            ? { label: CW.noJob, act: 'noJob' }
-            : { label: CW.noShift, act: 'noShift' },
-        ],
-      };
+function lostIssue(lost: Lost, job: string, plan: CrewPlan, shared = false): Issue | null {
+  if (lost == null) return null;
+  const { title, line } = lostWords(lost, job, plan);
+  const [label, what] =
+    lost.why === 'jobGone' ? ([CW.noJob, 'noJob'] as const) : ([CW.noShift, 'noShift'] as const);
+
+  return {
+    part: 'lost',
+    title,
+    lines: [line],
+    fixes: [{ label: shared ? CW.forEveryone(label) : label, act: what }],
+  };
 }
 
 export function askedFor(review: Review, shift: string): number {
@@ -509,14 +581,19 @@ function overIssue(review: Review, plan: CrewPlan, id: string): Issue | null {
 
   return asked <= shift.open
     ? null
-    : { part: 'over', lines: [CW.over(asked, shift.open, shift.words)], fixes: [] };
+    : {
+        part: 'over',
+        title: CW.overTitle,
+        lines: [CW.over(asked, shift.open, shift.job, shift.words)],
+        fixes: [],
+      };
 }
 
 export function everyoneIssue(review: Review, plan: CrewPlan): Issue | null {
   const { everyone } = review;
 
   return (
-    lostIssue(everyone.lost, everyone.job) ??
+    lostIssue(everyone.lost, everyone.job, plan, true) ??
     (kept(review).some((row) => row.shift == null) ? overIssue(review, plan, everyone.shift) : null)
   );
 }
@@ -528,6 +605,7 @@ function mobileCheck(row: CrewRow): { wrong: string | null; issue: Issue | null 
       wrong: null,
       issue: {
         part: 'numbers',
+        title: CW.twoTitle(row.numbers.length),
         lines: [CW.two(row.numbers.length)],
         fixes: [...row.numbers.map((one) => ({ label: CW.use(one), act: { use: one } })), LEAVE],
       },
@@ -541,6 +619,7 @@ function mobileCheck(row: CrewRow): { wrong: string | null; issue: Issue | null 
       wrong: null,
       issue: {
         part: 'noCode',
+        title: CW.noCodeTitle,
         lines: [(fits ? CW.noCode : CW.noCodeWrong)(countryName(ORG_COUNTRY), code)],
         fixes: [...(fits ? [{ label: CW.add(code), act: 'code' as const }] : []), LEAVE],
       },
@@ -569,48 +648,69 @@ export function checkRow(
   const mobile = mobileCheck(row);
   const matches = matchesOf(review, entries, row);
   const issues: Issue[] = [];
-  const done: { words: string; undo: Partial<CrewRow> }[] = [];
+  const done: Done[] = [];
 
   if (mobile.issue != null) issues.push(mobile.issue);
   if (row.left != null)
-    done.push({ words: CW.leftBlank, undo: { ...row.left, left: null, picked: null } });
+    done.push({
+      by: 'blank',
+      words: CW.leftBlank,
+      undo: { ...row.left, left: null, picked: null },
+    });
   if (row.picked != null && row.picked !== TYPED)
     done.push({
+      by: 'use',
       words: CW.used(row.picked),
-      undo: { country: '', number: '', picked: null, shared: null },
+      undo: { country: '', number: '', picked: null, coded: false, shared: null },
+    });
+  const stored = mobileOfRow(row);
+  if (row.coded && stored != null)
+    done.push({
+      by: 'code',
+      words: CW.codeAdded(orgCode(), formatPhone(stored)),
+      undo: { country: '', coded: false, shared: null },
     });
 
   const settled = mobile.issue == null && row.left == null;
   if (settled && row.number.trim() === '' && row.email.trim() === '') {
-    if (row.alone) done.push({ words: CW.aloneDone, undo: { alone: false } });
+    if (row.alone) done.push({ by: 'alone', words: CW.aloneDone, undo: { alone: false } });
     else
       issues.push({
         part: 'contact',
+        title: CW.noContactTitle,
         lines: [CW.noContact],
-        fixes: [{ label: CW.alone, act: 'alone' }],
+        fixes: [{ label: CW.alone, act: 'alone' }, REMOVE],
       });
   }
   if (row.plus > 0) {
-    if (row.only && name != null) done.push({ words: CW.onlyDone(name), undo: { only: false } });
+    if (row.only && name != null)
+      done.push({ by: 'only', words: CW.onlyDone(name), undo: { only: false } });
     else
       issues.push({
         part: 'plus',
-        lines: name == null ? [CW.plus(row.plus), CW.plusNoName] : [CW.plus(row.plus)],
-        fixes: name == null ? [] : [{ label: CW.only(name), act: 'only' }],
+        title: CW.plusTitle(row.plus),
+        lines: [name == null ? CW.plusNoName : CW.plus(name)],
+        fixes: name == null ? [REMOVE] : [{ label: CW.only(name), act: 'only' }, REMOVE],
       });
   }
   if (matches.length > 0) {
-    if (sharedKept(row, matches)) done.push({ words: CW.anywayDone, undo: { shared: null } });
+    if (sharedKept(row, matches))
+      done.push({
+        by: 'anyway',
+        words: CW.anywayDone(matches.map((one) => one.name)),
+        undo: { shared: null },
+      });
     else
       issues.push({
         part: 'shared',
+        title: CW.sharedTitle,
         lines: matches.map(
           (one) => `${CW.uses(one.name)}. ${one.row == null ? CW.onRoster : CW.inList(one.row)}`,
         ),
-        fixes: [{ label: CW.anyway, act: 'anyway' }],
+        fixes: [{ label: CW.anyway, act: 'anyway' }, REMOVE],
       });
   }
-  const lost = lostIssue(row.lost, jobOfRow(row, review.everyone));
+  const lost = lostIssue(row.lost, jobOfRow(row, review.everyone), plan);
   if (lost != null) issues.push(lost);
   const over = row.shift == null ? null : overIssue(review, plan, row.shift);
   if (over != null) issues.push(over);
@@ -645,9 +745,9 @@ export function openWrong(review: Review, { plan, entries }: World): Review {
 export function act(review: Review, entries: readonly Entry[], row: CrewRow, what: Act): Review {
   if (typeof what === 'object') return editRow(review, row.id, pickNumber(what.use));
   if (what === 'anyway') return keepShared(review, entries, row);
-  if (what === 'code')
-    return { ...editRow(review, row.id, { country: ORG_COUNTRY }), codedOn: row.id };
-  const next: Record<Exclude<Act, object | 'anyway' | 'code'>, Partial<CrewRow>> = {
+  const next: Record<Exclude<Act, object | 'anyway'>, Partial<CrewRow>> = {
+    code: CODE,
+    remove: { removed: true },
     blank: leaveBlank(row),
     alone: { alone: true },
     only: { only: true },
@@ -677,18 +777,12 @@ export function addCrew(
   review: Review,
   plan: CrewPlan,
   key: string,
-): { made: Entry[]; said: string[] } {
+): { made: Entry[]; said: string } {
   const drafts = kept(review).map((row) => draftFrom(row, review.everyone, plan));
 
   return {
     made: drafts.map((draft, at) => ({ ...entryFrom(draft, null), id: `${key}-${at}` })),
-    said: [
-      CW.added(drafts.length),
-      ...drafts.flatMap((draft) => {
-        const member = memberOf(draft);
-        return member == null ? [] : [CW.member(member)];
-      }),
-    ],
+    said: CW.added(drafts.length),
   };
 }
 
@@ -698,6 +792,19 @@ export interface World {
   plan: CrewPlan;
   entries: readonly Entry[];
 }
+
+export interface Refused {
+  title: string;
+  line: string;
+  what: string | null;
+}
+
+export const NO_ANSWER: Refused = { title: CW.failedTitle, line: CW.failed, what: null };
+export const refusedFor = (what: string): Refused => ({
+  title: CW.staleTitle,
+  line: CW.stale,
+  what,
+});
 
 export type Change = Exclude<Outcome, 'ok' | 'fails'>;
 
@@ -715,7 +822,8 @@ export function refuse(review: Review, world: World, change: Change): Refusal | 
   const waiters = shiftId('Waiter', WAITER_SHIFT);
 
   if (change === 'places') {
-    if (askedFor(review, waiters) <= PLACES_LEFT) return null;
+    const asked = askedFor(review, waiters);
+    if (asked <= PLACES_LEFT) return null;
     const shifts = plan.shifts.map((one) =>
       one.id === waiters ? { ...one, open: PLACES_LEFT } : one,
     );
@@ -723,7 +831,7 @@ export function refuse(review: Review, world: World, change: Change): Refusal | 
     return {
       review,
       world: { ...world, plan: { ...plan, shifts } },
-      why: CW.placesNow(WAITER_SHIFT, 'Waiter', PLACES_LEFT),
+      why: CW.placesNow('Waiter', WAITER_SHIFT, PLACES_LEFT, asked),
     };
   }
   if (change === 'match') {
@@ -750,8 +858,11 @@ export function refuse(review: Review, world: World, change: Change): Refusal | 
   return change === 'jobGone' ? withoutJob(review, world) : withoutShift(review, world, waiters);
 }
 
+const calledAll = (rows: readonly CrewRow[]) => rows.map((row) => nameOf(row) ?? CW.row(row.id));
+
 function withoutShift(review: Review, world: World, id: string): Refusal | null {
-  if (askedFor(review, id) === 0) return null;
+  const on = kept(review).filter((row) => shiftOfRow(row, review.everyone) === id);
+  if (on.length === 0) return null;
   const { plan } = world;
   const gone = { shift: '', lost: { why: 'shiftGone', words: WAITER_SHIFT } } as const;
 
@@ -762,14 +873,15 @@ function withoutShift(review: Review, world: World, id: string): Refusal | null 
       rows: review.rows.map((row) => (row.shift === id ? { ...row, ...gone } : row)),
     },
     world: { ...world, plan: { ...plan, shifts: plan.shifts.filter((one) => one.id !== id) } },
-    why: CW.shiftWent(WAITER_SHIFT, 'Waiter'),
+    why: CW.went(`Waiter, ${WAITER_SHIFT}`, calledAll(on)),
   };
 }
 
 function withoutJob(review: Review, world: World): Refusal | null {
   const job = 'Waiter';
   const { everyone } = review;
-  if (!kept(review).some((row) => jobOfRow(row, everyone) === job)) return null;
+  const on = kept(review).filter((row) => jobOfRow(row, everyone) === job);
+  if (on.length === 0) return null;
   const { plan } = world;
   const gone = (shift: string | null) => ({
     shift: '',
@@ -785,7 +897,7 @@ function withoutJob(review: Review, world: World): Refusal | null {
       ...review,
       everyone: everyone.job === job ? { job: '', ...gone(everyone.shift) } : everyone,
       rows: review.rows.map((row) => {
-        if (row.job === job) return { ...row, job: '', ...gone(row.shift) };
+        if (row.job === job) return { ...row, job: '', ...gone(shiftOfRow(row, everyone)) };
         const follows = row.job == null && everyone.job === job;
         return follows && row.shift ? { ...row, ...gone(row.shift) } : row;
       }),
@@ -797,7 +909,7 @@ function withoutJob(review: Review, world: World): Refusal | null {
         shifts: plan.shifts.filter((one) => one.job !== job),
       },
     },
-    why: CW.jobWent(job),
+    why: CW.went(job, calledAll(on)),
   };
 }
 
@@ -857,7 +969,7 @@ export interface PasteStart {
   review: Review | null;
   world: World;
   outcome: Outcome;
-  refused: string | null;
+  refused: Refused | null;
 }
 
 const world = (): World => ({ plan: crewPlan(), entries: sample() });
@@ -888,7 +1000,7 @@ const rowOf = (review: Review, id: number) => review.rows.find((row) => row.id =
 function stale(name: string, change: Change): PasteStart {
   const { why, ...after } = refuse(asWaiters(readCrew(LISTS.crew)), world(), change) as Refusal;
 
-  return at(name, { text: LISTS.crew, ...after, refused: CW.stale(why) });
+  return at(name, { text: LISTS.crew, ...after, refused: refusedFor(why) });
 }
 
 const STATES = {
@@ -959,7 +1071,7 @@ const STATES = {
     at('Add: no answer came back', {
       text: LISTS.crew,
       review: asWaiters(readCrew(LISTS.crew)),
-      refused: CW.failed,
+      refused: NO_ANSWER,
     }),
   nobody: () =>
     reading('Every row removed', LISTS.twoNumbers, (review) => ({
