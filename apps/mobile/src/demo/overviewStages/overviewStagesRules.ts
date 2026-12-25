@@ -13,6 +13,8 @@ export const STAGE_STATES = [
   'planning',
   'planningInOrder',
   'planningStatic',
+  'planningUnsent',
+  'planningUnsentView',
   'day',
   'dayAll',
   'dayOffline',
@@ -47,6 +49,7 @@ export interface Reader {
   creates: boolean;
   budget: boolean;
   messages: boolean;
+  invites: boolean;
   actsOnDates: boolean;
   seating: boolean;
   checkIn: boolean;
@@ -279,7 +282,7 @@ export function setUpOf(draft: Draft, now: string, edits: boolean): SetUp {
 }
 
 export type Tone = 'violet' | 'topaz' | 'ruby' | 'emerald';
-export type RowMark = 'message' | 'warn' | 'flag' | 'nobody' | 'clock' | 'seat' | 'missed';
+export type RowMark = 'mail' | 'message' | 'warn' | 'flag' | 'nobody' | 'clock' | 'seat' | 'missed';
 
 export interface NeedRow {
   key: string;
@@ -341,17 +344,54 @@ function messagesRow(waiting: number): NeedRow {
   };
 }
 
+export interface Listed {
+  list: number;
+  invited: number;
+}
+
+export function nobodyInvited(guests: Listed): boolean {
+  return guests.list > 0 && guests.invited === 0;
+}
+
+export function listWords(guests: Listed): string {
+  return `${guests.list} on the list`;
+}
+
+export function guestsLine(guests: Listed): { line: string; replies: boolean } {
+  return nobodyInvited(guests)
+    ? { line: listWords(guests), replies: false }
+    : { line: `${guests.invited} invited`, replies: true };
+}
+
+function inviteRow(guests: Listed): NeedRow {
+  const title = 'Send invitations';
+  const line = `${listWords(guests)} · on the web`;
+
+  return {
+    key: 'invite',
+    tone: 'violet',
+    mark: 'mail',
+    title,
+    line,
+    heard: `${title}. ${line}.`,
+    to: null,
+  };
+}
+
 export function planningNeeds(input: {
+  guests: Listed;
   waiting: number | null;
   tasks: readonly Task[];
   replyBy: string | null;
   reader: Reader;
 }): Needs {
   const { reader } = input;
+  const invite = reader.invites && nobodyInvited(input.guests) ? [inviteRow(input.guests)] : [];
   const waiting = reader.messages ? input.waiting : 0;
   const tasks = reader.actsOnDates ? input.tasks : [];
   const warning = repliesWarning(tasks, input.replyBy, reader.edits);
   const rows: NeedRow[] = [
+    ...invite,
     ...(waiting == null || waiting === 0 ? [] : [messagesRow(waiting)]),
     ...(warning == null ? [] : [warning]),
     ...tasks.map((task) => {
@@ -371,7 +411,8 @@ export function planningNeeds(input: {
 
   return {
     rows,
-    count: waiting == null ? null : waiting + tasks.length + (warning == null ? 0 : 1),
+    count:
+      waiting == null ? null : invite.length + waiting + tasks.length + (warning == null ? 0 : 1),
     failed: waiting == null ? 'The messages did not load.' : null,
   };
 }

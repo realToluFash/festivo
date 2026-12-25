@@ -95,6 +95,7 @@ export const MANAGER: Reader = {
   creates: true,
   budget: true,
   messages: true,
+  invites: true,
   actsOnDates: true,
   seating: true,
   checkIn: true,
@@ -106,6 +107,7 @@ export const VIEWER: Reader = {
   creates: false,
   budget: false,
   messages: false,
+  invites: false,
   actsOnDates: false,
   seating: true,
   checkIn: true,
@@ -444,6 +446,8 @@ export const TOLD: Record<StageState, Told> = {
   planning: PLANNING,
   planningInOrder: { ...PLANNING, replyBy: '2026-11-01' },
   planningStatic: { ...PLANNING, reader: DATE_KEEPER },
+  planningUnsent: wentLive({ ...SETUP, event: { ...DRAFT } }),
+  planningUnsentView: { ...wentLive({ ...SETUP, event: { ...DRAFT } }), reader: VIEWER },
   day: DAY,
   dayAll: DAY,
   dayOffline: { ...DAY, offlineAsOf: '18:07' },
@@ -581,7 +585,7 @@ function figuresOf(told: Told, stage: Stage): Figure[] {
         : []),
     ];
 
-  return [
+  const replies: Figure[] = [
     {
       key: 'coming',
       label: 'Coming',
@@ -596,6 +600,10 @@ function figuresOf(told: Told, stage: Stage): Figure[] {
       line: told.replyBy == null ? null : `Reply by ${dateOf(told.replyBy)}`,
       to: 'noReply',
     },
+  ];
+
+  return [
+    ...(guests.invited > 0 ? replies : []),
     ...(seated
       ? [
           {
@@ -657,6 +665,7 @@ function comingOf(told: Told, stage: Stage, today: string): ComingRow[] {
 function needsOf(told: Told, stage: Stage): Needs {
   if (stage === 'planning')
     return planningNeeds({
+      guests: told.guests,
       waiting: told.waiting,
       tasks: told.tasks,
       replyBy: told.replyBy,

@@ -4,7 +4,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { PlainCard } from './StageCards.tsx';
 import { Chevron, Mark, type StageGlyph, Tile, Words, useMarkSize } from './StageMarks.tsx';
-import { DOORS, type Door, settingsLine } from './overviewStagesRules.ts';
+import { DOORS, type Door, guestsLine, settingsLine } from './overviewStagesRules.ts';
 import type { GuestCounts, StageSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 
@@ -132,7 +132,10 @@ type Replies = Pick<GuestCounts, 'coming' | 'maybe' | 'noReply' | 'held' | 'notC
 
 /** Planning's room in one bar: who is invited and how they have answered, which opens Guests. */
 export function GuestsCard({ guests, onPress }: { guests: GuestCounts; onPress: () => void }) {
-  const invited = `${guests.invited} invited`;
+  const { line, replies } = guestsLine(guests);
+  const heard = replies
+    ? `${line}. ${REPLIES.map(({ key, word }) => `${word} ${guests[key]}`).join(', ')}`
+    : line;
 
   return (
     <PlainCard testID="demo.overviewStages.guests">
@@ -140,9 +143,7 @@ export function GuestsCard({ guests, onPress }: { guests: GuestCounts; onPress: 
         onPress={onPress}
         style={({ pressed }) => [styles.people, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={`Guests. ${invited}. ${REPLIES.map(
-          ({ key, word }) => `${word} ${guests[key]}`,
-        ).join(', ')}. Opens Guests`}
+        accessibilityLabel={`Guests. ${heard}. Opens Guests`}
         testID="demo.overviewStages.guests.open"
       >
         <View style={styles.peopleHead}>
@@ -152,31 +153,35 @@ export function GuestsCard({ guests, onPress }: { guests: GuestCounts; onPress: 
               Guests
             </Words>
             <Words size={13.5} line={1.4} weight="medium" ink={SECONDARY} figures>
-              {invited}
+              {line}
             </Words>
           </View>
           <Chevron />
         </View>
-        <View style={styles.bar}>
-          {REPLIES.filter(({ key }) => guests[key] > 0).map(({ key }) => (
-            <View key={key} style={[styles.share, { flexGrow: guests[key] }, SHARES[key]]}>
-              {key === 'held' && <View style={styles.heldHalf} />}
+        {replies && (
+          <>
+            <View style={styles.bar}>
+              {REPLIES.filter(({ key }) => guests[key] > 0).map(({ key }) => (
+                <View key={key} style={[styles.share, { flexGrow: guests[key] }, SHARES[key]]}>
+                  {key === 'held' && <View style={styles.heldHalf} />}
+                </View>
+              ))}
             </View>
-          ))}
-        </View>
-        <View style={styles.legend}>
-          {REPLIES.map(({ key, word }) => (
-            <View key={key} style={styles.legendItem}>
-              <ReplyMark reply={key} />
-              <Words size={13} ink={SECONDARY}>
-                {word}
-              </Words>
-              <Words size={13} weight="semibold" figures>
-                {String(guests[key])}
-              </Words>
+            <View style={styles.legend}>
+              {REPLIES.map(({ key, word }) => (
+                <View key={key} style={styles.legendItem}>
+                  <ReplyMark reply={key} />
+                  <Words size={13} ink={SECONDARY}>
+                    {word}
+                  </Words>
+                  <Words size={13} weight="semibold" figures>
+                    {String(guests[key])}
+                  </Words>
+                </View>
+              ))}
             </View>
-          ))}
-        </View>
+          </>
+        )}
       </Pressable>
     </PlainCard>
   );

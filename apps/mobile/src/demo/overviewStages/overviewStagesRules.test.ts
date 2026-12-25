@@ -38,6 +38,7 @@ import {
   endHasPassed,
   figureLines,
   figuresAreRows,
+  guestsLine,
   heardFigure,
   heardNeed,
   heardRun,
@@ -501,11 +502,11 @@ describe('Setting up', () => {
       ]);
       expect(seen.pills.map((pill) => pill.word)).toEqual(['Live', away]);
       expect([seen.guests.list, seen.guests.invited]).toEqual([156, 0]);
-      expect(seen.figures.map((figure) => [figure.label, figure.value, figure.line])).toEqual([
-        ['Coming', '0', 'of 0 invited'],
-        ['No reply', '0', `Reply by ${dayWords(replyBy).split(' ').slice(1).join(' ')}`],
+      expect(seen.figures).toEqual([]);
+      expect(seen.needs.rows.map((row) => [row.title, row.line, row.to])).toEqual([
+        ['Send invitations', '156 on the list · on the web', null],
       ]);
-      expect(seen.needs).toEqual({ rows: [], count: 0, failed: null });
+      expect([seen.needs.count, seen.needs.failed]).toEqual([1, null]);
       expect(seen.coming.map((row) => [row.title, row.day])).toEqual([
         ['Replies close', replyBy],
         ['Adaeze & Tunde’s wedding starts', wallDay(dates.startsAt, seen.zone)],
@@ -531,8 +532,9 @@ describe('Setting up', () => {
           null,
           0,
         ]);
-        expect(seen.needs).toEqual({ rows: [], count: 0, failed: null });
-        expect(seen.figures.map((figure) => figure.label)).toEqual(['Coming', 'No reply']);
+        expect(seen.needs.rows.map((row) => row.key)).toEqual(['invite']);
+        expect(seen.needs.count).toBe(1);
+        expect(seen.figures).toEqual([]);
       }
     }
   });
@@ -656,7 +658,15 @@ describe('Planning', () => {
     expect(staged(retried(TOLD.partFailed)).needs).toEqual(SAMPLES.planning.needs);
     expect(staged(retried(TOLD.failed))).toEqual(SAMPLES.planning);
     expect(retried(TOLD.dayOffline).offlineAsOf).toBeNull();
-    expect(planningNeeds({ waiting: 0, tasks: [], replyBy: null, reader: MANAGER })).toEqual({
+    expect(
+      planningNeeds({
+        guests: TOLD.planning.guests,
+        waiting: 0,
+        tasks: [],
+        replyBy: null,
+        reader: MANAGER,
+      }),
+    ).toEqual({
       rows: [],
       count: 0,
       failed: null,
@@ -678,8 +688,137 @@ describe('Planning', () => {
     expect(pageActions(MANAGER)).toEqual(['edit', 'share', 'duplicate']);
     expect(STAGE_STATES.filter((state) => TOLD[state].reader === VIEWER)).toEqual([
       'setupEndedView',
+      'planningUnsentView',
       'canView',
     ]);
+  });
+});
+
+describe('Planning, before the first invitation', () => {
+  const listed = { list: 156, invited: 0 };
+  const needs = (change: Partial<Parameters<typeof planningNeeds>[0]>) =>
+    planningNeeds({
+      guests: listed,
+      waiting: 0,
+      tasks: [],
+      replyBy: null,
+      reader: MANAGER,
+      ...change,
+    });
+
+  it('puts Send invitations first, read and never pressed, and counts it once', () => {
+    const { rows, count } = SAMPLES.planningUnsent.needs;
+    const [row] = rows;
+    const busy = needs({ waiting: 1, tasks: TOLD.planning.tasks, replyBy: '2026-11-04' });
+
+    expect(rows).toEqual([
+      {
+        key: 'invite',
+        tone: 'violet',
+        mark: 'mail',
+        title: 'Send invitations',
+        line: '156 on the list · on the web',
+        heard: 'Send invitations. 156 on the list · on the web.',
+        to: null,
+      },
+    ]);
+    expect(count).toBe(1);
+    expect(row == null ? '' : heardNeed(row)).toBe(
+      'Send invitations. 156 on the list · on the web.',
+    );
+    expect(busy.rows.map((one) => one.title)).toEqual([
+      'Send invitations',
+      'Messages',
+      'Replies may close too late',
+      'Give final numbers to the kitchen',
+      'Share tables',
+    ]);
+    expect(busy.count).toBe(5);
+    expect(needs({ guests: { list: 2000, invited: 0 } }).count).toBe(1);
+    expect(needs({ waiting: null }).count).toBeNull();
+    expect(needsTone(rows)).toBe('violet');
+  });
+
+  it('has no row for an empty list, without the permission, or outside live Planning', () => {
+    const nothing = { rows: [], count: 0, failed: null };
+
+    expect(needs({ guests: { list: 0, invited: 0 } })).toEqual(nothing);
+    expect(needs({ guests: { list: 156, invited: 1 } })).toEqual(nothing);
+    expect(needs({ reader: { ...MANAGER, invites: false } })).toEqual(nothing);
+    expect(needs({ reader: VIEWER })).toEqual(nothing);
+    expect(needs({ reader: { ...VIEWER, invites: true } }).count).toBe(1);
+    expect([MANAGER.invites, VIEWER.invites, DATE_KEEPER.invites]).toEqual([true, false, true]);
+    for (const state of ['setup', 'day', 'finished'] as const) {
+      const seen = staged({ ...TOLD[state], guests: TOLD.setup.guests });
+
+      expect([state, seen.stage, seen.needs.rows.filter((one) => one.key === 'invite')]).toEqual([
+        state,
+        state === 'setup' ? 'setup' : state,
+        [],
+      ]);
+    }
+    expect(SAMPLES.planningUnsentView.needs).toEqual(nothing);
+  });
+
+  it('shows Coming and No reply only once somebody is invited, zeros included', () => {
+    const invited = (count: number) =>
+      staged({ ...TOLD.planningUnsent, guests: { ...TOLD.planningUnsent.guests, invited: count } });
+    const seatedAndPaid = staged({
+      ...TOLD.planning,
+      guests: { ...TOLD.planning.guests, invited: 0 },
+    });
+
+    expect(SAMPLES.planningUnsent.figures).toEqual([]);
+    expect(SAMPLES.planningUnsentView.figures).toEqual([]);
+    expect(invited(1).figures.map((figure) => [figure.label, figure.value, figure.line])).toEqual([
+      ['Coming', '0', 'of 1 invited'],
+      ['No reply', '0', null],
+    ]);
+    expect(invited(1).needs.rows).toEqual([]);
+    expect(seatedAndPaid.figures.map((figure) => figure.label)).toEqual([
+      'Without a seat',
+      'Budget',
+    ]);
+  });
+
+  it('says who is on the list on the Guests card until somebody is invited, for either reader', () => {
+    const card = readFileSync(join(import.meta.dirname, 'StageDoors.tsx'), 'utf8');
+
+    for (const state of ['planningUnsent', 'planningUnsentView'] as const)
+      expect(guestsLine(SAMPLES[state].guests)).toEqual({
+        line: '156 on the list',
+        replies: false,
+      });
+    expect(guestsLine({ list: 156, invited: 1 })).toEqual({ line: '1 invited', replies: true });
+    expect(guestsLine(TOLD.planning.guests)).toEqual({ line: '142 invited', replies: true });
+    expect(guestsLine({ list: 0, invited: 0 })).toEqual({ line: '0 invited', replies: true });
+    expect(SAMPLES.planningUnsent.needs.rows[0]?.line).toBe(
+      `${guestsLine(SAMPLES.planningUnsent.guests).line} · on the web`,
+    );
+    expect(card).toContain('const { line, replies } = guestsLine(guests);');
+    expect(card).toContain('{replies && (');
+  });
+
+  it('is exactly the page the ready draft becomes when it is made live', () => {
+    const seen = SAMPLES.planningUnsent;
+
+    expect(TOLD.planningUnsent).toEqual(wentLive(TOLD.setup));
+    expect(seen).toEqual(staged(wentLive(TOLD.setup)));
+    expect(TOLD.planningUnsentView).toEqual({ ...TOLD.planningUnsent, reader: VIEWER });
+    expect([seen.stage, seen.now, seen.when, seen.venue]).toEqual([
+      'planning',
+      SEP_12,
+      'Thu 5 to Sat 7 Nov · 18:00',
+      null,
+    ]);
+    expect(seen.pills.map((pill) => pill.word)).toEqual(['Live', 'In 54 days']);
+    expect(seen.coming.map((row) => [row.title, row.day, untilWords(seen.today, row.day)])).toEqual(
+      [
+        ['Adaeze & Tunde’s wedding starts', '2026-11-05', 'in 54 days'],
+        ['Adaeze & Tunde’s wedding ends', '2026-11-07', 'in 56 days'],
+      ],
+    );
+    expect(seen.people).toEqual({ strong: null, line: 'Hosts · Adaeze Obi and Tunde Bakare' });
   });
 });
 
@@ -1266,7 +1405,7 @@ describe('what a row opens, and the demo’s list', () => {
     );
   });
 
-  it('links every state, and names each of the 79 boards of a state once', () => {
+  it('links every state, and names each of the 83 boards of a state once', () => {
     const hrefs = OVERVIEW_STAGES_BOARDS.map((board) => board.href);
     const named = OVERVIEW_STAGES_BOARDS.flatMap((board) =>
       [...board.what.matchAll(/\(boards? ([^)]*)\)/g)].flatMap((match) =>
@@ -1278,7 +1417,7 @@ describe('what a row opens, and the demo’s list', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect([...named].sort((one, other) => one - other)).toEqual([
       ...Array.from({ length: 76 }, (_, index) => index + 1),
-      ...Array.from({ length: 3 }, (_, index) => index + 81),
+      ...Array.from({ length: 7 }, (_, index) => index + 81),
     ]);
     for (const door of DOORS) {
       expect(hrefs).toContain(doorHref(door, 'planning'));

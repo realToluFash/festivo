@@ -51,6 +51,7 @@ const COVER_GOES_UNDER = 1.6;
 const SECONDARY = tokens.colorInkSecondary;
 
 const ROW_GLYPH: Record<RowMark, StageGlyph> = {
+  mail: 'mail',
   message: 'request',
   warn: 'warn',
   flag: 'flag',

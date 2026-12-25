@@ -66,6 +66,21 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     href: stagesHref('planningStatic'),
   },
   {
+    title: 'Planning, nobody invited yet',
+    what: 'The ready draft made live, with 156 on the list: Send invitations is first in Needs you, read and not pressed; no Coming and no No reply; Guests says who is on the list (boards 84, 86 and 87)',
+    href: stagesHref('planningUnsent'),
+  },
+  {
+    title: 'Planning, nobody invited yet, scrolled to the end',
+    what: 'On a phone the line under the bar reads Live · In 54 days; This event is the last card (board 85)',
+    href: stagesHref('planningUnsent', true),
+  },
+  {
+    title: 'Planning, nobody invited yet, for a member who can view',
+    what: 'The same event for a member who cannot send invitations: no row, Nothing needs you, and Guests still says who is on the list',
+    href: stagesHref('planningUnsentView'),
+  },
+  {
     title: 'On the day',
     what: 'Three kinds of four with Show all 4, Cover beside the station, Now and Next, Service (boards 4, 8 and 12)',
     href: stagesHref('day'),
