@@ -108,6 +108,14 @@ export const DOOR_EVENTS: readonly PastEvent[] = [
   DOOR_ONLY_EVENT,
 ];
 
+/** Door and service names with no other staff data: both on one event, and each alone. */
+const DOOR_SERVICE_EVENTS: readonly PastEvent[] = [
+  ...SERVED_EVENTS.filter((one) => one.attributionOnly === true).map((one): PastEvent =>
+    one.service === 'ready' ? { ...one, door: true } : one,
+  ),
+  DOOR_ONLY_EVENT,
+];
+
 const HELD_EVENT: PastEvent = {
   id: 'tola',
   name: 'Tola & Seun’s wedding',
@@ -604,6 +612,7 @@ export const DATA_STATES = [
   'rt_staff_service_no_report',
   'rt_staff_door_mixed',
   'rt_staff_door_only',
+  'rt_staff_door_service',
   'rt_refused_owner',
   'rt_refused_plan',
   'rt_refused_owner_page',
@@ -712,6 +721,8 @@ export function dataStart(state: string, viewer: Pick<Viewer, 'key'>, locale: st
         ...rest,
         page: fixedPage([...PAST_EVENTS, DOOR_ONLY_EVENT], true),
       };
+    case 'rt_staff_door_service':
+      return { ...rest, page: fixedPage([...PAST_EVENTS, ...DOOR_SERVICE_EVENTS], true) };
     case 'rt_refused_owner':
       return { ...rest, page: OFF_PAGE, asking: '90 days', refusal: 'owner_required' };
     case 'rt_refused_plan':

@@ -665,6 +665,26 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
     },
   );
 
+  it.each(['folake', 'julien'])(
+    'tells %s about door and service names event by event, and never of Export all data',
+    SLOW,
+    async (as) => {
+      await at(`state=rt_staff_door_service&as=${as}`);
+
+      const both = saidOf('Ada & Kunle’s engagement');
+      expect(both).toContain(DOOR);
+      expect(both.indexOf(KEEP)).toBeGreaterThan(both.indexOf(DOOR));
+      expect(saidOf('Lagoon supper club')).toContain(NO_REPORT);
+      expect(saidOf('Lagoon supper club')).not.toContain(DOOR);
+      expect(saidOf('Marina House open day')).toContain(DOOR);
+      expect(saidOf('Marina House open day')).not.toMatch(/service report/);
+      expect(reports().map((one) => one.getAttribute('aria-label'))).toEqual([
+        'How service went, Ada & Kunle’s engagement',
+      ]);
+      expect(words()).not.toMatch(/export all data|staff records first|Guests page/i);
+    },
+  );
+
   it('gives no export guidance for an empty run', SLOW, async () => {
     await at('state=rt_staff_empty');
 
