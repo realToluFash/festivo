@@ -45,6 +45,7 @@ import { Skeleton } from './Skeleton.tsx';
 import { ShapeMark } from './StatusMark.tsx';
 import { PageToast } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { StaffingErased } from './staff/StaffingErased.tsx';
 import { useShownTitle } from './useShownTitle.ts';
 
 type Seen =
@@ -115,6 +116,12 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
       },
       (error: unknown) => {
         setSaving(false);
+        if (error instanceof ApiError && error.is('staffing_erased')) {
+          setOpen(null);
+          setRound((n) => n + 1);
+          readOut(t('staffingErased.title'));
+          return;
+        }
         if (error instanceof ApiError && error.is('validation_failed')) {
           const named = error.fieldErrors();
           setOpen({
@@ -146,6 +153,22 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
           testID="hours.retry"
         />
       </View>
+    );
+  else if (seen.hours.erased === true)
+    body = (
+      <>
+        {seen.hours.keptMinutes != null && (
+          <View style={styles.card} testID="hours.total">
+            <Text size={14} weight="semibold" style={styles.secondary}>
+              {t('staffHours.worked')}
+            </Text>
+            <Text size={20} weight="bold">
+              {t('staffingErased.worked', { hours: hoursWords(t, seen.hours.keptMinutes) })}
+            </Text>
+          </View>
+        )}
+        <StaffingErased hoursHidden={seen.hours.keptMinutes == null} testID="hours.erased" />
+      </>
     );
   else if (seen.hours.rows.length === 0)
     body = (

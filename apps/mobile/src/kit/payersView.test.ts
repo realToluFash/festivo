@@ -226,3 +226,42 @@ describe('noCostsLine', () => {
     expect(noCostsLine(t)).toBe(`${en.eventBudget.noCosts}. ${en.eventBudget.costsOnComputer}`);
   });
 });
+
+describe('a payer named on staff pay since erased (sc-206777)', () => {
+  const erased = {
+    lineId: 'staff',
+    label: 'Staff',
+    notPriced: false,
+    erased: true,
+    part: null,
+    how: null,
+  };
+  const only = mum({ share: null, stillToCome: null, staffPayExcluded: true, covers: [erased] });
+
+  it('says the pay was erased in place of how it was split, even where the split was flagged', () => {
+    const flagged = payers({ lines: [{ id: 'staff', flagged: true }] as never });
+
+    expect(coverLine(t, flagged, erased, 'en')).toBe('Staff pay was erased');
+    expect(pairWords(t, erased.part, 'GBP', 'en')).toBe('Not counted');
+  });
+
+  it('counts neither the share nor what is still to come when that is all they covered', () => {
+    expect(pairWords(t, only.share, 'GBP', 'en', true)).toBe('Not counted');
+    expect(shareSentence(t, only)).toBeNull();
+    expect(paidShown(payers(), only)).toBe(true);
+    expect(stillWords(t, payers(), only, 'en')).toBe('Not counted');
+  });
+
+  it('keeps Nothing still to come for a share that is counted and covered', () => {
+    const covered = mum({
+      staffPayExcluded: true,
+      stillToCome: { confirmed: '0', potential: '0' },
+    });
+
+    expect(stillWords(t, payers(), covered, 'en')).toBe('Nothing still to come');
+  });
+
+  it('has no total to be out of when staff pay was the only cost', () => {
+    expect(outOfWords(t, payers({ total: null, hasPayer: null }), 'en')).toBeNull();
+  });
+});

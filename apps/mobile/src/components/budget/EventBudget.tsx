@@ -44,9 +44,12 @@ import {
   budgetWords,
   cardPayment,
   cardSentence,
+  comparedOf,
   dayWords,
   dueSoonestFirst,
+  excludesStaffPay,
   figureLine,
+  perHeadWords,
   planRows,
   rangeWords,
   staleOf,
@@ -729,16 +732,18 @@ function BudgetCard({
   const { budget, quotes } = figures;
   const next = marks.can ? cardPayment(quotes.due) : null;
   const early = quotes.quotes.every((quote) => quote.payments.length === 0);
-  const whole = budget.ceiling.whole;
+  const compared = comparedOf(budget.ceiling.whole);
   const says = !marks.can
     ? null
     : next != null
       ? cardSentence(t, next, budget.currency, locale, wallDay(now, quotes.timeZone || 'UTC'))
       : early && budget.notPriced > 0
         ? t('eventBudget.card.notPriced', { count: budget.notPriced })
-        : whole != null
-          ? ceilingSentence(budgetWords(t), whole, budget.currency, locale)
+        : compared != null
+          ? ceilingSentence(budgetWords(t), compared, budget.currency, locale)
           : null;
+  const line = figureLine(t, budget, locale);
+  const excludes = excludesStaffPay(t, budget);
 
   return (
     <SummaryCard
@@ -757,12 +762,12 @@ function BudgetCard({
       }
       testID="budget.card"
     >
-      {(budget.notPriced > 0 || whole != null) && (
+      {(budget.notPriced > 0 || compared != null) && (
         <View style={styles.tags}>
-          {whole != null && (
+          {compared != null && (
             <GlassTag
-              word={ceilingStateWord(budgetWords(t), whole.state)}
-              shape={<CeilingMark state={whole.state} side={13} ink={tokens.colorInkOnDark} />}
+              word={ceilingStateWord(budgetWords(t), compared.state)}
+              shape={<CeilingMark state={compared.state} side={13} ink={tokens.colorInkOnDark} />}
               testID="budget.card.ceiling"
             />
           )}
@@ -776,7 +781,8 @@ function BudgetCard({
         </View>
       )}
       <CardSays text={rangeWords(t, budget, locale)} size={FIGURE[kind]} heading />
-      <OnCard text={figureLine(t, budget, locale)} />
+      {line != null && <OnCard text={line} />}
+      {excludes != null && <OnCard text={excludes} />}
       {says != null && <OnCard text={says} strong />}
     </SummaryCard>
   );
@@ -794,11 +800,8 @@ function PerHead({ figures, locale }: { figures: BudgetFigures; locale: string }
         <MoneyRow
           title={title}
           line={t('eventBudget.coming', { count: head.heads })}
-          value={
-            head.amount == null
-              ? t('eventBudget.noFigure')
-              : minorMoney(head.amount, budget.currency, locale)
-          }
+          more={excludesStaffPay(t, budget)}
+          value={perHeadWords(t, budget, key, locale)}
           quiet
           testID={`budget.perHead.${key}`}
         />
@@ -1003,8 +1006,9 @@ function Ceiling({
   const { budget } = figures;
   const whole = budget.ceiling.whole;
   if (whole == null) return null;
-  const ink = whole.state === 'within' ? tokens.colorInkSecondary : tokens.colorAttentionText;
-  const word = ceilingStateWord(budgetWords(t), whole.state);
+  const compared = comparedOf(whole);
+  const ink = compared?.state === 'within' ? tokens.colorInkSecondary : tokens.colorAttentionText;
+  const word = compared == null ? null : ceilingStateWord(budgetWords(t), compared.state);
 
   return (
     <Section title={t('eventBudget.ceiling.title')}>
@@ -1014,9 +1018,12 @@ function Ceiling({
             amount: wholeMoney(whole.amount, budget.currency, locale),
           })}
           line={ceilingSentence(budgetWords(t), whole, budget.currency, locale)}
-          lead={<CeilingMark state={whole.state} side={22} ink={ink} />}
-          tag={{ node: null, word }}
-          trail={<StateTag state={whole.state} word={word} />}
+          {...(compared != null &&
+            word != null && {
+              lead: <CeilingMark state={compared.state} side={22} ink={ink} />,
+              tag: { node: null, word },
+              trail: <StateTag state={compared.state} word={word} />,
+            })}
           testID="budget.ceiling"
         />
       </Wash>
@@ -1027,15 +1034,26 @@ function Ceiling({
 function CategoryState({
   figures,
   category,
+  locale,
 }: {
   figures: BudgetFigures;
   category: VendorCategory;
+  locale: string;
 }) {
   const { t } = useTranslation();
   const held = figures.budget.ceiling.categories.find((one) => one.category === category);
 
-  return held == null ? null : (
-    <StateTag state={held.state} word={ceilingStateWord(budgetWords(t), held.state)} />
+  const compared = comparedOf(held);
+  if (held == null) return null;
+
+  return compared == null ? (
+    <Text size={13} weight="semibold" style={styles.notCompared}>
+      {t('eventBudget.ceiling.notCompared', {
+        amount: wholeMoney(held.amount, figures.budget.currency, locale),
+      })}
+    </Text>
+  ) : (
+    <StateTag state={compared.state} word={ceilingStateWord(budgetWords(t), compared.state)} />
   );
 }
 
@@ -1060,7 +1078,7 @@ function Costs({
           <Wash on={moved?.categories.has(category) === true ? seq : null}>
             <CapsHead
               title={t(`eventBudget.category.${category}`)}
-              right={<CategoryState figures={figures} category={category} />}
+              right={<CategoryState figures={figures} category={category} locale={locale} />}
             />
           </Wash>
           <RowList
@@ -1084,14 +1102,14 @@ function Costs({
 function CostRow({ line, locale }: { line: BudgetLine; locale: string }) {
   const { t } = useTranslation();
   const state = lineState(line);
-  const settled = minorMoney(line.cost.confirmed, line.currency, locale);
+  const settled = minorMoney(line.cost?.confirmed ?? '0', line.currency, locale);
   const trail: ReactNode =
     state === 'notPriced' ? (
       <MarkWord
         mark={<RingMark dashed ink={tokens.colorInkSecondary} />}
         word={t('eventBudget.notPriced')}
       />
-    ) : state === 'nothingYet' ? (
+    ) : state === 'nothingYet' || state === 'erased' ? (
       <MarkWord
         mark={<RingMark ink={tokens.colorInkSecondary} />}
         word={t('eventBudget.notCounted')}
@@ -1146,6 +1164,7 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
+  notCompared: { color: tokens.colorInkSecondary, fontVariant: ['tabular-nums'] },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   columns: { flexDirection: 'row-reverse', alignItems: 'flex-start' },
   right: { gap: 18 },

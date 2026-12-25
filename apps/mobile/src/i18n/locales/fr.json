@@ -3283,15 +3283,18 @@
     "lasts": "Durée",
     "item": "Élément",
     "owner": "Responsable",
+    "role": "Role",
     "start": "Commencer",
     "finish": "Terminer",
     "startNamed": "Commencer « {{title}} »",
     "finishNamed": "Terminer « {{title}} »",
     "markFailed": "Rien n’a été enregistré. Vérifiez votre connexion et réessayez.",
+    "alreadyStarted": "This item has already started.",
     "now": "Maintenant",
     "next": "Ensuite",
     "then": "Plus tard",
     "done": "Terminé",
+    "skipped": "Sauté",
     "fixed": "Heure fixe",
     "about": "vers {{time}}",
     "about_hour1": "vers {{time}}",
@@ -5258,6 +5261,12 @@
     "empty": "Personne n’est encore affecté à un service",
     "emptyLine": "Les heures s’afficheront ici dès que des personnes seront affectées à des services."
   },
+  "staffingErased": {
+    "title": "Staff details were erased",
+    "line": "Names, hours for each person and pay for this event were erased after it ended. They can’t come back.",
+    "worked": "{{hours}} worked in all",
+    "hidden": "The hours are not shown, because they could show who worked."
+  },
   "stations": {
     "saidOffLead": "{{name}} a quitté le poste {{station}}, qui n’a plus de responsable."
   },
@@ -6614,6 +6623,8 @@
     },
     "notPriced": "Sans prix",
     "notCounted": "Non compté",
+    "staffPayErased": "Staff pay was erased",
+    "excludesStaffPay": "Hors rémunération du personnel.",
     "noPriceYet": "Pas encore de prix",
     "nothingYet": "Rien pour l’instant",
     "unit": {
@@ -6691,6 +6702,7 @@
     "ceiling": {
       "title": "Plafond",
       "row": "Tout l’événement · {{amount}}",
+      "notCompared": "Ceiling {{amount}} · not compared",
       "state": {
         "within": "Respecté",
         "close": "Proche",
@@ -6702,7 +6714,8 @@
         "overIfAll": "Le montant confirmé est de {{settled}}. Si tous viennent, il serait de {{ifAll}}, pour un plafond de {{ceiling}}.",
         "ifAll": "Si tous viennent, le total serait de {{ifAll}}, pour un plafond de {{ceiling}}.",
         "nothingYet": "Rien n’est encore chiffré ici.",
-        "nothingAllowed": "Rien n’est chiffré ici ; le moindre montant dépasserait le plafond."
+        "nothingAllowed": "Rien n’est chiffré ici ; le moindre montant dépasserait le plafond.",
+        "notCompared": "Not compared with the costs, because staff pay was erased."
       }
     },
     "payers": {
@@ -6718,6 +6731,7 @@
       "outOfNone_one": "{{range}} au total. {{none}}, sur {{count, number}} coût, n’a pas encore de payeur.",
       "outOfNone_other": "{{range}} au total. {{none}}, sur {{count, number}} coûts, n’a pas encore de payeur.",
       "outOfRange": "{{range}} au total",
+      "outOfRangeExcluding": "{{range}} au total. Hors rémunération du personnel.",
       "costCount_one": "{{count, number}} coût",
       "costCount_other": "{{count, number}} coûts",
       "chosenOnComputer": "Le choix de qui paie se fait sur un ordinateur.",

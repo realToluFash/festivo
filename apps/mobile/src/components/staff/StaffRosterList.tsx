@@ -65,6 +65,7 @@ import { BriefingPanel, type BriefingSide } from './BriefingPanel.tsx';
 import { NoticeLines, ReminderCard, UnreachableMark, useStaffReminder } from './StaffNotices.tsx';
 import { LinkMark } from './StaffParts.tsx';
 import { StaffTextCheck } from './StaffTextCheck.tsx';
+import { StaffingErased } from './StaffingErased.tsx';
 import { openedFrom } from './openedEntry.ts';
 
 /** Under the AC's ten seconds from a change on the web, while no line to the hub is open. */
@@ -74,14 +75,20 @@ const BACK_FOCUS_MS = 350;
 type Seen =
   | { kind: 'loading' }
   | { kind: 'failed' }
-  | { kind: 'shown'; staff: StaffEntry[]; shifts: StaffShift[]; rules: string | null };
+  | {
+      kind: 'shown';
+      staff: StaffEntry[];
+      shifts: StaffShift[];
+      rules: string | null;
+      erased: boolean;
+    };
 
 type EventHours = { startsAt: string; endsAt: string; timeZone: string };
 
 /** The roster, with the house rules the briefing shows. */
 async function readRoster(eventId: string) {
-  const { staff, shifts, rules } = await api.staffPlan(eventId);
-  return { staff, shifts, rules };
+  const { staff, shifts, rules, erased = false } = await api.staffPlan(eventId);
+  return { staff, shifts, rules, erased };
 }
 
 /** The event's Staff in the app (sc-77903, sc-77904), as /demo/events/evt-wed-4?area=staff draws it: the briefing and the reminder above the roster on every layout (sc-138190), the roster to read, in the API's roster order, each person opening their own link, and Text links to {n} at its head. */
@@ -158,10 +165,10 @@ export function StaffRosterList({
   const read = useCallback(() => {
     const mine = ++ticket.current;
     readRoster(eventId).then(
-      ({ staff, shifts, rules }) => {
+      ({ staff, shifts, rules, erased }) => {
         if (mine !== ticket.current) return;
         held.current = staff;
-        setSeen({ kind: 'shown', staff, shifts, rules });
+        setSeen({ kind: 'shown', staff, shifts, rules, erased });
       },
       () => {
         if (mine !== ticket.current || held.current != null) return;
@@ -238,6 +245,16 @@ export function StaffRosterList({
     reminder.read();
   }
 
+  /** The staffing was erased while this was open: any check closes and the roster reads again. */
+  function erasedMeanwhile(error: unknown): boolean {
+    if (!(error instanceof ApiError && error.is('staffing_erased'))) return false;
+    setBrief(null);
+    setBulkCheck(null);
+    read();
+
+    return true;
+  }
+
   /** Where the stop refused a send: `bulk`, a briefing scope, or `row.{id}` for one person's Send again. */
   function refuse(at: string): void {
     setStopped((was) => ({ at, press: (was?.press ?? 0) + 1 }));
@@ -265,6 +282,7 @@ export function StaffRosterList({
       else if (check.unpriced > 0) tookAll((await api.textStaffLinks(eventId, null, true)).staff);
       else read();
     } catch (error) {
+      if (erasedMeanwhile(error)) return;
       if (concluded(error)) {
         finishAfterRefusal();
         return;
@@ -288,6 +306,7 @@ export function StaffRosterList({
       const lines = resultLines(t, answer.result);
       if (lines.length > 0) said(lines.join(' '));
     } catch (error) {
+      if (erasedMeanwhile(error)) return;
       if (concluded(error)) {
         finishAfterRefusal();
         return;
@@ -335,6 +354,7 @@ export function StaffRosterList({
         setBrief(null);
       }
     } catch (error) {
+      if (erasedMeanwhile(error)) return;
       if (refusedByStop(error)) {
         setBrief(null);
         refuse(stopAt(scope));
@@ -374,6 +394,7 @@ export function StaffRosterList({
       setBriefResult({ lines, held: heldIds });
       if (lines.length > 0) readOut(lines.join(' '));
     } catch (error) {
+      if (erasedMeanwhile(error)) return;
       if (refusedByStop(error)) {
         setBrief(null);
         refuse(stopAt(brief.scope));
@@ -425,6 +446,7 @@ export function StaffRosterList({
         />
       </View>
     );
+  else if (seen.erased) body = <StaffingErased hoursOf={eventId} testID="staff.staffingErased" />;
   else if (seen.staff.length === 0)
     body = (
       <View style={styles.empty} testID="staff.empty">
@@ -674,6 +696,8 @@ export function StaffRosterList({
         {textCheck}
       </View>
     );
+
+  if (seen.erased) return <View style={styles.page}>{roster}</View>;
 
   const reminderCard = (
     <ReminderCard
