@@ -87,6 +87,7 @@ import { type BudgetBack, EventBudget } from './budget/EventBudget.tsx';
 import { ReportsCosts } from './reports/ReportsCosts.tsx';
 import type { SeatingOpens } from '../kit/seatingTap.ts';
 import { EventSeating } from './seating/EventSeating.tsx';
+import { useTableSharing } from './seating/useTableSharing.ts';
 import { useConversationCounts } from './messages/useConversationCounts.ts';
 import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
 import { EventNotFound, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
@@ -297,6 +298,7 @@ export function EventScreen({
     say: (words) => setToast({ eventId, area, words }),
     heading: title,
   });
+  const sharing = useTableSharing({ eventId, event, change, told });
   const noStaff = event != null && !event.permissions.includes('staff.read');
   const noSeating = event != null && !event.permissions.includes('seating.read');
   const noBudget = event != null && !event.permissions.includes('budget.read');
@@ -486,6 +488,10 @@ export function EventScreen({
             onOpenMessages={() =>
               navigation.setParams({ [EVENT_AREA]: 'messages', [EVENT_MESSAGE]: undefined })
             }
+            onOpenSeating={() => {
+              sharing.setArriving(true);
+              chooseArea('seating');
+            }}
             nameRef={cardNamed ? cardName : undefined}
             manages={manages}
             takes={(action) => takesCardStep(event, action)}
@@ -817,6 +823,7 @@ export function EventScreen({
           titleRef={title}
           opens={seatingOpens}
           onOpened={seatingOpened}
+          sharing={sharing}
           onOffline={setSeatingOffline}
           refreshStatus={ownLine}
           switched={switched}

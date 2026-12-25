@@ -478,6 +478,8 @@ const ASK_UNAWAITED: Record<string, string> = {
   'src/components/AccountAdd.tsx': 'passes the wait to onAdd: AccountPage.tsx waits',
   'src/components/EventManageAsks.tsx':
     'passes the wait to go: useLifecycleAction in LifecycleSheet.tsx waits',
+  'src/components/seating/ShareTables.tsx':
+    'passes the wait to onConfirm: useShareSend in useTableSharing.ts waits',
 };
 
 describe('every ask and header verb waits for its sending words (sc-166076)', () => {

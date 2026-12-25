@@ -231,3 +231,14 @@ export function freeAt(
     (seat) => !taken.has(seat) && !place.unusableSeats.includes(seat),
   ).length;
 }
+
+/** Who sharing the tables shows a table to, and who it does not yet: Coming guests in a chair and those without one (sc-4022). A proposed seat is not a chair yet. */
+export function sharedCounts(plan: Pick<SeatingPlan, 'guests'>): {
+  seated: number;
+  unseated: number;
+} {
+  const coming = plan.guests.filter((guest) => guest.reply === 'coming');
+  const seated = coming.filter((guest) => guest.seat != null).length;
+
+  return { seated, unseated: coming.length - seated };
+}

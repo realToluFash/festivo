@@ -98,6 +98,7 @@ export function EventPage({
   messageCounts,
   onRetryMessageCounts,
   onOpenMessages,
+  onOpenSeating,
   tell,
   onMessages,
   opensEndNow = false,
@@ -118,6 +119,8 @@ export function EventPage({
   messageCounts: ConversationCountsRead | null;
   onRetryMessageCounts: () => void;
   onOpenMessages: () => void;
+  /** The event's Seating, from Needs you's Share tables (sc-209020). */
+  onOpenSeating: () => void;
   /** The card's name, where it is the page's only title. */
   nameRef?: Ref<TextHandle> | undefined;
   manages: boolean;
@@ -354,6 +357,7 @@ export function EventPage({
       messages={messageCounts}
       onRetryMessages={onRetryMessageCounts}
       onOpenMessages={onOpenMessages}
+      onOpenSeating={onOpenSeating}
     />
   );
   const nameCover = (
