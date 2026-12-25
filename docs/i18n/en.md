@@ -66,6 +66,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Kitchen sheet recovery** (sc-209123). Use “This copy was not saved.” only
+  for a confirmed result, including when somebody gave the kitchen another copy.
+  The closed-attempt API message starts with the same sentence and explains how
+  to save a copy with a new attempt.
+
 - **Table-sharing recovery** (sc-209491). Use “Check status” and “Checking status…”
   when the app needs to find out whether tables are shared with guests. Both uncertainty
   notices leave the result open. The confirmed stop failure asks the host to check their

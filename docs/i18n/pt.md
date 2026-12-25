@@ -50,6 +50,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Verificação de uma cópia na folha da cozinha** (sc-209123).
+  Use «Voltar a verificar» para consultar o estado da cópia. A confirmação
+  «Esta cópia não foi guardada» é a mesma na aplicação e na API, mesmo quando
+  outra cópia foi entregue à cozinha. A data e a hora ficam separadas por vírgula.
+
 - **Verificar a partilha das mesas** (sc-209491). Use «Verificar estado» e
   «A verificar o estado…». Os dois avisos deixam em aberto se as mesas estão partilhadas
   com os convidados. Quando a tentativa de deixar de partilhar falha, peça para verificar

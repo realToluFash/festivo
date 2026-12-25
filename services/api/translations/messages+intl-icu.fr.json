@@ -851,7 +851,7 @@
     "kitchen_sheet.changes.named": "{dish} · {name}",
     "kitchen_sheet.changes.in_course": "{course} · {name}",
     "kitchen_sheet.changes.since_page": "Modifications depuis le {date} à {time}",
-    "kitchen_sheet.attempt_closed": "This copy was not saved. Soirely had already confirmed this and blocked the delayed request.",
+    "kitchen_sheet.attempt_closed": "Cette copie n’a pas été enregistrée. Lancez une nouvelle tentative pour enregistrer une copie.",
     "guest_message.notice.subject": "{event} : un message signé {hosts}",
     "guest_message.notice.dear": "Bonjour {greeting},",
     "guest_message.notice.body": "Vous avez reçu un message envoyé par {hosts} au sujet de l’événement {event}. Il vous attend sur votre page.",
