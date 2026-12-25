@@ -1728,6 +1728,7 @@ function PersonForm({
       <PanelTop title={title} onClose={onCancel} />
       <div className="mn-panel-body">
         {failed != null && <Failed words={failed} />}
+        {!editing && <p className="desk-line is-ink">{t('staffAge.guidance')}</p>}
         <div className="desk-field">
           <label htmlFor={FIELD_IDS.name} className="desk-label">
             {t('roster.name')}

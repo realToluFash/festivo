@@ -28,6 +28,7 @@ import {
   wallOf,
 } from '../kit/doorCodes.ts';
 import { tokens } from '../theme/tokens.ts';
+import { AdultGuidance } from './AdultConfirm.tsx';
 import { AlertLine } from './AlertLine.tsx';
 import { Field, focusChecked, TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -315,6 +316,7 @@ export function MakeDoorCode({
           />
         </View>
       )}
+      <AdultGuidance testID="door.make.adults" />
       <View>
         <SectionHead title={t('doorCodes.shift')} />
         {shifts.length === 0 ? (
