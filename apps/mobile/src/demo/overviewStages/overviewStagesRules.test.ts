@@ -96,6 +96,22 @@ describe('the event overview by stage', () => {
     expect(SAMPLES.dayLarge.pills.map((pill) => pill.word)).toEqual(['Happening now']);
   });
 
+  it('gives another event its own dates and venue, never the wedding’s', () => {
+    const wedding = SAMPLES.day;
+    const others = STAGE_STATES.filter(
+      (state) =>
+        SAMPLES[state].startsAt !== wedding.startsAt || SAMPLES[state].endsAt !== wedding.endsAt,
+    );
+
+    expect(others).toEqual(['dayLarge', 'small']);
+    for (const state of others) {
+      expect([state, SAMPLES[state].venue]).not.toEqual([state, wedding.venue]);
+      expect([state, SAMPLES[state].when]).not.toEqual([state, wedding.when]);
+    }
+    expect(others.map((state) => SAMPLES[state].venue)).toEqual(['Guildhall, London', 'Home']);
+    expect(SAMPLES.longName.venue).toBe(wedding.venue);
+  });
+
   it('writes days, countdowns and lateness as the boards do', () => {
     expect(dayWords('2026-11-05')).toBe('Thu 5 Nov');
     expect(untilWords('2026-09-12', '2026-11-05')).toBe('in 54 days');

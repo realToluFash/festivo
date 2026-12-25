@@ -286,6 +286,8 @@ const LARGE: Told = {
   name: 'Winter charity gala',
   startsAt: '2026-11-05T18:00:00Z',
   endsAt: '2026-11-05T23:00:00Z',
+  when: 'Thu 5 Nov · 18:00',
+  venue: 'Guildhall, London',
   pills: [{ word: 'Happening now', mark: 'now' }],
   figures: dayFigures({ arrived: 212, coming: 431, staff: [83, 100], seated: 413 }),
   needs: dayNeeds({
@@ -313,6 +315,8 @@ const SMALL: Told = {
   now: '2026-11-14T19:20:00Z',
   today: '2026-11-14',
   clock: '19:20',
+  when: 'Sat 14 Nov · 19:00',
+  venue: 'Home',
   pills: [{ word: 'Happening now', mark: 'now' }],
   asOf: '19:20',
   figures: [
