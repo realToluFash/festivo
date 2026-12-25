@@ -1,6 +1,6 @@
 import { type Href, router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ReadOut } from '../../components/ReadOut.tsx';
@@ -28,11 +28,11 @@ import { Grown, JewelDisc, Words } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
 import {
   type Door,
-  LARGER_TEXT,
   type Section,
   type StageState,
   doorHref,
   hrefOf,
+  largerTextGrowth,
   pageOf,
 } from './overviewStagesRules.ts';
 import { SAMPLES, type StageSample, shownSample } from './overviewStagesSample.ts';
@@ -53,6 +53,7 @@ function show(state: StageState) {
 function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
   const { layout } = useShell();
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
   const [toast, setToast] = useState(state === 'dayCovered');
   const event = SAMPLES[state];
   const now = useMemo(() => new Date(event.now), [event.now]);
@@ -63,7 +64,7 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
   const onRetry = () => show(event.stage === 'day' ? 'day' : 'planning');
 
   return (
-    <Grown.Provider value={state === 'longName' ? LARGER_TEXT : 1}>
+    <Grown.Provider value={state === 'longName' ? largerTextGrowth(fontScale) : 1}>
       <StageFrame
         event={event}
         shown={shown}

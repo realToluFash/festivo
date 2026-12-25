@@ -317,6 +317,11 @@ export function figureLines(figures: readonly Figure[], phone: boolean): (readon
 export const LARGER_TEXT = 1.35;
 const FIGURES_BECOME_ROWS = 1.3;
 
+/** What the long name's page multiplies its words by, so they stand at LARGER_TEXT, or at the device's own size where that is larger. */
+export function largerTextGrowth(fontScale: number): number {
+  return Math.max(LARGER_TEXT, fontScale) / fontScale;
+}
+
 export function figuresAreRows(textScale: number): boolean {
   return textScale >= FIGURES_BECOME_ROWS;
 }

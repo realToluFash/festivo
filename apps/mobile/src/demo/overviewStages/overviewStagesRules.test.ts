@@ -23,6 +23,7 @@ import {
   heardFigure,
   heardNeed,
   hrefOf,
+  largerTextGrowth,
   minutesLeft,
   needsTone,
   pageOf,
@@ -216,6 +217,13 @@ describe('the event overview by stage', () => {
     expect(figureLines(SAMPLES.day.figures, true)).toHaveLength(1);
     expect(figuresAreRows(1.35)).toBe(true);
     expect(figuresAreRows(1.2)).toBe(false);
+  });
+
+  it('sets the long name at 135%, or at the reader’s own size where that is larger', () => {
+    expect(largerTextGrowth(1)).toBeCloseTo(1.35);
+    expect(largerTextGrowth(1.35) * 1.35).toBeCloseTo(1.35);
+    expect(largerTextGrowth(2)).toBe(1);
+    expect(largerTextGrowth(3.1)).toBe(1);
   });
 
   it('keeps every card of a stage in both arrangements', () => {
