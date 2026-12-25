@@ -60,12 +60,12 @@ describe('the delete-account page', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('Mobile number'));
   });
 
-  it('sends a code to a French number once France is picked', () => {
+  it('sends a code to a German number once Germany is picked', () => {
     open('number');
-    type('Country', 'FR');
-    type('Mobile number', '06 12 34 56 78');
+    type('Country', 'DE');
+    type('Mobile number', '01512 3456789');
     click('Send code');
-    expect(screen.getByText('We sent a code to +33 ••• ••• 5678.')).toBeDefined();
+    expect(screen.getByText('We sent a code to +49 ••• ••• 6789.')).toBeDefined();
   });
 
   it.each(['number-short', 'number-long'])('still refuses the number drawn at %s', (state) => {
