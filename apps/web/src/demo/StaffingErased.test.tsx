@@ -685,6 +685,25 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
     },
   );
 
+  it.each(['folake', 'julien'])(
+    'tells %s to export the guest list, and nothing else, for guests and door names alone',
+    SLOW,
+    async (as) => {
+      await at(`state=rt_staff_door_guests&as=${as}`);
+
+      expect(saidOf('Kemi & Dayo’s wedding')).toContain('Guest and staff data');
+      expect(saidOf('Kemi & Dayo’s wedding')).toContain(DOOR);
+      expect(saidOf('Harbour Gallery opening')).toContain('Guest data');
+      expect(saidOf('Harbour Gallery opening')).not.toContain(DOOR);
+      expect(screen.getByText(EXPORT)).toBeTruthy();
+      expect(reports()).toHaveLength(0);
+      expect(archive()).toBeNull();
+      expect(words()).not.toMatch(
+        /hours|pay|during service|Download CSV|export all data|staff records first/i,
+      );
+    },
+  );
+
   it('gives no export guidance for an empty run', SLOW, async () => {
     await at('state=rt_staff_empty');
 

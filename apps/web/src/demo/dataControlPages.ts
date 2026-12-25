@@ -242,6 +242,11 @@ export const DATA_CONTROL_PAGES: PageLinks = [
         'Door check-in and service names due, no other staff data, an owner',
       ),
       retention('rt_staff_door_service', 'The same, an admin', VIEWERS.julien),
+      retention(
+        'rt_staff_door_guests',
+        'Guest data and door check-in names due, no other staff data, an owner',
+      ),
+      retention('rt_staff_door_guests', 'The same, an admin', VIEWERS.julien),
       retention('rt_fixed', 'Never on Enterprise, a member has none', VIEWERS.ana),
       retention('rt_locked', 'Locked: left Enterprise with it Off, an owner'),
       retention('rt_locked', 'Locked: left Enterprise with it Off, an admin', VIEWERS.julien),
