@@ -35,7 +35,7 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
     );
     expect(seating).toMatch(/measured=\{seatBar\.measured\}/u);
     expect(tablet).toMatch(
-      /pageScrolls \? \([\s\S]*?contentContainerStyle=\{\{ paddingBottom: barRoom \}\}/u,
+      /pageScrolls \? \([\s\S]*?contentContainerStyle=\{\[styles\.upright, \{ paddingBottom: barRoom \}\]\}/u,
     );
     expect(tablet).toMatch(/paddingBottom: UPRIGHT_PANEL_END \+ barRoom/u);
     expect(tablet).toMatch(/measured=\{seatBar\.measured\}/u);

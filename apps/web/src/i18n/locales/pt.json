@@ -11005,6 +11005,7 @@
         "cancellations": "Não foi possível carregar os cancelamentos."
       },
       "loading": {
+        "page": "A carregar a faturação…",
         "subscription": "A carregar a subscrição…",
         "account": "A carregar a conta de faturação…",
         "rail": "A carregar o meio de pagamento…",
