@@ -43,6 +43,11 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     href: stagesHref('dayCovered'),
   },
   {
+    title: 'On the day, two people with one name',
+    what: 'Ngozi Eze is due on Bar; another Ngozi Eze, a waiter, is still counted with those not here yet',
+    href: stagesHref('daySameName'),
+  },
+  {
     title: 'On the day, a large event with more wrong',
     what: 'One row a kind, three at most; All 4 opens the rest in the card (board 14)',
     href: stagesHref('dayLarge'),

@@ -7,6 +7,7 @@ export const STAGE_STATES = [
   'day',
   'dayOffline',
   'dayCovered',
+  'daySameName',
   'dayLarge',
   'dayCalm',
   'small',
@@ -187,6 +188,7 @@ export function planningNeeds(input: {
 }
 
 export interface Absent {
+  id: string;
   name: string;
   late: number;
 }
@@ -226,10 +228,10 @@ function stationsRow(nobodyOn: DayFacts['nobodyOn']): NeedRow | null {
       };
 }
 
-/** Somebody named under a station is left out of this row and of its count. */
+/** Somebody named under a station is left out of this row and of its count, by id: two people may share a name. */
 function notHereRow({ nobodyOn, notHere }: DayFacts): NeedRow | null {
-  const under = nobodyOn.length === 1 ? nobodyOn[0]?.due.name : undefined;
-  const others = notHere.filter((one) => one.name !== under);
+  const under = nobodyOn.length === 1 ? nobodyOn[0]?.due.id : undefined;
+  const others = notHere.filter((one) => one.id !== under);
   const row = {
     key: 'notHere',
     tone: 'topaz' as const,

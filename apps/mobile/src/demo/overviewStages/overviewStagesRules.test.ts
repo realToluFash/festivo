@@ -52,8 +52,8 @@ const STAGE_OF_PHASE = {
   happening_now: 'day',
   finished: 'finished',
 } as const;
-const LATE = { name: 'Ngozi Eze', late: 72 };
-const LATER = { name: 'Tariq Hassan', late: 132 };
+const LATE = { id: 'ngozi', name: 'Ngozi Eze', late: 72 };
+const LATER = { id: 'tariq', name: 'Tariq Hassan', late: 132 };
 const NOTHING: DayFacts = { nobodyOn: [], notHere: [], unseated: 0, coming: 118, didntClockIn: 0 };
 
 beforeAll(() =>
@@ -168,13 +168,36 @@ describe('the event overview by stage', () => {
     const [, row] = dayNeeds({
       ...NOTHING,
       nobodyOn: [{ station: 'Bar', due: LATE }],
-      notHere: [LATE, LATER, { name: 'Person 3', late: 20 }, { name: 'Person 4', late: 0 }],
+      notHere: [
+        LATE,
+        LATER,
+        { id: 'p3', name: 'Person 3', late: 20 },
+        { id: 'p4', name: 'Person 4', late: 0 },
+      ],
     });
 
     expect([row?.title, row?.line]).toEqual([
       '3 not here yet',
       '2 are late, the longest by 2 h 12 min',
     ]);
+  });
+
+  it('leaves out only the id named under the station when two people share a name', () => {
+    const namesake = { id: 'ngozi-waiter', name: LATE.name, late: 12 };
+    const [, three] = dayNeeds({
+      ...NOTHING,
+      nobodyOn: [{ station: 'Bar', due: LATE }],
+      notHere: [LATE, LATER, { id: 'p3', name: 'Person 3', late: 20 }, namesake],
+    });
+    const [, two] = dayNeeds({
+      ...NOTHING,
+      nobodyOn: [{ station: 'Bar', due: LATE }],
+      notHere: [LATE, namesake, LATER],
+    });
+
+    expect(three?.title).toBe('3 not here yet');
+    expect([two?.title, two?.line]).toEqual(['2 not here yet', 'Ngozi Eze and Tariq Hassan']);
+    expect(titles('daySameName')).toEqual(['Nobody on Bar', '2 not here yet', '2 without a seat']);
   });
 
   it('counts both once the station is covered', () => {
@@ -206,7 +229,10 @@ describe('the event overview by stage', () => {
   it('has no rows when nothing is wrong', () => {
     expect(dayNeeds(NOTHING)).toEqual([]);
     expect(
-      dayNeeds({ ...NOTHING, notHere: [1, 2, 3].map((n) => ({ name: `${n}`, late: 0 })) })[0],
+      dayNeeds({
+        ...NOTHING,
+        notHere: [1, 2, 3].map((n) => ({ id: `${n}`, name: `${n}`, late: 0 })),
+      })[0],
     ).toMatchObject({ title: '3 not here yet', line: null });
   });
 

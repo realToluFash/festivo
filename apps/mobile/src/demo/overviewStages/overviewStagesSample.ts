@@ -209,8 +209,9 @@ const CAN_VIEW: Told = {
   needs: [],
 };
 
-const NGOZI = { name: 'Ngozi Eze', late: 72 };
-const TARIQ = { name: 'Tariq Hassan', late: 132 };
+const NGOZI = { id: 'ngozi', name: 'Ngozi Eze', late: 72 };
+const TARIQ = { id: 'tariq', name: 'Tariq Hassan', late: 132 };
+const NAMESAKE = { id: 'ngozi-waiter', name: NGOZI.name, late: 12 };
 
 const DAY_FACTS: DayFacts = {
   nobodyOn: [{ station: 'Bar', due: NGOZI }],
@@ -276,6 +277,11 @@ const DAY: Told = {
 
 const COVERED: Told = { ...DAY, needs: dayNeeds({ ...DAY_FACTS, nobodyOn: [] }) };
 
+const SAME_NAME: Told = {
+  ...DAY,
+  needs: dayNeeds({ ...DAY_FACTS, notHere: [NGOZI, NAMESAKE, TARIQ] }),
+};
+
 const CALM: Told = {
   ...DAY,
   figures: dayFigures({ arrived: 41, coming: 118, staff: [7, 8], seated: 118 }),
@@ -297,9 +303,13 @@ const LARGE: Told = {
   needs: dayNeeds({
     nobodyOn: ['Cocktail bar', 'Cloakroom'].map((station, index) => ({
       station,
-      due: { name: `Person ${index + 1}`, late: GALA_LATE[index] ?? 0 },
+      due: { id: `gala-${index + 1}`, name: `Person ${index + 1}`, late: GALA_LATE[index] ?? 0 },
     })),
-    notHere: GALA_LATE.map((late, index) => ({ name: `Person ${index + 1}`, late })),
+    notHere: GALA_LATE.map((late, index) => ({
+      id: `gala-${index + 1}`,
+      name: `Person ${index + 1}`,
+      late,
+    })),
     unseated: 18,
     coming: 431,
     didntClockIn: 3,
@@ -367,6 +377,7 @@ export const SAMPLES: Record<StageState, StageSample> = {
   day: staged(DAY),
   dayOffline: staged({ ...DAY, asOf: null, offlineAsOf: '18:07' }),
   dayCovered: staged(COVERED),
+  daySameName: staged(SAME_NAME),
   dayLarge: staged(LARGE),
   dayCalm: staged(CALM),
   small: staged(SMALL),
