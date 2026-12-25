@@ -6,6 +6,10 @@ const RUN_SHEET = stylesheet(import.meta.dirname, 'runView.css');
 const RUN = mediaBlock('(width <= 40rem)', RUN_SHEET);
 const RUN_BLOCKS = RUN_SHEET.slice(
   RUN_SHEET.indexOf('@container rv-track (width < 46rem) {'),
+  RUN_SHEET.indexOf('@container rv-track (width < 24rem) {'),
+);
+const RUN_STACKED = RUN_SHEET.slice(
+  RUN_SHEET.indexOf('@container rv-track (width < 24rem) {'),
   RUN_SHEET.indexOf('@media (width <= 40rem) {'),
 );
 const MENU = mediaBlock('(width <= 40rem)', stylesheet(import.meta.dirname, 'menu.css'));
@@ -47,6 +51,14 @@ describe('the run of show where its columns leave Item too little room (sc-20677
       /display: grid;\s+grid-template-areas:\s+'starts item act'\s+'lasts owner act'/u,
     );
     expect(cssRule('.rv-row .rv-act-col', RUN_BLOCKS)).toContain('grid-area: act;');
+  });
+
+  it('stacks a track under 24rem in a wide window as it does at 320 px (sc-210545)', () => {
+    const stacked = cssRule('.rv-row', RUN_STACKED);
+
+    expect(stacked).toContain('grid-template-areas:');
+    expect(stacked).toBe(cssRule('.rv-row', RUN));
+    expect(cssRule('.rv-row .rv-item', RUN_STACKED)).toBe(cssRule('.rv-row .rv-item', RUN));
   });
 
   it('keeps the column names for a screen reader, out of sight', () => {

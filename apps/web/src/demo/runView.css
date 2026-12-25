@@ -343,6 +343,22 @@
   }
 }
 
+/* sc-210545: under 24rem a block leaves the name too little room for a whole word, so it stacks as at 320 px. */
+@container rv-track (width < 24rem) {
+  .rv-row {
+    grid-template-areas:
+      'starts act'
+      'lasts act'
+      'item item'
+      'owner owner';
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .rv-row .rv-item {
+    margin-top: var(--spaceXs);
+  }
+}
+
 /* sc-32279: at 320 px the name and the owner go under the times, the Mark button beside its start, so nothing scrolls sideways. */
 @media (width <= 40rem) {
   .rv-track {
