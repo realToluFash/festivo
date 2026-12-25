@@ -66,8 +66,29 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
 
   it('drops every saved message once a lookup finds access lost', () => {
     expect(page).toMatch(
-      /found\.state === 'forbidden'\) \{\s*setDraft\(null\);\s*setWaitingNews\(\[\]\);\s*setList\(\{ kind: 'forbidden' \}\);/u,
+      /found\.state === 'forbidden'\) \{\s*setDraft\(null\);\s*setWaitingNews\(\[\]\);\s*setOpen\(null\);\s*setList\(\{ kind: 'forbidden' \}\);/u,
     );
+  });
+
+  it('leaves the refusal under the frame’s own Back, bell and tabs', () => {
+    expect(page).toContain("const forbidden = !reads || list.kind === 'forbidden';");
+    expect(page).toMatch(/const goesBack =\s*!forbidden && \(pushes \|\|/u);
+    expect(between('const latestBack =', 'const swipe =')).toMatch(
+      /onBack\(\s*goesBack && backKey !== ''\s*\? \{[^}]*ownBar,\s*\}\s*: null,/u,
+    );
+  });
+
+  it('keeps the refusal when the next read of the list fails', () => {
+    expect(page).toMatch(
+      /was\.kind === 'loaded' \|\| was\.kind === 'forbidden' \? was : \{ kind: 'failed' \}/u,
+    );
+  });
+
+  it('draws the refusal as the demo does: ruled off from the tabs upright, with no bell of its own', () => {
+    const refusal = between('if (forbidden)', 'const pendingNew =');
+
+    expect(refusal).toContain("kind === 'tabletPortrait' && styles.panesUp");
+    expect(refusal).not.toMatch(/Bell/u);
   });
 
   it('reopens an unconfirmed row without moving focus off its status', () => {

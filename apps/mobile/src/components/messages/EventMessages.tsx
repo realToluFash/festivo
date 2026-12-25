@@ -232,7 +232,7 @@ import type { LayoutKind } from '../../layout/classify.ts';
 import { useWindowFrame } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { afterMount } from '../afterMount.ts';
-import { BellRow, PaneBell, usePaneAssistant } from '../BellButton.tsx';
+import { PaneBell, usePaneAssistant } from '../BellButton.tsx';
 import { type Switched, SwitchedNotice } from '../SwitchedNotice.tsx';
 import { bodyEdges, sideInsets } from '../bodyEdges.ts';
 import { EventThumb } from '../EventThumb.tsx';
@@ -978,7 +978,9 @@ export function EventMessages({
           setList({ kind: 'forbidden' });
         } else {
           failing.failed('list');
-          setList((was) => (was.kind === 'loaded' ? was : { kind: 'failed' }));
+          setList((was) =>
+            was.kind === 'loaded' || was.kind === 'forbidden' ? was : { kind: 'failed' },
+          );
         }
       },
     );
@@ -1435,8 +1437,10 @@ export function EventMessages({
                         leaveWriting();
                         setOpen(null);
                       };
+  // The refusal is no page of its own: Back, the bell and the tabs are the frame's again.
+  const forbidden = !reads || list.kind === 'forbidden';
   // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
-  const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);
+  const goesBack = !forbidden && (pushes || (kind === 'tabletPortrait' && leavesReminder));
   const backLabel = t(
     open?.kind === 'reached' || queueFrom != null || leavesReminder
       ? 'focusedScreen.back'
@@ -2030,6 +2034,7 @@ export function EventMessages({
         if (found.state === 'forbidden') {
           setDraft(null);
           setWaitingNews([]);
+          setOpen(null);
           setList({ kind: 'forbidden' });
           readOut(`${t('forbidden.title')}. ${t('forbidden.body')}`, { interrupts: true });
           return;
@@ -3641,25 +3646,21 @@ export function EventMessages({
     <OnlySendCard />
   );
 
-  if (!reads || list.kind === 'forbidden')
+  if (forbidden)
     return (
-      <Screen
-        edges={bodyEdges(kind)}
-        scroll={false}
-        contentStyle={styles.bare}
-        style={{ paddingBottom: underTabs > 0 ? underTabs + tokens.spaceMd : 0 }}
-      >
-        <View style={styles.bellRow}>
-          <BellRow />
-        </View>
-        {notice != null && <View style={styles.across}>{notice}</View>}
-        <View style={styles.refusal} testID="messages.forbidden">
-          <Text size={22} weight="bold" accessibilityRole="header" style={styles.middle}>
-            {t('forbidden.title')}
-          </Text>
-          <Text size={15} weight="medium" style={[styles.secondary, styles.refusalBody]}>
-            {t('forbidden.body')}
-          </Text>
+      <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
+        <View style={[styles.fill, kind === 'tabletPortrait' && styles.panesUp]}>
+          {notice != null && <View style={styles.across}>{notice}</View>}
+          <View style={styles.fill} />
+          <View style={styles.refusal} testID="messages.forbidden">
+            <Text size={22} weight="bold" accessibilityRole="header" style={styles.refusalTitle}>
+              {t('forbidden.title')}
+            </Text>
+            <Text size={15} weight="medium" style={[styles.secondary, styles.refusalBody]}>
+              {t('forbidden.body')}
+            </Text>
+          </View>
+          <View style={[styles.fill, { minHeight: underTabs }]} />
         </View>
       </Screen>
     );
@@ -6100,7 +6101,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: tokens.scrimSheet,
   },
-  bellRow: { paddingHorizontal: tokens.spaceXxl },
   across: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
   bellBeside: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
   titleStack: { gap: tokens.spaceSm },
@@ -6114,13 +6114,12 @@ const styles = StyleSheet.create({
   besideBell: { flex: 1, minWidth: 0, gap: tokens.spaceMd },
   underBar: { paddingTop: tokens.spaceLg },
   refusal: {
-    flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
     gap: tokens.spaceMd,
     paddingHorizontal: tokens.space3xl,
   },
-  refusalBody: { textAlign: 'center', maxWidth: 420 },
+  refusalTitle: { textAlign: 'center', lineHeight: 22 * 1.25 },
+  refusalBody: { textAlign: 'center', lineHeight: 15 * 1.45, maxWidth: 420 },
   phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14 },
   phoneFoot: { position: 'absolute', left: 14, right: 14 },
   composerInList: {
