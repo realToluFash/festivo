@@ -20,6 +20,14 @@ const BOARDS: Record<WhStateName, readonly [string, string]> = {
     'A coverer moved off',
     'Grace moved to Pass in Stations: she drops from the row',
   ],
+  cover_undo_moved: [
+    'Undo · moved again since',
+    'Stations moved Samuel to Bar: press Undo and the latest move stands',
+  ],
+  cover_undo_new_lead: [
+    'Undo · a new lead since',
+    'Joy leads Section A now: press Undo and the move stands',
+  ],
   lost_lead_return: [
     'Grace stops leading',
     'Back to Your night within 10 s, no Who’s here button, never “not available”',
@@ -71,7 +79,7 @@ const BOARDS: Record<WhStateName, readonly [string, string]> = {
   door_refused_event_ended: ['Ended while the sheet was open', '409 event_concluded, Close only'],
   loading: ['Loading', 'Loading the staff…'],
   empty: ['Nobody on the staff yet', 'With Someone’s at the door'],
-  stale: ['Not live', 'Last updated 18:02. Reconnecting.'],
+  stale: ['Not live', 'Last updated 18:02. Reconnecting. Every Cover is off and says why'],
   unreachable: ['Cannot reach Soirely', 'Try again'],
   not_found: ['This event is not available', 'Back to Events'],
   staff_erased: [
