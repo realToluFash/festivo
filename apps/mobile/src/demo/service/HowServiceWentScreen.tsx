@@ -421,6 +421,9 @@ function Pill() {
 }
 
 function Sections({ s, table }: { s: Summary; table: boolean }) {
+  if (table && s.staffErased)
+    return <Rows table cols={COLS.sections} rows={s.sections.map(sectionCells)} />;
+
   return (
     <View style={styles.blocks}>
       {s.sections.map((section) => {
