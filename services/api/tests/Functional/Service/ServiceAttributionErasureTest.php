@@ -7,6 +7,8 @@ namespace App\Tests\Functional\Service;
 use App\Domain\Organisation\Retention\GuestDataRetentions;
 use App\Domain\Staff\Erasure\ServiceAttributionEraser;
 use App\Domain\Staff\Erasure\StaffingEraser;
+use App\Domain\Staff\Model\StaffDetails;
+use App\Domain\Staff\StaffRoster;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestDataRetention;
@@ -19,10 +21,15 @@ use App\Entity\PlatesPerTrip;
 use App\Entity\Role;
 use App\Entity\SeatingSection;
 use App\Entity\ServiceQueue;
+use App\Entity\StaffItemStation;
+use App\Entity\StaffStation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\StationKind;
+use App\Locale\NameNormaliser;
+use App\Repository\EmailAddressRepository;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
@@ -48,6 +55,10 @@ final class ServiceAttributionErasureTest extends ServiceTestCase
     private const string NEXT_RUN = '2028-03-13T01:00:00Z';
 
     private const string NAME = 'Ifeoma Nduka';
+
+    private const string COOK = 'Tunde Bello';
+
+    private const string OTHER = 'Kunle Ajayi';
 
     private const array TABLES = [
         'guest_requests', 'service_runs', 'service_firings', 'service_queues', 'service_asks', 'service_replacements',
@@ -187,21 +198,72 @@ final class ServiceAttributionErasureTest extends ServiceTestCase
     }
 
     #[Test]
-    public function anEventNobodyStartedServiceOnSaysThereIsNoReportAndLosesItsNamesAllTheSame(): void
+    public function anEventNobodyStartedServiceOnSaysThereIsNoReportToBothRolesAndLosesItsNamesAllTheSame(): void
     {
-        self::em()->persist(new PlatesPerTrip($this->eventNow(), $this->ownerNow(), 3));
-        self::em()->flush();
+        $admin = $this->admin();
+        $this->post('/requests', ['table' => $this->tableKey(), 'seat' => null, 'kind' => 'table', 'words' => 'More napkins']);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $request = fn (): array => $this->db()->fetchAllNumeric('SELECT words, kind, opened_at, raised_by_id IS NOT NULL FROM guest_requests WHERE event_id = :id', ['id' => $this->event->getId()->toRfc4122()]);
+        [[$words, $kind, $openedAt, $isNamed]] = $request();
+        self::assertSame(['More napkins', true], [$words, $isNamed]);
         $this->wentEarlier();
         $this->runAt(self::NOTICED);
 
-        self::assertSame([[false, false, true, false]], $this->nextRun());
-        $body = Iter\first($this->notices())['body'] ?? self::fail('no notice');
-        self::assertStringContainsString($this->line('noServiceReport'), $body);
-        self::assertStringNotContainsString($this->line('serviceReport'), $body);
-        self::assertStringNotContainsString('how-service-went', $body);
+        foreach ([$this->owner, $admin] as $reader) {
+            $this->caller = $reader;
+            self::assertSame([[false, false, true, false]], $this->nextRun(), $reader->getName());
+            $this->download('');
+            $this->assertRefused(409, ErrorCode::ServiceNotEnded->type());
+        }
+
+        $notices = $this->notices();
+        self::assertSame(['bisi@ire.events', 'owner@ire.events'], Vec\sort(Vec\keys($notices)));
+
+        foreach ($notices as $address => ['body' => $body]) {
+            self::assertStringContainsString($this->line('noServiceReport'), $body, $address);
+            self::assertStringNotContainsString($this->line('serviceReport'), $body, $address);
+            self::assertStringNotContainsString('how-service-went', $body, $address);
+            self::assertStringNotContainsString('data-and-control/export', $body, $address);
+            self::assertStringNotContainsString('to export all data', $body, $address);
+        }
 
         $this->runAt(self::RUN);
         self::assertSame(0, $this->named());
+        self::assertSame([[$words, $kind, $openedAt, false]], $request(), 'the request stays, and nobody is named on it');
+        $this->download('');
+        $this->assertRefused(409, ErrorCode::ServiceNotEnded->type());
+    }
+
+    #[Test]
+    public function aNoticeOfDifferentDataOnDifferentEventsPutsEachLineWithItsOwn(): void
+    {
+        $this->admin();
+        $body = $this->as('POST', '/api/orgs/' . $this->event->getOrganisation()->getId()->toRfc4122() . '/events', ['name' => 'Earlier', 'type' => 'wedding', 'startsAt' => '2027-03-06T21:00', 'endsAt' => '2027-03-06T23:00']);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        $earlier = self::em()->find(Event::class, Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id']) ?? self::fail('no event');
+        self::em()->persist(Guest::listed($earlier, 'Femi Alade', NameNormaliser::key('Femi Alade'), null, null, $this->ownerNow(), 'link-earlier', 'EARLIER1'));
+        self::service(StaffRoster::class)->add($earlier, new StaffDetails(self::COOK, null, 'tunde@ire.events'), null, null, $this->ownerNow(), allowShared: true);
+        self::em()->flush();
+        $this->night();
+        $this->wentEarlier();
+        $this->runAt(self::NOTICED);
+
+        self::assertSame([[true, true, false, false], [false, false, true, true]], $this->nextRun());
+        $notices = $this->notices();
+        self::assertSame(['bisi@ire.events', 'owner@ire.events'], Vec\sort(Vec\keys($notices)));
+
+        foreach ($notices as $address => ['body' => $body]) {
+            $lines = Str\split($body, "\n\n");
+            $at = Iter\search(Vec\keys($lines), static fn (int $key): bool => Str\starts_with($lines[$key], '· Owambe')) ?? self::fail('Owambe is not named');
+            self::assertStringEndsWith('· Staff data', $lines[$at]);
+            self::assertSame($this->line('serviceReport'), $lines[$at + 1], $address);
+            self::assertStringEndsWith('/app/events/' . $this->event->getId()->toRfc4122() . '/how-service-went', $lines[$at + 2]);
+            self::assertMatchesRegularExpression('/^· Earlier, ended .+ · Guest and staff data$/u', $lines[$at - 1], 'nothing of a report is said of the event with none due');
+            self::assertSame([$this->line('whatMixed'), $this->line('whatStaffService')], [$lines[$at + 3], $lines[$at + 4]]);
+            self::assertStringNotContainsString($this->line('noServiceReport'), $body);
+            self::assertSame('owner@ire.events' === $address, Str\contains($body, '/app/settings/data-and-control/export'), $address);
+            self::assertSame('bisi@ire.events' === $address, Str\contains($body, 'ask an owner of Ìrè Events to export all data'), $address);
+        }
     }
 
     #[Test]
@@ -271,6 +333,14 @@ final class ServiceAttributionErasureTest extends ServiceTestCase
     public function aTapSentAgainAfterTheRunIsAnsweredOnceAndNamesNobody(): void
     {
         $this->night();
+        $this->staffed();
+        $other = $this->account('kunle@ire.events', self::OTHER);
+        $this->verified($other);
+        $trayId = Type\string()->coerce($this->startTray()['id']);
+        $this->post('/trays/' . $trayId . '/pause', ['waiter' => $this->owner->getId()->toRfc4122()]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->post('/trays/' . $trayId . '/give', ['to' => $other->getId()->toRfc4122(), 'waiter' => $this->owner->getId()->toRfc4122()]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         $this->runAt(self::NOTICED);
         self::mockTime(new DateTimeImmutable('2028-03-06T00:30:00Z'));
         $state = ['item' => 'jollof rice', 'state' => 'preparing', 'readyIn' => 5, 'expected' => ['item' => 'ready']];
@@ -278,6 +348,12 @@ final class ServiceAttributionErasureTest extends ServiceTestCase
         $first = $send('marked-before-the-run', $state);
         self::assertSame(200, $this->statusCode(), Json\encode($first));
         self::assertStringContainsString($this->owner->getId()->toRfc4122(), Json\encode(self::itemsOf($first)));
+        $service = Type\mixed_dict()->coerce($first['service']);
+        $people = Type\vec(Type\mixed_dict())->coerce(self::tableOf($service, $this->tableKey())['people']);
+        self::assertContains([self::NAME, true], Vec\map($people, static fn (array $one): array => [$one['name'], $one['you']]));
+        $tray = self::trayOf($service, $trayId);
+        self::assertStringContainsString(self::COOK, Json\encode($tray['stops']));
+        self::assertStringContainsString($other->getId()->toRfc4122(), Json\encode($tray['steps']));
         $refused = $send('refused-before-the-run', [...$state, 'state' => 'ready', 'readyIn' => null, 'expected' => ['item' => 'ready']]);
         self::assertSame(409, $this->statusCode());
         self::assertStringContainsString(self::NAME, Json\encode($refused));
@@ -288,7 +364,14 @@ final class ServiceAttributionErasureTest extends ServiceTestCase
         $again = $send('marked-before-the-run', $state);
         self::assertSame(200, $this->statusCode());
         self::assertStringNotContainsString($this->owner->getId()->toRfc4122(), Json\encode(self::itemsOf($again)));
-        self::assertStringNotContainsString(self::NAME, Json\encode($again));
+
+        foreach ([self::NAME, self::OTHER, self::COOK, $this->owner->getId()->toRfc4122(), $other->getId()->toRfc4122()] as $who) {
+            self::assertStringNotContainsString($who, Json\encode($again));
+        }
+
+        $service = Type\mixed_dict()->coerce($again['service']);
+        self::assertSame([], self::tableOf($service, $this->tableKey())['people'], 'as a fresh read has it');
+        self::assertSame([[]], Vec\unique(Vec\map(Type\vec(Type\mixed_dict())->coerce(self::trayOf($service, $trayId)['stops']), static fn (array $stop): mixed => $stop['cooks'])));
         $refusedAgain = $send('refused-before-the-run', [...$state, 'state' => 'ready', 'readyIn' => null, 'expected' => ['item' => 'ready']]);
         self::assertSame([409, ErrorCode::ServiceChanged->value], [$this->statusCode(), Str\after_last(Type\string()->coerce($refusedAgain['type']), '/')]);
         self::assertStringNotContainsString(self::NAME, Json\encode($refusedAgain));
@@ -328,6 +411,33 @@ final class ServiceAttributionErasureTest extends ServiceTestCase
         $this->erased();
 
         self::assertSame([0, 1], [$this->named($mine), $this->named($later)]);
+    }
+
+    /** The owner and another waiter on the table's section, and a cook on the station the jollof comes from. */
+    private function staffed(): void
+    {
+        $this->verified($this->owner);
+        $event = $this->eventNow();
+        $section = new StaffStation($event, StationKind::Section, 'Section A', NameNormaliser::key('Section A'), self::em()->find(SeatingSection::class, $this->section->getId()) ?? self::fail('no section'), 0);
+        $grill = new StaffStation($event, StationKind::Place, 'Grill', NameNormaliser::key('Grill'), null, 1);
+        $course = self::em()->find(MenuCourse::class, $this->course->getId()) ?? self::fail('no course');
+        Iter\apply([$section, $grill, new StaffItemStation($course, 'jollof rice', $grill)], static fn (object $row) => self::em()->persist($row));
+        self::em()->flush();
+
+        foreach ([[self::NAME, 'owner@ire.events', $section], [self::OTHER, 'kunle@ire.events', $section], [self::COOK, 'tunde@ire.events', $grill]] as [$name, $address, $station]) {
+            self::service(StaffRoster::class)->add($event, new StaffDetails($name, null, $address), null, null, $this->ownerNow(), allowShared: true)->setStation($station);
+        }
+
+        self::em()->flush();
+    }
+
+    private function verified(User $user): void
+    {
+        foreach (self::service(EmailAddressRepository::class)->findBy(['user' => $user->getId()]) as $email) {
+            $email->setVerifiedAt(new DateTimeImmutable('2027-03-01T00:00:00Z'));
+        }
+
+        self::em()->flush();
     }
 
     /** A service with every kind of record in it, ended at 19:30. */

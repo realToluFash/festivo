@@ -36,7 +36,10 @@ use Symfony\Component\Uid\Uuid;
 final readonly class ServiceTaps
 {
     /** Every field of an answer or a refusal that says who did something. */
-    private const array ACTORS = ['by', 'waiter', 'changedBy', 'availableBy', 'givenBy', 'takenBy'];
+    private const array ACTORS = ['by', 'waiter', 'changedBy', 'availableBy', 'givenBy', 'takenBy', 'from', 'to'];
+
+    /** Every field of an answer that lists who the roster has somewhere, which goes with the staffing. */
+    private const array ROSTERED = ['people', 'cooks'];
 
     /** What a refusal that names a person says once they are erased. */
     private const array UNNAMED = [
@@ -124,7 +127,7 @@ final readonly class ServiceTaps
 
         if (null !== $refused) {
             if ($erased) {
-                $refused = [...$refused, 'message' => self::UNNAMED[$refused['message']] ?? $refused['message'], 'members' => self::unattributed($refused['members']), 'parameters' => Dict\diff_by_key($refused['parameters'], ['{name}' => true])];
+                $refused = [...$refused, 'message' => self::UNNAMED[$refused['message']] ?? $refused['message'], 'members' => self::without($refused['members'], self::ACTORS, null), 'parameters' => Dict\diff_by_key($refused['parameters'], ['{name}' => true])];
             }
 
             throw new ApiException(ErrorCode::from($refused['code']), $refused['message'], [], null, $refused['headers'], $refused['members'], Dict\map($refused['parameters'], self::replayed(...)));
@@ -132,21 +135,31 @@ final readonly class ServiceTaps
 
         $answer = $tap->getAnswer();
 
-        return new JsonResponse($erased && null !== $answer ? self::unattributed($answer) : $answer, $tap->getStatus());
+        if (null !== $answer && $erased) {
+            $answer = self::without($answer, self::ACTORS, null);
+        }
+
+        if (null !== $answer && $event->isStaffingErased()) {
+            $answer = self::without($answer, self::ROSTERED, []);
+        }
+
+        return new JsonResponse($answer, $tap->getStatus());
     }
 
     /**
      * @template K of array-key
      *
      * @param array<K, mixed> $answer
+     * @param list<string>    $fields
+     * @param array{}|null    $empty  what a fresh read has in their place
      *
      * @return array<K, mixed>
      */
-    private static function unattributed(array $answer): array
+    private static function without(array $answer, array $fields, ?array $empty): array
     {
         return Dict\map_with_key($answer, static fn (int|string $key, mixed $value): mixed => match (true) {
-            \is_string($key) && Iter\contains(self::ACTORS, $key) => null,
-            \is_array($value) => self::unattributed($value),
+            \is_string($key) && Iter\contains($fields, $key) => $empty,
+            \is_array($value) => self::without($value, $fields, $empty),
             default => $value,
         });
     }
