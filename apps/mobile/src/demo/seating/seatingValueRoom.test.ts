@@ -39,6 +39,12 @@ describe('a chair’s label and the words beside it never split (sc-207371)', ()
     expect(chairLayout({ ...none, action: 160 })).toEqual({ label: 105, under: false });
   });
 
+  it('leaves room for the inset of a chosen chair, which only a row with no action can have', () => {
+    expect(chairLayout({ ...none, room: 286 })).toEqual({ label: 105, under: false });
+    expect(chairLayout({ ...none, room: 285 })).toEqual({ label: 81, under: false });
+    expect(chairLayout({ ...none, room: 278, action: 178 })).toEqual({ label: 105, under: true });
+  });
+
   it('puts only the number under the word where that keeps the action beside the name', () => {
     expect(chairLayout({ ...none, room: 430, action: 160 })).toEqual({ label: 81, under: false });
   });

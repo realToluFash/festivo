@@ -12,8 +12,15 @@ export function selectsHold(row: number, word: number): boolean {
 }
 
 export const SEAT_LABEL = 64;
-/** An open row's chairs reach past the List on both sides, and sit in from the left under the table's name. */
-export const CHAIR_ROW = { reach: 10, left: 42, right: 10, mark: 20, gap: tokens.spaceMd } as const;
+/** An open row's chairs reach past the List on both sides, and sit in from the left under the table's name. A chosen chair's words end `chosen` sooner, and only a chair with no action can be chosen. */
+export const CHAIR_ROW = {
+  reach: 10,
+  left: 42,
+  right: 10,
+  mark: 20,
+  gap: tokens.spaceMd,
+  chosen: tokens.spaceSm,
+} as const;
 
 /** Drawn widths: the List's own, the longest chair label on one line, its widest word, the widest word of what each chair says, and the widest action, 0 where no chair has one. */
 export interface ChairWidths {
@@ -28,9 +35,10 @@ export interface ChairWidths {
 export function chairLayout(widths: ChairWidths): { label: number; under: boolean } | null {
   const { room, label, word, name, action } = widths;
   if ([room, label, word, name].includes(0)) return null;
-  const { reach, left, right, mark, gap } = CHAIR_ROW;
+  const { reach, left, right, mark, gap, chosen } = CHAIR_ROW;
   const whole = (width: number) => Math.ceil(width) + 1;
-  const shared = room + 2 * reach - left - right - mark - 2 * gap - whole(name);
+  const inset = action === 0 ? chosen : 0;
+  const shared = room + 2 * reach - left - right - mark - 2 * gap - inset - whole(name);
   const beside = action === 0 ? 0 : whole(action) + gap;
   const line = Math.max(SEAT_LABEL, whole(label));
   const wrapped = Math.max(SEAT_LABEL, whole(word));

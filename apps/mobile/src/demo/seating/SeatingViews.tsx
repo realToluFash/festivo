@@ -1208,8 +1208,8 @@ const styles = StyleSheet.create({
   chairChosen: {
     backgroundColor: tokens.colorCard,
     borderRadius: tokens.spaceMd,
-    paddingHorizontal: tokens.spaceSm,
-    marginLeft: -tokens.spaceSm,
+    paddingHorizontal: CHAIR_ROW.chosen,
+    marginLeft: -CHAIR_ROW.chosen,
   },
   accent: { color: tokens.colorAccent },
   chairActions: { columnGap: 20, flexWrap: 'wrap', paddingLeft: CHAIR_LEFT },

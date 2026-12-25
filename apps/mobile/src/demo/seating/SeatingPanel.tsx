@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useContext, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -14,10 +14,11 @@ import { OnOffSwitch } from '../../components/OnOffSwitch.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { Avatar, Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
-import { Text } from '../../components/Text.tsx';
+import { Text, TitleCap } from '../../components/Text.tsx';
 import { MeasuredWords } from '../../components/Title.tsx';
 import { breakableName, linesFor } from '../../kit/nameBreaks.ts';
 import { onePerLine } from '../../kit/seatingListColumns.ts';
+import { capUnderTitle } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { membersOf } from '../assistant/seatProposal.ts';
 import type { Action } from './SeatingActs.ts';
@@ -194,6 +195,7 @@ function SelectPair({
 }) {
   const [row, setRow] = useState(0);
   const [word, setWord] = useState(0);
+  const cap = useContext(TitleCap);
   const beside = selectsHold(row, word);
 
   return (
@@ -205,6 +207,7 @@ function SelectPair({
         words={[onePerLine(values)]}
         size={SELECT_SIZE}
         weight="medium"
+        maxFontSizeMultiplier={cap == null ? undefined : capUnderTitle(cap, SELECT_SIZE)}
         onWidth={(_, width) => setWord(width)}
       />
       <View style={beside && styles.half}>{first}</View>

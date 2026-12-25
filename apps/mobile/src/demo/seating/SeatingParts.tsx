@@ -555,9 +555,9 @@ export function FieldBox({
   );
 }
 
-/** A select at 48 (Section, Shape, Rotation): its value and a chevron; it opens a list of choices. */
 export const SELECT_SIZE = 15;
 
+/** A select at 48 (Section, Shape, Rotation): its value and a chevron; it opens a list of choices. */
 export function SelectBox({
   label,
   value,
