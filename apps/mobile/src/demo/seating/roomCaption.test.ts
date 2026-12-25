@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { tokens } from '../../theme/tokens.ts';
 import { PAD_UNDER_TOOLS, fit } from './SeatingGeometry.ts';
 import { VIEWS_HEIGHT } from './SeatingTokens.ts';
-import { CAPTION_ROW, captionOnRow, padFor, rowPlace } from './roomCaption.ts';
+import { CAPTION_ROW, besideLeft, captionOnRow, padFor, rowPlace } from './roomCaption.ts';
 
 const CAPTION = { w: 142, h: 18 };
 /** The drawing on a 2560 × 1600 tablet on its side, at density 420 and at 320. */
@@ -53,6 +53,26 @@ describe('the room caption and Print (sc-208108)', () => {
       expect(at.left).toBeGreaterThanOrEqual(tokens.spaceXl);
       expect(at.left + size.w).toBeLessThanOrEqual(DENSE.w - tokens.spaceXl);
     }
+  });
+
+  it('opens a room limited by its height with no card, however the height rounds', () => {
+    const room = { name: 'Main hall', w: 1000, l: 1500 };
+    for (let px = 1000; px <= 1500; px += 1) {
+      const v = fit(DENSE.w, px / 2.625, room, padFor(CAPTION.h));
+
+      expect(rowPlace(CAPTION, v, DENSE.w, null).over, `${px} px`).toBe(false);
+    }
+  });
+
+  it('stays between the view switch and Print wherever the plan is moved', () => {
+    const card = CAPTION.w + 2 * tokens.spaceSm;
+    const first = ROOMY.viewsEnd + tokens.spaceMd;
+    const last = ROOMY.printStart - tokens.spaceMd - card;
+
+    expect(besideLeft(CAPTION, 16, ROOMY.viewsEnd, ROOMY.printStart)).toBe(first);
+    expect(besideLeft(CAPTION, 350, ROOMY.viewsEnd, ROOMY.printStart)).toBe(350);
+    expect(besideLeft(CAPTION, 550, ROOMY.viewsEnd, ROOMY.printStart)).toBe(last);
+    expect(besideLeft(null, 550, ROOMY.viewsEnd, ROOMY.printStart)).toBe(first);
   });
 
   it('holds the caption whole on its card once the plan is moved under the tools', () => {

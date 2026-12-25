@@ -24,6 +24,20 @@ export function captionOnRow(
   return card > printStart - viewsEnd - 2 * tokens.spaceMd ? size : null;
 }
 
+/** Where the caption's card starts between the view switch and Print: over the room's left wall, and held clear of both once the plan is moved. */
+export function besideLeft(
+  size: CaptionSize | null,
+  ox: number,
+  viewsEnd: number,
+  printStart: number,
+): number {
+  const first = viewsEnd + tokens.spaceMd;
+  if (size == null) return first;
+  const last = printStart - tokens.spaceMd - size.w - 2 * tokens.spaceSm;
+
+  return Math.max(first, Math.min(ox, last));
+}
+
 /** The room's margins, with the caption's row kept above its wall when it has one. */
 export function padFor(rowHeight: number | null): Pad {
   if (rowHeight == null) return PAD_UNDER_TOOLS;
@@ -46,7 +60,7 @@ export function rowPlace(
     bar != null && held + size.h > bar.top && held < bar.bottom + tokens.spaceXxs
       ? bar.bottom + tokens.spaceXxs
       : held;
-  const over = top !== above;
+  const over = top - above > 0.5;
   const drawn = Math.min(maxWidth, size.w + (over ? 2 * tokens.spaceSm : 0));
   const furthest = width - tokens.spaceXl - drawn;
 

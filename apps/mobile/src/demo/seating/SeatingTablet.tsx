@@ -797,6 +797,7 @@ function RoomArea({
           bar={m.bar == null ? null : barBox}
           foot={foot}
           caption={!out}
+          captionSize={captionSize}
           captionRow={captionRow}
           onHold={onHold}
         />
