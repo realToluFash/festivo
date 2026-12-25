@@ -54,21 +54,20 @@ describe('the 18+ box over Send code (sc-206778)', () => {
   });
 
   it('keeps focus on the box when the press beats the page’s first focus', async () => {
-    const router = createMemoryRouter(routes, { initialEntries: ['/demo/staff-sign-in'] });
-    const pressed = new Promise<void>((done) => {
-      const watch = new MutationObserver(() => {
-        const send = screen.queryByRole('button', { name: 'Send code' });
-        if (send == null) return;
-        watch.disconnect();
-        fireEvent.click(send);
-        done();
-      });
-      watch.observe(document.body, { childList: true, subtree: true });
+    const router = await open('/demo/staff-sign-in?state=too-many');
+    const watch = new MutationObserver(() => {
+      const send = screen.queryByRole('button', { name: 'Send code' });
+      if (send == null) return;
+      watch.disconnect();
+      fireEvent.click(send);
     });
-    render(<RouterProvider router={router} />);
-    await pressed;
+    watch.observe(document.body, { childList: true, subtree: true });
 
-    await screen.findByText(ADULT.blank);
+    // Navigated to, not rendered: render() runs the first focus before the observer can press.
+    const refused = screen.findByText(ADULT.blank);
+    await router.navigate('/demo/staff-sign-in');
+    await refused;
+
     expect(document.activeElement).toBe(adultBox());
   });
 
