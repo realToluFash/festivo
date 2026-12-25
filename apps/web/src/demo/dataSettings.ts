@@ -151,7 +151,6 @@ export function endedWords(event: PastEvent, zone: ReaderZone, locale: string): 
   return `Ended ${dayWords(event.endedAt, zone, locale, true)}`;
 }
 
-/** The lines under an event in the next run: when it ended, what of it goes, and how to keep its service names or why there is no report of them. */
 export function runLines(event: PastEvent, zone: ReaderZone, locale: string): string[] {
   return [
     endedWords(event, zone, locale),
@@ -526,7 +525,6 @@ function fixedPage(events: readonly PastEvent[], staffToo = false): DataPage {
   };
 }
 
-/** One event with nothing left to erase but who acted during its service. */
 function servicePage(service: ServiceReport): DataPage {
   const due = SERVED_EVENTS.filter((one) => one.serviceOnly === true && one.service === service);
 
