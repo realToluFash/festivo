@@ -10991,6 +10991,7 @@
         "cancellations": "No se han podido cargar las cancelaciones."
       },
       "loading": {
+        "page": "Loading billing…",
         "subscription": "Cargando la suscripción…",
         "account": "Cargando la cuenta de facturación…",
         "rail": "Cargando el medio de pago…",
