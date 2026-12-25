@@ -16,6 +16,7 @@ use App\Domain\Billing\Cancellation\RetainedShare;
 use App\Enum\NoticeEvidenceKind as Kind;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psl\Iter;
 use Psl\Str;
@@ -286,11 +287,14 @@ final class CancellationBookTest extends TestCase
     }
 
     #[Test]
-    public function aRegionalTagFormatsDaysAndMoneyAndKeepsTheLanguagesCity(): void
+    #[TestWith(['pt-PT', '25/11/2026', "12\u{a0}390,50\u{a0}£", 'Londres'])]
+    #[TestWith(['pt-BR', '25 de nov. de 2026', "12\u{a0}390,50\u{a0}£", 'Londres'])]
+    #[TestWith(['es-MX', '25 nov 2026', "12.390,50\u{a0}GBP", 'Londres'])]
+    public function daysFollowTheRegionAndAmountsAndCitiesTheLanguage(string $tag, string $day, string $amount, string $city): void
     {
-        $wording = new CancellationWording('pt-PT');
+        $wording = new CancellationWording($tag);
 
-        self::assertSame(['25/11/2026', "390,00\u{a0}£", 'Londres'], [$wording->day('2026-11-25'), $wording->money(39000, 'GBP'), $wording->city('Europe/London')]);
+        self::assertSame([$day, $amount, $city], [$wording->day('2026-11-25'), $wording->money(1239050, 'GBP'), $wording->city('Europe/London')]);
     }
 
     #[Test]

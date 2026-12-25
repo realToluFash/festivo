@@ -471,7 +471,7 @@ final class SupportCancellationsTest extends ApiTestCase
     }
 
     #[Test]
-    public function aRefusalWritesItsAmountAndDaysAsTheBrowsersRegionDoes(): void
+    public function aRefusalWritesItsDaysForTheBrowsersRegionAndItsAmountForTheLanguage(): void
     {
         $this->record();
         $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'pt-PT,pt;q=0.9');
