@@ -624,6 +624,47 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
     },
   );
 
+  const DOOR =
+    'We will erase the details that identify who recorded arrivals for guests and their companions or added guests at the door. Arrival records and times will stay.';
+  const saidOf = (event: string) =>
+    within(main()).getByText(event).closest('li')?.textContent ?? '';
+
+  it.each(['folake', 'julien'])(
+    'tells %s about door check-in on the events it is due for, and no other (sc-210692)',
+    SLOW,
+    async (as) => {
+      await at(`state=rt_staff_door_mixed&as=${as}`);
+
+      for (const due of ['Kemi & Dayo’s wedding', 'Marina House open day'])
+        expect(saidOf(due)).toContain(DOOR);
+      for (const other of ['Ada & Kunle’s engagement', 'Harbour Gallery opening'])
+        expect(saidOf(other)).not.toContain(DOOR);
+      expect(reports().map((one) => one.getAttribute('aria-label'))).toEqual([
+        'How service went, Ada & Kunle’s engagement',
+        'How service went, Kemi & Dayo’s wedding',
+      ]);
+      expect(screen.getByText(EXPORT)).toBeTruthy();
+      expect(screen.getByText(/records of who did what during service/)).toBeTruthy();
+      expect(screen.getByText(/^To keep staff records first/)).toBeTruthy();
+      expect(archive() != null).toBe(as === 'folake');
+    },
+  );
+
+  it.each(['folake', 'julien'])(
+    'tells %s a run of door check-in alone erases that and no other staff data',
+    SLOW,
+    async (as) => {
+      await at(`state=rt_staff_door_only&as=${as}`);
+
+      expect(saidOf('Marina House open day')).toContain('Staff data');
+      expect(screen.getAllByText(DOOR)).toHaveLength(1);
+      expect(reports()).toHaveLength(0);
+      expect(words()).not.toMatch(
+        /hours|pay|during service|Download CSV|export all data|staff records first|Guests page/i,
+      );
+    },
+  );
+
   it('gives no export guidance for an empty run', SLOW, async () => {
     await at('state=rt_staff_empty');
 

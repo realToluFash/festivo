@@ -29,8 +29,10 @@ export interface PastEvent {
   due?: Due;
   /** Names of who acted during service are still to erase (sc-207713), and whether How service went can be read for them. */
   service?: ServiceReport;
-  /** Its staff data is those service names alone: its staffing went in an earlier run, or it never had any. */
-  serviceOnly?: true;
+  /** Who recorded its arrivals, or added a guest at the door, is still to erase (sc-210692). */
+  door?: true;
+  /** Its staff data is those service or door names alone: its staffing went in an earlier run, or it never had any. */
+  attributionOnly?: true;
 }
 
 export type Due = 'guests' | 'staff' | 'both';
@@ -75,7 +77,7 @@ export const STAFFED_EVENTS: readonly PastEvent[] = [
 /** The same run with service names due (sc-207713): with the rest of the staff data, alone, and alone with no report to download, its guest requests taken though nobody started service. */
 export const SERVED_EVENTS: readonly PastEvent[] = [
   ...STAFFED_EVENTS.map((one): PastEvent => {
-    if (one.due === 'staff') return { ...one, service: 'ready', serviceOnly: true };
+    if (one.due === 'staff') return { ...one, service: 'ready', attributionOnly: true };
 
     return one.due === 'both' ? { ...one, service: 'ready' } : one;
   }),
@@ -85,8 +87,25 @@ export const SERVED_EVENTS: readonly PastEvent[] = [
     endedAt: '2025-09-20T22:00:00+01:00',
     due: 'staff',
     service: 'neverStarted',
-    serviceOnly: true,
+    attributionOnly: true,
   },
+];
+
+const DOOR_ONLY_EVENT: PastEvent = {
+  id: 'marina',
+  name: 'Marina House open day',
+  endedAt: '2025-09-27T18:00:00+01:00',
+  due: 'staff',
+  door: true,
+  attributionOnly: true,
+};
+
+/** The same run with door names due (sc-210692): with every other kind, and alone. */
+export const DOOR_EVENTS: readonly PastEvent[] = [
+  ...SERVED_EVENTS.filter((one) => one.service !== 'neverStarted').map((one): PastEvent =>
+    one.due === 'both' ? { ...one, door: true } : one,
+  ),
+  DOOR_ONLY_EVENT,
 ];
 
 const HELD_EVENT: PastEvent = {
@@ -155,6 +174,7 @@ export function runLines(event: PastEvent, zone: ReaderZone, locale: string): st
   return [
     endedWords(event, zone, locale),
     ...(event.due == null ? [] : [DATA_WORDS.due[event.due]]),
+    ...(event.door === true ? [DATA_WORDS.doorGone] : []),
     ...(event.service == null ? [] : [DATA_WORDS.serviceWords[event.service]]),
   ];
 }
@@ -166,12 +186,12 @@ export interface RunGuidance {
   service: boolean;
 }
 
-/** What the foot of a fixed run explains: service names are not in Export all data, so a run of those alone never points there (sc-207713). */
+/** What the foot of a fixed run explains: service and door names are not in Export all data, so a run of those alone never points there (sc-207713, sc-210692). */
 export function runGuidance(run: readonly PastEvent[]): RunGuidance {
   return {
     guests: run.some((one) => one.due !== 'staff'),
     staffing: run.some(
-      (one) => (one.due === 'staff' || one.due === 'both') && one.serviceOnly !== true,
+      (one) => (one.due === 'staff' || one.due === 'both') && one.attributionOnly !== true,
     ),
     service: run.some((one) => one.service != null),
   };
@@ -227,6 +247,8 @@ export const DATA_WORDS = {
     'Staff data is names, hours for each person, individual pay and the names on schedule items. An hours total stays only where it can’t show who worked.',
   staffServiceGone:
     'Staff data includes staff names, each person’s hours and pay, names assigned to schedule items and records of who did what during service. This includes who handled guest requests, plates, trays and run-outs. We keep the event’s total hours worked only if it cannot reveal who worked. The service history stays, including times and reasons.',
+  doorGone:
+    'We will erase the details that identify who recorded arrivals for guests and their companions or added guests at the door. Arrival records and times will stay.',
   serviceReport: 'How service went',
   serviceWords: {
     ready:
@@ -526,7 +548,9 @@ function fixedPage(events: readonly PastEvent[], staffToo = false): DataPage {
 }
 
 function servicePage(service: ServiceReport): DataPage {
-  const due = SERVED_EVENTS.filter((one) => one.serviceOnly === true && one.service === service);
+  const due = SERVED_EVENTS.filter(
+    (one) => one.attributionOnly === true && one.service === service,
+  );
 
   return fixedPage([...PAST_EVENTS, ...due], true);
 }
@@ -578,6 +602,8 @@ export const DATA_STATES = [
   'rt_staff_service_mixed',
   'rt_staff_service_only',
   'rt_staff_service_no_report',
+  'rt_staff_door_mixed',
+  'rt_staff_door_only',
   'rt_refused_owner',
   'rt_refused_plan',
   'rt_refused_owner_page',
@@ -679,6 +705,13 @@ export function dataStart(state: string, viewer: Pick<Viewer, 'key'>, locale: st
       return { ...rest, page: servicePage('ready') };
     case 'rt_staff_service_no_report':
       return { ...rest, page: servicePage('neverStarted') };
+    case 'rt_staff_door_mixed':
+      return { ...rest, page: fixedPage([...PAST_EVENTS, ...DOOR_EVENTS], true) };
+    case 'rt_staff_door_only':
+      return {
+        ...rest,
+        page: fixedPage([...PAST_EVENTS, DOOR_ONLY_EVENT], true),
+      };
     case 'rt_refused_owner':
       return { ...rest, page: OFF_PAGE, asking: '90 days', refusal: 'owner_required' };
     case 'rt_refused_plan':
