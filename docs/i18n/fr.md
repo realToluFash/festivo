@@ -1269,3 +1269,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   L’« accusé de réception » confirme son arrivée. L’assistance « transmet la demande » à Paddle,
   qui met fin à l’abonnement et confirme les remboursements. Le « justificatif de l’avis »
   documente la réception de l’avis et la date limite de résiliation.
+
+- **25 déc. 2026. Reprendre un programme antérieur** (sc-207077). L’**événement d’origine**
+  est celui que l’organisateur choisit. Dans l’aperçu, distinguer la **durée prévue** de la
+  **durée réelle**. L’avis de conflit mentionne le nouvel aperçu lorsqu’il est disponible.
