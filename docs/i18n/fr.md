@@ -175,6 +175,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Vérifier le partage des tables** (sc-209491). Le bouton indique « Vérifier l’état »,
+  puis « Vérification… ». Les deux avis laissent ouverte la possibilité que les tables
+  soient partagées avec les invités. Quand l’arrêt a échoué, le message invite à vérifier
+  la connexion et à réessayer.
+
 - **Carte d’invitation et image de couverture** (sc-204385). Utilisez « carte d’invitation » pour
   l’image que l’invité ouvre et « Image de couverture » pour la rubrique. L’interrupteur, la ligne
   de couverture et le journal d’audit reprennent « Les invités peuvent ouvrir l’image entière ».
