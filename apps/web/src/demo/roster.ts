@@ -450,6 +450,8 @@ export interface RosterStart {
   erased: boolean;
   /** The whole of the event's staffing erased, not only the contact details `erased` covers. */
   staffErased: boolean;
+  /** sc-210538: open since before that erasure, so a save is refused. */
+  stale: boolean;
   draft: Draft;
   pressed: boolean;
   warning: string | null;
@@ -485,6 +487,7 @@ function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): Ro
     finished: false,
     erased: false,
     staffErased: false,
+    stale: false,
     draft: draftOf(null),
     pressed: false,
     warning: null,
@@ -1049,6 +1052,17 @@ const STATES = {
       erased: true,
       staffErased: true,
     }),
+  staffErasedStale: () =>
+    start({
+      name: 'A page left open across the run: Add to the roster is refused, then Close',
+      note: 'Press Add: nothing is saved, the form empties, and Close shows the erased page with focus on its heading.',
+      entries: erasedSample(),
+      finished: true,
+      erased: true,
+      stale: true,
+      panel: { kind: 'add' },
+      draft: typed({ name: 'Funmi Bakare', job: 'Waiter' }),
+    }),
   nobodyOnShift: () =>
     start({
       name: 'Nobody on a shift yet',
@@ -1410,7 +1424,7 @@ export const ROSTER_PAGES: readonly { name: string; states: readonly DemoLink[] 
   },
   {
     name: 'Once the event’s staffing is erased (StaffRoster-Erased, sc-206777)',
-    states: (['staffErased', 'staffErasedReadOnly'] as const).map(link),
+    states: (['staffErased', 'staffErasedReadOnly', 'staffErasedStale'] as const).map(link),
   },
   {
     name: 'Adding a person',
