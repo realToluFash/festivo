@@ -8,12 +8,13 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import en from '../../i18n/locales/en.json';
 import { manageOf } from '../../kit/eventOverview.ts';
 import { draftRowOf } from '../../kit/makeLive.ts';
+import { titleSize } from '../../layout/textSize.ts';
 import { cardTags } from '../events/EventsModel.ts';
 import { sampleOnEvent } from '../people/PeopleSample.ts';
 import { EVENT, alertsOf, isBehind, roomSeed } from '../service/ServiceRoomModel.ts';
 import { choose, coverCandidates, moveChosen } from '../whosHere/WhosHereModel.ts';
 import { OVERVIEW_STAGES_BOARDS } from './OverviewStagesBoards.ts';
-import { NO_ROOM_KEPT, roomKept } from './overviewStagesFit.ts';
+import { NAME_AS_TITLE, NO_ROOM_KEPT, capUnderName, roomKept } from './overviewStagesFit.ts';
 import { coverSheetOf, movedIn } from './overviewStagesCover.ts';
 import { pageShownOf } from './overviewStagesPages.ts';
 import {
@@ -1238,7 +1239,7 @@ describe('what a row opens, and the demo’s list', () => {
   });
 });
 
-describe('the page at rest', () => {
+describe('the page at rest, and at the accessibility sizes', () => {
   const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
 
   it('keeps the room a message asked for until the page is dragged, left or loaded again', () => {
@@ -1265,5 +1266,32 @@ describe('the page at rest', () => {
     expect(source('StageScreen.tsx')).toMatch(
       /const closeBar = \(\) => \{\s+setBar\(null\);\s+setBarHeight\(null\);/,
     );
+  });
+
+  it('caps the page under its name from the accessibility sizes on, and not below them', () => {
+    for (const scale of [0.823, 1, 1.353]) expect(capUnderName(scale, 34)).toBeNull();
+
+    const sizes = [1.786, 2.143, 2.643, 3.143, 3.571];
+    expect(sizes.map((scale) => capUnderName(scale))).toEqual([38, 43, 43, 43, 43]);
+    expect(sizes.map((scale) => capUnderName(scale))).toEqual(
+      sizes.map((scale) => titleSize(NAME_AS_TITLE, scale)),
+    );
+    expect(capUnderName(3.571, 34)).toBe(34);
+  });
+
+  it('draws the name as the app’s title there, with the page and the message under its cap', () => {
+    const frame = source('StageFrame.tsx');
+
+    const cover = source('StageCover.tsx');
+
+    expect(cover).toContain('<TitleCap.Provider value={titleSize(NAME_AS_TITLE, fontScale)}>');
+    expect(cover).toMatch(
+      /<CappedWholeWords\s+size=\{NAME_AS_TITLE\}\s+room=\{room\}\s+breakAfterHyphens/,
+    );
+    expect(cover).toContain('onDrawn={drawn}');
+    expect(frame).toContain('useTitleCap(`overviewStages|${event.name}`, NAME_AS_TITLE)');
+    expect(frame).toContain('const cap = capUnderName(fontScale, title.cap);');
+    expect(frame.match(/<TitleCap\.Provider value=\{cap\}>/g)).toHaveLength(2);
+    expect(frame).toContain('<TitleCap.Provider value={cap}>{bar}</TitleCap.Provider>');
   });
 });

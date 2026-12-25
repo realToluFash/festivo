@@ -1,10 +1,16 @@
-import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View, type ViewStyle, useWindowDimensions } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { Glyph } from '../../components/Glyph.tsx';
+import { TitleCap } from '../../components/Text.tsx';
+import { CappedWholeWords, usePageTitleDrawn } from '../../components/Title.tsx';
 import type { CoverLayout } from '../../components/TodayCover.tsx';
+import { titleSize } from '../../layout/textSize.ts';
+import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useMarkSize, useTextScale, Words } from './StageMarks.tsx';
+import { NAME_AS_TITLE } from './overviewStagesFit.ts';
 import { coverIsStacked } from './overviewStagesRules.ts';
 import type { Pill, PillMark, StageSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
@@ -64,7 +70,29 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
   const day = event.stage === 'day';
   const shapes = SHAPES[across ? 'across' : phone && day ? 'day' : 'tall'];
   const place = [event.when, event.venue].filter((part) => part != null).join(' · ');
-  const name = (
+  const asTitle = useAccessibilitySizes();
+  const { fontScale } = useWindowDimensions();
+  const drawn = usePageTitleDrawn();
+  const [room, setRoom] = useState(0);
+  const name = asTitle ? (
+    <View onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.width)}>
+      <TitleCap.Provider value={titleSize(NAME_AS_TITLE, fontScale)}>
+        <CappedWholeWords
+          size={NAME_AS_TITLE}
+          room={room}
+          breakAfterHyphens
+          line={1.15}
+          weight="bold"
+          onDrawn={drawn}
+          accessible
+          accessibilityRole="header"
+          style={styles.nameAsTitle}
+        >
+          {event.name}
+        </CappedWholeWords>
+      </TitleCap.Provider>
+    </View>
+  ) : (
     <Words
       size={across ? 26 : 24}
       line={1.15}
@@ -196,6 +224,7 @@ function CoverMark({ mark }: { mark: PillMark }) {
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  nameAsTitle: { color: ON_COVER, letterSpacing: NAME_AS_TITLE * -0.02 },
   shadow: { borderRadius: BOARD.radiusCover, boxShadow: BOARD.coverShadow },
   cover: {
     borderRadius: BOARD.radiusCover,

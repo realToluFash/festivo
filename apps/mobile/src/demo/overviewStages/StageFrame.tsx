@@ -7,6 +7,7 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,6 +16,8 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { type Anchor, anchorUnder } from '../../components/Summary.tsx';
+import { TitleCap } from '../../components/Text.tsx';
+import { PageTitleDrawn, useTitleCap } from '../../components/Title.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import {
@@ -31,7 +34,7 @@ import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import type { Open } from './StageCards.tsx';
 import { BarWords, Dots, Mark, type StageGlyph, Words, useMarkSize } from './StageMarks.tsx';
-import { NO_ROOM_KEPT, roomKept } from './overviewStagesFit.ts';
+import { NAME_AS_TITLE, NO_ROOM_KEPT, capUnderName, roomKept } from './overviewStagesFit.ts';
 import { LARGER_TEXT, type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
 import type { StageSample } from './overviewStagesSample.ts';
 import { BOARD, JEWELS } from './overviewStagesTokens.ts';
@@ -96,6 +99,9 @@ export function StageFrame({
   const asked = reach == null ? room : Math.max(room, reach + BAR_CLEAR);
   const [kept, setKept] = useState({ loads, room: asked });
   const held = roomKept(kept.loads === loads ? kept.room : NO_ROOM_KEPT, asked);
+  const { fontScale } = useWindowDimensions();
+  const title = useTitleCap(`overviewStages|${event.name}`, NAME_AS_TITLE);
+  const cap = capUnderName(fontScale, title.cap);
 
   if (kept.loads !== loads || kept.room !== held) setKept({ loads, room: held });
 
@@ -130,25 +136,31 @@ export function StageFrame({
       {event.offlineAsOf != null && (
         <OfflineBand asOf={event.offlineAsOf} side={side} onRetry={onRetry} />
       )}
-      <View style={styles.grow}>
-        <ScrollView
-          ref={scroll}
-          style={styles.grow}
-          contentContainerStyle={{
-            paddingTop: tokens.spaceSm,
-            paddingHorizontal: side,
-            paddingBottom: held,
-          }}
-          onScroll={({ nativeEvent }) => setPast(nativeEvent.contentOffset.y > LINE_SHOWS_AFTER)}
-          onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}
-          scrollEventThrottle={16}
-          showsVerticalScrollIndicator={false}
-          testID="demo.overviewStages.page"
-        >
-          {children}
-        </ScrollView>
-        {phone && covered && past && <CoverLine event={event} />}
-      </View>
+      <PageTitleDrawn.Provider value={title.onDrawn}>
+        <TitleCap.Provider value={cap}>
+          <View style={styles.grow}>
+            <ScrollView
+              ref={scroll}
+              style={styles.grow}
+              contentContainerStyle={{
+                paddingTop: tokens.spaceSm,
+                paddingHorizontal: side,
+                paddingBottom: held,
+              }}
+              onScroll={({ nativeEvent }) =>
+                setPast(nativeEvent.contentOffset.y > LINE_SHOWS_AFTER)
+              }
+              onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}
+              scrollEventThrottle={16}
+              showsVerticalScrollIndicator={false}
+              testID="demo.overviewStages.page"
+            >
+              {children}
+            </ScrollView>
+            {phone && covered && past && <CoverLine event={event} />}
+          </View>
+        </TitleCap.Provider>
+      </PageTitleDrawn.Provider>
       {reach != null ? (
         <View
           style={[styles.fade, styles.fadeUnderBar, { height: reach }]}
@@ -174,7 +186,7 @@ export function StageFrame({
           />
         </>
       )}
-      {bar}
+      <TitleCap.Provider value={cap}>{bar}</TitleCap.Provider>
     </View>
   );
 
