@@ -576,6 +576,44 @@ describe('sharing the tables when the answer is lost (sc-209020)', () => {
 
     expect(shown('share')).toBeNull();
   });
+
+  const hear = (one: typeof plan | null) =>
+    act(async () => seen.live?.heard({ kind: 'seating', seating: seatingOf(one) }));
+
+  it('closes the question when the plan goes, and a new plan does not ask it again', async () => {
+    await open('phone', plan);
+    await call('share', 'onAsk', 'share');
+    expect(standing()).toMatchObject({ asking: 'share' });
+
+    await hear(null);
+    expect(shown('share')).toBeNull();
+    await hear({ ...plan, id: 'p2' });
+
+    expect(standing()).toMatchObject({ stage: 'known', asking: null });
+  });
+
+  it.each(['before', 'after'] as const)(
+    'closes the question when the plan is found gone %s its send is answered 404',
+    async (when) => {
+      await open('phone', plan);
+      let refuse = (_: Error) => undefined as void;
+      seen.shareTables.mockReturnValue(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+      );
+      await call('share', 'onAsk', 'share');
+      await call('share.ask', 'onConfirm', () => Promise.resolve());
+      expect(standing()).toMatchObject({ stage: 'sending' });
+      seen.seating = seatingOf(null);
+      if (when === 'before') await hear(null);
+      await act(async () => refuse(new ApiError({ type: 'about:blank', title: '', status: 404 })));
+      expect(shown('share')).toBeNull();
+      await hear({ ...plan, id: 'p2' });
+
+      expect(standing()).toMatchObject({ stage: 'known', asking: null });
+    },
+  );
 });
 
 describe('a member who cannot manage seating, on a tablet (#168042)', () => {

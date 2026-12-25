@@ -84,6 +84,7 @@ describe('what an error says about the change', () => {
     ['a 500', answered(500), 'lost'],
     ['a gateway’s 504', answered(504), 'lost'],
     ['a dropped connection', new ApiUnreachableError(new TypeError('gone')), 'lost'],
+    ['a session that could not be renewed before the send', new ApiUnreachableError(), 'failed'],
     ['20 s with no answer', new NotReached(), 'lost'],
   ] as const)('%s is %s', (_, error, refusal) => {
     expect(shareRefusal(error)).toBe(refusal);

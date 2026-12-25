@@ -1,5 +1,7 @@
 import { ApiError } from '@soirely/api-client';
 
+import { mayBeAccepted } from './unconfirmedSend.ts';
+
 export type ShareAct = 'share' | 'stop';
 
 export type ShareSaid = 'shared' | 'stopped' | 'notShared' | 'refused';
@@ -85,11 +87,10 @@ export function stepSharing<S extends ShareStanding>(s: S, step: ShareStep): S {
   }
 }
 
-/** Only an answer that says the change was not made is a failure. A timeout, a dropped connection or a 5xx leaves it unknown, as Send's does (sc-4330). */
 export function shareRefusal(error: unknown): 'failed' | 'refused' | 'lost' {
-  if (!(error instanceof ApiError) || error.status >= 500 || error.status === 408) return 'lost';
+  if (mayBeAccepted(error)) return 'lost';
 
-  return error.status === 403 ? 'refused' : 'failed';
+  return error instanceof ApiError && error.status === 403 ? 'refused' : 'failed';
 }
 
 /** A day before today, in the event's zone, with nothing shared. */

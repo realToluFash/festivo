@@ -304,6 +304,12 @@ export function EventSeating({
     if (refreshing) stepShare({ type: 'check' });
   }, [refreshing, stepShare]);
 
+  // The question goes with the plan it was about, so a new plan never opens it again. One being sent waits for its answer.
+  const planGone = load.kind === 'loaded' && load.seating.plan == null;
+  useEffect(() => {
+    if (planGone && standing.stage !== 'sending') stepShare({ type: 'keep' });
+  }, [planGone, standing.stage, stepShare]);
+
   useEffect(() => {
     if (load.kind === 'loaded')
       rekeepPlan(event.id, { seating: load.seating, numbers: load.numbers });
