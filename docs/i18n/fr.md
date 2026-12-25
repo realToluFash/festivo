@@ -175,6 +175,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Vérification de l’enregistrement sur la fiche cuisine** (sc-209123).
+  Utilisez « Vérifier à nouveau » pour consulter l’état de la copie. L’écran et
+  l’API confirment le même résultat par « Cette copie n’a pas été enregistrée »,
+  même si une autre copie a été remise à la cuisine.
+
 - **Vérifier le partage des tables** (sc-209491). Le bouton indique « Vérifier l’état »,
   puis « Vérification… ». Les deux avis laissent ouverte la possibilité que les tables
   soient partagées avec les invités. Quand l’arrêt a échoué, le message invite à vérifier

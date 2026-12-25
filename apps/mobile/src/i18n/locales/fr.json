@@ -3845,13 +3845,13 @@
     "copy": "Donnés à la cuisine le {{date}} à {{time}} par {{name}}",
     "copyDownload": "Télécharger cette copie",
     "copyFailed": "La copie n’a pas pu être téléchargée. Réessayez.",
-    "checking": "Checking whether this copy was saved…",
-    "checkFailed": "We could not confirm whether this copy was saved. Check your connection, then select Check again.",
-    "checkAgain": "Check again",
-    "notSaved": "This copy was not saved.",
-    "notSavedOther": "This copy was not saved. Another copy was given to the kitchen on {{date}} at {{time}} by {{name}}.",
-    "whyOff": "Check whether this copy was saved before giving final numbers again.",
-    "loadFailed": "The kitchen sheet could not be loaded. Check your connection and try again."
+    "checking": "Nous vérifions si cette copie a été enregistrée…",
+    "checkFailed": "Impossible de confirmer si cette copie a été enregistrée. Vérifiez votre connexion, puis sélectionnez « Vérifier à nouveau ».",
+    "checkAgain": "Vérifier à nouveau",
+    "notSaved": "Cette copie n’a pas été enregistrée.",
+    "notSavedOther": "Cette copie n’a pas été enregistrée. {{name}} a remis une autre copie à la cuisine le {{date}} à {{time}}.",
+    "whyOff": "Vérifiez si cette copie a été enregistrée avant de redonner les chiffres définitifs à la cuisine.",
+    "loadFailed": "Impossible de charger la fiche cuisine. Vérifiez votre connexion et réessayez."
   },
   "menuPicks": {
     "kitchenSheet": "Fiche cuisine",
