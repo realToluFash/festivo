@@ -59,6 +59,15 @@ describe('the room caption and Print (sc-208108)', () => {
     },
   );
 
+  it('holds the caption on its card over the wall of a room too long to fit at the smallest scale', () => {
+    const v = fitRoom(DENSE, { widthCm: 1000, lengthCm: 3000 }, padFor(CAPTION.h));
+    const at = rowPlace(CAPTION, v, DENSE.w, null);
+
+    expect(at.over).toBe(true);
+    expect(at.top).toBe(CAPTION_ROW);
+    expect(at.top).toBeGreaterThan(v.oy);
+  });
+
   it('opens a room limited by its height with no card, however the height rounds', () => {
     const room = { widthCm: 1000, lengthCm: 1500 };
     for (let px = 1000; px <= 1500; px += 1) {
