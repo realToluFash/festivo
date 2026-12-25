@@ -134,7 +134,6 @@ export interface Flow {
   providers: readonly Provider[] | null;
   /** The organiser stops the code while the authenticator step is open, or once Join as shows (sc-209382). */
   stops: 'verifying' | 'joining' | null;
-  /** The authenticator code just tried did not match. */
   authenticatorWrong: boolean;
   /** Join as was pressed on a stopped code: the one refusal above it. */
   joinRefused: boolean;
@@ -477,14 +476,12 @@ export function recoveredTo(state: string, code: string | undefined, at: number)
   return { state, ...(code != null && { code }), back: String(at) };
 }
 
-/** What the flow restarts on: the state, the door code it opens and the return it came by. */
 export function redeemKey({ state, code, back }: RedeemParams): string {
   const door = code == null ? null : redeemed(code);
 
   return [redeemStateOf(state), door?.code ?? '', back ?? ''].join('-');
 }
 
-/** A state opened on the door code the person came with, never another. */
 export function flowOn(state: RedeemState, code: Redeemable): Flow {
   const flow = flowAt(state);
 
