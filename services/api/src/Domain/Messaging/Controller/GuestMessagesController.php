@@ -645,7 +645,7 @@ final readonly class GuestMessagesController
 
     private static function attemptKey(string $key): string
     {
-        return IdempotencyKey::checked($key, GuestMessage::IDEMPOTENCY_KEY_MAXIMUM, 'guest_message.idempotency_key_invalid');
+        return IdempotencyKey::keyWithin($key, GuestMessage::IDEMPOTENCY_KEY_MAXIMUM, 'guest_message.idempotency_key_invalid');
     }
 
     /** @return array{?string, list<GuestChannel>} Send to {name} again's one guest, or null for everyone not reached, and the channels picked */

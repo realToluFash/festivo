@@ -204,7 +204,7 @@ final readonly class KitchenSheetController
 
     private static function attemptKey(string $key): string
     {
-        return IdempotencyKey::checked($key, KitchenCopy::IDEMPOTENCY_KEY_MAXIMUM, 'guest_message.idempotency_key_invalid');
+        return IdempotencyKey::keyWithin($key, KitchenCopy::IDEMPOTENCY_KEY_MAXIMUM, 'guest_message.idempotency_key_invalid');
     }
 
     private static function locale(Request $request): string
