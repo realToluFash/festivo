@@ -75,6 +75,7 @@ final readonly class WhatsAppIdentities
             // The lock on the guest keeps an erasure from passing between this read and the insert.
             if (false === $this->connection->fetchOne('SELECT 1 FROM guests WHERE mobile = :number LIMIT 1 FOR SHARE', ['number' => $number])
                 || $this->changedSince($userId, $number, $sentAt)
+                || Iter\any($this->numberWhatsAppIds, static fn (NumberWhatsAppIdsInterface $ids): bool => $ids->contradicts($userId, $number, $sentAt))
                 || !$this->replaceOlder($userId, $number, $sentAt)
             ) {
                 return;

@@ -17,7 +17,10 @@ interface NumberWhatsAppIdsInterface
     /** @return ?DateTimeImmutable null unless the message was the scope's own, to this number, for a sign-up still in force */
     public function sentAt(string $messageId, string $number): ?DateTimeImmutable;
 
-    /** @return bool false when a message sent as late or later says otherwise */
+    /** Whether a message sent as late or later says the ID or the number is someone else's. */
+    public function contradicts(WhatsAppUserId $userId, string $number, DateTimeImmutable $sentAt): bool;
+
+    /** @return bool false when the receipt is contradicted */
     public function link(WhatsAppUserId $userId, string $messageId, string $number, DateTimeImmutable $sentAt): bool;
 
     /** @return list<string> */

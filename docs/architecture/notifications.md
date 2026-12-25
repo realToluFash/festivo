@@ -336,6 +336,8 @@ too, kept apart from the guests' in `cue_text_whatsapp_ids` by `CueWhatsAppIds`.
 stop messages: it applies the same STOP as one that came with the number, and never reaches a
 conversation or an answer. It is held per sign-up and goes with the sign-up's number, so a receipt
 for an old text links nothing. A receipt on the verification code teaches nothing.
+The newer message wins across both tables: a guest receipt is refused while a cue link verified as late
+or later gives the ID or the number to someone else.
 
 Stopping cue texts erases the link that matched the STOP, and Meta can send the same STOP again. So
 each numberless STOP is acted on once, by a keyed hash of its message (`whatsapp_handled_stops`).

@@ -336,6 +336,26 @@ final class CueWhatsAppStopTest extends ApiTestCase
     }
 
     #[Test]
+    public function aLateGuestReceiptCannotBringBackAnIdALaterTextReplaced(): void
+    {
+        $this->guestAt(self::TUNDES);
+        $this->turnOn('Tunde', self::TUNDES);
+        $this->receipt($this->textAt('2027-03-06T12:50:00Z'));
+        $this->moveWelcome('14:10');
+        $this->receipt($this->textAt('2027-03-06T12:51:00Z'), self::NEW_ID);
+        $this->guestMessage('wamid.guest-early', '2027-03-06 12:40:00');
+        $this->guestMessage('wamid.guest-late', '2027-03-06 12:52:00');
+
+        $this->receipt('wamid.guest-early', status: 'read');
+        self::assertSame(0, $this->rowsIn('whatsapp_identities'));
+        $this->stop();
+        self::assertSame([[self::TUNDES, self::NEW_ID]], $this->links());
+
+        $this->receipt('wamid.guest-late', self::NEW_ID, status: 'read');
+        self::assertSame(1, $this->rowsIn('whatsapp_identities'));
+    }
+
+    #[Test]
     public function aLaterTextToAnotherNumberTakesTheIdFromTheFirst(): void
     {
         $this->turnOn('Tunde', self::TUNDES);
@@ -386,11 +406,7 @@ final class CueWhatsAppStopTest extends ApiTestCase
     #[Test]
     public function aCueLinkShowsNothingInAGuestsConversationAndItsStopStillOptsTheNumberOut(): void
     {
-        $answer = $this->as('POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => 'Tunde Bello', 'companions' => []]);
-        self::assertSame(201, $this->statusCode(), $this->raw());
-        $guest = self::em()->find(Guest::class, Type\shape(['id' => Type\string()], true)->coerce($answer['guest'] ?? null)['id']) ?? self::fail('no guest');
-        $guest->setMobile(self::TUNDES);
-        self::em()->flush();
+        $this->guestAt(self::TUNDES);
         $this->turnOn('Tunde', self::TUNDES);
         $this->receipt($this->textAt('2027-03-06T12:50:00Z'));
 
@@ -399,6 +415,32 @@ final class CueWhatsAppStopTest extends ApiTestCase
 
         self::assertSame([0, 0], [$this->rowsIn('inbound_messages'), $this->rowsIn('whatsapp_identities')]);
         self::assertNotNull(self::service(GuestSuppressions::class)->since($this->organisation->getId(), GuestChannel::WhatsApp, self::TUNDES));
+    }
+
+    private function guestAt(string $number): void
+    {
+        $answer = $this->as('POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => 'Tunde Bello', 'companions' => []]);
+        self::assertSame(201, $this->statusCode(), $this->raw());
+        $guest = self::em()->find(Guest::class, Type\shape(['id' => Type\string()], true)->coerce($answer['guest'] ?? null)['id']) ?? self::fail('no guest');
+        $guest->setMobile($number);
+        self::em()->flush();
+    }
+
+    private function guestMessage(string $messageId, string $sentAt): void
+    {
+        self::service(Connection::class)->executeStatement(
+            <<<'SQL'
+                WITH s AS (
+                    INSERT INTO scheduled_notifications (id, type, cancellation_key, source_id, trigger, due_at, audience, payload, priority, status, created_at)
+                    VALUES (gen_random_uuid(), 'guest.message', :provider, :provider, '{}', :sent, '{}', '{}', 0, 'fanned_out', :sent)
+                    RETURNING id
+                )
+                INSERT INTO notification_deliveries (id, scheduled_notification_id, type, source_id, recipient_kind, recipient_id, channel, priority, status, due_at, next_attempt_at, attempts, created_at, address, provider_message_id, finished_at)
+                SELECT gen_random_uuid(), s.id, 'guest.message', :provider, 'guest', g.id, 'whatsapp', 0, 'sent', :sent, :sent, 1, :sent, g.mobile, :provider, :sent
+                FROM s, guests g WHERE g.mobile = :number
+                SQL,
+            ['provider' => $messageId, 'sent' => $sentAt, 'number' => self::TUNDES],
+        );
     }
 
     private function turnOn(string $owner, string $number): string

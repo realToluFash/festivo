@@ -39,6 +39,22 @@ final readonly class CueWhatsAppIds implements NumberWhatsAppIdsInterface
         return false === $sentAt ? null : new DateTimeImmutable(Type\string()->coerce($sentAt));
     }
 
+    public function contradicts(WhatsAppUserId $userId, string $number, DateTimeImmutable $sentAt): bool
+    {
+        return false !== $this->connection->fetchOne(
+            <<<'SQL'
+                SELECT 1
+                FROM cue_text_whatsapp_ids i
+                JOIN cue_text_numbers n ON n.id = i.number_id
+                WHERE i.portfolio = :portfolio AND i.verified_sent_at >= :sent
+                  AND ((i.user_id = :user AND n.number <> :number) OR (i.user_id IS DISTINCT FROM :user AND n.number = :number))
+                LIMIT 1
+                SQL,
+            ['portfolio' => $userId->portfolio, 'sent' => $sentAt, 'user' => $userId->id, 'number' => $number],
+            ['sent' => Types::DATETIME_IMMUTABLE],
+        );
+    }
+
     public function link(WhatsAppUserId $userId, string $messageId, string $number, DateTimeImmutable $sentAt): bool
     {
         // Locked, so the number is not erased between this read and the insert.
@@ -47,7 +63,7 @@ final readonly class CueWhatsAppIds implements NumberWhatsAppIdsInterface
             ['provider' => $messageId, 'number' => $number],
         );
 
-        if (false === $id || $this->contradicted($userId, $number, $sentAt)) {
+        if (false === $id || $this->contradicts($userId, $number, $sentAt)) {
             return false;
         }
 
@@ -104,22 +120,6 @@ final readonly class CueWhatsAppIds implements NumberWhatsAppIdsInterface
                 SQL,
             ['portfolio' => $current->portfolio, 'at' => $at, 'number' => $number, 'previous' => $previous?->id, 'current' => $current->id],
             ['at' => Types::DATETIME_IMMUTABLE],
-        );
-    }
-
-    private function contradicted(WhatsAppUserId $userId, string $number, DateTimeImmutable $sentAt): bool
-    {
-        return false !== $this->connection->fetchOne(
-            <<<'SQL'
-                SELECT 1
-                FROM cue_text_whatsapp_ids i
-                JOIN cue_text_numbers n ON n.id = i.number_id
-                WHERE i.portfolio = :portfolio AND i.verified_sent_at >= :sent
-                  AND ((i.user_id = :user AND n.number <> :number) OR (i.user_id IS DISTINCT FROM :user AND n.number = :number))
-                LIMIT 1
-                SQL,
-            ['portfolio' => $userId->portfolio, 'sent' => $sentAt, 'user' => $userId->id, 'number' => $number],
-            ['sent' => Types::DATETIME_IMMUTABLE],
         );
     }
 }
