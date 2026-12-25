@@ -174,11 +174,7 @@ export function Strip({ online, refused }: { online: boolean; refused: string })
         ) : (
           <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={16} />
         )}
-        <Text
-          size={14}
-          weight={online ? 'medium' : 'semibold'}
-          style={online ? styles.secondary : styles.ink}
-        >
+        <Text size={14} weight={online ? 'medium' : 'semibold'}>
           {status}
         </Text>
       </ReadOut>
@@ -289,7 +285,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   accent: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
-  ink: { color: tokens.colorInk },
   grow: { flex: 1, minWidth: 0 },
   tabs: {
     flexDirection: 'row',
