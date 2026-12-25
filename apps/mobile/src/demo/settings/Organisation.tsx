@@ -46,6 +46,7 @@ import { NotLoadedAsk, useLeadsCheck } from './LeadsChecking.tsx';
 import type { LeadsCheck } from './leadsCheck.ts';
 import { Ask, RowList, SectionHead, TextAction } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { OnlyOwnerDelete } from '../deleteAccount/DeleteOrganisation.tsx';
 import { ProviderTransferScreen } from './ProviderTransfer.tsx';
 import { ZoneDetailsScreen } from './ZoneDetails.tsx';
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
@@ -106,6 +107,7 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
   const scroll = useRef<ScrollViewInstance>(null);
   const cardStep = useRef<ViewInstance>(null);
   const transferOpener = useRef<ViewInstance>(null);
+  const [onlyOwnerDelete, setOnlyOwnerDelete] = useState(start.onlyOwnerDelete);
   const [providerTransfer, setProviderTransfer] = useState(start.transferVia != null);
   const opening: DetailsOpening =
     editVisit === 0
@@ -220,6 +222,15 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           )}
         </View>
       </SummaryPage>
+      <OnlyOwnerDelete
+        open={onlyOwnerDelete}
+        organisation={ORGANISATION.name}
+        mistyped={start.deleteMistyped ? MISTYPED : null}
+        uncounted={start.deleteUncounted}
+        opener={transferOpener}
+        onClose={() => setOnlyOwnerDelete(false)}
+        onDeleted={() => router.replace('/demo/today')}
+      />
       {start.transferVia != null && (
         <ProviderTransferScreen
           open={providerTransfer}

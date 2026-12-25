@@ -219,6 +219,7 @@ function RedeemFlow({ start }: { start: Flow }) {
           who={flow.who}
           locale={locale}
           moreAtStart={flow.more}
+          deleting={null}
           onAt={(at) => go({ step: at === 'overview' ? 'inside' : 'peopleIn' })}
           onSignOut={signOut}
           onAccount={() => router.push('/demo/settings/account?as=noOrg')}

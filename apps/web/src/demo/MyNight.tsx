@@ -19,6 +19,7 @@ import {
   openFloorOf,
   yoursAlone,
 } from './myNight.ts';
+import { W as DELETE_WORDS } from './deleteAccount.ts';
 import { useClockCard } from './shiftClock.ts';
 import { CW, SIGNED_OUT_HREF } from './doorCheckIn.ts';
 import { clockOf } from './doorCode.ts';
@@ -157,6 +158,11 @@ export function MyNightAt({
           </>
         )}
         <You night={night} place="foot" onSignOut={signOut} />
+        {!night.inApp && (
+          <div className="myn-delete myn-delete-foot">
+            <DeleteLink />
+          </div>
+        )}
       </div>
     </main>
   );
@@ -364,6 +370,20 @@ function You({
       <button type="button" className="ci-secondary" onClick={onSignOut}>
         {MN.signOut}
       </button>
+      {place === 'foot' && !night.inApp && (
+        <div className="myn-delete">
+          <DeleteLink />
+        </div>
+      )}
     </div>
+  );
+}
+
+/** sc-206806: apart from Sign out and quieter, so nobody presses it mid-shift by mistake. */
+function DeleteLink() {
+  return (
+    <Link className="myn-delete-link" to="/demo/delete-account?state=from-night">
+      {DELETE_WORDS.wayIn}
+    </Link>
   );
 }

@@ -57,6 +57,9 @@ import {
   UndeliverableLines,
 } from '../components/AccountParts.tsx';
 import { Bones } from '../components/GeneralParts.tsx';
+import { DeleteDialogs, DeleteOrgs, DeleteSection } from './DeleteAccount.tsx';
+import { useDeletion } from './useDeletion.ts';
+import { deleteStart, fromAccount } from './deleteAccount.ts';
 import { Ask, Head, TextAction, TitleRow } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 
@@ -90,6 +93,8 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
     if (revealed > 0)
       emailBlock.current?.querySelector<HTMLElement>('.account-row.is-open')?.focus();
   }, [revealed]);
+
+  const deletion = useDeletion(deleteStart(state), () => undefined);
 
   function changeTo(): void {
     const goes = changeEmail(emails);
@@ -139,6 +144,9 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
     } else if (offers.askBeforeRemoving) setAsk('remove');
     else remove(row);
   }
+
+  if (deletion.flow?.step.at === 'orgs')
+    return <DeleteOrgs deletion={deletion} onBack={() => deletion.setFlow(null)} />;
 
   return (
     <div className="desk-page">
@@ -239,7 +247,9 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
                 </div>
               );
             })}
+        <DeleteSection onOpen={() => deletion.setFlow(fromAccount())} />
       </div>
+      <DeleteDialogs deletion={deletion} />
       {ask === 'promote' && opened != null && (
         <Ask
           title={W.promoteTitle}

@@ -6,6 +6,7 @@ import {
 import { SHIFT_NOTICE_BOARDS } from '../../src/demo/shiftNotices/shiftNoticesModel.ts';
 import { STAFF_TOP_BOARDS } from '../../src/demo/events/staffTop.ts';
 import { EVERY_AREA_BOARDS } from '../../src/demo/events/everyAreaAssistant.ts';
+import { DELETE_BOARDS } from '../../src/demo/deleteAccount/deleteAccountModel.ts';
 import { type Href, router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -1137,6 +1138,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Your account',
         what: 'You on the card, what is left to verify',
         href: '/demo/settings/account',
+      },
+      ...DELETE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+      {
+        title: 'Delete organisation · the only owner',
+        what: 'A restore needs an active owner (sc-206806)',
+        href: '/demo/settings/organisation?state=deleteOnlyOwner',
+      },
+      {
+        title: 'Delete organisation · the only owner, the name mistyped',
+        what: 'The line under the name, below the warning',
+        href: '/demo/settings/organisation?state=deleteOnlyOwnerMistyped',
+      },
+      {
+        title: 'Delete organisation · the only owner, not counted',
+        what: 'The warning stays when the counts do not load',
+        href: '/demo/settings/organisation?state=deleteOnlyOwnerUncounted',
       },
       {
         title: 'Your account · name',

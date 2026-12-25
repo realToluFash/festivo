@@ -36,6 +36,9 @@ import { showsBehind } from '../heldBack/heldBackModel.ts';
 import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
 import { AssistantButton, type Areas, UnavailableLine } from '../assistant/AssistantParts.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
+import { DeleteFlow, DeleteWay } from '../deleteAccount/DeleteFlow.tsx';
+import { type Flow, fromNight } from '../deleteAccount/deleteAccountModel.ts';
+import { useDeletion } from '../deleteAccount/useDeletion.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { SidebarColumn, SidebarPlace, SidebarPlaces } from '../../components/TodaySidebar.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
@@ -174,8 +177,11 @@ export function InsideEvent({
   onAt,
   onSignOut,
   onAccount,
+  deleting,
 }: {
   at: 'overview' | 'people';
+  /** Where Delete your account opens, null at rest; left out where the account has Settings to hold it (sc-206806). */
+  deleting?: Flow | null;
   locale: string;
   moreAtStart?: boolean;
   code?: Redeemable;
@@ -213,6 +219,15 @@ export function InsideEvent({
   const [more, setMore] = useState(moreAtStart);
   const [told, setTold] = useState<string | null>(null);
   const moreOpener = useRef<ViewInstance>(null);
+  const deletion = useDeletion(deleting ?? null);
+  const deleteOpener = useRef<ViewInstance>(null);
+  const deletes =
+    deleting === undefined
+      ? null
+      : () => {
+          setMore(false);
+          deletion.setFlow(fromNight());
+        };
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const tell = (words: string) => setTold(words);
   const go = (area: InsideArea) => {
@@ -256,7 +271,9 @@ export function InsideEvent({
         onPeople={() => go('people')}
         onSignOut={onSignOut}
         tell={tell}
-      />
+      >
+        {deletes != null && <DeleteWay opener={deleteOpener} onOpen={deletes} />}
+      </Overview>
     ) : (
       <PeopleIn name={shown.name} onBack={() => onAt('overview')} />
     );
@@ -287,8 +304,11 @@ export function InsideEvent({
         setMore(false);
         onSignOut();
       }}
-    />
+    >
+      {side && deletes != null && <DeleteWay opener={null} onOpen={deletes} />}
+    </MoreSheet>
   );
+  const flow = <DeleteFlow deletion={deletion} opener={side ? moreOpener : deleteOpener} />;
   const toast = told != null && (
     <PageToast
       words={told}
@@ -339,6 +359,7 @@ export function InsideEvent({
           )}
         </View>
         {sheet}
+        {flow}
         {toast}
       </View>
     );
@@ -417,6 +438,7 @@ export function InsideEvent({
         />
       )}
       {sheet}
+      {flow}
       {toast}
       {assistant != null && (
         <AssistantSheet
@@ -524,6 +546,7 @@ function Overview({
   onPeople,
   onSignOut,
   tell,
+  children,
 }: {
   shown: Shown;
   role: InsideLevel;
@@ -538,6 +561,7 @@ function Overview({
   onPeople: () => void;
   onSignOut: () => void;
   tell: (words: string) => void;
+  children?: ReactNode;
 }) {
   const until = atWords(shown.ends, locale, shown.day);
   const checks = role === 'Can check guests in';
@@ -632,7 +656,12 @@ function Overview({
         />
       </SummaryCard>
       {rows.length > 0 && <RowList items={rows} />}
-      {you && <You who={who} onSignOut={onSignOut} />}
+      {you && (
+        <View>
+          <You who={who} onSignOut={onSignOut} />
+          {children}
+        </View>
+      )}
     </>
   );
 }
@@ -765,8 +794,10 @@ function MoreSheet({
   onRow,
   onAccount,
   onSignOut,
+  children,
 }: {
   open: boolean;
+  children?: ReactNode;
   opener: RefObject<ViewInstance | null>;
   who: string;
   title: string;
@@ -870,6 +901,7 @@ function MoreSheet({
             onPress={onSignOut}
             testID="inside.more.signOut"
           />
+          {children}
         </ScrollView>
       </View>
     </Sheet>

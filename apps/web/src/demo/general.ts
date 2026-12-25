@@ -142,6 +142,10 @@ export const OWNERSHIP_WORDS = {
   deleteWarningTitle: 'Everything in it goes',
   deleteWindow: (deadline: string) =>
     `This deletes it for everybody now. Soirely support can restore it until ${deadline}; after that it is gone for good.`,
+  restoreNeeds:
+    'Support can restore an organisation within 30 days of its deletion only if it still has an active owner.',
+  restoreOnly:
+    'You are the only owner. Once your account deletion starts, support cannot restore this organisation.',
   deleteCounting: 'Counting what it holds…',
   deleteUncounted:
     'We could not count what it holds. Deleting it still deletes every event, guest and member in it, for everybody, now. Soirely support can restore it for 30 days.',
@@ -253,6 +257,9 @@ export const GENERAL_STATES = [
   'heldLinked',
   'domainStopped',
   'deleteUncounted',
+  'deleteOnlyOwner',
+  'deleteOnlyOwnerMistyped',
+  'deleteOnlyOwnerUncounted',
   'domainBoth',
   'countryNotAvailable',
   'countryNotAvailableSaved',
@@ -329,6 +336,8 @@ export interface GeneralStart {
   preview: boolean;
   transferWrong: boolean;
   deleteMistyped: boolean;
+  /** The only owner reads that deleting their own account ends the restore (sc-206806). */
+  deleteOnlyOwner: boolean;
   counted: boolean;
   hand: HandStart;
   leads: readonly string[];
@@ -366,6 +375,7 @@ const AT_REST: Omit<GeneralStart, 'role' | 'hand' | 'leads'> = {
   preview: false,
   transferWrong: false,
   deleteMistyped: false,
+  deleteOnlyOwner: false,
   counted: true,
 };
 
@@ -452,12 +462,16 @@ export function generalStart(
         : page;
     case 'delete':
     case 'deleteUncounted':
+    case 'deleteOnlyOwner':
+    case 'deleteOnlyOwnerMistyped':
+    case 'deleteOnlyOwnerUncounted':
       return owner
         ? {
             ...page,
             dialog: 'delete',
-            deleteMistyped: name === 'delete',
-            counted: name === 'delete',
+            deleteMistyped: name === 'delete' || name === 'deleteOnlyOwnerMistyped',
+            deleteOnlyOwner: name.startsWith('deleteOnlyOwner'),
+            counted: name !== 'deleteUncounted' && name !== 'deleteOnlyOwnerUncounted',
           }
         : page;
   }
@@ -809,12 +823,12 @@ export function restoreDeadline(now: Date, locale: string): string {
   return `${day.format(at)} at ${writtenTime(at, locale, timeZone)} ${shortTimeZoneName(at, 'Europe/London')}`;
 }
 
-export function deleteBody(now: Date, locale: string): string {
-  return `${countsLine(locale)} ${OWNERSHIP_WORDS.deleteWindow(restoreDeadline(now, locale))}`;
+export function deleteBody(now: Date, locale: string, counts = countsLine(locale)): string {
+  return `${counts} ${OWNERSHIP_WORDS.deleteWindow(restoreDeadline(now, locale))}`;
 }
 
-export function nameMatches(typed: string): boolean {
-  return typedNameMatches(typed, ORG);
+export function nameMatches(typed: string, organisation: string = ORG): boolean {
+  return typedNameMatches(typed, organisation);
 }
 
 function general(
@@ -902,6 +916,9 @@ export const GENERAL_PAGES: readonly { name: string; states: readonly DemoLink[]
       general('leave', 'Leave, an admin who leads nothing', VIEWERS.julien),
       general('delete', 'Delete, the name mistyped'),
       general('deleteUncounted', 'Delete, not counted'),
+      general('deleteOnlyOwner', 'Delete, the only owner'),
+      general('deleteOnlyOwnerMistyped', 'Delete, the only owner, the name mistyped'),
+      general('deleteOnlyOwnerUncounted', 'Delete, the only owner, not counted'),
     ],
   },
 ];

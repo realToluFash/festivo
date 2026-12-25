@@ -8,6 +8,7 @@ import { Toast } from '../components/Toast.tsx';
 import { useDialogKeys } from '../dialogFocus.ts';
 import { DOOR_EVENT } from './doorCode.ts';
 import { MyNightAt } from './MyNight.tsx';
+import { PUBLIC } from './deleteAccount.ts';
 import {
   type CheckInStart,
   type DoorPerson,
@@ -572,6 +573,13 @@ function LinkPage({ gone }: { gone: Exclude<Gone, 'level_view'> }) {
         <h1 className="ci-title">{page.title}</h1>
         <p>{page.body}</p>
         <p>{page.next}</p>
+        {(gone === 'link_gone' || gone === 'outside_window_ended') && (
+          <p>
+            <Link className="myn-delete-link" to="/demo/delete-account">
+              {PUBLIC.fromStaff}
+            </Link>
+          </p>
+        )}
       </div>
       <p className="ci-foot">{page.foot}</p>
     </Page>
