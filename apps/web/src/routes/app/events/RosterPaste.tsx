@@ -95,6 +95,8 @@ function afterAct(id: number, what: Act): string {
   return what === 'noShift' || what === 'noJob' ? rowTitle(id) : undoAt(id, what);
 }
 
+const arriving = (pasted: number): RosterArrival => ({ pasted });
+
 const said = (one: Words | string, t: TFunction) =>
   typeof one === 'string' ? one : inWords(one, t);
 
@@ -107,13 +109,18 @@ interface Refused {
 }
 
 type Load =
-  { kind: 'loading' } | { kind: 'failed' } | { kind: 'erased' } | { kind: 'ready'; world: World };
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'erased' }
+  | { kind: 'gone'; line: string }
+  | { kind: 'ready'; world: World };
 
 /** /app/events/:id/staff/roster/paste (sc-209812): a crew's message onto the roster, each row checked and nobody added until Add. */
 export function RosterPaste({ event }: { event: OrganisationEvent }) {
   const { t } = useTranslation();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const navigate = useNavigate();
   const roster = `/app/events/${encodeURIComponent(event.id)}/staff/roster`;
 
   usePageTitle(pageTitle(t, [t('rosterPaste.title'), event.name]));
@@ -148,8 +155,13 @@ export function RosterPaste({ event }: { event: OrganisationEvent }) {
       <div className="ev-wide gi-page">
         <Crumbs event={event} roster={roster} />
         <MovedHere />
+        {load.kind !== 'ready' && (
+          <h1 id="rp-title" className="gs-title" tabIndex={-1}>
+            {t('rosterPaste.title')}
+          </h1>
+        )}
         {load.kind === 'loading' && (
-          <Skeleton words={t('roster.loading')} shape="rows" rowHeight={56} />
+          <Skeleton words={t('roster.loading')} shape="cards" cards={[{ lines: 4 }]} />
         )}
         {load.kind === 'failed' && (
           <div className="sn-card" role="alert">
@@ -171,9 +183,44 @@ export function RosterPaste({ event }: { event: OrganisationEvent }) {
             </div>
           </div>
         )}
-        {load.kind === 'ready' && <Paste event={event} loaded={load.world} roster={roster} />}
+        {load.kind === 'gone' && (
+          <Gone line={load.line} onClose={() => void navigate(roster, { state: arriving(0) })} />
+        )}
+        {load.kind === 'ready' && (
+          <Paste
+            event={event}
+            loaded={load.world}
+            roster={roster}
+            onGone={(line) => setLoad({ kind: 'gone', line })}
+          />
+        )}
       </div>
     </div>
+  );
+}
+
+/** The erasure ran while the crew was checked: it takes the rows' place, so no pasted name or number stays on the page (as sc-210538). */
+function Gone({ line, onClose }: { line: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => box.current?.focus(), []);
+
+  return (
+    <section className="gi-step-body">
+      <div ref={box} className="gi-refused" role="alert" tabIndex={-1}>
+        <Glyph name="alert" size={18} weight={2.2} />
+        <div className="rp-told">
+          <p className="gi-refused-title">{t('rosterPaste.staleTitle')}</p>
+          <p>{line}</p>
+        </div>
+      </div>
+      <div className="gi-foot">
+        <button type="button" className="gs-pill is-primary gi-pill" onClick={onClose}>
+          {t('roster.close')}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -210,10 +257,12 @@ function Paste({
   event,
   loaded,
   roster,
+  onGone,
 }: {
   event: OrganisationEvent;
   loaded: World;
   roster: string;
+  onGone: (line: string) => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -252,8 +301,7 @@ function Paste({
   const changed = review != null && review.text !== text;
 
   function leave(added: number) {
-    const arrival: RosterArrival = { pasted: added };
-    void navigate(roster, { state: arrival });
+    void navigate(roster, { state: arriving(added) });
   }
 
   function stillOpen(next: Review, fine: string): string {
@@ -315,6 +363,11 @@ function Paste({
       );
       return;
     }
+    const line = failure.problem.detail ?? failure.problem.title;
+    if (failure.is('staffing_erased')) {
+      onGone(line);
+      return;
+    }
     press.current = null;
     const title = t('rosterPaste.staleTitle');
     const now = failure.is('staff_batch_changed') ? asStaffPlan(failure.problem.roster) : null;
@@ -337,7 +390,7 @@ function Paste({
       focusAfter.current = 'first-wrong';
       return;
     }
-    refuse({ title, line: failure.problem.detail ?? failure.problem.title, what: [] }, 'rp-add');
+    refuse({ title, line, what: [] }, 'rp-add');
   }
 
   async function add() {

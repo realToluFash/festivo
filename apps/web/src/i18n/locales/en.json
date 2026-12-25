@@ -5154,7 +5154,7 @@
     "stepDone": "done",
     "intro": "Paste the crew’s names and numbers from a message. You check every row next, and nobody is added until you do.",
     "label": "The crew list",
-    "hint": "One person on each line: their name, then a mobile number or an email address. The list is read in this browser and is not kept.",
+    "hint": "One person on each line: their name, then a mobile number or an email address. The list is read in this browser and is not kept. While you check the rows, each mobile and email is sent to Soirely to look for members of your organisation. They are kept only for the people you add.",
     "nothing": "Nothing to read. Paste one person on each line.",
     "tooMany_one": "That list has {{count, number}} line. Paste up to {{max, number}} at a time.",
     "tooMany_other": "That list has {{count, number}} lines. Paste up to {{max, number}} at a time.",

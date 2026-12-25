@@ -435,7 +435,7 @@ export interface RowCheck {
 }
 
 const localFits = (row: CrewRow, home: string) =>
-  home !== '' &&
+  callingCode(home) != null &&
   !row.removed &&
   (row.numbers.length === 0 || row.picked != null) &&
   row.number.trim() !== '' &&
@@ -553,19 +553,21 @@ export function everyoneIssue(review: Review, plan: CrewPlan): Issue | null {
 
 function noCodeIssue(row: CrewRow, home: string): Issue {
   const fits = localFits(row, home);
-  const code = callingCode(home) ?? '';
+  const code = callingCode(home);
   const why = fits ? 'rosterPaste.noCode' : 'rosterPaste.noCodeWrong';
 
   return {
     part: 'noCode',
     title: words('rosterPaste.noCodeTitle'),
     lines: [
-      home === ''
+      code == null
         ? words('rosterPaste.noCodeNoHome')
         : words(why, { country: countryName(home), code }),
     ],
     fixes: [
-      ...(fits ? [{ label: words('rosterPaste.addCode', { code }), act: 'code' as const }] : []),
+      ...(fits && code != null
+        ? [{ label: words('rosterPaste.addCode', { code }), act: 'code' as const }]
+        : []),
       LEAVE,
     ],
   };

@@ -229,6 +229,8 @@ export function RosterArea({
   const [attempt, setAttempt] = useState(0);
   const answeredAgain = useAnsweredAgain();
   const erased = load.kind === 'loaded' && load.plan.erased === true;
+  const location = useLocation();
+  const navigate = useNavigate();
 
   usePageTitle(pageTitle(t, [t('roster.title'), event.name]));
 
@@ -245,6 +247,12 @@ export function RosterArea({
     };
   }, [event.id, attempt, answeredAgain]);
   useKeptAsShown(keptKeys.staff(event.id), load.kind === 'loaded' ? load.plan : null);
+
+  useEffect(() => {
+    if (!erased || rosterArrival(location.state) == null) return;
+    focusWhenFree(() => document.getElementById(STAFFING_ERASED));
+    void navigate({ pathname: location.pathname }, { replace: true, state: null });
+  }, [erased, location, navigate]);
 
   /** The page behind a refused save is out of date: what stands now takes its place. */
   async function closeRefused() {

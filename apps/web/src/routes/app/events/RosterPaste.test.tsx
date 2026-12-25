@@ -204,9 +204,13 @@ describe('the way in to Paste a list (sc-209812)', () => {
     let up = false;
     await open({ [`GET ${STAFF}`]: () => (up ? json(plan()) : problem('server_error', 500)) });
     const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 5000 });
+    expect(title()).toBe('Paste a list');
     up = true;
     fireEvent.click(again);
-    expect(await screen.findByLabelText('The crew list')).toBeTruthy();
+    expect(title()).toBe('Paste a list');
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+    await screen.findByLabelText('The crew list');
+    expect(document.activeElement).toBe(box());
   });
 });
 
@@ -394,14 +398,40 @@ describe('Add', () => {
     expect(document.activeElement?.id).toBe('rp-2-mobile');
   });
 
-  it('says why nobody was added when the roster takes nobody any more', async () => {
-    await open({
-      [BATCH]: () => problem('staffing_erased', 409, { detail: 'The staff list was erased.' }),
+  it('keeps the review when staff may no longer be managed, focus on Add', async () => {
+    const detail = 'Your role does not include the permission this needs.';
+    await open({ [BATCH]: () => problem('permission_required', 403, { detail }) });
+    await readList('Ada Obi +447400900521');
+    press('Add 1 person');
+    expect((await screen.findByRole('alert')).textContent).toBe(`Nobody was added${detail}`);
+    expect(document.activeElement).toBe(button('Add 1 person'));
+    expect(screen.getByRole('group', { name: 'Ada Obi' })).toBeTruthy();
+  });
+
+  it('empties the page when the staff details were erased, and Close opens the erased roster', async () => {
+    let erased = false;
+    const detail = 'This event’s staff details were erased.';
+    const { router } = await open({
+      [`GET ${STAFF}`]: () => json(erased ? { ...plan(15, []), erased: true } : plan()),
+      [BATCH]: () => {
+        erased = true;
+        return problem('staffing_erased', 409, { detail });
+      },
     });
     await readList('Ada Obi +447400900521');
     press('Add 1 person');
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Nobody was addedThe staff list was erased.',
-    );
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(`Nobody was added${detail}`);
+    expect(document.activeElement).toBe(alert);
+    expect(title()).toBe('Paste a list');
+    expect(document.body.textContent).not.toMatch(/Ada Obi|7400/);
+    expect(screen.queryByRole('list', { name: 'Steps' })).toBeNull();
+    expect(button('Back')).toBeNull();
+
+    press('Close');
+    const heading = await screen.findByRole('heading', { name: 'Staff details were erased' });
+    await vi.waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(router.state.location.pathname).toBe(ROSTER);
+    expect(router.state.location.state).toBeNull();
   });
 });

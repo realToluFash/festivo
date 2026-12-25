@@ -149,13 +149,18 @@ describe('mobile numbers', () => {
     expect(needsLook(check(added, 1))).toBe(false);
   });
 
-  it('suggests no code where the organisation has no country, or the number is not valid with it', () => {
-    const none = read('Ben Carter 07400 900522', '');
+  it.each([
+    ['no country', ''],
+    ['a country with no calling code', 'AQ'],
+  ])('suggests no code where the organisation has %s', (_, home) => {
+    const none = read('Ben Carter 07400 900522', home);
     expect(labels(none, 1)).toEqual(['Leave the number blank']);
     expect(line(none, 1)).toBe(
       'This number has no country code. Choose its country, or type it with its code.',
     );
+  });
 
+  it('suggests no code the number is not valid with', () => {
     const other = read('Chioma Okafor 0803 123 4567 89');
     expect(labels(other, 1)).toEqual(['Leave the number blank']);
     const typed = type(other, 1, '+234 803 123 4567');
