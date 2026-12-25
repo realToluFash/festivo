@@ -39,6 +39,13 @@ describe('Share tables with guests in Seating (sc-209020)', () => {
     expect(card).toContain("kind={offline || !known ? 'off' : on ? 'secondary' : 'primary'}");
   });
 
+  it('leaves the offline sentence to the bar on a phone’s card', () => {
+    expect(card).toContain(
+      "{offline && !readOnly && !phone && <Line words={t('seating.changesNeedConnection')} />}",
+    );
+    expect(card.match(/seating\.changesNeedConnection/gu)).toHaveLength(1);
+  });
+
   it('draws no act for a member who can only view', () => {
     expect(card).toMatch(/\{!readOnly && \(\s+<View style=\{phone \? styles\.actions/u);
   });

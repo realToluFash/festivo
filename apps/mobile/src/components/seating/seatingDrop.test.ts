@@ -940,6 +940,7 @@ describe('the sharing card under the pinned strip on a tablet on its side (sc-20
     await call('seating.view', 'onPick', 'list');
     await pick('g1');
     expect(seen.scrolled.mock.calls).toEqual([passed]);
+    expect(seen.scrollTo).toHaveBeenLastCalledWith({ y: CARD, animated: false });
     await pick('g2');
     expect(seen.scrolled.mock.calls).toEqual([passed, passed]);
     await call('seating.bar.cancel', 'onPress');
