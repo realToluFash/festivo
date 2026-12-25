@@ -68,10 +68,13 @@ describe('the clock on Floor and Service (sc-207089)', () => {
     expect(serviceClock(at, 'es')).toBe('09:05');
   });
 
-  it.each(['FloorScreen', 'ServiceTab'])('is the only clock %s formats with', (screen) => {
-    const source = readFileSync(new URL(`../components/${screen}.tsx`, import.meta.url), 'utf8');
+  it.each(['FloorScreen', 'FloorWayIn', 'ServiceTab'])(
+    'is the only clock %s formats with',
+    (screen) => {
+      const source = readFileSync(new URL(`../components/${screen}.tsx`, import.meta.url), 'utf8');
 
-    expect(source).not.toMatch(/DateTimeFormat|toLocaleTimeString/u);
-    expect(source).toMatch(/serviceClock\(/u);
-  });
+      expect(source).not.toMatch(/DateTimeFormat|toLocaleTimeString|stationTime/u);
+      expect(source).toMatch(/serviceClock\(/u);
+    },
+  );
 });
