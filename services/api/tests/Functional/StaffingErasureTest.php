@@ -44,7 +44,6 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** The fixed retention run erases who worked an event, their hours and their pay with its guests, and keeps the plan (sc-206777). */
 final class StaffingErasureTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
@@ -552,7 +551,6 @@ final class StaffingErasureTest extends ApiTestCase
         self::assertSame(0, $this->rows('event_people WHERE event_id = :id AND door_code_id IS NOT NULL', ''));
     }
 
-    /** What the notice's own line says, in the English its reader has. */
     private function noticeLine(string $line): string
     {
         return self::service(TranslatorInterface::class)->trans('retentionNotice.' . $line, [], 'emails', 'en');
@@ -600,11 +598,7 @@ final class StaffingErasureTest extends ApiTestCase
         );
     }
 
-    /**
-     * @param array<string, string> $rate
-     *
-     * @return string who they were on the roster
-     */
+    /** @param array<string, string> $rate */
     private function removedWithPay(string $name, array $rate): string
     {
         $person = Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT id FROM staff_members WHERE event_id = :id AND full_name = :name', ['id' => $this->eventId, 'name' => $name]));
@@ -746,7 +740,6 @@ final class StaffingErasureTest extends ApiTestCase
         return Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT id FROM budget_lines WHERE event_id = :id AND label = :label', ['id' => $this->eventId, 'label' => $line['label']]));
     }
 
-    /** The week's notice, then the run it announced. */
     private function erased(): void
     {
         self::service(GuestDataRetentions::class)->runDue();
