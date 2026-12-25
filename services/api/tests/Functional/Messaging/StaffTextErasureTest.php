@@ -263,6 +263,46 @@ final class StaffTextErasureTest extends MessagingTestCase
     }
 
     #[Test]
+    public function aRemovalTextQueuedBeforeRolloutNeverGoesPastTheLimitWhenTheWorkerRunsBeforeTheFirstSweep(): void
+    {
+        $this->removalQueuedBeforeRollout();
+
+        self::mockTime(new DateTimeImmutable('2027-03-03 10:00:00'));
+        self::runUntilIdle();
+
+        self::assertSame([[], 0], [self::textedNumbers(), self::rowCount('SELECT COUNT(*) FROM notification_deliveries')]);
+        self::assertSame('too_late', self::scalar('SELECT status FROM scheduled_notifications'));
+        self::assertErasedForGood($this->gala);
+    }
+
+    #[Test]
+    public function aRemovalTextFannedOutBeforeRolloutNeverGoesPastTheLimitWhenTheWorkerRunsBeforeTheFirstSweep(): void
+    {
+        $this->removalHeldUntilItsLimit();
+        $this->asStoredBeforeRollout();
+
+        self::mockTime(new DateTimeImmutable('2027-03-03 08:01:00'));
+        self::runUntilIdle();
+
+        self::assertSame([], self::textedNumbers());
+        self::assertSame([NotificationDeliveryStatus::TooLate->value, 0], [self::scalar('SELECT status FROM notification_deliveries'), self::scalar('SELECT attempts FROM notification_deliveries')]);
+        self::assertErasedForGood($this->gala);
+    }
+
+    #[Test]
+    public function aRemovalTextQueuedBeforeRolloutStillGoesWithinTheLimit(): void
+    {
+        $this->removalQueuedBeforeRollout();
+
+        self::mockTime(new DateTimeImmutable('2027-03-03 09:44:00'));
+        self::runUntilIdle();
+
+        self::assertSame([self::BISI], self::textedNumbers());
+        self::assertSame(NotificationDeliveryStatus::Sent->value, self::scalar('SELECT status FROM notification_deliveries'));
+        self::assertErasedForGood($this->gala);
+    }
+
+    #[Test]
     public function aRemovalTextCancelledBecauseSoirelyStoppedTheOrganisationLosesTheNumber(): void
     {
         self::mockTime(new DateTimeImmutable('2027-03-01 21:00:00'));
@@ -474,6 +514,19 @@ final class StaffTextErasureTest extends MessagingTestCase
         self::assertSame('pending', self::scalar('SELECT status FROM notification_deliveries'));
     }
 
+    private function removalQueuedBeforeRollout(): void
+    {
+        $this->remove($this->briefed($this->gala, 'Bisi Ola', self::BISI));
+        $this->asStoredBeforeRollout();
+    }
+
+    private function asStoredBeforeRollout(): void
+    {
+        self::connection()->executeStatement("UPDATE scheduled_notifications SET send_by = NULL, audience = jsonb_set(audience, '{conditions,name}', '\"Bisi Ola\"')");
+        self::connection()->executeStatement('UPDATE notification_deliveries SET send_by = NULL');
+        self::assertStringContainsString(self::BISI, self::storedFor($this->gala));
+    }
+
     private function link(StaffMember $entry): void
     {
         self::service(StaffTextQueue::class)->queue($entry, $this->owner, true);
@@ -565,6 +618,18 @@ final class StaffTextErasureTest extends MessagingTestCase
             self::rowCount('SELECT COUNT(*) FROM notification_deliveries WHERE recipient_id = :id AND address IS NOT NULL', ['id' => $id]),
             self::rowCount("SELECT COUNT(*) FROM scheduled_notifications WHERE audience -> 'only' ->> 0 = :id AND audience -> 'conditions' ->> 'address' <> ''", ['id' => $id]),
         ];
+    }
+
+    private static function assertErasedForGood(Event $event): void
+    {
+        $texted = self::textedNumbers();
+        self::assertStringNotContainsString(self::BISI, self::storedFor($event));
+        self::assertStringNotContainsString('Bisi Ola', self::storedFor($event));
+
+        self::assertStringContainsString('from 0 stored texts', self::runAt('2027-03-03 10:05:00'));
+        self::runUntilIdle();
+        self::assertSame($texted, self::textedNumbers());
+        self::assertStringNotContainsString(self::BISI, self::storedFor($event));
     }
 
     /** Every column of every stored copy of the event's texts, as one string. */

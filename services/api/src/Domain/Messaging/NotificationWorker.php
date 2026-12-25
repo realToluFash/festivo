@@ -19,6 +19,7 @@ use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\EventRuleByPayloadInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\GuestChannelsInterface;
+use App\Domain\Messaging\Interfaces\LapsesAfterQueuedInterface;
 use App\Domain\Messaging\Interfaces\NotificationPreferencesInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
@@ -160,7 +161,7 @@ final class NotificationWorker implements StopsReleasedInterface
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED
                 )
-                RETURNING id, type, source_id, event_id, organisation_id, due_at, send_by, audience, payload, priority, fanned_out_after
+                RETURNING id, type, source_id, event_id, organisation_id, due_at, send_by, created_at AS queued_at, audience, payload, priority, fanned_out_after
                 SQL,
             [
                 'now' => $now,
@@ -200,7 +201,7 @@ final class NotificationWorker implements StopsReleasedInterface
 
         $type = $this->notificationRegistry->type($typeName);
         $releaser = $this->releasers[$typeName] ?? null;
-        $sendBy = self::moment($row['send_by']);
+        $sendBy = self::sendBy($type, $row);
 
         if (null !== $sendBy && $sendBy < $now) {
             $this->stop($id, $row, $releaser, ScheduledNotificationStatus::TooLate, 'too late', $now);
@@ -474,7 +475,7 @@ final class NotificationWorker implements StopsReleasedInterface
     private function textInPlaceOfPush(string $scheduledId): void
     {
         $row = $this->connection->fetchAssociative(
-            'SELECT type, event_id, audience, payload, send_by FROM scheduled_notifications WHERE id = :id',
+            'SELECT type, event_id, audience, payload, send_by, created_at AS queued_at FROM scheduled_notifications WHERE id = :id',
             ['id' => $scheduledId],
         );
 
@@ -496,7 +497,7 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
-        $this->writeDeliveries($scheduledId, $type, $audience, $resolver->resolve($audience, null, self::CHUNK), Type\nullable(Type\string())->coerce($row['event_id']), $payload, $this->clock->now(), self::moment($row['send_by']));
+        $this->writeDeliveries($scheduledId, $type, $audience, $resolver->resolve($audience, null, self::CHUNK), Type\nullable(Type\string())->coerce($row['event_id']), $payload, $this->clock->now(), self::sendBy($type, $row));
     }
 
     private function sendNext(NotificationPriority $atMost): bool
@@ -1126,7 +1127,7 @@ final class NotificationWorker implements StopsReleasedInterface
             return EventVerdict::Cancel;
         }
 
-        $sendBy = self::moment($row['send_by']);
+        $sendBy = self::sendBy($type, $row);
 
         if (null !== $sendBy && $sendBy < $now) {
             $type->carriesCode()
@@ -1612,7 +1613,7 @@ final class NotificationWorker implements StopsReleasedInterface
     {
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, d.usage_reservation_id, d.held, COALESCE(s.organisation_id, e.organisation_id) AS organisation_id, s.audience, s.payload, s.send_by AS fan_out_by
+                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, d.usage_reservation_id, d.held, COALESCE(s.organisation_id, e.organisation_id) AS organisation_id, s.audience, s.payload, s.send_by AS fan_out_by, s.created_at AS queued_at
                 FROM notification_deliveries d
                 JOIN scheduled_notifications s ON s.id = d.scheduled_notification_id
                 LEFT JOIN events e ON e.id = d.event_id
@@ -1656,6 +1657,16 @@ final class NotificationWorker implements StopsReleasedInterface
             self::moment($row['ended_at']),
             Type\bool()->coerce($row['deleted']),
         );
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function sendBy(NotificationTypeInterface $type, array $row): ?DateTimeImmutable
+    {
+        $stored = self::moment($row['send_by']);
+
+        return null === $stored && $type instanceof LapsesAfterQueuedInterface
+            ? self::moment($row['queued_at'])?->add(new DateInterval($type->lapsesAfter()))
+            : $stored;
     }
 
     private static function moment(mixed $stored): ?DateTimeImmutable

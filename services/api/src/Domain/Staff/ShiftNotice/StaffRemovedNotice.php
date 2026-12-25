@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Staff\ShiftNotice;
 
+use App\Domain\Messaging\Interfaces\LapsesAfterQueuedInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
@@ -27,7 +28,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Removed from the event (sc-4333): one last push, or text to one push cannot reach (sc-96965), to somebody taken off the roster after their briefing went, with no link and nothing after it. It still goes once the event is Finished. */
-final readonly class StaffRemovedNotice implements NotificationTypeInterface, PaidTextInterface, UsageLineInterface
+final readonly class StaffRemovedNotice implements NotificationTypeInterface, PaidTextInterface, UsageLineInterface, LapsesAfterQueuedInterface
 {
     public const string NAME = 'staff.removed_from_event';
 
@@ -78,6 +79,11 @@ final readonly class StaffRemovedNotice implements NotificationTypeInterface, Pa
     public function tooLateAt(DateTimeImmutable $dueAt, ?EventTimes $event): ?DateTimeImmutable
     {
         return null;
+    }
+
+    public function lapsesAfter(): string
+    {
+        return ShiftNotices::REMOVAL_KEPT_FOR;
     }
 
     public function carriesCode(): bool
