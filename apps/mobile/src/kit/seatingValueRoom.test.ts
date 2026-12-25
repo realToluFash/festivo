@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SEAT_LABEL, chairLayout, selectsHold } from './seatingValueRoom.ts';
+import { SEAT_LABEL, chairLayout, chairNameLeft, selectsHold } from './seatingValueRoom.ts';
 
 const PANEL_ROW = 259;
 
@@ -52,5 +52,11 @@ describe('a chair’s label and the words beside it never split (sc-207371)', ()
   it('puts the action under the name where the row cannot hold all three', () => {
     expect(chairLayout({ ...none, room: 384, action: 178 })).toEqual({ label: 105, under: true });
     expect(chairLayout({ ...none, room: 270, action: 178 })).toEqual({ label: 81, under: true });
+  });
+
+  it('starts the access needs under the name, further in as the label widens', () => {
+    const today = chairNameLeft({ label: SEAT_LABEL, under: false });
+    expect(chairNameLeft(null)).toBe(today);
+    expect(chairNameLeft({ label: SEAT_LABEL + 41, under: true })).toBe(today + 41);
   });
 });
