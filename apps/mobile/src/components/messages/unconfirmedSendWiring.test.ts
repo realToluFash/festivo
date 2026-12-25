@@ -106,11 +106,12 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
     );
   });
 
-  it('puts Check status in place of Send, Later… and Change it, with no costs above it', () => {
+  it('puts Check status in place of Send, Later… and Change it, with no costs or morning wait above it', () => {
     const card = thread.slice(thread.indexOf('export function CheckCard'));
 
     expect(card).toMatch(/unsure != null \? \(\s*<UnconfirmedSend/u);
     expect(card).toContain('waysPast != null && unsure == null');
     expect(card).toContain('!onlyPages && unsure == null ? creditLines');
+    expect(card).toContain('told && unsure == null ? morningWait(');
   });
 });
