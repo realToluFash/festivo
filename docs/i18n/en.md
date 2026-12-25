@@ -1265,3 +1265,9 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
 - **Staff details erased after an event** (sc-206833).
   Use the same erased staff details card on web and in the app. The private Budget
   names erased staff pay; the shared Budget labels what the figures exclude.
+
+- **Service reports after staff erasure** (sc-207793). Use the report title and
+  Download CSV button text in the retention settings and notice email. For an
+  event without a report, say that there is no report to download and that the
+  staff names will still be erased. When a paused tray has no waiter name, use
+  “The tray is paused”. Use “Someone” in service history where a name is unavailable.
