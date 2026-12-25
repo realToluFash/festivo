@@ -1,3 +1,7 @@
+.del-page {
+  display: contents;
+}
+
 .del-strong {
   font: var(--typeBodyStrong);
 }
@@ -48,11 +52,12 @@
   gap: var(--spaceMd);
 }
 
-.demo-column:has(.del-public) {
+.demo-column:has(.del-public, .del-sort) {
   max-width: 640px;
 }
 
 .del-public,
+.del-sort,
 .del-summary,
 .del-stuck {
   display: flex;
@@ -131,6 +136,15 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--spaceXs);
+}
+
+.del-quiet .link-button {
+  font-variant-numeric: tabular-nums;
+}
+
+.del-quiet .link-button[data-off] {
+  color: var(--colorInkSecondary);
+  cursor: default;
 }
 
 @media (width <= 40rem) {

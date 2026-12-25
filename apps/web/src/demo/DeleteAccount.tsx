@@ -23,13 +23,15 @@ import {
   KEPT_AT,
   type Owned,
   PRIVACY_CONTACT,
-  type Typed,
   type View,
   W,
+  autoFill,
   countsOf,
+  firstField,
   goesWith,
   missedLine,
   press,
+  receiptOf,
   sorted,
   viewOf,
 } from './deleteAccount.ts';
@@ -138,7 +140,7 @@ export function DeleteDialogs({ deletion }: { deletion: Deletion }) {
 
   useEffect(() => {
     if (at === 'receipt' && flow != null)
-      void navigate('/demo/delete-account?state=receipt', { replace: true });
+      void navigate(`/demo/delete-account?state=${receiptOf(flow.who)}`, { replace: true });
   }, [at, flow, navigate]);
 
   if (flow == null || at === 'orgs' || at === 'receipt') return null;
@@ -179,7 +181,7 @@ function StepDialog({ deletion, view }: { deletion: Deletion; view: View }) {
               error={each.error}
               autoComplete={autoFill(each.key)}
               {...(each.help == null ? {} : { help: each.help })}
-              {...(index === 0 ? { inputRef: field } : {})}
+              {...(index === firstField(view) ? { inputRef: field } : {})}
               onChange={(value) => type(each.key, value)}
             />
           ))}
@@ -203,13 +205,6 @@ function StepDialog({ deletion, view }: { deletion: Deletion; view: View }) {
       <StepHelp view={view} />
     </Dialog>
   );
-}
-
-function autoFill(key: keyof Typed): string {
-  if (key === 'code') return 'one-time-code';
-  if (key === 'email') return 'email';
-
-  return key === 'password' ? 'current-password' : 'new-password';
 }
 
 /** The last question, its two answers under what they do: the way back first, the other outlined and never red. */
@@ -279,6 +274,28 @@ export function Answers({
 
 /** The organisations they are the only owner of, in Your account's place, each opening sc-68's own steps. */
 export function DeleteOrgs({ deletion, onBack }: { deletion: Deletion; onBack: () => void }) {
+  const { flow } = deletion;
+  if (flow?.step.at !== 'orgs') return null;
+
+  return (
+    <div className="desk-page">
+      <div className="desk-column">
+        <BackRow to="Your account" onBack={onBack} />
+        <TitleRow title={viewOf(flow).title} underBack />
+        <Organisations deletion={deletion} onCancel={onBack} />
+      </div>
+    </div>
+  );
+}
+
+/** What both the page in Settings and the signed-out page put under their own title. */
+export function Organisations({
+  deletion,
+  onCancel,
+}: {
+  deletion: Deletion;
+  onCancel: () => void;
+}) {
   const { flow, setFlow, act, turn } = deletion;
   const [open, setOpen] = useState<{ org: Owned; which: 'transfer' | 'delete' } | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -304,55 +321,47 @@ export function DeleteOrgs({ deletion, onBack }: { deletion: Deletion; onBack: (
   };
 
   return (
-    <div className="desk-page">
-      <div className="desk-column">
-        <BackRow to="Your account" onBack={onBack} />
-        <TitleRow title={view.title} underBack />
-        {step.load === 'loading' && <Bones count={2} label={W.loading} />}
-        {step.load === 'failed' && (
-          <div className="desk-failed" role="alert">
-            <p className="desk-line">{W.loadFailed}</p>
-            <TextAction
-              label={W.tryAgain}
-              onClick={() => {
-                setRetrying(true);
-                setFlow({ ...flow, step: { ...step, load: 'loading' } });
-              }}
-            />
-          </div>
-        )}
-        {step.load === 'ready' && (
-          <>
-            <StepNotice view={view} />
-            {view.lines.map((line) => (
-              <Note key={line}>{line}</Note>
+    <>
+      {step.load === 'loading' && <Bones count={2} label={W.loading} />}
+      {step.load === 'failed' && (
+        <div className="desk-failed" role="alert">
+          <p className="desk-line">{W.loadFailed}</p>
+          <TextAction
+            label={W.tryAgain}
+            onClick={() => {
+              setRetrying(true);
+              setFlow({ ...flow, step: { ...step, load: 'loading' } });
+            }}
+          />
+        </div>
+      )}
+      {step.load === 'ready' && (
+        <>
+          <StepNotice view={view} />
+          {view.lines.map((line) => (
+            <Note key={line}>{line}</Note>
+          ))}
+          <ul className="desk-rows del-orgs">
+            {flow.owned.map((org) => (
+              <OrgRow
+                key={org.id}
+                org={org}
+                missed={step.missed === org.id ? turn : null}
+                onTransfer={() => setOpen({ org, which: 'transfer' })}
+                onDelete={() => setOpen({ org, which: 'delete' })}
+              />
             ))}
-            <ul className="desk-rows del-orgs">
-              {flow.owned.map((org) => (
-                <OrgRow
-                  key={org.id}
-                  org={org}
-                  missed={step.missed === org.id ? turn : null}
-                  onTransfer={() => setOpen({ org, which: 'transfer' })}
-                  onDelete={() => setOpen({ org, which: 'delete' })}
-                />
-              ))}
-            </ul>
-            <div className="del-foot">
-              <button type="button" className="button" onClick={onBack}>
-                {W.cancel}
-              </button>
-              <button
-                type="button"
-                className="button button-primary"
-                onClick={() => act('continue')}
-              >
-                {view.verb?.label}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+          </ul>
+          <div className="del-foot">
+            <button type="button" className="button" onClick={onCancel}>
+              {W.cancel}
+            </button>
+            <button type="button" className="button button-primary" onClick={() => act('continue')}>
+              {view.verb?.label}
+            </button>
+          </div>
+        </>
+      )}
       {open?.which === 'transfer' && (
         <TransferDialog
           picked={false}
@@ -373,7 +382,7 @@ export function DeleteOrgs({ deletion, onBack }: { deletion: Deletion; onBack: (
           onDeleted={() => settle('Deleted')}
         />
       )}
-    </div>
+    </>
   );
 }
 

@@ -4,9 +4,17 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { callingCode } from '@soirely/domain';
 
 import { Glyph } from '../components/Glyph.tsx';
+import { LayersContext, useDeskLayers } from '../layers.ts';
 import { offButton } from '../offButton.ts';
 import { BoardPage, OrLine, Providers, SignedInAs } from './BoardPage.tsx';
-import { Answers, StepFacts, StepHelp, StepLink, StepNotice } from './DeleteAccount.tsx';
+import {
+  Answers,
+  Organisations,
+  StepFacts,
+  StepHelp,
+  StepLink,
+  StepNotice,
+} from './DeleteAccount.tsx';
 import {
   DRAWN,
   type DeleteState,
@@ -18,16 +26,19 @@ import {
   SSO_EMAIL,
   type Step,
   W,
+  autoFill,
   deleteStateOf,
+  firstField,
   flowOf,
   fromNight,
+  masked,
   numberLine,
   numberTrouble,
   unknownLine,
   viewOf,
 } from './deleteAccount.ts';
 import { fieldClass } from './parts.tsx';
-import { COUNTRIES, codeChoice } from './rules.ts';
+import { COUNTRIES, type FieldLines, codeChoice, fieldLines } from './rules.ts';
 import { type Deletion, useDeletion } from './useDeletion.ts';
 import './redeem.css';
 
@@ -53,6 +64,7 @@ function Pages({ state, start, night }: { state: DeleteState; start: Flow; night
     () =>
       void navigate(deletion.flow?.step.at === 'already' ? '/demo/sign-in?state=signed-out' : home),
   );
+  const { layers, covered, setHost } = useDeskLayers();
   const { flow } = deletion;
   const at = flow?.step.at;
   const toSettings =
@@ -70,21 +82,31 @@ function Pages({ state, start, night }: { state: DeleteState; start: Flow; night
   const resting = step.at === 'start' || step.at === 'unknown';
 
   return (
-    <BoardPage
-      end={signedIn ? <SignedInAs email={who.contact} /> : null}
-      tall={resting}
-      {...(done || resting || step.at === 'already' ? {} : { back: { to: home } })}
-    >
-      {step.at === 'start' || step.at === 'unknown' ? (
-        <Resting deletion={deletion} step={step} />
-      ) : step.at === 'signIn' ? (
-        <SignIn deletion={deletion} step={step} />
-      ) : step.at === 'number' ? (
-        <NumberStep deletion={deletion} step={step} />
-      ) : (
-        <StepPage key={step.at} deletion={deletion} flow={flow} />
-      )}
-    </BoardPage>
+    <LayersContext value={layers}>
+      <div className="del-page" inert={covered}>
+        <BoardPage
+          end={signedIn ? <SignedInAs email={who.contact} /> : null}
+          tall={resting}
+          {...(done || resting || step.at === 'already' ? {} : { back: { to: home } })}
+        >
+          {step.at === 'start' || step.at === 'unknown' ? (
+            <Resting deletion={deletion} step={step} />
+          ) : step.at === 'signIn' ? (
+            <SignIn deletion={deletion} step={step} />
+          ) : step.at === 'number' ? (
+            <NumberStep deletion={deletion} step={step} />
+          ) : step.at === 'orgs' ? (
+            <div className="desk del-sort">
+              <Heading>{viewOf(flow).title}</Heading>
+              <Organisations deletion={deletion} onCancel={() => deletion.act('keep')} />
+            </div>
+          ) : (
+            <StepPage key={step.at} deletion={deletion} flow={flow} />
+          )}
+        </BoardPage>
+      </div>
+      <div ref={setHost} className="desk desk-layers" />
+    </LayersContext>
   );
 }
 
@@ -256,6 +278,9 @@ function Heading({ children, lead }: { children: ReactNode; lead?: ReactNode }) 
 
 function SignIn({ deletion, step }: { deletion: Deletion; step: Extract<Step, { at: 'signIn' }> }) {
   const { typed, type, act, turn } = deletion;
+  const [lines, setLines] = useState<FieldLines>({});
+  const [tries, setTries] = useState(0);
+  const wrong = lines.password ?? (step.trouble === 'wrong' ? SIGN_IN_WRONG : null);
   const sso = typed.email?.trim().toLowerCase() === SSO_EMAIL || step.sso;
 
   return (
@@ -266,7 +291,10 @@ function SignIn({ deletion, step }: { deletion: Deletion; step: Extract<Step, { 
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          act(sso ? 'sso' : 'continue');
+          const missing = sso ? {} : fieldLines(typed.email ?? '', typed.password ?? '');
+          setLines(missing);
+          setTries((count) => count + 1);
+          if (missing.email == null && missing.password == null) act(sso ? 'sso' : 'continue');
         }}
       >
         <div className="demo-fields">
@@ -276,8 +304,8 @@ function SignIn({ deletion, step }: { deletion: Deletion; step: Extract<Step, { 
             type="email"
             autoComplete="email"
             value={typed.email ?? (step.sso ? SSO_EMAIL : '')}
-            error={null}
-            focused={0}
+            error={lines.email ?? null}
+            focused={lines.email == null ? 0 : tries}
             onChange={(value) => type('email', value)}
           />
           {!sso && (
@@ -287,8 +315,8 @@ function SignIn({ deletion, step }: { deletion: Deletion; step: Extract<Step, { 
               type="password"
               autoComplete="current-password"
               value={typed.password ?? ''}
-              error={step.trouble === 'wrong' ? SIGN_IN_WRONG : null}
-              focused={step.trouble === 'wrong' ? turn : 0}
+              error={wrong}
+              focused={wrong == null || lines.email != null ? 0 : turn + tries}
               onChange={(value) => type('password', value)}
             />
           )}
@@ -332,7 +360,8 @@ function NumberStep({
     const found = numberTrouble(number);
     setTrouble(found);
     setTurn((count) => count + 1);
-    if (found == null) deletion.act('continue');
+    if (found == null)
+      deletion.act('continue', { contact: masked(callingCode(country) ?? '', number) });
   }
 
   return (
@@ -428,12 +457,12 @@ function StepPage({ deletion, flow }: { deletion: Deletion; flow: Flow }) {
               id={`del-${field.key}`}
               label={field.label}
               type={field.secret ? 'password' : 'text'}
-              autoComplete={field.key === 'code' ? 'one-time-code' : 'current-password'}
+              autoComplete={autoFill(field.key)}
               numeric={field.key === 'code' && at === 'code'}
               value={typed[field.key] ?? ''}
               error={field.error}
               help={field.help}
-              focused={index === 0 && turn > 0 ? turn : 0}
+              focused={index === firstField(view) ? turn : 0}
               onChange={(value) => type(field.key, value)}
             />
           ))}
@@ -454,6 +483,7 @@ function StepPage({ deletion, flow }: { deletion: Deletion; flow: Flow }) {
               key={each.act}
               type="button"
               className="link-button"
+              {...offButton(each.off === true)}
               onClick={() => act(each.act)}
             >
               {each.label}
@@ -461,7 +491,7 @@ function StepPage({ deletion, flow }: { deletion: Deletion; flow: Flow }) {
           ))}
         </div>
       )}
-      {view.help != null && <StepHelp view={view} />}
+      {at === 'prove' && <StepHelp view={view} />}
       {receipt && (
         <Link className="button demo-wide" to="/demo/front-page">
           {W.frontPage}

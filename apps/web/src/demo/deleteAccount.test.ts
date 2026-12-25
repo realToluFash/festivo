@@ -11,8 +11,10 @@ import {
   flowOf,
   fromAccount,
   fromNight,
+  masked,
   numberTrouble,
   press,
+  receiptOf,
   sorted,
   viewOf,
 } from './deleteAccount.ts';
@@ -61,6 +63,96 @@ describe('deleting an account', () => {
     const last = pressed(code, ['continue', { code: RIGHT.code }]);
     expect(viewOf(last).facts.join(' ')).not.toContain('organisation');
     expect(pressed(last, ['continue'], ['continue']).step.at).toBe('receipt');
+  });
+
+  it.each([
+    ['delete-apple', 'receipt-apple'],
+    ['delete-apple-only', 'receipt-apple'],
+    ['delete-apple-cant', 'receipt-apple'],
+    ['delete-password', 'receipt'],
+    ['delete-sso', 'receipt-sso'],
+    ['phone-send', 'phone-receipt'],
+    ['phone-receipt-blocked', 'phone-receipt-blocked'],
+  ] as const)('ends %s on the receipt %s', (from, receipt) => {
+    expect(receiptOf(flowOf(from).who)).toBe(receipt);
+    expect(viewOf(flowOf(receipt)).link != null).toBe(flowOf(from).who.apple);
+  });
+
+  it('counts the wait for a new code down, then sends one and waits again', () => {
+    let flow = flowOf('phone-code');
+    const again = () => viewOf(flow).quiet.find((each) => each.act === 'sendNew');
+    expect(again()).toEqual({ label: 'Send a new code in 0:42', act: 'sendNew', off: true });
+    expect(press(flow, 'sendNew', { code: '48' })).toBe(flow);
+    for (let second = 0; second < 42; second += 1) flow = press(flow, 'tick') ?? flow;
+    expect(again()).toEqual({ label: 'Send a new code', act: 'sendNew', off: false });
+    flow = press(flow, 'sendNew') ?? flow;
+    expect(again()).toMatchObject({ label: 'Send a new code in 1:00', off: true });
+  });
+
+  it('checks the code and the new password before it sets one, then takes that password', () => {
+    const start = flowOf('delete-set-password');
+    const errors = (typed: Typed) => {
+      const next = press(start, 'continue', typed);
+
+      return next == null ? [] : viewOf(next).fields.map((field) => field.error);
+    };
+    expect(errors({})).toEqual(['Enter the 6-digit code from the email.', 'Enter a new password.']);
+    expect(errors({ code: RIGHT.code, newPassword: 'abc' })).toEqual([
+      null,
+      'Use at least 15 characters.',
+    ]);
+    const mine = 'a password of my own';
+    const set = press(start, 'continue', { code: RIGHT.code, newPassword: mine });
+    expect(set?.step.at).toBe('prove');
+    expect(set == null ? null : press(set, 'continue', { password: mine })?.step.at).toBe(
+      'confirm',
+    );
+  });
+
+  it('takes a phone-only worker from the resting public page to the receipt', () => {
+    const number = pressed(flowOf('start'), ['useNumber']);
+    const code = pressed(number, ['continue', { contact: masked('+44', '07700 900142') }]);
+    expect(viewOf(code).lines).toEqual(['We sent a code to +44 ••• ••• 0142.']);
+    const last = pressed(code, ['continue', { code: RIGHT.code }]);
+    expect(viewOf(last).facts.join(' ')).not.toContain('organisation');
+    expect(viewOf(last).lines.join(' ')).not.toContain('Terms');
+    const receipt = pressed(last, ['continue'], ['continue']);
+    expect(viewOf(receipt).lines).toContain(
+      'When it is gone, we’ll send one message to +44 ••• ••• 0142.',
+    );
+  });
+
+  it.each(['unknown-google', 'unknown-apple', 'unknown-work', 'unknown-number'] as const)(
+    'opens either way in at the first press on %s, for the right person',
+    (state) => {
+      const signIn = pressed(flowOf(state), ['signIn']);
+      expect(signIn).toMatchObject({ step: { at: 'signIn' }, who: { way: 'password' } });
+      const number = pressed(flowOf(state), ['useNumber']);
+      expect(number).toMatchObject({ step: { at: 'number' }, who: { way: 'phone' } });
+    },
+  );
+
+  it('keeps the proof given on the public page, and never opens a session', () => {
+    const signIn = pressed(flowOf('start'), ['signIn']);
+    const orgs = pressed(signIn, ['continue', { password: RIGHT.password }]);
+    expect(orgs).toMatchObject({ step: { at: 'orgs' }, open: true });
+    const last = pressed(sorted(orgs, 'ire', 'Deleted'), ['continue']);
+    expect(last).toMatchObject({ step: { at: 'confirm' }, open: true });
+  });
+
+  it('asks for two-factor, then the organisations, then Apple on the public page', () => {
+    const { who } = flowOf('delete-second');
+    const flow = { ...fromAccount(), who: { ...who, apple: true }, open: true };
+    const second: Flow = { ...flow, step: { at: 'second', trouble: null, key: false } };
+    const orgs = pressed(second, ['continue', { code: RIGHT.second }]);
+    expect(orgs.step.at).toBe('orgs');
+    expect(pressed(sorted(orgs, 'ire', 'Deleted'), ['continue']).step.at).toBe('apple');
+  });
+
+  it('gives the receipt Apple’s steps after signing in with Apple on the public page', () => {
+    const orgs = pressed(flowOf('sign-in'), ['apple']);
+    const last = pressed(sorted(orgs, 'ire', 'Deleted'), ['continue']);
+    expect(viewOf(pressed(last, ['continue'], ['continue'])).link?.to).toBe('apple');
   });
 
   it('ends with nothing changed on Keep my account and Cancel', () => {

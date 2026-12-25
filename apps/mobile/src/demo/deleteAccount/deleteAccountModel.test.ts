@@ -5,11 +5,13 @@ import {
   DELETE_BOARDS,
   type Flow,
   RIGHT,
+  type Typed,
   deleteFromNight,
   deleteStart,
   fromAccount,
   fromNight,
   press,
+  receiptOf,
   sorted,
   statesAt,
   flowOf,
@@ -37,6 +39,50 @@ describe('Delete your account in the app', () => {
     const code = press(first, 'continue');
     expect(after(code, 'continue', { code: '111111' })?.step).toMatchObject({ trouble: 'wrong' });
     expect(after(code, 'continue', { code: RIGHT.code })?.step.at).toBe('confirm');
+  });
+
+  it.each([
+    ['delete-apple', 'receipt-apple'],
+    ['delete-apple-only', 'receipt-apple'],
+    ['delete-apple-cant', 'receipt-apple'],
+    ['delete-password', 'receipt'],
+    ['delete-sso', 'receipt-sso'],
+    ['phone-send', 'phone-receipt'],
+    ['phone-receipt-blocked', 'phone-receipt-blocked'],
+  ] as const)('ends %s on the receipt %s', (from, receipt) => {
+    expect(receiptOf(flowOf(from).who)).toBe(receipt);
+    expect(viewOf(flowOf(receipt)).link != null).toBe(flowOf(from).who.apple);
+  });
+
+  it('counts the wait for a new code down, then sends one and waits again', () => {
+    let flow = flowOf('phone-code');
+    const again = () => viewOf(flow).quiet.find((each) => each.act === 'sendNew');
+    expect(again()).toEqual({ label: 'Send a new code in 0:42', act: 'sendNew', off: true });
+    expect(press(flow, 'sendNew', { code: '48' })).toBe(flow);
+    for (let second = 0; second < 42; second += 1) flow = press(flow, 'tick') ?? flow;
+    expect(again()).toEqual({ label: 'Send a new code', act: 'sendNew', off: false });
+    flow = press(flow, 'sendNew') ?? flow;
+    expect(again()).toMatchObject({ label: 'Send a new code in 1:00', off: true });
+  });
+
+  it('checks the code and the new password before it sets one, then takes that password', () => {
+    const start = flowOf('delete-set-password');
+    const errors = (typed: Typed) => {
+      const next = press(start, 'continue', typed);
+
+      return next == null ? [] : viewOf(next).fields.map((field) => field.error);
+    };
+    expect(errors({})).toEqual(['Enter the 6-digit code from the email.', 'Enter a new password.']);
+    expect(errors({ code: RIGHT.code, newPassword: 'abc' })).toEqual([
+      null,
+      'Use at least 15 characters.',
+    ]);
+    const mine = 'a password of my own';
+    const set = press(start, 'continue', { code: RIGHT.code, newPassword: mine });
+    expect(set?.step.at).toBe('prove');
+    expect(set == null ? null : press(set, 'continue', { password: mine })?.step.at).toBe(
+      'confirm',
+    );
   });
 
   it('ends with nothing changed when it is cancelled at any step', () => {

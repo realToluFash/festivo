@@ -39,7 +39,9 @@ import {
   W,
   countsOf,
   goesWith,
+  keepsTyped,
   missedLine,
+  receiptOf,
   sorted,
   viewOf,
 } from './deleteAccountModel.ts';
@@ -89,11 +91,12 @@ export function DeleteFlow({ deletion, opener }: { deletion: Deletion; opener: O
   const typed = useRef<Typed>({});
   const [told, setTold] = useState<string | null>(null);
   const at = flow?.step.at;
-  const place = flow?.who.member === false ? 'phone-receipt' : 'receipt';
+  const [emptied, setEmptied] = useState(0);
+  const receipt = flow == null ? 'receipt' : receiptOf(flow.who);
 
   useEffect(() => {
-    if (at === 'receipt') router.replace(`/demo/delete-account?state=${place}`);
-  }, [at, place]);
+    if (at === 'receipt') router.replace(`/demo/delete-account?state=${receipt}`);
+  }, [at, receipt]);
 
   useEffect(() => {
     typed.current = {};
@@ -103,9 +106,16 @@ export function DeleteFlow({ deletion, opener }: { deletion: Deletion; opener: O
 
   const view = viewOf(flow);
   const confirm = at === 'confirm';
+  const wrong = Math.max(
+    0,
+    view.fields.findIndex((field) => field.error != null),
+  );
   const go = (which: Act) => {
     keysStayDown();
     act(which, typed.current);
+    if (keepsTyped(which)) return;
+    typed.current = {};
+    setEmptied((count) => count + 1);
   };
 
   return (
@@ -151,10 +161,11 @@ export function DeleteFlow({ deletion, opener }: { deletion: Deletion; opener: O
       {at === 'orgs' && <Organisations deletion={deletion} flow={flow} view={view} />}
       {view.fields.map((field, index) => (
         <StepField
-          key={`${at}.${field.key}`}
+          key={`${at}.${field.key}.${emptied}`}
           field={field}
           recovery={at === 'second'}
-          turn={index === 0 || field.error != null ? turn : 0}
+          turn={turn}
+          first={index === wrong}
           onType={(text) => {
             typed.current = { ...typed.current, [field.key]: text };
           }}
@@ -179,6 +190,8 @@ export function DeleteFlow({ deletion, opener }: { deletion: Deletion; opener: O
                 key={each.act}
                 label={each.label}
                 wraps
+                figures
+                off={each.off === true}
                 onPress={() => go(each.act)}
                 testID={`delete.${each.act}`}
               />
@@ -228,12 +241,15 @@ function StepField({
   field,
   recovery,
   turn,
+  first,
   onType,
   onDone,
 }: {
   field: FieldView;
   recovery: boolean;
   turn: number;
+  /** The one a press sends the focus to, of those it found wrong. */
+  first: boolean;
   onType: (text: string) => void;
   onDone: () => void;
 }) {
@@ -241,8 +257,8 @@ function StepField({
   const wrong = field.error != null;
 
   useEffect(() => {
-    if (turn > 0 && wrong) focusChecked(input);
-  }, [turn, wrong]);
+    if (turn > 0 && wrong && first) focusChecked(input);
+  }, [turn, wrong, first]);
 
   const shared = {
     ref: input,

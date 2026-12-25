@@ -1,5 +1,9 @@
 /** Deleting a Soirely account (sc-206806): every step, state and word, as in the web's demo. Nothing is sent. */
 
+import { PASSWORD_MINIMUM_LENGTH, formatCountdown, meetsPasswordLength } from '@soirely/domain';
+
+import { RESEND_SECONDS } from '../../steps/rules.ts';
+
 const PRIVACY_CONTACT = 'support@soirely.com';
 export const APPLE_STEPS = 'https://support.apple.com/en-us/102571';
 export const KEPT_AT = '/privacy?lang=en#how-long-we-keep-it';
@@ -72,9 +76,15 @@ export type Trouble =
 export type Step =
   | { at: 'orgs'; load: 'ready' | 'loading' | 'failed'; missed: string | null; late: boolean }
   | { at: 'prove'; trouble: Trouble | null; help: boolean }
-  | { at: 'code'; trouble: Trouble | null; texted: boolean; wait: boolean }
+  | {
+      at: 'code';
+      trouble: Trouble | null;
+      texted: boolean;
+      /** Seconds until a new code can be sent. */
+      wait: number;
+    }
   | { at: 'second'; trouble: Trouble | null; key: boolean }
-  | { at: 'setPassword'; trouble: Trouble | null }
+  | { at: 'setPassword'; trouble: Trouble | null; password: 'blank' | 'short' | null }
   | { at: 'apple'; trouble: Trouble | null }
   | { at: 'appleSteps' }
   | { at: 'confirm'; trouble: Trouble | null; sending: boolean }
@@ -85,6 +95,8 @@ export interface Flow {
   who: Who;
   owned: readonly Owned[];
   step: Step;
+  /** The one they set on the way, which then confirms it's them. */
+  password?: string;
 }
 
 export type Act =
@@ -93,6 +105,7 @@ export type Act =
   | 'help'
   | 'retry'
   | 'sendNew'
+  | 'tick'
   | 'textInstead'
   | 'useCode'
   | 'useKey'
@@ -122,7 +135,7 @@ export interface View {
   fields: readonly FieldView[];
   provider: 'google' | 'apple' | null;
   verb: { label: string; busy: boolean } | null;
-  quiet: readonly { label: string; act: Act }[];
+  quiet: readonly { label: string; act: Act; off?: boolean }[];
   facts: readonly string[];
   link: { before: string; label: string; to: 'privacy' | 'apple' } | null;
   help: string | null;
@@ -292,7 +305,14 @@ function codeView(who: Who, step: Extract<Step, { at: 'code' }>): View {
       ? []
       : [
           ...(texted ? [] : [{ label: 'Text it to me instead', act: 'textInstead' as const }]),
-          { label: step.wait ? 'Send a new code in 0:42' : 'Send a new code', act: 'sendNew' },
+          {
+            label:
+              step.wait > 0
+                ? `Send a new code in ${formatCountdown(step.wait)}`
+                : 'Send a new code',
+            act: 'sendNew',
+            off: step.wait > 0,
+          },
         ],
   };
 }
@@ -350,16 +370,25 @@ function setPasswordView(who: Who, step: Extract<Step, { at: 'setPassword' }>): 
             label: 'Code from the email',
             secret: false,
             error:
-              step.trouble === 'wrong'
-                ? 'That code does not match. Check the newest email from Soirely and try again.'
-                : null,
+              step.trouble === 'blank'
+                ? 'Enter the 6-digit code from the email.'
+                : step.trouble === 'short'
+                  ? 'The code is 6 digits.'
+                  : step.trouble === 'wrong'
+                    ? 'That code does not match. Check the newest email from Soirely and try again.'
+                    : null,
           },
           {
             key: 'newPassword',
             label: 'New password',
             secret: true,
-            help: 'At least 15 characters.',
-            error: null,
+            help: `At least ${PASSWORD_MINIMUM_LENGTH} characters.`,
+            error:
+              step.password === 'blank'
+                ? 'Enter a new password.'
+                : step.password === 'short'
+                  ? `Use at least ${PASSWORD_MINIMUM_LENGTH} characters.`
+                  : null,
           },
         ],
     verb: expired ? go('Send a new code') : go('Set password'),
@@ -517,7 +546,8 @@ export function missedLine(name: string): string {
 
 const AT = {
   prove: { at: 'prove', trouble: null, help: false },
-  code: { at: 'code', trouble: null, texted: false, wait: true },
+  code: { at: 'code', trouble: null, texted: false, wait: RESEND_SECONDS },
+  setPassword: { at: 'setPassword', trouble: null, password: null },
   apple: { at: 'apple', trouble: null },
   confirm: { at: 'confirm', trouble: null, sending: false },
 } as const satisfies Record<string, Step>;
@@ -550,6 +580,11 @@ function codeTrouble(typed: string, right: readonly string[], figures: boolean):
   return right.includes(plain) ? null : 'wrong';
 }
 
+/** Whether what is typed stays after a press that stays on its step: a new code or another way to prove it starts empty. */
+export function keepsTyped(act: Act): boolean {
+  return act === 'continue' || act === 'help';
+}
+
 /** What a press does. Null ends the flow with nothing changed. */
 export function press(flow: Flow, act: Act, typed: Typed = {}): Flow | null {
   const { who, step } = flow;
@@ -564,19 +599,20 @@ export function press(flow: Flow, act: Act, typed: Typed = {}): Flow | null {
     case 'prove': {
       if (act === 'help') return at(flow, { ...step, help: !step.help });
       if (who.way === 'phone') return at(flow, AT.code);
-      if (step.trouble === 'gone') return at(flow, { at: 'setPassword', trouble: null });
+      if (step.trouble === 'gone') return at(flow, AT.setPassword);
       if (who.way !== 'password') return afterProof(flow, false);
       const password = typed.password ?? '';
       if (password === '') return at(flow, { ...step, trouble: 'blank' });
 
-      return password === RIGHT.password
+      return password === (flow.password ?? RIGHT.password)
         ? afterProof(flow, false)
         : at(flow, { ...step, trouble: 'wrong' });
     }
     case 'code': {
+      if (act === 'tick') return at(flow, { ...step, wait: Math.max(0, step.wait - 1) });
       if (act === 'textInstead') return at(flow, { ...AT.code, texted: true });
       if (act === 'sendNew')
-        return step.wait ? flow : at(flow, { ...AT.code, texted: step.texted });
+        return step.wait > 0 ? flow : at(flow, { ...AT.code, texted: step.texted });
       if (step.trouble === 'expired' || step.trouble === 'exhausted')
         return at(flow, { ...AT.code, texted: step.texted });
       const trouble = codeTrouble(typed.code ?? '', [RIGHT.code], true);
@@ -593,11 +629,18 @@ export function press(flow: Flow, act: Act, typed: Typed = {}): Flow | null {
       return trouble == null ? afterProof(flow, true) : at(flow, { ...step, trouble });
     }
     case 'setPassword': {
-      if (step.trouble === 'expired') return at(flow, { at: 'setPassword', trouble: null });
-      if (codeTrouble(typed.code ?? '', [RIGHT.code], true) != null)
-        return at(flow, { at: 'setPassword', trouble: 'wrong' });
+      if (step.trouble === 'expired') return at(flow, AT.setPassword);
+      const password = typed.newPassword ?? '';
+      const found = codeTrouble(typed.code ?? '', [RIGHT.code], true);
+      const weak = password === '' ? 'blank' : meetsPasswordLength(password) ? null : 'short';
+      if (found != null || weak != null)
+        return at(flow, {
+          at: 'setPassword',
+          trouble: found === 'wrong' && weak != null ? null : found,
+          password: weak,
+        });
 
-      return { ...flow, who: { ...who, way: 'password' }, step: AT.prove };
+      return { ...flow, password, who: { ...who, way: 'password' }, step: AT.prove };
     }
     case 'apple':
       return at(flow, act === 'cantApple' ? { at: 'appleSteps' } : AT.confirm);
@@ -683,7 +726,7 @@ const prove = (trouble: Trouble | null = null, help = false): Step => ({
   trouble,
   help,
 });
-const code = (trouble: Trouble | null = null, texted = false, wait = true): Step => ({
+const code = (trouble: Trouble | null = null, texted = false, wait = 42): Step => ({
   at: 'code',
   trouble,
   texted,
@@ -800,19 +843,19 @@ export const DRAWN = {
     place: 'account',
     name: 'Set a password',
     from: ADE,
-    step: { at: 'setPassword', trouble: null },
+    step: AT.setPassword,
   },
   'delete-set-password-wrong': {
     place: 'account',
     name: 'Set a password, a wrong code',
     from: ADE,
-    step: { at: 'setPassword', trouble: 'wrong' },
+    step: { ...AT.setPassword, trouble: 'wrong' },
   },
   'delete-set-password-expired': {
     place: 'account',
     name: 'Set a password, the code expired',
     from: ADE,
-    step: { at: 'setPassword', trouble: 'expired' },
+    step: { ...AT.setPassword, trouble: 'expired' },
   },
   'delete-second': {
     place: 'account',
@@ -915,6 +958,12 @@ export const DRAWN = {
     who: { apple: true, blocked: true },
     step: { at: 'receipt' },
   },
+  'receipt-sso': {
+    place: 'account',
+    name: 'Receipt, single sign-on',
+    from: ADE,
+    step: { at: 'receipt' },
+  },
   pending: { place: 'account', name: 'Signing in again', step: { at: 'pending' } },
   'phone-send': { place: 'staff', name: 'Send a code', from: GRACE, step: prove() },
   'phone-blocked': {
@@ -948,7 +997,7 @@ export const DRAWN = {
     place: 'staff',
     name: 'Texted instead',
     from: GRACE,
-    step: code(null, true, false),
+    step: code(null, true, 0),
   },
   'phone-confirm': { place: 'staff', name: 'The last question', from: GRACE, step: AT.confirm },
   'phone-confirm-terms': {
@@ -978,6 +1027,21 @@ export type DeleteState = keyof typeof DRAWN;
 
 export function deleteStateOf(state: string | null | undefined): DeleteState | null {
   return state != null && Object.hasOwn(DRAWN, state) ? (state as DeleteState) : null;
+}
+
+export function receiptOf(who: Who): DeleteState {
+  const found = (Object.keys(DRAWN) as DeleteState[]).find((state) => {
+    const drawn = flowOf(state);
+
+    return (
+      drawn.step.at === 'receipt' &&
+      drawn.who.contact === who.contact &&
+      drawn.who.apple === who.apple &&
+      drawn.who.blocked === who.blocked
+    );
+  });
+
+  return found ?? 'receipt';
 }
 
 export function flowOf(state: DeleteState): Flow {

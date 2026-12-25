@@ -1145,6 +1145,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/settings/organisation?state=deleteOnlyOwner',
       },
       {
+        title: 'Delete organisation · the only owner, the name mistyped',
+        what: 'The line under the name, below the warning',
+        href: '/demo/settings/organisation?state=deleteOnlyOwnerMistyped',
+      },
+      {
         title: 'Delete organisation · the only owner, not counted',
         what: 'The warning stays when the counts do not load',
         href: '/demo/settings/organisation?state=deleteOnlyOwnerUncounted',
