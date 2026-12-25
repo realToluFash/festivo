@@ -17,6 +17,7 @@ use App\Enum\NoticeEvidenceKind as Kind;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Vec;
 
@@ -179,6 +180,28 @@ final class CancellationBookTest extends TestCase
         $refund = Vec\filter($book->outstanding($own), static fn (array $reason): bool => 'refund' === $reason['key'])[0] ?? self::fail('The rest is still owed.');
 
         self::assertSame(['refundPartly', 1000, 2000], [$refund['code'], $refund['params']['refunded'], $refund['params']['still']]);
+    }
+
+    #[Test]
+    public function aSettledCaseOffersAMatchOnlyWhileARefundIsNotMatchedToIt(): void
+    {
+        $case = self::case('c', 'a', self::sent('2028-11-11', '09:00', 'UTC'));
+        $message = $case->record['messages'][0];
+        $case = CaseEditor::changed($case, ['messages' => [[...$message, 'handoff' => ['kind' => 'passed', 'at' => self::NOW, 'why' => null]]]]);
+        $case = CaseEditor::changed($case, ['acknowledged' => ['by' => 'paddle', 'at' => self::NOW, 'channel' => 'email', 'states' => '2028-11-11']]);
+        $case = CaseEditor::changed($case, ['proof' => ['information' => 'Ticket 1', 'request' => 'Ticket 2'], 'kept' => ['cents' => 800, 'evidence' => 'adj']]);
+        $offers = static function (?string $forCase) use ($case): bool {
+            $book = self::book([$case], [self::purchase('a')], refunded: ['a' => 2200], ends: ['sub' => ['at' => self::NOW, 'scheduled' => false]], coverage: '2028-01-01', answers: ['a' => [
+                ['id' => 'r', 'look' => 'refunded', 'cents' => 2200, 'adjustment' => 'adj', 'at' => self::NOW, 'forCase' => $forCase, 'matchedBy' => null],
+            ]]);
+            self::assertSame([], $book->outstanding($case));
+            self::assertSame(['a'], $book->matchable($case)['direct']);
+
+            return Iter\contains($book->acts($case), 'match');
+        };
+
+        self::assertTrue($offers(null));
+        self::assertFalse($offers('c'), 'what Paddle kept is no reason to match');
     }
 
     /** @param array<string, mixed> $purchase */
