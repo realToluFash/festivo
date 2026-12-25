@@ -60,7 +60,7 @@ final readonly class ShiftNoticeStates
             ['type' => ShiftConcludedNotice::NAME, 'event' => $eventId, 'sent' => NotificationDeliveryStatus::Sent->value, 'push' => NotificationChannel::Push->value],
         );
         $held = $this->connection->fetchAllAssociative(
-            'SELECT DISTINCT ON (recipient_id) recipient_id, next_attempt_at, address FROM notification_deliveries WHERE type = :type AND event_id = :event AND status = :pending AND channel = :sms AND next_attempt_at > :now ORDER BY recipient_id, next_attempt_at',
+            'SELECT DISTINCT ON (recipient_id) recipient_id, next_attempt_at, address FROM notification_deliveries WHERE type = :type AND event_id = :event AND status = :pending AND channel = :sms AND address IS NOT NULL AND next_attempt_at > :now ORDER BY recipient_id, next_attempt_at',
             ['type' => ShiftChangeNotice::NAME, 'event' => $eventId, 'pending' => NotificationDeliveryStatus::Pending->value, 'sms' => NotificationChannel::Sms->value, 'now' => $this->clock->now()->format('Y-m-d H:i:s')],
         );
         $texts = $this->connection->fetchAllAssociative(

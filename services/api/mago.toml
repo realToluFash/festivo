@@ -516,6 +516,7 @@ permit = [
 # A change to a briefed person's shifts is told to them through messaging (sc-4333).
 # Hours worked are corrected only by a member who manages staff, read from the member's grants (sc-234).
 # A person's own link by text is forecast on the usage meter before the press, as a guest text is (sc-77904).
+# Somebody taken off the list is recorded, so a restore takes them off again (sc-207430).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Staff\\"
 permit = [
@@ -531,6 +532,7 @@ permit = [
     "@layer:domain_user",
     "@layer:repository",
     "@layer:audit",
+    "@layer:deletion",
     "@layer:realtime",
     "@layer:locale",
 ]
