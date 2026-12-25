@@ -4351,7 +4351,8 @@ export function talkbackSteps(
 // TalkBack 17 as `Speaking fragment text="…", key=value, …` (sc-164665).
 export function talkbackSaid(logcat) {
   return [...logcat.matchAll(/Speaking fragment text=(?:"(.*?)",|(.*?)(?= \w+=|$))/gm)]
-    .map((m) => (m[1] ?? m[2]).trim())
+    .map((m) => m[1] ?? (m[2].trim().replace(/,$/, '') === 'null' ? '' : m[2]))
+    .map((text) => text.trim())
     .filter(Boolean);
 }
 
