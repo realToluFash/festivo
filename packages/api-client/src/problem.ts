@@ -42,6 +42,10 @@ export interface Problem {
   retryAt?: string;
   /** On a refused two-factor code after the first factor passed: send it back with the next code instead. */
   pendingProof?: string;
+  /** On `two_factor_required` from a proof: which second factors the account has, for somebody not signed in (sc-206806). */
+  factors?: { app: boolean; passkeys: boolean };
+  /** On `account_being_deleted`: the day the account is gone by, YYYY-MM-DD (sc-206806). */
+  by?: string;
   /** On `plan_limit_reached`: which limit was met (sc-3930). */
   limit?: HardLimitKey;
   /** On `plan_limit_reached`: the organisation whose limit it is, which Ask an owner sends to, and whether it is on a contract (sc-100169). */

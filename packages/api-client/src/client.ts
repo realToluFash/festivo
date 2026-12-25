@@ -23,6 +23,14 @@ import type {
   SameClientQuery,
 } from './enquiries.ts';
 import {
+  type AccountDeletionRead,
+  type AccountDeletionReceipt,
+  type DeletionSession,
+  asAccountDeletion,
+  asDeletionReceipt,
+  asDeletionSession,
+} from './accountDeletion.ts';
+import {
   type EnterpriseAskAnswer,
   type EventPhase,
   type EventState,
@@ -798,9 +806,28 @@ export interface LinkedProvider {
 
 /** A provider sign-in run while signed in: an app's ID token, the web's code, or the handle Android's App Link brought. */
 export type ProviderSignInAttempt =
-  | { idToken: string; nonce: string }
+  | {
+      idToken: string;
+      nonce: string;
+      /** Apple's sheet gives one beside its token, which only the API can redeem (sc-206806). */
+      authorizationCode?: string;
+    }
   | { code: string; codeVerifier: string; redirectUri: string; nonce: string }
   | { handle: string; codeVerifier: string; nonce: string };
+
+/** Whose account is being deleted, by one of the ways it signs in; `email` is asked of nobody signed in. */
+export type DeletionProofBy =
+  | { password: string; email?: string }
+  | { provider: Provider; signIn: ProviderSignInAttempt }
+  | { sso: { handle: string; codeVerifier: string } }
+  | { phone: { handle: string; code: string } }
+  | { pendingProof: string };
+
+export type DeletionSecond = { code: string } | { passkey: PasskeyAnswer };
+
+function deletionProofBody(by: DeletionProofBy): Record<string, unknown> {
+  return 'provider' in by ? { provider: by.provider, providerSignIn: by.signIn } : { ...by };
+}
 
 /** What changing how somebody signs in asks for: this client's proof, good until `expiresAt`. */
 export interface RecentProof {
@@ -1931,12 +1958,14 @@ export class ApiClient {
     email: string,
     codeChallenge: string,
     returnToApp = false,
+    forDeletion = false,
   ): Promise<SingleSignOnStart | null> {
     try {
       return await this.post<SingleSignOnStart>('/api/auth/sso/attempts', {
         email,
         codeChallenge,
         ...(returnToApp ? { returnToApp } : {}),
+        ...(forDeletion ? { forDeletion } : {}),
       });
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) return null;
@@ -2115,6 +2144,97 @@ export class ApiClient {
       proof: typeof body.proof === 'string' ? body.proof : '',
       expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
     };
+  }
+
+  async accountDeletion(): Promise<AccountDeletionRead> {
+    return asAccountDeletion(await this.get<unknown>('/api/account/deletion'));
+  }
+
+  /** To the account's own number, for one with no other way; the handle is the phone sign-in's. */
+  async sendDeletionCode(): Promise<PhoneSignInSent> {
+    return this.phoneSignInSent(await this.post<unknown>('/api/account/deletion/phone-code'));
+  }
+
+  async proveDeletion(by: DeletionProofBy, second?: DeletionSecond): Promise<RecentProof> {
+    const body = await this.post<{ proof?: unknown; expiresAt?: unknown }>(
+      '/api/account/deletion/proof',
+      { ...deletionProofBody(by), ...second },
+    );
+
+    return {
+      proof: typeof body.proof === 'string' ? body.proof : '',
+      expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
+    };
+  }
+
+  /** Leaves Soirely an authorisation to revoke at Apple; refused `invalid_credentials` for any other Apple Account. */
+  async confirmDeletionWithApple(signIn: ProviderSignInAttempt): Promise<void> {
+    await this.post<undefined>('/api/account/deletion/apple', signIn);
+  }
+
+  async forgetDeletionApple(): Promise<void> {
+    await this.delete('/api/account/deletion/apple');
+  }
+
+  /** Every session ends as it answers, this one too. Refused `ownership_first`, `apple_confirmation_required` or `proof_required`. */
+  async deleteAccount(proof: string, withoutApple: boolean): Promise<AccountDeletionReceipt> {
+    return asDeletionReceipt(
+      await this.post<unknown>('/api/account/deletion', { proof, withoutApple }),
+    );
+  }
+
+  /** For an answer that was lost: null when that proof deleted nothing. */
+  async deletionReceipt(proof: string): Promise<AccountDeletionReceipt | null> {
+    try {
+      return asDeletionReceipt(
+        await this.post<unknown>('/api/account-deletion/receipt', { proof }, { anonymous: true }),
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+
+      throw error;
+    }
+  }
+
+  /** The same answer whether or not anybody signs in with the number. */
+  async sendPublicDeletionCode(countryCode: string, number: string): Promise<PhoneSignInSent> {
+    return this.phoneSignInSent(
+      await this.post<unknown>(
+        '/api/account-deletion/phone',
+        { countryCode, number },
+        { anonymous: true },
+      ),
+    );
+  }
+
+  /** Signed out: refused `no_such_account` for a sign-in no account uses, and never makes one. */
+  async startPublicDeletion(by: DeletionProofBy): Promise<DeletionSession> {
+    return asDeletionSession(
+      await this.post<unknown>('/api/account-deletion/start', deletionProofBody(by), {
+        anonymous: true,
+      }),
+    );
+  }
+
+  async publicDeletionPasskeyOptions(pendingProof: string): Promise<PasskeyOptions> {
+    return this.post<PasskeyOptions>(
+      '/api/account-deletion/passkey-options',
+      { pendingProof },
+      { anonymous: true },
+    );
+  }
+
+  async passPublicDeletionFactor(
+    pendingProof: string,
+    second: DeletionSecond,
+  ): Promise<DeletionSession> {
+    return asDeletionSession(
+      await this.post<unknown>(
+        '/api/account-deletion/two-factor',
+        { pendingProof, ...second },
+        { anonymous: true },
+      ),
+    );
   }
 
   /** Refused as `provider_taken` when that provider account is another Soirely account's. */
