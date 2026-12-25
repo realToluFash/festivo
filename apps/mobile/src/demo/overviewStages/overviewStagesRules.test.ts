@@ -11,6 +11,7 @@ import {
   type Destination,
   SECTIONS,
   STAGE_STATES,
+  coverIsStacked,
   dayNeeds,
   dayWords,
   destinationOf,
@@ -238,6 +239,11 @@ describe('the event overview by stage', () => {
     expect(largerTextGrowth(1.35) * 1.35).toBeCloseTo(1.35);
     expect(largerTextGrowth(2)).toBe(1);
     expect(largerTextGrowth(3.1)).toBe(1);
+  });
+
+  it('gives larger words the cover’s width on an iPad on its side', () => {
+    expect(coverIsStacked(1)).toBe(false);
+    expect(coverIsStacked(largerTextGrowth(1))).toBe(true);
   });
 
   it('offers a Member who can view neither Edit nor Duplicate', () => {

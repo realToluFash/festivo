@@ -4,7 +4,8 @@ import Svg, { Circle } from 'react-native-svg';
 import { Glyph } from '../../components/Glyph.tsx';
 import type { CoverLayout } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { useMarkSize, Words } from './StageMarks.tsx';
+import { useMarkSize, useTextScale, Words } from './StageMarks.tsx';
+import { coverIsStacked } from './overviewStagesRules.ts';
 import type { Pill, PillMark, StageSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 
@@ -57,8 +58,9 @@ const ON_COVER = tokens.colorInkOnDark;
 const NAME_LINES = 3;
 
 export function StageCover({ event, layout }: { event: StageSample; layout: CoverLayout }) {
+  const stacked = coverIsStacked(useTextScale());
   const phone = layout === 'phone';
-  const across = layout === 'landscape';
+  const across = layout === 'landscape' && !stacked;
   const day = event.stage === 'day';
   const shapes = SHAPES[across ? 'across' : phone && day ? 'day' : 'tall'];
   const place = day ? event.venue : `${event.when} · ${event.venue}`;
