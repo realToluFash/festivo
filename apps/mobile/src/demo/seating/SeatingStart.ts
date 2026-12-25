@@ -814,6 +814,18 @@ function tablet(state: SeatingState, b: Seating): Seating {
       });
     case 'tapChooses':
       return chosen(b, 't4', { zoom: at(0.375, 1590, 820) });
+    case 'sectionChosen':
+      return chosen(b, 't7');
+    case 'sectionNone':
+      return chosen(moved(b, 't7', { sec: null }), 't7');
+    case 'sectionLong':
+      return chosen(
+        {
+          ...b,
+          sections: b.sections.map((s) => (s.key === 'garden' ? { ...s, name: LONG_SECTION } : s)),
+        },
+        't7',
+      );
     case 'seat':
       return seat;
     case 'householdWithout':
@@ -902,6 +914,10 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'changeTables':
     case 'changeList':
       return fromDetails(state, { ...settled(kwameSeated), tab: 'Arrange' });
+    case 'listAllOpen':
+      return { ...kwame, view: 'List', listTab: 'All', listOpen: 't3' };
+    case 'listAllChair':
+      return { ...seat, view: 'List', listTab: 'All', listOpen: 't1', chair: 0 };
     case 'listRefused':
       return run(
         { ...seat, view: 'List', listOpen: 't4', chair: 1 },
@@ -926,6 +942,7 @@ function tablet(state: SeatingState, b: Seating): Seating {
   }
 }
 
+const LONG_SECTION = 'Garden-side conservatory tables';
 const LONG_TABLE = 'Table by the long window onto the garden';
 
 /** A colleague seated the picked guest, then someone took the chair tapped: the pick stays on their own chair, Being moved, and the refusal says where they are (sc-145506). */

@@ -18,6 +18,7 @@ import { SignedInAs, Tick } from '../../components/Onboarding.tsx';
 import { PasswordField } from '../../components/PasswordField.tsx';
 import { PasswordRuleLine } from '../../components/PasswordRule.tsx';
 import { PendingPage } from '../../components/Pending.tsx';
+import { PreviewResetPage } from '../../components/PreviewClosed.tsx';
 import { SecondFactorStep } from '../../components/SecondFactorStep.tsx';
 import { StillSignedIn } from '../../components/StillSignedIn.tsx';
 import { Unreachable } from '../../components/Unreachable.tsx';
@@ -27,6 +28,7 @@ import { useLinkRetry } from '../../linkRetry.ts';
 import { focusWhereSent } from '../../offField.ts';
 import { adoptAccount, landingFor, providerOnlyBy, ssoRequiredBy } from '../../session.ts';
 import { useSignOut } from '../../signOut.ts';
+import { inPreview } from '../../sitePreview.ts';
 import { useStepFocus } from '../../stepFocus.ts';
 import { Nobody } from './LostTwoFactor.tsx';
 
@@ -47,6 +49,10 @@ type Status =
 
 /** "Set a new password", from the emailed link, which can be opened on any device. */
 export function ResetPassword() {
+  return inPreview() ? <PreviewResetPage /> : <NewPassword />;
+}
+
+function NewPassword() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [params] = useSearchParams();

@@ -170,6 +170,8 @@
     "seating_proposal_changed": "Cette table a changé depuis la proposition. Relancez le placement par groupes.",
     "seating_no_proposal": "Rien n’est proposé ici. Relancez le placement par groupes.",
     "schedule_item_limit": "Ce programme compte {max} éléments, le maximum pour un événement. Supprimez-en un pour en ajouter un autre.",
+    "schedule_has_items": "Ce programme contient déjà des éléments. Rien n’a été ajouté depuis l’événement d’origine.",
+    "schedule_source_changed": "Le programme d’origine ou les horaires de cet événement ont changé. Rien n’a été ajouté.",
     "item_started": "Cet élément a déjà commencé.",
     "place_not_offered": "Cet élément ne peut pas être déplacé à cet endroit.",
     "move_outside": "Ce déplacement placerait un élément en dehors des horaires de l’événement.",

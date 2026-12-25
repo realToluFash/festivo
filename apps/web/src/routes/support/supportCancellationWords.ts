@@ -14,7 +14,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { dateLocale } from '../../i18n/index.ts';
-import { usePickerZoneCity } from '../../zoneCities.ts';
+import { useShownZoneCity } from '../../zoneCities.ts';
 import { money } from '../app/settings/planAndBilling.ts';
 import { atLine, supportDay } from './supportBillingWords.ts';
 
@@ -397,7 +397,7 @@ export class CancellationWords {
 export function useCancellationWords(): CancellationWords {
   const { t } = useTranslation();
   const locale = dateLocale();
-  const cityOf = usePickerZoneCity();
+  const cityOf = useShownZoneCity();
 
   return useMemo(() => new CancellationWords(t, locale, cityOf), [t, locale, cityOf]);
 }

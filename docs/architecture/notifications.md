@@ -299,6 +299,39 @@ un-stops every address on the list and nothing holds the addresses to hash again
 `APP_SECRET` leaves the list as it was. Locally, POST
 Postmark's JSON with the stack's credentials to stand in for the provider.
 
+## How long an account email is kept
+
+The stored copy of an account or security email is its scheduled row, which holds the words and,
+for an `AccountMail`, the address, and the delivery beneath it. Every type in the Account & security
+category is covered, so the sign-in rule and support override notices are too (sc-207391). `app:erase-account-mail` deletes both, every
+night, 28 days after the send ended: sent, failed, cancelled, superseded or too late (sc-207053,
+UK GDPR Art. 5(1)(e)). That is two days inside the 30-day limit, so one failed night still leaves
+a run in time. The count is from `finished_at`, which a provider's report never moves, and one
+still waiting or being retried is kept. A report that arrives after the erasure finds no delivery
+and writes none; the address's suppression is still recorded. An invitation's copies go with the
+invitation if that is sooner (`docs/architecture/database.md`).
+
+A caller that must send something once, ever, cannot rely on the idempotency key past those 28
+days: it keeps its own mark, as `Contract::renewalRemindedAt` does.
+
+Guests' messages are not covered: they stay with their event.
+
+## What a notice to a member keeps
+
+A notice's scheduled row outlives its send, because enquiry cleanup finds bell items by its
+consultation id and payment reminders find what was sent by its key. `app:erase-member-notices`
+takes the personal part out every night, on the same 28 days and the same clock (sc-207391):
+
+- **Names.** A type whose payload holds a person's name implements `NamesPeopleInterface` and lists
+  the keys; they are removed and the rest stays. A new notice that stores a name must do the same.
+  Better, store the id and read the name when it goes.
+- **Delivery records.** A type implementing `ForgetsRecipientsInterface` (billing status and usage
+  warnings) loses its deliveries and keeps its scheduled row. What stops a second warning is
+  `usage_warnings` and the subscription's status, not the deliveries. A payment reminder does read
+  its own deliveries, so it must never implement it.
+
+A bell item has no foreign key to its delivery, and stays for the bell's 90 days.
+
 ## A WhatsApp sender with no number
 
 Meta leaves the number out for some people with a username and sends a WhatsApp ID (sc-206510).

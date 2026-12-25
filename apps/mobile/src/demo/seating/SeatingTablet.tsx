@@ -66,6 +66,7 @@ import {
   swapLine,
   whatGoes,
   SHAPE_CHOICES,
+  SHAPE_KIND,
 } from './SeatingModel.ts';
 import { LW } from './SeatingLayouts.ts';
 import { LayoutPreview, LayoutsPanel } from './SeatingLayoutsPanel.tsx';
@@ -952,6 +953,7 @@ function HeadBeside({ m, go }: { m: Seating; go: Go }) {
 }
 
 export function Overlays({ m, go }: { m: Seating; go: Go }) {
+  const frame = useSeatingFrameWords();
   const opener = useRef<ViewInstance>(null);
   const ask = m.ask;
   const it = ask?.kind === 'deleteItem' || ask?.kind === 'swap' ? itemOf(m, ask.id) : null;
@@ -998,14 +1000,15 @@ export function Overlays({ m, go }: { m: Seating; go: Go }) {
     select === 'Section'
       ? [
           ...m.sections.map((s) => ({
+            value: s.name,
             label: s.name,
             hex: COLOURS.find(([c]) => c === s.colour)?.[1] ?? null,
           })),
-          { label: W.noSection, hex: null },
+          { value: W.noSection, label: frame.noSection, hex: null },
         ]
       : select === 'Shape'
-        ? SHAPE_CHOICES.map((label) => ({ label }))
-        : Array.from({ length: 24 }, (_, i) => ({ label: `${i * 15}°` }));
+        ? SHAPE_CHOICES.map((one) => ({ value: one, label: frame.shapeValue(SHAPE_KIND[one]) }))
+        : Array.from({ length: 24 }, (_, i) => ({ value: `${i * 15}°`, label: `${i * 15}°` }));
   const value =
     chosen == null
       ? ''
@@ -1039,11 +1042,13 @@ export function Overlays({ m, go }: { m: Seating; go: Go }) {
       />
       <ChoiceSheet
         open={select != null}
-        title={select === 'Section' ? W.section : select === 'Shape' ? W.shape : W.rotation}
+        title={
+          select === 'Section' ? frame.section : select === 'Shape' ? frame.shapeLabel : W.rotation
+        }
         choices={choices}
         value={value}
         off={m.offline}
-        onPick={(label) => select != null && go({ type: 'choose', field: select, value: label })}
+        onPick={(one) => select != null && go({ type: 'choose', field: select, value: one })}
         onClose={() => go({ type: 'pop', pop: null })}
       />
       <PrintSheet m={m} go={go} />

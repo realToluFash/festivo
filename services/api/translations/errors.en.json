@@ -170,6 +170,8 @@
     "seating_proposal_changed": "This table has changed since this was proposed. Run Auto-seat again.",
     "seating_no_proposal": "There is nothing proposed here. Run Auto-seat again.",
     "schedule_item_limit": "This schedule has {max} items, the most an event can hold. Delete one to add another.",
+    "schedule_has_items": "This schedule already has items, so nothing was added from the earlier event.",
+    "schedule_source_changed": "The earlier schedule or this event’s times changed. Nothing was added.",
     "item_started": "This item has already started.",
     "place_not_offered": "This item can’t be moved there.",
     "move_outside": "This move would put an item outside the event’s times.",

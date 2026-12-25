@@ -16,16 +16,19 @@ import {
   costLine,
   figureLine,
   lineState,
+  onlyErased,
   owed,
   rateWords,
   sumOf,
   whole,
   wholeRange,
 } from './budget.ts';
-import { type Heads, lineAmounts, sumLines } from './budgetHome.ts';
+import { type Heads, lineAmounts, linesOf, sumLines } from './budgetHome.ts';
 import { type DemoGroup, budgetAt } from './budgetSample.ts';
 import { BUDGET_WORDS } from './budgetWords.ts';
 import { PLAN_WORDS as W } from './planWords.ts';
+import { paidBy } from './quotes.ts';
+import { STAFF_ERASED } from './staffingErased.ts';
 import { type Category } from './vendors.ts';
 import { CATEGORY_WORDS } from './vendorsWords.ts';
 
@@ -44,6 +47,8 @@ export const PLAN_STATES: readonly string[] = [
   'plan_loading',
   'plan_failed',
   'plan_not_live',
+  'plan_staff_erased',
+  'plan_staff_erased_only',
   'print',
 ];
 
@@ -103,6 +108,14 @@ export const PLAN_PAGES: readonly DemoGroup[] = [
         to: budgetAt('plan', { as: 'kemi' }),
         name: 'Can edit, by a direct link: not available (as Kemi)',
       },
+      {
+        to: budgetAt('plan_staff_erased'),
+        name: 'Staff pay erased: Staffing Not counted, and the planned per head excludes it (plan_staff_erased, sc-206777)',
+      },
+      {
+        to: budgetAt('plan_staff_erased_only'),
+        name: 'Staff pay erased, and no other cost (plan_staff_erased_only, sc-206777)',
+      },
       { to: budgetAt('print'), name: 'Printed on A4, client figures only (print)' },
     ],
   },
@@ -130,11 +143,18 @@ export const PLAN_PAGES: readonly DemoGroup[] = [
   },
 ];
 
+/** The erased Budget each of these pages was opened from (sc-206777). */
+export const PLAN_ERASED: Readonly<Record<string, string | undefined>> = {
+  plan_staff_erased: 'staff_erased',
+  plan_staff_erased_only: 'staff_erased_only',
+};
+
 export type PlanKind = 'during' | 'unknown' | 'after' | 'unrecorded';
 
 export function kindOf(state: string): PlanKind {
   if (state === 'plan_unknown') return 'unknown';
-  if (state === 'plan_after' || state === 'plan_after_no_yes') return 'after';
+  if (state === 'plan_after' || state === 'plan_after_no_yes' || PLAN_ERASED[state] != null)
+    return 'after';
   if (state === 'plan_unrecorded' || state === 'plan_unrecorded_no_yes') return 'unrecorded';
 
   return 'during';
@@ -214,6 +234,14 @@ const GLOW_PAYMENTS: readonly Payment[] = [
 export function sampleOf(state: string): PlanSample {
   const base = { lines: COST_LINES, quotes: QUOTES, payments: PAYMENTS, heads: SAID_YES };
 
+  const erased = PLAN_ERASED[state];
+  if (erased != null) {
+    const lines = linesOf(erased);
+
+    return onlyErased(lines)
+      ? { ...base, lines, quotes: [], payments: [] }
+      : { ...base, lines, payments: PAYMENTS.map(paidBy) };
+  }
   if (state.endsWith('_empty')) return { ...base, lines: [], quotes: [], payments: [] };
   if (state === 'plan_unknown')
     return {
@@ -251,6 +279,12 @@ export function sampleOf(state: string): PlanSample {
 
   return base;
 }
+
+/** What an erased event paid its vendors is the total the Budget's Paid row gives. */
+export const afterOf = (sample: PlanSample): typeof AFTER =>
+  sample.lines.some((line) => line.erased)
+    ? { ...AFTER, paidToVendors: paidTo(sample.payments) }
+    : AFTER;
 
 const settledOf = (lines: readonly CostLine[], heads: Heads): number =>
   sumLines(lines, heads).settled;
@@ -319,15 +353,22 @@ export function afterPairs(
 ): Pair[] {
   const { coming } = sample.heads;
   const planned = settledOf(sample.lines, sample.heads);
+  const erased = sample.lines.some((line) => line.erased);
 
   return [
-    coming === 0
-      ? { label: W.plannedPerHead, figure: W.noFigure, sub: W.nobodyYes }
-      : {
+    onlyErased(sample.lines)
+      ? {
           label: W.plannedPerHead,
-          figure: whole(Math.round(planned / coming)),
-          sub: W.saidYes(coming),
-        },
+          figure: STAFF_ERASED.notCounted,
+          sub: STAFF_ERASED.excludes,
+        }
+      : coming === 0
+        ? { label: W.plannedPerHead, figure: W.noFigure, sub: W.nobodyYes }
+        : {
+            label: W.plannedPerHead,
+            figure: whole(Math.round(planned / coming)),
+            sub: erased ? STAFF_ERASED.planned(W.saidYes(coming)) : W.saidYes(coming),
+          },
     ...(recorded
       ? [
           {
@@ -373,6 +414,8 @@ export interface PlanRow {
   notPriced: number;
   /** None of its costs is priced: Planned reads Not priced, never 0. */
   unpriced: boolean;
+  /** Its costs were all erased staff pay: Planned reads Not counted, never 0. */
+  erased: boolean;
   facts: readonly Fact[];
   vendorId: string | null;
   quotes: readonly QuoteRow[];
@@ -473,6 +516,7 @@ export function planRows(sample: PlanSample = sampleOf('plan')): PlanRow[] {
       planned: settledOf(own, heads),
       notPriced: count,
       unpriced: count === own.length,
+      erased: onlyErased(own),
       quotes: [] as QuoteRow[],
     };
 
@@ -484,7 +528,12 @@ export function planRows(sample: PlanSample = sampleOf('plan')): PlanRow[] {
         quotes: inside.map((one) => quoteRow(one, sample)),
       };
 
-    if (quote == null) return { ...base, vendorId: null, facts: [{ words: W.noQuote }] };
+    if (quote == null)
+      return {
+        ...base,
+        vendorId: null,
+        facts: [{ words: base.erased ? STAFF_ERASED.pay : W.noQuote }],
+      };
 
     const covered = own.filter((line) => quote.lineIds.includes(line.id));
     const vendor = { words: vendorName(quote) };
@@ -618,11 +667,17 @@ export function printedLine(at: Date = NOW): string {
 export function sheetFigures(sample: PlanSample = sampleOf('plan')): {
   label: string;
   amount: string;
+  line?: string;
 }[] {
   const four = fourOf(sample);
+  const erased = sample.lines.some((line) => line.erased);
 
   return [
-    { label: W.planned, amount: whole(four.planned) },
+    {
+      label: W.planned,
+      amount: onlyErased(sample.lines) ? STAFF_ERASED.notCounted : whole(four.planned),
+      ...(erased ? { line: STAFF_ERASED.excludes } : {}),
+    },
     { label: W.committed, amount: whole(four.committed) },
     { label: W.paid, amount: whole(four.paid) },
     { label: W.stillToPay, amount: whole(four.stillToPay) },

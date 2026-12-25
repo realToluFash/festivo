@@ -26,13 +26,19 @@ export function SignupClosedContent({ pricing, address }: { pricing: string; add
       <Link className="button button-primary signup-closed-pricing" to={pricing}>
         {t('signupClosed.button')}
       </Link>
-      <p className="signup-closed-support">
-        <Trans
-          i18nKey="signupClosed.support"
-          values={{ address }}
-          components={{ email: <a href={`mailto:${address}`}>{address}</a> }}
-        />
-      </p>
+      <SignupClosedSupport address={address} />
     </>
+  );
+}
+
+export function SignupClosedSupport({ address }: { address: string }) {
+  return (
+    <p className="signup-closed-support">
+      <Trans
+        i18nKey="signupClosed.support"
+        values={{ address }}
+        components={{ email: <a href={`mailto:${address}`}>{address}</a> }}
+      />
+    </p>
   );
 }

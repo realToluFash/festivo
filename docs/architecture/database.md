@@ -151,6 +151,8 @@ goes through a `PurgedRowRemoverInterface`, as the assistant's do (`UnownedRecor
 decline or of the withdrawal, or with its organisation's purge if that comes first
 (sc-206888, UK GDPR Art. 5(1)(e)). `UnacceptedInvitationEraser` deletes the row 28 days
 after, so one failed night still leaves a run inside the limit. An accepted one is kept.
+Its stored emails go in the same transaction, and again in a restore's replay
+(`InvitationMailEraser`, sc-207053). Whatever else deletes an invitation calls that eraser too.
 
 ### What outlives a purge
 
@@ -187,8 +189,20 @@ The actor's name is stored as text, as it was at the time. Resolving it at read 
 answers who that id belongs to _now_, which is a different question, and after the account
 is deleted it answers nothing.
 
-`AuditEntry` has no setters and the application cannot delete one. A trail the application
-can edit answers "who changed this" with "somebody who could also change the answer".
+`AuditEntry` has no setters, and nobody, support included, can edit or delete one. A trail the
+application can edit answers "who changed this" with "somebody who could also change the answer".
+
+There are two exceptions. The first is age (sc-206776, UK GDPR Art. 5(1)(e)).
+`app:prune-audit-entries` runs at 03:45 UTC, before the 04:00 backup, and deletes every entry recorded more than 365 × 24 hours
+before the run started, on every plan and for account entries with no organisation. The Audit
+log reads the same cutoff, `AuditRetention::cutoff()`. The run logs its start, its cutoff and its
+count. `deploy/restore.sh` runs it with the other prunes, so a restored backup serves no expired
+entry. Whatever has to outlive a year is kept in a table of its own, as Terms acceptance is, and
+never only here.
+
+The second is a refund Paddle refused. `PaymentRefunds` writes the entry for the request or its
+approval before it asks Paddle, removes that entry, whatever its age, if Paddle refuses, and
+records the refusal as an entry of its own.
 
 Every state change records who, what, when and from where — **including changes made by a
 support agent**. An agent action that is not audited is indistinguishable from a breach.

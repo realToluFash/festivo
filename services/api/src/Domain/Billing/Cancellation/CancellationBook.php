@@ -395,7 +395,7 @@ final readonly class CancellationBook
             'kept' => $has('refund') && $this->canRefund($case->invoiceId),
             'proof' => $has('refund') && null === $case->record['proof'] && !$purchase['planChanged'] && !$purchase['renewal'] && RetainedShare::isCovered($purchase, $this->coverage),
             'follow' => [] !== $left,
-            'match' => ([] !== $left || null !== $closure) && [] !== [...$matchable['listed'], ...$matchable['direct']],
+            'match' => [] !== $matchable['listed'] || (([] !== $left || null !== $closure) && [] !== $matchable['direct']),
             'close' => [] !== $left,
             'reopen' => null !== $closure && !$isMoved,
         ], static fn (bool $offered): bool => $offered));

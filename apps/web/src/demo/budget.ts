@@ -26,6 +26,8 @@ export interface CostLine {
   rate: number | null;
   /** sc-163895: the sample menu a From the menu line reads. */
   menu?: MenuSampleKey;
+  /** The Staff line once the event's staff pay is erased: it counts nothing. */
+  erased?: true;
 }
 
 export const COST_LINES: readonly CostLine[] = [
@@ -41,10 +43,15 @@ export const COST_LINES: readonly CostLine[] = [
   { id: 'shuttle', name: 'Guest shuttle', category: 'transport', basis: 'fixed', rate: null },
 ];
 
+/** Nothing is left to count once the only cost is erased staff pay. */
+export const onlyErased = (lines: readonly CostLine[]): boolean =>
+  lines.length > 0 && lines.every((line) => line.erased);
+
 export type LineState = 'priced' | 'notPriced' | 'nothingYet';
 
 export function lineState(line: CostLine): LineState {
   if (line.rate == null) return 'notPriced';
+  if (line.erased) return 'nothingYet';
   if (line.basis === 'perTable' && TABLES === 0) return 'nothingYet';
 
   return 'priced';

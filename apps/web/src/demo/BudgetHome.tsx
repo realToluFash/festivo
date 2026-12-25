@@ -31,6 +31,7 @@ import {
   dueList,
   LOCALE,
   lineState,
+  onlyErased,
   money,
   overdue,
   owed,
@@ -53,6 +54,7 @@ import {
   fieldsWrong,
   headsOf,
   lineAmounts,
+  isStaffErased,
   linesOf,
   markupProblem,
   minorOf,
@@ -99,6 +101,9 @@ import {
 } from './menuLine.ts';
 import { MenuLine } from './MenuLine.tsx';
 import { STAFF_OPENED, StaffLine } from './StaffLine.tsx';
+import { ERASED_BOOK, ERASED_ONLY_BOOK, erasedPayerNames, served } from './payers.ts';
+import { toMinor } from '../routes/app/events/payersArea.ts';
+import { STAFF_ERASED } from './staffingErased.ts';
 import {
   type SwitchRefusal,
   EMPTIED_AFTER_MS,
@@ -232,7 +237,15 @@ const LIVE_WORDS: Readonly<Record<string, string>> = {
   margin_live: 'Julien Moreau changed Photography’s markup to 25%, so the margin went up by £240.',
 };
 
-const LISTED = ['ceiling_saved', 'ceiling_categories_only', 'ceiling_cleared_one'];
+const LISTED = [
+  'ceiling_saved',
+  'ceiling_categories_only',
+  'ceiling_cleared_one',
+  'staff_erased',
+  'staff_erased_range',
+  'staff_erased_no_line',
+  'staff_erased_only',
+];
 const MARGIN_HOME = [
   'margin',
   'margin_zero_price',
@@ -569,6 +582,8 @@ export function BudgetHomeContent({
   const sum = sumLines(plain, heads);
   const wholeCeiling =
     ceilings.whole == null ? null : ceilingOf('whole', ceilings.whole, plain, heads);
+  const staffErased = lines.some((one) => one.erased);
+  const staffOnly = onlyErased(lines);
   const due = dueList(payments, vendorName);
   const next = due[0] ?? null;
 
@@ -578,7 +593,7 @@ export function BudgetHomeContent({
         <TextAction label="Add a cost" before="plus" onClick={() => setDialog('addCost')} />
         {!empty && (
           <>
-            {(enterprise || free) && holdsMargin && !readOnly && (
+            {(enterprise || free) && holdsMargin && !readOnly && !staffErased && (
               <TextAction
                 label={margin || marginLocked ? 'Hide margin' : 'See margin'}
                 onClick={() => setMarginFace((now) => !now)}
@@ -640,12 +655,14 @@ export function BudgetHomeContent({
             flash != null
           }
           tagsWashed={ceilingLive}
-          ceiling={wholeCeiling?.state ?? null}
+          ceiling={staffErased ? null : (wholeCeiling?.state ?? null)}
           next={next}
           step={live && !readOnly}
           early={payments.length === 0 && sum.notPriced > 0}
+          staffErased={staffErased}
+          staffOnly={staffOnly}
           ceilingLine={
-            wholeCeiling == null || ceilings.whole == null
+            staffErased || wholeCeiling == null || ceilings.whole == null
               ? null
               : ceilingSentence(wholeCeiling.settled, wholeCeiling.ifAll, ceilings.whole)
           }
@@ -772,7 +789,7 @@ export function BudgetHomeContent({
                   onChange={() => setDialog('ceiling')}
                 />
                 <AgainstPlan lines={plain} payments={payments} />
-                <WhoIsPaying />
+                <WhoIsPaying erased={staffErased} none={staffOnly} />
                 {vendorsQuoted}
                 <FromOtherEvents onSave={() => setDialog('save')} />
               </>
@@ -927,6 +944,8 @@ function SummaryCard({
   next,
   step,
   early,
+  staffErased,
+  staffOnly,
   ceilingLine,
   onMark,
   onPrice,
@@ -940,6 +959,8 @@ function SummaryCard({
   next: Payment | null;
   step: boolean;
   early: boolean;
+  staffErased: boolean;
+  staffOnly: boolean;
   ceilingLine: string | null;
   onMark: (payment: Payment) => void;
   onPrice: () => void;
@@ -953,24 +974,31 @@ function SummaryCard({
       : [{ mark: <DashedMark glass />, word: W.notPricedCount(sum.notPriced) }]),
   ];
 
+  const coming = (n: number) => (staffErased ? STAFF_ERASED.coming(n) : `${n} coming`);
+  const perHeadOf = (minor: number, heads: number) =>
+    staffOnly ? STAFF_ERASED.notCounted : whole(Math.round(minor / heads));
+
   return (
     <BudgetCard event={event} label={W.budget}>
       <GlassTags tags={tags} washed={tagsWashed} />
-      <Figure flash={washed}>{wholeRange(sum.settled, sum.ifAll)}</Figure>
-      <OnCard>{figureLine(sum.settled, sum.ifAll)}</OnCard>
+      <Figure flash={washed}>
+        {staffOnly ? STAFF_ERASED.notCounted : wholeRange(sum.settled, sum.ifAll)}
+      </Figure>
+      {!staffOnly && <OnCard>{figureLine(sum.settled, sum.ifAll)}</OnCard>}
+      {staffErased && <OnCard>{STAFF_ERASED.excludes}</OnCard>}
       <CardPairs
         pairs={[
           heads.coming === 0
             ? { label: 'Per head, settled', figure: 'No figure yet', sub: 'Nobody has said yes' }
             : {
                 label: 'Per head, settled',
-                figure: whole(Math.round(sum.settled / heads.coming)),
-                sub: `${heads.coming} coming`,
+                figure: perHeadOf(sum.settled, heads.coming),
+                sub: coming(heads.coming),
               },
           {
             label: 'Per head, if all come',
-            figure: whole(Math.round(sum.ifAll / heads.ifAllCome)),
-            sub: `${heads.ifAllCome} coming`,
+            figure: perHeadOf(sum.ifAll, heads.ifAllCome),
+            sub: coming(heads.ifAllCome),
           },
         ]}
       />
@@ -1088,8 +1116,9 @@ function categoryTag(
   heads: Heads,
 ): ReactNode {
   const ceiling = ceilings[category];
+  const erased = lines.some((one) => one.erased && one.category === category);
 
-  return ceiling == null ? undefined : (
+  return ceiling == null || erased ? undefined : (
     <StateTag state={ceilingOf(category, ceiling, lines, heads).state} />
   );
 }
@@ -1165,12 +1194,24 @@ function Costs({
                   opened === one.id ? (
                     <OpenedFixedLine
                       name={one.name}
-                      sentence={one.basis === 'fromMenu' ? MW.opened : STAFF_OPENED}
+                      sentence={
+                        one.basis === 'fromMenu'
+                          ? MW.opened
+                          : one.erased
+                            ? STAFF_ERASED.line
+                            : STAFF_OPENED
+                      }
+                      {...(one.erased
+                        ? {
+                            whoPays: erasedPayerNames(
+                              onlyErased(lines) ? ERASED_ONLY_BOOK : ERASED_BOOK,
+                            ),
+                          }
+                        : { onRemove: removeOf(one) })}
                       onCancel={() => {
                         setBackTo(one.id);
                         onClose();
                       }}
-                      onRemove={removeOf(one)}
                     />
                   ) : one.basis === 'perStaffHour' ? (
                     <StaffLine
@@ -1382,9 +1423,12 @@ function OpenedCost({
                   lines={[
                     `${money(quote.amount)} for ${quote.lineIds.map((id) => lines.find((one) => one.id === id)?.name ?? id).join(' and ')}`,
                   ]}
-                  to={budgetAt(KEEPS_VIEWER.has(first) ? first : undefined, {
-                    vendor: quote.vendorId,
-                  })}
+                  to={budgetAt(
+                    KEEPS_VIEWER.has(first) || isStaffErased(first) ? first : undefined,
+                    {
+                      vendor: quote.vendorId,
+                    },
+                  )}
                 />
               </li>
             )}
@@ -1402,7 +1446,12 @@ function OpenedCost({
                         : `${payers.map((one) => one.name).join(' and ')}, half each`}
                   </span>
                 </span>
-                <Link className="desk-text" to={budgetAt('choose_one')}>
+                <Link
+                  className="desk-text"
+                  to={budgetAt(
+                    lines.some((one) => one.erased) ? 'choose_staff_erased' : 'choose_one',
+                  )}
+                >
                   Choose who pays
                 </Link>
               </div>
@@ -1439,7 +1488,7 @@ function warningOf(
   const changed = lines.map((one) => (one.id === line.id ? { ...one, rate } : one));
   const said = whole(rate);
   const over = (what: string, ceiling: number | undefined, mine: readonly CostLine[]) => {
-    if (ceiling == null) return null;
+    if (ceiling == null || mine.some((one) => one.erased)) return null;
     const next = sumLines(mine, heads);
     const figure =
       next.settled > ceiling
@@ -1801,14 +1850,23 @@ function CeilingBlock({
           {set.map((key) => {
             const amount = ceilings[key] ?? 0;
             const now = ceilingOf(key, amount, lines, heads);
+            const erased = lines.some(
+              (one) => one.erased && (key === 'whole' || one.category === key),
+            );
 
             return (
               <li key={key}>
                 <BudgetRow
                   title={`${ceilingName(key)} · ${whole(amount)}`}
-                  lines={[ceilingSentence(now.settled, now.ifAll, amount)]}
-                  lead={<RingMark state={now.state} />}
-                  end={<StateTag state={now.state} />}
+                  lines={[
+                    erased ? STAFF_ERASED.ceiling : ceilingSentence(now.settled, now.ifAll, amount),
+                  ]}
+                  {...(erased
+                    ? {}
+                    : {
+                        lead: <RingMark state={now.state} />,
+                        end: <StateTag state={now.state} />,
+                      })}
                   washed={washed}
                 />
               </li>
@@ -1830,10 +1888,15 @@ function AgainstPlan({
   lines: readonly CostLine[];
   payments: readonly Payment[];
 }) {
-  const figures = plan(lines, QUOTES, payments);
+  const figures = plan(lines, onlyErased(lines) ? [] : QUOTES, payments);
   const notPriced = lines.filter((one) => lineState(one) === 'notPriced').length;
+  const planned = onlyErased(lines)
+    ? STAFF_ERASED.excludes
+    : lines.some((one) => one.erased)
+      ? STAFF_ERASED.planned(W.notPricedCount(notPriced))
+      : W.notPricedCount(notPriced);
   const rows: readonly [string, string, number][] = [
-    ['Planned', W.notPricedCount(notPriced), figures.planned],
+    ['Planned', planned, figures.planned],
     ['Committed', 'What the vendors quoted', figures.committed],
     ['Paid', count(payments.filter((one) => one.paid != null).length, 'marked paid'), figures.paid],
     ['Still to pay', count(payments.filter(owed).length, 'scheduled'), figures.stillToPay],
@@ -1847,8 +1910,22 @@ function AgainstPlan({
             <BudgetRow
               title={name}
               lines={[said]}
-              end={<Amount value={whole(amount)} />}
-              to={budgetAt('plan')}
+              end={
+                <Amount
+                  value={
+                    name === 'Planned' && onlyErased(lines)
+                      ? STAFF_ERASED.notCounted
+                      : whole(amount)
+                  }
+                />
+              }
+              to={budgetAt(
+                onlyErased(lines)
+                  ? 'plan_staff_erased_only'
+                  : lines.some((one) => one.erased)
+                    ? 'plan_staff_erased'
+                    : 'plan',
+              )}
             />
           </li>
         ))}
@@ -1857,8 +1934,10 @@ function AgainstPlan({
   );
 }
 
-function WhoIsPaying() {
-  const none = noPayer();
+function WhoIsPaying({ erased, none }: { erased: boolean; none: boolean }) {
+  const read = erased ? served(none ? ERASED_ONLY_BOOK : ERASED_BOOK, [], false) : null;
+  const count = read?.payers.length ?? PAYERS.length;
+  const without = read == null ? noPayer().amount : toMinor(read.noPayer.confirmed, 'GBP');
 
   return (
     <Block title="Who is paying">
@@ -1866,8 +1945,10 @@ function WhoIsPaying() {
         <li>
           <BudgetRow
             title="Who is paying"
-            lines={[`${PAYERS.length} payers · ${money(none.amount)} has no payer yet`]}
-            to={budgetAt('payers')}
+            lines={[none ? '1 payer' : `${count} payers · ${money(without)} has no payer yet`]}
+            to={budgetAt(
+              none ? 'payers_staff_erased_only' : erased ? 'payers_staff_erased' : 'payers',
+            )}
           />
         </li>
       </Rows>
@@ -2024,7 +2105,8 @@ function AddCostDialog({
   const basisRef = useRef<HTMLInputElement>(null);
   const rateRef = useRef<HTMLInputElement>(null);
   const id = useId();
-  const taken = staff || refused || lines.some((one) => one.basis === 'perStaffHour');
+  const erased = isStaffErased(first);
+  const taken = !erased && (staff || refused || lines.some((one) => one.basis === 'perStaffHour'));
   const problems = {
     what: whatProblem(what),
     category: category === '' ? 'Choose a category.' : null,
@@ -2158,7 +2240,7 @@ function AddCostDialog({
         >
           <legend className="desk-label">How it is counted</legend>
           <ul className="desk-rows">
-            {BASES.map((one, index) => {
+            {BASES.filter((one) => !erased || one.key !== 'perStaffHour').map((one, index) => {
               const menu = one.key === 'fromMenu';
               const off = (taken && one.key === 'perStaffHour') || (menu && menuOn != null);
               const said = menu

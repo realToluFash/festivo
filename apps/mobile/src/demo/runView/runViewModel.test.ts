@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type RunItem,
+  type Track,
   clockOf,
   collisionsOf,
   expected,
@@ -207,5 +208,30 @@ describe('two items under way at once', () => {
     const track = run.tracks.find((one) => one.id === 'hall');
     if (track == null) throw new Error('no hall');
     expect(trackView(track, run.clock).now.map((row) => row.item.id)).toEqual(['welcome']);
+  });
+});
+
+describe('a skipped item, and a refused Start (sc-206777)', () => {
+  it('keeps the owner of an item skipped on an ordinary event, with no start time', () => {
+    const run = runAt('skipped');
+    const row = trackView(
+      run.tracks.find((one) => one.id === 'hall') as Track,
+      run.clock,
+    ).rows.find((one) => one.item.id === 'speeches');
+
+    expect(row?.item).toMatchObject({ phase: 'skipped', owner: 'Ifeoma Nduka' });
+    expect(row?.second).toBeNull();
+  });
+
+  it('refuses Start only once it is pressed on an item someone else started', () => {
+    const run = runAt('ownersRefused');
+    const after = startItem(run, 'hall', 'lastSong');
+
+    expect(run.refused).toBeNull();
+    expect(after.refused).toBe('This item has already started.');
+    expect(
+      after.tracks.find((one) => one.id === 'hall')?.items.find((one) => one.id === 'lastSong'),
+    ).toMatchObject({ phase: 'now', started: '10:14' });
+    expect(finishItem(after, 'hall', 'lastSong').refused).toBeNull();
   });
 });

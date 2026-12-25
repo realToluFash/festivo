@@ -138,6 +138,8 @@ export interface Problem {
   archived?: boolean;
   /** On a schedule item's `precondition_failed`: the item as it is stored now, which `asScheduleItem` reads (sc-3893). */
   current?: unknown;
+  /** On 409 `schedule_source_changed` (sc-206154): the preview as it is now, read with `asEarlierSchedule`. */
+  preview?: unknown;
   /** On `covered_records_changed`: Their data as a guest's request covers it now, which `asTheirDataPage` reads (sc-30193). */
   page?: unknown;
   /** On `terms_not_accepted` (sc-158263): the effective date of the Terms in force, YYYY-MM-DD, which a press accepts by sending it back. */

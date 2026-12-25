@@ -31,12 +31,12 @@ import { CopyCut, copyCutOf } from '../messages/CopyCut.ts';
 import { messagesStateOf } from '../messages/MessagesModel.ts';
 import { seatingStateOf } from '../seating/SeatingModel.ts';
 import { guestsFromOf, guestsStateOf } from '../guests/GuestsModel.ts';
-import { budgetStateOf } from '../budget/BudgetModel.ts';
+import { budgetStateOf, isStaffPayErased } from '../budget/BudgetModel.ts';
 import { costsStateIn, costsStateOf } from '../costs/CostsModel.ts';
 import { WEDDING } from '../budget/BudgetSample.ts';
 import { briefingStateOf } from '../briefing/briefingModel.ts';
 import { shiftStateOf } from '../shiftNotices/shiftNoticesModel.ts';
-import { rosterStateOf } from '../staffLink/StaffRosterModel.ts';
+import { isStaffErased, rosterStateOf } from '../staffLink/StaffRosterModel.ts';
 import { cardStateOf } from '../people/PeopleCardModel.ts';
 import { areaOf, sampleEvent } from './EventsSample.ts';
 import { say } from './EventsWords.ts';
@@ -254,10 +254,12 @@ export function EventRoute() {
   const state =
     noBudget || noStaff
       ? 'more'
-      : eventStateBeside(
-          params.state,
-          messages ?? (costs == null ? null : costsStateIn(params.state)),
-        );
+      : isStaffErased(staff) || isStaffPayErased(budget)
+        ? 'finished'
+        : eventStateBeside(
+            params.state,
+            messages ?? (costs == null ? null : costsStateIn(params.state)),
+          );
   const guests = area === 'guests' ? guestsStateOf(params.state) : null;
   const people = cardStateOf(params.people);
   const origin = params.id === CREATED_ID ? originStateOf(params.state) : null;

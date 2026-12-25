@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\AuditLog;
 
+use App\Audit\AuditRetention;
 use App\Enum\AuditType;
 use App\Http\Exception\ApiException;
 use App\Repository\AuditFilter;
-use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Regex;
@@ -16,8 +16,6 @@ use Symfony\Component\Uid\Uuid;
 /** The filters a reader chose, read as they meant them: From and To are days in their zone, and nothing is older than the 365 days kept before the moment they asked. */
 final readonly class AuditFilters
 {
-    public const string KEPT_FOR = 'P365D';
-
     private const string DAY = '/^\d{4}-\d{2}-\d{2}$/';
 
     /** @param array<string, string> $asked person, type, event, from and to */
@@ -35,7 +33,7 @@ final readonly class AuditFilters
 
         return new AuditFilter(
             $organisationId,
-            $at->setTimezone($utc)->sub(new DateInterval(self::KEPT_FOR)),
+            AuditRetention::cutoff($at),
             self::uuid($asked['person'] ?? null, 'person'),
             null === $type ? null : AuditType::tryFrom($type) ?? throw ApiException::validation([['propertyPath' => 'type', 'message' => 'audit.invalid_filter', 'code' => 'invalid_choice']]),
             self::uuid($asked['event'] ?? null, 'event'),

@@ -352,7 +352,8 @@ RESTORE_KEY=… RESTORE_SECRET=… deploy/restore.sh <YYYY-MM-DD> <identity file
 3. Drops the database and restores the backup into a new one.
 4. Runs the migrations, then `app:replay-deletions`, then every `app:prune-*` and `app:erase-*` in
    `services/api/config/crontab`, read from the API image about to serve, so nothing whose window has closed
-   (sc-3592, sc-68) and no guest or staff contact whose erasure is due is served again. Then
+   (sc-3592, sc-68), no guest or staff contact whose erasure is due and no audit entry past its 365 days
+   (sc-206776) is served again. Then
    `app:replay-guest-erasures`.
 5. Starts what it stopped and waits for every health check.
 
@@ -379,7 +380,7 @@ logged by its key at error level, and the rest are discarded as usual. It covers
 | An enquiry an Owner or Admin deleted (sc-31235)                    | `deletions/`      | `app:replay-deletions`      |
 | A guest taken off a list (sc-3774)                                 | `deletions/`      | `app:replay-deletions`      |
 | A companion removed by editing their guest (sc-156285)             | `deletions/`      | `app:replay-deletions`      |
-| A team invitation erased unaccepted (sc-206888)                    | `deletions/`      | `app:replay-deletions`      |
+| A team invitation erased unaccepted, with its emails (sc-206888)   | `deletions/`      | `app:replay-deletions`      |
 | A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/` | `app:replay-guest-erasures` |
 
 `app:replay-deletions` (sc-156088) leaves each thing as its latest entry says it stood. An

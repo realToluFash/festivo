@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Guest\Export\CsvFile;
 use App\Domain\Guest\Headcount\HeadcountCalculator;
 use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Guest\TheirData\Model\RequestStart;
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
+use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AssistantInteraction;
@@ -26,6 +28,8 @@ use App\Entity\SeatingTable;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\EventRole;
+use App\Enum\GuestChannel;
+use App\Enum\GuestSuppressionReason;
 use App\Enum\MealAnswerKind;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
@@ -65,6 +69,8 @@ final class TheirDataTest extends ApiTestCase
     private const string EMAIL = 'adaeze@example.com';
 
     private const string MOBILE = '+2348031234567';
+
+    private const array AGREEMENT_COLUMNS = ['guest_id', 'recorded_at', 'source', 'how', 'label', 'line', 'language'];
 
     private User $owner;
 
@@ -250,6 +256,62 @@ final class TheirDataTest extends ApiTestCase
         self::assertStringContainsString($adaeze . ',allergen,peanuts', $zip['needs.csv'] ?? '');
         self::assertArrayHasKey('messages.csv', $zip);
         self::assertArrayHasKey('opt_outs.csv', $zip);
+    }
+
+    #[Test]
+    public function anExportHoldsEachWhatsAppAgreementOfTheCoveredGuestsEvenAfterAnOptOut(): void
+    {
+        $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, '0803 123 4567');
+        $this->agreement($adaeze, '2026-09-01 08:00:00', 'checkAndSend', null, 'WhatsApp me, please', 'Ìrè Events may write, "now and then"', 'en');
+        $this->agreement($adaeze, '2026-10-01 09:30:00', 'host', 'inWriting');
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::WhatsApp, self::MOBILE, GuestSuppressionReason::OptedOut);
+
+        $zip = $this->archive($adaeze);
+
+        self::assertSame([
+            ['guest_id' => $adaeze, 'recorded_at' => '2026-09-01T08:00:00Z', 'source' => 'checkAndSend', 'how' => null, 'label' => 'WhatsApp me, please', 'line' => 'Ìrè Events may write, "now and then"', 'language' => 'en'],
+            ['guest_id' => $adaeze, 'recorded_at' => '2026-10-01T09:30:00Z', 'source' => 'host', 'how' => 'inWriting', 'label' => null, 'line' => null, 'language' => null],
+        ], $this->agreements($zip));
+        self::assertSame(CsvFile::of([
+            self::AGREEMENT_COLUMNS,
+            [$adaeze, '2026-09-01T08:00:00Z', 'checkAndSend', '', 'WhatsApp me, please', 'Ìrè Events may write, "now and then"', 'en'],
+            [$adaeze, '2026-10-01T09:30:00Z', 'host', 'inWriting', '', '', ''],
+        ]), $zip['whatsapp_consents.csv'] ?? null);
+        self::assertStringContainsString("whatsapp,'" . self::MOBILE . ',', $zip['opt_outs.csv'] ?? '');
+    }
+
+    #[Test]
+    public function anAgreementOnASharedNumberIsExportedOnlyWhileItsOwnGuestIsCovered(): void
+    {
+        $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, '0803 123 4567');
+        $bisi = $this->add($this->party, 'Bisi Adewale', 'bisi@example.com', '0803 123 4567');
+        $this->agreement($adaeze, '2026-09-01 08:00:00', 'host', 'inPerson');
+        $this->agreement($bisi, '2026-09-02 08:00:00', 'host', 'byPhone');
+
+        self::assertSame([$adaeze, $bisi], $this->agreementGuests($this->archive($adaeze)));
+
+        self::service(Connection::class)->executeStatement("UPDATE guests SET mobile = '+2348099999999' WHERE id = :id", ['id' => $bisi]);
+
+        self::assertSame([$adaeze], $this->agreementGuests($this->archive($adaeze)));
+    }
+
+    #[Test]
+    public function aMatchingNumberElsewhereOrOnADetachedAgreementExportsNoRow(): void
+    {
+        $founder = $this->account('other@example.com');
+        $other = self::service(OrganisationFounder::class)->found($founder, 'Elsewhere', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $removed = $this->add($this->wedding, self::ADAEZE, self::EMAIL, '0803 123 4567');
+        $this->agreement($removed, '2026-09-01 08:00:00', 'host', 'inPerson');
+        self::service(Connection::class)->executeStatement('DELETE FROM guests WHERE id = :id', ['id' => $removed]);
+        $again = $this->add($this->wedding, self::ADAEZE, self::EMAIL, '0803 123 4567');
+        $this->agreement($again, '2026-09-02 08:00:00', 'host', 'inPerson', organisation: $other);
+        self::assertSame(1, $this->rows('guest_whatsapp_consents WHERE guest_id IS NULL'));
+
+        $zip = $this->archive($again);
+
+        self::assertSame([], $this->agreements($zip));
+        self::assertSame(CsvFile::of([self::AGREEMENT_COLUMNS]), $zip['whatsapp_consents.csv'] ?? null);
     }
 
     #[Test]
@@ -606,6 +668,52 @@ final class TheirDataTest extends ApiTestCase
         self::assertSame(202, $this->statusCode(), Json\encode($body));
 
         return $this->page('guest', $guest, $as);
+    }
+
+    /** @return array<string, string> */
+    private function archive(string $guest): array
+    {
+        $zip = $this->download($this->owner, Type\string()->coerce($this->exportOf($this->ask($guest))['id']));
+        self::assertSame(200, $this->statusCode());
+
+        return $zip;
+    }
+
+    /**
+     * @param array<string, string> $zip
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function agreements(array $zip): array
+    {
+        return Type\shape(['whatsapp_consents' => Type\vec(Type\dict(Type\string(), Type\mixed()))], true)->coerce(Json\decode($zip['their-data.json'] ?? ''))['whatsapp_consents'];
+    }
+
+    /**
+     * @param array<string, string> $zip
+     *
+     * @return list<mixed>
+     */
+    private function agreementGuests(array $zip): array
+    {
+        return Vec\map($this->agreements($zip), static fn (array $row): mixed => $row['guest_id']);
+    }
+
+    private function agreement(string $guest, string $at, string $source, ?string $how, ?string $label = null, ?string $line = null, ?string $language = null, ?Organisation $organisation = null): void
+    {
+        self::service(Connection::class)->insert('guest_whatsapp_consents', [
+            'id' => Uuid::v7()->toRfc4122(),
+            'organisation_id' => ($organisation ?? $this->organisation)->getId()->toRfc4122(),
+            'number_hash' => self::service(GuestSuppressions::class)->hashOf(self::MOBILE),
+            'guest_id' => $guest,
+            'source' => $source,
+            'how' => $how,
+            'recorded_by_name' => 'host' === $source ? 'Person' : null,
+            'label' => $label,
+            'line' => $line,
+            'language' => $language,
+            'recorded_at' => $at,
+        ]);
     }
 
     /** @return array<string, mixed> */

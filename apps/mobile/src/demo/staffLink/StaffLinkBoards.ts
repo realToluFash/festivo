@@ -112,6 +112,12 @@ const ROSTER: readonly (readonly [string, string, string])[] = [
   ['Nobody on the staff, texting on', 'Neither the button nor a summary', 'smsEmpty'],
   ['Stopped texts', 'Chinedu reads Stopped texts; Text links to 4', 'stopped'],
   ['Texting, without staff.manage', 'No Text links to {n}', 'smsReadOnly'],
+  [
+    'The event’s staffing erased',
+    'No names or rows, and never Nobody on the staff yet; Hours worked opens the total',
+    'staffErased',
+  ],
+  ['Staffing erased, without staff.manage', 'The same words', 'staffErasedReadOnly'],
 ];
 
 export const STAFF_ROSTER_BOARDS = ROSTER.map(([title, what, state]) => ({

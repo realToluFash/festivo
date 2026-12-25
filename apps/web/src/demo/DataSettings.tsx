@@ -1,6 +1,7 @@
 import { DemoBell } from './DemoBell.tsx';
 import { formattingLocale } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import {
@@ -21,6 +22,8 @@ import {
   TitleRow,
 } from '../components/SettingsParts.tsx';
 import { focusWhenFree } from '../layers.ts';
+import { dataControlPath } from './dataControl.ts';
+import { EXPORT_WORDS } from './exportData.ts';
 import {
   DATA_WORDS as W,
   type DataPage,
@@ -175,7 +178,22 @@ export function DataSettings({
                   }
             }
           />
-          {page.run.length > 0 && <p className="desk-foot">{fixed ? W.exportFirst : W.holdFoot}</p>}
+          {page.run.length > 0 && !fixed && <p className="desk-foot">{W.holdFoot}</p>}
+          {fixed && page.run.some((one) => one.due !== 'staff') && (
+            <p className="desk-foot">{W.exportFirst}</p>
+          )}
+          {fixed && page.run.some((one) => one.due === 'staff' || one.due === 'both') && (
+            <>
+              <p className="desk-foot">{W.staffGone}</p>
+              <p className="desk-foot">{viewer.owns ? W.staffOwner : W.staffAdmin}</p>
+              {viewer.owns && (
+                <Link className="desk-text" to={dataControlPath('export', viewer)}>
+                  {EXPORT_WORDS.title}
+                  <Glyph name="chevron" size={16} weight={2.4} />
+                </Link>
+              )}
+            </>
+          )}
         </section>
       )}
       {(!locked || kept) && page.held.length > 0 && (
@@ -376,7 +394,13 @@ function NextRun({
     <ul className="desk-rows">
       {run.map((event) => (
         <li key={event.id} className="desk-row">
-          <RowWords title={event.name} lines={[endedWords(event, zone, locale)]} />
+          <RowWords
+            title={event.name}
+            lines={[
+              endedWords(event, zone, locale),
+              ...(event.due == null ? [] : [W.due[event.due]]),
+            ]}
+          />
           {onHold != null && (
             <button
               type="button"

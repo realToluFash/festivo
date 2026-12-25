@@ -2,6 +2,7 @@ import { DemoBell } from './DemoBell.tsx';
 import { DemoOffline } from './DemoOffline.tsx';
 import { type Provider as ApiProvider } from '@soirely/api-client';
 import { formatTimeOfDay, formattingLocale } from '@soirely/domain';
+import i18next from 'i18next';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -60,9 +61,8 @@ import {
   SetupDialog,
 } from '../components/SecurityDialogs.tsx';
 import { afterSending } from './account.ts';
-import { PreviewPasswordDialog } from './PreviewPassword.tsx';
 import { PreviewWords } from './PreviewWords.tsx';
-import { PREVIEW_WRONG, proveWords } from './previewWords.ts';
+import { proveWords } from './previewWords.ts';
 import {
   sampleActivate,
   sampleBegin,
@@ -583,7 +583,9 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
               you.email,
             ).lead
           }
-          {...(start.preview && { wrong: PREVIEW_WRONG.en['waysCard.passwordWrong'] })}
+          {...(start.preview && {
+            wrong: i18next.getFixedT('en')('waysCard.passwordWrongPreview'),
+          })}
           onClose={() => setDialog(null)}
           onPassed={() =>
             dialog.purpose != null && setDialog(factorStep(dialog.purpose, dialog.provider))
@@ -644,7 +646,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
       )}
       {dialog?.kind === 'change' && start.preview && (
         <PreviewWords>
-          <PreviewPasswordDialog
+          <ChangePasswordDialog
             start={dialog}
             email={you.email}
             change={(current, next) => sampleChange(current, next, others)}
