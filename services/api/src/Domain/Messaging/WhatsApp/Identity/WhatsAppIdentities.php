@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\WhatsApp\Identity;
 
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
+use App\Domain\Messaging\Interfaces\NumberWhatsAppIdsInterface;
 use App\Domain\Messaging\WhatsApp\Identity\Model\WhatsAppUserId;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
@@ -12,22 +13,31 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use LogicException;
+use Psl\Dict;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\Uid\Uuid;
 
-/** Which guest number a WhatsApp ID stands for (sc-206510): learnt only from Meta's receipts on messages to guests, and until then the ID's STOP is kept for it. */
+/** Which number a WhatsApp ID stands for (sc-206510): learnt only from Meta's receipts, and until then the ID's STOP is kept for it. An ID known only from a scope's own messages, such as cue texts, stops them and speaks for no guest (sc-206843). */
 final readonly class WhatsAppIdentities
 {
+    /** Longer than the 7 days Meta goes on sending a webhook that got no answer. */
+    private const int HANDLED_DAYS = 30;
+
     public function __construct(
         private Connection $connection,
         private WhatsAppPortfolios $portfolios,
         private WhatsAppConsents $whatsAppConsents,
         private ClockInterface $clock,
+        /** @var iterable<NumberWhatsAppIdsInterface> */
+        #[AutowireIterator(NumberWhatsAppIdsInterface::TAG)]
+        private iterable $numberWhatsAppIds,
         #[SensitiveParameter]
         #[Autowire('%env(GUEST_COMPLAINT_KEY)%')]
         private string $key,
@@ -47,6 +57,8 @@ final readonly class WhatsAppIdentities
         );
 
         if (false === $finished) {
+            $this->learnOutsideGuests($userId, $messageId, $number);
+
             return;
         }
 
@@ -78,14 +90,11 @@ final readonly class WhatsAppIdentities
                 ['sent' => Types::DATETIME_IMMUTABLE],
             );
 
-            $stopped = $this->connection->fetchOne(
-                'DELETE FROM whatsapp_pending_stops WHERE portfolio = :portfolio AND user_id_hash = :hash RETURNING stopped_at',
-                ['portfolio' => $userId->portfolio, 'hash' => $this->hashOf($userId)],
-            );
-
-            if (false !== $stopped) {
-                $this->whatsAppConsents->stopEverywhere($number, new DateTimeImmutable(Type\string()->coerce($stopped)));
+            foreach ($this->numberWhatsAppIds as $ids) {
+                $ids->retireOlder($userId, $number, $sentAt);
             }
+
+            $this->applyKept($userId, $number);
         });
     }
 
@@ -120,9 +129,14 @@ final readonly class WhatsAppIdentities
                 ['portfolio' => $current->portfolio, 'previous' => $previous?->id, 'current' => $current->id, 'number' => $number, 'at' => $at],
                 ['at' => Types::DATETIME_IMMUTABLE],
             );
+
+            foreach ($this->numberWhatsAppIds as $ids) {
+                $ids->changed($previous, $current, $number, $at);
+            }
         });
     }
 
+    /** The guests' number, which the ID may speak for: never one known only from a scope's own messages. */
     public function numberOf(WhatsAppUserId $userId): ?string
     {
         $number = $this->connection->fetchOne(
@@ -159,16 +173,28 @@ final readonly class WhatsAppIdentities
         return $this->changedSince($userId, $number, new DateTimeImmutable(Type\string()->coerce($delivery['finished_at']))) ? null : $number;
     }
 
-    /** @return ?string the number the STOP was applied to, or null when it is kept until a receipt names one */
-    public function stop(WhatsAppUserId $userId, DateTimeImmutable $at): ?string
+    /** @return ?string the guests' number, as `numberOf`: the STOP may have been applied to others, or kept until a receipt names one */
+    public function stop(WhatsAppUserId $userId, ?string $messageId, DateTimeImmutable $at): ?string
     {
-        return $this->connection->transactional(function () use ($userId, $at): ?string {
+        return $this->connection->transactional(function () use ($userId, $messageId, $at): ?string {
             $this->lock([$this->hashOf($userId)]);
             $number = $this->numberOf($userId);
 
-            if (null !== $number) {
-                $this->whatsAppConsents->stopEverywhere($number, $at);
+            if (!$this->handlesFirst($userId, $messageId)) {
+                return $number;
+            }
 
+            $numbers = Vec\filter_nulls([$number]);
+
+            foreach ($this->numberWhatsAppIds as $ids) {
+                $numbers = [...$numbers, ...$ids->numbersOf($userId)];
+            }
+
+            foreach (Dict\unique($numbers) as $stopped) {
+                $this->whatsAppConsents->stopEverywhere($stopped, $at);
+            }
+
+            if ([] !== $numbers) {
                 return $number;
             }
 
@@ -204,6 +230,62 @@ final readonly class WhatsAppIdentities
         );
     }
 
+    private function learnOutsideGuests(WhatsAppUserId $userId, string $messageId, string $number): void
+    {
+        foreach ($this->numberWhatsAppIds as $ids) {
+            $sentAt = $ids->sentAt($messageId, $number);
+
+            if (null === $sentAt) {
+                continue;
+            }
+
+            $this->connection->transactional(function () use ($ids, $userId, $messageId, $number, $sentAt): void {
+                $this->lock([$this->hashOf($userId)]);
+                $this->lock([$userId->portfolio . ':' . $number]);
+
+                if (!$this->changedSince($userId, $number, $sentAt)
+                    && !Iter\any($this->conflicts($userId, $number), static fn (DateTimeImmutable $verified): bool => $verified >= $sentAt)
+                    && $ids->link($userId, $messageId, $number, $sentAt)
+                ) {
+                    $this->applyKept($userId, $number);
+                }
+            });
+        }
+    }
+
+    private function applyKept(WhatsAppUserId $userId, string $number): void
+    {
+        $stopped = $this->connection->fetchOne(
+            'DELETE FROM whatsapp_pending_stops WHERE portfolio = :portfolio AND user_id_hash = :hash RETURNING stopped_at',
+            ['portfolio' => $userId->portfolio, 'hash' => $this->hashOf($userId)],
+        );
+
+        if (false !== $stopped) {
+            $this->whatsAppConsents->stopEverywhere($number, new DateTimeImmutable(Type\string()->coerce($stopped)));
+        }
+    }
+
+    /** False for a STOP Meta sends again: the first may have erased the link that matched it. */
+    private function handlesFirst(WhatsAppUserId $userId, ?string $messageId): bool
+    {
+        if (null === $messageId || '' === $messageId) {
+            return true;
+        }
+
+        $now = $this->clock->now();
+        $this->connection->executeStatement(
+            'DELETE FROM whatsapp_handled_stops WHERE handled_at < :before',
+            ['before' => $now->modify('-' . self::HANDLED_DAYS . ' days')],
+            ['before' => Types::DATETIME_IMMUTABLE],
+        );
+
+        return 1 === $this->connection->executeStatement(
+            'INSERT INTO whatsapp_handled_stops (message_hash, handled_at) VALUES (:hash, :now) ON CONFLICT (message_hash) DO NOTHING',
+            ['hash' => $this->keyed(Str\format('whatsapp-stop:%s:%s', $userId->portfolio, $messageId)), 'now' => $now],
+            ['now' => Types::DATETIME_IMMUTABLE],
+        );
+    }
+
     private function alreadyVerified(WhatsAppUserId $userId, string $number, DateTimeImmutable $sentAt): bool
     {
         return false !== $this->connection->fetchOne(
@@ -231,22 +313,14 @@ final readonly class WhatsAppIdentities
     /** @return bool false when the receipt conflicts with a link that a message sent as late or later verified */
     private function replaceOlder(WhatsAppUserId $userId, string $number, DateTimeImmutable $sentAt): bool
     {
-        $conflicts = $this->connection->fetchFirstColumn(
-            <<<'SQL'
-                SELECT verified_sent_at FROM whatsapp_identities
-                WHERE portfolio = :portfolio AND ((user_id = :user AND number <> :number) OR (user_id <> :user AND number = :number))
-                SQL,
-            ['portfolio' => $userId->portfolio, 'user' => $userId->id, 'number' => $number],
-        );
+        $conflicts = $this->conflicts($userId, $number);
 
         if ([] === $conflicts) {
             return true;
         }
 
-        foreach ($conflicts as $verified) {
-            if (new DateTimeImmutable(Type\string()->coerce($verified)) >= $sentAt) {
-                return false;
-            }
+        if (Iter\any($conflicts, static fn (DateTimeImmutable $verified): bool => $verified >= $sentAt)) {
+            return false;
         }
 
         $this->connection->executeStatement(
@@ -256,6 +330,21 @@ final readonly class WhatsAppIdentities
         $this->recordChange($userId->portfolio, null, $this->hashOf($userId), $number, $sentAt->modify('-1 second'), null);
 
         return true;
+    }
+
+    /** @return list<DateTimeImmutable> when the message that verified each guest link of the ID to another number, or of the number to another ID, was sent */
+    private function conflicts(WhatsAppUserId $userId, string $number): array
+    {
+        return Vec\map(
+            $this->connection->fetchFirstColumn(
+                <<<'SQL'
+                    SELECT verified_sent_at FROM whatsapp_identities
+                    WHERE portfolio = :portfolio AND ((user_id = :user AND number <> :number) OR (user_id <> :user AND number = :number))
+                    SQL,
+                ['portfolio' => $userId->portfolio, 'user' => $userId->id, 'number' => $number],
+            ),
+            static fn (mixed $verified): DateTimeImmutable => new DateTimeImmutable(Type\string()->coerce($verified)),
+        );
     }
 
     private function recordChange(string $portfolio, ?string $previousHash, string $currentHash, ?string $number, DateTimeImmutable $at, ?string $providerId): bool
@@ -282,10 +371,15 @@ final readonly class WhatsAppIdentities
     /** Case is kept, unlike an address's hash: Meta does not say that two IDs differing only by case are one. */
     private function hashOf(WhatsAppUserId $userId): string
     {
+        return $this->keyed(Str\format('whatsapp:%s:%s', $userId->portfolio, $userId->id));
+    }
+
+    private function keyed(string $value): string
+    {
         if ('' === $this->key) {
             throw new LogicException('GUEST_COMPLAINT_KEY is not set.');
         }
 
-        return \hash_hmac('sha256', Str\format('whatsapp:%s:%s', $userId->portfolio, $userId->id), $this->key);
+        return \hash_hmac('sha256', $value, $this->key);
     }
 }
