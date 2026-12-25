@@ -71,7 +71,29 @@
 }
 
 .bud-card {
+  container: bud-card / inline-size;
   min-height: 200px;
+}
+
+.bud-card > .p6 {
+  display: none;
+}
+
+@container bud-card (width < 560px) {
+  .bud-card > .desk-piece {
+    display: none;
+  }
+}
+
+/* As Settings' summary card: each margin is how far the confetti reaches in from the inner box's right edge. */
+@container bud-card (width >= 560px) {
+  .bud-card-inner > * {
+    max-width: calc(100% - 112px);
+  }
+
+  .bud-card-inner > .desk-glass-tags {
+    max-width: calc(100% - 176px);
+  }
 }
 
 .bud-card-inner {
