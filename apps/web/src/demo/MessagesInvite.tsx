@@ -58,6 +58,8 @@ import { COUNTING_MS, countKeyOf, useCounted } from './messagesCount.ts';
 import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
 import { SendPills, WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { PreviewBar } from './MessagesPreviewBar.tsx';
+import { PreviewHeld } from './MessagesPreviewHeld.tsx';
+import { useFocusKeptInView, useHeldPreview } from './messagesPreviewHeld.ts';
 import { useFooterWords } from './useFooterWords.ts';
 import { useToRowTight } from './toRowRoom.ts';
 import { WholeWords } from './WholeWords.tsx';
@@ -132,6 +134,13 @@ export function InviteCompose() {
   const bones = useRef<ReturnType<typeof setTimeout>>(undefined);
   const waitingForList = draft?.step === 'preview' && draft.invite?.listFails != null;
 
+  const listFailed = draft?.invite?.listFails != null;
+  const first =
+    draft == null || listFailed || counted.count === 0
+      ? null
+      : firstOf(draft.to, event.book.groups);
+  const preview = useHeldPreview(event.state, first?.id ?? null);
+
   useEffect(() => viewed(), [viewed]);
   useEffect(() => {
     latest.current = draft;
@@ -164,8 +173,6 @@ export function InviteCompose() {
   const current = draft;
   const invite = draft.invite;
   const groups = event.book.groups;
-  const listFailed = invite.listFails != null;
-  const first = listFailed || counted.count === 0 ? null : firstOf(draft.to, groups);
   const reaches = !counted.unknown && counted.count !== 0;
   const smsReach = inviteSmsReachOf(draft.to, draft.ticks, draft.closed, groups);
 
@@ -365,7 +372,7 @@ export function InviteCompose() {
             {draft.step === 'write' && (
               <CountHeld plan={event.plan} hold={counted} asking={countKeyOf(draft.to)} />
             )}
-            {first != null && !counted.unknown && <Inset guest={first} />}
+            {first != null && !counted.unknown && <Inset guest={first} waits={preview.waits} />}
             {draft.step === 'check' &&
               (checking ? (
                 <CheckLoading onEscape={edit} />
@@ -423,6 +430,9 @@ export function InviteCompose() {
               focus('preview-edit');
             }}
           />
+          {first != null && !counted.unknown && draft.step === 'check' && (
+            <PreviewHeld name={first.name} preview={preview} onKeyboard={() => focus('check')} />
+          )}
         </>
       )}
     </div>
@@ -445,22 +455,31 @@ function InviteTicks({ draft, onTicks }: { draft: Draft; onTicks: (ticks: Ticks)
   );
 }
 
-function Inset({ guest }: { guest: OneGuest }) {
+function Inset({ guest, waits }: { guest: OneGuest; waits: boolean }) {
   const headId = useId();
+  const part = useRef<HTMLElement>(null);
   const words = invitationLines(guest);
 
+  useFocusKeptInView(part, guest.id, waits);
+
   return (
-    <section className="mgi-inset" aria-labelledby={headId}>
+    <section ref={part} className="mgi-inset" aria-labelledby={headId} aria-busy={waits}>
       <h3 id={headId} className="mgi-inset-head">
         <span className="mgi-inset-name">{MW.invitation}</span>
         {` · ${filled(MW.previewAs, { name: guest.name })}`}
       </h3>
       <div className="mgi-inset-box">
-        <p className="mgi-subject">{words.subject}</p>
-        {words.lines.map((line) => (
-          <p key={line}>{line}</p>
-        ))}
-        <p className="mgi-answers">{ANSWERS.join(' · ')}</p>
+        {waits ? (
+          <p className="mg-bone-text" aria-hidden="true" />
+        ) : (
+          <>
+            <p className="mgi-subject">{words.subject}</p>
+            {words.lines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+            <p className="mgi-answers">{ANSWERS.join(' · ')}</p>
+          </>
+        )}
       </div>
       <p className="mg-tell-hint">{MW.eachLanguage}</p>
     </section>
