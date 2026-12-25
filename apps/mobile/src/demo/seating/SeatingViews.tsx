@@ -29,6 +29,7 @@ import {
   type ChairLayout,
   SEAT_LABEL,
   SEAT_LABEL_SIZE,
+  chairNameLeft,
 } from '../../kit/seatingValueRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type Action, LIST_EMPTY } from './SeatingActs.ts';
@@ -849,7 +850,7 @@ function ListChair({
   const under = layout?.under === true && (own || offered);
   const asked = {
     ...styles.chairAsked,
-    paddingLeft: CHAIR_LEFT + (layout?.label ?? SEAT_LABEL) + tokens.spaceMd,
+    paddingLeft: chairNameLeft(layout),
   };
   return (
     <>

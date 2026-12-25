@@ -31,6 +31,7 @@ import {
   type ChairLayout,
   SEAT_LABEL,
   SEAT_LABEL_SIZE,
+  chairNameLeft,
 } from '../../kit/seatingValueRoom.ts';
 import { placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -655,7 +656,16 @@ function ChairLine({
         )}
       </View>
       {guest != null && (
-        <AccessRequests plan={plan} people={[guest]} onChair style={styles.chairAsked} />
+        <AccessRequests
+          plan={plan}
+          people={[guest]}
+          onChair
+          style={[
+            styles.chairAsked,
+            { paddingLeft: chairNameLeft(layout) },
+            shown && styles.chairAskedChosen,
+          ]}
+        />
       )}
       {shown && (
         <Revealed
@@ -702,7 +712,6 @@ function ChairLine({
 }
 
 const styles = StyleSheet.create({
-  chairAsked: { paddingStart: 62, paddingBottom: tokens.spaceSm },
   listView: { padding: tokens.spaceXl, gap: tokens.spaceLg, backgroundColor: tokens.colorCard },
   grow: { flex: 1, minWidth: 0 },
   chairWord: { flexShrink: 1, minWidth: 0 },
@@ -777,5 +786,12 @@ const styles = StyleSheet.create({
   actionUnder: { alignItems: 'flex-start', paddingLeft: CHAIR_ROW.mark + CHAIR_ROW.gap },
   seatNo: { minWidth: SEAT_LABEL, flexShrink: 0 },
   chairActions: { columnGap: 20, flexWrap: 'wrap', paddingLeft: CHAIR_LEFT },
+  chairAsked: {
+    marginHorizontal: -CHAIR_ROW.reach,
+    paddingRight: CHAIR_ROW.right,
+    paddingBottom: tokens.spaceMd,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  chairAskedChosen: { paddingTop: tokens.spaceSm, paddingBottom: tokens.spaceXs },
   shortRow: { paddingVertical: tokens.spaceSm },
 });

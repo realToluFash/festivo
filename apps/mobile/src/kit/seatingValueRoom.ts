@@ -41,6 +41,11 @@ export interface ChairLayout {
   under: boolean;
 }
 
+/** Where a chair's name starts, so the access needs below it line up with it as the label widens. */
+export function chairNameLeft(layout: ChairLayout | null): number {
+  return CHAIR_LEFT + (layout?.label ?? SEAT_LABEL) + CHAIR_ROW.gap;
+}
+
 /** One layout for every chair of the table, so labels, names and actions line up (sc-207371). The label takes one line where the words beside it still fit whole, or its widest word with the number under it; `under` puts the action below the name where even that leaves too little. Null until measured. */
 export function chairLayout(widths: ChairWidths): ChairLayout | null {
   const { room, label, word, name, action } = widths;
