@@ -38,7 +38,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** Delete guest data after an event (sc-30194): each run erases exactly the events its notice named, less any held since. Until an organisation is first on Enterprise its runs erase at the fixed period, and nothing can be held (sc-150569); a staff trial is not being on Enterprise (sc-165328). A fixed run also erases staffing (sc-206777), each event only of what its notice named. */
+/** Delete guest data after an event (sc-30194): each run erases exactly the events its notice named, less any held since. Until an organisation is first on Enterprise its runs erase at the fixed period, and nothing can be held (sc-150569); a staff trial is not being on Enterprise (sc-165328). A fixed run also erases staffing (sc-206777) and who did what during service (sc-207713), each event only of what its notice named. */
 final readonly class GuestDataRetentions implements EnterpriseSettingInterface
 {
     public const string SUBJECT = 'Organisation';
@@ -299,20 +299,22 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
 
             $guests = $this->runEvents->guestsDue($retention, $runAt);
             $staffing = $this->runEvents->staffingDue($retention, $runAt);
+            $service = $this->runEvents->serviceDue($retention, $runAt);
+            $staff = Vec\unique([...$staffing, ...$service]);
             $erased = [] === $guests ? null : $this->guestErasures->closeEvents($organisation, $guests, $runAt);
 
-            if ([] !== $guests || [] !== $staffing) {
+            if ([] !== $guests || [] !== $staff) {
                 $this->auditor->record(self::RAN, self::SUBJECT, $organisation->getId(), changes: [
-                    'events' => [null, Vec\unique([...$guests, ...$staffing])],
-                    'eventCount' => [null, Iter\count(Vec\unique([...$guests, ...$staffing]))],
+                    'events' => [null, Vec\unique([...$guests, ...$staff])],
+                    'eventCount' => [null, Iter\count(Vec\unique([...$guests, ...$staff]))],
                     'guestCount' => [null, $erased[1] ?? 0],
-                    ...[] === $staffing ? [] : ['staffingEventCount' => [null, Iter\count($staffing)]],
+                    ...[] === $staff ? [] : ['staffingEventCount' => [null, Iter\count($staff)]],
                 ], occurredAt: $runAt);
             }
 
-            if ([] !== $staffing) {
+            if ([] !== $staff) {
                 $this->entityManager->flush();
-                $this->staffingEraser->erase($organisation, $staffing, $runAt);
+                $this->staffingEraser->erase($organisation, $staffing, $service, $runAt);
             }
 
             $noticed = $this->schedule($retention, $runAt);
@@ -370,6 +372,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
             $runAt,
             self::ids(Vec\filter($events, static fn (RunEvent $event): bool => $event->guests)),
             self::ids(Vec\filter($events, static fn (RunEvent $event): bool => $event->staffing)),
+            self::ids(Vec\filter($events, static fn (RunEvent $event): bool => $event->service)),
         );
 
         return [] === $events ? null : [$days, $runAt, $events, !$retention->hasFixedPeriod()];

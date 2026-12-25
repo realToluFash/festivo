@@ -9293,6 +9293,7 @@
     "keysOff": "Os atalhos de uma só tecla estão desativados."
   },
   "service": {
+    "unnamed": "Someone",
     "stage": {
       "toServe": "Por servir",
       "dishing": "A empratar",
@@ -9695,6 +9696,7 @@
         "stationNobody": "Ninguém em {{station}}",
         "stationNobodyLine": "Os pratos estão em comandas por servir",
         "paused": "O tabuleiro de {{waiter}} está em pausa",
+        "pausedUnnamed": "The tray is paused",
         "pausedLine": "{{table}} · em pausa por {{lead}}",
         "giveTo": "Passar a…",
         "team": "Equipa"
@@ -13100,6 +13102,11 @@
     "dueStaff": "Dados da equipa",
     "fixedSays": "Os dados dos convidados e da equipa são eliminados {{period}} após o fim do evento",
     "staffGone": "São eliminados os nomes, as horas e a remuneração de cada membro da equipa, bem como os nomes das pessoas responsáveis pelos itens do programa. O total de horas só é conservado se não permitir identificar quem trabalhou.",
+    "staffServiceGone": "Staff data includes staff names, each person’s hours and pay, names assigned to schedule items and records of who did what during service. This includes who handled guest requests, plates, trays and run-outs. We keep the event’s total hours worked only if it cannot reveal who worked. The service history stays, including times and reasons.",
+    "serviceReport": "To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.",
+    "noServiceReport": "There is no service report to download. We will still erase the staff names recorded for this event.",
+    "openServiceReport": "How service went",
+    "openServiceReportLabel": "How service went, {{event}}",
     "staffOwner": "Para guardar os registos da equipa, exporte todos os dados antes da eliminação. Pode descarregar o ficheiro uma só vez, nas 24 horas seguintes à sua preparação.",
     "staffAdmin": "Para guardar os registos da equipa, peça a um proprietário que exporte todos os dados antes da eliminação."
   },
@@ -13115,6 +13122,7 @@
     "downloaded_other": "Transferido {{name}} · {{count, number}} ficheiros CSV",
     "notDownloaded": "Não transferido.",
     "eventLine": "{{event}} · {{day}}",
+    "staffErased": "Staff names were permanently erased.",
     "header_one": "Início {{start}} · fim {{end}} · Serviços do menu avançados: {{fired}} de {{count, number}}",
     "header_many": "Início {{start}} · fim {{end}} · Serviços do menu avançados: {{fired}} de {{count, number}}",
     "header_other": "Início {{start}} · fim {{end}} · Serviços do menu avançados: {{fired}} de {{count, number}}",

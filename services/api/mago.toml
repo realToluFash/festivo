@@ -323,6 +323,7 @@ permit = [
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Organisation\\"
 permit = [
+    "App\\Domain\\Staff\\Erasure\\ServiceAttributionEraser",
     "App\\Domain\\Staff\\Erasure\\StaffingEraser",
     "App\\AI\\Interfaces\\AssistantSwitchInterface",
     "App\\Domain\\Service\\ServiceQueues",
@@ -524,6 +525,7 @@ permit = [
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Staff\\"
 permit = [
+    "App\\Doctrine\\Interfaces\\ServiceAttributionInterface",
     "App\\AI\\InteractionEraser",
     "@layer:storage",
     "App\\Domain\\Billing\\Meter\\**",

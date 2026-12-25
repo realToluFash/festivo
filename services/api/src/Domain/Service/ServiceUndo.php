@@ -39,7 +39,7 @@ final readonly class ServiceUndo
      * @param Before $before
      * @param Made   $made
      */
-    public function recorded(Event $event, string $kind, array $before, array $made, User $by, DateTimeImmutable $now): void
+    public function recorded(Event $event, string $kind, array $before, array $made, ?User $by, DateTimeImmutable $now): void
     {
         $subjects = Vec\unique([
             ...Vec\keys($before['plates']), ...Vec\keys($before['trays']), ...Vec\keys($before['items']),
@@ -55,12 +55,11 @@ final readonly class ServiceUndo
 
         foreach ($before['plates'] as $id => $snapshot) {
             $plate = $this->servicePlateRepository->find(Uuid::fromString($id));
-            /** @var array{stage: string, tray: ?string, marks: array<string, string>, choice: ?string, toFollow: list<string>, steps: list<array{stage: string, at: string, by: string}>, owedReason: ?string, owedAt: ?string, sentBack: list<array{reason: string, at: string, by: string, stage: string, steps: list<array{stage: string, at: string, by: string}>}>} $snapshot */
+            /** @var array{stage: string, tray: ?string, marks: array<string, string>, choice: ?string, toFollow: list<string>, steps: list<array{stage: string, at: string, by: ?string}>, owedReason: ?string, owedAt: ?string, sentBack: list<array{reason: string, at: string, by: ?string, stage: string, steps: list<array{stage: string, at: string, by: ?string}>}>} $snapshot */
             $plate?->restore($snapshot, null === $snapshot['tray'] ? null : $this->serviceTrayRepository->find(Uuid::fromString($snapshot['tray'])));
         }
 
         foreach ($before['trays'] as $id => $snapshot) {
-            /** @var list<array{step: string, at: string, by: string}> $snapshot */
             $this->serviceTrayRepository->find(Uuid::fromString($id))?->restore($snapshot);
         }
 

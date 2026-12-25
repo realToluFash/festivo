@@ -706,7 +706,7 @@ export function NextScreen({
 function trayHasAnotherWaiter(read: FloorRead | null, trayId: string): boolean {
   return (
     read?.courses.some((course) =>
-      course.trays.some((tray) => tray.id === trayId && tray.waiter.id !== read.you),
+      course.trays.some((tray) => tray.id === trayId && tray.waiter?.id !== read.you),
     ) ?? false
   );
 }
@@ -1402,7 +1402,7 @@ function GivenTray({ tray }: { tray: NextTray }) {
       <Text size={20} weight="bold" accessibilityRole="header">
         {t('service.next.trayTitle', { table, count: tray.plates.length })}
       </Text>
-      {tray.tray.given != null && (
+      {tray.tray.given?.by != null && (
         <ReadOut words={t('service.next.givenLine', { table, lead: tray.tray.given.by.name })}>
           <Text size={15} weight="semibold">
             {t('service.next.givenLine', { table, lead: tray.tray.given.by.name })}

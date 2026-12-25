@@ -3903,6 +3903,7 @@
     "placesFree_other": "{{free, number}} of {{count, number}} places free"
   },
   "service": {
+    "unnamed": "Someone",
     "stage": {
       "toServe": "To serve",
       "dishing": "Dishing",
@@ -4417,6 +4418,7 @@
         "stationNobody": "Nobody on {{station}}",
         "stationNobodyLine": "Its dishes are on orders still to be served",
         "paused": "{{waiter}}’s tray is paused",
+        "pausedUnnamed": "The tray is paused",
         "pausedLine": "{{table}} · paused by {{lead}}",
         "giveTo": "Give to…",
         "team": "Team"
@@ -7138,6 +7140,7 @@
     "failed": "How service went did not load.",
     "tryAgain": "Try again",
     "eventLine": "{{event}} · {{day}}",
+    "staffErased": "Staff names were permanently erased.",
     "header_one": "Started {{start}} · ended {{end}} · {{fired}} of {{count, number}} course fired",
     "header_other": "Started {{start}} · ended {{end}} · {{fired}} of {{count, number}} courses fired",
     "endedAt_one": "Service ended at {{time}} · {{fired}} of {{count, number}} course fired",

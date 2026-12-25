@@ -9293,6 +9293,7 @@
     "keysOff": "Les raccourcis à une seule touche sont désactivés."
   },
   "service": {
+    "unnamed": "Someone",
     "stage": {
       "toServe": "À servir",
       "dishing": "En dressage",
@@ -9695,6 +9696,7 @@
         "stationNobody": "Personne à {{station}}",
         "stationNobodyLine": "Ses plats sont dans des commandes à servir",
         "paused": "Le plateau de {{waiter}} est en pause",
+        "pausedUnnamed": "The tray is paused",
         "pausedLine": "{{table}} · mis en pause par {{lead}}",
         "giveTo": "Donner à…",
         "team": "Équipe"
@@ -13100,6 +13102,11 @@
     "dueStaff": "Données du personnel",
     "fixedSays": "Les données des invités et du personnel sont supprimées {{period}} après la fin de l’événement",
     "staffGone": "Les noms, les heures et la rémunération de chaque membre du personnel sont supprimés, ainsi que les noms des personnes affectées aux éléments du programme. Le total des heures n’est conservé que s’il ne permet pas d’identifier qui a travaillé.",
+    "staffServiceGone": "Staff data includes staff names, each person’s hours and pay, names assigned to schedule items and records of who did what during service. This includes who handled guest requests, plates, trays and run-outs. We keep the event’s total hours worked only if it cannot reveal who worked. The service history stays, including times and reasons.",
+    "serviceReport": "To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.",
+    "noServiceReport": "There is no service report to download. We will still erase the staff names recorded for this event.",
+    "openServiceReport": "How service went",
+    "openServiceReportLabel": "How service went, {{event}}",
     "staffOwner": "Pour conserver les dossiers du personnel, exportez toutes les données avant la suppression. Vous pouvez télécharger l’archive une seule fois, dans les 24 heures suivant sa mise à disposition.",
     "staffAdmin": "Pour conserver les dossiers du personnel, demandez à un propriétaire d’exporter toutes les données avant la suppression."
   },
@@ -13115,6 +13122,7 @@
     "downloaded_other": "Téléchargé : {{name}} · {{count, number}} fichiers CSV",
     "notDownloaded": "Non téléchargé.",
     "eventLine": "{{event}} · {{day}}",
+    "staffErased": "Staff names were permanently erased.",
     "header_one": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",
     "header_many": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",
     "header_other": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",

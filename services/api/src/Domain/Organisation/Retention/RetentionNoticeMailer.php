@@ -30,9 +30,11 @@ final readonly class RetentionNoticeMailer
         $named = ['{organisation}' => $organisation->getName()];
         $settings = Str\trim_right($this->webOrigin, '/') . '/app/settings/data-and-control';
         $guests = Iter\any($events, static fn (RunEvent $event): bool => $event->guests);
+        $staff = Iter\any($events, static fn (RunEvent $event): bool => $event->isStaff());
         $staffing = Iter\any($events, static fn (RunEvent $event): bool => $event->staffing);
+        $whatStaff = Iter\any($events, static fn (RunEvent $event): bool => $event->service) ? 'retentionNotice.whatStaffService' : 'retentionNotice.whatStaff';
         [$subject, $when] = match (true) {
-            !$staffing => ['retentionNotice.subject', 'retentionNotice.when'],
+            !$staff => ['retentionNotice.subject', 'retentionNotice.when'],
             $guests => ['retentionNotice.subjectMixed', 'retentionNotice.whenMixed'],
             default => ['retentionNotice.subjectStaff', 'retentionNotice.whenStaff'],
         };
@@ -54,18 +56,18 @@ final readonly class RetentionNoticeMailer
                 1 === $count
                     ? $this->userMailer->line('retentionNotice.eventsOne', $locale)
                     : $this->userMailer->line('retentionNotice.eventsMany', $locale, ['count' => $count]),
-                ...Vec\map($events, fn (RunEvent $event): string => $this->userMailer->line(match (true) {
-                    !$event->staffing => 'retentionNotice.event',
+                ...Vec\flat_map($events, fn (RunEvent $event): array => [$this->userMailer->line(match (true) {
+                    !$event->isStaff() => 'retentionNotice.event',
                     $event->guests => 'retentionNotice.eventBoth',
                     default => 'retentionNotice.eventStaff',
                 }, $locale, [
                     '{event}' => $event->name,
                     '{day}' => $this->userMailer->day($event->endedAt, $administrator, $locale, year: true),
-                ])),
+                ]), ...$this->serviceReport($event, $locale)]),
                 ...Vec\map(match (true) {
-                    !$staffing => ['retentionNotice.what'],
-                    $guests => ['retentionNotice.whatMixed', 'retentionNotice.whatStaff', 'retentionNotice.gone'],
-                    default => ['retentionNotice.whatStaff', 'retentionNotice.gone'],
+                    !$staff => ['retentionNotice.what'],
+                    $guests => ['retentionNotice.whatMixed', $whatStaff, 'retentionNotice.gone'],
+                    default => [$whatStaff, 'retentionNotice.gone'],
                 }, fn (string $key): string => $this->userMailer->line($key, $locale)),
                 ...$holdable
                     ? [$this->userMailer->line('retentionNotice.hold', $locale, $instant), $settings . '/delete-guest-data']
@@ -79,5 +81,18 @@ final readonly class RetentionNoticeMailer
                 $this->userMailer->line('retentionNotice.footer', $locale, $named),
             ], $instant);
         }
+    }
+
+    /** @return list<string> how to keep the names in an event's service report, on the event's own line, since each has its own (sc-207713) */
+    private function serviceReport(RunEvent $event, string $locale): array
+    {
+        return match (true) {
+            !$event->service => [],
+            $event->serviceReport => [
+                $this->userMailer->line('retentionNotice.serviceReport', $locale),
+                Str\trim_right($this->webOrigin, '/') . '/app/events/' . $event->id . '/how-service-went',
+            ],
+            default => [$this->userMailer->line('retentionNotice.noServiceReport', $locale)],
+        };
     }
 }

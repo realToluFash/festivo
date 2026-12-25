@@ -107,6 +107,8 @@ final readonly class GuestDataRetentionController
             'ended' => $this->userMailer->day($event->endedAt, $user, $this->userMailer->formattingLocaleFor($user), year: true),
             'guests' => $event->guests,
             'staffing' => $event->staffing,
+            'service' => $event->service,
+            'serviceReport' => $event->serviceReport,
         ];
 
         return [

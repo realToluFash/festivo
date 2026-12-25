@@ -48,17 +48,25 @@ final readonly class StaffingEraser
         private StaffHoursSerialiser $staffHoursSerialiser,
         private StaffingRecords $staffingRecords,
         private InteractionEraser $interactionEraser,
+        private ServiceAttributionEraser $serviceAttributionEraser,
         private ClockInterface $clock,
     ) {
     }
 
-    /** @param non-empty-list<string> $eventIds erased inside the caller's transaction, whose commit follows the record of it: a run that cannot write the record erases nothing */
-    public function erase(Organisation $organisation, array $eventIds, DateTimeImmutable $at): void
+    /**
+     * Inside the caller's transaction, whose commit follows the record of it: a run that cannot write the record erases nothing.
+     *
+     * @param list<string> $staffing the events to erase who worked of
+     * @param list<string> $service  the events to erase who did what during service of (sc-207713)
+     */
+    public function erase(Organisation $organisation, array $staffing, array $service, DateTimeImmutable $at): void
     {
         $kept = [];
         $events = [];
 
-        foreach (Vec\sort($eventIds) as $id) {
+        $attributed = [];
+
+        foreach (Vec\sort(Vec\unique([...$staffing, ...$service])) as $id) {
             $event = $this->entityManager->find(Event::class, Uuid::fromString($id));
 
             if (null === $event) {
@@ -66,12 +74,20 @@ final readonly class StaffingEraser
             }
 
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
-            $kept[$id] = $this->keepable($event);
             $events[] = $event;
+
+            if (Iter\contains($staffing, $id)) {
+                $kept[$id] = $this->keepable($event);
+            }
+
+            if (Iter\contains($service, $id)) {
+                $attributed[] = $id;
+            }
         }
 
         $this->wipe($kept, $at);
-        $this->staffingRecords->keep($organisation->getId(), $at, $kept);
+        $this->serviceAttributionEraser->wipe($attributed, $at);
+        $this->staffingRecords->keep($organisation->getId(), $at, $kept, $attributed);
 
         foreach ($events as $event) {
             $this->entityManager->refresh($event);
@@ -84,7 +100,10 @@ final readonly class StaffingEraser
         $records = $this->staffingRecords->kept();
 
         foreach ($records as $record) {
-            $this->entityManager->wrapInTransaction(fn () => $this->wipe($record['events'], $record['erasedAt']));
+            $this->entityManager->wrapInTransaction(function () use ($record): void {
+                $this->wipe($record['events'], $record['erasedAt']);
+                $this->serviceAttributionEraser->wipe($record['service'], $record['erasedAt']);
+            });
         }
 
         return Iter\count($records);
@@ -103,6 +122,10 @@ final readonly class StaffingEraser
     /** @param array<string, ?int> $kept each event's minutes to keep */
     private function wipe(array $kept, DateTimeImmutable $at): void
     {
+        if ([] === $kept) {
+            return;
+        }
+
         $events = ['events' => Vec\keys($kept)];
         $now = ['now' => $this->clock->now()];
         $run = fn (string $sql, array $parameters = []): int|string => $this->connection->executeStatement(

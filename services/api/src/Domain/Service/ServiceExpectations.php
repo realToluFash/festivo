@@ -134,7 +134,7 @@ final readonly class ServiceExpectations
         $steps = $plate->getSteps();
         $last = Iter\last($steps);
 
-        if (null === $last) {
+        if (null === ($last['by'] ?? null)) {
             return null;
         }
 

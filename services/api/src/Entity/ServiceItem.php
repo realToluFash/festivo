@@ -4,25 +4,27 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Doctrine\Interfaces\ServiceAttributionInterface;
 use App\Doctrine\Type\MillisecondDateTimeType;
 use App\Enum\ItemState;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Psl\Iter;
+use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
 /**
  * One course item's state at its station, the same for every plate that has it (sc-4005). An item with no row is Ready.
  *
- * @phpstan-type RunOutRecord array{at: string, by: string, availableAt: ?string, availableBy: ?string}
- * @phpstan-type Standing array{with: ?string, ask: bool, at: string, by: string}
- * @phpstan-type StoredStanding array{with: ?string, ask?: bool, at: string, by: string}
+ * @phpstan-type RunOutRecord array{at: string, by: ?string, availableAt: ?string, availableBy: ?string}
+ * @phpstan-type Standing array{with: ?string, ask: bool, at: string, by: ?string}
+ * @phpstan-type StoredStanding array{with: ?string, ask?: bool, at: string, by: ?string}
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'service_items')]
 #[ORM\UniqueConstraint(name: 'uniq_service_item', columns: ['course_id', 'item_key'])]
-class ServiceItem
+class ServiceItem implements ServiceAttributionInterface
 {
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -232,5 +234,32 @@ class ServiceItem
         $this->readyIn = $snapshot['readyIn'];
         $this->changedAt = null === $snapshot['changedAt'] ? null : new DateTimeImmutable($snapshot['changedAt']);
         $this->changedBy = $changedBy;
+    }
+
+    public function clearAttribution(): void
+    {
+        $this->changedBy = null;
+        $this->runOuts = self::unattributedRunOuts($this->runOuts);
+        $this->standing = null === $this->standing ? null : self::unattributedStanding($this->standing);
+    }
+
+    /**
+     * @param list<RunOutRecord> $runOuts
+     *
+     * @return list<RunOutRecord>
+     */
+    public static function unattributedRunOuts(array $runOuts): array
+    {
+        return Vec\map($runOuts, static fn (array $one): array => [...$one, 'by' => null, 'availableBy' => null]);
+    }
+
+    /**
+     * @param StoredStanding $standing
+     *
+     * @return StoredStanding
+     */
+    public static function unattributedStanding(array $standing): array
+    {
+        return [...$standing, 'by' => null];
     }
 }

@@ -34,7 +34,7 @@ use Psr\Clock\ClockInterface;
  * @phpstan-import-type RequestRow from RequestsRaised
  * @phpstan-import-type DeclinedRow from RequestsRaised
  *
- * @phpstan-type Summary array{startedAt: string, endedAt: string, firstDay: string, courses: list<CourseRow>, sentBack: list<SentBackRow>, kitchen: list<KitchenRow>, ranOut: list<RanOutRow>, flags: list<FlagRow>, sections: list<SectionRow>, requests: list<RequestRow>, declined: list<DeclinedRow>}
+ * @phpstan-type Summary array{startedAt: string, endedAt: string, staffErased: bool, firstDay: string, courses: list<CourseRow>, sentBack: list<SentBackRow>, kitchen: list<KitchenRow>, ranOut: list<RanOutRow>, flags: list<FlagRow>, sections: list<SectionRow>, requests: list<RequestRow>, declined: list<DeclinedRow>}
  */
 final readonly class HowServiceWent
 {
@@ -65,6 +65,7 @@ final readonly class HowServiceWent
         return [
             'startedAt' => $night->time($night->started),
             'endedAt' => $night->time($night->ended),
+            'staffErased' => $event->isServiceAttributionErased(),
             'firstDay' => $event->getStartsAt()->setTimezone(new DateTimeZone($event->getTimeZone()))->format('Y-m-d'),
             'courses' => Vec\map($courses, static fn (MenuCourse $course): array => CourseCards::course($course, $night)),
             'sentBack' => Vec\map(
