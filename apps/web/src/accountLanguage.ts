@@ -78,3 +78,8 @@ export async function followSavedLanguage(): Promise<void> {
 
   if (saved != null && saved !== storedLanguage()) await setLanguage(saved);
 }
+
+export function __forgetAccountLanguage(): void {
+  saved = null;
+  saving = null;
+}

@@ -11504,7 +11504,7 @@
           "pick": "Seleccione una opción",
           "date": "Fecha",
           "origin": "¿A quién envió la solicitud el comprador?",
-          "originSoirely": "Asistencia remite la solicitud a Paddle el mismo día que llega",
+          "originSoirely": "Soporte de Soirely remite la solicitud a Paddle el día que la recibe",
           "originPaddle": "Paddle ya tiene la solicitud",
           "purchase": "Compra",
           "purchaseHelp": "Pagos de Solo y Agency de esta organización. Cada pago tiene su propia transacción en Paddle.",
