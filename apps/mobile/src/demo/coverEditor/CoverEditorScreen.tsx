@@ -65,10 +65,10 @@ export interface CoverEditorProps {
 }
 
 export function CoverEditorScreen(props: CoverEditorProps) {
-  const { state, hands, fails } = props;
+  const { state, atEnd, hands, fails } = props;
 
   return (
-    <EventsShell key={`${state}|${hands}|${JSON.stringify(fails)}`}>
+    <EventsShell key={`${state}|${atEnd}|${hands}|${JSON.stringify(fails)}`}>
       <Demo {...props} />
     </EventsShell>
   );

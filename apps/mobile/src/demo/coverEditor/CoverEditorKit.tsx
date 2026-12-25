@@ -273,13 +273,7 @@ export function StageLine({
       <View style={styles.stageLineMark}>
         <KitMark name={glyph} size={16} ink={tokens.colorInkOnDark} weight={2.6} />
       </View>
-      <Words
-        size={13}
-        line={1.35}
-        weight="semibold"
-        ink={tokens.colorInkOnDark}
-        style={styles.shrink}
-      >
+      <Words size={13} line={1.35} weight="semibold" ink={tokens.colorInkOnDark} style={styles.hug}>
         {words}
       </Words>
     </View>
@@ -416,6 +410,7 @@ const styles = {
   ...StyleSheet.create({
     pressed: { opacity: 0.6 },
     shrink: { flex: 1, minWidth: 0 },
+    hug: { flexShrink: 1, minWidth: 0 },
     pill: {
       height: 44,
       flexShrink: 0,
