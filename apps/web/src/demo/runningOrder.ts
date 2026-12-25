@@ -71,8 +71,6 @@ export const LEFT_REASON: Record<LeftReason, string> = {
 export const LEFT_FR = {
   label: 'Hors proposition :',
   outOfReach: 'concerne un élément que vous ne voyez pas ici',
-  outside: 'cela commence en dehors des horaires de l’événement',
-  limits: 'cela dépasse les limites du programme',
 } as const;
 
 export type Chip = 'draft' | 'speech';
