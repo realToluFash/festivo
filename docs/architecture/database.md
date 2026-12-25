@@ -189,7 +189,8 @@ goes once the private bucket holds the entry. `deploy/restore.sh` replays the en
 
 A year after an event ends, the fixed retention run erases who worked it with its guests
 (sc-206777): `StaffingEraser` deletes the roster, attendance and pay, blanks the schedule's
-owners and the names on its presses, and sets `events.staffing_erased_at`. The jobs, shifts
+owners and the names on its presses, clears workers' accounts from its stored staffing notices
+(sc-210718), and sets `events.staffing_erased_at`. The jobs, shifts
 and stations stay. `events.kept_worked_minutes` keeps the hours everyone worked together, and
 is null when one person worked them all.
 

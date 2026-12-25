@@ -65,7 +65,7 @@ final class MemberNoticeErasureTest extends MessagingTestCase
 
     #[Test]
     #[DataProvider('outcomes')]
-    public function aConsultationNoticeLosesTheNameAndKeepsTheRest(string $outcome): void
+    public function aConsultationNoticeLosesWhoActedAndKeepsTheRest(string $outcome): void
     {
         $leader = $this->member('leader', SeededRole::Admin);
         $consultation = $this->consultation();
@@ -73,14 +73,26 @@ final class MemberNoticeErasureTest extends MessagingTestCase
         $this->end($outcome, ConsultationNotice::NAME);
 
         self::runAt(self::DAY_BEFORE);
-        self::assertSame('OWNER', self::payload(ConsultationNotice::NAME)['by']);
+        self::assertSame(['OWNER', $this->owner->getId()->toRfc4122()], [self::payload(ConsultationNotice::NAME)['by'], self::payload(ConsultationNotice::NAME)['byId']]);
 
         self::runAt(self::DUE);
         self::assertSame(
-            ['byId' => $this->owner->getId()->toRfc4122(), 'kind' => ConsultationNotice::CANCELLED, 'leaderId' => $leader->getId()->toRfc4122(), 'consultationId' => $consultation->getId()->toRfc4122()],
+            ['kind' => ConsultationNotice::CANCELLED, 'leaderId' => $leader->getId()->toRfc4122(), 'consultationId' => $consultation->getId()->toRfc4122()],
             self::payload(ConsultationNotice::NAME),
         );
         self::assertStringContainsString('Erased 0 names and 0 delivery records.', self::runAt(self::DUE), 'nothing is left to erase');
+    }
+
+    #[Test]
+    public function aConsultationNoticeWhoseNameWentBeforeRolloutLosesTheAccountToo(): void
+    {
+        $this->consultationNotice($this->consultation(), $this->member('leader', SeededRole::Admin));
+        self::runUntilIdle();
+        self::connection()->executeStatement("UPDATE scheduled_notifications SET payload = payload - 'by' WHERE type = :type", ['type' => ConsultationNotice::NAME]);
+
+        self::runAt(self::DUE);
+
+        self::assertArrayNotHasKey('byId', self::payload(ConsultationNotice::NAME));
     }
 
     #[Test]

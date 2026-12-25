@@ -30,9 +30,11 @@ import {
   declinedTable,
   eventLine,
   flagCells,
+  flagsNote,
   headerLine,
   hswStateOf,
   kitchenCells,
+  noFlagsLine,
   nobodyLine,
   personCells,
   ranOutCells,
@@ -203,9 +205,9 @@ function Cards({ s, table }: { s: Summary; table: boolean }) {
           <Rows table={table} cols={COLS.ranOut} rows={s.ranOut.map(ranOutCells)} />
         )}
       </Card>
-      <Card title={CARD.flags} note={NOTE.flags}>
+      <Card title={CARD.flags} note={flagsNote(s)}>
         {s.flags.length === 0 ? (
-          <Empty words={EMPTY.flags} />
+          <Empty words={noFlagsLine(s)} />
         ) : (
           <Rows table={table} cols={COLS.flags} rows={s.flags.map(flagCells)} />
         )}
