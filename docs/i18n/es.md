@@ -50,6 +50,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Comprobar si las mesas están compartidas** (sc-209491). Use «Comprobar el estado»
+  y «Comprobando el estado…». Los dos avisos dejan abierta la posibilidad de que las mesas
+  estén compartidas. Si se confirma que no se han podido dejar de compartir, indique cómo
+  volver a intentarlo.
+
 - **Tarjeta de invitación y portada** (sc-204385). Use «tarjeta de invitación» para el diseño que
   abre el invitado y «Portada» para la sección de edición. El interruptor, la fila de Portada y el
   registro de actividad comparten «Los invitados pueden abrir la imagen completa».

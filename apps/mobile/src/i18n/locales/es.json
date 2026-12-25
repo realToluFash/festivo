@@ -7251,13 +7251,13 @@
       "keepSharing": "Seguir compartiendo",
       "readOnly": "Puede verlo. Para cambiarlo necesita permiso para gestionar las mesas.",
       "notSharedText": "Sin compartir",
-      "sharing": "Sharing tables…",
-      "stopping": "Stopping sharing…",
-      "stopFailed": "We could not stop sharing the tables. Check your connection and try again.",
-      "unsure": "We could not confirm whether the tables are shared with guests.",
-      "still": "We still cannot confirm whether the tables are shared with guests.",
-      "check": "Check status",
-      "checking": "Checking status…"
+      "sharing": "Compartiendo las mesas…",
+      "stopping": "Dejando de compartir…",
+      "stopFailed": "No se han podido dejar de compartir las mesas. Compruebe su conexión e inténtelo de nuevo.",
+      "unsure": "No se ha podido confirmar si las mesas están compartidas con los invitados.",
+      "still": "Sigue sin poder confirmarse si las mesas están compartidas con los invitados.",
+      "check": "Comprobar el estado",
+      "checking": "Comprobando el estado…"
     }
   },
   "seatingPrint": {
