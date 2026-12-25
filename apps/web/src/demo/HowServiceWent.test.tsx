@@ -171,6 +171,26 @@ describe('/demo/how-service-went (sc-4029)', () => {
     expect(within(requests).queryByRole('columnheader', { name: 'Declined by' })).toBeNull();
   });
 
+  it('says guest details were erased in Flagged guests, and still names staff (sc-210687)', async () => {
+    await open('guestErased');
+    const flagged = card('Flagged guests');
+    expect(within(flagged).getByText('Guest details were erased.')).toBeTruthy();
+    expect(within(flagged).queryByRole('table')).toBeNull();
+    expect(screen.queryByText('No flagged guest was due an order.')).toBeNull();
+    expect(screen.queryByText('Staff names were permanently erased.')).toBeNull();
+    expect(within(card('What ran out')).getByText('20:52 · Gbenga Salami')).toBeTruthy();
+    expect(screen.getByText('Finished')).toBeTruthy();
+  });
+
+  it('says both were erased, each in its own place (sc-210687)', async () => {
+    await open('guestAndStaffErased');
+    expect(screen.getByText('Staff names were permanently erased.')).toBeTruthy();
+    expect(within(card('Flagged guests')).getByText('Guest details were erased.')).toBeTruthy();
+    expect(
+      within(card('Requests')).queryByRole('columnheader', { name: 'Declined by' }),
+    ).toBeNull();
+  });
+
   it('names who acted, and says nothing was erased, on the ordinary night', async () => {
     await open('populated');
     expect(screen.queryByText(/Staff names were permanently erased/)).toBeNull();
