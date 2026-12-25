@@ -123,7 +123,9 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   subscrição como no histórico. «Fornecedor de pagamentos» pode ficar «Fornecedor»
   na ficha do meio de pagamento. A indicação para o leitor de ecrã é
   «abre num novo separador».
-  Quando não há periodicidade da faturação, o valor é «Nenhuma».
+  Na ficha da subscrição, quando não há periodicidade da faturação, use «Nenhuma».
+  No histórico, use «Nenhum valor» quando faltar o valor anterior ou o novo,
+  tanto nas alterações de periodicidade como nas de fim do período (sc-209784).
   Nas fichas que não carregam, use «Não foi possível carregar…» seguido
   do nome da ficha (sc-177980).
 
