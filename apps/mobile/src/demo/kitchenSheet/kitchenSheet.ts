@@ -236,6 +236,8 @@ export function kitchenMilestones(
   ];
 }
 
+export const isKitchenRow = (need: { key: string }) => need.key.startsWith('menu|');
+
 const dayIn = (at: string, locale: string, timeZone: string, weekday: 'long' | 'short') =>
   new Intl.DateTimeFormat(locale, { weekday, month: 'short', day: 'numeric', timeZone }).format(
     new Date(at),

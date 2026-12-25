@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { createInstance } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
+import { needsSummary } from '../../kit/eventNeeds.ts';
 import { eventStateOf } from '../events/EventsModel.ts';
 import { CLOCKS, sampleEvent } from '../events/EventsSample.ts';
 import { needRows, readerOf } from '../events/NeedsYouModel.ts';
@@ -15,6 +19,7 @@ import {
   canGive,
   copyLine,
   dueDay,
+  isKitchenRow,
   kitchenAreaOf,
   kitchenMilestones,
   kitchenOf,
@@ -216,6 +221,37 @@ describe('Needs you', () => {
     expect(rows('kitchenSecondEvent', 'evt-ireti-2')).toEqual([
       ['Give final numbers to the kitchen', 'Due Fri, Nov 6', false],
     ]);
+  });
+});
+
+describe('the wiring', () => {
+  const read = (file: string) => readFileSync(join('src', 'demo', file), 'utf8');
+
+  it('announces the outcome from the card, which stays mounted while the question is open', () => {
+    const sheet = read('kitchenSheet/KitchenSheet.tsx');
+    const card = sheet.slice(
+      sheet.indexOf('function FinalNumbers('),
+      sheet.indexOf('function Status('),
+    );
+    expect(card).toContain(
+      'const status = s.asking ? null : statusWords(s, lang, locale, event.timeZone);',
+    );
+    expect(card).toContain('useReadOut(status, { quietAtMount: true });');
+  });
+
+  it('leaves Needs you to the app’s own card, with its all-clear line, when no row opens anything', () => {
+    expect(isKitchenRow({ key: 'menu|2026-11-04T23:59:00Z|Give final numbers' })).toBe(true);
+    expect(isKitchenRow({ key: 'budget|2026-11-04T23:59:00Z|Pay the band' })).toBe(false);
+    expect(needsSummary(0, 'loaded', null, i18n.t).allClear).toBe(true);
+    expect(read('events/EventPage.tsx')).toMatch(
+      /const needsYou =\s+opens\.length > 0 \? \(\s+<NeedsCard/,
+    );
+  });
+
+  it('takes Android’s Back as the page’s own, once system sharing is closed', () => {
+    expect(read('events/EventPage.tsx').replace(/\s+/g, ' ')).toContain(
+      "useSystemBack(at === 'menu' && sheet.s.open != null, () => { if (sheet.s.sharing) sheet.go({ type: 'closeSharing' }); else backFromSheet(); });",
+    );
   });
 });
 

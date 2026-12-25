@@ -178,6 +178,9 @@ function FinalNumbers({ s, go, event, lang, locale, give }: Here & { give: Butto
   const w = kitchenWords(lang);
   const beside = layout === 'landscape' && !large;
   const unknown = s.attempt === 'unknown' && !s.asking;
+  const status = s.asking ? null : statusWords(s, lang, locale, event.timeZone);
+  // Read out here, as the status is drawn only once the question closes, which a recording does by itself.
+  useReadOut(status, { quietAtMount: true });
 
   return (
     <View style={[styles.card, layout !== 'phone' && styles.cardWide]} testID="kitchen.numbers">
@@ -201,7 +204,7 @@ function FinalNumbers({ s, go, event, lang, locale, give }: Here & { give: Butto
               </View>
             </View>
           )}
-          {!s.asking && <Status {...{ s, go, event, lang, locale }} />}
+          {status != null && <Status {...{ s, go, lang }} words={status} />}
           {s.manages && (
             <View style={styles.give}>
               <View style={layout === 'portrait' && !large ? styles.giveFit : null}>
@@ -234,12 +237,9 @@ function FinalNumbers({ s, go, event, lang, locale, give }: Here & { give: Butto
   );
 }
 
-/** What the last press came to, once its question is closed. It is announced and moves no focus. */
-function Status({ s, go, event, lang, locale }: Here) {
+/** What the last press came to, once its question is closed. */
+function Status({ s, go, lang, words }: Pick<Here, 's' | 'go' | 'lang'> & { words: string }) {
   const w = kitchenWords(lang);
-  const words = statusWords(s, lang, locale, event.timeZone);
-  useReadOut(words, { quietAtMount: true });
-  if (words == null) return null;
 
   if (s.attempt === 'given')
     return (

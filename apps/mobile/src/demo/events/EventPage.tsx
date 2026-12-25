@@ -22,6 +22,7 @@ import {
 import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LineIcon } from '../../components/AccountCard.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { AlertLine } from '../../components/AlertLine.tsx';
 import { SwitchTrack } from '../../components/ConfettiSwitch.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -157,6 +158,7 @@ import {
 import {
   type KitchenState,
   type WayIn,
+  isKitchenRow,
   kitchenMilestones,
   kitchenStart,
 } from '../kitchenSheet/kitchenSheet.ts';
@@ -633,6 +635,10 @@ export function EventScreen({
     leaveSheet(sheet.s.open ?? 'menu');
     setTimeout(() => moveScreenReaderFocus(wayInRef.current), SETTLED_MS);
   };
+  useSystemBack(at === 'menu' && sheet.s.open != null, () => {
+    if (sheet.s.sharing) sheet.go({ type: 'closeSharing' });
+    else backFromSheet();
+  });
   const dated = shownEvent(event, now);
   const sharingDates =
     messagesHere && dated.status !== 'ended' && sharingReader !== 'noSeating'
@@ -816,36 +822,37 @@ export function EventScreen({
     sharingReader !== 'noMessages' && canActOnMessages(needsReader, m)
       ? messagesReadOf(m, messagesHere, messagesLoad)
       : null;
+  const opens = needs.flatMap((need): OpenNeed[] => {
+    if (isShareRow(need))
+      return [
+        {
+          key: need.key,
+          glyph: 'seating',
+          onOpen: () => {
+            setToShare(true);
+            setAt('seating');
+          },
+          testID: 'event.needsYou.shareTables',
+        },
+      ];
+
+    return kitchen != null && isKitchenRow(need)
+      ? [
+          {
+            key: need.key,
+            glyph: 'menu',
+            onOpen: () => openSheet('overview'),
+            ref: wayInRef,
+            testID: 'event.needsYou.kitchen',
+          },
+        ]
+      : [];
+  });
   const needsYou =
-    kitchen != null || needs.some(isShareRow) ? (
+    opens.length > 0 ? (
       <NeedsCard
         rows={needs}
-        opens={needs.flatMap((need): OpenNeed[] => {
-          if (isShareRow(need))
-            return [
-              {
-                key: need.key,
-                glyph: 'seating',
-                onOpen: () => {
-                  setToShare(true);
-                  setAt('seating');
-                },
-                testID: 'event.needsYou.shareTables',
-              },
-            ];
-
-          return need.key.startsWith('menu|')
-            ? [
-                {
-                  key: need.key,
-                  glyph: 'menu',
-                  onOpen: () => openSheet('overview'),
-                  ref: wayInRef,
-                  testID: 'event.needsYou.kitchen',
-                },
-              ]
-            : [];
-        })}
+        opens={opens}
         messages={needsMessages}
         onOpenMessages={() => setAt('messages')}
         t={t}
