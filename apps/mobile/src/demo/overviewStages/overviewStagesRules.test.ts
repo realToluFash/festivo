@@ -13,6 +13,7 @@ import { sampleOnEvent } from '../people/PeopleSample.ts';
 import { EVENT, alertsOf, isBehind, roomSeed } from '../service/ServiceRoomModel.ts';
 import { choose, coverCandidates, moveChosen } from '../whosHere/WhosHereModel.ts';
 import { OVERVIEW_STAGES_BOARDS } from './OverviewStagesBoards.ts';
+import { NO_ROOM_KEPT, roomKept } from './overviewStagesFit.ts';
 import { coverSheetOf, movedIn } from './overviewStagesCover.ts';
 import { pageShownOf } from './overviewStagesPages.ts';
 import {
@@ -1234,5 +1235,35 @@ describe('what a row opens, and the demo’s list', () => {
     }
     for (const board of OVERVIEW_STAGES_BOARDS)
       expect(`${board.title} ${board.what}`).not.toMatch(/—/);
+  });
+});
+
+describe('the page at rest', () => {
+  const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
+
+  it('keeps the room a message asked for until the page is dragged, left or loaded again', () => {
+    const [ordinary, undo, refusal] = [110, 214, 262];
+    const opened = roomKept(ordinary, undo);
+    const taller = roomKept(opened, refusal);
+
+    expect([opened, taller]).toEqual([undo, refusal]);
+    expect(roomKept(taller, undo)).toBe(refusal);
+    expect(roomKept(taller, ordinary)).toBe(refusal);
+    expect(roomKept(NO_ROOM_KEPT, undo)).toBe(undo);
+    expect(roomKept(NO_ROOM_KEPT, ordinary)).toBe(ordinary);
+  });
+
+  it('gives the room back on a drag, on leaving and on loading again, and nowhere else', () => {
+    const frame = source('StageFrame.tsx');
+
+    expect(frame).toContain('roomKept(kept.loads === loads ? kept.room : NO_ROOM_KEPT, asked)');
+    expect(frame).toContain('paddingBottom: held,');
+    expect(frame).toContain('onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}');
+    expect(frame).toContain('() => () => setKept((was) => ({ ...was, room: NO_ROOM_KEPT }))');
+    expect(frame.match(/NO_ROOM_KEPT/g)).toHaveLength(4);
+    expect(source('StageScreen.tsx')).toContain('setLoads((count) => count + 1);');
+    expect(source('StageScreen.tsx')).toMatch(
+      /const closeBar = \(\) => \{\s+setBar\(null\);\s+setBarHeight\(null\);/,
+    );
   });
 });

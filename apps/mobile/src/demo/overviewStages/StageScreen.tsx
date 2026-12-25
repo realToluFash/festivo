@@ -97,6 +97,7 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
   const [told, setTold] = useState(() => TOLD[state]);
   const [bar, setBar] = useState<BarStart | null>(() => BARS[state] ?? null);
   const [barHeight, setBarHeight] = useState<number | null>(null);
+  const [loads, setLoads] = useState(0);
   const [covering, setCovering] = useState<Covering | null>(null);
   const [form, setForm] = useState<{ part: EditPart; round: number; open: boolean } | null>(null);
   const event = useMemo(() => staged(told), [told]);
@@ -137,7 +138,10 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
     closeForm();
     tell(replyBySaved(date, told.event.timeZone, locale, now));
   };
-  const onRetry = () => setTold(retried);
+  const onRetry = () => {
+    setTold(retried);
+    setLoads((count) => count + 1);
+  };
 
   const onCover = (station: string) => {
     const sheet = coverSheetOf(told.staff, station, told.now, { ...told.event, zone: event.zone });
@@ -153,6 +157,10 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
     setTold({ ...told, staff: move.staff });
     setBar({ words: coveredWords(name, covering.station), move: move.move, since: null });
   };
+  const closeBar = () => {
+    setBar(null);
+    setBarHeight(null);
+  };
   const undo = () => {
     const move = bar?.move;
     if (bar == null || move == null) return;
@@ -160,7 +168,7 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
     const name = told.staff.find((one) => one.id === move.id)?.name ?? '';
     setTold({ ...told, staff: answer.staff });
     if (answer.refused == null) {
-      setBar(null);
+      closeBar();
       say(undoneWords(name, move.from));
     } else setBar({ words: refusedWords(answer.refused, name), move: null, since: null });
   };
@@ -177,6 +185,7 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
         now={now}
         atEnd={atEnd}
         loading={!loaded}
+        loads={loads}
         covered={loaded}
         onRetry={onRetry}
         open={open}
@@ -186,7 +195,7 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
             <StageToast
               words={bar.words}
               onUndo={bar.move == null ? null : undo}
-              onClose={() => setBar(null)}
+              onClose={closeBar}
               onHeight={setBarHeight}
               bottom={barBottom}
               wide={!phone}

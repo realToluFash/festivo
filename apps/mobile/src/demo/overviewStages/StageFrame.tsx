@@ -1,4 +1,5 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -30,6 +31,7 @@ import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import type { Open } from './StageCards.tsx';
 import { BarWords, Dots, Mark, type StageGlyph, Words, useMarkSize } from './StageMarks.tsx';
+import { NO_ROOM_KEPT, roomKept } from './overviewStagesFit.ts';
 import { LARGER_TEXT, type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
 import type { StageSample } from './overviewStagesSample.ts';
 import { BOARD, JEWELS } from './overviewStagesTokens.ts';
@@ -54,6 +56,8 @@ export interface StageFrameProps {
   now: Date;
   atEnd: boolean;
   loading: boolean;
+  /** How many times the page has been loaded again: each gives back the room kept for a message. */
+  loads: number;
   /** Whether the cover is on the page, so that its line can take its place once it has gone up. */
   covered: boolean;
   onRetry: () => void;
@@ -70,6 +74,7 @@ export function StageFrame({
   now,
   atEnd,
   loading,
+  loads,
   covered,
   onRetry,
   open,
@@ -88,6 +93,13 @@ export function StageFrame({
   const without = hiddenArea(event.reader);
   const reach = barTop == null ? null : barTop + BAR_FADE;
   const room = phone ? foot + PHONE_TAB_BAR + tokens.sizeHit : tokens.space6xl;
+  const asked = reach == null ? room : Math.max(room, reach + BAR_CLEAR);
+  const [kept, setKept] = useState({ loads, room: asked });
+  const held = roomKept(kept.loads === loads ? kept.room : NO_ROOM_KEPT, asked);
+
+  if (kept.loads !== loads || kept.room !== held) setKept({ loads, room: held });
+
+  useFocusEffect(useCallback(() => () => setKept((was) => ({ ...was, room: NO_ROOM_KEPT })), []));
 
   useEffect(() => {
     if (!atEnd) return undefined;
@@ -125,9 +137,10 @@ export function StageFrame({
           contentContainerStyle={{
             paddingTop: tokens.spaceSm,
             paddingHorizontal: side,
-            paddingBottom: reach == null ? room : Math.max(room, reach + BAR_CLEAR),
+            paddingBottom: held,
           }}
           onScroll={({ nativeEvent }) => setPast(nativeEvent.contentOffset.y > LINE_SHOWS_AFTER)}
+          onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}
           scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
           testID="demo.overviewStages.page"
