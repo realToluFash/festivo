@@ -37,6 +37,23 @@ describe('Add a section (sc-180559)', () => {
   });
 });
 
+describe('Edit section beside the demo (sc-209767)', () => {
+  it('says what stays under Delete section, before the tap', () => {
+    expect(form).toMatch(
+      /label=\{t\('seating\.deleteSectionDots'\)\}[^>]*?consequence=\{t\('seating\.sectionStays'\)\}/u,
+    );
+  });
+
+  it('saves a colour apart from the name, so it never clears or shows a name refusal', () => {
+    const colour = form.slice(
+      form.indexOf('const changeColour'),
+      form.indexOf('const headAndName'),
+    );
+    expect(colour).toContain('{ colour: to }');
+    expect(colour).not.toContain('field');
+  });
+});
+
 describe('closing Add a section on Android (sc-202772)', () => {
   it('records Close from SectionForm before the Arrange panel returns', () => {
     const sectionForm = panel.match(/<SectionForm\b[\s\S]*?\/>/u)?.[0];

@@ -973,30 +973,33 @@ function ItemActions({
       : item.kind === 'row'
         ? 'seating.deleteRow'
         : 'seating.deleteSeat';
-  const duplicate = () =>
+  const duplicate = () => {
+    const answered = arrange.whenAnswered();
     arrange.write(
       async (latest) => {
         const version = newestOf(latest, item).one.version;
         if (item.kind === 'table') {
           const made = await api.duplicateSeatingTable(event.id, item.one.id, version);
-          arrange.choose(made.tableId);
+          answered.choose(made.tableId);
           return made.seating;
         }
         if (item.kind === 'row') {
           const made = await api.duplicateSeatingRow(event.id, item.one.id, version);
-          arrange.choose(made.rowId);
+          answered.choose(made.rowId);
           return made.seating;
         }
         const made = await api.duplicateSeatingItems(event.id, [
           { kind: 'seat', id: item.one.id, version },
         ]);
-        arrange.choose(made.chosen[0] ?? null);
+        answered.choose(made.chosen[0] ?? null);
         return made.seating;
       },
       { item },
     );
+  };
   const confirm = () => {
     setAsking(false);
+    const answered = arrange.whenAnswered();
     arrange.write(
       (latest) => {
         const { version } = newestOf(latest, item).one;
@@ -1006,7 +1009,7 @@ function ItemActions({
             ? api.deleteSeatingRow(event.id, item.one.id, version)
             : api.deleteSingleSeat(event.id, item.one.id, version);
       },
-      { item, done: () => arrange.choose(null) },
+      { item, done: () => answered.choose(null) },
     );
   };
 
@@ -1331,7 +1334,7 @@ function SectionForm({
     void arrange
       .write(() => api.addSeatingSection(event.id, { name: name.trim(), colour }), {
         field,
-        done: back,
+        done: arrange.whenAnswered().closeForm,
       })
       .finally(() => {
         adding.current = false;
@@ -1339,15 +1342,13 @@ function SectionForm({
   };
   const changeColour = (to: SectionColour) => {
     if (editing == null) return;
-    arrange.write(
-      (latest) =>
-        api.changeSeatingSection(
-          event.id,
-          editing.id,
-          { colour: to },
-          latest?.plan?.sections.find((one) => one.id === editing.id)?.version ?? editing.version,
-        ),
-      { field },
+    arrange.write((latest) =>
+      api.changeSeatingSection(
+        event.id,
+        editing.id,
+        { colour: to },
+        latest?.plan?.sections.find((one) => one.id === editing.id)?.version ?? editing.version,
+      ),
     );
   };
 
@@ -1461,6 +1462,7 @@ function SectionForm({
             label={t('seating.deleteSectionDots')}
             removes
             off={off}
+            consequence={t('seating.sectionStays')}
             onPress={() => setAsking(true)}
             testID="seating.section.delete"
           />
@@ -1492,7 +1494,7 @@ function SectionForm({
                     onPress={() => {
                       setAsking(false);
                       arrange.write(() => api.deleteSeatingSection(event.id, editing.id), {
-                        done: back,
+                        done: arrange.whenAnswered().closeForm,
                       });
                     }}
                     testID="seating.ask.confirm"

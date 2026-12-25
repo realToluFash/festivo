@@ -91,7 +91,9 @@ export function useSeatingArrange({
   if (offline && placing != null) setPlacing(null);
   const [another, setAnother] = useState(false);
   const [shows, setShows] = useState<PanelShows>({ kind: 'room' });
+  const showing = useRef(shows);
   const [sectionName, setSectionName] = useState(UNTYPED);
+  const triedName = useRef(sectionName.tried);
   /** The section whose form just closed, which its list brings into view once. */
   const [backToSection, setBackToSection] = useState<string | null>(null);
   const [refusals, setRefusals] = useState<Record<string, { words: string }>>({});
@@ -110,17 +112,37 @@ export function useSeatingArrange({
     });
 
   const show = (next: PanelShows) => {
-    const left = formField(shows);
+    const left = formField(showing.current);
     if (left != null) clearRefusal(left);
+    showing.current = next;
     setShows(next);
     setSectionName(UNTYPED);
     setBackToSection(null);
   };
   const openField = formField(shows);
-  const editingSection = useRef(false);
   useLayoutEffect(() => {
-    editingSection.current = shows.kind === 'sectionEdit';
-  }, [shows]);
+    triedName.current = sectionName.tried;
+  }, [sectionName]);
+
+  /** What a write may still do to the panel once answered: a form opened since the tap stays open, with what was typed in it (sc-209767). */
+  const whenAnswered = () => {
+    const from = showing.current;
+
+    return {
+      /** False where a form is open that the choice would close. */
+      choose: (id: string | null): boolean => {
+        const now = showing.current;
+        if (now.kind === 'sectionEdit' || (now.kind !== 'room' && now !== from)) return false;
+        setChoice(itemChosen(id));
+        setRefusals({});
+        show({ kind: 'room' });
+        return true;
+      },
+      closeForm: () => {
+        if (showing.current === from) show({ kind: 'room' });
+      },
+    };
+  };
 
   const [writer] = useState(() => seatingWriter(quiet));
   useEffect(
@@ -140,7 +162,7 @@ export function useSeatingArrange({
           else tell({ tone: 'amber', words: said });
         },
         accepted: (field) => {
-          if (field != null) clearRefusal(field);
+          if (field != null && !field.startsWith(`${ADDED_SECTION}.`)) clearRefusal(field);
         },
       }),
 
@@ -156,9 +178,10 @@ export function useSeatingArrange({
     if (plan == null || section == null || name === section.name || name === sectionName.tried)
       return true;
     setSectionName((now) => ({ ...now, tried: name }));
+    const field = sectionField(section.id);
     const refused = sectionNameRefused(t, plan.sections, section.id, name);
     if (refused != null) {
-      refuse(sectionField(section.id), refused);
+      refuse(field, refused);
       return false;
     }
     void writer.write(
@@ -169,7 +192,12 @@ export function useSeatingArrange({
           { name },
           latest?.plan?.sections.find((one) => one.id === section.id)?.version ?? section.version,
         ),
-      { field: sectionField(section.id) },
+      {
+        field,
+        done: () => {
+          if (triedName.current === name) clearRefusal(field);
+        },
+      },
     );
     return true;
   };
@@ -218,13 +246,10 @@ export function useSeatingArrange({
       return { seating: one.seating, id: one.tableId };
     };
 
+    const answered = whenAnswered();
     void writer.add(made, (now, id) => {
       const added = findRow(now, id);
-      if (!editingSection.current) {
-        setChoice(itemChosen(id));
-        show({ kind: 'room' });
-        onAdded();
-      }
+      if (answered.choose(id)) onAdded();
       if (added == null) return null;
       if (at == null || now.plan == null) {
         tell({ tone: 'done', words: t('seating.addedNearest', { name: floorItemName(t, added) }) });
@@ -288,6 +313,7 @@ export function useSeatingArrange({
     },
     shows,
     setShows: show,
+    whenAnswered,
     sectionName: sectionName.typed,
     typeSectionName: (typed: string) => {
       setSectionName({ typed, tried: null });

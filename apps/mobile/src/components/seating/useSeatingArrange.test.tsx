@@ -262,6 +262,94 @@ describe('closing Edit section from Name (sc-209767)', () => {
   });
 });
 
+describe('a refused name while other writes are answered (sc-209767)', () => {
+  it('keeps its error when a colour is saved', async () => {
+    await edit();
+    await type('Garden side');
+    await go(() => arrange.applySectionName());
+    await go(() => arrange.write(async () => seatingWith(LONG, 2)));
+
+    expect(refusal()).toBe('seating.sectionTaken');
+  });
+
+  it('keeps its error when the name sent before it is saved', async () => {
+    let answer: (now: Seating) => void = () => undefined;
+    rename.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    await edit();
+    await type('Garden-side tables');
+    await go(() => arrange.applySectionName());
+    await type('Garden side');
+    await go(() => arrange.applySectionName());
+    await go(() => answer(seatingWith('Garden-side tables', 2)));
+
+    expect(refusal()).toBe('seating.sectionTaken');
+  });
+
+  it('loses the error of an earlier name once the last one is saved', async () => {
+    let refuse: (error: ApiError) => void = () => undefined;
+    let answer: (now: Seating) => void = () => undefined;
+    rename.mockReturnValueOnce(new Promise((_done, fail) => (refuse = fail)));
+    rename.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    await edit();
+    await type('Garden-side tables');
+    await go(() => arrange.applySectionName());
+    await type('Terrasse');
+    await go(() => arrange.applySectionName());
+    await go(() => refuse(refusedByServer()));
+    expect(refusal()).toBe('seating.notSaved');
+    await go(() => answer(seatingWith('Terrasse', 2)));
+
+    expect(refusal()).toBeUndefined();
+  });
+});
+
+describe('a write answered after the person moved on (sc-209767)', () => {
+  const answers: [string, (answered: ReturnType<SeatingArrange['whenAnswered']>) => unknown][] = [
+    ['closes a form', (answered) => answered.closeForm()],
+    ['chooses an item', (answered) => answered.choose('t7')],
+  ];
+
+  it.each(answers)('leaves another section open when it %s', async (_, land) => {
+    await go(() => arrange.setShows({ kind: 'sectionAdd' }));
+    const answered = arrange.whenAnswered();
+    await go(() => arrange.setShows({ kind: 'room' }));
+    await edit();
+    await type('Garden-side tables');
+    await go(() => land(answered));
+
+    expect([arrange.shows.kind, arrange.sectionName, arrange.chosen]).toEqual([
+      'sectionEdit',
+      'Garden-side tables',
+      null,
+    ]);
+  });
+
+  it.each(answers)('leaves Add a section open when reopened before it %s', async (_, land) => {
+    await go(() => arrange.setShows({ kind: 'sectionAdd' }));
+    const answered = arrange.whenAnswered();
+    await go(() => arrange.setShows({ kind: 'room' }));
+    await go(() => arrange.setShows({ kind: 'sectionAdd' }));
+    await go(() => land(answered));
+
+    expect(arrange.shows.kind).toBe('sectionAdd');
+  });
+
+  it('closes the form it was sent from', async () => {
+    await edit();
+    const answered = arrange.whenAnswered();
+    await go(() => answered.closeForm());
+
+    expect(arrange.shows.kind).toBe('room');
+  });
+
+  it('chooses the item where no form is open', async () => {
+    const answered = arrange.whenAnswered();
+    await go(() => answered.choose('t7'));
+
+    expect(arrange.chosen).toBe('t7');
+  });
+});
+
 const ways: [string, () => unknown, string | null][] = [
   ['a tap on a table', () => arrange.choose('t7'), 't7'],
   ['a tap on a chair', () => arrange.chooseChair('t7', 1), 't7'],
