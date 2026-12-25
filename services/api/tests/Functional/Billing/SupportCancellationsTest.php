@@ -471,6 +471,22 @@ final class SupportCancellationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aRefusalWritesItsAmountAndDaysAsTheBrowsersRegionDoes(): void
+    {
+        $this->record();
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'pt-PT,pt;q=0.9');
+
+        $this->act('kept', ['amount' => '9999', 'evidence' => 'Ticket 1'], status: 422);
+        self::assertStringContainsString("30,00\u{a0}£", $this->refusal('amount'));
+
+        $this->notice(['kind' => 'late', 'on' => '2026-10-01', 'source' => 'Ticket 1', 'dated' => '2026-10-01'], status: 422);
+        self::assertStringContainsString('(1/11/2026)', $this->refusal('on'));
+
+        $this->act('sent', [...self::SENT, 'date' => '2026-11-12', 'proof' => 'Ticket 1', 'why' => 'Misread'], status: 422);
+        self::assertStringContainsString('10/11/2026, 11:30 UTC', $this->refusal('date'));
+    }
+
+    #[Test]
     public function theRecordsGoWithTheOrganisationAndItsLogShowsNoEvidence(): void
     {
         $this->notice(['kind' => 'on_time', 'source' => 'Ticket secret', 'dated' => '2026-11-02']);
@@ -561,6 +577,13 @@ final class SupportCancellationsTest extends ApiTestCase
     private function refused(): array
     {
         return Vec\map($this->body()['violations'], static fn (array $violation): string => (string) $violation['propertyPath']);
+    }
+
+    private function refusal(string $field): string
+    {
+        $refusal = Iter\first(Vec\filter(self::rows($this->body()['violations']), static fn (array $violation): bool => $field === $violation['propertyPath']));
+
+        return self::text($refusal['message'] ?? self::fail('Nothing refused on ' . $field . '.'));
     }
 
     /** @return array{?string, ?string} */

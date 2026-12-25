@@ -33,7 +33,7 @@ final readonly class CancellationWording
 
     public function city(string $zone): string
     {
-        return TimeZoneList::cityIn($zone, $this->locale);
+        return TimeZoneList::cityIn($zone, SupportedLocales::narrow($this->locale));
     }
 
     public function money(int $minor, string $currency): string

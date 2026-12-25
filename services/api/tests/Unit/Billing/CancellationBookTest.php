@@ -286,6 +286,14 @@ final class CancellationBookTest extends TestCase
     }
 
     #[Test]
+    public function aRegionalTagFormatsDaysAndMoneyAndKeepsTheLanguagesCity(): void
+    {
+        $wording = new CancellationWording('pt-PT');
+
+        self::assertSame(['25/11/2026', "390,00\u{a0}£", 'Londres'], [$wording->day('2026-11-25'), $wording->money(39000, 'GBP'), $wording->city('Europe/London')]);
+    }
+
+    #[Test]
     public function anUndatedPaddleCaseSettlesOnceEveryPaymentIsBack(): void
     {
         $case = self::case('c', 'a', null);

@@ -7,6 +7,7 @@ namespace App\Domain\Billing\Cancellation\Controller;
 use App\Domain\Billing\Cancellation\CancellationDesk;
 use App\Domain\Billing\Cancellation\CancellationLoader;
 use App\Domain\Billing\Cancellation\CancellationView;
+use App\Domain\User\Mail\UserMailer;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
@@ -34,6 +35,7 @@ final readonly class SupportCancellationController
         private CancellationDesk $cancellationDesk,
         private CancellationLoader $cancellationLoader,
         private Security $security,
+        private UserMailer $userMailer,
     ) {
     }
 
@@ -50,7 +52,7 @@ final readonly class SupportCancellationController
     {
         $organisation = $this->organisationOf($organisationId);
 
-        return new JsonResponse(['told' => $this->cancellationDesk->record($organisation, $this->staff(), self::form($request), $request->getLocale())]);
+        return new JsonResponse(['told' => $this->cancellationDesk->record($organisation, $this->staff(), self::form($request), $this->userMailer->answeredFormattingLocale())]);
     }
 
     /** Whether the form as it stands has to ask which cancellation the message is for. */
@@ -67,14 +69,14 @@ final readonly class SupportCancellationController
     {
         $organisation = $this->organisationOf($organisationId);
 
-        return new JsonResponse(['told' => $this->cancellationDesk->act($organisation, $this->staff(), $cancellationId, $act, self::form($request), $request->getLocale())]);
+        return new JsonResponse(['told' => $this->cancellationDesk->act($organisation, $this->staff(), $cancellationId, $act, self::form($request), $this->userMailer->answeredFormattingLocale())]);
     }
 
     #[Route('/api/support/organisations/{organisationId}/billing/invoices/{invoiceId}/notice-evidence', name: 'support_billing_notice_evidence', methods: ['POST'])]
     #[SupportStaff(SupportPermission::Billing)]
     public function notice(Request $request, string $organisationId, string $invoiceId): JsonResponse
     {
-        $this->cancellationDesk->notice($this->organisationOf($organisationId), $this->staff(), $invoiceId, self::form($request), $request->getLocale());
+        $this->cancellationDesk->notice($this->organisationOf($organisationId), $this->staff(), $invoiceId, self::form($request), $this->userMailer->answeredFormattingLocale());
 
         return new JsonResponse(null, Response::HTTP_NO_CONTENT);
     }
