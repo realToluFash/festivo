@@ -15,12 +15,18 @@ awslocal s3api put-public-access-block \
   --public-access-block-configuration \
   BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 
+# As in production: a download under way outlives its file's deletion
+# only where versioning keeps the bytes (sc-209171).
+awslocal s3api put-bucket-versioning \
+  --bucket "${BUCKET_PRIVATE}" --versioning-configuration Status=Enabled
+
 # A cover photo's original carries its EXIF and GPS until the API
 # re-encodes and deletes it. One a closed tab never confirmed or
-# cancelled is deleted after a day (sc-3590).
+# cancelled is deleted after a day (sc-3590). An old version of a
+# prepared export goes a day after its deletion (sc-209171).
 awslocal s3api put-bucket-lifecycle-configuration \
   --bucket "${BUCKET_PRIVATE}" --lifecycle-configuration \
-  '{"Rules":[{"ID":"event-cover-uploads","Status":"Enabled","Filter":{"Prefix":"event_cover/"},"Expiration":{"Days":1}}]}'
+  '{"Rules":[{"ID":"event-cover-uploads","Status":"Enabled","Filter":{"Prefix":"event_cover/"},"Expiration":{"Days":1}},{"ID":"audit-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"audit-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}},{"ID":"organisation-exports-old-versions-1-day","Status":"Enabled","Filter":{"Prefix":"organisation-exports/"},"NoncurrentVersionExpiration":{"NoncurrentDays":1}}]}'
 
 # The web client PUTs a cover straight to the private bucket, so the
 # store must answer that preflight for the web origin alone. A

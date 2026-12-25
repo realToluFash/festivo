@@ -67,14 +67,17 @@ It makes both buckets or brings them back to this definition, and prints every s
   spend alarm counts.
 - **Private**: all four block-public-access settings on. Under `event_cover/`, an object
   expires a day after it was written and an old version a day after it became old
-  (sc-3590, ops #13849). One CORS rule: `PUT` with `Content-Type` from `STORAGE_WEB_ORIGIN`
-  alone. The script refuses anything but one `https://` origin.
+  (sc-3590, ops #13849). Under `audit-exports/` and `organisation-exports/`, an old version
+  expires a day after it became old, not 30 (sc-209171). One CORS rule: `PUT` with
+  `Content-Type` from `STORAGE_WEB_ORIGIN` alone. The script refuses anything but one
+  `https://` origin.
 - **Public**: ACLs blocked; a policy that lets anyone with no credentials get an object and
   nothing else. No expiry under `event_cover/`, where it keeps the published covers, and no
   CORS rule: no browser uploads to it.
 
 The local and QA stacks do not run this script: `infra/storage/ready.d/buckets.sh` makes
-their buckets in `localstack` on every start, with the same CORS and `event_cover/` rules.
+their buckets in `localstack` on every start, with the same CORS, `event_cover/` and prepared
+export rules, and versioning on the private bucket.
 
 ## The API's credentials
 
@@ -124,8 +127,8 @@ otherwise once a year. A user holds at most two keys, which is what makes this s
 5. `iam delete-access-key --user-name soirely-api-storage --access-key-id <old id>`.
 
 After a leak, do step 4 at once, before step 3, and read CloudTrail for the old key's calls.
-Versioning keeps every object the key deleted or overwrote for 30 days, and the key could
-not delete a version.
+Versioning keeps every object the key deleted or overwrote for 30 days, a prepared export or a
+cover original for one, and the key could not delete a version.
 
 ## The spend alarm
 
