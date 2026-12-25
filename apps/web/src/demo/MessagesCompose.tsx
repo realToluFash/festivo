@@ -82,6 +82,7 @@ import { smsReachLine } from './messagesSms.ts';
 import { WaitBlock, WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
+import { useShortWindowEdge } from './useShortWindowEdge.ts';
 import { waitsCheckOf, waitsOf } from './messagesWaits.ts';
 import { SendCheckStatus } from '../routes/app/events/MessagesSendCheck.tsx';
 import { SendChecksHeld } from './MessagesSendCheck.tsx';
@@ -1171,8 +1172,11 @@ export function ResendCard() {
   const resend = inbox.resend;
   const sentenceId = useId();
   const lineId = useId();
+  const card = useRef<HTMLDivElement>(null);
   const stop = useSendingStopped('reached', RESEND_AT);
   const [asked, setAsked] = useState(false);
+
+  useShortWindowEdge(card, resend?.edge);
 
   if (resend == null) return null;
 
@@ -1190,6 +1194,7 @@ export function ResendCard() {
 
   return (
     <div
+      ref={card}
       className="mg-check"
       role="alertdialog"
       aria-label={MW.checkName}
