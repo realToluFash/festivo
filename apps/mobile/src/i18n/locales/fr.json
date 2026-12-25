@@ -4084,6 +4084,7 @@
     "placesFree_other": "{{free, number}} sur {{count, number}} places libres"
   },
   "service": {
+    "unnamed": "Someone",
     "stage": {
       "toServe": "À servir",
       "dishing": "En dressage",
@@ -7608,6 +7609,7 @@
     "failed": "Le déroulé du service n’a pas pu être chargé.",
     "tryAgain": "Réessayer",
     "eventLine": "{{event}} · {{day}}",
+    "staffErased": "Staff names were permanently erased.",
     "header_one": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",
     "header_many": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",
     "header_other": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",

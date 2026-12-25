@@ -175,7 +175,7 @@ export function ServiceGoing({
       await api.leadPauseTray(
         eventId,
         tray.id,
-        tray.waiter.id,
+        tray.waiter?.id ?? '',
         { plates: tray.expected },
         randomUUID(),
       );
@@ -887,7 +887,9 @@ function GiveSheet({
   const section = paused == null ? null : goingSectionOf(read, paused.table);
   const sectionWord = section?.name ?? t('service.room.noSection');
   const candidates =
-    paused == null ? [] : giveCandidates(read, { table: paused.table, waiter: paused.waiter.id });
+    paused == null
+      ? []
+      : giveCandidates(read, { table: paused.table, waiter: paused.waiter?.id ?? null });
   const table = paused == null ? '' : nameOf(paused.table);
 
   const close = () => {
@@ -903,7 +905,7 @@ function GiveSheet({
     }
     setBusy(true);
     try {
-      await api.giveServiceTray(eventId, paused.tray, user, paused.waiter.id);
+      await api.giveServiceTray(eventId, paused.tray, user, paused.waiter?.id ?? '');
       setRefused(null);
       onGiven(t('service.going.saidGiven', { table, name }));
     } catch (error) {
@@ -929,9 +931,9 @@ function GiveSheet({
           </Text>
           <Text size={15} weight="medium" style={styles.secondary}>
             {t('service.going.giveLine', {
-              waiter: paused.waiter.name,
+              waiter: paused.waiter?.name ?? t('service.unnamed'),
               section: sectionWord,
-              lead: paused.pausedBy.name,
+              lead: paused.pausedBy?.name ?? t('service.unnamed'),
             })}
           </Text>
           {refused != null && (

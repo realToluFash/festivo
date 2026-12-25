@@ -115,10 +115,12 @@ export function alertWords(
       };
     case 'paused':
       return {
-        title: t('service.room.alerts.paused', { waiter: alert.waiter.name }),
+        title: t('service.room.alerts.paused', {
+          waiter: alert.waiter?.name ?? t('service.unnamed'),
+        }),
         line: t('service.room.alerts.pausedLine', {
           table: nameOf(alert.table),
-          lead: alert.pausedBy.name,
+          lead: alert.pausedBy?.name ?? t('service.unnamed'),
         }),
       };
   }

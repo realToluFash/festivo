@@ -9293,6 +9293,7 @@
     "keysOff": "Os atalhos de uma só tecla estão desativados."
   },
   "service": {
+    "unnamed": "Someone",
     "stage": {
       "toServe": "Por servir",
       "dishing": "A empratar",
@@ -13114,6 +13115,7 @@
     "downloaded_other": "Transferido {{name}} · {{count, number}} ficheiros CSV",
     "notDownloaded": "Não transferido.",
     "eventLine": "{{event}} · {{day}}",
+    "staffErased": "Staff names were permanently erased.",
     "header_one": "Início {{start}} · fim {{end}} · Serviços do menu avançados: {{fired}} de {{count, number}}",
     "header_many": "Início {{start}} · fim {{end}} · Serviços do menu avançados: {{fired}} de {{count, number}}",
     "header_other": "Início {{start}} · fim {{end}} · Serviços do menu avançados: {{fired}} de {{count, number}}",

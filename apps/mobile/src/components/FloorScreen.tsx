@@ -1303,7 +1303,7 @@ function TableView({
             <View key={tray.id} style={styles.tray}>
               <Text size={15} weight="semibold">
                 {t('service.floor.tray', {
-                  waiter: tray.waiter,
+                  waiter: tray.waiter ?? t('service.unnamed'),
                   plates: t('service.floor.plates', { count: tray.plates }),
                   stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
                 })}

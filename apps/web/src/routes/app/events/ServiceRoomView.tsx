@@ -1117,7 +1117,7 @@ function Panel({
               <li key={tray.id} className="sr-tray">
                 <span>
                   {t('service.floor.tray', {
-                    waiter: tray.waiter,
+                    waiter: tray.waiter ?? t('service.unnamed'),
                     plates: t('service.floor.plates', { count: tray.plates }),
                     stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
                   })}

@@ -9293,6 +9293,7 @@
     "keysOff": "Les raccourcis à une seule touche sont désactivés."
   },
   "service": {
+    "unnamed": "Someone",
     "stage": {
       "toServe": "À servir",
       "dishing": "En dressage",
@@ -13114,6 +13115,7 @@
     "downloaded_other": "Téléchargé : {{name}} · {{count, number}} fichiers CSV",
     "notDownloaded": "Non téléchargé.",
     "eventLine": "{{event}} · {{day}}",
+    "staffErased": "Staff names were permanently erased.",
     "header_one": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",
     "header_many": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",
     "header_other": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",

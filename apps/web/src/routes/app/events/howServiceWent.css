@@ -44,6 +44,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.went-gone {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+}
+
 .went-download {
   flex: none;
 }
