@@ -7251,13 +7251,13 @@
       "keepSharing": "Continuar a partilhar",
       "readOnly": "Pode ver esta partilha. Para a alterar, precisa de permissão para gerir as mesas.",
       "notSharedText": "Mesas não partilhadas",
-      "sharing": "Sharing tables…",
-      "stopping": "Stopping sharing…",
-      "stopFailed": "We could not stop sharing the tables. Check your connection and try again.",
-      "unsure": "We could not confirm whether the tables are shared with guests.",
-      "still": "We still cannot confirm whether the tables are shared with guests.",
-      "check": "Check status",
-      "checking": "Checking status…"
+      "sharing": "A partilhar as mesas…",
+      "stopping": "A deixar de partilhar…",
+      "stopFailed": "Não foi possível deixar de partilhar as mesas. Verifique a ligação e tente novamente.",
+      "unsure": "Não foi possível confirmar se as mesas estão partilhadas com os convidados.",
+      "still": "Ainda não foi possível confirmar se as mesas estão partilhadas com os convidados.",
+      "check": "Verificar estado",
+      "checking": "A verificar o estado…"
     }
   },
   "seatingPrint": {
