@@ -87,6 +87,7 @@ const cues =
   () => {
     render(
       <TextMeCard
+        askedAt={0}
         token="tok_tunde"
         texts={texts}
         at="2027-03-06T19:00:00+01:00"

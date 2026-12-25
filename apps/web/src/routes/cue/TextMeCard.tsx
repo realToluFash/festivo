@@ -46,9 +46,9 @@ interface Local {
   refusal: Refusal | null;
   press: Press | null;
   stopped: boolean;
-  codeLeft: boolean;
-  kept: boolean;
-  cantSend: boolean;
+  left: boolean;
+  kept: 'stays' | 'stopped' | null;
+  refusedAt: number | null;
   sent: boolean;
   said: string;
 }
@@ -58,12 +58,15 @@ export function TextMeCard({
   token,
   texts,
   at,
+  askedAt,
   offline,
   onChanged,
 }: {
   token: string;
   texts: CueTexts;
   at: string;
+  /** When this device asked for `texts`: a refusal here stands until an answer asked for after it. */
+  askedAt: number;
   offline: boolean;
   onChanged: () => void;
 }) {
@@ -77,9 +80,9 @@ export function TextMeCard({
     refusal: null,
     press: null,
     stopped: false,
-    codeLeft: false,
-    kept: false,
-    cantSend: false,
+    left: false,
+    kept: null,
+    refusedAt: null,
     sent: false,
     said: '',
   }));
@@ -99,7 +102,10 @@ export function TextMeCard({
   const line = textLine(texts.cues, at);
   const isOn = texts.on != null;
   const [wasOn, setWasOn] = useState(isOn);
-  const [wasRefused, setWasRefused] = useState(texts.refused);
+  const cantSend =
+    (texts.refused === 'credits' && !local.left) ||
+    (local.refusedAt != null && askedAt < local.refusedAt);
+  const [couldNotSend, setCouldNotSend] = useState(cantSend);
   const cardFocused = useRef(false);
 
   // The page can turn texts off without a press here: a STOP sent from the number (sc-206843).
@@ -109,26 +115,28 @@ export function TextMeCard({
       set({
         stopped: true,
         changing: false,
-        codeLeft: local.kept,
-        kept: false,
-        cantSend: false,
+        left: local.kept === 'stays',
+        kept: null,
+        refusedAt: null,
         press: null,
-        said: t('cueTexts.stopped'),
+        said:
+          local.kept === 'stopped' && texts.refused === 'credits'
+            ? t('cueTexts.cantSend')
+            : t('cueTexts.stopped'),
       });
     else if (local.stopped) set({ stopped: false, said: '' });
   }
 
   // The code's own SMS can be refused for credits after the code step is showing; a number still being typed stays.
-  if (wasRefused !== texts.refused) {
-    setWasRefused(texts.refused);
-    if (texts.refused === 'credits' && !isOn && (!local.entering || local.sent))
+  if (couldNotSend !== cantSend) {
+    setCouldNotSend(cantSend);
+    if (cantSend && !isOn && (!local.entering || local.sent))
       set({ entering: false, sent: false, said: t('cueTexts.cantSend') });
-    else if (texts.refused == null && local.said === t('cueTexts.cantSend'))
-      set({ cantSend: false, said: '' });
+    else if (!cantSend && local.said === t('cueTexts.cantSend')) set({ said: '' });
   }
 
   const on = texts.on;
-  const code = local.cantSend || local.codeLeft ? null : texts.code;
+  const code = cantSend || local.left ? null : texts.code;
   const changing = local.changing || (code?.changing ?? false);
 
   // A press is answered for the card as it is by then: a STOP during the wait leaves no number to keep.
@@ -194,13 +202,13 @@ export function TextMeCard({
       entering: true,
       changing: again,
       stopped,
-      codeLeft: false,
+      left: false,
       typed: '',
       numberLine: null,
       refusal: null,
       press: null,
-      kept: false,
-      cantSend: false,
+      kept: null,
+      refusedAt: null,
       sent: false,
       said: '',
     });
@@ -214,15 +222,18 @@ export function TextMeCard({
       numberLine: null,
       refusal: null,
       press: null,
-      codeLeft: on == null && texts.code != null,
-      kept: false,
+      left: on == null && texts.code != null,
+      kept: null,
     });
     focusNext.current = on == null ? 'textMe' : 'change';
-    if (texts.code != null)
-      void api
-        .keepCueTextNumber(token)
-        .catch(() => {})
-        .finally(onChanged);
+    if (texts.code != null) keepNumber();
+  }
+
+  function keepNumber(): void {
+    void api
+      .keepCueTextNumber(token)
+      .catch(() => {})
+      .finally(onChanged);
   }
 
   function sendCode(): void {
@@ -259,15 +270,25 @@ export function TextMeCard({
     if (now.on != null && (refusal === 'kept' || (refusal === 'credits' && now.changing))) {
       set({
         entering: false,
-        kept: true,
+        kept: refusal === 'kept' ? 'stays' : 'stopped',
         press: null,
         said: t('cueTexts.kept', { number: now.on.number }),
       });
       focusNext.current = 'keep';
+      // Said here, so a later STOP goes to Stopped; with no number on at the server, the refusal stands.
+      if (refusal === 'kept') keepNumber();
       return;
     }
     if (refusal === 'credits' || refusal === 'kept')
-      return set({ entering: false, cantSend: true, press: null, said: t('cueTexts.cantSend') });
+      return set({
+        entering: false,
+        changing: false,
+        sent: false,
+        typed: '',
+        refusedAt: Date.now(),
+        press: null,
+        said: t('cueTexts.cantSend'),
+      });
     if (refusal === 'soon') return set({ entering: false, press: null });
 
     set({ entering: true, sent: false, refusal, numberLine: null, press: null });
@@ -298,7 +319,6 @@ export function TextMeCard({
       </p>
     );
   const { tooClose, noCredits } = noTexts(texts.cues, at);
-  const cantSend = texts.refused === 'credits' || local.cantSend;
   const stoppedLine = local.stopped && (
     <p className="tm-text tm-aside">
       <Glyph name="slash" size={22} weight={2.2} />
@@ -308,7 +328,7 @@ export function TextMeCard({
 
   let body: ReactNode;
   let showsUnreachable = false;
-  if (local.kept)
+  if (local.kept != null)
     body = (
       <>
         <Head icon="phone" title={t('cueTexts.changeNumber')} />

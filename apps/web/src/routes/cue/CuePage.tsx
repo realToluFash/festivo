@@ -56,7 +56,7 @@ function CueLive({ token }: { token: string }) {
           page={load.answer}
           asOf={load.offline ? load.answer.at : null}
           wake={wake}
-          texting={{ token, onChanged: ask }}
+          texting={{ token, askedAt: load.askedAt, onChanged: ask }}
         />
       )}
     </div>
@@ -78,7 +78,7 @@ export function CueView({
   page: Page;
   asOf: string | null;
   wake: Wake;
-  texting?: { token: string; onChanged: () => void };
+  texting?: { token: string; askedAt: number; onChanged: () => void };
 }) {
   const { t } = useTranslation();
   const time = (at: string) => screenTime(at, dateLocale());
@@ -159,6 +159,7 @@ export function CueView({
                 token={texting.token}
                 texts={page.texts}
                 at={page.at}
+                askedAt={texting.askedAt}
                 offline={asOf != null}
                 onChanged={texting.onChanged}
               />
