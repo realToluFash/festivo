@@ -173,7 +173,7 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   },
   {
     title: 'Who’s here, offline',
-    what: 'The Overview’s band with the time of the last figures, in place of Live; every Cover is off with the no-connection mark, and the app’s sentence is under it. Try again brings Cover back',
+    what: 'Not live, when it was last updated and Reconnecting, in place of Live; every Cover is off with the no-connection mark, and the app’s sentence is under it. Go back online with the Overview’s Try again',
     href: whosHereStateHref('dayOffline'),
   },
   {

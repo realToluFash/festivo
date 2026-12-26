@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { W } from '../whosHere/WhosHereModel.ts';
 import { OVERVIEW_STAGES_BOARDS } from './OverviewStagesBoards.ts';
 import { coverPanelOf } from './overviewStagesPanel.ts';
 import {
@@ -147,7 +148,7 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(source('StageWhosHere.tsx')).toContain('accessibilityLabel={heard}');
   });
 
-  it('turns every Cover off while offline, with the reason under it, and says when the figures are from', () => {
+  it('turns every Cover off while offline, with the reason under it, and says the roster is not live with no Try again', () => {
     const page = source('StageWhosHere.tsx');
 
     expect(TOLD.dayOffline.offlineAsOf).toBe('18:07');
@@ -158,8 +159,11 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(page).toContain('disabled={off}');
     expect(page).toContain("glyph={offline ? 'wifiOff' : 'arrow'}");
     expect(page).toContain('const live = offline ? null : W.live(timeWords(told.now, zone));');
-    expect(page.match(/\{band\}\s+<ScrollView/g)).toHaveLength(2);
-    expect(page).toContain('onRetry={() => setTold(retried)}');
+    expect(W.stale('18:07')).toBe('Not live · last updated 18:07. Reconnecting.');
+    expect(page).toContain('<NotLive words={W.stale(told.offlineAsOf)}');
+    expect(page.match(/\{notice\}/g)).toHaveLength(4);
+    expect(page).toContain('{side && notice}');
+    expect(page).not.toMatch(/OfflineBand|onRetry|Try again"/);
   });
 
   it('offers Cover only where its panel opens', () => {

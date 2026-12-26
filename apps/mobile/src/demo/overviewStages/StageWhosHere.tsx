@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
 import { TitleCap } from '../../components/Text.tsx';
 import { Title, useTitleCap } from '../../components/Title.tsx';
 import { tabBarFoot } from '../../components/TodayCover.tsx';
@@ -19,7 +20,6 @@ import { tokens } from '../../theme/tokens.ts';
 import { W } from '../whosHere/WhosHereModel.ts';
 import { useCovering, useVisitEvent } from './StageCovering.tsx';
 import { StageDestination } from './StageDestination.tsx';
-import { OfflineBand } from './StageFrame.tsx';
 import { BarWords, DottedParts, Hairline, Mark, Words, useStacked } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
 import { capUnderName, unitsKept } from './overviewStagesFit.ts';
@@ -30,7 +30,6 @@ import {
   hrefOf,
   timeWords,
 } from './overviewStagesRules.ts';
-import { retried } from './overviewStagesSample.ts';
 import { BOARD, JEWELS, type Jewel, jewelFill } from './overviewStagesTokens.ts';
 import { type Seen, arrive } from './overviewStagesVisit.ts';
 import {
@@ -110,8 +109,8 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
   const phone = kind === 'phone';
   const offline = told.offlineAsOf != null;
   const live = offline ? null : W.live(timeWords(told.now, zone));
-  const band = told.offlineAsOf != null && (
-    <OfflineBand asOf={told.offlineAsOf} side={phone ? 20 : 28} onRetry={() => setTold(retried)} />
+  const notice = told.offlineAsOf != null && (
+    <NotLive words={W.stale(told.offlineAsOf)} foot={kind === 'tabletPortrait' ? 0 : 12} />
   );
   const go: Go = (to) => router.push(hrefOf(to, null) as Href);
   const back = () => {
@@ -128,7 +127,7 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
             name={told.event.name}
             live={live}
             offline={offline}
-            band={band}
+            notice={notice}
             rows={rows}
             foot={foot}
             onTitle={title.onDrawn}
@@ -142,7 +141,7 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
             name={told.event.name}
             live={live}
             offline={offline}
-            band={band}
+            notice={notice}
             rows={rows}
             people={people}
             view={view}
@@ -179,6 +178,33 @@ function Status({ words, strong }: { words: string; strong: boolean }) {
         weight={strong ? 'medium' : 'regular'}
         ink={strong ? tokens.colorInk : SECONDARY}
         figures
+      >
+        {words}
+      </Words>
+    </View>
+  );
+}
+
+/** Stands in place of Live while the roster is not refreshing. The page reconnects by itself, so it offers no Try again. */
+function NotLive({ words, foot }: { words: string; foot: number }) {
+  useReadOut(words);
+
+  return (
+    <View
+      style={[styles.notLive, jewelFill('topaz'), { marginBottom: foot }]}
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={words}
+      testID="demo.whosHere.notLive"
+    >
+      <Glyph name="wifiOff" size={16} ink={tokens.colorCard} weight={2.6} />
+      <Words
+        size={14}
+        line={1.35}
+        weight="semibold"
+        ink={tokens.colorCard}
+        figures
+        style={styles.shrinks}
       >
         {words}
       </Words>
@@ -313,7 +339,7 @@ function Phone({
   name,
   live,
   offline,
-  band,
+  notice,
   rows,
   foot,
   onTitle,
@@ -324,7 +350,7 @@ function Phone({
   name: string;
   live: string | null;
   offline: boolean;
-  band: ReactNode;
+  notice: ReactNode;
   rows: readonly StationRow[];
   foot: number;
   onTitle: (size: number) => void;
@@ -355,15 +381,10 @@ function Phone({
           testID="demo.whosHere.addStaff"
         />
       </View>
-      {band}
       <ScrollView
         ref={page}
         style={styles.grow}
-        contentContainerStyle={[
-          styles.phonePage,
-          offline && styles.underBand,
-          { paddingBottom: foot + NAV + FADE },
-        ]}
+        contentContainerStyle={[styles.phonePage, { paddingBottom: foot + NAV + FADE }]}
       >
         <View style={[styles.phoneHead, stacked && styles.column]}>
           <Title
@@ -378,6 +399,7 @@ function Phone({
           </Title>
           {live != null && <Status words={live} strong />}
         </View>
+        {notice}
         <View style={[styles.counts, stacked && styles.countsStacked]} accessibilityRole="summary">
           {STANDINGS.map((standing, index) => (
             <Pressable
@@ -679,7 +701,7 @@ function Pad({
   name,
   live,
   offline,
-  band,
+  notice,
   rows,
   people,
   view,
@@ -693,7 +715,7 @@ function Pad({
   name: string;
   live: string | null;
   offline: boolean;
-  band: ReactNode;
+  notice: ReactNode;
   rows: readonly StationRow[];
   people: People;
   view: WhosView;
@@ -810,11 +832,8 @@ function Pad({
           <Pill words={W.door} glyph="plus" look="jewel" bar onPress={() => go('door')} />
         </View>
       </View>
-      {band}
-      <ScrollView
-        style={styles.grow}
-        contentContainerStyle={[styles.padPage, offline && styles.underBand]}
-      >
+      <ScrollView style={styles.grow} contentContainerStyle={styles.padPage}>
+        {side && notice}
         {side ? (
           <View style={styles.columns}>
             <View style={styles.main}>
@@ -842,6 +861,7 @@ function Pad({
         ) : (
           <View style={styles.main}>
             {head}
+            {notice}
             <View style={styles.track} accessibilityRole="tablist">
               <Switch
                 words={WHOS_WORDS.people}
@@ -1090,6 +1110,14 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   column: { flexDirection: 'column', alignItems: 'flex-start' },
   status: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingBottom: 3 },
+  notLive: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+  },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: BOARD.colorDone },
   backPill: {
     flexShrink: 1,
@@ -1125,7 +1153,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   phonePage: { paddingTop: 4, paddingHorizontal: 20 },
-  underBand: { paddingTop: 12 },
   phoneHead: {
     flexDirection: 'row',
     alignItems: 'flex-end',
