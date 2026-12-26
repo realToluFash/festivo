@@ -82,6 +82,7 @@
 }
 
 .went-page {
+  container: went-report / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--spaceXl);
@@ -171,12 +172,8 @@
   color: var(--colorInkSecondary);
 }
 
-.went-not-fired-word {
-  min-width: min-content;
-  overflow-wrap: normal;
-}
-
 .went-ring {
+  flex: none;
   box-sizing: border-box;
   width: 12px;
   height: 12px;
@@ -186,6 +183,15 @@
 
 .went-line-of {
   display: block;
+}
+
+.went-label {
+  display: none;
+}
+
+/* The page breaks any word in a span, so a cell a fraction of a pixel short would split its word. */
+.went-table span {
+  overflow-wrap: inherit;
 }
 
 .went-empty {
@@ -232,4 +238,119 @@
 .went-failed-line {
   margin: 0;
   font: var(--typeRowTitle);
+}
+
+/* sc-211473: the widest table, Courses in Portuguese, needs 43rem with every word whole, plus its card's padding. The report's own width decides, so a panel open beside it stacks the rows too. */
+@container went-report (width < 48rem) {
+  .went-head-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spaceLg);
+  }
+
+  .went-said {
+    flex-wrap: wrap;
+    gap: 0 var(--spaceLg);
+  }
+
+  .went-table,
+  .went-table :is(tbody, tfoot) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spaceSm);
+  }
+
+  .went-table {
+    position: relative;
+  }
+
+  .went-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .went-table :is(tbody, tfoot) tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spaceXs) var(--space3xl);
+    padding: var(--spaceLg);
+    border: var(--borderInset);
+    border-radius: var(--radiusInset);
+    background: var(--colorInset);
+  }
+
+  .went-table .went-person {
+    margin-left: var(--spaceLg);
+  }
+
+  .went-table :is(tbody, tfoot) :is(th, td),
+  .went-table .went-person :is(th, td:first-child) {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: break-word;
+  }
+
+  .went-table :is(tbody, tfoot) th,
+  .went-table td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  .went-table :is(tbody, tfoot) th {
+    font: var(--typeRowTitle);
+  }
+
+  .went-table :is(tbody, tfoot) td:not([colspan]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--spaceLg);
+  }
+
+  /* Hidden from sight only: taken out of the row, the figures after it would be read under the wrong headings. */
+  .went-table :is(tbody, tfoot) td:empty {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .went-label {
+    display: block;
+    min-width: 0;
+    color: var(--colorInkSecondary);
+    font: var(--typeSmall);
+  }
+
+  .went-figure {
+    min-width: 0;
+  }
+
+  .went-figure:has(.went-line-of + .went-line-of) {
+    flex-basis: 100%;
+  }
+}
+
+/* The app's tablet held upright: the figures of a stacked row two by two. */
+@container went-report (33rem <= width < 48rem) {
+  .went-table :is(tbody, tfoot) tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The shell already pads the page at this width, so Settings' 40 px is not added to it. */
+@media (width <= 40rem) {
+  .went.desk-page {
+    padding: 0;
+  }
+
+  .went-card,
+  .went-failed {
+    padding: var(--spaceXl);
+  }
 }

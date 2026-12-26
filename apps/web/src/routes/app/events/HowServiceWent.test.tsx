@@ -176,7 +176,12 @@ function card(name: string): HTMLElement {
 }
 
 function cellsOf(row: HTMLElement): string[] {
-  return [...row.querySelectorAll('th, td')].map((cell) => cell.textContent);
+  return [...row.querySelectorAll('th, td')].map((cell) => {
+    const read = cell.cloneNode(true) as HTMLElement;
+    for (const hidden of read.querySelectorAll('[aria-hidden]')) hidden.remove();
+
+    return read.textContent;
+  });
 }
 
 function rowsOf(name: string): string[][] {
@@ -318,6 +323,57 @@ describe('How service went (sc-4029)', () => {
     expect(rows[7]?.[4]).toBe('Tomi Ade');
   });
 
+  it.each([
+    ['Courses', 'Mains'],
+    ['Sections and waiters', 'Section A · Mei Chen'],
+    ['Requests', 'All requests'],
+  ])(
+    'pairs every figure in %s’s %s row with its column heading, said once to a screen reader (sc-211473)',
+    async (name, rowName) => {
+      open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(READ) });
+      await screen.findByRole('region', { name: 'Courses' });
+      const table = within(card(name)).getAllByRole('table')[0] as HTMLElement;
+      const heads = within(table)
+        .getAllByRole('columnheader')
+        .map((head) => head.textContent);
+      const row = within(table).getByRole('rowheader', { name: rowName }).closest('tr');
+      const cells = within(row as HTMLElement).getAllByRole('cell');
+
+      expect(cells).toHaveLength(heads.length - 1);
+      cells.forEach((cell, at) => {
+        const label = cell.querySelector('.went-label');
+        if (cell.childNodes.length === 0) return;
+        expect(label?.textContent).toBe(heads[at + 1]);
+        expect(label?.getAttribute('aria-hidden')).toBe('true');
+      });
+    },
+  );
+
+  it('keeps a person’s blank median as an empty cell, so Trays stays under Trays (sc-211473)', async () => {
+    open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(READ) });
+    await screen.findByRole('region', { name: 'Courses' });
+    const row = within(card('Sections and waiters')).getByRole('row', { name: /Mei Chen/ });
+    const cells = within(row).getAllByRole('cell');
+
+    expect(cells[2]?.childNodes).toHaveLength(0);
+    expect(cells[3]?.textContent).toBe('Trays31');
+  });
+
+  it('writes out every table role, which stacked rows would otherwise lose (sc-211473)', async () => {
+    open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(READ) });
+    await screen.findByRole('region', { name: 'Courses' });
+
+    for (const part of document.querySelectorAll('table, thead, tbody, tfoot, tr, th, td'))
+      expect(part.getAttribute('role'), part.outerHTML).not.toBeNull();
+  });
+
+  it('is the page whose desk padding the narrow sheet drops, so the cards fill the width (sc-211473)', async () => {
+    open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(READ) });
+    const courses = await screen.findByRole('region', { name: 'Courses' });
+
+    expect(courses.closest('.desk-page')?.classList.contains('went')).toBe(true);
+  });
+
   it('says what there was none of', async () => {
     open(PAGE, {
       [`${SERVICE}/how-it-went`]: () =>
@@ -430,12 +486,11 @@ describe('How service went (sc-4029)', () => {
     );
   });
 
-  it('keeps Not fired whole beside its ring, a flex item never narrower than its longest word', () => {
+  it('gives a span in a table the cell’s own wrapping, not the page’s, so Not fired stays whole', () => {
     const sheet = stylesheet(import.meta.dirname, 'howServiceWent.css');
-    const word = cssRule('.went-not-fired-word', sheet);
 
-    expect(word).toContain('min-width: min-content;');
-    expect(word).toContain('overflow-wrap: normal;');
+    expect(cssRule('.went-table span', sheet)).toContain('overflow-wrap: inherit;');
+    expect(cssRule('.went-ring', sheet)).toContain('flex: none;');
   });
 });
 
