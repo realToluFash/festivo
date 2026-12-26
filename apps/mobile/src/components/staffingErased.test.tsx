@@ -383,15 +383,19 @@ const schedule = (staffingErased: boolean): Schedule => ({
 });
 
 describe('the run view once owner names are erased', () => {
-  const run = (kind: 'phone' | 'tabletLandscape') => (
-    <RunView
-      eventId="e1"
-      kind={kind}
-      title="Run of show"
-      titleRef={{ current: null }}
-      onEvent={vi.fn()}
-    />
-  );
+  const run = (kind: 'phone' | 'tabletLandscape') => {
+    if (kind === 'tabletLandscape') Object.assign(state, { width: 1194, height: 834 });
+
+    return (
+      <RunView
+        eventId="e1"
+        kind={kind}
+        title="Run of show"
+        titleRef={{ current: null }}
+        onEvent={vi.fn()}
+      />
+    );
+  };
 
   it('shows roles alone, each recorded mark, and nothing about how late it runs', async () => {
     state.api.schedule.mockResolvedValue(schedule(true));

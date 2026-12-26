@@ -21,6 +21,9 @@ vi.mock('react-native', async () => ({
   ...(await vi.importActual('react-native-web')),
   useWindowDimensions: () => ({ width: 1180, height: 820, fontScale: state.fontScale, scale: 1 }),
 }));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaFrame: () => ({ x: 0, y: 0, width: 1180, height: 820 }),
+}));
 vi.mock('react-native-svg', () => ({ default: () => null, Circle: () => null, Path: () => null }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'key' }));
 vi.mock('../api.ts', () => ({ api: state.api }));
