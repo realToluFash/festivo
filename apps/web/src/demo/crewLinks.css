@@ -1,4 +1,6 @@
+/* Under 46rem the dialog is a sheet, so it takes the window's width and no more. */
 .cr-dialog[role='dialog'] {
+  width: min(46rem, 100%);
   padding-bottom: 0;
 
   /* Keeps a focused control clear of the foot that sticks over the rows. */
@@ -62,4 +64,10 @@
 
 .cr-acts {
   flex: 1 1 100%;
+}
+
+/* An owner's long name wraps in Preview as {name} rather than running off a narrow sheet. */
+.cr-acts > * {
+  max-width: 100%;
+  white-space: normal;
 }

@@ -814,6 +814,8 @@ export interface ScheduleStart {
   clock: string | null;
   /** sc-206777: every owner's name erased a year on, so a role stands alone and nobody reads as missing. */
   ownersErased: boolean;
+  /** Finished or called off (sc-212706): the header has no Schedule links. `finishing` ends the event while the page is open. */
+  terminal: 'finished' | 'calledOff' | 'finishing' | null;
   /** sc-210538: open since before the erasure, so a save that names an owner is refused. */
   staleErased: boolean;
 }
@@ -895,6 +897,7 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     staleNext: null,
     marksNext: null,
     ownersErased: false,
+    terminal: null,
     staleErased: false,
     offlineNext: false,
     moved: null,
@@ -1328,7 +1331,7 @@ const STATES = {
     start({ name: 'Replace link failed: Kemi Adebayo’s old link kept', cues: 'replaceFailed' }),
   ownersErased: () =>
     start({
-      name: 'Owner names erased a year on: the role stands alone, and Schedule links has no Cue links',
+      name: 'Owner names erased a year on: the role stands alone, and a Finished event has no Schedule links',
       items: withoutOwners(),
       ownersErased: true,
       marks: ACTED,
@@ -1367,6 +1370,16 @@ const STATES = {
     start({
       name: 'Schedule links with no owners: the crew link alone',
       items: withoutOwners(),
+      cues: 'list',
+    }),
+  crewFinished: () =>
+    start({ name: 'The event Finished: no Schedule links, owners or not', terminal: 'finished' }),
+  crewCalledOff: () =>
+    start({ name: 'The event called off: no Schedule links', terminal: 'calledOff' }),
+  crewFinishing: () =>
+    start({
+      name: 'The event Finished while Schedule links is open: it closes by itself after 5 seconds here',
+      terminal: 'finishing',
       cues: 'list',
     }),
   crewCopied: () =>
@@ -1733,6 +1746,9 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
         [
           'cues',
           'crewNoOwners',
+          'crewFinished',
+          'crewCalledOff',
+          'crewFinishing',
           'crewCopied',
           'crewRefused',
           'crewReplace',

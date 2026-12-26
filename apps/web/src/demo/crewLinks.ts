@@ -31,7 +31,14 @@ export interface CrewDay {
   rows: readonly CrewRow[];
 }
 
-export type CrewAnswer = { kind: 'gone' } | { kind: 'order'; days: readonly CrewDay[] };
+export type CrewAnswer =
+  | { kind: 'gone' }
+  | {
+      kind: 'order';
+      days: readonly CrewDay[];
+      /** The event day the page opens at; none before the event, on a single day or when today has no items. */
+      opensAt: string | null;
+    };
 
 function stateOf(world: CueWorld, id: string): CrewState {
   if (world.skipped.includes(id)) return 'skipped';
@@ -75,11 +82,14 @@ export function crewPage(world: CueWorld): CrewAnswer {
     days.set(day, [...(days.get(day) ?? []), row]);
   }
 
+  const today = dayOf(world.at);
+
   return {
     kind: 'order',
     days: [...days]
       .map(([day, rows]) => ({ day, rows }))
       .sort((a, b) => a.day.localeCompare(b.day)),
+    opensAt: world.started && days.size > 1 && days.has(today) ? today : null,
   };
 }
 
@@ -266,6 +276,16 @@ const IN_THE_GARDEN: Readonly<Record<string, Mark>> = {
   reception: { started: '2026-11-06T15:05' },
 };
 
+const DINNER_ON: Readonly<Record<string, Mark>> = {
+  ...LIVE_MARKS,
+  entrance: { started: '2026-11-06T17:24', ended: '2026-11-06T17:41' },
+  dinner: { started: '2026-11-06T17:41' },
+};
+
+const ALL_DONE: Readonly<Record<string, Mark>> = Object.fromEntries(
+  sampleItems().map((one) => [one.id, { started: one.starts, ended: one.starts }]),
+);
+
 function longItems(title: string, place: string, role: string): Item[] {
   return sampleItems().map((one) =>
     one.id === 'reception' || one.id === 'dinner' ? { ...one, title, place, role } : one,
@@ -288,7 +308,38 @@ function at(over: Partial<CrewStart> & { name: string }): CrewStart {
 }
 
 export const CREW_STATES = {
-  live: at({ name: 'Live over two days: Drinks reception and Photos both on now in the Garden' }),
+  live: at({
+    name: 'Live on day two: opens at Friday, Thursday above it, two items on now in the Garden',
+  }),
+  marks: at({
+    name: 'Now, Done and Skipped together: Speeches skipped, Dinner still on',
+    marks: DINNER_ON,
+    skipped: ['speeches'],
+    at: '2026-11-06T19:10',
+  }),
+  afterMidnight: at({
+    name: 'Saturday 02:00, before the day turns at 05:00: still opens at Friday',
+    marks: { ...AT_SPEECHES, late: { started: '2026-11-07T00:40' } },
+    at: '2026-11-07T02:00',
+  }),
+  noHeading: at({
+    name: 'Saturday has no items, so no heading: opens at the top',
+    items: [
+      ...sampleItems(),
+      {
+        ...(sampleItems().find((one) => one.id === 'drinks') as Item),
+        id: 'farewell',
+        title: 'Farewell lunch',
+        starts: '2026-11-08T12:00',
+      },
+    ],
+    marks: ALL_DONE,
+    at: '2026-11-07T12:00',
+  }),
+  oneDay: at({
+    name: 'A single day: opens at the top',
+    items: sampleItems().filter((one) => dayOf(one.starts) === '2026-11-06'),
+  }),
   skipped: at({
     name: 'Live, Speeches skipped: it stays in the order, marked Skipped',
     marks: Object.fromEntries(Object.entries(AT_SPEECHES).filter(([id]) => id !== 'speeches')),
@@ -379,6 +430,8 @@ export const CREW_PAGES: readonly { name: string; states: readonly DemoLink[] }[
     name: 'Preview, from the Schedule page, at 1280 × 800 in the member’s language',
     states: [
       { to: crewPreviewAt(), name: 'Preview of the crew link, live' },
+      { to: crewPreviewAt('state=marks'), name: 'Preview with Now, Done and Skipped' },
+      { to: crewPreviewAt('state=noHeading'), name: 'Preview, today without items: at the top' },
       { to: crewPreviewAt('state=before'), name: 'Preview before the event starts' },
       { to: crewPreviewAt('locale=es-ES'), name: 'Preview, read in es-ES' },
       { to: crewPreviewAt('locale=fr-FR'), name: 'Preview, read in fr-FR' },

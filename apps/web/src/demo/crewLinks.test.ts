@@ -120,4 +120,23 @@ describe('the crew page', () => {
     expect(crewDayName('2026-11-06', 'en')).toBe('Friday 6 November');
     expect(crewDayName('2026-11-06', 'fr')).toBe('Vendredi 6 novembre');
   });
+
+  it.each([
+    ['live', '2026-11-06'],
+    ['afterMidnight', '2026-11-06'],
+    ['before', null],
+    ['oneDay', null],
+    ['noHeading', null],
+    ['empty', null],
+  ] as const)('opens at the current event day, or the top: %s', (state, day) => {
+    const shown = crewPage(CREW_STATES[state]);
+
+    expect(shown.kind === 'order' && shown.opensAt).toBe(day);
+  });
+
+  it('shows Now, Done and Skipped in one order', () => {
+    const states = days('marks').flatMap((one) => one.rows.map((item) => item.state));
+
+    expect(new Set(states)).toEqual(new Set(['now', 'done', 'skipped', 'ahead']));
+  });
 });

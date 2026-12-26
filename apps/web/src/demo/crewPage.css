@@ -4,6 +4,21 @@
   font: 700 26px/1.2 var(--fontFamily);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
+  scroll-margin-top: var(--opensBelow, var(--spaceSm));
+}
+
+/* A short last day still has room to open with its heading at the top. */
+.crew-day.is-today:last-of-type {
+  min-height: 100svh;
+}
+
+/* At the foot, and last in the page: losing or finding the connection moves no row. */
+.crew-asof {
+  position: sticky;
+  bottom: 0;
+  padding: var(--spaceLg) 0;
+  border-top: 1px solid var(--colorBorder);
+  background: var(--colorCard);
 }
 
 .crew-row {

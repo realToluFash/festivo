@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -81,6 +81,26 @@ describe('Schedule links (sc-212706)', () => {
     expect(screen.queryByRole('button', { name: 'Schedule links' })).toBeNull();
   });
 
+  it.each(['crewFinished', 'crewCalledOff', 'ownersErased'])(
+    'offers nothing once the event is over: %s',
+    SLOW,
+    async (state) => {
+      open(`/demo/events/evt-wed-4/schedule?state=${state}`);
+      await screen.findByRole('button', { name: 'Show on a screen' }, SLOW);
+
+      expect(screen.queryByRole('button', { name: 'Schedule links' })).toBeNull();
+    },
+  );
+
+  it('closes the open dialog when the event finishes', SLOW, async () => {
+    open('/demo/events/evt-wed-4/schedule?state=crewFinishing');
+    await screen.findByRole('dialog', { name: 'Schedule links' }, SLOW);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+    expect(screen.queryByRole('button', { name: 'Schedule links' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  });
+
   it('replaces the crew link and leaves the cue links as they were', SLOW, async () => {
     open('/demo/events/evt-wed-4/schedule?state=cues');
     const dialog = await screen.findByRole('dialog', { name: 'Schedule links' }, SLOW);
@@ -132,5 +152,17 @@ describe('Schedule links (sc-212706)', () => {
     await screen.findByRole('heading', { level: 1, name: 'Programa del evento' }, SLOW);
 
     expect(screen.getByRole('status').textContent).toBe('Última actualización: 15:20');
+  });
+
+  it('opens at today and stays put on a refresh', SLOW, async () => {
+    open('/demo/crew');
+    const friday = await screen.findByRole('heading', { name: 'Friday 6 November' }, SLOW);
+    const scrolled = vi.mocked(Element.prototype.scrollIntoView);
+
+    expect(scrolled.mock.contexts).toEqual([friday]);
+    fireEvent.click(screen.getByText('Move the clock on 5 min'));
+    fireEvent.click(screen.getByText('Lose the connection'));
+    fireEvent.click(screen.getByText('Reconnect'));
+    expect(scrolled).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,5 +1,5 @@
 import i18next from 'i18next';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
@@ -124,6 +124,13 @@ function CrewView({
   asOf: string | null;
 }) {
   const w = CREW_WORDS[lang];
+  const opensAt = useRef(shown.kind === 'order' ? shown.opensAt : null);
+
+  /** Only as the page opens: a refresh or a reconnect leaves the reader where they are. */
+  useLayoutEffect(() => {
+    if (opensAt.current != null)
+      document.getElementById(`crew-${opensAt.current}`)?.scrollIntoView({ block: 'start' });
+  }, []);
 
   if (shown.kind === 'gone') return <GonePage lang={lang} />;
 
@@ -131,13 +138,14 @@ function CrewView({
     <main className="cue-page" lang={lang}>
       <header className="cue-head">
         <h1 className="cue-title">{w.title}</h1>
-        {asOf != null && (
-          <AsOf said={i18next.getFixedT(lang)('cuePage.asOf', { time: cueTime(asOf, lang) })} />
-        )}
       </header>
       {shown.days.length === 0 && <p className="crew-title">{w.empty}</p>}
       {shown.days.map(({ day, rows }) => (
-        <section key={day} aria-labelledby={`crew-${day}`}>
+        <section
+          key={day}
+          className={day === shown.opensAt ? 'crew-day is-today' : 'crew-day'}
+          aria-labelledby={`crew-${day}`}
+        >
           <h2 id={`crew-${day}`} className="crew-day-name">
             {crewDayName(day, lang)}
           </h2>
@@ -148,6 +156,11 @@ function CrewView({
           </ol>
         </section>
       ))}
+      {asOf != null && (
+        <div className="crew-asof">
+          <AsOf said={i18next.getFixedT(lang)('cuePage.asOf', { time: cueTime(asOf, lang) })} />
+        </div>
+      )}
     </main>
   );
 }
