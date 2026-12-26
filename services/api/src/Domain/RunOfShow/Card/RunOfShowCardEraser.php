@@ -42,7 +42,7 @@ final readonly class RunOfShowCardEraser
         $this->connection->transactional(function () use ($eventIds): void {
             $cards = ['events' => $eventIds, 'card' => RunOfShowCard::NAME];
 
-            // An audience naming nobody reaches everybody with its permission, so a card still to go is cancelled. Cards before deliveries: their lock makes a fan-out in progress finish first.
+            // An audience naming nobody reaches everybody with its permission, so a card still to go is cancelled. Cards before deliveries, as the worker locks them, so what a fan-out in progress wrote is deleted too.
             $this->connection->executeStatement(
                 <<<'SQL'
                     UPDATE scheduled_notifications

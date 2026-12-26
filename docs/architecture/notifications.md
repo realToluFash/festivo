@@ -151,6 +151,8 @@ between is handled as they are then.
 - **A cancel wins over a fan-out in progress.** Each chunk locks its scheduled row and is
   written only while that row is still pending; a cancel locks the row before it deletes
   the pending deliveries, so it either stops the chunk or removes what it wrote.
+  A chunk for an event locks the event before its row, the order the staffing erasure takes
+  them in, so the two never deadlock (sc-210734).
 - **A large send goes out as one row per recipient**, never as one provider call for many.
   The fan-out writes deliveries in chunks of 250 and claims again between chunks, so an
   urgent row is never stuck behind a 1,500-guest send.

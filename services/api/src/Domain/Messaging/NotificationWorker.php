@@ -515,11 +515,16 @@ final class NotificationWorker implements StopsReleasedInterface
         });
     }
 
-    /** Inside the transaction that writes to a worker, before any other lock: the erasure holds the event first, so a worker resolved before it is never written back after (sc-210718). */
+    /** Inside the transaction that writes deliveries, before any other lock and for every audience: the erasure locks the event and then the rows, so a fan-out that took its row first would deadlock with it (sc-210734), and a worker resolved before it is never written back after (sc-210718). */
     private function staffingErased(Audience $audience, ?string $eventId): bool
     {
-        return NotificationAudienceKind::Staff === $audience->kind && null !== $eventId
-            && true === $this->connection->fetchOne('SELECT staffing_erased_at IS NOT NULL FROM events WHERE id = :id FOR KEY SHARE', ['id' => $eventId]);
+        if (null === $eventId) {
+            return false;
+        }
+
+        $erased = true === $this->connection->fetchOne('SELECT staffing_erased_at IS NOT NULL FROM events WHERE id = :id FOR KEY SHARE', ['id' => $eventId]);
+
+        return $erased && NotificationAudienceKind::Staff === $audience->kind;
     }
 
     private function sendNext(NotificationPriority $atMost): bool
