@@ -5,7 +5,6 @@ import {
   type OrganisationEvent,
   type Payer,
   VENDOR_CATEGORIES,
-  type VendorCategory,
 } from '@soirely/api-client';
 import {
   type EventPhase,
@@ -1032,24 +1031,21 @@ function Ceiling({
 }
 
 function CategoryState({
-  figures,
-  category,
+  held,
+  currency,
   locale,
 }: {
-  figures: BudgetFigures;
-  category: VendorCategory;
+  held: BudgetFigures['budget']['ceiling']['categories'][number];
+  currency: string;
   locale: string;
 }) {
   const { t } = useTranslation();
-  const held = figures.budget.ceiling.categories.find((one) => one.category === category);
-
   const compared = comparedOf(held);
-  if (held == null) return null;
 
   return compared == null ? (
     <Text size={13} weight="semibold" style={styles.notCompared}>
       {t('eventBudget.ceiling.notCompared', {
-        amount: wholeMoney(held.amount, figures.budget.currency, locale),
+        amount: wholeMoney(held.amount, currency, locale),
       })}
     </Text>
   ) : (
@@ -1069,32 +1065,39 @@ function Costs({
   seq: number | null;
 }) {
   const { t } = useTranslation();
-  const { lines } = figures.budget;
+  const { ceiling, currency, lines } = figures.budget;
 
   return (
     <Section title={t('eventBudget.costs')}>
-      {categoriesOf(VENDOR_CATEGORIES, lines).map((category) => (
-        <View key={category}>
-          <Wash on={moved?.categories.has(category) === true ? seq : null}>
-            <CapsHead
-              title={t(`eventBudget.category.${category}`)}
-              right={<CategoryState figures={figures} category={category} locale={locale} />}
+      {categoriesOf(VENDOR_CATEGORIES, lines).map((category) => {
+        const held = ceiling.categories.find((one) => one.category === category);
+        return (
+          <View key={category}>
+            <Wash on={moved?.categories.has(category) === true ? seq : null}>
+              <CapsHead
+                title={t(`eventBudget.category.${category}`)}
+                right={
+                  held != null ? (
+                    <CategoryState held={held} currency={currency} locale={locale} />
+                  ) : undefined
+                }
+              />
+            </Wash>
+            <RowList
+              items={lines
+                .filter((line) => line.category === category)
+                .map((line) => ({
+                  key: line.id,
+                  row: (
+                    <Wash on={moved?.lines.has(line.id) === true ? seq : null}>
+                      <CostRow line={line} locale={locale} />
+                    </Wash>
+                  ),
+                }))}
             />
-          </Wash>
-          <RowList
-            items={lines
-              .filter((line) => line.category === category)
-              .map((line) => ({
-                key: line.id,
-                row: (
-                  <Wash on={moved?.lines.has(line.id) === true ? seq : null}>
-                    <CostRow line={line} locale={locale} />
-                  </Wash>
-                ),
-              }))}
-          />
-        </View>
-      ))}
+          </View>
+        );
+      })}
     </Section>
   );
 }
