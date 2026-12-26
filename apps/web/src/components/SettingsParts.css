@@ -106,9 +106,9 @@
   line-height: 1.1;
 }
 
-/* The same rule as the demo's deskReflow.css; the pages that fit a phone keep the size phoneFit.css gives them. */
+/* The same rule as the demo's deskReflow.css; the pages that fit a phone keep the size phoneFit.css gives them, and Vendors the desk's. */
 @media (width <= 40rem) {
-  .shell:not(.fits-phone) .desk-title {
+  .shell:not(.fits-phone) .desk-title:not(.vd-desk *) {
     font: var(--typeTitlePhone);
     hyphens: auto;
   }
