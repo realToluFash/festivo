@@ -1,9 +1,9 @@
+import i18next from 'i18next';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import {
-  CREW_LINK_WORDS,
   CREW_WORDS,
   type CrewAnswer,
   type CrewRow,
@@ -11,6 +11,8 @@ import {
   crewPage,
   crewStart,
   crewTime,
+  lastsWord,
+  stateWord,
   underTitle,
 } from './crewLinks.ts';
 import { AsOf, GonePage, PreviewShell } from './CuePage.tsx';
@@ -35,15 +37,12 @@ export function CrewPageRoute() {
 /** /demo/events/:id/schedule/crew (sc-212706): Preview, in the member’s language. */
 export function CrewPreviewRoute() {
   const [params] = useSearchParams();
+  const lang = langOf(params.get('locale'));
   const [load, retry] = useLoad(params.get('load') === 'failed' ? 'failed' : 'loaded');
 
   return (
-    <PreviewShell line={CREW_LINK_WORDS.previewLine} load={load} retry={retry}>
-      <CrewView
-        shown={crewPage(crewStart(params.get('state')))}
-        lang={langOf(params.get('locale'))}
-        asOf={null}
-      />
+    <PreviewShell lang={lang} line={CREW_WORDS[lang].previewLine} load={load} retry={retry}>
+      <CrewView shown={crewPage(crewStart(params.get('state')))} lang={lang} asOf={null} />
     </PreviewShell>
   );
 }
@@ -132,15 +131,11 @@ function CrewView({
     <main className="cue-page" lang={lang}>
       <header className="cue-head">
         <h1 className="cue-title">{w.title}</h1>
-        {shown.days.length > 0 && <p className="cue-text">{w.moves}</p>}
-        {asOf != null && <AsOf time={asOf} lang={lang} />}
+        {asOf != null && (
+          <AsOf said={i18next.getFixedT(lang)('cuePage.asOf', { time: cueTime(asOf, lang) })} />
+        )}
       </header>
-      {shown.days.length === 0 && (
-        <div className="cue-head">
-          <p className="crew-title">{w.empty}</p>
-          <p className="cue-text">{w.emptyNext}</p>
-        </div>
-      )}
+      {shown.days.length === 0 && <p className="crew-title">{w.empty}</p>}
       {shown.days.map(({ day, rows }) => (
         <section key={day} aria-labelledby={`crew-${day}`}>
           <h2 id={`crew-${day}`} className="crew-day-name">
@@ -158,7 +153,6 @@ function CrewView({
 }
 
 function CrewItem({ row, day, lang }: { row: CrewRow; day: string; lang: CueLang }) {
-  const w = CREW_WORDS[lang];
   const under = underTitle(row);
 
   return (
@@ -167,7 +161,7 @@ function CrewItem({ row, day, lang }: { row: CrewRow; day: string; lang: CueLang
         <time className="crew-time" dateTime={row.startsAt}>
           {crewTime(row, day, lang)}
         </time>
-        {row.lasts != null && <span>{w.lasts(row.lasts)}</span>}
+        {row.lasts != null && <span>{lastsWord(row.lasts, lang)}</span>}
       </p>
       {row.state !== 'ahead' && (
         <p className={row.state === 'now' ? 'crew-state is-now' : 'crew-state'}>
@@ -176,7 +170,7 @@ function CrewItem({ row, day, lang }: { row: CrewRow; day: string; lang: CueLang
           ) : (
             <Glyph name={row.state === 'done' ? 'tick' : 'slash'} size={20} weight={2.6} />
           )}
-          {w.states[row.state]}
+          {stateWord(row.state, lang)}
         </p>
       )}
       <div className="crew-what">

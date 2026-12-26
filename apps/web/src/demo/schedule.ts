@@ -838,7 +838,7 @@ export interface NotDismissed {
   why: DismissFailure;
 }
 
-/** Where Crew links opens (sc-212706), on the crew link or on an owner's cue link (sc-3896). */
+/** Where Schedule links opens (sc-212706), on the crew link or on an owner's cue link (sc-3896). */
 export type CuesStart =
   | 'list'
   | 'replace'
@@ -1314,7 +1314,7 @@ const STATES = {
     start({ name: 'Replace link failed: the old link kept', screens: 'replaceFailed' }),
   cues: () =>
     start({
-      name: 'Crew links: the crew link first, then a cue link for each owner',
+      name: 'Schedule links: the crew link first, then a cue link for each owner',
       cues: 'list',
     }),
   cuesReplace: () =>
@@ -1328,7 +1328,7 @@ const STATES = {
     start({ name: 'Replace link failed: Kemi Adebayo’s old link kept', cues: 'replaceFailed' }),
   ownersErased: () =>
     start({
-      name: 'Owner names erased a year on: the role stands alone, and Crew links has no Cue links',
+      name: 'Owner names erased a year on: the role stands alone, and Schedule links has no Cue links',
       items: withoutOwners(),
       ownersErased: true,
       marks: ACTED,
@@ -1360,12 +1360,12 @@ const STATES = {
     }),
   noOwners: () =>
     start({
-      name: 'No item has an owner: Crew links still offered',
+      name: 'No item has an owner: Schedule links still offered',
       items: sampleItems().map((one) => ({ ...one, owner: null, role: null })),
     }),
   crewNoOwners: () =>
     start({
-      name: 'Crew links with no owners: the crew link alone',
+      name: 'Schedule links with no owners: the crew link alone',
       items: withoutOwners(),
       cues: 'list',
     }),
@@ -1727,7 +1727,7 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
     ).map(link),
   },
   {
-    name: 'Crew links: one link for the whole crew, then each owner’s cue link (sc-212706, sc-3896)',
+    name: 'Schedule links: one link for the whole crew, then each owner’s cue link (sc-212706, sc-3896)',
     states: [
       ...(
         [
@@ -1747,8 +1747,11 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
           'noOwners',
         ] as const
       ).map(link),
-      { to: scheduleAt('empty'), name: 'An empty schedule: no Crew links' },
-      { to: scheduleAt('readOnly'), name: 'Read only: no Crew links, as no Show on a screen' },
+      { to: scheduleAt('cues', 'locale=es-ES'), name: 'Schedule links, read in es-ES' },
+      { to: scheduleAt('cues', 'locale=fr-FR'), name: 'Schedule links, read in fr-FR' },
+      { to: scheduleAt('cues', 'locale=pt-BR'), name: 'Schedule links, read in pt-PT' },
+      { to: scheduleAt('empty'), name: 'An empty schedule: no Schedule links' },
+      { to: scheduleAt('readOnly'), name: 'Read only: no Schedule links, as no Show on a screen' },
     ],
   },
   {

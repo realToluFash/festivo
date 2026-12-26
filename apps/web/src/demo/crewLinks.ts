@@ -1,3 +1,5 @@
+import i18next from 'i18next';
+
 import {
   AT_SPEECHES,
   type CueLang,
@@ -120,77 +122,130 @@ export function underTitle(row: CrewRow): string {
 }
 
 interface Words {
+  open: string;
+  crew: string;
+  warning: string;
+  copy: string;
+  preview: string;
+  replace: string;
+  copied: string;
+  copyRefused: string;
+  replaceTitle: string;
+  replaceBody: string;
+  replacedSaid: string;
+  notReplaced: string;
+  loading: string;
+  notLoaded: string;
+  previewLine: string;
   title: string;
-  moves: string;
-  lasts: (minutes: number) => string;
-  states: Record<Exclude<CrewState, 'ahead'>, string>;
   empty: string;
-  emptyNext: string;
 }
 
-/** English is the working copy; es, fr and pt in brackets stand in for [l10n]'s, at their length, to check the fit. */
+/** [l10n]'s copy from sc-212774. The three in brackets are not in it yet, and stand in at their length. */
 export const CREW_WORDS: Record<CueLang, Words> = {
   en: {
-    title: 'Running order',
-    moves: 'Times move as the event moves.',
-    lasts: (n) => `${n} min`,
-    states: { now: 'Now', done: 'Done', skipped: 'Skipped' },
-    empty: 'Nothing is on the running order.',
-    emptyNext: 'Items show here as they are added.',
+    open: 'Schedule links',
+    crew: 'Crew link',
+    warning:
+      'Anyone with this link can see the full schedule, including items hidden from guests. Titles, places and roles appear as entered and may contain people’s names.',
+    copy: 'Copy crew link',
+    preview: 'Preview',
+    replace: 'Replace link',
+    copied: 'Crew link copied.',
+    copyRefused: 'Could not copy here. The crew link is selected. Press Ctrl+C or Command+C.',
+    replaceTitle: 'Replace the crew link?',
+    replaceBody: 'The old crew link will stop working. Copy and share the new link with the crew.',
+    replacedSaid: 'Crew link replaced.',
+    notReplaced: 'The crew link was not replaced, so the old link still works. Try again.',
+    loading: 'Loading the schedule links…',
+    notLoaded: 'The schedule links did not load.',
+    previewLine: 'This is what the crew sees, in your language.',
+    title: 'Event schedule',
+    empty: 'Nothing is on the schedule yet.',
   },
   es: {
-    title: '[Orden del evento]',
-    moves: '[Las horas cambian según avanza el evento.]',
-    lasts: (n) => `${n} min`,
-    states: { now: '[Ahora]', done: '[Hecho]', skipped: '[Omitido]' },
-    empty: '[No hay nada en el orden del evento.]',
-    emptyNext: '[Los elementos aparecen aquí a medida que se añaden.]',
+    open: 'Enlaces del programa',
+    crew: 'Enlace para el equipo',
+    warning:
+      'Cualquier persona que tenga este enlace puede ver el programa completo, incluidos los elementos ocultos para los invitados. Los títulos, los espacios y las funciones se muestran tal como se han escrito y pueden incluir nombres de personas.',
+    copy: 'Copiar enlace',
+    preview: 'Vista previa',
+    replace: 'Sustituir enlace',
+    copied: 'Se ha copiado el enlace para el equipo.',
+    copyRefused:
+      'No se ha podido copiar el enlace para el equipo. Está seleccionado. Pulse Ctrl+C o Comando+C.',
+    replaceTitle: '¿Sustituir el enlace para el equipo?',
+    replaceBody:
+      'El enlace anterior dejará de funcionar. Copie el nuevo enlace y compártalo con el equipo.',
+    replacedSaid: 'Se ha sustituido el enlace para el equipo.',
+    notReplaced:
+      '[No se ha sustituido el enlace para el equipo, así que el anterior sigue funcionando. Inténtelo de nuevo.]',
+    loading: '[Cargando los enlaces del programa…]',
+    notLoaded: '[No se han podido cargar los enlaces del programa.]',
+    previewLine: 'Así verá el equipo el programa. Esta vista se muestra en su idioma.',
+    title: 'Programa del evento',
+    empty: 'Aún no hay elementos en el programa.',
   },
   fr: {
-    title: '[Déroulé de l’événement]',
-    moves: '[Les horaires évoluent au fil de l’événement.]',
-    lasts: (n) => `${n} min`,
-    states: { now: '[En cours]', done: '[Terminé]', skipped: '[Passé, non fait]' },
-    empty: '[Le déroulé ne contient aucun élément.]',
-    emptyNext: '[Les éléments s’affichent ici dès qu’ils sont ajoutés.]',
+    open: 'Liens du programme',
+    crew: 'Lien pour l’équipe',
+    warning:
+      'Toute personne qui dispose de ce lien peut consulter le programme complet, y compris les éléments masqués aux invités. Les titres, les espaces et les rôles s’affichent tels qu’ils ont été saisis et peuvent contenir des noms de personnes.',
+    copy: 'Copier le lien',
+    preview: 'Aperçu',
+    replace: 'Remplacer le lien',
+    copied: 'Le lien pour l’équipe a été copié.',
+    copyRefused:
+      'Impossible de copier le lien pour l’équipe. Le lien est sélectionné. Appuyez sur Ctrl+C ou Commande+C.',
+    replaceTitle: 'Remplacer le lien pour l’équipe ?',
+    replaceBody:
+      'L’ancien lien cessera de fonctionner. Copiez le nouveau lien et partagez-le avec l’équipe.',
+    replacedSaid: 'Le lien pour l’équipe a été remplacé.',
+    notReplaced:
+      '[Le lien pour l’équipe n’a pas été remplacé : l’ancien fonctionne toujours. Veuillez réessayer.]',
+    loading: '[Chargement des liens du programme…]',
+    notLoaded: '[Les liens du programme n’ont pas pu être chargés.]',
+    previewLine: 'Voici ce que verra l’équipe. L’aperçu s’affiche dans votre langue.',
+    title: 'Programme de l’événement',
+    empty: 'Le programme ne contient encore aucun élément.',
   },
   pt: {
-    title: '[Alinhamento do evento]',
-    moves: '[Os horários mudam à medida que o evento avança.]',
-    lasts: (n) => `${n} min`,
-    states: { now: '[Agora]', done: '[Concluído]', skipped: '[Não realizado]' },
-    empty: '[Não há nada no alinhamento do evento.]',
-    emptyNext: '[Os elementos aparecem aqui à medida que são adicionados.]',
+    open: 'Ligações do programa',
+    crew: 'Ligação para a equipa',
+    warning:
+      'Qualquer pessoa com esta ligação pode consultar o programa completo, incluindo os itens ocultos para os convidados. Os títulos, os espaços e as funções aparecem tal como foram escritos e podem incluir nomes de pessoas.',
+    copy: 'Copiar ligação',
+    preview: 'Pré-visualização',
+    replace: 'Substituir ligação',
+    copied: 'Ligação para a equipa copiada.',
+    copyRefused:
+      'Não foi possível copiar a ligação para a equipa. A ligação está selecionada. Prima Ctrl+C ou Comando+C.',
+    replaceTitle: 'Substituir a ligação para a equipa?',
+    replaceBody:
+      'A ligação anterior deixará de funcionar. Copie a nova ligação e partilhe-a com a equipa.',
+    replacedSaid: 'Ligação para a equipa substituída.',
+    notReplaced:
+      '[A ligação para a equipa não foi substituída, por isso a antiga continua a funcionar. Tente novamente.]',
+    loading: '[A carregar as ligações do programa…]',
+    notLoaded: '[Não foi possível carregar as ligações do programa.]',
+    previewLine: 'É este o programa que a equipa vê. A pré-visualização está no seu idioma.',
+    title: 'Programa do evento',
+    empty: 'Ainda não há itens no programa.',
   },
 };
 
-export const CREW_LINK_WORDS = {
-  open: 'Crew links',
-  title: 'Crew links',
-  line: 'Copy a link and send it yourself. Each one opens in a browser, with no sign-in.',
-  crew: 'Crew link',
-  crewLine:
-    'One link for everyone working the event. It shows the whole running order, at the times the event is running to.',
-  warning:
-    'Anyone with this link can see the whole running order, including items hidden from guests. Titles, places and roles show as you typed them, so a person’s name in one of them shows too.',
-  copy: 'Copy crew link',
-  preview: 'Preview',
-  replace: 'Replace link',
-  copied: 'Crew link copied. It shows the whole running order.',
-  copyRefused: 'Could not copy here. The crew link is selected: press Ctrl+C or Command+C.',
-  replaceTitle: 'Replace the crew link?',
-  replaceBody:
-    'A phone showing the old crew link changes within a minute to say the link does not work, with nothing about the event on it. Cue links keep working. Copy the new crew link and send it again.',
-  replacedSaid: 'Crew link replaced.',
-  notReplaced: 'The crew link was not replaced, so the old link still works. Try again.',
-  cues: 'Cue links',
-  cuesLine:
-    'One link for each owner. It shows only their own cues, at the times the event is running to.',
-  loading: 'Loading the links…',
-  notLoaded: 'The links did not load.',
-  previewLine:
-    'What everyone sees on the crew link, in your language. Their phone shows it in theirs. Nothing here changes the event.',
-} as const;
+/** Words the product already ships, read from its locale files so the two cannot drift. */
+export function stateWord(state: Exclude<CrewState, 'ahead'>, lang: CueLang): string {
+  const t = i18next.getFixedT(lang);
+
+  if (state === 'now') return t('runView.now');
+
+  return state === 'done' ? t('runView.done') : t('night.rowSkipped');
+}
+
+export function lastsWord(minutes: number, lang: CueLang): string {
+  return i18next.getFixedT(lang)('schedule.minutes', { count: minutes });
+}
 
 export function crewLinkOf(round = 0): string {
   return `https://soirely.app/crew/${round === 0 ? 'Rk7vQm2xTz9bWc4nHd6sYp' : `Rk7vQm2xTz9bWc4nHdr${round}`}`;
@@ -311,17 +366,23 @@ export function crewPreviewAt(query = ''): string {
 export const CREW_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'The crew page, phone first (390 px), at tablet widths and 1280 too: narrow or widen the window',
-    states: (Object.keys(CREW_STATES) as CrewStateName[]).map((state) => ({
-      to: crewAt(state),
-      name: CREW_STATES[state].name,
-    })),
+    states: [
+      ...(Object.keys(CREW_STATES) as CrewStateName[]).map((state) => ({
+        to: crewAt(state),
+        name: CREW_STATES[state].name,
+      })),
+      { to: `${crewAt('offline')}&lang=es-ES`, name: 'Offline, read in es-ES' },
+      { to: `${crewAt('empty')}&lang=fr-FR`, name: 'The schedule cleared, read in fr-FR' },
+    ],
   },
   {
     name: 'Preview, from the Schedule page, at 1280 × 800 in the member’s language',
     states: [
       { to: crewPreviewAt(), name: 'Preview of the crew link, live' },
       { to: crewPreviewAt('state=before'), name: 'Preview before the event starts' },
+      { to: crewPreviewAt('locale=es-ES'), name: 'Preview, read in es-ES' },
       { to: crewPreviewAt('locale=fr-FR'), name: 'Preview, read in fr-FR' },
+      { to: crewPreviewAt('locale=pt-PT'), name: 'Preview, read in pt-PT' },
       { to: crewPreviewAt('load=failed'), name: 'The preview did not load, with Try again' },
     ],
   },

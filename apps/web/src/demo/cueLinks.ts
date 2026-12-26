@@ -242,34 +242,6 @@ export const CUE_WORDS: Record<CueLang, Words> = {
   },
 };
 
-export const CUE_LINK_WORDS = {
-  copy: 'Copy cue link',
-  preview: (name: string) => `Preview as ${name}`,
-  replace: 'Replace link',
-  close: 'Close',
-  copied: (name: string) => `Cue link for ${name} copied.`,
-  copyRefused: (name: string) =>
-    `Could not copy here. The link for ${name} is selected: press Ctrl+C or Command+C.`,
-  replaceTitle: (name: string) => `Replace the cue link for ${name}?`,
-  replaceBody:
-    'A phone showing the old link changes within a minute to say the link does not work, with nothing about the event on it. Copy the new link and send it again.',
-  keep: 'Keep this link',
-  replacedAt: (time: string) => `Replaced at ${time}. The old link shows nothing.`,
-  replacedSaid: (name: string) => `Cue link for ${name} replaced.`,
-  notReplaced: (name: string) =>
-    `The link for ${name} was not replaced, so the old link still works. Try again.`,
-  tryAgain: 'Try again',
-} as const;
-
-export const PREVIEW_WORDS = {
-  badge: 'Preview',
-  line: (name: string) =>
-    `What ${name} sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the event.`,
-  back: 'Back to the schedule',
-  loading: 'Loading the preview…',
-  notLoaded: 'The preview did not load.',
-} as const;
-
 export function slugOf(key: string): string {
   return key
     .normalize('NFD')

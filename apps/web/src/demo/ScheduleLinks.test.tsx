@@ -22,10 +22,10 @@ afterEach(() => {
   __setConfig(tested);
 });
 
-describe('Crew links when something fails (sc-3896)', () => {
+describe('Schedule links when something fails (sc-3896)', () => {
   it('keeps the old link when Replace link fails', SLOW, async () => {
     open('/demo/events/evt-wed-4/schedule?state=cuesReplaceFailed');
-    const dialog = await screen.findByRole('dialog', { name: 'Crew links' }, SLOW);
+    const dialog = await screen.findByRole('dialog', { name: 'Schedule links' }, SLOW);
     const kemi = within(dialog).getByRole('listitem', { name: 'Kemi Adebayo' });
 
     expect(within(dialog).getByRole('status').textContent).toBe(
@@ -47,10 +47,10 @@ describe('Crew links when something fails (sc-3896)', () => {
   });
 });
 
-describe('Crew links (sc-212706)', () => {
+describe('Schedule links (sc-212706)', () => {
   it('puts the crew link and its warning before the owners’ cue links', SLOW, async () => {
     open('/demo/events/evt-wed-4/schedule?state=cues');
-    const dialog = await screen.findByRole('dialog', { name: 'Crew links' }, SLOW);
+    const dialog = await screen.findByRole('dialog', { name: 'Schedule links' }, SLOW);
     const crew = within(dialog).getByRole('region', { name: 'Crew link' });
 
     expect(
@@ -67,8 +67,8 @@ describe('Crew links (sc-212706)', () => {
 
   it('shows the crew link alone when no item has an owner', SLOW, async () => {
     open('/demo/events/evt-wed-4/schedule?state=noOwners');
-    fireEvent.click(await screen.findByRole('button', { name: 'Crew links' }, SLOW));
-    const dialog = screen.getByRole('dialog', { name: 'Crew links' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }, SLOW));
+    const dialog = screen.getByRole('dialog', { name: 'Schedule links' });
 
     expect(within(dialog).getByRole('button', { name: 'Copy crew link' })).toBeDefined();
     expect(within(dialog).queryByRole('region', { name: 'Cue links' })).toBeNull();
@@ -78,12 +78,12 @@ describe('Crew links (sc-212706)', () => {
     open('/demo/events/evt-wed-4/schedule?state=empty');
     await screen.findByRole('heading', { level: 1, name: /^Schedule/ }, { timeout: 5000 });
 
-    expect(screen.queryByRole('button', { name: 'Crew links' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Schedule links' })).toBeNull();
   });
 
   it('replaces the crew link and leaves the cue links as they were', SLOW, async () => {
     open('/demo/events/evt-wed-4/schedule?state=cues');
-    const dialog = await screen.findByRole('dialog', { name: 'Crew links' }, SLOW);
+    const dialog = await screen.findByRole('dialog', { name: 'Schedule links' }, SLOW);
     const crew = within(dialog).getByRole('region', { name: 'Crew link' });
     const cues = within(dialog).getByRole('region', { name: 'Cue links' });
     const linkIn = (part: HTMLElement) => within(part).getAllByText(/^https:/)[0]?.textContent;
@@ -102,7 +102,7 @@ describe('Crew links (sc-212706)', () => {
 
   it('marks what is on now on the crew page, with real headings and lists', SLOW, async () => {
     open('/demo/crew');
-    await screen.findByRole('heading', { level: 1, name: 'Running order' }, SLOW);
+    await screen.findByRole('heading', { level: 1, name: 'Event schedule' }, SLOW);
 
     expect(screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent)).toEqual([
       'Thursday 5 November',
@@ -112,5 +112,25 @@ describe('Crew links (sc-212706)', () => {
       '15:0590 minNowDrinks receptionGarden · Venue',
       '15:0560 minNowPhotosGarden · Photographer',
     ]);
+  });
+
+  it.each([
+    ['es-ES', 'Enlaces del programa', 'Enlace para el equipo', 'Enlaces de indicaciones'],
+    ['fr-FR', 'Liens du programme', 'Lien pour l’équipe', 'Liens de consignes'],
+    ['pt-BR', 'Ligações do programa', 'Ligação para a equipa', 'Ligações de indicações'],
+  ])('reads in the planner’s language: %s', SLOW, async (locale, title, crew, cues) => {
+    open(`/demo/events/evt-wed-4/schedule?state=cues&locale=${locale}`);
+    const dialog = await screen.findByRole('dialog', { name: title }, SLOW);
+
+    expect(within(dialog).getByRole('region', { name: crew })).toBeDefined();
+    expect(within(dialog).getByRole('region', { name: cues })).toBeDefined();
+    expect(dialog.textContent).not.toMatch(/cueLinks\.|\{\{/);
+  });
+
+  it('keeps the last order offline, with its time in the reader’s language', SLOW, async () => {
+    open('/demo/crew?state=offline&lang=es-ES');
+    await screen.findByRole('heading', { level: 1, name: 'Programa del evento' }, SLOW);
+
+    expect(screen.getByRole('status').textContent).toBe('Última actualización: 15:20');
   });
 });

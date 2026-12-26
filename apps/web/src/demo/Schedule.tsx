@@ -113,10 +113,11 @@ import {
 import { RW as RUN_WORDS, runViewAt } from './runView.ts';
 import { SHOW_WORDS } from './roomScreen.ts';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
-import { CREW_LINK_WORDS } from './crewLinks.ts';
+import { CREW_WORDS } from './crewLinks.ts';
+import { langOf } from './cueLinks.ts';
 import { ERASED_CLOCK } from './staffingErased.ts';
 import { RefusedPanel } from './SaveRefused.tsx';
-import { CrewLinks } from './CrewLinks.tsx';
+import { ScheduleLinks } from './ScheduleLinks.tsx';
 import type { Copied } from './StartSchedule.tsx';
 import { sampleCopy, startScheduleAt } from './startSchedule.ts';
 import { startWords } from './startScheduleWords.ts';
@@ -813,7 +814,7 @@ function ScheduleView({
               onClick={() => setCues('list')}
             >
               <Glyph name="link" size={17} weight={2.2} />
-              {CREW_LINK_WORDS.open}
+              {CREW_WORDS[langOf(reader.locale)].open}
             </button>
           )}
           {acts && (
@@ -1088,9 +1089,10 @@ function ScheduleView({
         />
       )}
       {cues != null && (
-        <CrewLinks
+        <ScheduleLinks
           start={cues}
           items={items}
+          lang={langOf(reader.locale)}
           onClose={() => {
             setCues(null);
             focusAfter.current = 'ro-cues';

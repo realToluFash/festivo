@@ -1,12 +1,13 @@
+import i18next from 'i18next';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { useDialogKeys } from '../dialogFocus.ts';
-import { CREW_LINK_WORDS as CW, crewLinkOf, crewPreviewAt } from './crewLinks.ts';
+import { CREW_WORDS, crewLinkOf, crewPreviewAt } from './crewLinks.ts';
 import {
   CUE_CLOCK,
-  CUE_LINK_WORDS as W,
+  type CueLang,
   cueLinkOf,
   cueTime,
   ownersOf,
@@ -27,26 +28,37 @@ const CREW = 'crew-link';
 const SAMPLE = 'kemi adebayo';
 const SAMPLE_NAME = 'Kemi Adebayo';
 
-const OPENS: Partial<Record<CuesStart, Said>> = {
-  replaced: { words: W.replacedSaid(SAMPLE_NAME), copied: true },
-  refused: { words: W.copyRefused(SAMPLE_NAME), copied: false },
-  replaceFailed: { words: W.notReplaced(SAMPLE_NAME), copied: false },
-  crewCopied: { words: CW.copied, copied: true },
-  crewReplaced: { words: CW.replacedSaid, copied: true },
-  crewRefused: { words: CW.copyRefused, copied: false },
-  crewReplaceFailed: { words: CW.notReplaced, copied: false },
-};
+function opensOn(start: CuesStart, lang: CueLang): Said | null {
+  const t = i18next.getFixedT(lang);
+  const w = CREW_WORDS[lang];
+  const name = SAMPLE_NAME;
+  const opens: Partial<Record<CuesStart, Said>> = {
+    replaced: { words: t('cueLinks.replacedSaid', { name }), copied: true },
+    refused: { words: t('cueLinks.copyRefused', { name }), copied: false },
+    replaceFailed: { words: t('cueLinks.replaceFailed', { name }), copied: false },
+    crewCopied: { words: w.copied, copied: true },
+    crewReplaced: { words: w.replacedSaid, copied: true },
+    crewRefused: { words: w.copyRefused, copied: false },
+    crewReplaceFailed: { words: w.notReplaced, copied: false },
+  };
+
+  return opens[start] ?? null;
+}
 
 /** One dialog for both kinds of link: the crew link to the whole order (sc-212706), then sc-3896's cue link for each owner. */
-export function CrewLinks({
+export function ScheduleLinks({
   start,
   items,
+  lang,
   onClose,
 }: {
   start: CuesStart;
   items: readonly Item[];
+  lang: CueLang;
   onClose: () => void;
 }) {
+  const t = i18next.getFixedT(lang);
+  const w = CREW_WORDS[lang];
   const dialog = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const owners = ownersOf(items);
@@ -56,7 +68,7 @@ export function CrewLinks({
   const [asking, setAsking] = useState<string | null>(
     start === 'replace' ? SAMPLE : start === 'crewReplace' ? CREW : null,
   );
-  const [said, setSaid] = useState<Said | null>(OPENS[start] ?? null);
+  const [said, setSaid] = useState<Said | null>(opensOn(start, lang));
   const [load, retry] = useLoad(
     start === 'loading' ? 'loading' : start === 'failed' ? 'failed' : 'loaded',
   );
@@ -117,15 +129,12 @@ export function CrewLinks({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cl-title"
-        aria-describedby="cl-line"
+        lang={lang}
       >
         <div className="dialog-heading">
           <h2 id="cl-title" ref={title} tabIndex={-1}>
-            {CW.title}
+            {w.open}
           </h2>
-          <p id="cl-line" className="ss-line">
-            {CW.line}
-          </p>
         </div>
         {load === 'loading' && (
           <ul className="ss-rows skeleton-rows" aria-hidden="true">
@@ -142,24 +151,24 @@ export function CrewLinks({
         {load === 'loaded' && (
           <section className="cr-section" aria-labelledby={idOf(CREW)}>
             <h3 id={idOf(CREW)} className="cr-heading">
-              {CW.crew}
+              {w.crew}
             </h3>
-            <p className="ss-line">{CW.crewLine}</p>
             <p id="cr-warning" className="cr-warning">
               <Glyph name="alert" size={18} weight={2.2} />
-              {CW.warning}
+              {w.warning}
             </p>
             <div className="ss-rows">
               <div className="ss-row">
-                <LinkLine id={idOf(CREW)} link={crewLink} replaced={crewRound > 0} />
+                <LinkLine id={idOf(CREW)} lang={lang} link={crewLink} replaced={crewRound > 0} />
                 {asking === CREW ? (
                   <ReplaceAsk
                     id={idOf(CREW)}
-                    title={CW.replaceTitle}
-                    body={CW.replaceBody}
+                    lang={lang}
+                    title={w.replaceTitle}
+                    body={w.replaceBody}
                     keep={keep}
                     onKeep={() => setAsking(null)}
-                    onReplace={() => replace(CREW, CW.replacedSaid)}
+                    onReplace={() => replace(CREW, w.replacedSaid)}
                   />
                 ) : (
                   <div className="ss-acts cr-acts">
@@ -167,14 +176,14 @@ export function CrewLinks({
                       type="button"
                       className="gs-pill is-secondary"
                       aria-describedby="cr-warning"
-                      onClick={() => copy(CREW, crewLink, CW.copied, CW.copyRefused)}
+                      onClick={() => copy(CREW, crewLink, w.copied, w.copyRefused)}
                     >
                       <Glyph name="copy" size={16} weight={2.2} />
-                      {CW.copy}
+                      {w.copy}
                     </button>
                     <Link className="gs-pill is-secondary" to={crewPreviewAt()}>
                       <Glyph name="eye" size={16} weight={2.2} />
-                      {CW.preview}
+                      {w.preview}
                     </Link>
                     <button
                       type="button"
@@ -182,7 +191,7 @@ export function CrewLinks({
                       className="gs-pill is-secondary"
                       onClick={() => ask(CREW)}
                     >
-                      {CW.replace}
+                      {w.replace}
                     </button>
                   </div>
                 )}
@@ -193,9 +202,9 @@ export function CrewLinks({
         {load === 'loaded' && owners.length > 0 && (
           <section className="cr-section" aria-labelledby="cr-cues">
             <h3 id="cr-cues" className="cr-heading">
-              {CW.cues}
+              {t('cueLinks.title')}
             </h3>
-            <p className="ss-line">{CW.cuesLine}</p>
+            <p className="ss-line">{t('cueLinks.line')}</p>
             <ul className="ss-rows">
               {owners.map((owner) => {
                 const round = rounds[owner.key] ?? 0;
@@ -203,7 +212,12 @@ export function CrewLinks({
 
                 return (
                   <li key={owner.key} className="ss-row" aria-labelledby={id}>
-                    <LinkLine id={id} link={cueLinkOf(owner.key, round)} replaced={round > 0}>
+                    <LinkLine
+                      id={id}
+                      lang={lang}
+                      link={cueLinkOf(owner.key, round)}
+                      replaced={round > 0}
+                    >
                       <h4 id={id} className="ss-place" dir="auto">
                         {owner.name}
                       </h4>
@@ -211,11 +225,14 @@ export function CrewLinks({
                     {asking === owner.key ? (
                       <ReplaceAsk
                         id={id}
-                        title={W.replaceTitle(owner.name)}
-                        body={W.replaceBody}
+                        lang={lang}
+                        title={t('cueLinks.replaceTitle', { name: owner.name })}
+                        body={t('cueLinks.replaceBody')}
                         keep={keep}
                         onKeep={() => setAsking(null)}
-                        onReplace={() => replace(owner.key, W.replacedSaid(owner.name))}
+                        onReplace={() =>
+                          replace(owner.key, t('cueLinks.replacedSaid', { name: owner.name }))
+                        }
                       />
                     ) : (
                       <div className="ss-acts cr-acts">
@@ -226,17 +243,17 @@ export function CrewLinks({
                             copy(
                               owner.key,
                               cueLinkOf(owner.key, round),
-                              W.copied(owner.name),
-                              W.copyRefused(owner.name),
+                              t('cueLinks.copied', { name: owner.name }),
+                              t('cueLinks.copyRefused', { name: owner.name }),
                             )
                           }
                         >
                           <Glyph name="copy" size={16} weight={2.2} />
-                          {W.copy}
+                          {t('cueLinks.copy')}
                         </button>
                         <Link className="gs-pill is-secondary" to={previewAt(slugOf(owner.key))}>
                           <Glyph name="eye" size={16} weight={2.2} />
-                          {W.preview(owner.name)}
+                          {t('cueLinks.preview', { name: owner.name })}
                         </Link>
                         <button
                           type="button"
@@ -244,7 +261,7 @@ export function CrewLinks({
                           className="gs-pill is-secondary"
                           onClick={() => ask(owner.key)}
                         >
-                          {W.replace}
+                          {t('cueLinks.replace')}
                         </button>
                       </div>
                     )}
@@ -257,8 +274,8 @@ export function CrewLinks({
         <div className="cr-foot">
           <div className="ss-status cr-status">
             <p className={saidClass(load, said)} role="status">
-              {load === 'loading' && CW.loading}
-              {load === 'failed' && CW.notLoaded}
+              {load === 'loading' && w.loading}
+              {load === 'failed' && w.notLoaded}
               {load === 'loaded' && said != null && (
                 <>
                   {said.copied && <Glyph name="tick" size={17} weight={2.6} />}
@@ -275,13 +292,13 @@ export function CrewLinks({
                   title.current?.focus();
                 }}
               >
-                {W.tryAgain}
+                {t('cueLinks.tryAgain')}
               </button>
             )}
           </div>
           <div className="dialog-actions cr-close">
             <button type="button" className="gs-pill is-secondary" onClick={onClose}>
-              {W.close}
+              {t('cueLinks.close')}
             </button>
           </div>
         </div>
@@ -292,11 +309,13 @@ export function CrewLinks({
 
 function LinkLine({
   id,
+  lang,
   link,
   replaced,
   children,
 }: {
   id: string;
+  lang: CueLang;
   link: string;
   replaced: boolean;
   children?: ReactNode;
@@ -310,7 +329,7 @@ function LinkLine({
       {replaced && (
         <p className="ss-replaced">
           <Glyph name="tick" size={15} weight={2.6} />
-          {W.replacedAt(cueTime(CUE_CLOCK, 'en'))}
+          {i18next.getFixedT(lang)('cueLinks.replacedAt', { time: cueTime(CUE_CLOCK, lang) })}
         </p>
       )}
     </div>
@@ -319,6 +338,7 @@ function LinkLine({
 
 function ReplaceAsk({
   id,
+  lang,
   title,
   body,
   keep,
@@ -326,6 +346,7 @@ function ReplaceAsk({
   onReplace,
 }: {
   id: string;
+  lang: CueLang;
   title: string;
   body: string;
   keep: RefObject<HTMLButtonElement | null>;
@@ -340,10 +361,10 @@ function ReplaceAsk({
       <p className="ss-line">{body}</p>
       <div className="ss-acts">
         <button type="button" className="link-button" ref={keep} onClick={onKeep}>
-          {W.keep}
+          {i18next.getFixedT(lang)('cueLinks.keep')}
         </button>
         <button type="button" className="gs-pill is-secondary" onClick={onReplace}>
-          {W.replace}
+          {i18next.getFixedT(lang)('cueLinks.replace')}
         </button>
       </div>
     </div>
