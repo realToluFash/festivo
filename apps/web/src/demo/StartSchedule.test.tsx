@@ -12,7 +12,10 @@ const WAIT = { timeout: 8000 };
 const TITLE = 'Start from an earlier schedule';
 
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
-afterEach(() => __setConfig(tested));
+afterEach(() => {
+  vi.restoreAllMocks();
+  __setConfig(tested);
+});
 
 async function open(path: string, heading: string | RegExp) {
   const router = createMemoryRouter(routes, {
@@ -50,6 +53,20 @@ describe('/demo/events/evt-wed-4/schedule/start-from', () => {
     expect(document.activeElement).toBe(name);
     expect(screen.getByRole('button', { name: 'Add 13 items' })).toBeTruthy();
     expect(tick(/^19:15\s*Speeches$/).checked).toBe(true);
+  });
+
+  it('scrolls a checkbox out from behind the Add area (AC 12)', SLOW, async () => {
+    await start('chosen');
+    const target = tick(/Speeches$/);
+    const foot = document.querySelector<HTMLElement>('.sfe-foot')!;
+    foot.style.position = 'sticky';
+    vi.spyOn(foot, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 480, 320, 160));
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 500, 24, 24));
+    vi.spyOn(target, 'matches').mockImplementation((selector) => selector === ':focus-visible');
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    target.focus();
+
+    expect(scroll).toHaveBeenCalledOnce();
   });
 
   it('counts the ticks down to none, where Add says why it is unavailable', SLOW, async () => {

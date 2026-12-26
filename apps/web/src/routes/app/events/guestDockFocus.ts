@@ -6,7 +6,7 @@ import {
   guestListRevealBy,
   guestRemovalNeedsReveal,
 } from '../../../guestRemovalReveal.ts';
-import { scrollBy, scrollContainer } from '../../../shellScroll.ts';
+import { revealAbove, scrollBy, scrollContainer } from '../../../shellScroll.ts';
 
 export function useGuestDockFocus(
   page: RefObject<HTMLDivElement | null>,
@@ -48,7 +48,7 @@ export function useGuestDockFocus(
 
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (document.activeElement === target && dock.isConnected) revealAboveDock(target, dock);
+        if (document.activeElement === target && dock.isConnected) revealAbove(target, dock);
       });
     }
 
@@ -119,21 +119,4 @@ export function useRevealAfterRemoval(
     );
     if (distance !== 0) scrollBy(scroller, distance);
   }, [page, dockRef, removal]);
-}
-
-function revealAboveDock(target: HTMLElement, dock: HTMLElement): void {
-  const scroller = scrollContainer(target);
-  const top = scroller?.getBoundingClientRect().top ?? 0;
-  const dockTop = dock.getBoundingClientRect().top;
-  const room = dockTop - top;
-  if (room <= 0) return;
-
-  const bounds = target.getBoundingClientRect();
-  const { outlineWidth, outlineOffset } = getComputedStyle(target);
-  const ring = Math.max(0, (parseFloat(outlineWidth) || 0) + (parseFloat(outlineOffset) || 0));
-  const height = Math.min(bounds.height + 2 * ring, room);
-  const covered = Math.ceil(bounds.top - ring + height - dockTop);
-  if (covered <= 0) return;
-
-  scrollBy(scroller, covered);
 }

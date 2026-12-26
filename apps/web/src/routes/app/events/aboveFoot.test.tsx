@@ -40,16 +40,19 @@ function shown(position: 'sticky' | 'static', tickTop: number, byKeyboard = true
 }
 
 describe('useAboveFoot', () => {
-  let resized: () => void;
+  let resized: (changed: Element) => void;
   const scroll = vi.fn();
 
   beforeEach(() => {
     vi.stubGlobal(
       'ResizeObserver',
       vi.fn(function (onResize: () => void) {
-        resized = onResize;
+        const observed = new Set<Element>();
+        resized = (changed) => {
+          if (observed.has(changed)) onResize();
+        };
 
-        return { observe: vi.fn(), disconnect: vi.fn() };
+        return { observe: (one: Element) => observed.add(one), disconnect: vi.fn() };
       }),
     );
     vi.stubGlobal('scrollBy', scroll);
@@ -83,15 +86,52 @@ describe('useAboveFoot', () => {
     expect(scroll).not.toHaveBeenCalled();
   });
 
-  it('scrolls the focused control clear when the foot grows over it', () => {
+  it('counts the focus ring in the room a control needs', () => {
+    const { tick } = shown('sticky', 500);
+    tick.style.outlineWidth = '2px';
+    tick.style.outlineOffset = '2px';
+    tick.focus();
+
+    expect(scroll).toHaveBeenCalledExactlyOnceWith(0, 56);
+  });
+
+  it('shows the top of a control taller than the room above the foot', () => {
     const { tick, bounds } = shown('sticky', 400);
+    bounds.mockReturnValue(new DOMRect(0, 400, 300, 600));
+    tick.focus();
+
+    expect(scroll).toHaveBeenCalledExactlyOnceWith(0, 400);
+  });
+
+  it.each([
+    { name: 'the foot grows over it', changed: (foot: HTMLElement) => foot },
+    {
+      name: 'the rows above push it under a foot of the same height',
+      changed: (foot: HTMLElement) => foot.parentElement!,
+    },
+  ])('scrolls the focused control clear when $name', ({ changed }) => {
+    const { tick, add, bounds } = shown('sticky', 400);
     tick.focus();
     expect(scroll).not.toHaveBeenCalled();
 
     bounds.mockReturnValue(new DOMRect(0, 470, 24, 24));
-    resized();
+    resized(changed(add.parentElement!));
 
     expect(scroll).toHaveBeenCalledExactlyOnceWith(0, 22);
+  });
+
+  it.each([
+    { name: 'was pressed', byKeyboard: false, leave: () => {} },
+    { name: 'lost focus', byKeyboard: true, leave: (tick: HTMLElement) => tick.blur() },
+  ])('leaves the page where it is when the rows push a control that $name', (one) => {
+    const { tick, add, bounds } = shown('sticky', 400, one.byKeyboard);
+    tick.focus();
+    one.leave(tick);
+
+    bounds.mockReturnValue(new DOMRect(0, 470, 24, 24));
+    resized(add.parentElement!.parentElement!);
+
+    expect(scroll).not.toHaveBeenCalled();
   });
 });
 
