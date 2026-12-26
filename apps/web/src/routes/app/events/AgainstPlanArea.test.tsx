@@ -178,13 +178,13 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function serve(read: unknown, at = '/app/events/ev_1/budget/plan'): void {
+function serve(read: unknown, at = '/app/events/ev_1/budget/plan', costs = budget()): void {
   signedIn();
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
     if (line === 'GET /api/events/ev_1') return json({ event: EVENT });
     if (line === 'GET /api/events/ev_1/budget/against-plan') return json(read);
-    if (line === 'GET /api/events/ev_1/budget') return json(budget());
+    if (line === 'GET /api/events/ev_1/budget') return json(costs);
 
     return json({});
   });
@@ -459,6 +459,32 @@ describe('Against plan (sc-89)', () => {
     expect(within(card).queryByText(/Per head of the/u)).toBeNull();
     expect(within(card).queryByText('Paid to vendors, per head')).toBeNull();
     expect(within(card).getByText('Paid to vendors').nextElementSibling?.textContent).toBe('£300');
+  });
+
+  const after = {
+    paid: '1200.00',
+    attended: 8,
+    accepted: 10,
+    perHead: { attended: '150.00', accepted: '120.00', planned: '250.00' },
+  };
+
+  it.each([
+    ['before the event', plan(), budget(), 'Against plan'],
+    ['after the event', plan({ after }), budget(), 'Against plan'],
+    ['with no costs', plan({ across: [] }), { ...budget(), lines: [] }, 'Budget'],
+  ])('leaves the lowest confetti off its card %s (sc-212773)', async (_, read, costs, name) => {
+    serve(read, undefined, costs);
+
+    const card = await screen.findByRole('region', { name });
+    expect(card.querySelectorAll('.desk-piece.p5')).toHaveLength(0);
+    expect(card.querySelectorAll('.desk-piece:is(.p1, .p2, .p3, .p4)')).toHaveLength(4);
+  });
+
+  it('keeps the lowest confetti on the Budget’s own card (sc-212773)', async () => {
+    serve(plan(), '/app/events/ev_1/budget');
+
+    const card = await screen.findByRole('region', { name: 'Budget' });
+    expect(card.querySelectorAll('.desk-piece:is(.p1, .p2, .p3, .p4, .p5)')).toHaveLength(5);
   });
 });
 

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, path), 'utf8');
 const budget = read('budget.css');
+const plan = read('plan.css');
 const pieces = read('../../../components/SettingsParts.css');
 
 const INNER_PADDING = 24;
@@ -59,5 +60,12 @@ describe("the confetti on Budget's cards (sc-210937)", () => {
     if (bottom > SECOND_LINE_TOP) {
       expect(reach).toBeLessThan(wide('.bt-card-inner > *'));
     }
+  });
+
+  it('fits every piece but the lowest in Against plan’s card at its least height (sc-212773)', () => {
+    const least = Number(/\.plan-card \.bt-card \{\s*min-height: (\d+)px;/u.exec(plan)?.[1]);
+
+    expect(least).toBe(150);
+    expect([1, 2, 3, 4, 5].filter((number) => piece(number).bottom > least)).toEqual([5]);
   });
 });
