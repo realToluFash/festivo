@@ -16,6 +16,7 @@ import {
   budgetStateOf,
   canMark,
   cardThing,
+  categoriesIn,
   categoryState,
   ceilingRowOf,
   ceilingState,
@@ -724,6 +725,24 @@ describe('the gaps of 8 Nov: refusals, ceilings and the reminder on the Budget t
     expect(cardThing(ledgerFor('nothing_due'), totals, m.ceilings)).toEqual({ kind: 'nothing' });
   });
 
+  it('shows each category state once beside headings with none (sc-210908)', () => {
+    const m = startOf('ceiling_every_state', REMOVED_PAYER);
+
+    expect(
+      categoriesIn(m.lines).map((category) => [
+        category,
+        categoryState(category, m.lines, m.ceilings),
+      ]),
+    ).toEqual([
+      ['Catering', 'overIf'],
+      ['Venue', null],
+      ['Flowers', 'within'],
+      ['Photography', 'close'],
+      ['Music', 'over'],
+      ['Transport', null],
+    ]);
+  });
+
   it('takes a ceiling set elsewhere as it arrives, washing what it moved with no sentence', () => {
     const totals = totalsOf();
     const set = startOf('ceiling_live_set', REMOVED_PAYER);
@@ -934,6 +953,7 @@ const SPEC_STATES = [
   'refused_currency',
   'refused_plan',
   'ceiling_categories_only',
+  'ceiling_every_state',
   'ceiling_live_set',
   'ceiling_live_changed',
   'ceiling_live_cleared',

@@ -147,6 +147,11 @@ export const ERASED_CEILINGS: typeof CEILINGS = {
   categories: { Catering: 1300000, Flowers: 180000, Staffing: 160000 },
 };
 
+export const EVERY_STATE_CEILINGS: typeof CEILINGS = {
+  whole: 2200000,
+  categories: { Catering: 1000000, Flowers: 150000, Photography: 250000, Music: 80000 },
+};
+
 export type VendorKey = 'savour' | 'landmark' | 'lens' | 'bloom';
 
 export const VENDORS: Record<VendorKey, { name: string; quote: number }> = {
