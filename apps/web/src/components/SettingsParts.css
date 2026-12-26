@@ -1028,7 +1028,7 @@
   flex-direction: column;
   width: var(--deskDialog);
   max-width: calc(100vw - 2 * var(--spaceXl));
-  max-height: calc(100vh - 2 * var(--space6xl));
+  max-height: calc(100dvh - 2 * var(--space6xl));
   overflow: hidden;
   border: 1px solid var(--colorBorder);
   border-radius: var(--space3xl);
@@ -1114,7 +1114,7 @@
   gap: var(--spaceSm);
   width: var(--deskAsk);
   max-width: calc(100vw - 2 * var(--spaceXl));
-  max-height: calc(100vh - 2 * var(--space6xl));
+  max-height: calc(100dvh - 2 * var(--space6xl));
   overflow-y: auto;
   padding: var(--space3xl) var(--space3xl) var(--spaceLg);
   border-radius: var(--space3xl);
