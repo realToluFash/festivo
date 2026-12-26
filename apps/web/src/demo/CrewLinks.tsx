@@ -162,7 +162,7 @@ export function CrewLinks({
                     onReplace={() => replace(CREW, CW.replacedSaid)}
                   />
                 ) : (
-                  <div className="ss-acts">
+                  <div className="ss-acts cr-acts">
                     <button
                       type="button"
                       className="gs-pill is-secondary"
@@ -218,7 +218,7 @@ export function CrewLinks({
                         onReplace={() => replace(owner.key, W.replacedSaid(owner.name))}
                       />
                     ) : (
-                      <div className="ss-acts cl-acts">
+                      <div className="ss-acts cr-acts">
                         <button
                           type="button"
                           className="gs-pill is-secondary"
@@ -255,7 +255,7 @@ export function CrewLinks({
           </section>
         )}
         <div className="cr-foot">
-          <div className="ss-status">
+          <div className="ss-status cr-status">
             <p className={saidClass(load, said)} role="status">
               {load === 'loading' && CW.loading}
               {load === 'failed' && CW.notLoaded}
@@ -279,7 +279,7 @@ export function CrewLinks({
               </button>
             )}
           </div>
-          <div className="dialog-actions">
+          <div className="dialog-actions cr-close">
             <button type="button" className="gs-pill is-secondary" onClick={onClose}>
               {W.close}
             </button>
