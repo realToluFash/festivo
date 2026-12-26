@@ -34,6 +34,7 @@ import {
 import { useLoad } from './useDataControl.ts';
 import { type Card, afterStop, useTextMe } from './useTextMe.ts';
 import '../components/SettingsParts.css';
+import '../routes/app/events/runArea.css';
 import './runView.css';
 import './cuePage.css';
 
