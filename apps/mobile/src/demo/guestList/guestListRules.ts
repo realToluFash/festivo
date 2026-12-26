@@ -195,8 +195,9 @@ export function foldOpen(
   row: Found,
   choice: Choice,
   pressed: ReadonlyMap<string, boolean>,
+  inHand = false,
 ): boolean {
-  return pressed.get(row.guest.id) ?? foldBase(row, choice);
+  return pressed.get(row.guest.id) ?? (inHand || foldBase(row, choice));
 }
 
 export function pressedAfterNarrowing(pressed: ReadonlyMap<string, boolean>): Map<string, boolean> {
@@ -254,7 +255,15 @@ export function capabilitiesOf(member: Member, stage: Stage): Capabilities {
 }
 
 export function asDraft(guests: readonly Guest[]): Guest[] {
-  return guests.map((guest) => ({ ...guest, reply: 'noReply', invited: false, changed: false }));
+  return guests.map((guest) => ({
+    ...guest,
+    reply: 'noReply',
+    invited: false,
+    changed: false,
+    allergies: [],
+    needs: [],
+    companions: guest.companions.map((one) => ({ ...one, name: null, allergies: [] })),
+  }));
 }
 
 export const STATE_KEYS = [
@@ -342,6 +351,38 @@ export const STARTS: Record<StateKey, Start> = {
   view: { ...START, member: 'viewer' },
   large: { ...START, largerText: true },
   largeLater: { ...START, largerText: true, at: 'Kelechi Nwosu', opened: ['Kelechi Nwosu'] },
-  guest: { ...START, at: 'Ifeanyi Obi', guest: 'Inês Duarte', opened: ['Inês Duarte'] },
+  guest: {
+    ...START,
+    at: 'Ifeanyi Obi',
+    guest: 'Inês Duarte',
+    opened: ['Inês Duarte', 'Jamal Idris'],
+  },
   fromCompanion: { ...START, typed: 'adanna', guest: 'Dr Emeka Nwosu', companion: 'Adanna Nwosu' },
 };
+
+export type Layout = 'phone' | 'portrait' | 'landscape';
+
+const ON_TABLET: Partial<Record<StateKey, Start>> = {
+  scrolled: { ...STARTS.scrolled, opened: ['Inês Duarte'] },
+  guest: { ...STARTS.guest, opened: [] },
+};
+
+const ON_ITS_SIDE: Partial<Record<StateKey, Start>> = {
+  ...ON_TABLET,
+  fromCompanion: { ...STARTS.fromCompanion, typed: '', at: 'Bisi Adewale' },
+};
+
+/** A state is one moment on every device, drawn as that device's board draws it. */
+export function startOf(state: StateKey, layout: Layout): Start {
+  const drawn = layout === 'phone' ? {} : layout === 'portrait' ? ON_TABLET : ON_ITS_SIDE;
+
+  return drawn[state] ?? STARTS[state];
+}
+
+/** The row a list opens at: a guest by name, counted among the rows shown. */
+export function rowAt(view: View, name: string | null): number | null {
+  if (name == null) return null;
+  const at = view.rows.findIndex((row) => row.guest.name === name);
+
+  return at < 0 ? null : at;
+}

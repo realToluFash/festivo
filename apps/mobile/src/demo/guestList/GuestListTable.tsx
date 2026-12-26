@@ -1,0 +1,517 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  type FlatListInstance,
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
+
+import { tokens } from '../../theme/tokens.ts';
+import { Words } from '../overviewStages/StageMarks.tsx';
+import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import {
+  AllergyChip,
+  Avatar,
+  CountLine,
+  DraftCard,
+  EmptyCard,
+  FilledButton,
+  Fold,
+  LOOK,
+  NeedTag,
+  NoMatch,
+  ReminderButton,
+  SearchField,
+  StatusWord,
+  Summary,
+  companionSaid,
+  guestSaid,
+} from './GuestListParts.tsx';
+import { Filter, type ListProps, type Seen, useStartsAt } from './GuestListPhone.tsx';
+import {
+  type Capabilities,
+  type Found,
+  companionName,
+  foldOpen,
+  standingOf,
+  stateOf,
+} from './guestListRules.ts';
+import { COLUMNS, STANDING, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
+
+const SECONDARY = tokens.colorInkSecondary;
+const SEARCH = 48;
+const PIN_TOP = 8;
+const PIN_FOOT = 10;
+const PINNED = PIN_TOP + SEARCH + PIN_FOOT;
+const NAMES = 44;
+const SIDE = tokens.space5xl;
+
+type Column = keyof typeof COLUMNS;
+
+/** Each column's share of the table: its side, upright, and for a member who reads no needs. */
+function sharesOf(upright: boolean, caps: Capabilities): Partial<Record<Column, number>> {
+  if (!caps.readsNeeds) return { name: 36, status: 18, group: 22, companions: 24 };
+
+  return upright
+    ? { name: 29, status: 16, group: 15, needs: 15, companions: 25 }
+    : { name: 27, status: 16, group: 15, needs: 18, companions: 24 };
+}
+
+function Cell({
+  share,
+  first = false,
+  children,
+}: {
+  share: number | undefined;
+  first?: boolean;
+  children?: React.ReactNode;
+}) {
+  if (share == null) return null;
+
+  return <View style={[styles.cell, first && styles.cellFirst, { flex: share }]}>{children}</View>;
+}
+
+function Names({ shares }: { shares: Partial<Record<Column, number>> }) {
+  return (
+    <View style={styles.names}>
+      {(Object.keys(COLUMNS) as Column[]).map((column) => (
+        <Cell key={column} share={shares[column]} first={column === 'name'}>
+          <Words size={13} line={1.25} weight="semibold" ink={SECONDARY} accessibilityRole="header">
+            {COLUMNS[column]}
+          </Words>
+        </Cell>
+      ))}
+    </View>
+  );
+}
+
+function TableRow({
+  row,
+  open,
+  caps,
+  shares,
+  last,
+  onOpen,
+  onFold,
+}: {
+  row: Found;
+  open: boolean;
+  caps: Capabilities;
+  shares: Partial<Record<Column, number>>;
+  last: boolean;
+  onOpen: ListProps['onOpen'];
+  onFold: ListProps['onFold'];
+}) {
+  const { guest } = row;
+  const held = standingOf(guest) === 'held';
+  const shown = row.own
+    ? open
+      ? guest.companions
+      : []
+    : guest.companions.filter((companion) => row.companions.includes(companion.id));
+
+  return (
+    <View
+      style={[styles.slice, last && styles.sliceLast]}
+      testID={`demo.guestList.row.${guest.id}`}
+    >
+      {row.own && (
+        <Pressable
+          onPress={() => onOpen(guest, null)}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={guestSaid(guest, caps.readsNeeds, true)}
+          testID={`demo.guestList.guest.${guest.id}`}
+        >
+          <Cell share={shares.name} first>
+            <View style={styles.who}>
+              <Avatar name={guest.name} />
+              <Words size={17} style={styles.grow}>
+                {guest.name}
+              </Words>
+            </View>
+          </Cell>
+          <Cell share={shares.status}>
+            <StatusWord standing={stateOf(guest)} />
+          </Cell>
+          <Cell share={shares.group}>
+            {guest.group != null && (
+              <Words size={15} line={1.35}>
+                {guest.group}
+              </Words>
+            )}
+          </Cell>
+          <Cell share={shares.needs}>
+            <View style={styles.needs}>
+              {guest.allergies.map((allergy) => (
+                <AllergyChip key={allergy} word={allergy} />
+              ))}
+              {guest.needs.map((need) => (
+                <NeedTag key={need} word={need} />
+              ))}
+            </View>
+          </Cell>
+          <Cell share={shares.companions}>
+            {guest.companions.length > 0 && (
+              <View style={styles.foldCell}>
+                <Fold
+                  guest={guest}
+                  open={open}
+                  readsNeeds={caps.readsNeeds}
+                  onPress={() => onFold(row, !open)}
+                  testID={`demo.guestList.fold.${guest.id}`}
+                />
+              </View>
+            )}
+          </Cell>
+        </Pressable>
+      )}
+      {shown.map((companion) => {
+        const name = companionName(guest, companion);
+
+        return (
+          <Pressable
+            key={companion.id}
+            onPress={() => onOpen(guest, companion)}
+            style={({ pressed }) => [
+              styles.row,
+              row.own ? styles.under : styles.alone,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              row.own
+                ? `${companionSaid(guest, companion, caps.readsNeeds)}. Opens ${guest.name}`
+                : held
+                  ? aloneSaid(name, guest.name)
+                  : `${name}. ${STANDING[standingOf(guest)]}. ${guestOf(guest.name)}. Opens ${guest.name}`
+            }
+            testID={`demo.guestList.${row.own ? 'companion' : 'alone'}.${companion.id}`}
+          >
+            <Cell share={shares.name} first>
+              <View style={styles.who}>
+                {row.own ? <View style={styles.indent} /> : <Avatar name={name} />}
+                <View style={styles.grow}>
+                  <Words size={row.own ? 15 : 17}>{name}</Words>
+                  {!row.own && (
+                    <Words size={13} ink={SECONDARY}>
+                      {guestOf(guest.name)}
+                    </Words>
+                  )}
+                  {held && (
+                    <Words size={13} line={1.35} ink={SECONDARY}>
+                      {WORDS.heldLine}
+                    </Words>
+                  )}
+                </View>
+              </View>
+            </Cell>
+            <Cell share={shares.status}>
+              <StatusWord standing={standingOf(guest)} />
+            </Cell>
+            <Cell share={shares.group} />
+            <Cell share={shares.needs}>
+              <View style={styles.needs}>
+                {companion.allergies.map((allergy) => (
+                  <AllergyChip key={allergy} word={allergy} />
+                ))}
+              </View>
+            </Cell>
+            <Cell share={shares.companions} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The table on an iPad: one run by name, with Find a guest, the filter and the column names staying as it scrolls. */
+export function GuestTable({ props, upright }: { props: ListProps; upright: boolean }) {
+  const { view, counts, totals, caps, stage, pressed } = props;
+  const list = useRef<FlatListInstance>(null);
+  const reminder = useRef<ViewInstance>(null);
+  const makeLive = useRef<ViewInstance>(null);
+  const [y] = useState(() => new Animated.Value(0));
+  const first = useRef(props.startAt ?? 0);
+  const turned = useRef(upright);
+  const [tops, setTops] = useState<{ search: number; names: number } | null>(null);
+  const [asked, setAsked] = useState(0);
+  const shares = useMemo(() => sharesOf(upright, caps), [upright, caps]);
+  const starts = useStartsAt(list, props.startAt, props.startAtEnd, PINNED + NAMES, props.resets);
+  const second = props.reminder != null || stage === 'day' || view.narrowed;
+  const some = view.rows.length > 0;
+
+  const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: Seen<Found>[] }) => {
+    const top = viewableItems[0];
+    if (top?.index == null) return;
+    const under = top.index === 0 ? top : (viewableItems[2] ?? top);
+    first.current = under.index ?? top.index;
+  });
+
+  useEffect(() => {
+    if (turned.current === upright) return undefined;
+    turned.current = upright;
+    if (first.current === 0) return undefined;
+    const wait = setTimeout(
+      () =>
+        list.current?.scrollToIndex({
+          index: first.current,
+          animated: false,
+          viewOffset: PINNED + NAMES,
+        }),
+      400,
+    );
+
+    return () => clearTimeout(wait);
+  }, [upright]);
+
+  if (props.empty)
+    return (
+      <View style={styles.emptyPage}>
+        <Words size={34} line={1.2} weight="bold" tracking={-0.02} accessibilityRole="header">
+          {WORDS.title}
+        </Words>
+        <EmptyCard
+          wide
+          adds={caps.adds}
+          onWay={(way) =>
+            props.onElse(
+              way === 'add' ? WORDS.add : way === 'contacts' ? WORDS.fromContacts : WORDS.paste,
+            )
+          }
+        />
+      </View>
+    );
+
+  const place =
+    (part: 'search' | 'names') =>
+    ({ nativeEvent }: LayoutChangeEvent) => {
+      const top = nativeEvent.layout.y;
+      setTops((was) => (was?.[part] === top ? was : { search: 0, names: 0, ...was, [part]: top }));
+    };
+  const searchAt = Math.max(1, tops?.search ?? 0);
+  const namesAt = Math.max(PINNED + 1, tokens.spaceSm + (tops?.names ?? 0));
+
+  const head = (
+    <View>
+      <Words size={34} line={1.2} weight="bold" tracking={-0.02} accessibilityRole="header">
+        {WORDS.title}
+      </Words>
+      <View style={styles.summary}>
+        <Summary
+          totals={totals}
+          counts={counts}
+          size={17}
+          expanded={false}
+          onPress={() => setAsked((times) => times + 1)}
+        />
+      </View>
+      {stage === 'draft' && (
+        <View style={styles.draft}>
+          <DraftCard inRow onMakeLive={() => props.onMakeLive(makeLive)} opener={makeLive} />
+        </View>
+      )}
+      <View style={styles.searchRoom} onLayout={place('search')} />
+      {second && (
+        <View style={styles.second}>
+          {props.reminder != null && (
+            <ReminderButton
+              count={props.reminder}
+              full={false}
+              onPress={() => props.onReminder(reminder)}
+              opener={reminder}
+            />
+          )}
+          {stage === 'day' && (
+            <FilledButton
+              label={WORDS.checkIn}
+              glyph="tick"
+              full={false}
+              onPress={() => props.onElse(WORDS.checkIn)}
+              testID="demo.guestList.checkIn"
+            />
+          )}
+          <View style={styles.grow} />
+          {view.narrowed && (
+            <CountLine shown={view.shown} guests={totals.guests} onClear={props.onClear} />
+          )}
+        </View>
+      )}
+      <View style={some ? styles.namesRoom : styles.noNames} onLayout={place('names')} />
+    </View>
+  );
+
+  return (
+    <View style={styles.grow}>
+      <Animated.FlatList
+        ref={list as never}
+        data={view.rows as Found[]}
+        keyExtractor={(row: Found) => row.guest.id}
+        renderItem={({ item, index }: { item: Found; index: number }) => (
+          <TableRow
+            row={item}
+            open={foldOpen(item, view.choice, pressed)}
+            caps={caps}
+            shares={shares}
+            last={index === view.rows.length - 1}
+            onOpen={props.onOpen}
+            onFold={props.onFold}
+          />
+        )}
+        ListHeaderComponent={head}
+        ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
+        contentContainerStyle={styles.content}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], {
+          useNativeDriver: true,
+        })}
+        scrollEventThrottle={16}
+        onScrollBeginDrag={starts.onTouched}
+        onScrollToIndexFailed={starts.onFailed}
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={VIEWABLE}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        initialNumToRender={16}
+        windowSize={11}
+        testID="demo.guestList.table"
+      />
+      {some && (
+        <Animated.View
+          style={[
+            styles.pinnedNames,
+            tops == null && styles.unplaced,
+            {
+              transform: [
+                {
+                  translateY: y.interpolate({
+                    inputRange: [0, namesAt - PINNED],
+                    outputRange: [namesAt, PINNED],
+                    extrapolate: 'clamp',
+                  }),
+                },
+              ],
+            },
+          ]}
+          pointerEvents="none"
+        >
+          <Names shares={shares} />
+        </Animated.View>
+      )}
+      <Animated.View
+        style={[
+          styles.pinnedSearch,
+          tops == null && styles.unplaced,
+          {
+            transform: [
+              {
+                translateY: y.interpolate({
+                  inputRange: [0, searchAt],
+                  outputRange: [searchAt, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ],
+          },
+        ]}
+        pointerEvents="box-none"
+      >
+        <SearchField value={view.typed} onChange={props.onTyped} />
+        <Filter
+          words={pillWords(view.choice, counts)}
+          choice={view.choice}
+          counts={counts}
+          lines={props.lines}
+          align="end"
+          startsOpen={props.menuStartsOpen}
+          asked={asked}
+          onChoice={props.onChoice}
+          testID="demo.guestList.filter"
+        />
+      </Animated.View>
+    </View>
+  );
+}
+
+const VIEWABLE = { itemVisiblePercentThreshold: 1 } as const;
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  pressed: { opacity: tokens.opacityPressed },
+  content: { paddingTop: tokens.spaceSm, paddingHorizontal: SIDE, paddingBottom: tokens.space6xl },
+  summary: { maxWidth: 462 },
+  draft: { marginTop: tokens.spaceLg },
+  searchRoom: { height: SEARCH, marginTop: tokens.spaceXl },
+  second: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceLg,
+    marginTop: PIN_FOOT,
+  },
+  namesRoom: { height: NAMES, marginTop: tokens.spaceXl },
+  noNames: { height: 0 },
+  pinnedSearch: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+    paddingTop: PIN_TOP,
+    paddingBottom: PIN_FOOT,
+    paddingHorizontal: SIDE,
+    backgroundColor: BOARD.colorPage,
+  },
+  pinnedNames: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    paddingHorizontal: SIDE,
+    backgroundColor: BOARD.colorPage,
+  },
+  unplaced: { opacity: 0 },
+  names: {
+    height: NAMES,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: tokens.colorBorder,
+    borderTopLeftRadius: BOARD.radiusCard,
+    borderTopRightRadius: BOARD.radiusCard,
+    backgroundColor: LOOK.tableHead,
+  },
+  slice: {
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+    overflow: 'hidden',
+  },
+  sliceLast: {
+    borderBottomWidth: 1,
+    borderBottomLeftRadius: BOARD.radiusCard,
+    borderBottomRightRadius: BOARD.radiusCard,
+  },
+  row: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
+  under: { minHeight: 40, backgroundColor: tokens.colorInset },
+  alone: { minHeight: 64 },
+  cell: { flexBasis: 0, minWidth: 0, paddingVertical: 8, paddingHorizontal: 12 },
+  cellFirst: { paddingLeft: tokens.spaceXl },
+  who: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
+  indent: { width: 36 },
+  needs: { alignItems: 'flex-start', gap: 6 },
+  foldCell: { alignItems: 'flex-start' },
+  emptyPage: { flex: 1, paddingTop: tokens.spaceSm, paddingHorizontal: SIDE },
+});

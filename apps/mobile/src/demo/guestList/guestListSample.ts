@@ -45,7 +45,6 @@ const COMING: readonly Named[] = [
     name: 'Inês Duarte',
     group: WK,
     allergies: ['Sesame'],
-    needs: ['Vegetarian'],
     companions: ['Rui Duarte'],
   },
   { name: 'Isabel Carvalho', group: OS },
