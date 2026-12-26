@@ -242,7 +242,7 @@ final readonly class TokenIssuer
         return $this->answer($token, $plain);
     }
 
-    private function answer(#[\SensitiveParameter] RefreshToken $token, #[SensitiveParameter] string $plain): IssuedTokens
+    private function answer(#[SensitiveParameter] RefreshToken $token, #[SensitiveParameter] string $plain): IssuedTokens
     {
         $user = $token->getUser();
         $claims = [self::SESSION_CLAIM => $token->getChainId()->toRfc4122()];
