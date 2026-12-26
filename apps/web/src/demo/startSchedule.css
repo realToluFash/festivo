@@ -232,17 +232,13 @@
   font: 500 14px/1.45 var(--fontFamily);
 }
 
-/* The scroll margin keeps a tab stop clear of the sticky foot (WCAG 2.2 SC 2.4.11); -48px is .desk-page's own bottom padding. */
+/* -48px is .desk-page's own bottom padding. */
 @media (height > 30rem) {
   .sfe-foot {
     position: sticky;
     bottom: -48px;
     padding-block: var(--spaceMd);
     background: var(--colorPage);
-  }
-
-  .sfe :is(input, .sfe-use) {
-    scroll-margin-block-end: 140px;
   }
 }
 
