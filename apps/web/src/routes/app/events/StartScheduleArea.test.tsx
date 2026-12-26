@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 
 const TITLE = 'Start from an earlier schedule';
@@ -282,6 +283,14 @@ describe('Start from an earlier schedule: the list (sc-206154)', () => {
 });
 
 describe('Start from an earlier schedule: the preview (sc-206154)', () => {
+  it('keeps the right margin the demo’s preview column has', () => {
+    const budget = stylesheet(import.meta.dirname, 'budget.css');
+    const page = stylesheet(import.meta.dirname, 'startSchedule.css');
+
+    expect(cssRule('.bt .ev-right', budget)).toContain('margin-inline-end: var(--spaceMd);');
+    expect(page).not.toContain('.ev-right');
+  });
+
   it('groups by day and place, all ticked, with focus on the event’s name', async () => {
     await chosen();
 

@@ -14,10 +14,6 @@
   margin: 0;
 }
 
-.bt .sfe .ev-right {
-  margin-inline-end: 0;
-}
-
 .sfe-source {
   width: calc(100% + 2 * var(--spaceMd));
   margin: 0 calc(-1 * var(--spaceMd));
