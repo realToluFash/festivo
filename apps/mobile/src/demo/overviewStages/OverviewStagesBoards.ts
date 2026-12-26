@@ -1,4 +1,5 @@
 import { type Door, doorHref, stagesHref } from './overviewStagesRules.ts';
+import { whosHereStateHref } from './overviewStagesWhosHere.ts';
 
 export interface OverviewStagesBoard {
   title: string;
@@ -82,7 +83,7 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   },
   {
     title: 'On the day',
-    what: 'Three kinds of four with Show all 4, Cover beside the station, Now and Next, Service (boards 4, 8 and 12)',
+    what: 'Three kinds of four with Show all 4, Cover beside the station, Now and Next, Service (boards 4, 8 and 12). With the device’s text at its largest size Show all 4 goes under its heading, Cover under its row, Now and Next take a line each, and Assistant is its mark alone (boards 97, 98 and 99)',
     href: stagesHref('day'),
   },
   {
@@ -107,7 +108,7 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   },
   {
     title: 'On the day, after Bar is covered',
-    what: 'The station’s row has gone and the dark bar has Undo, which puts Ifeoma Nduka back on no station (boards 13, 29 and 45)',
+    what: 'The station’s row has gone and the dark bar has Undo, which puts Ifeoma Nduka back on no station (boards 13, 29 and 45). With the device’s text at its largest size, Undo and Close take a row under the sentence (board 100)',
     href: stagesHref('dayCovered'),
   },
   {
@@ -137,13 +138,63 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   },
   {
     title: 'On the day, two people with one name',
-    what: 'Ngozi Eze is due on Bar; another Ngozi Eze, a waiter, is still counted with those not here yet',
+    what: 'Ngozi Eze (Bartender) is due on Bar; Ngozi Eze (Waiter) is still counted with those not here yet. Each mention adds the job, in brackets on screen and after a comma aloud (boards 94, 95 and 96)',
     href: stagesHref('daySameName'),
   },
   {
-    title: 'On the day, two people with one name in the Cover sheet',
-    what: 'Two waiters named Wale Akande are here; Cover lists each with their station, and moves and puts back only the one chosen',
+    title: 'On the day, two people with one name and one job in the Cover sheet',
+    what: 'Two waiters named Wale Akande are here on different stations; Cover, its button and the Undo message name each with the job and the station, and move and put back only the one chosen',
     href: stagesHref('dayCoverNames'),
+  },
+  {
+    title: 'On the day, two people with one name, job and station',
+    what: 'Two waiters named Wale Akande are both on Main hall, so each is person 1 of 2 or person 2 of 2, in roster order, wherever they are named',
+    href: stagesHref('daySameAll'),
+  },
+  {
+    title: 'On the day, Cover open with the station’s only lead chosen',
+    what: 'Bisi Okon is alone on Hot kitchen and leads it. Chosen for Bar, the panel says what the move does to both stations: Hot kitchen is left Unstaffed, no lead (boards 88, 89 and 90)',
+    href: stagesHref('dayCoverLead'),
+  },
+  {
+    title: 'On the day, after a move left a station empty',
+    what: 'Bisi Okon is on Bar. Hot kitchen is first in Needs you with who was moved off it and when, No lead, and Cover; the count stays four. Undo puts Bisi Okon back; covering Hot kitchen with somebody here clears it (boards 91, 92 and 93)',
+    href: stagesHref('dayVacated'),
+  },
+  {
+    title: 'Who’s here, after a move left a station empty',
+    what: 'The same roster on Who’s here. A phone opens on Stations: Hot kitchen is Unstaffed, 0 of 1 here, with who was moved off it and when, No lead, and Cover. An iPad has the people beside the stations, or one of the two behind a switch when it is upright. Cover and Undo work as on the Overview, and the Overview shows the same when it is opened again (boards 101, 102 and 103)',
+    href: whosHereStateHref('dayVacated'),
+  },
+  {
+    title: 'Who’s here, before any move',
+    what: 'Bar is Unstaffed, 0 of 1 here, with Ngozi Eze and how late; Cover opens the Overview’s panel',
+    href: whosHereStateHref('day'),
+  },
+  {
+    title: 'Who’s here, offline',
+    what: 'Not live, when it was last updated and Reconnecting, in place of Live; every Cover is off with the no-connection mark, and the app’s sentence is under it. Go back online with the Overview’s Try again',
+    href: whosHereStateHref('dayOffline'),
+  },
+  {
+    title: 'Who’s here, two people of one name',
+    what: 'Ngozi Eze (Bartender) is due on Bar and Ngozi Eze (Waiter) on Main hall, which is Partially staffed, 2 of 3 here',
+    href: whosHereStateHref('daySameName'),
+  },
+  {
+    title: 'Who’s here, two people of one name and one job',
+    what: 'Wale Akande (Waiter, Main hall) and Wale Akande (Waiter, Garden room) under their stations',
+    href: whosHereStateHref('dayCoverNames'),
+  },
+  {
+    title: 'Who’s here, two people of one name, one job and one station',
+    what: 'Main hall opened names Wale Akande (Waiter, person 1 of 2) and Wale Akande (Waiter, person 2 of 2)',
+    href: whosHereStateHref('daySameAll'),
+  },
+  {
+    title: 'On the day, a station left empty and an Undo that came too late',
+    what: 'It opens as after the move; somebody else has since moved Bisi Okon again, so Undo is refused, Hot kitchen stays empty and Bar is empty again: Nobody on 2 stations, still one kind',
+    href: stagesHref('dayVacatedStale'),
   },
   {
     title: 'On the day, five minutes to midnight',
@@ -214,6 +265,11 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     title: 'One part did not load',
     what: 'The messages failed and the rest of Planning stands, with no number in the heading (boards 22, 38 and 54)',
     href: stagesHref('partFailed'),
+  },
+  {
+    title: 'Event settings, for another member of the same wedding',
+    what: 'Opened after the wedding on the day: Guests can write is as the visit left it for the event, Mute this event is this member’s own. A page’s link keeps the visit; only a state’s own link starts it again',
+    href: doorHref('settings', 'dayThreeKinds'),
   },
   ...DOORS.flatMap((door) => [
     {

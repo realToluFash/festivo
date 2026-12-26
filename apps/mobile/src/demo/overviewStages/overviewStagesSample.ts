@@ -91,6 +91,7 @@ export interface StageSample extends Told {
 }
 
 export const MANAGER: Reader = {
+  id: 'manager',
   edits: true,
   creates: true,
   budget: true,
@@ -103,6 +104,7 @@ export const MANAGER: Reader = {
 };
 
 export const VIEWER: Reader = {
+  id: 'viewer',
   edits: false,
   creates: false,
   budget: false,
@@ -115,9 +117,14 @@ export const VIEWER: Reader = {
 };
 
 /** Acts on the event's dates and can neither edit nor create events: no role is in this position today. */
-export const DATE_KEEPER: Reader = { ...MANAGER, edits: false, creates: false };
+export const DATE_KEEPER: Reader = {
+  ...MANAGER,
+  id: 'dateKeeper',
+  edits: false,
+  creates: false,
+};
 
-const NO_SEATING: Reader = { ...MANAGER, seating: false };
+const NO_SEATING: Reader = { ...MANAGER, id: 'noSeating', seating: false };
 
 export const VIEWER_LOOKING = {
   name: 'Sade Bello',
@@ -204,6 +211,7 @@ const PLANNING: Told = {
 };
 
 const DAY_ONE = '2026-11-05';
+const DAY_TWO = '2026-11-06';
 
 function staffer(
   id: string,
@@ -218,16 +226,18 @@ function staffer(
     name,
     job,
     station,
+    home: station,
     placedBy: null,
     leads: null,
     starts: `${DAY_ONE}T${shift[0]}:00Z`,
-    ends: `${DAY_ONE}T${shift[1]}:00Z`,
+    ends: `${shift[1] < shift[0] ? DAY_TWO : DAY_ONE}T${shift[1]}:00Z`,
     here,
     left: false,
+    movedOff: [],
   };
 }
 
-const EVENING = ['17:30', '23:30'] as const;
+const EVENING = ['18:00', '23:00'] as const;
 
 const ROSTER: readonly Staffer[] = [
   staffer('tariq', 'Tariq Hassan', 'Kitchen porter', null, ['16:00', '21:00'], false),
@@ -235,9 +245,9 @@ const ROSTER: readonly Staffer[] = [
   staffer('chidi', 'Chidi Okeke', 'Waiter', 'Garden room', EVENING, true),
   staffer('wale', 'Wale Akande', 'Waiter', 'Main hall', EVENING, true),
   staffer('sade', 'Sade Bankole', 'Waiter', 'Main hall', EVENING, true),
-  staffer('ifeoma', 'Ifeoma Nduka', 'Floor lead', null, ['15:30', '23:30'], true),
+  staffer('ifeoma', 'Ifeoma Nduka', 'Floor lead', null, ['16:00', '01:00'], true),
   {
-    ...staffer('bisi', 'Bisi Okon', 'Cook', 'Hot kitchen', ['14:30', '23:00'], true),
+    ...staffer('bisi', 'Bisi Okon', 'Cook', 'Hot kitchen', ['15:00', '23:00'], true),
     leads: 'Hot kitchen',
   },
   staffer('kunle', 'Kunle Ajayi', 'Kitchen porter', null, ['10:00', '14:00'], false),
@@ -253,6 +263,7 @@ const NAMESAKE = staffer(
 );
 
 const SECOND_WALE = staffer('wale-garden', 'Wale Akande', 'Waiter', 'Garden room', EVENING, true);
+const THIRD_WALE = staffer('wale-hall', 'Wale Akande', 'Waiter', 'Main hall', EVENING, true);
 
 function changed(staff: readonly Staffer[], id: string, change: Partial<Staffer>): Staffer[] {
   const moved = change.station === undefined ? {} : { placedBy: nextMove(staff) };
@@ -261,7 +272,7 @@ function changed(staff: readonly Staffer[], id: string, change: Partial<Staffer>
 }
 
 function covered(id: string): { staff: readonly Staffer[]; move: Move } {
-  const moved = cover(ROSTER, id, 'Bar');
+  const moved = cover(ROSTER, id, 'Bar', `${DAY_ONE}T18:12:00Z`);
   if (moved == null) throw new Error('The sample roster no longer has this person to move.');
 
   return moved;
@@ -460,6 +471,10 @@ export const TOLD: Record<StageState, Told> = {
   dayMeal: MEAL,
   daySameName: { ...DAY, staff: [...ROSTER, NAMESAKE] },
   dayCoverNames: { ...DAY, staff: [...ROSTER, SECOND_WALE] },
+  daySameAll: { ...DAY, staff: [...ROSTER, THIRD_WALE] },
+  dayCoverLead: DAY,
+  dayVacated: { ...DAY, staff: BISI_ON_BAR.staff },
+  dayVacatedStale: { ...DAY, staff: BISI_ON_BAR.staff },
   dayBeforeMidnight: BEFORE_MIDNIGHT,
   dayAtMidnight: { ...BEFORE_MIDNIGHT, now: '2026-11-06T00:00:00Z' },
   dayFiveKinds: { ...DAY, waiting: 1 },
@@ -487,18 +502,6 @@ export function retried(told: Told): Told {
   };
 }
 
-const SEEN = new Map<StageState, Told>();
-
-/** What an Overview shows now, kept for the pages it pushes, so that they open on the event as it stands there and not as its link began. */
-export function seenAs(state: StageState, told: Told | null): void {
-  if (told == null) SEEN.delete(state);
-  else SEEN.set(state, told);
-}
-
-export function seenOf(state: StageState): Told {
-  return SEEN.get(state) ?? TOLD[state];
-}
-
 /** Made live, the draft is its own record and nothing more: the same clock, reader, hosts, dates, venue, reply date and guests. Pressing Make live moves no day and invites nobody, so nothing comes from another sample. */
 export function wentLive(draft: Told): Told {
   return { ...draft, event: { ...draft.event, status: 'live' } };
@@ -506,12 +509,15 @@ export function wentLive(draft: Told): Told {
 
 export interface BarStart {
   words: string;
+  /** The same sentence as it is said aloud, where a name in it is told apart by more than itself. */
+  heard?: string;
   move: Move | null;
   /** The roster as another session has left it since, which the page learns of when Undo is pressed. */
   since: readonly Staffer[] | null;
 }
 
 const IFEOMA = 'Ifeoma Nduka';
+const BISI = 'Bisi Okon';
 
 export const BARS: Partial<Record<StageState, BarStart>> = {
   dayCovered: { words: coveredWords(IFEOMA, 'Bar'), move: IFEOMA_ON_BAR.move, since: null },
@@ -522,17 +528,27 @@ export const BARS: Partial<Record<StageState, BarStart>> = {
     since: changed(IFEOMA_ON_BAR.staff, 'ifeoma', { station: 'Main hall' }),
   },
   dayUndoNewLead: {
-    words: coveredWords('Bisi Okon', 'Bar'),
+    words: coveredWords(BISI, 'Bar'),
     move: BISI_ON_BAR.move,
     since: changed(BISI_ON_BAR.staff, 'wale', { station: 'Hot kitchen', leads: 'Hot kitchen' }),
+  },
+  dayVacated: { words: coveredWords(BISI, 'Bar'), move: BISI_ON_BAR.move, since: null },
+  dayVacatedStale: {
+    words: coveredWords(BISI, 'Bar'),
+    move: BISI_ON_BAR.move,
+    since: changed(BISI_ON_BAR.staff, 'bisi', { station: 'Main hall' }),
   },
 };
 
 export const OPENS_ALL: readonly StageState[] = ['dayAll'];
 
+/** The sample's events as a list of events has them, each by the state that is its own page; one is listed beside another only where both stand at the same minute. */
+export const LISTED: readonly StageState[] = ['day', 'dayLarge', 'small'];
+
 /** The states that open with Cover's sheet already open, on a station and with somebody chosen. */
 export const COVERING: Partial<Record<StageState, { station: string; chosen: string }>> = {
   dayCoverOffline: { station: 'Bar', chosen: 'ifeoma' },
+  dayCoverLead: { station: 'Bar', chosen: 'bisi' },
 };
 
 function dateOf(day: string): string {

@@ -6,6 +6,8 @@ export const JEWELS = {
   topaz: ['#A83A06', '#C2500C', 'rgba(168,58,6,0.2)'],
   ruby: ['#A8172F', '#D0304B', 'rgba(168,23,47,0.2)'],
   emerald: ['#04694D', '#0A7F5E', 'rgba(4,105,77,0.2)'],
+  slate: ['#262A40', '#454B6B', 'rgba(38,42,64,0.2)'],
+  plum: ['#8A1C7C', '#B0359F', 'rgba(138,28,124,0.2)'],
 } as const;
 
 export type Jewel = keyof typeof JEWELS;

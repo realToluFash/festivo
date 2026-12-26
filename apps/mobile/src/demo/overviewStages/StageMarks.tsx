@@ -4,6 +4,7 @@ import {
   StyleSheet,
   type TextStyle,
   View,
+  type ViewInstance,
   useWindowDimensions,
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -11,14 +12,84 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { Text, type TextProps } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { capUnderName, stacks, unitsKept } from './overviewStagesFit.ts';
 import { LARGER_TEXT } from './overviewStagesRules.ts';
 import { BOARD, type Jewel, jewelFill, tileFill } from './overviewStagesTokens.ts';
+
+/** Where a stage's main action tells the page it is, so the page can open with it clear of its foot. */
+export const MainAction = createContext<((node: ViewInstance | null) => void) | null>(null);
 
 /** How much a state grows the page's words over the device's own text size; 1 leaves them to the device. */
 export const Grown = createContext(1);
 
 export function useTextScale(): number {
   return useContext(Grown) * useWindowDimensions().fontScale;
+}
+
+export function useStacked(): boolean {
+  return stacks(useTextScale());
+}
+
+/** A mark beside words that run to several lines stands at the middle of their first line, not of them all. */
+export function AtFirstLine({
+  on,
+  words,
+  line = 1.3,
+  mark,
+  inset = 0,
+  children,
+}: {
+  on: boolean;
+  words: number;
+  line?: number;
+  mark: number;
+  inset?: number;
+  children: ReactNode;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const size = words * useContext(Grown) * fontScale;
+  const first = Math.min(size, capUnderName(fontScale) ?? size) * line;
+
+  return (
+    <View style={on && { marginTop: inset + Math.max(0, Math.round((first - mark) / 2)) }}>
+      {children}
+    </View>
+  );
+}
+
+const DOT_ROOM = 0.86;
+
+/** Facts on one line with a dot between them. Where a fact goes to the next line its dot is left out, so no dot ends a line or starts one. */
+export function DottedParts({
+  parts,
+  size,
+  line = 1.35,
+  ink = tokens.colorInkSecondary,
+}: {
+  parts: readonly string[];
+  size: number;
+  line?: number;
+  ink?: string;
+}) {
+  const gap = Math.round(size * DOT_ROOM * Math.min(Math.max(useTextScale(), 1), 3));
+  const words = { size, line, ink, figures: true };
+
+  return (
+    <View style={styles.clipped}>
+      <View style={[styles.wrapped, { marginLeft: -gap }]}>
+        {parts.map((part, index) => (
+          <View key={part} style={[styles.part, { paddingLeft: gap }]}>
+            {index > 0 && (
+              <Words {...words} style={[styles.partDot, { width: gap }]}>
+                ·
+              </Words>
+            )}
+            <Words {...words}>{unitsKept(part)}</Words>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
 }
 
 export function useMarkSize(size: number): number {
@@ -243,9 +314,13 @@ export function CardHeading({
   title: string;
   end?: ReactNode;
 }) {
-  return (
-    <View style={styles.heading}>
-      <Tile glyph={glyph} />
+  const stacked = useStacked();
+  const tile = useMarkSize(28);
+  const line = (
+    <>
+      <AtFirstLine on={stacked} words={17} mark={tile}>
+        <Tile glyph={glyph} />
+      </AtFirstLine>
       <Words
         size={17}
         weight="bold"
@@ -256,12 +331,29 @@ export function CardHeading({
       >
         {title}
       </Words>
-      {end}
+    </>
+  );
+  if (!stacked)
+    return (
+      <View style={styles.heading}>
+        {line}
+        {end}
+      </View>
+    );
+
+  return (
+    <View style={styles.headingStacked}>
+      <View style={styles.headingLine}>{line}</View>
+      {end != null && end !== false && <View style={styles.headingUnder}>{end}</View>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  clipped: { overflow: 'hidden' },
+  wrapped: { flexDirection: 'row', flexWrap: 'wrap' },
+  part: { maxWidth: '100%' },
+  partDot: { position: 'absolute', left: 0, top: 0, textAlign: 'center' },
   grow: { flex: 1, minWidth: 0 },
   figures: { fontVariant: ['tabular-nums'] },
   centred: { flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
@@ -280,6 +372,9 @@ const styles = StyleSheet.create({
     boxShadow: BOARD.shadowCard,
   },
   cardBody: { paddingTop: tokens.spacePillEnd, paddingHorizontal: tokens.spaceXl },
+  headingStacked: { marginBottom: tokens.spaceXs },
+  headingLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
+  headingUnder: { alignItems: 'flex-start', marginTop: tokens.spaceXs },
   heading: {
     minHeight: 28,
     flexDirection: 'row',

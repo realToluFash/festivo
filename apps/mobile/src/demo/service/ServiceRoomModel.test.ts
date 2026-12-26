@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import en from '../../i18n/locales/en.json';
 import {
+  firedAnswer,
   DECLINE_BLANK,
   FLAGGED_KEY,
   KEY,
@@ -280,6 +282,21 @@ describe('the event overview’s dinner, at 21:20 (sc-190512)', () => {
       by: at.viewer,
       at: '21:20',
     });
+  });
+
+  it('answers Fire in the app’s words for a course already fired, and only for this dinner', () => {
+    const run = en.service.run;
+    const stays = run.choiceCurrent.replace('{{course}}', 'main course');
+    const allFired = { ...r, tables: r.tables.map((t) => ({ ...t, has: { serve: true } })) };
+
+    expect(r.tables.filter((t) => t.has.notFired === true).map((t) => t.n)).toEqual([14]);
+    expect(firedAnswer(r)).toBe(`${run.offerNow_one.replace('{{count, number}}', '1')}. ${stays}`);
+    expect(firedAnswer(r)).toBe(
+      'Now · 1 table still to fire. Tables already fired for main course stay as they are.',
+    );
+    expect(firedAnswer(allFired)).toBe(`${run.scopeNone}. ${stays}`);
+    for (const state of ROOM_STATES.filter((name) => name !== 'weddingDinner'))
+      expect(firedAnswer(roomSeed(state))).toBeNull();
   });
 
   it('leaves every other room state on the first sample’s minute and course', () => {

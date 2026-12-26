@@ -53,6 +53,7 @@ import {
   closePanel,
   closedLine,
   closedRequests,
+  firedAnswer,
   decline,
   done,
   flaggedSaid,
@@ -87,6 +88,13 @@ import {
   waitWord,
   wordOf,
 } from './ServiceRoomModel.ts';
+import {
+  keepVisit,
+  roomAsLeft,
+  served,
+  tablesOf,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
 import {
   type Block,
@@ -97,10 +105,11 @@ import {
 } from './serviceUprightLayout.ts';
 
 export function ServiceRoomRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; event?: string }>();
   const state = roomStateOf(params.state);
+  const event = typeof params.event === 'string' ? params.event : null;
 
-  return <ServiceRoom key={state} start={state} />;
+  return <ServiceRoom key={`${state}:${event ?? ''}`} start={state} event={event} />;
 }
 
 const WARN = [
@@ -118,12 +127,20 @@ const PENDING: readonly { p: Room['pending']; word: string }[] = [
 
 type Aim = string | null;
 
-function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
+function ServiceRoom({
+  start,
+  event,
+}: {
+  start: ReturnType<typeof roomStateOf>;
+  event: string | null;
+}) {
   const insets = useSafeAreaInsets();
   const kind = useLayout().kind;
   const wide = kind === 'tabletLandscape';
   const upright = kind === 'tabletPortrait';
-  const [r, setR] = useState<Room>(() => roomSeed(start));
+  const [r, setR] = useState<Room>(() =>
+    roomAsLeft(roomSeed(start), event == null ? null : tablesOf(visitNow(), event)),
+  );
   const [said, setSaid] = useState(0);
   const [aim, setAim] = useState<Aim>(null);
   const [round, setRound] = useState(0);
@@ -132,6 +149,9 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
   const opener = useRef<ScreenReaderTarget | null>(null);
 
   useReadOut(said === 0 || r.say === '' ? null : r.say, { answer: said });
+  useEffect(() => {
+    if (event != null) keepVisit(served(visitNow(), event, r.tables));
+  }, [event, r.tables]);
   useEffect(() => {
     if (aim == null) return;
     moveScreenReaderFocus(targets.current.get(aim) ?? null);
@@ -198,6 +218,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
           wide={wide}
           testPrefix="room"
           line={r.sitting.line}
+          fired={firedAnswer(r)}
         />
       )}
       {!r.started && <NotStarted manage={r.manage} online={r.strip !== 'offline'} />}

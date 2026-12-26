@@ -12,18 +12,20 @@ import { titleSize } from '../../layout/textSize.ts';
 import { cardTags } from '../events/EventsModel.ts';
 import { sampleOnEvent } from '../people/PeopleSample.ts';
 import { EVENT, alertsOf, isBehind, roomSeed } from '../service/ServiceRoomModel.ts';
-import {
-  W,
-  choose,
-  coverCandidates,
-  moveChosen,
-  movesNow,
-  refusedWords,
-  undoneWords,
-} from '../whosHere/WhosHereModel.ts';
+import { refusedWords, undoneWords } from '../whosHere/WhosHereModel.ts';
 import { OVERVIEW_STAGES_BOARDS } from './OverviewStagesBoards.ts';
-import { NAME_AS_TITLE, NO_ROOM_KEPT, capUnderName, roomKept } from './overviewStagesFit.ts';
-import { chosenIn, coverSheetOf, movedIn, sheetOn } from './overviewStagesCover.ts';
+import {
+  NAME_AS_TITLE,
+  NO_ROOM_KEPT,
+  assistantKeepsWord,
+  capUnderName,
+  entryScroll,
+  onOneLine,
+  pinnedGrowth,
+  roomKept,
+  stacks,
+  unitsKept,
+} from './overviewStagesFit.ts';
 import { pageShownOf } from './overviewStagesPages.ts';
 import {
   DESTINATIONS,
@@ -78,7 +80,6 @@ import {
 import {
   ASKED,
   BARS,
-  COVERING,
   DATE_KEEPER,
   MANAGER,
   OPENS_ALL,
@@ -87,12 +88,11 @@ import {
   type Told,
   VIEWER,
   retried,
-  seenAs,
-  seenOf,
   shownSample,
   staged,
   wentLive,
 } from './overviewStagesSample.ts';
+import { begun, eventOf, kept, toldFor } from './overviewStagesVisit.ts';
 
 const WEDDING = {
   draft: false,
@@ -100,6 +100,7 @@ const WEDDING = {
   endsAt: '2026-11-07T15:00:00Z',
   zone: 'Europe/London',
 };
+const AT = '2026-11-05T18:12:00Z';
 const NOVEMBER = { startsAt: WEDDING.startsAt, endsAt: WEDDING.endsAt };
 const SEPTEMBER = { startsAt: '2026-09-24T17:00:00Z', endsAt: '2026-09-26T14:00:00Z' };
 const DEVICES = ['Pacific/Auckland', 'America/Los_Angeles', 'Asia/Tokyo', 'Europe/London'];
@@ -553,8 +554,8 @@ describe('Setting up', () => {
 
     for (const { dates, when } of cases) {
       const live = wentLive(withHosts(withDates(TOLD.setupEndedNoHost, dates), ['Adaeze Obi']));
-      seenAs('setupEndedNoHost', live);
-      const about = pageShownOf(seenOf('setupEndedNoHost')).event;
+      const visit = kept(begun('setupEndedNoHost'), eventOf('setupEndedNoHost'), { told: live });
+      const about = pageShownOf(toldFor(visit, 'setupEndedNoHost')).event;
 
       expect([about.status, about.date, about.starts, about.hosts]).toEqual([
         'Live',
@@ -563,10 +564,9 @@ describe('Setting up', () => {
         ['Adaeze Obi'],
       ]);
       expect(about.guests).toBeNull();
-      expect(pageShownOf(seenOf('setupEndedNoHost')).listed).toBe(156);
+      expect(pageShownOf(toldFor(visit, 'setupEndedNoHost')).listed).toBe(156);
     }
-    seenAs('setupEndedNoHost', null);
-    expect(seenOf('setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
+    expect(toldFor(begun('setupEndedNoHost'), 'setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
   });
 
   it('uses the app’s own words', () => {
@@ -633,7 +633,9 @@ describe('Planning', () => {
     expect(numbers == null ? '' : heardNeed(numbers)).toBe(
       'Give final numbers to the kitchen. Due Mon 2 Nov · on the web.',
     );
-    expect(messages == null ? '' : heardNeed(messages)).toBe('Messages. 1 waiting. Opens Messages');
+    expect(messages == null ? '' : heardNeed(messages)).toBe(
+      'Messages. 1 waiting. Opens Messages.',
+    );
   });
 
   it('shows the warning to a reader who cannot edit as a row that is only read', () => {
@@ -840,14 +842,14 @@ describe('On the day', () => {
     expect(count).toBe(4);
     expect(rows.map((row) => row.cover)).toEqual(['Bar', undefined, undefined, undefined]);
     expect(rows[0] == null ? '' : heardNeed(rows[0])).toBe(
-      'Nobody on Bar. Ngozi Eze is 1 hour 12 minutes late. Opens Who’s here',
+      'Nobody on Bar. Ngozi Eze is 1 hour 12 minutes late. Opens Who’s here.',
     );
     expect(needsTone(rows)).toBe('ruby');
   });
 
   it('leaves the person named under a station out by id, so a namesake is still counted', () => {
     expect(titles('daySameName').slice(0, 2)).toEqual(['Nobody on Bar', '2 not here yet']);
-    expect(SAMPLES.daySameName.needs.rows[1]?.line).toBe('Ngozi Eze and Tariq Hassan');
+    expect(SAMPLES.daySameName.needs.rows[1]?.line).toBe('Ngozi Eze (Waiter) and Tariq Hassan');
     expect(SAMPLES.daySameName.figures[1]?.line).toBe('of 9');
   });
 
@@ -956,8 +958,8 @@ describe('On the day', () => {
 
   it('moves the one person chosen, and a lead leaves their station without one', () => {
     const { staff } = TOLD.day;
-    const moved = cover(staff, 'ifeoma', 'Bar');
-    const lead = cover(staff, 'bisi', 'Bar');
+    const moved = cover(staff, 'ifeoma', 'Bar', AT);
+    const lead = cover(staff, 'bisi', 'Bar', AT);
 
     expect(moved?.move).toEqual({ id: 'ifeoma', number: 1, from: null, to: 'Bar', led: null });
     expect(moved?.staff.filter((one, index) => one !== staff[index]).map((one) => one.id)).toEqual([
@@ -973,8 +975,8 @@ describe('On the day', () => {
       led: 'Hot kitchen',
     });
     expect(lead?.staff.find((one) => one.id === 'bisi')?.leads).toBeNull();
-    expect(cover(staff, 'ngozi', 'Bar')).toBeNull();
-    expect(cover(staff, 'nobody', 'Bar')).toBeNull();
+    expect(cover(staff, 'ngozi', 'Bar', AT)).toBeNull();
+    expect(cover(staff, 'nobody', 'Bar', AT)).toBeNull();
     expect(titles('dayCovered')).toEqual([
       '2 not here yet',
       '2 without a seat',
@@ -987,7 +989,7 @@ describe('On the day', () => {
     const bar = BARS.dayCovered;
     if (bar?.move == null) throw new Error('The covered state has lost its move.');
     const undone = undoCover(TOLD.dayCovered.staff, bar.move);
-    const fromGarden = cover(TOLD.day.staff, 'chidi', 'Bar');
+    const fromGarden = cover(TOLD.day.staff, 'chidi', 'Bar', AT);
     if (fromGarden == null) throw new Error('Chidi Okeke could not be moved.');
     const back = undoCover(fromGarden.staff, fromGarden.move);
 
@@ -1007,9 +1009,9 @@ describe('On the day', () => {
   });
 
   it('refuses the first Undo once the person was moved away and back to the same station', () => {
-    const first = cover(TOLD.day.staff, 'ifeoma', 'Bar');
-    const away = first == null ? null : cover(first.staff, 'ifeoma', 'Main hall');
-    const again = away == null ? null : cover(away.staff, 'ifeoma', 'Bar');
+    const first = cover(TOLD.day.staff, 'ifeoma', 'Bar', AT);
+    const away = first == null ? null : cover(first.staff, 'ifeoma', 'Main hall', AT);
+    const again = away == null ? null : cover(away.staff, 'ifeoma', 'Bar', AT);
     if (first == null || away == null || again == null)
       throw new Error('Ifeoma Nduka could not be moved.');
     const answer = undoCover(again.staff, first.move);
@@ -1054,122 +1056,6 @@ describe('On the day', () => {
     });
     expect(TOLD.dayUndoLate.staff.find((one) => one.id === 'ifeoma')?.station).toBe('Main hall');
     expect(undoCover(TOLD.dayUndoNewLead.staff, led.move).refused).toBeNull();
-  });
-
-  it('opens Who’s here’s own cover sheet on this roster, for the person the station waits on', () => {
-    const { staff, now, event } = TOLD.day;
-    const sheet = coverSheetOf(staff, 'Bar', now, { ...event, zone: event.timeZone });
-    if (sheet?.sheet?.kind !== 'cover') throw new Error('Cover did not open its sheet.');
-    const target = sheet.list.find(
-      (one) => one.id === (sheet.sheet?.kind === 'cover' ? sheet.sheet.target : 0),
-    );
-    const offered = coverCandidates(sheet, 'Bar');
-    const ifeoma = offered.find((one) => one.name === 'Ifeoma Nduka');
-    if (ifeoma == null) throw new Error('Ifeoma Nduka is not offered.');
-    const after = moveChosen(choose(sheet, ifeoma.id));
-
-    expect([target?.name, target?.job, target?.start, target?.end]).toEqual([
-      'Ngozi Eze',
-      'Bartender',
-      17 * 60,
-      23 * 60 + 30,
-    ]);
-    expect(sheet.clock).toBe(18 * 60 + 12);
-    expect(offered.map((one) => [one.name, one.station])).toEqual([
-      ['Bisi Okon', 'Hot kitchen'],
-      ['Chidi Okeke', 'Garden room'],
-      ['Ifeoma Nduka', ''],
-      ['Sade Bankole', 'Main hall'],
-      ['Wale Akande', 'Main hall'],
-    ]);
-    expect(sheet.leads).toEqual({ 'Hot kitchen': 7 });
-    expect(movedIn(staff, after)).toBe('ifeoma');
-    expect(movedIn(staff, sheet)).toBeNull();
-    expect(coverSheetOf(staff, 'Garden room', now, { ...event, zone: event.timeZone })).toBeNull();
-  });
-
-  it('holds a sheet that is not live while the page is offline: a row can be chosen, nobody is moved', () => {
-    const { staff, now, event, offlineAsOf } = TOLD.dayCoverOffline;
-    const dated = { ...event, zone: event.timeZone };
-    const start = COVERING.dayCoverOffline;
-    const offline = coverSheetOf(staff, 'Bar', now, dated, offlineAsOf == null);
-    const live = coverSheetOf(staff, 'Bar', now, dated, true);
-    if (offline == null || live == null || start == null)
-      throw new Error('Cover did not open its sheet.');
-    const chosen = chosenIn(staff, offline, start.chosen);
-    const other = chosenIn(staff, chosen, 'sade');
-    const sent = moveChosen(sheetOn(chosen, true));
-    const screen = readFileSync(
-      join(import.meta.dirname, '../whosHere/WhosHereScreen.tsx'),
-      'utf8',
-    );
-    const rules = readFileSync(join(import.meta.dirname, 'overviewStagesRules.ts'), 'utf8');
-
-    expect(TOLD.dayCoverOffline).toEqual({ ...TOLD.day, offlineAsOf: '18:12' });
-    expect(start).toEqual({ station: 'Bar', chosen: 'ifeoma' });
-    expect([offline.system, live.system, coverSheetOf(staff, 'Bar', now, dated)?.system]).toEqual([
-      'stale',
-      'live',
-      'live',
-    ]);
-    expect([movesNow(offline), movesNow(live)]).toEqual([false, true]);
-    expect(sheetOn(offline, true)).toEqual(live);
-    expect(sheetOn(live, false)).toEqual(offline);
-    expect([chosen.sheet, other.sheet]).toMatchObject([{ chosen: 6 }, { chosen: 5 }]);
-    for (const sheet of [offline, chosen, other]) {
-      expect(moveChosen(sheet)).toBe(sheet);
-      expect([moveChosen(sheet).toast, movedIn(staff, moveChosen(sheet))]).toEqual([null, null]);
-    }
-    expect([sent.sheet, sent.toast]).toEqual([
-      null,
-      { kind: 'moved', id: 6, covered: 2, from: '', to: 'Bar', move: 1, lead: false },
-    ]);
-    expect(movedIn(staff, sent)).toBe('ifeoma');
-    expect(
-      sent.list.filter((one) => one.station === 'Bar' && one.here).map((one) => one.name),
-    ).toEqual(['Ifeoma Nduka']);
-    expect(moveChosen(sent)).toBe(sent);
-    expect(retried(TOLD.dayCoverOffline)).toEqual(TOLD.day);
-    expect(WORDS.needsConnection).toBe(W.needsConnection);
-    expect(rules).not.toContain('Needs a connection');
-    expect(screen).toContain('{!online && <NoConnection />}');
-    expect(screen).toContain('off={!online}');
-  });
-
-  it('tells two people of one name apart in the sheet, and moves and puts back only the one chosen', () => {
-    const { staff, now, event } = TOLD.dayCoverNames;
-    const sheet = coverSheetOf(staff, 'Bar', now, { ...event, zone: event.timeZone });
-    if (sheet == null) throw new Error('Cover did not open its sheet.');
-    const wales = coverCandidates(sheet, 'Bar').filter((one) => one.name === 'Wale Akande');
-    const garden = wales.find((one) => one.station === 'Garden room');
-    if (garden == null) throw new Error('The second Wale Akande is not offered.');
-    const id = movedIn(staff, moveChosen(choose(sheet, garden.id)));
-    const moved = id == null ? null : cover(staff, id, 'Bar');
-    if (moved == null) throw new Error('Nobody was moved.');
-
-    expect(wales.map((one) => one.station).sort()).toEqual(['Garden room', 'Main hall']);
-    expect(id).toBe('wale-garden');
-    expect(
-      moved.staff.filter((one) => one.name === 'Wale Akande').map((one) => one.station),
-    ).toEqual(['Main hall', 'Bar']);
-    expect(places(undoCover(moved.staff, moved.move).staff)).toEqual(places(staff));
-
-    const other = cover(moved.staff, 'wale', 'Garden room');
-    const chosen = cover(moved.staff, 'wale-garden', 'Main hall');
-    if (other == null || chosen == null) throw new Error('Neither Wale Akande could be moved.');
-    const undone = undoCover(other.staff, moved.move);
-
-    expect(undone.refused).toBeNull();
-    expect(
-      undone.staff.filter((one) => one.name === 'Wale Akande').map((one) => [one.id, one.station]),
-    ).toEqual([
-      ['wale', 'Garden room'],
-      ['wale-garden', 'Garden room'],
-    ]);
-    expect([undoCover(chosen.staff, moved.move).refused, chosen.move.number]).toEqual([
-      'movedAgain',
-      2,
-    ]);
   });
 });
 
@@ -1392,21 +1278,23 @@ describe('the three pages behind This event', () => {
   it('open on the event as its Overview has it now, not as the link began', () => {
     const saved = withHosts(withDates(TOLD.setupEndedNoHost, NOVEMBER), ['Adaeze Obi']);
 
-    expect(seenOf('setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
-    seenAs('setupEndedNoHost', saved);
-    expect(pageShownOf(seenOf('setupEndedNoHost')).event).toMatchObject({
+    const start = begun('setupEndedNoHost');
+    const id = eventOf('setupEndedNoHost');
+    const edited = kept(start, id, { told: saved });
+    const live = kept(edited, id, { told: wentLive(saved) });
+
+    expect(toldFor(start, 'setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
+    expect(pageShownOf(toldFor(edited, 'setupEndedNoHost')).event).toMatchObject({
       dateShort: 'Thu 5 to Sat 7 Nov',
       hosts: ['Adaeze Obi'],
     });
-    seenAs('setupEndedNoHost', wentLive(saved));
-    expect(pageShownOf(seenOf('setupEndedNoHost')).event).toMatchObject({
+    expect(pageShownOf(toldFor(live, 'setupEndedNoHost')).event).toMatchObject({
       status: 'Live',
       dateShort: 'Thu 5 to Sat 7 Nov',
       hosts: ['Adaeze Obi'],
       guests: null,
     });
-    seenAs('setupEndedNoHost', null);
-    expect(seenOf('setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
+    expect(toldFor(begun('setupEndedNoHost'), 'setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
   });
 });
 
@@ -1414,9 +1302,12 @@ describe('what a row opens, and the demo’s list', () => {
   it('opens the page that says what the product opens, never another event’s demo', () => {
     for (const to of Object.keys(DESTINATIONS) as Destination[]) {
       expect(hrefOf(to, null)).toBe(`/demo/overview-stages-to?what=${to}`);
-      if (to !== 'floor') expect(hrefOf(to, 'weddingDinner')).toBe(hrefOf(to, null));
+      if (to !== 'floor') expect(hrefOf(to, 'weddingDinner', 'evt-wed-4')).toBe(hrefOf(to, null));
     }
     expect(hrefOf('floor', 'weddingDinner')).toBe('/demo/service-room?state=weddingDinner');
+    expect(hrefOf('floor', 'weddingDinner', 'evt-wed-4')).toBe(
+      '/demo/service-room?state=weddingDinner&event=evt-wed-4',
+    );
     expect(destinationOf('seating')).toBe('seating');
     expect(destinationOf('nope')).toBeNull();
     expect(destinationOf(undefined)).toBeNull();
@@ -1433,7 +1324,7 @@ describe('what a row opens, and the demo’s list', () => {
     );
   });
 
-  it('links every state, and names each of the 83 boards of a state once', () => {
+  it('links every state, and names each board of a state once', () => {
     const hrefs = OVERVIEW_STAGES_BOARDS.map((board) => board.href);
     const named = OVERVIEW_STAGES_BOARDS.flatMap((board) =>
       [...board.what.matchAll(/\(boards? ([^)]*)\)/g)].flatMap((match) =>
@@ -1445,7 +1336,7 @@ describe('what a row opens, and the demo’s list', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect([...named].sort((one, other) => one - other)).toEqual([
       ...Array.from({ length: 76 }, (_, index) => index + 1),
-      ...Array.from({ length: 7 }, (_, index) => index + 81),
+      ...Array.from({ length: 23 }, (_, index) => index + 81),
     ]);
     for (const door of DOORS) {
       expect(hrefs).toContain(doorHref(door, 'planning'));
@@ -1456,8 +1347,123 @@ describe('what a row opens, and the demo’s list', () => {
   });
 });
 
+const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
+
 describe('the page at rest, and at the accessibility sizes', () => {
-  const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
+  it('opens with the stage’s main action clear of the foot on a short screen, and no further down', () => {
+    const fade = 112;
+    const button = 48;
+    const short = { fade, screen: 640 };
+    const se = { fade, screen: 667 };
+    const tall = { fade, screen: 852 };
+    const at = (bottom: number) => ({ top: bottom - button, bottom });
+
+    expect(entryScroll({ ...at(586), ...tall })).toBe(0);
+    expect(entryScroll({ ...at(667), ...tall })).toBe(0);
+    expect(entryScroll({ ...at(547), ...se })).toBe(0);
+    expect(entryScroll({ ...at(551), ...short })).toBe(31);
+    expect(entryScroll({ ...at(571), ...short })).toBe(51);
+    expect(entryScroll({ ...at(567), ...se })).toBe(20);
+    expect(entryScroll({ ...at(632), ...short })).toBe(112);
+    expect(entryScroll({ ...at(520), ...short })).toBe(0);
+    expect(entryScroll({ ...at(521), ...short })).toBe(1);
+    expect(entryScroll({ top: 640, bottom: 688, ...short })).toBe(0);
+    expect(entryScroll({ top: 639, bottom: 687, ...short })).toBe(167);
+    for (const bottom of [551, 571, 632]) {
+      const y = entryScroll({ ...at(bottom), ...short });
+      expect(bottom - y).toBe(640 - fade - 8);
+    }
+  });
+
+  it('gives two things that shared a line a line each from the first accessibility size on', () => {
+    const read = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
+    const cards = read('StageCards.tsx');
+    const marks = read('StageMarks.tsx');
+    const toast = read('StageToast.tsx');
+
+    expect([1, 1.353, 1.786, 2.143, 3.571].map(stacks)).toEqual([false, false, true, true, true]);
+    expect(marks).toContain('return stacks(useTextScale());');
+    expect(marks).toContain(
+      '{end != null && end !== false && <View style={styles.headingUnder}>{end}</View>}',
+    );
+    expect(cards).toContain('const under = useStacked();');
+    expect(cards).toContain('under && [styles.coverUnder, { marginLeft: indent }],');
+    expect(cards).toContain('const line = stacked ? styles.runBlock : styles.runLine;');
+    expect(cards).not.toContain('COVER_GOES_UNDER');
+    expect(toast).toContain('{!stacked && buttons}');
+    expect(toast).toContain('{stacked && <View style={styles.under}>{buttons}</View>}');
+  });
+
+  it('keeps the pinned line at its usual size from the accessibility sizes on, so the name stays whole', () => {
+    expect([1, 1.353, 1.786, 3.571].map((scale) => pinnedGrowth(scale, 1.35))).toEqual([
+      1.35, 1.35, 1, 1,
+    ]);
+    expect(source('StageFrame.tsx')).toContain('pinnedGrowth(useTextScale(), LARGER_TEXT)');
+  });
+
+  it('gives Cover’s panel and This event a line each at those sizes, with nothing held to a fixed height', () => {
+    const panel = source('StageCoverPanel.tsx');
+
+    expect(panel).toContain('{stacked && preview}');
+    expect(panel).toContain('{!stacked && preview}');
+    expect(panel).toContain("<DottedParts parts={panel.line.split(' · ')}");
+    expect(panel).toContain("<DottedParts parts={row.line.split(' · ')}");
+    expect(panel).toContain('minHeight: 56,');
+    expect(panel).toContain('groupWord: { minHeight: 22,');
+    expect(source('StageDoors.tsx')).toContain('const under = useStacked() && !across;');
+  });
+
+  it('keeps a time with its unit and its "at", and the time left on one line', () => {
+    const nb = '\u00a0';
+
+    expect(unitsKept('1 h 12 min late')).toBe(`1${nb}h 12${nb}min late`);
+    expect(unitsKept('2 are late, the longest by 48 min')).toBe(
+      `2 are late, the longest by 48${nb}min`,
+    );
+    expect(unitsKept('Bisi Okon was moved to Bar at 18:12')).toBe(
+      `Bisi Okon was moved to Bar at${nb}18:12`,
+    );
+    expect(unitsKept('Of 118 coming')).toBe('Of 118 coming');
+    expect(unitsKept('Ngozi Eze and Tariq Hassan')).toBe('Ngozi Eze and Tariq Hassan');
+    expect(onOneLine('48 min left')).toBe(`48${nb}min${nb}left`);
+  });
+
+  it('keeps Assistant’s word in the bar only while everything beside Events fits', () => {
+    const round = 44;
+    const gap = 8;
+    const sides = 40;
+    const usual = { back: 97, word: 123, round, gap };
+    const largest = { back: 107, word: 123, round, gap };
+    const fits = (screen: number, bar: typeof usual) =>
+      assistantKeepsWord({ ...bar, bar: screen - sides });
+
+    expect([393, 375].map((screen) => fits(screen, usual))).toEqual([true, true]);
+    expect(fits(360, usual)).toBe(false);
+    expect([375, 360].map((screen) => fits(screen, largest))).toEqual([false, false]);
+    expect(fits(820, largest)).toBe(true);
+    expect(assistantKeepsWord({ bar: 332, ...usual })).toBe(true);
+    expect(assistantKeepsWord({ bar: 331, ...usual })).toBe(false);
+
+    const frame = readFileSync(join(import.meta.dirname, 'StageFrame.tsx'), 'utf8');
+    const icon = frame.slice(frame.indexOf('{worded ? ('), frame.indexOf('label="Page actions"'));
+    expect(icon).toContain('label="Assistant"');
+    expect(icon.match(/testID="demo.overviewStages.assistant"/g)).toHaveLength(2);
+    expect(frame).toContain('width: tokens.sizeHit,\n    height: tokens.sizeHit,');
+  });
+
+  it('shows Planning from its top once Make live is confirmed, and says so; Not yet moves nothing', () => {
+    const screen = readFileSync(join(import.meta.dirname, 'StageScreen.tsx'), 'utf8');
+    const frame = readFileSync(join(import.meta.dirname, 'StageFrame.tsx'), 'utf8');
+    const made = screen.slice(screen.indexOf('useMakeLive('), screen.indexOf('const phone'));
+
+    expect(made).toContain('setFromTop((times) => times + 1);');
+    expect(made).toContain('tell(WORDS.madeLive);');
+    expect(screen.match(/setFromTop\(/g)).toHaveLength(1);
+    expect(frame).toContain(
+      'if (fromTop > 0) scroll.current?.scrollTo({ y: 0, animated: false });',
+    );
+    expect(staged(wentLive(TOLD.setup)).stage).toBe('planning');
+  });
 
   it('keeps the room a message asked for until the page is dragged, left or loaded again', () => {
     const [ordinary, undo, refusal] = [110, 214, 262];
@@ -1480,9 +1486,10 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(frame).toContain('() => () => setKept((was) => ({ ...was, room: NO_ROOM_KEPT }))');
     expect(frame.match(/NO_ROOM_KEPT/g)).toHaveLength(4);
     expect(source('StageScreen.tsx')).toContain('setLoads((count) => count + 1);');
-    expect(source('StageScreen.tsx')).toMatch(
-      /const closeBar = \(\) => \{\s+setBar\(null\);\s+setBarHeight\(null\);/,
+    expect(source('StageCovering.tsx')).toMatch(
+      /const closeBar = \(\) => \{\s+setBar\(null\);\s+onBarGone\?\.\(\);/,
     );
+    expect(source('StageScreen.tsx')).toContain('onBarGone: () => setBarHeight(null),');
   });
 
   it('caps the page under its name from the accessibility sizes on, and not below them', () => {

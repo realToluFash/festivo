@@ -210,8 +210,24 @@ export function OverviewHomeScreen({ state, menu }: { state: OverviewState; menu
   );
 }
 
+export interface Switches {
+  guestsWrite: boolean;
+  muted: boolean;
+  onChange?: (key: 'guestsWrite' | 'muted', on: boolean) => void;
+}
+
+const AS_SET: Switches = { guestsWrite: true, muted: false };
+
 /** One of the three pages the home links to, pushed inside the event; Back returns to Overview. */
-export function OverviewPageScreen({ page, shown }: { page: OverviewPage; shown: PageShown }) {
+export function OverviewPageScreen({
+  page,
+  shown,
+  switches = AS_SET,
+}: {
+  page: OverviewPage;
+  shown: PageShown;
+  switches?: Switches;
+}) {
   const { kind } = useLayout();
   const beside = kind !== 'phone';
   const { first, second } =
@@ -219,7 +235,7 @@ export function OverviewPageScreen({ page, shown }: { page: OverviewPage; shown:
       ? peopleCards(shown)
       : page === 'about'
         ? aboutCards(shown)
-        : settingsCards(shown);
+        : settingsCards(shown, switches);
 
   return (
     <PatternPage back="Overview">
@@ -458,7 +474,7 @@ function aboutCards({ event, edits, flows }: PageShown): Halves {
   };
 }
 
-function settingsCards({ edits, manage, flows }: PageShown): Halves {
+function settingsCards({ edits, manage, flows }: PageShown, switches: Switches): Halves {
   return {
     first: (
       <>
@@ -474,7 +490,8 @@ function settingsCards({ edits, manage, flows }: PageShown): Halves {
             <SwitchRow
               label="Guests can write"
               help="Changes it for everyone on this event."
-              start
+              start={switches.guestsWrite}
+              onChange={(on) => switches.onChange?.('guestsWrite', on)}
               testID="demo.overviewHome.settings.guestsCanWrite"
             />
           )}
@@ -483,7 +500,8 @@ function settingsCards({ edits, manage, flows }: PageShown): Halves {
           <SwitchRow
             label="Mute this event"
             help="Nobody else on this event is affected."
-            start={false}
+            start={switches.muted}
+            onChange={(on) => switches.onChange?.('muted', on)}
             testID="demo.overviewHome.settings.mute"
           />
           <TapRow
