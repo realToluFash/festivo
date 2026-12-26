@@ -1,4 +1,4 @@
-# sc-210803: Overview > Floor, Service and Team of ${EV} in the account's language; each ‹ Overview goes back to the same event's Overview. Vars: METRO_URL, EV, NAME.
+# sc-210803: Overview > Floor, Service and Team of ${EV} in the account's language; each ‹ Overview goes back to the same event's Overview. Vars: METRO_URL, EV, NAME. Needs an account that can run the floor and an event whose service has started (qa2's fixture from #212564); otherwise events.floor or a service tab times out.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}
@@ -45,3 +45,4 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { text: '.*${NAME}.*' }, timeout: 20000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: sc210803-back-team-overview
+- scrollUntilVisible: { element: { id: 'events.floor' }, direction: DOWN, timeout: 30000 }
