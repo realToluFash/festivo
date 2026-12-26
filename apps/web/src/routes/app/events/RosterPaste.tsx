@@ -363,9 +363,8 @@ function Paste({
       );
       return;
     }
-    const line = failure.problem.detail ?? failure.problem.title;
     if (failure.is('staffing_erased')) {
-      onGone(line);
+      onGone(failure.problem.title);
       return;
     }
     press.current = null;
@@ -390,6 +389,9 @@ function Paste({
       focusAfter.current = 'first-wrong';
       return;
     }
+    const line = failure.is('permission_required')
+      ? failure.problem.title
+      : (failure.problem.detail ?? failure.problem.title);
     refuse({ title, line, what: [] }, 'rp-add');
   }
 

@@ -121,6 +121,25 @@ async function open(
   return { sent, router, posts: () => sent.filter((one) => one.line === BATCH) };
 }
 
+const ERASED = 'This event’s staff details were erased.';
+
+async function addOnceErased() {
+  let erased = false;
+  const detail =
+    'This event’s staff details were erased, so they can’t be added or changed. Nothing was saved.';
+  const { router } = await open({
+    [`GET ${STAFF}`]: () => json(erased ? { ...plan(15, []), erased: true } : plan()),
+    [BATCH]: () => {
+      erased = true;
+      return problem('staffing_erased', 409, { title: ERASED, detail });
+    },
+  });
+  await readList('Ada Obi +447400900521');
+  press('Add 1 person');
+
+  return { router, alert: await screen.findByRole('alert') };
+}
+
 const button = (name: string | RegExp) => screen.queryByRole('button', { name });
 const press = (name: string) => fireEvent.click(button(name) as HTMLElement);
 const box = () => screen.getByLabelText('The crew list') as HTMLTextAreaElement;
@@ -399,29 +418,19 @@ describe('Add', () => {
   });
 
   it('keeps the review when staff may no longer be managed, focus on Add', async () => {
-    const detail = 'Your role does not include the permission this needs.';
-    await open({ [BATCH]: () => problem('permission_required', 403, { detail }) });
+    const refusal = 'Your role does not include the permission this needs.';
+    const detail = 'This needs the staff.manage permission.';
+    await open({ [BATCH]: () => problem('permission_required', 403, { title: refusal, detail }) });
     await readList('Ada Obi +447400900521');
     press('Add 1 person');
-    expect((await screen.findByRole('alert')).textContent).toBe(`Nobody was added${detail}`);
+    expect((await screen.findByRole('alert')).textContent).toBe(`Nobody was added${refusal}`);
     expect(document.activeElement).toBe(button('Add 1 person'));
     expect(screen.getByRole('group', { name: 'Ada Obi' })).toBeTruthy();
   });
 
   it('empties the page when the staff details were erased, and Close opens the erased roster', async () => {
-    let erased = false;
-    const detail = 'This event’s staff details were erased.';
-    const { router } = await open({
-      [`GET ${STAFF}`]: () => json(erased ? { ...plan(15, []), erased: true } : plan()),
-      [BATCH]: () => {
-        erased = true;
-        return problem('staffing_erased', 409, { detail });
-      },
-    });
-    await readList('Ada Obi +447400900521');
-    press('Add 1 person');
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe(`Nobody was added${detail}`);
+    const { router, alert } = await addOnceErased();
+    expect(alert.textContent).toBe(`Nobody was added${ERASED}`);
     expect(document.activeElement).toBe(alert);
     expect(title()).toBe('Paste a list');
     expect(document.body.textContent).not.toMatch(/Ada Obi|7400/);
@@ -433,5 +442,13 @@ describe('Add', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(heading));
     expect(router.state.location.pathname).toBe(ROSTER);
     expect(router.state.location.state).toBeNull();
+  });
+
+  it('leads the Roster crumb to the erased roster too', async () => {
+    const { router } = await addOnceErased();
+    const crumbs = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
+    fireEvent.click(crumbs.getByRole('link', { name: 'Roster' }));
+    expect(await screen.findByRole('heading', { name: 'Staff details were erased' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(ROSTER);
   });
 });
