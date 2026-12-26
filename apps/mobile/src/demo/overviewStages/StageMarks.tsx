@@ -12,7 +12,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { Text, type TextProps } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { capUnderName, stacks } from './overviewStagesFit.ts';
+import { capUnderName, stacks, unitsKept } from './overviewStagesFit.ts';
 import { LARGER_TEXT } from './overviewStagesRules.ts';
 import { BOARD, type Jewel, jewelFill, tileFill } from './overviewStagesTokens.ts';
 
@@ -53,6 +53,41 @@ export function AtFirstLine({
   return (
     <View style={on && { marginTop: inset + Math.max(0, Math.round((first - mark) / 2)) }}>
       {children}
+    </View>
+  );
+}
+
+const DOT_ROOM = 0.86;
+
+/** Facts on one line with a dot between them. Where a fact goes to the next line its dot is left out, so no dot ends a line or starts one. */
+export function DottedParts({
+  parts,
+  size,
+  line = 1.35,
+  ink = tokens.colorInkSecondary,
+}: {
+  parts: readonly string[];
+  size: number;
+  line?: number;
+  ink?: string;
+}) {
+  const gap = Math.round(size * DOT_ROOM * Math.min(Math.max(useTextScale(), 1), 3));
+  const words = { size, line, ink, figures: true };
+
+  return (
+    <View style={styles.clipped}>
+      <View style={[styles.wrapped, { marginLeft: -gap }]}>
+        {parts.map((part, index) => (
+          <View key={part} style={[styles.part, { paddingLeft: gap }]}>
+            {index > 0 && (
+              <Words {...words} style={[styles.partDot, { width: gap }]}>
+                ·
+              </Words>
+            )}
+            <Words {...words}>{unitsKept(part)}</Words>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -315,6 +350,10 @@ export function CardHeading({
 }
 
 const styles = StyleSheet.create({
+  clipped: { overflow: 'hidden' },
+  wrapped: { flexDirection: 'row', flexWrap: 'wrap' },
+  part: { maxWidth: '100%' },
+  partDot: { position: 'absolute', left: 0, top: 0, textAlign: 'center' },
   grow: { flex: 1, minWidth: 0 },
   figures: { fontVariant: ['tabular-nums'] },
   centred: { flexShrink: 0, alignItems: 'center', justifyContent: 'center' },

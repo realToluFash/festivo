@@ -210,6 +210,7 @@ function named(names: readonly string[]): string {
 
 export const WORDS = {
   noLead: 'No lead',
+  stationNoLead: 'This station has no lead.',
   endPassed: 'This event’s end has passed, so it cannot be made live. Change its dates first.',
   endPassedReader:
     'This event’s end has passed, so it cannot be made live. Someone who can edit this event can change its dates.',
@@ -460,21 +461,13 @@ export interface Named {
   heard: string;
 }
 
-/** How each person on a roster is named, in sight and aloud: the name alone where nobody shares it, then the job, then the station where that tells two of one name and job apart, then their number among those in roster order. */
+/** How each person on a roster is named, in sight and aloud: the name alone where nobody shares it, then the job, then the station where that tells two of one name and job apart, then their number in roster order. A person with no job on the roster is numbered among everybody of the name. */
 export function staffNames(staff: readonly Staffer[]): ReadonlyMap<string, Named> {
   return new Map(
     staff.map((one): [string, Named] => {
       const named = staff.filter((other) => other.name === one.name);
       if (named.length === 1) return [one.id, { seen: one.name, heard: one.name }];
-      const alike = named.filter((other) => other.job === one.job);
-      const { station } = one;
-      const apart =
-        alike.length === 1
-          ? []
-          : station != null && alike.filter((other) => other.station === station).length === 1
-            ? [station]
-            : [`person ${alike.indexOf(one) + 1} of ${alike.length}`];
-      const told = [one.job, ...apart];
+      const told = one.job === '' ? [numbered(one, named)] : [one.job, ...apart(one, named)];
 
       return [
         one.id,
@@ -482,6 +475,20 @@ export function staffNames(staff: readonly Staffer[]): ReadonlyMap<string, Named
       ];
     }),
   );
+}
+
+function apart(one: Staffer, named: readonly Staffer[]): readonly string[] {
+  const alike = named.filter((other) => other.job === one.job);
+  if (alike.length === 1) return [];
+  const { station } = one;
+
+  return station != null && alike.filter((other) => other.station === station).length === 1
+    ? [station]
+    : [numbered(one, alike)];
+}
+
+function numbered(one: Staffer, among: readonly Staffer[]): string {
+  return `person ${among.indexOf(one) + 1} of ${among.length}`;
 }
 
 export function nameOf(staff: readonly Staffer[], id: string): Named {
@@ -704,14 +711,14 @@ function stationsRow(
   }
   if (only.moved != null) {
     const { name, heard, to, at, noLead } = only.moved;
-    const moved = `moved to ${to} at ${timeWords(at, zone)}`;
+    const moved = `was moved to ${to} at ${timeWords(at, zone)}`;
 
     return {
       ...row,
       title,
       line: `${name} ${moved}`,
       ...(noLead ? { warn: WORDS.noLead } : {}),
-      heard: `${title}. ${asSubject(heard)} was ${moved}${noLead ? ', and it has no lead' : ''}.`,
+      heard: `${title}. ${asSubject(heard)} ${moved}.${noLead ? ` ${WORDS.stationNoLead}` : ''}`,
       to: 'whosHere',
       ...covered,
     };
@@ -985,7 +992,7 @@ export function heardFigure(figure: Figure): string {
 }
 
 export function heardNeed(row: NeedRow): string {
-  return row.to == null ? row.heard : `${row.heard} Opens ${DESTINATIONS[row.to].opens}`;
+  return row.to == null ? row.heard : `${row.heard} Opens ${DESTINATIONS[row.to].opens}.`;
 }
 
 export function opensSentence(to: Destination): string {

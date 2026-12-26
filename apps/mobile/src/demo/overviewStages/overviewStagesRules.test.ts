@@ -21,6 +21,7 @@ import {
   capUnderName,
   entryScroll,
   onOneLine,
+  pinnedGrowth,
   roomKept,
   stacks,
   unitsKept,
@@ -632,7 +633,9 @@ describe('Planning', () => {
     expect(numbers == null ? '' : heardNeed(numbers)).toBe(
       'Give final numbers to the kitchen. Due Mon 2 Nov · on the web.',
     );
-    expect(messages == null ? '' : heardNeed(messages)).toBe('Messages. 1 waiting. Opens Messages');
+    expect(messages == null ? '' : heardNeed(messages)).toBe(
+      'Messages. 1 waiting. Opens Messages.',
+    );
   });
 
   it('shows the warning to a reader who cannot edit as a row that is only read', () => {
@@ -839,7 +842,7 @@ describe('On the day', () => {
     expect(count).toBe(4);
     expect(rows.map((row) => row.cover)).toEqual(['Bar', undefined, undefined, undefined]);
     expect(rows[0] == null ? '' : heardNeed(rows[0])).toBe(
-      'Nobody on Bar. Ngozi Eze is 1 hour 12 minutes late. Opens Who’s here',
+      'Nobody on Bar. Ngozi Eze is 1 hour 12 minutes late. Opens Who’s here.',
     );
     expect(needsTone(rows)).toBe('ruby');
   });
@@ -1344,6 +1347,8 @@ describe('what a row opens, and the demo’s list', () => {
   });
 });
 
+const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
+
 describe('the page at rest, and at the accessibility sizes', () => {
   it('opens with the stage’s main action clear of the foot on a short screen, and no further down', () => {
     const fade = 112;
@@ -1389,6 +1394,25 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(toast).toContain('{stacked && <View style={styles.under}>{buttons}</View>}');
   });
 
+  it('keeps the pinned line at its usual size from the accessibility sizes on, so the name stays whole', () => {
+    expect([1, 1.353, 1.786, 3.571].map((scale) => pinnedGrowth(scale, 1.35))).toEqual([
+      1.35, 1.35, 1, 1,
+    ]);
+    expect(source('StageFrame.tsx')).toContain('pinnedGrowth(useTextScale(), LARGER_TEXT)');
+  });
+
+  it('gives Cover’s panel and This event a line each at those sizes, with nothing held to a fixed height', () => {
+    const panel = source('StageCoverPanel.tsx');
+
+    expect(panel).toContain('{stacked && preview}');
+    expect(panel).toContain('{!stacked && preview}');
+    expect(panel).toContain("<DottedParts parts={panel.line.split(' · ')}");
+    expect(panel).toContain("<DottedParts parts={row.line.split(' · ')}");
+    expect(panel).toContain('minHeight: 56,');
+    expect(panel).toContain('groupWord: { minHeight: 22,');
+    expect(source('StageDoors.tsx')).toContain('const under = useStacked() && !across;');
+  });
+
   it('keeps a time with its unit and its "at", and the time left on one line', () => {
     const nb = '\u00a0';
 
@@ -1396,8 +1420,8 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(unitsKept('2 are late, the longest by 48 min')).toBe(
       `2 are late, the longest by 48${nb}min`,
     );
-    expect(unitsKept('Bisi Okon moved to Bar at 18:12')).toBe(
-      `Bisi Okon moved to Bar at${nb}18:12`,
+    expect(unitsKept('Bisi Okon was moved to Bar at 18:12')).toBe(
+      `Bisi Okon was moved to Bar at${nb}18:12`,
     );
     expect(unitsKept('Of 118 coming')).toBe('Of 118 coming');
     expect(unitsKept('Ngozi Eze and Tariq Hassan')).toBe('Ngozi Eze and Tariq Hassan');
@@ -1440,8 +1464,6 @@ describe('the page at rest, and at the accessibility sizes', () => {
     );
     expect(staged(wentLive(TOLD.setup)).stage).toBe('planning');
   });
-
-  const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
 
   it('keeps the room a message asked for until the page is dragged, left or loaded again', () => {
     const [ordinary, undo, refusal] = [110, 214, 262];

@@ -13,6 +13,11 @@ export function stacks(textScale: number): boolean {
   return atAccessibilitySizes(textScale);
 }
 
+/** The line pinned under the top bar repeats a name the cover already gives at the reader's size. From the accessibility sizes on it keeps its usual size, so the name stays whole; below them it grows as far as the bar does. */
+export function pinnedGrowth(textScale: number, most: number): number {
+  return stacks(textScale) ? 1 : most;
+}
+
 /** A number stays on the line of its unit, so 1 h 12 min parts only between the two, and a time on the line of its "at". */
 export function unitsKept(words: string): string {
   return words.replace(/(\d) (h|min)\b/g, '$1\u00a0$2').replace(/\bat (\d)/g, 'at\u00a0$1');

@@ -128,7 +128,7 @@ describe('Cover’s panel, as boards 81 to 83 draw it', () => {
       'Move to Bar',
       'Move Ifeoma Nduka to Bar',
     ]);
-    expect(source('StageCoverPanel.tsx')).toContain('{changes.length > 0 && (');
+    expect(source('StageCoverPanel.tsx')).toContain('const preview = changes.length > 0 && (');
   });
 
   it('counts somebody covering once with the person they stand in for', () => {

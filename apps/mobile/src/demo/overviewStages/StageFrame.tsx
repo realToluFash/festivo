@@ -36,6 +36,7 @@ import {
   type StageGlyph,
   Words,
   useMarkSize,
+  useTextScale,
 } from './StageMarks.tsx';
 import {
   NAME_AS_TITLE,
@@ -43,6 +44,7 @@ import {
   capUnderName,
   assistantKeepsWord,
   entryScroll,
+  pinnedGrowth,
   roomKept,
 } from './overviewStagesFit.ts';
 import {
@@ -450,8 +452,11 @@ function AreaStrip({
 function CoverLine({ event }: { event: StageSample }) {
   const words = event.pills.slice(0, event.stage === 'day' ? 1 : 2).map((pill) => pill.word);
 
-  const height = useMarkSize(tokens.sizeHit);
-  const mark = useMarkSize(24);
+  const most = pinnedGrowth(useTextScale(), LARGER_TEXT);
+  const grown = useMarkSize(tokens.sizeHit);
+  const tile = useMarkSize(24);
+  const height = most === 1 ? tokens.sizeHit : grown;
+  const mark = most === 1 ? 24 : tile;
 
   return (
     <View
@@ -465,7 +470,7 @@ function CoverLine({ event }: { event: StageSample }) {
         size={15}
         weight="bold"
         numberOfLines={1}
-        maxFontSizeMultiplier={LARGER_TEXT}
+        maxFontSizeMultiplier={most}
         style={styles.lineName}
       >
         {event.name}
@@ -475,7 +480,7 @@ function CoverLine({ event }: { event: StageSample }) {
         weight="medium"
         ink={tokens.colorInkSecondary}
         numberOfLines={1}
-        maxFontSizeMultiplier={LARGER_TEXT}
+        maxFontSizeMultiplier={most}
         style={styles.lineWords}
       >
         {words.join(' · ')}

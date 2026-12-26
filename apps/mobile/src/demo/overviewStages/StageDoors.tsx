@@ -3,7 +3,15 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { PlainCard } from './StageCards.tsx';
-import { Chevron, Mark, type StageGlyph, Tile, Words, useMarkSize } from './StageMarks.tsx';
+import {
+  Chevron,
+  Mark,
+  type StageGlyph,
+  Tile,
+  Words,
+  useMarkSize,
+  useStacked,
+} from './StageMarks.tsx';
 import { DOORS, type Door, guestsLine, settingsLine } from './overviewStagesRules.ts';
 import type { GuestCounts, StageSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
@@ -57,6 +65,8 @@ export function DoorsCard({
   across: boolean;
   open: OpenDoor;
 }) {
+  const under = useStacked() && !across;
+
   return (
     <PlainCard testID="demo.overviewStages.doors">
       <View style={across ? null : styles.stacked}>
@@ -87,12 +97,10 @@ export function DoorsCard({
                 testID={`demo.overviewStages.door.${door}`}
               >
                 {!across && index > 0 && <View style={styles.rule} />}
-                <View style={across && styles.tileAcross}>
-                  <Tile glyph={glyph} colour={colour} door />
-                </View>
-                {across ? (
+                {under ? (
                   <View style={styles.words}>
-                    <View style={styles.titleAcross}>
+                    <View style={styles.doorTop}>
+                      <Tile glyph={glyph} colour={colour} door />
                       <Words size={16} weight="semibold" style={styles.grow}>
                         {title}
                       </Words>
@@ -102,13 +110,30 @@ export function DoorsCard({
                   </View>
                 ) : (
                   <>
-                    <View style={styles.words}>
-                      <Words size={16} weight="semibold">
-                        {title}
-                      </Words>
-                      <DoorLine door={door} event={event} />
+                    <View style={across && styles.tileAcross}>
+                      <Tile glyph={glyph} colour={colour} door />
                     </View>
-                    <Chevron />
+                    {across ? (
+                      <View style={styles.words}>
+                        <View style={styles.titleAcross}>
+                          <Words size={16} weight="semibold" style={styles.grow}>
+                            {title}
+                          </Words>
+                          <Chevron />
+                        </View>
+                        <DoorLine door={door} event={event} />
+                      </View>
+                    ) : (
+                      <>
+                        <View style={styles.words}>
+                          <Words size={16} weight="semibold">
+                            {title}
+                          </Words>
+                          <DoorLine door={door} event={event} />
+                        </View>
+                        <Chevron />
+                      </>
+                    )}
                   </>
                 )}
               </Pressable>
@@ -242,6 +267,7 @@ const styles = StyleSheet.create({
   across: { flexDirection: 'row' },
   tileAcross: { marginTop: 3 },
   titleAcross: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  doorTop: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   door: {
     minHeight: 68,
     flexDirection: 'row',

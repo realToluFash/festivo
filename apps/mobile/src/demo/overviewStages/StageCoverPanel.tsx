@@ -8,7 +8,7 @@ import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { W } from '../whosHere/WhosHereModel.ts';
-import { Hairline, Mark, Words } from './StageMarks.tsx';
+import { DottedParts, Hairline, Mark, Words, useStacked } from './StageMarks.tsx';
 import {
   type Candidate,
   type Change,
@@ -57,6 +57,22 @@ export function StageCoverPanel({
   const phone = kind === 'phone';
   const docks = kind === 'tabletLandscape';
   const unchosen = tried && chosen == null;
+  const stacked = useStacked();
+  const preview = changes.length > 0 && (
+    <View style={stacked ? styles.previewInPage : styles.preview}>
+      <Words size={13} weight="semibold" ink={SECONDARY} accessible style={styles.inset}>
+        {PANEL_WORDS.whatItDoes}
+      </Words>
+      <View style={styles.changes}>
+        {changes.map((one, index) => (
+          <View key={one.station}>
+            {index > 0 && <Hairline inset={0} />}
+            <ChangeRow change={one} stacked={stacked} />
+          </View>
+        ))}
+      </View>
+    </View>
+  );
 
   useReadOut(open && !connected ? WORDS.needsConnection : null);
   useReadOut(open && unchosen ? W.choose(panel.station) : null);
@@ -121,9 +137,9 @@ export function StageCoverPanel({
             >
               {panel.title}
             </Words>
-            <Words size={15} line={1.4} ink={SECONDARY} figures accessible style={styles.under}>
-              {panel.line}
-            </Words>
+            <View style={styles.under} accessible accessibilityLabel={panel.line}>
+              <DottedParts parts={panel.line.split(' · ')} size={15} line={1.4} />
+            </View>
           </View>
           <View style={styles.group}>
             <View style={styles.groupWord}>
@@ -140,6 +156,7 @@ export function StageCoverPanel({
               ))}
             </View>
           </View>
+          {stacked && preview}
         </SheetScrollView>
         <View
           style={[
@@ -151,21 +168,7 @@ export function StageCoverPanel({
                 : styles.footCard,
           ]}
         >
-          {changes.length > 0 && (
-            <View style={styles.preview}>
-              <Words size={13} weight="semibold" ink={SECONDARY} accessible style={styles.inset}>
-                {PANEL_WORDS.whatItDoes}
-              </Words>
-              <View style={styles.changes}>
-                {changes.map((one, index) => (
-                  <View key={one.station}>
-                    {index > 0 && <Hairline inset={0} />}
-                    <ChangeRow change={one} />
-                  </View>
-                ))}
-              </View>
-            </View>
-          )}
+          {!stacked && preview}
           {!connected && (
             <View
               style={[styles.notice, jewelFill('topaz')]}
@@ -250,9 +253,7 @@ function Row({ row, on, onPress }: { row: Candidate; on: boolean; onPress: () =>
         <Words size={17} weight={on ? 'semibold' : 'regular'}>
           {row.name}
         </Words>
-        <Words size={13} line={1.4} ink={SECONDARY} figures>
-          {row.line}
-        </Words>
+        <DottedParts parts={row.line.split(' · ')} size={13} line={1.4} />
         {row.warnings.map((words) => (
           <View key={words} style={styles.warning}>
             <View style={styles.warningMark}>
@@ -268,14 +269,14 @@ function Row({ row, on, onPress }: { row: Candidate; on: boolean; onPress: () =>
   );
 }
 
-function ChangeRow({ change }: { change: Change }) {
+function ChangeRow({ change, stacked }: { change: Change; stacked: boolean }) {
   return (
     <View style={styles.change} accessible accessibilityLabel={change.heard}>
-      <View style={styles.changeTop}>
-        <Words size={15} weight="semibold" style={styles.grow}>
+      <View style={stacked ? null : styles.changeTop}>
+        <Words size={15} weight="semibold" style={stacked ? null : styles.grow}>
           {change.station}
         </Words>
-        <View style={styles.figures}>
+        <View style={[styles.figures, stacked && styles.wraps]}>
           <Words size={15} weight="medium" ink={SECONDARY} figures>
             {change.before}
           </Words>
@@ -285,7 +286,7 @@ function ChangeRow({ change }: { change: Change }) {
           </Words>
         </View>
       </View>
-      <View style={styles.standing}>
+      <View style={[styles.standing, stacked && styles.wraps]}>
         <Words size={13} weight="medium" ink={SECONDARY}>
           {change.was}
         </Words>
@@ -309,7 +310,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: CARD_RADIUS },
   grab: { height: 14 },
   bar: {
-    height: 56,
+    minHeight: 56,
     paddingHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
@@ -324,7 +325,7 @@ const styles = StyleSheet.create({
   title: { paddingHorizontal: 4, paddingBottom: 4 },
   under: { marginTop: 4 },
   group: { marginTop: 12 },
-  groupWord: { height: 22, paddingHorizontal: 4, justifyContent: 'center' },
+  groupWord: { minHeight: 22, paddingHorizontal: 4, justifyContent: 'center' },
   rows: {
     marginTop: 6,
     paddingVertical: 2,
@@ -367,6 +368,8 @@ const styles = StyleSheet.create({
   footDocked: { paddingBottom: 16 },
   footCard: { paddingBottom: 10 },
   preview: { marginBottom: 10 },
+  previewInPage: { marginTop: 16 },
+  wraps: { flexWrap: 'wrap' },
   inset: { paddingHorizontal: 4 },
   changes: {
     marginTop: 6,

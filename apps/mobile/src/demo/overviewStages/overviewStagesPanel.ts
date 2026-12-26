@@ -76,7 +76,7 @@ export function coverPanelOf(
   const target = staff.find((one) => one.id === empty?.due?.id);
   const waits =
     empty?.moved != null
-      ? `${empty.moved.name} moved to ${empty.moved.to} at ${timeWords(empty.moved.at, zone)}`
+      ? `${empty.moved.name} was moved to ${empty.moved.to} at ${timeWords(empty.moved.at, zone)}`
       : target == null
         ? null
         : `${whoAndJob(target, names)} · ${timeWords(target.starts, zone)} to ${timeWords(target.ends, zone)}`;
@@ -125,13 +125,11 @@ export function coverPanelOf(
   };
 }
 
-/** The line under the panel's title gives the job in its own place, so the name takes only what tells it apart beyond the job. */
+/** The line under the panel's title: a name nobody shares, then the job; a shared name as its full label, which carries the job. */
 function whoAndJob(one: Staffer, names: ReturnType<typeof staffNames>): string {
   const seen = names.get(one.id)?.seen ?? one.name;
 
-  return seen === one.name || seen === `${one.name} (${one.job})`
-    ? `${one.name} · ${one.job}`
-    : seen;
+  return seen === one.name ? `${one.name} · ${one.job}` : seen;
 }
 
 function heardRow(name: string, line: string, warnings: readonly string[]): string {

@@ -4,6 +4,7 @@ import { Pressable, type PressableProps, StyleSheet, View, type ViewInstance } f
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import {
+  DottedParts,
   AtFirstLine,
   CardHeading,
   Chevron,
@@ -340,7 +341,7 @@ function NeedLine({
           {row.title}
         </Words>
         {row.parts != null ? (
-          <WhoAndFact who={row.parts[0]} fact={row.parts[1]} />
+          <DottedParts parts={row.parts} size={14} />
         ) : (
           row.line != null && (
             <Words size={14} line={1.35} ink={SECONDARY} figures>
@@ -432,29 +433,6 @@ function NeedLine({
 }
 
 const CHEVRON = 18;
-const DOT_ROOM = 0.86;
-
-/** Who, a dot, then the fact about them. Where the fact drops to a line of its own, its dot falls outside the line's start and is not drawn, so no line begins or ends with one. */
-function WhoAndFact({ who, fact }: { who: string; fact: string }) {
-  const gap = Math.round(14 * DOT_ROOM * Math.min(Math.max(useTextScale(), 1), 3));
-  const words = { size: 14, line: 1.35, ink: SECONDARY, figures: true };
-
-  return (
-    <View style={styles.clipped}>
-      <View style={[styles.wrapped, { marginLeft: -gap }]}>
-        <View style={[styles.part, { paddingLeft: gap }]}>
-          <Words {...words}>{who}</Words>
-        </View>
-        <View style={[styles.part, { paddingLeft: gap }]}>
-          <Words {...words} style={[styles.partDot, { width: gap }]}>
-            ·
-          </Words>
-          <Words {...words}>{unitsKept(fact)}</Words>
-        </View>
-      </View>
-    </View>
-  );
-}
 
 const STEP: Record<SetUpStep, { label: string; glyph: StageGlyph | null; opens: Destination }> = {
   makeLive: { label: WORDS.makeLive, glyph: null, opens: 'makeLive' },
@@ -1021,10 +999,6 @@ const styles = StyleSheet.create({
   },
   needStacked: { alignItems: 'flex-start' },
   needWords: { flex: 1, minWidth: 0, gap: 1 },
-  clipped: { overflow: 'hidden' },
-  wrapped: { flexDirection: 'row', flexWrap: 'wrap' },
-  part: { maxWidth: '100%' },
-  partDot: { position: 'absolute', left: 0, top: 0, textAlign: 'center' },
   warn: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   coverUnder: { alignSelf: 'flex-start', marginVertical: 0, marginBottom: tokens.spaceXs },
   needBeside: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },

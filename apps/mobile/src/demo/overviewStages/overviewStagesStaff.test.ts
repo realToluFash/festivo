@@ -76,9 +76,10 @@ describe('a station that a Cover move leaves with nobody', () => {
       tone: 'ruby',
       mark: 'nobody',
       title: W.nobodyOn(HOT),
-      line: 'Bisi Okon moved to Bar at 18:12',
+      line: 'Bisi Okon was moved to Bar at 18:12',
       warn: 'No lead',
-      heard: 'Nobody on Hot kitchen. Bisi Okon was moved to Bar at 18:12, and it has no lead.',
+      heard:
+        'Nobody on Hot kitchen. Bisi Okon was moved to Bar at 18:12. This station has no lead.',
       to: 'whosHere',
       cover: HOT,
     });
@@ -99,7 +100,7 @@ describe('a station that a Cover move leaves with nobody', () => {
         ? []
         : dayNeeds({ ...FACTS, ...staffFacts(late.staff, NOW) }, MANAGER, 'Asia/Tokyo').rows;
 
-    expect(row?.line).toBe('Bisi Okon moved to Bar at 08:40');
+    expect(row?.line).toBe('Bisi Okon was moved to Bar at 08:40');
   });
 
   it('puts it right when the move is undone, with the lead back', () => {
@@ -201,7 +202,10 @@ describe('a station that a Cover move leaves with nobody', () => {
   it('opens Cover on the station left, naming the move, with everyone here to choose from', () => {
     const panel = coverPanelOf(lead.staff, HOT, NOW, ZONE);
 
-    expect([panel?.title, panel?.line]).toEqual([W.cover(HOT), 'Bisi Okon moved to Bar at 18:12']);
+    expect([panel?.title, panel?.line]).toEqual([
+      W.cover(HOT),
+      'Bisi Okon was moved to Bar at 18:12',
+    ]);
     expect(panel?.candidates.find((one) => one.id === 'bisi')).toMatchObject({
       line: 'Bar · 1 of 1 here',
       warnings: [W.leaves('Bar')],
@@ -286,6 +290,15 @@ describe('two people on a roster with one name', () => {
     expect(heard(two)[1]).toBe('Wale Akande, Waiter, Garden room');
   });
 
+  it('numbers a person with no job among everybody of the name, and leaves the missing detail out', () => {
+    const none = [person('a', 'Ngozi Eze', '', 'Bar'), person('b', 'Ngozi Eze', '', null)];
+    const one = [person('a', 'Ngozi Eze', '', 'Bar'), person('b', 'Ngozi Eze', 'Bartender', 'Bar')];
+
+    expect(seen(none)).toEqual(['Ngozi Eze (person 1 of 2)', 'Ngozi Eze (person 2 of 2)']);
+    expect(heard(none)[0]).toBe('Ngozi Eze, person 1 of 2');
+    expect(seen(one)).toEqual(['Ngozi Eze (person 1 of 2)', 'Ngozi Eze (Bartender)']);
+  });
+
   it('numbers them in roster order where the station is shared or missing', () => {
     const same = [
       person('a', 'Wale Akande', 'Waiter', 'Main hall'),
@@ -324,7 +337,7 @@ describe('two people on a roster with one name', () => {
       heard: '2 not here yet: Ngozi Eze, Waiter, and Tariq Hassan.',
     });
     expect(coverPanelOf(TOLD.daySameName.staff, 'Bar', NOW, ZONE)?.line).toBe(
-      'Ngozi Eze · Bartender · 17:00 to 23:30',
+      'Ngozi Eze (Bartender) · 17:00 to 23:30',
     );
   });
 
