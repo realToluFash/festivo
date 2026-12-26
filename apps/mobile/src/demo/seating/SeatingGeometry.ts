@@ -215,7 +215,7 @@ export type Pad = readonly [number, number, number, number];
 export const PAD_UNDER_TOOLS: Pad = [74, 16, 76, 16];
 export const PAD_FRAME: Pad = [16, 16, 16, 16];
 
-/** The whole room, never drawn below 25%. A room too tall for its margins there keeps its top wall under them, clear of its caption, while it still ends inside the drawing; a longer one is centred (sc-208108). */
+/** Centring a room too tall for its margins at 25% puts its caption over the wall (sc-208108). */
 export function fit(w: number, h: number, room: Room, pad: Pad = PAD_UNDER_TOOLS): View {
   const [top, right, bottom, left] = pad;
   const s = Math.max(MIN_S, Math.min((w - left - right) / room.w, (h - top - bottom) / room.l));
