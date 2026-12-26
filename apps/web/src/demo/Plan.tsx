@@ -94,6 +94,7 @@ export function PlanAround({
   words,
   event,
   emptyLine,
+  lowestPiece = true,
   actions,
   children,
 }: {
@@ -102,6 +103,7 @@ export function PlanAround({
   words: { loading: string; failed: string };
   event: SampleEvent;
   emptyLine: string;
+  lowestPiece?: boolean;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -135,7 +137,7 @@ export function PlanAround({
     return (
       <>
         <PageTitle title={title} />
-        <BudgetCard event={event} label={title}>
+        <BudgetCard event={event} label={title} lowestPiece={lowestPiece}>
           <Says>{W.empty}</Says>
           <OnCard>{emptyLine}</OnCard>
           <div className="bud-card-foot">
@@ -198,11 +200,12 @@ function PlanBody({ event, state }: { event: SampleEvent; state: string }) {
       words={{ loading: W.loading, failed: W.failed }}
       event={event}
       emptyLine={W.emptyLine}
+      lowestPiece={false}
       actions={<PrintAction onPrint={print} />}
     >
       {kind === 'unrecorded' && <InfoLine>{W.unrecorded}</InfoLine>}
       <div className="plan-card">
-        <BudgetCard event={event} label={W.title}>
+        <BudgetCard event={event} label={W.title} lowestPiece={false}>
           <GlassTags tags={[{ word: W.title }]} />
           <CardPairs pairs={pairs} />
         </BudgetCard>
