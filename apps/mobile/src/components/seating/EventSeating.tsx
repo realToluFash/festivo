@@ -51,7 +51,7 @@ import {
   undoRefusal,
 } from '../../kit/seatingActs.ts';
 import { barOnSave } from '../../kit/seatingArrange.ts';
-import { BAR_WORDS_WRAP_WIDTH } from '../../kit/seatingWordRoom.ts';
+import { BAR_MARK, BAR_WORDS_WRAP_WIDTH } from '../../kit/seatingWordRoom.ts';
 import { openAfterView, pickBar, toggledRow } from '../../kit/seatingListOpen.ts';
 import {
   type SeatingOpens,
@@ -144,7 +144,6 @@ interface Message {
   mark?: 'tick' | 'offline';
 }
 
-const BAR_MARK = 18;
 const BAR_INK: Record<Message['tone'], string> = {
   amber: tokens.colorAttention,
   tint: tokens.colorAccent,

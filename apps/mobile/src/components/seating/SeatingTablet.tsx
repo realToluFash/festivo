@@ -48,7 +48,7 @@ import { tabletChoiceOf } from '../../kit/seatingPresence.ts';
 import { type PanelTab, adding, building } from '../../kit/seatingTap.ts';
 import { type ControlWidths, NO_WIDTHS, stripShown, widthLaid } from '../../kit/seatingStrip.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
-import { BAR_WORDS_WRAP_WIDTH } from '../../kit/seatingWordRoom.ts';
+import { BAR_MARK, BAR_WORDS_WRAP_WIDTH } from '../../kit/seatingWordRoom.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
@@ -925,7 +925,6 @@ export function SeatingTablet({
   );
 }
 
-/** The room's name and dimensions, as drawn and as read out. */
 function captionWords(t: TFunction, plan: SeatingPlan, system: MeasurementSystem) {
   const side = (cm: number) => sideWords(t, dateLocale(), cm, system);
   const size = { width: side(plan.widthCm), roomLength: side(plan.lengthCm) };
@@ -1889,7 +1888,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.spaceXl,
   },
   barTint: { backgroundColor: tokens.colorAccentTint },
-  barMark: { width: 18, alignItems: 'center' },
+  barMark: { width: BAR_MARK, alignItems: 'center' },
   barWords: { flex: 1, minWidth: BAR_WORDS_WRAP_WIDTH },
   barActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18 },
   saveLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
