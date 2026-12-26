@@ -366,6 +366,10 @@ services:
       SOIRELY_ANDROID_CERT_SHA256: ${SOIRELY_ANDROID_CERT_SHA256:-}
       SOIRELY_ANDROID_PACKAGE: ${SOIRELY_ANDROID_PACKAGE:-com.soirely.app}
       SOIRELY_APPLE_APP_ID: ${SOIRELY_APPLE_APP_ID:-}
+    # A new web may send what only the new API accepts, so it is served second (sc-211559).
+    depends_on:
+      api:
+        condition: service_healthy
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1/config.json | grep -q apiBaseUrl']
       interval: 10s
