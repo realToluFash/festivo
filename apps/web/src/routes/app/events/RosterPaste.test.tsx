@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type Session, __setSessionState } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
-import { cssRule, stylesheet } from '../../../test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 import { likeCoded } from './rosterPaste.ts';
 
@@ -499,11 +499,29 @@ describe('Add', () => {
 
 describe('the review where the page is short or narrow (sc-209812)', () => {
   const PASTE_CSS = stylesheet(import.meta.dirname, 'rosterPaste.css');
+  const NARROW = mediaBlock('(width <= 40rem)', PASTE_CSS);
 
   it('keeps a focused control clear of the dock in the card that scrolls', () => {
     expect(cssRule('.shell-content:has(.rp)', PASTE_CSS)).toContain(
       'scroll-padding-block: 24px 160px;',
     );
     expect(cssRule('.rp', PASTE_CSS)).toBe('');
+  });
+
+  it('puts Done and Remove under a name before a word of it breaks', () => {
+    const name = cssRule('.rp-row .gi-row-head > .gi-row-name', PASTE_CSS);
+    expect(name).toContain('flex-basis: min-content;');
+    expect(name).toContain('overflow-wrap: break-word;');
+  });
+
+  it('lets a job or shift take the lines its words need', () => {
+    const select = cssRule('.rp .desk-box.sn-select', PASTE_CSS);
+    expect(select).toContain('height: auto;');
+    expect(select).toContain('min-height: var(--sizeHit);');
+  });
+
+  it('has the demo’s 16 px at each side of a narrow page', () => {
+    expect(cssRule('.shell-content:has(.rp)', NARROW)).toContain('--shellInline: var(--spaceSm);');
+    expect(cssRule('.gi.rp.desk-page', NARROW)).toContain('padding-inline: var(--spaceSm);');
   });
 });

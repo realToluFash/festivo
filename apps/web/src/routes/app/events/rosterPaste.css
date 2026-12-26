@@ -119,6 +119,18 @@
   scroll-padding-block: 24px 160px;
 }
 
+/* The name asks for its longest word, so Done and Remove go under it before a word breaks. */
+.rp-row .gi-row-head > .gi-row-name {
+  flex-basis: min-content;
+  overflow-wrap: break-word;
+}
+
+.rp .desk-box.sn-select {
+  height: auto;
+  min-height: var(--sizeHit);
+  padding-block: var(--spaceXs);
+}
+
 .rp .gi-paste-text {
   min-height: 11lh;
 }
@@ -197,6 +209,15 @@
 }
 
 @media (width <= 40rem) {
+  /* The shell's side padding and the page's make the demo's 16 px between them. */
+  .shell-content:has(.rp) {
+    --shellInline: var(--spaceSm);
+  }
+
+  .gi.rp.desk-page {
+    padding-inline: var(--spaceSm);
+  }
+
   .rp-line {
     grid-template-columns: minmax(0, 1fr);
   }
