@@ -345,6 +345,10 @@
   .hsw-figure {
     min-width: 0;
   }
+
+  .hsw-figure:has(.hsw-line-of + .hsw-line-of) {
+    flex-basis: 100%;
+  }
 }
 
 /* The app's tablet held upright: the figures of a stacked row two by two. */
