@@ -1,9 +1,10 @@
 # How a session is held
 
 A session is two tokens. The **access token** is a JWT, good for fifteen minutes, and
-every request carries it. The **refresh token** is a random 256-bit value stored as a
+every request carries it. The **refresh token** is a 256-bit value stored as a
 SHA-256 hash, good for thirty days, rotated on every use, and a replay of a used one
-revokes the whole chain it belongs to.
+revokes the whole chain it belongs to. It is random, and a used one is always a replay,
+except when the web names its renewal with a key ([What a reload does](#what-a-reload-does)).
 
 Where the client **keeps** those two is the decision this page records, because it is the
 one that cannot be changed quietly later.
@@ -175,6 +176,18 @@ Nothing, from the person's point of view. The access token is gone, the cookie i
 the first request after a reload goes out unauthenticated, comes back `401`, and
 `ApiClient` renews from the cookie and retries it. One wasted request per page load and no
 sign-in screen, which is the right way round.
+
+**A page left mid-load does not end the session** (sc-211559). Leaving before the refresh
+answers loses the answer: the API has rotated the token and the browser still holds the spent
+one, so the next load would look like a replay. The web therefore names each renewal with a
+random key (`apps/web/src/renewalKeys.ts`), sent as `renewal` and kept in `localStorage` until
+an answer lands. The new refresh token is derived from the spent one and that key
+(`TokenIssuer::successorFor()`), so asking again with both gets the same new token.
+
+- Without the key, or with another, a spent token is a replay and the whole chain is revoked.
+- So is a retry whose new token has itself been used: the answer had arrived.
+- A retry passes the same checks as any refresh, so an ended, expired or idle session stays over.
+- The key is no credential. It opens nothing without the cookie, which the page cannot read.
 
 ## Lifetimes
 

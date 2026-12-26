@@ -139,6 +139,81 @@ final class RefreshTokenCookieTest extends ApiTestCase
     }
 
     #[Test]
+    public function aRenewalWhoseAnswerNeverArrivedIsAnsweredAgainWithTheSameCookie(): void
+    {
+        $this->account('interrupted@example.com');
+        $this->signIn('interrupted@example.com');
+        $first = (string) $this->cookieValue();
+        $this->refreshFromCookie('left-mid-load');
+        $issued = $this->cookieValue();
+
+        for ($load = 0; $load < 3; ++$load) {
+            $this->presentCookie($first);
+            $body = $this->refreshFromCookie('left-mid-load');
+
+            self::assertSame(200, $this->client->getResponse()->getStatusCode());
+            self::assertNotSame('', $body['accessToken']);
+            self::assertSame($issued, $this->cookieValue());
+        }
+
+        $this->refreshFromCookie('the-next-load');
+
+        self::assertSame(200, $this->client->getResponse()->getStatusCode(), 'the session carries on from it');
+        self::assertNotSame($issued, $this->cookieValue());
+    }
+
+    #[Test]
+    public function anOldCookieWithAnotherRenewalsKeyIsAReplay(): void
+    {
+        $this->account('other-key@example.com');
+        $this->signIn('other-key@example.com');
+        $first = (string) $this->cookieValue();
+        $this->refreshFromCookie('the-browsers');
+        $second = (string) $this->cookieValue();
+
+        $this->presentCookie($first);
+        $this->refreshFromCookie('somebody-elses');
+
+        self::assertSame(401, $this->client->getResponse()->getStatusCode());
+        self::em()->clear();
+        self::assertNotNull($this->find($second)?->getRevokedAt());
+    }
+
+    #[Test]
+    public function aRenewalRetriedAfterItsCookieWasUsedIsAReplay(): void
+    {
+        $this->account('moved-on@example.com');
+        $this->signIn('moved-on@example.com');
+        $first = (string) $this->cookieValue();
+        $this->refreshFromCookie('the-first');
+        $this->refreshFromCookie('the-second');
+        $newest = (string) $this->cookieValue();
+
+        $this->presentCookie($first);
+        $this->refreshFromCookie('the-first');
+
+        self::assertSame(401, $this->client->getResponse()->getStatusCode());
+        self::em()->clear();
+        self::assertNotNull($this->find($newest)?->getRevokedAt());
+    }
+
+    #[Test]
+    public function aRetryDoesNotReviveASessionEndedMeanwhile(): void
+    {
+        $this->account('ended-meanwhile@example.com');
+        $this->signIn('ended-meanwhile@example.com');
+        $first = (string) $this->cookieValue();
+        $this->refreshFromCookie('left-mid-load');
+        self::service(TokenIssuer::class)->revokeAllFor(Type\instance_of(RefreshToken::class)->coerce($this->find($first))->getUser());
+        self::em()->clear();
+
+        $this->presentCookie($first);
+        $this->refreshFromCookie('left-mid-load');
+
+        self::assertSame(401, $this->client->getResponse()->getStatusCode());
+    }
+
+    #[Test]
     public function aMissingCookieEndsTheSessionRatherThanErroring(): void
     {
         $body = $this->refreshFromCookie();
@@ -273,11 +348,11 @@ final class RefreshTokenCookieTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function refreshFromCookie(): array
+    private function refreshFromCookie(?string $renewal = null): array
     {
         $this->client->request('POST', '/api/auth/refresh', server: [
             'CONTENT_TYPE' => 'application/json',
-        ], content: Json\encode(['refreshTokenIn' => 'cookie']));
+        ], content: Json\encode(['refreshTokenIn' => 'cookie', ...(null === $renewal ? [] : ['renewal' => $renewal])]));
 
         return $this->decode();
     }
