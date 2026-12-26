@@ -85,7 +85,15 @@ describe('the padding of a Billing row (sc-210983)', () => {
   });
 
   it('stays the shared padding on a payment and a credit entry in columns', () => {
-    expect(cssRule('.sr-payment', REFUND)).not.toContain('padding');
-    expect(cssRule('.sc-entries > .sc-ledger', CREDITS)).not.toContain('padding');
+    const payment = cssRule('.sr-payment', REFUND);
+    expect(payment).toContain('grid-template-columns:');
+    expect(payment).not.toContain('padding');
+
+    const entry = cssRule('.sc-entries > .sc-ledger', CREDITS);
+    expect(entry).toContain('grid-template-columns: subgrid;');
+    expect(entry).not.toContain('padding');
+
+    const unstacked = CREDITS.replace(mediaBlock('(width <= 40rem)', CREDITS), '');
+    expect(cssRule('.sc-ledger', unstacked)).toBe('');
   });
 });
