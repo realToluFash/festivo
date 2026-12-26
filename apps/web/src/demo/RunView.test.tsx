@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 
@@ -81,6 +82,16 @@ describe('/demo/events/evt-wed-4/run (sc-1404)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start Cake cutting' }));
     expect(within(hall()).getByText('started 21:32')).toBeTruthy();
     expect(screen.getByText('Cake cutting would run into Fireworks at 22:00')).toBeTruthy();
+  });
+
+  it('gives the heading 16rem beside the clock, or the row above it (sc-212721)', async () => {
+    await open('behind');
+    const head = screen.getByRole('heading', { level: 1 }).parentElement;
+    expect(head?.className).toBe('rv-head');
+    expect(head?.nextElementSibling?.className).toBe('rv-clock');
+    expect(cssRule('.rv-head', stylesheet(import.meta.dirname, 'runView.css'))).toContain(
+      'flex: 1 1 16rem;',
+    );
   });
 
   it('moves the clock on, and times move with it', async () => {

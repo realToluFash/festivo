@@ -1,3 +1,12 @@
+/* sc-212721: the clock sits beside the heading only where that leaves the heading 16rem, and goes under it otherwise, so no locale's title breaks inside a word. */
+.rv-head {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  min-width: 0;
+}
+
 .rv-demo-only {
   display: flex;
   align-items: center;
