@@ -119,6 +119,13 @@ describe('infra/storage/persist.py', () => {
     expect(buckets().pub['event_cover/a'].head.ContentType).toBe('image/webp');
   });
 
+  it('leaves a directory to copy when the store holds no files', () => {
+    s3({ pub: {} });
+    expect(persist('save', '--strict').status).toBe(0);
+
+    expect(existsSync(join(dir, 'volume'))).toBe(true);
+  });
+
   it('drops a key from the volume once it is deleted from the store', () => {
     s3({ pub: { a: objectOf('1'), b: objectOf('2') } });
     persist('save');

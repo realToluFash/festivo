@@ -69,6 +69,7 @@ def write(path, data):
 def save():
     """Returns whether every bucket and object was saved."""
     complete = True
+    os.makedirs(ROOT, exist_ok=True)
     for bucket in BUCKETS:
         try:
             current = listing(bucket)
