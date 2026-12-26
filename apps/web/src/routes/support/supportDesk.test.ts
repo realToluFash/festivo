@@ -6,6 +6,9 @@ const DESK = stylesheet(import.meta.dirname, '../../components/SettingsParts.css
 const CONTRACT = stylesheet(import.meta.dirname, 'staffContract.css');
 const BILLING = stylesheet(import.meta.dirname, 'supportBilling.css');
 const REFUND = stylesheet(import.meta.dirname, 'supportRefund.css');
+const CREDITS = stylesheet(import.meta.dirname, 'supportCredits.css');
+const OVERRIDES = stylesheet(import.meta.dirname, 'supportOverrides.css');
+const CANCELLATION = stylesheet(import.meta.dirname, 'supportCancellation.css');
 
 function type(rule: string): (string | undefined)[] {
   return ['font', 'letter-spacing'].map(
@@ -61,5 +64,28 @@ describe('a payment row in a narrow window (sc-208187)', () => {
   it('leaves the other Billing cards stacking at 640 px', () => {
     expect(mediaBlock('(width <= 40rem)', BILLING)).toContain('.sb-card');
     expect(BILLING).not.toContain('48rem');
+  });
+});
+
+describe('the padding of a Billing row (sc-210983)', () => {
+  it('gives way to a row’s own padding, whichever sheet loads last', () => {
+    expect(cssRule(':where(.sb-row)', BILLING)).toContain('padding: var(--spaceXs) 0;');
+    expect(cssRule('.sb-row', BILLING)).toContain('display: grid;');
+    expect(cssRule('.sb-row', BILLING)).not.toContain('padding');
+  });
+
+  it.each([
+    ['a stacked payment', '.sr-payment', mediaBlock('(width <= 48rem)', REFUND)],
+    ['a request awaiting approval', '.sc-asked', CREDITS],
+    ['a stacked credit entry', '.sc-ledger', mediaBlock('(width <= 40rem)', CREDITS)],
+    ['an override', '.so-row', OVERRIDES],
+    ['a cancellation step', '.sx-step', CANCELLATION],
+  ])('is 8 px above and below %s', (_row, selector, sheet) => {
+    expect(cssRule(selector, sheet)).toContain('padding: var(--spaceSm) 0;');
+  });
+
+  it('stays the shared padding on a payment and a credit entry in columns', () => {
+    expect(cssRule('.sr-payment', REFUND)).not.toContain('padding');
+    expect(cssRule('.sc-entries > .sc-ledger', CREDITS)).not.toContain('padding');
   });
 });
