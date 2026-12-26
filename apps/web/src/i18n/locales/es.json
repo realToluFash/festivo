@@ -5579,7 +5579,7 @@
     "stoppedAll": "No se ha añadido a nadie. Revise primero «Puesto y turno para todos».",
     "staleTitle": "No se ha añadido a nadie",
     "stale": "La lista del personal cambió durante la revisión. Corrija lo que se indica abajo y vuelva a pulsar Añadir. Se ha conservado el resto de la revisión.",
-    "placesNow": "Puesto {{job}}, turno {{shift}}. Ahora hay {{places}}. {{set}}.",
+    "placesNow": "Puesto {{job}}, turno {{shift}}. Disponibilidad actual: {{places}}. {{set}}.",
     "goneOne": "Se ha eliminado del evento esta asignación: {{what}}. Estaba asignada a {{name}}.",
     "gone_one": "Se ha eliminado del evento esta asignación: {{what}}. Afecta a {{count, number}} persona.",
     "gone_many": "Se ha eliminado del evento esta asignación: {{what}}. Afecta a {{count, number}} de personas.",

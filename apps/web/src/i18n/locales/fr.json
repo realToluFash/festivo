@@ -5579,7 +5579,7 @@
     "stoppedAll": "Personne n’a été ajouté. Vérifiez d’abord « Fonction et service pour tous ».",
     "staleTitle": "Personne n’a été ajouté",
     "stale": "La liste du personnel a changé pendant la vérification. Corrigez les points indiqués ci-dessous, puis cliquez de nouveau sur « Ajouter ». Le reste de votre vérification est conservé.",
-    "placesNow": "Fonction {{job}}, service {{shift}}. Il reste {{places}}. {{set}}.",
+    "placesNow": "Fonction {{job}}, service {{shift}}. Places disponibles : {{places}}. {{set}}.",
     "goneOne": "L’affectation suivante a été supprimée de cet événement : {{what}}. Elle concernait {{name}}.",
     "gone_one": "L’affectation suivante a été supprimée de cet événement : {{what}}. Elle concernait {{count, number}} personne.",
     "gone_many": "L’affectation suivante a été supprimée de cet événement : {{what}}. Elle concernait {{count, number}} de personnes.",
