@@ -12,6 +12,7 @@ import { connection } from '@soirely/domain';
 import { config } from './config.ts';
 import { dateLocale } from './i18n/index.ts';
 import { dropRegistration } from './pendingRegistration.ts';
+import { renewalKeys } from './renewalKeys.ts';
 import { tokens } from './tokens.ts';
 
 /** An event rather than a call, because the session store reads this module. */
@@ -38,6 +39,7 @@ export const api = new ApiClient({
   ...shared,
   tokens,
   refreshTokenIn: 'cookie',
+  renewalKeys,
   onSignedOut: (why) => {
     window.dispatchEvent(new CustomEvent(SIGNED_OUT, { detail: why }));
   },

@@ -1789,11 +1789,20 @@ export interface TokenStore {
   clear(): void | Promise<void>;
 }
 
+/** Names a renewal until its answer lands, so one that a closed page never heard is asked for again and not taken for a replay (sc-211559). */
+export interface RenewalKeys {
+  /** The key of the renewal still unanswered, or a new one. */
+  current(): string;
+  /** Forgets that key, and no other: another tab may have begun the next renewal. */
+  answered(key: string): void;
+}
+
 export interface ClientOptions {
   /** Read lazily, so a client built at import time still honours runtime config. */
   baseUrl: () => string;
   tokens?: TokenStore;
   refreshTokenIn?: RefreshTokenDelivery;
+  renewalKeys?: RenewalKeys;
   /** The reader's language, with the device's region while the device speaks it, which the dates the API writes for a screen follow (sc-65714). */
   locale?: () => string | null;
   /** The device's IANA zone, which sets an account's own until it has one (sc-868). */
@@ -10422,6 +10431,9 @@ export class ApiClient {
       body.refreshToken = token;
     }
 
+    const renewal = this.options.renewalKeys?.current();
+    if (renewal !== undefined) body.renewal = renewal;
+
     const response = await this.sendTokenRequest('/api/auth/refresh', body).catch(
       (error: unknown) => {
         throw new ApiUnreachableError(error);
@@ -10429,6 +10441,7 @@ export class ApiClient {
     );
 
     if (response.status >= 500) throw new ApiUnreachableError();
+    if (renewal !== undefined) this.options.renewalKeys?.answered(renewal);
     if (this.session !== session) return false;
 
     if (!response.ok) {
@@ -10436,8 +10449,15 @@ export class ApiClient {
       return false;
     }
 
-    const issued = asIssuedTokens(await response.json().catch(() => null), this.delivery());
+    const answer: unknown = await response.json().catch((error: unknown) => {
+      if (error instanceof SyntaxError) return null;
+
+      // The page was left, or the connection lost, partway through the answer.
+      throw new ApiUnreachableError(error);
+    });
     if (this.session !== session) return false;
+
+    const issued = asIssuedTokens(answer, this.delivery());
 
     if (issued == null) {
       await this.forgetSession();

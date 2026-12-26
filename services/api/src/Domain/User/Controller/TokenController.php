@@ -50,10 +50,12 @@ final class TokenController
         $body = self::parse($request);
         $delivery = $body['refreshTokenIn'] ?? RefreshTokenDelivery::Body;
 
-        $token = $this->find($this->presented($request, $body, $delivery) ?? throw $this->refuse());
+        $plain = $this->presented($request, $body, $delivery) ?? throw $this->refuse();
+        $token = $this->find($plain);
+        $successor = isset($body['renewal']) ? $this->tokenIssuer->successorFor($plain, $body['renewal']) : null;
 
         // Returned rather than thrown, so the transaction keeps the chain it ended on the way to the refusal.
-        $issued = $this->entityManager->wrapInTransaction(fn (): IssuedTokens|ApiException => $this->rotate($token, $request));
+        $issued = $this->entityManager->wrapInTransaction(fn (): IssuedTokens|ApiException => $this->rotate($token, $request, $successor));
 
         if ($issued instanceof ApiException) {
             throw $issued;
@@ -89,11 +91,12 @@ final class TokenController
         return $response;
     }
 
-    private function rotate(#[SensitiveParameter] RefreshToken $token, Request $request): IssuedTokens|ApiException
+    private function rotate(#[SensitiveParameter] RefreshToken $token, Request $request, #[SensitiveParameter] ?string $successor): IssuedTokens|ApiException
     {
         $this->tokenIssuer->holdChain($token);
+        $unanswered = null === $token->getRevokedAt() ? null : $this->unusedSuccessor($successor);
 
-        if (null !== $token->getRevokedAt()) {
+        if (null !== $token->getRevokedAt() && null === $unanswered) {
             // A chain with nothing live left was ended by a sign-out, not robbed.
             if ($this->tokenIssuer->revokeChain($token) > 0) {
                 $this->logger->warning('Refresh token replayed; chain revoked', [
@@ -105,11 +108,23 @@ final class TokenController
             return $this->refuse();
         }
 
-        if (!$token->isUsable()) {
+        $live = $unanswered ?? $token;
+
+        if (!$live->isUsable()) {
             return $this->refuse();
         }
 
-        return $this->endIfIdle($token) ?? $this->endIfPasswordRefused($token) ?? $this->endIfGrantsEnded($token) ?? $this->tokenIssuer->rotate($token, $request);
+        return $this->endIfIdle($live) ?? $this->endIfPasswordRefused($live) ?? $this->endIfGrantsEnded($live) ?? (null !== $unanswered && null !== $successor
+            ? $this->tokenIssuer->answerAgain($unanswered, $successor)
+            : $this->tokenIssuer->rotate($token, $request, $successor));
+    }
+
+    /** What a renewal was answered with before, while nothing has used it: a page left mid-load never got that answer (sc-211559). */
+    private function unusedSuccessor(#[SensitiveParameter] ?string $successor): ?RefreshToken
+    {
+        $issued = null === $successor ? null : $this->refreshTokenRepository->findOneByHash(TokenIssuer::hash($successor));
+
+        return null === $issued?->getRevokedAt() ? $issued : null;
     }
 
     /** A browser signed in by phone code (sc-4235) is signed out with its last live grant, worked out now, so one revoked early ends it at once. */
@@ -165,17 +180,18 @@ final class TokenController
         return $refusal;
     }
 
-    /** @return array{refreshToken?: string, refreshTokenIn?: RefreshTokenDelivery} */
+    /** @return array{refreshToken?: string, refreshTokenIn?: RefreshTokenDelivery, renewal?: non-empty-string} */
     private static function parse(Request $request): array
     {
         return Input::body($request, Type\shape([
             'refreshToken' => Type\optional(Type\string()),
             'refreshTokenIn' => Type\optional(Type\backed_enum(RefreshTokenDelivery::class)),
+            'renewal' => Type\optional(Type\non_empty_string()),
         ]));
     }
 
     /**
-     * @param array{refreshToken?: string, refreshTokenIn?: RefreshTokenDelivery} $body
+     * @param array{refreshToken?: string, refreshTokenIn?: RefreshTokenDelivery, renewal?: non-empty-string} $body
      */
     private function presented(Request $request, array $body, RefreshTokenDelivery $delivery): ?string
     {

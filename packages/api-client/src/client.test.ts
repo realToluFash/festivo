@@ -779,6 +779,63 @@ describe('a browser never holds the refresh token', () => {
     expect(credentials).toBe('include');
   });
 
+  describe('a renewal is named until it is answered', () => {
+    const named = (answer: () => Response | Promise<Response>) => {
+      const renewalKeys = { current: vi.fn(() => 'renewal-1'), answered: vi.fn() };
+      const onSignedOut = vi.fn();
+      const bodies: unknown[] = [];
+      const client = new ApiClient({
+        baseUrl: () => 'http://api.test',
+        tokens: store('expired', null),
+        refreshTokenIn: 'cookie',
+        renewalKeys,
+        onSignedOut,
+        fetch: async (input, init) => {
+          if (!String(input).includes('/auth/refresh')) return problem(401, 'unauthenticated');
+          bodies.push(JSON.parse(String(init?.body)));
+          return answer();
+        },
+      });
+
+      return { client, renewalKeys, onSignedOut, bodies };
+    };
+
+    test.each([
+      ['fresh tokens', () => issued({ refreshToken: undefined })],
+      ['a refusal', () => problem(401, 'invalid_refresh_token')],
+    ])('%s settle it', async (_name, answer) => {
+      const { client, renewalKeys, bodies } = named(answer);
+
+      await client.get('/api/auth/me').catch(() => undefined);
+
+      expect(bodies[0]).toEqual({ refreshTokenIn: 'cookie', renewal: 'renewal-1' });
+      expect(renewalKeys.answered).toHaveBeenCalledWith('renewal-1');
+    });
+
+    test.each([
+      ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+      ['a server error', () => new Response('', { status: 502 })],
+    ])('%s keeps it for the next try', async (_name, answer) => {
+      const { client, renewalKeys, onSignedOut } = named(answer);
+
+      await expect(client.get('/api/auth/me')).rejects.toBeInstanceOf(ApiUnreachableError);
+
+      expect(renewalKeys.answered).not.toHaveBeenCalled();
+      expect(onSignedOut).not.toHaveBeenCalled();
+    });
+
+    test('an answer cut off partway does not sign out', async () => {
+      const cut = new ReadableStream({
+        start: (controller) => controller.error(new TypeError('network error')),
+      });
+      const { client, onSignedOut } = named(() => new Response(cut, { status: 200 }));
+
+      await expect(client.get('/api/auth/me')).rejects.toBeInstanceOf(ApiUnreachableError);
+
+      expect(onSignedOut).not.toHaveBeenCalled();
+    });
+  });
+
   test('a response with no refresh token is the expected one, not a failure', async () => {
     const tokens = store('expired', null);
     const onSignedOut = vi.fn();
