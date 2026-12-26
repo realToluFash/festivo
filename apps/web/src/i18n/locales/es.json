@@ -13283,6 +13283,7 @@
     "notDownloaded": "No descargado.",
     "eventLine": "{{event}} · {{day}}",
     "staffErased": "Los nombres del personal se han eliminado definitivamente.",
+    "guestsErased": "Se han eliminado los datos de los invitados.",
     "header_one": "Inicio {{start}} · fin {{end}} · Pases marchados: {{fired}} de {{count, number}}",
     "header_many": "Inicio {{start}} · fin {{end}} · Pases marchados: {{fired}} de {{count, number}}",
     "header_other": "Inicio {{start}} · fin {{end}} · Pases marchados: {{fired}} de {{count, number}}",

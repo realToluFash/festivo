@@ -13283,6 +13283,7 @@
     "notDownloaded": "Não transferido.",
     "eventLine": "{{event}} · {{day}}",
     "staffErased": "Os nomes da equipa foram apagados em definitivo.",
+    "guestsErased": "Os dados dos convidados foram eliminados.",
     "header_one": "Início {{start}} · fim {{end}} · Serviços do menu avançados: {{fired}} de {{count, number}}",
     "header_many": "Início {{start}} · fim {{end}} · Serviços do menu avançados: {{fired}} de {{count, number}}",
     "header_other": "Início {{start}} · fim {{end}} · Serviços do menu avançados: {{fired}} de {{count, number}}",
