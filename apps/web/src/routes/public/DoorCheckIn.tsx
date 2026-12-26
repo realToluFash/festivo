@@ -280,6 +280,7 @@ function DoorList({
   const opener = useRef<HTMLButtonElement>(null);
   const open = checkIn.state === 'open';
   const rows = doorRows(t, checkIn, typed, locale);
+  const retryable = rows.find((row) => row.id === failed && !row.erased)?.id;
   const looking = typed.trim() !== '';
   const everyone = checkIn.guests.length;
   const clock = (at: string) => formatEventClock(at, checkIn.timeZone, locale);
@@ -296,7 +297,7 @@ function DoorList({
       );
     } catch {
       setFailed(row.id);
-      setSaid(t('checkIn.notRecorded'));
+      setSaid(null);
     }
   }
 
@@ -308,7 +309,7 @@ function DoorList({
       setToast(t('checkIn.undone'));
     } catch {
       setFailed(row.id);
-      setSaid(t('checkIn.notRecorded'));
+      setSaid(null);
     }
   }
 
@@ -381,7 +382,7 @@ function DoorList({
                     row={row}
                     clock={clock}
                     open={open && !row.erased}
-                    failed={failed === row.id}
+                    failed={retryable === row.id}
                     fresh={fresh.includes(row.id)}
                     onArrive={() => void arrived(row)}
                     onUndo={() => void undone(row)}
@@ -392,7 +393,7 @@ function DoorList({
           </>
         )}
         <p className="desk-unseen" role="status">
-          {said}
+          {said ?? (retryable != null ? t('checkIn.notRecorded') : null)}
         </p>
         {walkIn != null && (
           <WalkIn

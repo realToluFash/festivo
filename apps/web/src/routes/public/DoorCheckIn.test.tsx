@@ -210,6 +210,29 @@ describe('check-in in the browser (sc-28230)', () => {
     expect(await screen.findByRole('button', { name: 'Undo arrival: Zainab Bello' })).toBeTruthy();
   });
 
+  it('drops the retry message once the read after a refused arrival shows the guest erased (sc-212911)', async () => {
+    signedIn();
+    const read = list();
+    const [amara, ...others] = read.guests as Record<string, unknown>[];
+    const gone = { ...amara, fullName: 'Erased guest', erased: true };
+    let erased = false;
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () =>
+        json(erased ? { ...read, guests: [gone, ...others] } : read),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+      'POST /api/events/ev_1/check-in/arrivals': () => json(REFUSED(409), 409),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Arrived: Amara Eze' }));
+    expect(await screen.findAllByText('Not recorded. Try again.')).toHaveLength(2);
+    expect(screen.getByRole('status').textContent).toBe('Not recorded. Try again.');
+
+    erased = true;
+
+    expect(await screen.findByText('Erased guest', {}, { timeout: 7_000 })).toBeTruthy();
+    expect(screen.queryByText('Not recorded. Try again.')).toBeNull();
+  }, 10_000);
+
   it('finds a guest by a name typed without its accents', async () => {
     signedIn();
     at('/door/ev_1', {
