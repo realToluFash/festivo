@@ -195,7 +195,8 @@ export interface Placing {
   foot: number;
 }
 
-const TRIES = 28;
+const TRIES = 50;
+const QUICK = 25;
 
 /** Holds a list at the row it opened at, or at its end, while the rows above it are still being measured, and never once the list is touched. */
 export function useStartsAt(
@@ -237,7 +238,7 @@ export function useStartsAt(
             ? top + tall + placing.foot - frameTop - frameTall
             : top - frameTop - placing.room.current;
           if (Math.abs(delta) >= 1) to(placing.offset.current + delta);
-          wait = setTimeout(step, 160);
+          wait = setTimeout(step, tries < QUICK ? 160 : 400);
         }),
       );
     };

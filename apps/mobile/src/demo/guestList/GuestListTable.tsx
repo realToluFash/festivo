@@ -352,7 +352,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
           <DraftCard inRow onMakeLive={() => props.onMakeLive(makeLive)} opener={makeLive} />
         </View>
       )}
-      <View style={styles.searchRoom} onLayout={place('search')} />
+      <View key={stage} style={styles.searchRoom} onLayout={place('search')} />
       {second && (
         <View style={styles.second}>
           {props.reminder != null && (
@@ -378,7 +378,11 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
           )}
         </View>
       )}
-      <View style={some ? styles.namesRoom : styles.noNames} onLayout={place('names')} />
+      <View
+        key={`${stage}.${second}.${view.narrowed}.${props.reminder != null}`}
+        style={some ? styles.namesRoom : styles.noNames}
+        onLayout={place('names')}
+      />
     </View>
   );
 
@@ -418,6 +422,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
       />
       {some && (
         <Animated.View
+          key={namesAt}
           style={[
             styles.pinnedNames,
             tops == null && styles.unplaced,
@@ -439,6 +444,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
         </Animated.View>
       )}
       <Animated.View
+        key={searchAt}
         style={[
           styles.pinnedSearch,
           tops == null && styles.unplaced,
