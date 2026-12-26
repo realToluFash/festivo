@@ -7,7 +7,6 @@ namespace App\Tests\Functional;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Retention\GuestDataRetentions;
 use App\Domain\Staff\Erasure\StaffingEraser;
-use App\Entity\Event;
 use App\Entity\GuestDataRetention;
 use App\Entity\Organisation;
 use App\Entity\User;
@@ -25,7 +24,6 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
-use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** sc-210692: the fixed run erases who recorded arrivals and added guests at the door, a year after the event ended, and keeps the arrivals. */
@@ -87,7 +85,7 @@ final class DoorAttributionErasureTest extends ApiTestCase
         self::assertSame($read['count'], $after['count']);
         self::assertStringNotContainsString('Person at', Json\encode($after));
         self::assertSame([null, 'Person at ada@lumen.pt'], [$this->added($walkIn), $this->added($guest)], 'who added a guest to the list stays');
-        self::assertTrue((self::em()->find(Event::class, Uuid::fromString($this->eventId)) ?? self::fail('gone'))->isDoorAttributionErased());
+        self::assertNotNull($this->db()->fetchOne('SELECT door_attribution_erased_at FROM events WHERE id = :id', ['id' => $this->eventId]));
         self::assertSame([], $this->nextRun());
     }
 
@@ -243,6 +241,25 @@ final class DoorAttributionErasureTest extends ApiTestCase
         $this->runAt(self::RUN_AT);
 
         self::assertGreaterThan(0, $this->named());
+    }
+
+    #[Test]
+    public function anEventDeletedBetweenTheNoticeAndTheRunKeepsThemAndIsNotNamedAgain(): void
+    {
+        $this->night();
+        $this->goneEarlier();
+        $this->runAt(self::NOW);
+        self::assertSame([[false, false, false, true]], $this->nextRun());
+        $before = $this->people();
+        $this->db()->executeStatement('UPDATE events SET deleted_at = :at WHERE id = :id', ['at' => '2026-10-18 09:00:00', 'id' => $this->eventId]);
+        self::em()->clear();
+
+        $this->runAt(self::RUN_AT);
+
+        self::assertGreaterThan(0, $this->named());
+        self::assertSame($before, $this->people());
+        self::assertSame(0, $this->db()->fetchOne('SELECT COUNT(*) FROM audit_entries WHERE action = :ran', ['ran' => GuestDataRetentions::RAN]), 'nor is it logged as erased');
+        self::assertSame([], $this->nextRun());
     }
 
     #[Test]

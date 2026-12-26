@@ -198,6 +198,7 @@ class Event implements SoftDeletableInterface
     private ?DateTimeImmutable $serviceAttributionErasedAt = null;
 
     /** Set by the fixed retention run (sc-210692): nobody is linked to its arrivals or walk-ins, and ErasedDoorAttributionListener keeps later ones so. */
+    // @mago-expect analysis:unused-property DoorAttributionEraser and ErasedDoorAttributionListener own this field through DBAL.
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $doorAttributionErasedAt = null;
 
@@ -509,11 +510,6 @@ class Event implements SoftDeletableInterface
     public function isServiceAttributionErased(): bool
     {
         return null !== $this->serviceAttributionErasedAt;
-    }
-
-    public function isDoorAttributionErased(): bool
-    {
-        return null !== $this->doorAttributionErasedAt;
     }
 
     public function getKeptWorkedMinutes(): ?int
