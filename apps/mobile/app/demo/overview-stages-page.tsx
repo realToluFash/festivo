@@ -7,5 +7,11 @@ import { stageStateOf } from '../../src/demo/overviewStages/overviewStagesRules.
 export default function DemoOverviewStagesPage() {
   const { page, state } = useLocalSearchParams<{ page?: string; state?: string }>();
 
-  return <StagePage page={overviewPageOf(page)} state={stageStateOf(state)} />;
+  return (
+    <StagePage
+      key={`${page ?? ''}:${state ?? ''}`}
+      page={overviewPageOf(page)}
+      state={stageStateOf(state)}
+    />
+  );
 }
