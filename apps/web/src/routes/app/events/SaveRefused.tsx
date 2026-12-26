@@ -1,14 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
+import { useHandOver } from '../../../layers.ts';
 import { PanelTop } from './StaffPanelTop.tsx';
 
 /** A save from a page left open across the staffing erasure (sc-210538). It takes the place of the form's fields, so no name or pay stays in it. */
 export function SaveRefused() {
   const { t } = useTranslation();
   const line = useRef<HTMLParagraphElement>(null);
-  useEffect(() => line.current?.focus(), []);
+  const handOver = useHandOver();
+  useLayoutEffect(() => handOver(() => line.current, { committed: true }), [handOver]);
 
   return (
     <p ref={line} className="mn-failed" role="alert" tabIndex={-1}>

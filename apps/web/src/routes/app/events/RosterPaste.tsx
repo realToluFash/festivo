@@ -5,7 +5,7 @@ import {
   asStaffPlan,
 } from '@soirely/api-client';
 import { callingCode, countryChoices, formatPhone } from '@soirely/domain';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate } from 'react-router';
@@ -16,6 +16,7 @@ import { Skeleton } from '../../../components/Skeleton.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { type ImportKey, importKeyFor } from '../../../guestImportKey.ts';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
+import { useHandOver } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { codeChoice } from '../../../phoneProblem.ts';
 import { useSession } from '../../../session.ts';
@@ -203,8 +204,9 @@ export function RosterPaste({ event }: { event: OrganisationEvent }) {
 function Gone({ line, onClose }: { line: string; onClose: () => void }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
+  const handOver = useHandOver();
 
-  useEffect(() => box.current?.focus(), []);
+  useLayoutEffect(() => handOver(() => box.current, { committed: true }), [handOver]);
 
   return (
     <section className="gi-step-body">
