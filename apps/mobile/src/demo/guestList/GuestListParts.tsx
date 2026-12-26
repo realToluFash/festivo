@@ -15,7 +15,7 @@ import { type Anchor, AnchoredMenu } from '../../components/SummaryOverlays.tsx'
 import { faceStyle } from '../../theme/faceFor.ts';
 import { weight } from '../../theme/fonts.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { Mark, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import {
   type Choice,
@@ -166,7 +166,7 @@ export function AllergyChip({ word, large = false }: { word: string; large?: boo
 
   return (
     <View style={[styles.chip, styles.chipAllergy, large && styles.chipLarge]}>
-      <Glyph name="alert" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
+      <Mark name="failed" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
       <Words
         size={large ? 14 : 12}
         line={1.25}
@@ -221,7 +221,7 @@ export function Fold({
       testID={testID}
     >
       <View style={[styles.fold, filled ? styles.foldFilled : styles.foldPlain]}>
-        {filled && <Glyph name="alert" size={mark} ink={ink} weight={2.4} />}
+        {filled && <Mark name="failed" size={mark} ink={ink} weight={2.4} />}
         <Words size={13} line={1.25} weight="semibold" ink={ink} figures style={styles.shrink}>
           {words}
         </Words>
@@ -341,12 +341,19 @@ export function Summary({
       testID="demo.guestList.summary"
     >
       <View style={styles.totals}>
-        <Words size={size} weight="semibold" figures testID="demo.guestList.totals">
-          {totalsWords(totals)}
-        </Words>
+        <View style={styles.totalsFirst}>
+          <Words size={size} weight="semibold" figures testID="demo.guestList.totals">
+            {totalsWords(totals)}
+          </Words>
+          {notYet != null && (
+            <Words size={size} ink={SECONDARY}>
+              {' · '}
+            </Words>
+          )}
+        </View>
         {notYet != null && (
           <Words size={size} ink={SECONDARY} figures testID="demo.guestList.notYet">
-            {` · ${notYet}`}
+            {notYet}
           </Words>
         )}
       </View>
@@ -968,6 +975,7 @@ const styles = StyleSheet.create({
   companion: { gap: 3, paddingVertical: 9, minHeight: 44, justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   summary: { alignSelf: 'stretch', gap: 6 },
+  totalsFirst: { flexDirection: 'row', alignItems: 'baseline', flexShrink: 1 },
   totals: { flexDirection: 'row', flexWrap: 'wrap' },
   bar: { height: 8, flexDirection: 'row', gap: 2 },
   share: { minWidth: 8, flexBasis: 0, borderRadius: 4 },
@@ -1030,7 +1038,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   menuTick: { width: 18, alignItems: 'center' },
-  menuRule: { height: 1, marginHorizontal: 14, backgroundColor: tokens.colorBorder },
+  menuRule: { height: 1, backgroundColor: tokens.colorBorder },
   countLine: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
   clear: { minHeight: 44, justifyContent: 'center' },
   filled: {

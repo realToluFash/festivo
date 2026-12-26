@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   type FlatListInstance,
@@ -94,6 +94,7 @@ function TableRow({
   caps,
   shares,
   last,
+  anchor,
   onOpen,
   onFold,
 }: {
@@ -102,6 +103,7 @@ function TableRow({
   caps: Capabilities;
   shares: Partial<Record<Column, number>>;
   last: boolean;
+  anchor?: RefObject<ViewInstance | null> | undefined;
   onOpen: ListProps['onOpen'];
   onFold: ListProps['onFold'];
 }) {
@@ -115,6 +117,7 @@ function TableRow({
 
   return (
     <View
+      ref={anchor}
       style={[styles.slice, last && styles.sliceLast]}
       testID={`demo.guestList.row.${guest.id}`}
     >
@@ -240,7 +243,34 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   const [tops, setTops] = useState<{ search: number; names: number } | null>(null);
   const [asked, setAsked] = useState(0);
   const shares = useMemo(() => sharesOf(upright, caps), [upright, caps]);
-  const starts = useStartsAt(list, props.startAt, props.startAtEnd, PINNED + NAMES, props.resets);
+  const frame = useRef<ViewInstance>(null);
+  const target = useRef<ViewInstance | null>(null);
+  const room = useRef(PINNED + NAMES);
+
+  const [scrolled] = useState(() => {
+    const offset = { current: 0 };
+
+    return {
+      offset,
+      onScroll: Animated.event([{ nativeEvent: { contentOffset: { y } } }], {
+        useNativeDriver: true,
+        listener: ({ nativeEvent }: { nativeEvent: { contentOffset: { y: number } } }) => {
+          offset.current = nativeEvent.contentOffset.y;
+        },
+      }),
+    };
+  });
+  const placing = useMemo(
+    () => ({ frame, target, offset: scrolled.offset, room, foot: tokens.space6xl }),
+    [scrolled],
+  );
+  const [opensAt] = useState(() => {
+    const index = props.startAtEnd ? view.rows.length - 1 : props.startAt;
+
+    return { index, key: index == null ? null : (view.rows[index]?.guest.id ?? null) };
+  });
+  const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
+  const watched = useRef(false);
   const second = props.reminder != null || stage === 'day' || view.narrowed;
   const some = view.rows.length > 0;
 
@@ -249,12 +279,13 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
     if (top?.index == null) return;
     const under = top.index === 0 ? top : (viewableItems[2] ?? top);
     first.current = under.index ?? top.index;
+    watched.current = true;
   });
 
   useEffect(() => {
     if (turned.current === upright) return undefined;
     turned.current = upright;
-    if (first.current === 0) return undefined;
+    if (first.current === 0 || !watched.current) return undefined;
     const wait = setTimeout(
       () =>
         list.current?.scrollToIndex({
@@ -345,7 +376,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   );
 
   return (
-    <View style={styles.grow}>
+    <View ref={frame} style={styles.grow}>
       <Animated.FlatList
         ref={list as never}
         data={view.rows as Found[]}
@@ -357,6 +388,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
             caps={caps}
             shares={shares}
             last={index === view.rows.length - 1}
+            anchor={item.guest.id === opensAt.key ? target : undefined}
             onOpen={props.onOpen}
             onFold={props.onFold}
           />
@@ -364,13 +396,12 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
         ListHeaderComponent={head}
         ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
         contentContainerStyle={styles.content}
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], {
-          useNativeDriver: true,
-        })}
+        onScroll={scrolled.onScroll}
         scrollEventThrottle={16}
         onScrollBeginDrag={starts.onTouched}
-        onScrollToIndexFailed={starts.onFailed}
         onViewableItemsChanged={onViewable}
+        initialScrollIndex={opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined}
+        onScrollToIndexFailed={NOTHING}
         viewabilityConfig={VIEWABLE}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -436,6 +467,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
 }
 
 const VIEWABLE = { itemVisiblePercentThreshold: 1 } as const;
+const NOTHING = () => undefined;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },

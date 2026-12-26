@@ -1,4 +1,12 @@
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   FlatList,
   type FlatListInstance,
@@ -76,7 +84,6 @@ import {
 
 const SECONDARY = tokens.colorInkSecondary;
 const PINNED = 56;
-const SETTLES_MS = [60, 350, 800, 1400];
 
 export interface Seen<T> {
   index?: number | null | undefined;
@@ -179,12 +186,23 @@ export function Filter({
   );
 }
 
-/** Opens a list at a row, or at its end: asked again until the rows between have been measured, and never once it is touched. */
+export interface Placing {
+  frame: RefObject<ViewInstance | null>;
+  /** The row the list opens at, once it is drawn. */
+  target: RefObject<ViewInstance | null>;
+  offset: RefObject<number>;
+  room: RefObject<number>;
+  foot: number;
+}
+
+const TRIES = 28;
+
+/** Holds a list at the row it opened at, or at its end, while the rows above it are still being measured, and never once the list is touched. */
 export function useStartsAt(
   list: RefObject<FlatListInstance | null>,
+  placing: Placing,
   index: number | null,
   atEnd: boolean,
-  room: number,
   resets: number,
 ) {
   const touched = useRef(false);
@@ -198,29 +216,42 @@ export function useStartsAt(
     list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [list, resets]);
   useEffect(() => {
-    const { index, atEnd } = start;
-    if ((index == null || index < 0) && !atEnd) return undefined;
-    const waits = SETTLES_MS.map((ms) =>
-      setTimeout(() => {
-        if (touched.current) return;
-        if (atEnd) list.current?.scrollToEnd({ animated: false });
-        else if (index != null)
-          list.current?.scrollToIndex({ index, animated: false, viewOffset: room });
-      }, ms),
-    );
+    const at = start.index;
+    if (at == null || at < 0) return undefined;
+    let wait: ReturnType<typeof setTimeout> | null = null;
+    let tries = 0;
+    const to = (offset: number) =>
+      list.current?.scrollToOffset({ offset: Math.max(0, offset), animated: false });
+    const step = () => {
+      tries += 1;
+      if (touched.current || tries > TRIES) return;
+      const row = placing.target.current;
+      if (row == null) {
+        wait = setTimeout(step, 160);
 
-    return () => waits.forEach(clearTimeout);
-  }, [list, start, room]);
+        return;
+      }
+      row.measureInWindow((_x, top, _wide, tall) =>
+        placing.frame.current?.measureInWindow((_frameX, frameTop, _frameWide, frameTall) => {
+          const delta = start.atEnd
+            ? top + tall + placing.foot - frameTop - frameTall
+            : top - frameTop - placing.room.current;
+          if (Math.abs(delta) >= 1) to(placing.offset.current + delta);
+          wait = setTimeout(step, 160);
+        }),
+      );
+    };
+    wait = setTimeout(step, 80);
+
+    return () => {
+      if (wait != null) clearTimeout(wait);
+    };
+  }, [list, placing, start]);
 
   return {
     onTouched: () => {
       touched.current = true;
     },
-    onFailed: (info: { index: number; averageItemLength: number }) =>
-      list.current?.scrollToOffset({
-        offset: info.averageItemLength * info.index,
-        animated: false,
-      }),
   };
 }
 
@@ -236,12 +267,14 @@ export function SectionHeading({
   return (
     <View style={styles.headingWords}>
       <ReplyMark standing={state} size={pinned ? 20 : 22} />
-      <Words size={pinned ? 18 : 20} line={1.25} weight="bold" tracking={-0.01}>
-        {STANDING[state]}
-      </Words>
-      <Words size={pinned ? 16 : 17} line={1.25} ink={SECONDARY} figures>
-        {` · ${figure(count)}`}
-      </Words>
+      <View style={styles.headingCount}>
+        <Words size={pinned ? 18 : 20} line={1.25} weight="bold" tracking={-0.01}>
+          {STANDING[state]}
+        </Words>
+        <Words size={pinned ? 16 : 17} line={1.25} ink={SECONDARY} figures>
+          {` · ${figure(count)}`}
+        </Words>
+      </View>
     </View>
   );
 }
@@ -299,6 +332,7 @@ export function GuestRow({
   marked,
   first,
   last,
+  anchor,
   onOpen,
   onFold,
 }: {
@@ -310,6 +344,7 @@ export function GuestRow({
   marked: string | null;
   first: boolean;
   last: boolean;
+  anchor?: RefObject<ViewInstance | null> | undefined;
   onOpen: ListProps['onOpen'];
   onFold: ListProps['onFold'];
 }) {
@@ -331,6 +366,7 @@ export function GuestRow({
 
   return (
     <View
+      ref={anchor}
       style={[styles.slice, first && styles.sliceFirst, last && styles.sliceLast]}
       testID={`demo.guestList.row.${guest.id}`}
     >
@@ -427,6 +463,25 @@ export function GuestRow({
   );
 }
 
+/** Tells the list which sections have rows drawn: the line that stays reads its section from them. */
+function Drawn({
+  section,
+  count,
+  children,
+}: {
+  section: number;
+  count: (section: number, by: number) => void;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    count(section, 1);
+
+    return () => count(section, -1);
+  }, [count, section]);
+
+  return children;
+}
+
 type Item =
   | { kind: 'heading'; key: string; section: number }
   | { kind: 'row'; key: string; section: number; row: Found; first: boolean; last: boolean };
@@ -454,15 +509,17 @@ function PinnedLine({
   section,
   props,
   onSearch,
+  onTall,
 }: {
   bar: RefObject<ViewInstance | null>;
   section: Section | null;
   props: ListProps;
   onSearch: () => void;
+  onTall: (tall: number) => void;
 }) {
   const { view, counts, lines, caps, totals } = props;
   const [room, setRoom] = useState({ bar: 0, heading: 0, controls: 0 });
-  const stacked = room.bar > 0 && room.heading + room.controls + tokens.spaceSm > room.bar - 32;
+  const stacked = room.bar > 0 && room.heading + room.controls + 4 > room.bar - 32;
   const widthOf =
     (part: keyof typeof room) =>
     ({ nativeEvent }: LayoutChangeEvent) => {
@@ -475,7 +532,10 @@ function PinnedLine({
     <View
       ref={bar}
       style={[styles.pinned, stacked && styles.pinnedStacked]}
-      onLayout={widthOf('bar')}
+      onLayout={(event: LayoutChangeEvent) => {
+        widthOf('bar')(event);
+        onTall(event.nativeEvent.layout.height);
+      }}
       testID="demo.guestList.pinned"
     >
       <View
@@ -500,7 +560,10 @@ function PinnedLine({
           </Words>
         )}
       </View>
-      <View style={styles.pinnedControls} onLayout={widthOf('controls')}>
+      <View
+        style={[styles.pinnedControls, stacked && styles.pinnedControlsStacked]}
+        onLayout={widthOf('controls')}
+      >
         <RoundControl label={WORDS.find} onPress={onSearch} testID="demo.guestList.pinned.search">
           <Glyph name="search" size={20} ink={tokens.colorInk} weight={2.2} />
         </RoundControl>
@@ -544,45 +607,67 @@ export function PhoneList({
   const reminder = useRef<ViewInstance>(null);
   const makeLive = useRef<ViewInstance>(null);
   const headings = useRef(new Map<number, ViewInstance>());
-  const first = useRef(0);
   const [head, setHead] = useState(0);
   const [past, setPast] = useState(false);
-  const [current, setCurrent] = useState(0);
   const [asked, setAsked] = useState(0);
   const items = useMemo(() => itemsOf(view, sections), [view, sections]);
   const says = beside || rowSaysReply(view);
-  const starts = useStartsAt(
-    list,
-    props.startAt == null
-      ? null
-      : items.findIndex(
-          (item) => item.kind === 'row' && item.row === view.rows[props.startAt ?? 0],
-        ),
-    props.startAtEnd,
-    beside ? 0 : PINNED,
-    props.resets,
-  );
+  const frame = useRef<ViewInstance>(null);
+  const target = useRef<ViewInstance | null>(null);
+  const offset = useRef(0);
+  const room = useRef(beside ? 0 : PINNED);
+  const placing = useMemo(() => ({ frame, target, offset, room, foot }), [foot]);
+  const [opensAt] = useState(() => {
+    const index = props.startAtEnd
+      ? items.length - 1
+      : props.startAt == null
+        ? null
+        : items.findIndex(
+            (item) => item.kind === 'row' && item.row === view.rows[props.startAt ?? 0],
+          );
 
+    return {
+      index,
+      key: index == null ? null : (items[index]?.key ?? null),
+      section: index == null ? 0 : (items[index]?.section ?? 0),
+    };
+  });
+  const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
+  const [current, setCurrent] = useState(opensAt.section);
+
+  const [drawn] = useState(() => {
+    const sections = new Map<number, number>();
+
+    return {
+      sections,
+      count: (section: number, by: number) =>
+        sections.set(section, (sections.get(section) ?? 0) + by),
+    };
+  });
+  const last = Math.max(0, (sections?.length ?? 1) - 1);
   const settle = useCallback(() => {
-    const at = items[first.current]?.section ?? 0;
-    const next = headings.current.get(at + 1);
-    if (next == null || bar.current == null) {
-      setCurrent(at);
+    const held = [...drawn.sections].filter(([, rows]) => rows > 0).map(([section]) => section);
+    let low = held.length > 0 ? Math.min(...held) : 0;
+    let high = held.length > 0 ? Math.max(...held) : last;
+    const between = () => setCurrent((was) => Math.max(0, Math.min(Math.max(was, low), high)));
+    const marks = [...headings.current];
+    if (bar.current == null || marks.length === 0) {
+      between();
 
       return;
     }
-    next.measureInWindow((_x, top) =>
-      bar.current?.measureInWindow((_barX, barTop, _width, tall) =>
-        setCurrent(top <= barTop + tall ? at + 1 : at),
-      ),
-    );
-  }, [items]);
-
-  const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: Seen<Item>[] }) => {
-    const top = viewableItems[0];
-    if (top?.index == null) return;
-    first.current = top.index;
-  });
+    bar.current.measureInWindow((_barX, barTop, _width, tall) => {
+      let left = marks.length;
+      marks.forEach(([section, node]) =>
+        node.measureInWindow((_x, top) => {
+          if (top <= barTop + tall) low = Math.max(low, section);
+          else high = Math.min(high, section - 1);
+          left -= 1;
+          if (left === 0) between();
+        }),
+      );
+    });
+  }, [drawn, last]);
 
   useEffect(settle, [settle, past]);
 
@@ -628,15 +713,6 @@ export function PhoneList({
         expanded={false}
         onPress={() => setAsked((times) => times + 1)}
       />
-      {stage === 'draft' && (
-        <View style={styles.draft}>
-          <DraftCard
-            inRow={false}
-            onMakeLive={() => props.onMakeLive(makeLive)}
-            opener={makeLive}
-          />
-        </View>
-      )}
       <View style={styles.searchRow}>
         <SearchField value={view.typed} onChange={props.onTyped} field={field} />
         {caps.adds && !beside && (
@@ -663,6 +739,15 @@ export function PhoneList({
           <CountLine shown={view.shown} guests={totals.guests} onClear={props.onClear} />
         )}
       </View>
+      {stage === 'draft' && (
+        <View style={styles.draft}>
+          <DraftCard
+            inRow={false}
+            onMakeLive={() => props.onMakeLive(makeLive)}
+            opener={makeLive}
+          />
+        </View>
+      )}
       {props.reminder != null && (
         <View style={styles.action}>
           <ReminderButton
@@ -688,59 +773,62 @@ export function PhoneList({
   );
 
   return (
-    <View style={styles.grow}>
+    <View ref={frame} style={styles.grow}>
       <FlatList
         ref={list}
         data={items}
         keyExtractor={(item) => item.key}
-        renderItem={({ item }) =>
-          item.kind === 'heading' ? (
-            <View
-              ref={(node) => {
-                if (node == null) headings.current.delete(item.section);
-                else headings.current.set(item.section, node);
-              }}
-              style={styles.heading}
-              accessible
-              accessibilityRole="header"
-              accessibilityLabel={`${STANDING[sections?.[item.section]?.state ?? 'coming']}, ${figure(sections?.[item.section]?.count ?? 0)}`}
-              testID={`demo.guestList.heading.${sections?.[item.section]?.state}`}
-            >
-              <SectionHeading
-                state={sections?.[item.section]?.state ?? 'coming'}
-                count={sections?.[item.section]?.count ?? 0}
-                pinned={false}
+        renderItem={({ item }) => (
+          <Drawn section={item.section} count={drawn.count}>
+            {item.kind === 'heading' ? (
+              <View
+                ref={(node) => {
+                  if (node == null) headings.current.delete(item.section);
+                  else headings.current.set(item.section, node);
+                }}
+                style={styles.heading}
+                accessible
+                accessibilityRole="header"
+                accessibilityLabel={`${STANDING[sections?.[item.section]?.state ?? 'coming']}, ${figure(sections?.[item.section]?.count ?? 0)}`}
+                testID={`demo.guestList.heading.${sections?.[item.section]?.state}`}
+              >
+                <SectionHeading
+                  state={sections?.[item.section]?.state ?? 'coming'}
+                  count={sections?.[item.section]?.count ?? 0}
+                  pinned={false}
+                />
+              </View>
+            ) : (
+              <GuestRow
+                row={item.row}
+                says={says}
+                open={foldOpen(item.row, view.choice, pressed, inHand?.guest === item.row.guest.id)}
+                caps={caps}
+                lit={inHand?.guest === item.row.guest.id}
+                marked={
+                  inHand != null && inHand.guest === item.row.guest.id ? inHand.companion : null
+                }
+                first={item.first}
+                last={item.last}
+                anchor={item.key === opensAt.key ? target : undefined}
+                onOpen={props.onOpen}
+                onFold={props.onFold}
               />
-            </View>
-          ) : (
-            <GuestRow
-              row={item.row}
-              says={says}
-              open={foldOpen(item.row, view.choice, pressed, inHand?.guest === item.row.guest.id)}
-              caps={caps}
-              lit={inHand?.guest === item.row.guest.id}
-              marked={
-                inHand != null && inHand.guest === item.row.guest.id ? inHand.companion : null
-              }
-              first={item.first}
-              last={item.last}
-              onOpen={props.onOpen}
-              onFold={props.onFold}
-            />
-          )
-        }
+            )}
+          </Drawn>
+        )}
         ListHeaderComponent={top}
         ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
         contentContainerStyle={[styles.content, { paddingBottom: foot }]}
         onScroll={({ nativeEvent }) => {
+          offset.current = nativeEvent.contentOffset.y;
           setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head);
           settle();
         }}
         scrollEventThrottle={16}
         onScrollBeginDrag={starts.onTouched}
-        onScrollToIndexFailed={starts.onFailed}
-        onViewableItemsChanged={onViewable}
-        viewabilityConfig={VIEWABLE}
+        initialScrollIndex={opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined}
+        onScrollToIndexFailed={NOTHING}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
@@ -753,6 +841,9 @@ export function PhoneList({
           bar={bar}
           section={sections?.[current] ?? null}
           props={props}
+          onTall={(tall) => {
+            room.current = tall;
+          }}
           onSearch={() => {
             list.current?.scrollToOffset({ offset: 0, animated: true });
             setTimeout(() => field.current?.focus(), 400);
@@ -763,7 +854,7 @@ export function PhoneList({
   );
 }
 
-const VIEWABLE = { itemVisiblePercentThreshold: 1 } as const;
+const NOTHING = () => undefined;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
@@ -787,7 +878,8 @@ const styles = StyleSheet.create({
   },
   action: { marginTop: tokens.spaceMd, marginBottom: tokens.spaceHair },
   heading: { minHeight: 52, justifyContent: 'center', paddingTop: 8, paddingHorizontal: 4 },
-  headingWords: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  headingWords: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headingCount: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', flexShrink: 1 },
   slice: {
     paddingHorizontal: tokens.spaceXl,
     borderLeftWidth: 1,
@@ -867,10 +959,10 @@ const styles = StyleSheet.create({
   pinnedControls: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-end',
-    gap: tokens.spaceSm,
+    gap: tokens.spaceXs,
     flexShrink: 0,
   },
+  pinnedControlsStacked: { alignSelf: 'flex-end' },
   emptyPage: { flex: 1, paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
   emptyHead: {
     minHeight: 48,
