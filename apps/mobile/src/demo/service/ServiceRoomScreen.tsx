@@ -53,6 +53,7 @@ import {
   closePanel,
   closedLine,
   closedRequests,
+  firedAnswer,
   decline,
   done,
   flaggedSaid,
@@ -217,6 +218,7 @@ function ServiceRoom({
           wide={wide}
           testPrefix="room"
           line={r.sitting.line}
+          fired={firedAnswer(r)}
         />
       )}
       {!r.started && <NotStarted manage={r.manage} online={r.strip !== 'offline'} />}

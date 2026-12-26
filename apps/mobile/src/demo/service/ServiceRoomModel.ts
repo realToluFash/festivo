@@ -763,6 +763,18 @@ function dinnerRoom(): RoomTable[] {
     }));
 }
 
+/** What the app's Fire offers for a course already fired, for the wedding's dinner alone: its tables still to fire, and that the fired ones stay. Every other room keeps the note that names sc-4009's demo. */
+export function firedAnswer(r: Room): string | null {
+  if (r.name !== 'weddingDinner') return null;
+  const left = r.tables.filter((t) => t.has.notFired === true).length;
+  const offer =
+    left === 0
+      ? 'Every table already fired'
+      : `Now · ${left} ${left === 1 ? 'table' : 'tables'} still to fire`;
+
+  return `${offer}. Tables already fired for ${r.sitting.course.toLowerCase()} stay as they are.`;
+}
+
 const WAITING_FOR_CHOICE = [3, 9, 12, 14];
 
 export interface Room {

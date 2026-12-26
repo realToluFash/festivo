@@ -73,6 +73,7 @@ export function FireControls({
   wide,
   testPrefix,
   line = { of: COURSES_IN_ALL, since: MAINS_FIRED_AT },
+  fired,
 }: {
   course: string;
   number: number;
@@ -81,11 +82,13 @@ export function FireControls({
   wide: boolean;
   testPrefix: string;
   line?: { of: number; since: string } | undefined;
+  /** What Fire answers where the room's sample can say it in the app's words; elsewhere both buttons name sc-4009's demo. */
+  fired?: string | null | undefined;
 }) {
-  const [pressed, setPressed] = useState(0);
-  const press = () => setPressed((n) => n + 1);
+  const [said, setSaid] = useState<{ words: string; times: number } | null>(null);
+  const press = (words: string) => setSaid((last) => ({ words, times: (last?.times ?? 0) + 1 }));
   const parts = fireParts(course, manage, online);
-  useReadOut(pressed === 0 ? null : NOTE, { answer: pressed });
+  useReadOut(said?.words ?? null, { answer: said?.times });
   return (
     <View style={styles.fire} testID={`${testPrefix}.bar`}>
       <View style={styles.line}>
@@ -100,14 +103,14 @@ export function FireControls({
             label={parts.label}
             off={!online}
             grow={!wide}
-            onPress={press}
+            onPress={() => press(fired ?? NOTE)}
             testID={`${testPrefix}.fire`}
           />
           <SecondaryButton
             label="Next course"
             off={!online}
             grow={!wide}
-            onPress={press}
+            onPress={() => press(NOTE)}
             testID={`${testPrefix}.next`}
           />
         </View>
@@ -120,9 +123,9 @@ export function FireControls({
           </Text>
         </View>
       )}
-      {online && pressed > 0 && (
-        <Text size={14} style={shared.secondary}>
-          {NOTE}
+      {online && said != null && (
+        <Text size={14} style={shared.secondary} testID={`${testPrefix}.fire.said`}>
+          {said.words}
         </Text>
       )}
     </View>
