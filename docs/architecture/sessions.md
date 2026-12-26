@@ -1,9 +1,10 @@
 # How a session is held
 
 A session is two tokens. The **access token** is a JWT, good for fifteen minutes, and
-every request carries it. The **refresh token** is a random 256-bit value stored as a
+every request carries it. The **refresh token** is a 256-bit value stored as a
 SHA-256 hash, good for thirty days, rotated on every use, and a replay of a used one
-revokes the whole chain it belongs to.
+revokes the whole chain it belongs to. It is random, and a used one is always a replay,
+except when the web names its renewal with a key ([What a reload does](#what-a-reload-does)).
 
 Where the client **keeps** those two is the decision this page records, because it is the
 one that cannot be changed quietly later.
