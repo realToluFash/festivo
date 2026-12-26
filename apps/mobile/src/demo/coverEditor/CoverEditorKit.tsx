@@ -12,6 +12,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { TextField } from '../../components/Field.tsx';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { ReadOut } from '../../components/ReadOut.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
@@ -185,11 +186,11 @@ export function Notice({
   const [deep] = JEWELS[jewel];
 
   return (
-    <View
+    <ReadOut
+      words={title == null ? words : `${title}. ${words}`}
+      interrupts={kind === 'fail'}
       style={[styles.notice, jewelled(jewel, 24, 0.22), styles.noticeGlow(deep)]}
-      accessible={actions == null}
       accessibilityRole={kind === 'fail' ? 'alert' : undefined}
-      accessibilityLiveRegion={kind === 'fail' ? 'assertive' : 'polite'}
       testID={testID}
     >
       <View style={styles.noticeMark}>
@@ -206,7 +207,7 @@ export function Notice({
           line={1.4}
           weight={title == null ? 'semibold' : 'medium'}
           ink={tokens.colorInkOnDark}
-          accessible={actions != null}
+          accessible
           style={title != null && styles.underTitle}
         >
           {words}
@@ -230,7 +231,7 @@ export function Notice({
           </View>
         )}
       </View>
-    </View>
+    </ReadOut>
   );
 }
 
@@ -249,7 +250,6 @@ export function StageLine({
       <View
         style={styles.busyLine}
         accessible
-        accessibilityLiveRegion="polite"
         accessibilityLabel={words}
         testID="demo.coverEditor.editor.line"
       >
@@ -266,7 +266,6 @@ export function StageLine({
       style={[styles.stageLine, jewelled(jewel, 24, 0.22), { maxWidth: most }]}
       accessible
       accessibilityRole={kind === 'fail' ? 'alert' : undefined}
-      accessibilityLiveRegion={kind === 'fail' ? 'assertive' : 'polite'}
       accessibilityLabel={words}
       testID="demo.coverEditor.editor.line"
     >
