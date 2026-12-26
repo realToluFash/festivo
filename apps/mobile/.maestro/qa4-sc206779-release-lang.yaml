@@ -1,0 +1,28 @@
+# sc-206779 on an Android release build, signed out: in LANG, Privacy opened from Enter a door code and closed with Back; the typed code is still there. Pass LANG, PFX.
+appId: com.soirely.app
+---
+- launchApp: { stopApp: true }
+- extendedWaitUntil: { visible: { id: 'welcome.doorCode' }, timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'language.open' }
+- extendedWaitUntil: { visible: { id: 'language.${LANG}' }, timeout: 10000 }
+- tapOn: { id: 'language.${LANG}' }
+- waitForAnimationToEnd
+- tapOn: { id: 'language.done', optional: true }
+- waitForAnimationToEnd
+- scrollUntilVisible: { element: { id: 'welcome.doorCode' }, timeout: 10000, visibilityPercentage: 100 }
+- tapOn: { id: 'welcome.doorCode' }
+- extendedWaitUntil: { visible: { id: 'redeem.enter.code' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'redeem.enter.code' }
+- inputText: 'Q7KM'
+- takeScreenshot: ${PFX}-enter-typed
+- tapOn: { id: 'legal.privacy' }
+- extendedWaitUntil: { visible: 'Soirely', timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 6000 }
+- takeScreenshot: ${PFX}-enter-notice
+- pressKey: back
+- extendedWaitUntil: { visible: { id: 'redeem.enter.code' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'redeem.enter.code', text: '.*Q7KM.*' }
+- takeScreenshot: ${PFX}-enter-returned

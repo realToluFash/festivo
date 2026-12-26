@@ -1,0 +1,44 @@
+# sc-206779 on an Android release build: in LANG, a door code signs in after Privacy is opened and closed on the ticked name and number step. Pass LANG, CODE, NUMBER (local), DIGITS (as sent), PFX.
+appId: com.soirely.app
+---
+- launchApp: { stopApp: true }
+- extendedWaitUntil: { visible: { id: 'welcome.doorCode' }, timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'language.open' }
+- extendedWaitUntil: { visible: { id: 'language.${LANG}' }, timeout: 10000 }
+- tapOn: { id: 'language.${LANG}' }
+- waitForAnimationToEnd
+- tapOn: { id: 'language.done', optional: true }
+- waitForAnimationToEnd
+- scrollUntilVisible: { element: { id: 'welcome.doorCode' }, timeout: 10000, visibilityPercentage: 100 }
+- tapOn: { id: 'welcome.doorCode' }
+- extendedWaitUntil: { visible: { id: 'redeem.enter.code' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'redeem.enter.code' }
+- inputText: ${CODE}
+- tapOn: { id: 'redeem.enter.continue' }
+- extendedWaitUntil: { visible: { id: 'redeem.event.send' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'redeem.name.field' }
+- inputText: 'Ngozi Two'
+- pressKey: Enter
+- waitForAnimationToEnd: { timeout: 2000 }
+- inputText: ${NUMBER}
+- tapOn: { id: 'redeem.event.adult' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: ${PFX}-signin-ticked
+- tapOn: { id: 'legal.privacy' }
+- extendedWaitUntil: { visible: 'Soirely', timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- pressKey: back
+- extendedWaitUntil: { visible: { id: 'redeem.event.send' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'redeem.event.adult', checked: true }
+- assertVisible: { id: 'redeem.name.field', text: '.*Ngozi Two.*' }
+- assertVisible: { id: 'redeem.event.number', text: '.*${NUMBER}.*' }
+- takeScreenshot: ${PFX}-signin-returned
+- tapOn: { id: 'redeem.event.send' }
+- extendedWaitUntil: { visible: { id: 'redeem.code.resend' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'legal.privacy' }
+- takeScreenshot: ${PFX}-signin-code

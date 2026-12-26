@@ -1,0 +1,23 @@
+# sc-206779: the demo's door code steps, for the pairs. Pass PFX.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/redeem?state=enter
+- extendedWaitUntil: { visible: { id: 'redeem.enter.continue|redeem.event.send' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ${PFX}-enter-demo
+- openLink: ${METRO_URL}/--/demo/redeem?state=event
+- extendedWaitUntil: { visible: { id: 'redeem.enter.continue|redeem.event.send' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ${PFX}-number-demo
+- openLink: ${METRO_URL}/--/demo/redeem?state=event-keys
+- extendedWaitUntil: { visible: { id: 'redeem.enter.continue|redeem.event.send' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ${PFX}-keysname-demo
+- openLink: ${METRO_URL}/--/demo/redeem?state=event-keys-number
+- extendedWaitUntil: { visible: { id: 'redeem.enter.continue|redeem.event.send' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ${PFX}-keysnumber-demo
+- openLink: ${METRO_URL}/--/demo/redeem?state=event-keys-adult-blank
+- extendedWaitUntil: { visible: { id: 'redeem.enter.continue|redeem.event.send' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ${PFX}-keysadultblank-demo
