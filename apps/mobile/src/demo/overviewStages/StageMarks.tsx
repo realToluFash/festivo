@@ -16,8 +16,10 @@ import { capUnderName, stacks, unitsKept } from './overviewStagesFit.ts';
 import { LARGER_TEXT } from './overviewStagesRules.ts';
 import { BOARD, type Jewel, jewelFill, tileFill } from './overviewStagesTokens.ts';
 
-/** Where a stage's main action tells the page it is, so the page can open with it clear of its foot. */
-export const MainAction = createContext<((node: ViewInstance | null) => void) | null>(null);
+type Placed = (node: ViewInstance | null) => void;
+
+/** Where a stage's main action and its card's heading tell the page they are, so the page can open with both in view. */
+export const MainAction = createContext<{ action: Placed; heading: Placed } | null>(null);
 
 /** How much a state grows the page's words over the device's own text size; 1 leaves them to the device. */
 export const Grown = createContext(1);
@@ -309,10 +311,12 @@ export function CardHeading({
   glyph,
   title,
   end,
+  ref,
 }: {
   glyph: StageGlyph;
   title: string;
   end?: ReactNode;
+  ref?: Placed | undefined;
 }) {
   const stacked = useStacked();
   const tile = useMarkSize(28);
@@ -335,14 +339,14 @@ export function CardHeading({
   );
   if (!stacked)
     return (
-      <View style={styles.heading}>
+      <View ref={ref} collapsable={ref == null} style={styles.heading}>
         {line}
         {end}
       </View>
     );
 
   return (
-    <View style={styles.headingStacked}>
+    <View ref={ref} collapsable={ref == null} style={styles.headingStacked}>
       <View style={styles.headingLine}>{line}</View>
       {end != null && end !== false && <View style={styles.headingUnder}>{end}</View>}
     </View>
