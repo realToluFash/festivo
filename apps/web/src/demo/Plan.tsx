@@ -201,7 +201,7 @@ function PlanBody({ event, state }: { event: SampleEvent; state: string }) {
       actions={<PrintAction onPrint={print} />}
     >
       {kind === 'unrecorded' && <InfoLine>{W.unrecorded}</InfoLine>}
-      <div className="plan-card">
+      <div className="plan-card is-against-plan">
         <BudgetCard event={event} label={W.title}>
           <GlassTags tags={[{ word: W.title }]} />
           <CardPairs pairs={pairs} />

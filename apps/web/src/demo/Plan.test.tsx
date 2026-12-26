@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { forgetTab, loseConnection } from './tabKept.ts';
 
 const tested = config();
 const SLOW = { timeout: 15000 };
 const AT = '/demo/events/evt-wed-4?area=budget&state=';
+const FOUR_PIECES = '.is-against-plan > .bud-card > .p5';
 
 async function open(state: string) {
   const router = createMemoryRouter(routes, { initialEntries: [`${AT}${state}`] });
@@ -47,6 +49,20 @@ describe('Against plan at a desk (sc-89)', () => {
       expect(within(card).getByText(figure)).toBeDefined();
     expect(within(card).getByText('5 payments scheduled')).toBeDefined();
   });
+
+  it.each(['plan', 'plan_after'])(
+    'leaves the lowest confetti piece off its card in %s (sc-212773)',
+    SLOW,
+    async (state) => {
+      await open(state);
+
+      const card = screen.getByRole('region', { name: 'Against plan' });
+      expect(card.querySelector(FOUR_PIECES)).not.toBeNull();
+      expect(cssRule(FOUR_PIECES, stylesheet(import.meta.dirname, 'plan.css'))).toContain(
+        'display: none;',
+      );
+    },
+  );
 
   it('leads each quoted category to its vendor’s page, and the rest nowhere', SLOW, async () => {
     await open('plan');
@@ -286,6 +302,14 @@ describe('What it will cost, the planning tier (sc-89)', () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it('keeps the lowest confetti piece on its card (sc-212773)', SLOW, async () => {
+    await open('planning');
+
+    const card = screen.getByRole('region', { name: 'What it will cost' });
+    expect(card.querySelector('.p5')).not.toBeNull();
+    expect(card.querySelector(FOUR_PIECES)).toBeNull();
   });
 
   it('reads the range, the count and every cost, with no comparison', SLOW, async () => {

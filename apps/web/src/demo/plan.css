@@ -3,6 +3,10 @@
   min-height: 150px;
 }
 
+.is-against-plan > .bud-card > .p5 {
+  display: none;
+}
+
 .plan-mark {
   flex: none;
 }
