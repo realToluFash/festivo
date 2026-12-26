@@ -353,7 +353,7 @@ export function GuestRow({
   const [foldWidth, setFoldWidth] = useState(0);
   const allergies = caps.readsNeeds ? guest.allergies : [];
   const rich = says || allergies.length > 0 || guest.group != null;
-  const folds = guest.companions.length > 0;
+  const folds = caps.folds && guest.companions.length > 0;
   const filled = folds && hasFilledFold(guest, caps.readsNeeds);
   const fold = folds && (
     <Fold

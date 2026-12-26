@@ -187,10 +187,13 @@ export function rowSaysReply(view: View): boolean {
 }
 
 export function foldBase(row: Found, choice: Choice): boolean {
-  return (choice === 'held' && isHeldMatch(row.guest)) || (row.own && row.companions.length > 0);
+  return (
+    (choice === 'held' && isHeldMatch(row.guest)) ||
+    (choice === 'all' && row.own && row.companions.length > 0)
+  );
 }
 
-/** What the member pressed wins; otherwise Held and a found companion open their guest's fold. */
+/** What the member pressed wins; otherwise Held opens a fold, and so does a found companion with All chosen. */
 export function foldOpen(
   row: Found,
   choice: Choice,
@@ -243,6 +246,7 @@ export type Member = 'manager' | 'noMessages' | 'viewer';
 export interface Capabilities {
   adds: boolean;
   readsNeeds: boolean;
+  folds: boolean;
   sending: Sending;
 }
 
@@ -250,6 +254,7 @@ export function capabilitiesOf(member: Member, stage: Stage): Capabilities {
   return {
     adds: member !== 'viewer',
     readsNeeds: member !== 'viewer',
+    folds: stage !== 'draft',
     sending: { member: member === 'manager', event: stage !== 'draft' },
   };
 }

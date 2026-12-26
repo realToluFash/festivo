@@ -163,7 +163,7 @@ function TableRow({
             </View>
           </Cell>
           <Cell share={shares.companions}>
-            {guest.companions.length > 0 && (
+            {caps.folds && guest.companions.length > 0 && (
               <View style={styles.foldCell}>
                 <Fold
                   guest={guest}

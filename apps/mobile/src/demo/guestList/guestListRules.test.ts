@@ -273,6 +273,13 @@ describe('a fold', () => {
     expect(alone?.own).toBe(false);
   });
 
+  it('stays shut for a found companion while a reply is chosen', () => {
+    const search = viewOf(byName(FIVE), 'all', 'obi').rows[0];
+
+    expect(search && foldOpen(search, 'noReply', new Map())).toBe(false);
+    expect(search && foldOpen(search, 'noReply', new Map([[search.guest.id, true]]))).toBe(true);
+  });
+
   it('forgets what was shut when the list is narrowed again', () => {
     const pressed = new Map([
       ['a', true],
@@ -341,6 +348,12 @@ describe('a draft', () => {
 
     expect(totalsOf(draft)).toEqual({ guests: 5, people: 8, notYetInvited: 5 });
     expect(countsOf(draft)).toMatchObject({ all: 5, invited: 0, notYetInvited: 5, held: 0 });
+  });
+
+  it('draws no fold beside a guest', () => {
+    expect(capabilitiesOf('manager', 'draft').folds).toBe(false);
+    expect(capabilitiesOf('manager', 'planning').folds).toBe(true);
+    expect(capabilitiesOf('viewer', 'day').folds).toBe(true);
   });
 });
 

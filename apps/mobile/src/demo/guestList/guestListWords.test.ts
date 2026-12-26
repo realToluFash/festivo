@@ -129,7 +129,6 @@ describe('a draft’s guests', () => {
       null,
     ]);
     expect(draft.every((one) => one.allergies.length === 0 && one.needs.length === 0)).toBe(true);
-    expect(foldWords(draft[0] as Guest, true)).toBe('+2');
   });
 });
 
