@@ -250,9 +250,11 @@ describe('the rows', () => {
     const job = () => screen.getByLabelText('Job, Adaeze Nwankwo') as HTMLSelectElement;
     expect(job().selectedOptions[0]?.textContent).toBe('As everyone: Waiter');
     fireEvent.change(job(), { target: { value: 'Runner' } });
-    expect(person('Adaeze Nwankwo').getByText(/17:00 to 00:00 is a Waiter shift/)).toBeTruthy();
+    expect(
+      person('Adaeze Nwankwo').getByText(/17:00 to 00:00, which belongs to Waiter/),
+    ).toBeTruthy();
     press('Confirm no shift: Adaeze Nwankwo');
-    expect(person('Adaeze Nwankwo').queryByText(/is a Waiter shift/)).toBeNull();
+    expect(person('Adaeze Nwankwo').queryByText(/which belongs to Waiter/)).toBeNull();
     expect(person('Adaeze Nwankwo').queryByText('Set on this row')).toBeNull();
     press('Done: Adaeze Nwankwo');
     expect(person('Adaeze Nwankwo').getAllByText('Set on this row')).toHaveLength(1);

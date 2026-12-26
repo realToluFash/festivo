@@ -82,13 +82,13 @@ export const CW = {
   nameLong: `Keep the name to ${NAME_MAX} characters or fewer.`,
   noCodeTitle: 'No country code',
   noCode: (country: string, code: string) =>
-    `This number has no country code. The event’s organisation is in ${country}, where numbers start ${code}. If this number is from somewhere else, choose its country or type it with its code.`,
+    `This number has no country code. The event’s organisation uses ${code} (${country}). If the number is from somewhere else, choose its country or type it with its code.`,
   noCodeWrong: (country: string, code: string) =>
-    `This number has no country code, and it is not a valid number for ${country} (${code}), where the event’s organisation is. Choose its country, or type it with its code.`,
+    `This number has no country code and is not valid for the organisation’s country (${country}, ${code}). Choose its country, or type it with its code.`,
   add: (code: string) => `Add ${code}`,
   codeAdded: (code: string, number: string) => `Added ${code}: ${number}`,
   invalid: (country: string) =>
-    `That is not a valid number for ${country}. Check it and try again.`,
+    `That number is not valid for the selected country (${country}). Check it and try again.`,
   invalidAnywhere: 'That does not look like a phone number. Start with + and the country code.',
   leaveBlank: 'Leave the number blank',
   leftBlank: 'Mobile number left blank',
@@ -128,7 +128,7 @@ export const CW = {
   done: 'Done',
   clearedTitle: 'Shift cleared',
   cleared: (shift: string, was: string, job: string) =>
-    `${shift} is a ${was} shift, so it was cleared when the job changed to ${job || RW.noJob}.`,
+    `Changing the job cleared ${shift}, which belongs to ${was}. Current job: ${job || RW.noJob}.`,
   chooseJob: 'Confirm no shift, or choose a job.',
   chooseShift: (job: string) => `Choose a ${job} shift, or confirm no shift.`,
   noneOpen: (job: string) =>

@@ -142,7 +142,7 @@ describe('mobile numbers', () => {
     const review = read('Ben Carter 07400 900522');
     expect(mobileOfRow(row(review, 1))).toBeNull();
     expect(labels(review, 1)).toEqual(['Add +44', 'Leave the number blank']);
-    expect(line(review, 1)).toContain('is in United Kingdom, where numbers start +44.');
+    expect(line(review, 1)).toContain('organisation uses +44 (United Kingdom).');
 
     const added = press(review, 1, 'code');
     expect(mobileOfRow(row(added, 1))).toBe('+447400900522');
@@ -206,7 +206,7 @@ describe('mobile numbers', () => {
       'That number looks too short for United Kingdom. Check it and try again.',
     );
     expect(text(check(review, 2).mobile)).toBe(
-      'That is not a valid number for United States. Check it and try again.',
+      'That number is not valid for the selected country (United States). Check it and try again.',
     );
   });
 
@@ -331,14 +331,14 @@ describe('jobs, shifts and places', () => {
     const bar = chooseJob(all, plan, 'Bar');
     expect(bar.everyone.shift).toBe('');
     expect(everyones(bar)).toBe(
-      '17:00 to 00:00 is a Waiter shift, so it was cleared when the job changed to Bar. Choose a Bar shift, or confirm no shift.',
+      'Changing the job cleared 17:00 to 00:00, which belongs to Waiter. Current job: Bar. Choose a Bar shift, or confirm no shift.',
     );
     expect(everyones(chooseShift(bar, ''))).toBeNull();
     expect(everyones(chooseJob(all, plan, 'Floor lead'))).toContain(
       'Floor lead has no shift with open places. Confirm no shift, or choose another job.',
     );
     expect(everyones(chooseJob(all, plan, ''))).toContain(
-      'when the job changed to No job yet. Confirm no shift, or choose a job.',
+      'Current job: No job yet. Confirm no shift, or choose a job.',
     );
 
     const after = chooseJob(editRow(all, 3, { shift: LATE }), plan, 'Bar');
@@ -491,7 +491,7 @@ describe('a roster that changed meanwhile', () => {
 
     const runner = chooseJob(next, plan, 'Runner');
     expect(runner.everyone).toEqual({ job: 'Runner', shift: '', lost: null });
-    expect(line(runner, 3)).toContain('19:00 to 23:00 is a Waiter shift');
+    expect(line(runner, 3)).toContain('19:00 to 23:00, which belongs to Waiter.');
     expect(parts(runner, 4)).toEqual([]);
   });
 

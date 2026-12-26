@@ -348,7 +348,9 @@ describe('the rows', () => {
     const job = screen.getByLabelText('Job, Ben Carter') as HTMLSelectElement;
     expect(job.selectedOptions[0]?.textContent).toBe('As everyone: Waiter');
     fireEvent.change(job, { target: { value: 'Runner' } });
-    expect(group('Ben Carter').getByText(/is a Waiter shift, so it was cleared/)).toBeTruthy();
+    expect(
+      group('Ben Carter').getByText(/which belongs to Waiter\. Current job: Runner\./),
+    ).toBeTruthy();
     press('Confirm no shift: Ben Carter');
     press('Done: Ben Carter');
     expect(group('Ben Carter').getByText('Set on this row')).toBeTruthy();
