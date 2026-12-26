@@ -353,6 +353,13 @@ describe('Add', () => {
     const heading = await screen.findByRole('heading', { name: 'Staff details were erased' });
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
+
+  it('leaves the erased page by the Roster crumb to the same erased roster', async () => {
+    await open('/paste?state=erased');
+    const crumbs = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
+    fireEvent.click(crumbs.getByRole('link', { name: 'Roster' }));
+    expect(await screen.findByRole('heading', { name: 'Staff details were erased' })).toBeTruthy();
+  });
 });
 
 describe('before the paste box', () => {

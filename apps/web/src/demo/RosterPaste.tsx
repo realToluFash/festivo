@@ -270,7 +270,7 @@ function RosterPaste({
     return (
       <div className="desk-page ev-page gs mn sn gi rp">
         <div className="ev-wide gi-page">
-          <Crumbs event={event} tell={tell} />
+          <Crumbs event={event} tell={tell} erased={erased} />
           <h1 id="rp-title" className="gs-title" tabIndex={-1}>
             {CW.title}
           </h1>
@@ -379,7 +379,15 @@ function Gone({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Crumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
+function Crumbs({
+  event,
+  tell,
+  erased = false,
+}: {
+  event: SampleEvent;
+  tell: Tell;
+  erased?: boolean;
+}) {
   return (
     <div className="ev-crumb-row">
       <nav className="ev-crumb" aria-label="Breadcrumb">
@@ -401,7 +409,7 @@ function Crumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
           </li>
           <li className="ev-crumb-part">
             <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <Link className="ev-crumb-name" to={rosterAt()}>
+            <Link className="ev-crumb-name" to={rosterAt(erased ? 'staffErased' : undefined)}>
               {RW.roster}
             </Link>
           </li>
