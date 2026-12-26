@@ -35,7 +35,9 @@ import { ARRIVALS, COLLEAGUE, KOFI_WALKIN, READER, WEDDING } from './GuestsSampl
 import { REPLY_WORD, W, say } from './GuestsWords.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
+import { erasedAtDoor, erasedPeople } from './DoorErased.ts';
 import { navSide, titleBeside } from './DoorNav.ts';
+import { RefusedArrivals } from './RefusedArrivals.tsx';
 import { type DoorFrom, scanHref, wayOnOf } from './ScanModel.ts';
 import type { WayBack } from '../outsideEvents/OutsideModel.ts';
 import { MN } from '../myNight/myNightModel.ts';
@@ -54,6 +56,8 @@ function phaseOf(state: DoorState | null): Phase {
 
 function startPeople(state: DoorState | null): DoorPerson[] {
   if (state === 'doorEmpty') return [];
+  const erased = erasedAtDoor(state);
+  if (erased != null) return erasedPeople(erased);
   const people = doorPeople();
   const arrive = (key: string, at: string, by: string) =>
     people.forEach((p, index) => {
@@ -308,10 +312,11 @@ export function CheckInScreen({
       <RowList
         items={shown.map((p) => {
           const word = REPLY_WORD[p.kind];
+          const acts = open && !p.erased;
           const side = p.companion ? 'companion' : 'guest';
           const under =
             p.arrivedAt == null &&
-            open &&
+            acts &&
             arrivedUnder({
               row: rowWidths[side],
               button: buttonWidth,
@@ -326,12 +331,11 @@ export function CheckInScreen({
               onPress={() => arrive(p.key)}
             />
           );
-          const line =
-            p.arrivedAt != null ? `${word} · ${say.arrivedAt(p.arrivedAt, p.by ?? '')}` : word;
+          const line = p.arrivedAt != null ? `${word} · ${say.arrivedAt(p.arrivedAt, p.by)}` : word;
           const seat = seatLineOf(p.key, seating);
           const trail =
             p.arrivedAt != null ? (
-              open ? (
+              acts ? (
                 <TextAction
                   label={W.undoArrival}
                   plain
@@ -340,7 +344,7 @@ export function CheckInScreen({
                   testID={`door.undo.${p.key}`}
                 />
               ) : null
-            ) : open && !under ? (
+            ) : acts && !under ? (
               arrivedButton
             ) : null;
           const row = (
@@ -410,12 +414,13 @@ export function CheckInScreen({
   const noOne = looking && shown.length === 0 && phase !== 'ended';
   const body = (
     <>
+      <RefusedArrivals />
       {!looking || layout !== 'phone' ? (
         <GuestsCard
           event={event}
           words={cardOf(phase, count, state === 'doorEmpty')}
           layout={layout}
-          onStep={() => router.push(scanHref(from) as Href)}
+          onStep={() => router.push(scanHref(from, erasedAtDoor(state)) as Href)}
           stepLabel={open ? W.scanCode : null}
         />
       ) : null}
@@ -467,12 +472,14 @@ export function CheckInScreen({
         start={walkIn}
         blank={state === 'walkInBlank'}
         onArrive={(name) => {
-          const p = people.find((one) => one.name.toLowerCase() === name.toLowerCase());
+          const p = people.find(
+            (one) => !one.erased && one.name.toLowerCase() === name.toLowerCase(),
+          );
           if (p != null) arrive(p.key);
           setWalkIn(null);
         }}
         onAdd={addWalkIn}
-        people={people}
+        people={people.filter((p) => !p.erased)}
       />
     );
   const told =

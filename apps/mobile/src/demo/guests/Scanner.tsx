@@ -28,12 +28,16 @@ import { ARRIVALS, READER, WEDDING } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
+import type { ErasedList } from './DoorErased.ts';
+import { useRefusedArrivals } from './DoorRefusals.ts';
+import { RefusedArrivals } from './RefusedArrivals.tsx';
 import {
   NOW_AT,
   OFFLINE_SINCE,
   type ScanResult,
   type ScanState,
   type Scanned,
+  erasedIn,
   isClosed,
   isOffline,
   isRefused,
@@ -57,14 +61,14 @@ const CAMERA_TOP = 56;
 /** The held code the stand-in camera shows: a code holds nothing a camera could read out, so the drawn one is a pattern. */
 const HELD = 'K7Q2-M9XR';
 
-function leave(from: DoorFrom): void {
+function leave(from: DoorFrom, erased: ErasedList | null): void {
   if (router.canGoBack()) router.back();
-  else router.replace(doorHref(from) as Href);
+  else router.replace(doorHref(from, erased) as Href);
 }
 
 /** Search by name: back on Check-in, in its search, as sc-1301's not-on-list answer says; each tap a new ask. */
-function toSearch(from: DoorFrom): void {
-  router.dismissTo(searchHref(Date.now(), from) as Href);
+function toSearch(from: DoorFrom, erased: ErasedList | null): void {
+  router.dismissTo(searchHref(Date.now(), from, erased) as Href);
 }
 
 function saidOf(result: ScanResult, locale: string, seating: Seating, offline: boolean): string {
@@ -240,6 +244,7 @@ function Result({
   const [host, ...companions] = result.people;
   if (host == null) return null;
   const trailOf = (p: Scanned): ReactNode => {
+    if (p.erased) return null;
     if (p.arrivedAt == null)
       return <ArrivedButton name={p.name} big={big} onPress={() => onArrive(p.key)} />;
     if (result.twice) return null;
@@ -386,12 +391,12 @@ function Hint() {
 }
 
 /** ‹ Check-in on the camera: the house's back, in glass and white. */
-function GlassBack({ from }: { from: DoorFrom }) {
+function GlassBack({ onBack }: { onBack: () => void }) {
   const { t } = useTranslation();
 
   return (
     <Pressable
-      onPress={() => leave(from)}
+      onPress={onBack}
       style={({ pressed }) => [styles.glassBack, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={t('frame.backTo', { place: W.checkIn })}
@@ -407,10 +412,10 @@ function GlassBack({ from }: { from: DoorFrom }) {
   );
 }
 
-function CameraTop({ landscape, from }: { landscape: boolean; from: DoorFrom | null }) {
+function CameraTop({ landscape, onBack }: { landscape: boolean; onBack: (() => void) | null }) {
   return (
     <View style={[styles.top, landscape && styles.topWide]}>
-      {from != null && <GlassBack from={from} />}
+      {onBack != null && <GlassBack onBack={onBack} />}
       <View style={styles.title} pointerEvents="none">
         <Text size={17} weight="bold" accessibilityRole="header" style={styles.white}>
           {W.scanCode}
@@ -460,7 +465,10 @@ export function ScannerScreen({
   });
   useReadOut(told?.words ?? null, { answer: told?.tap });
   const closed = isClosed(state);
-  const backTo = isRefused(state) ? null : from;
+  const erased = erasedIn(state);
+  const back = isRefused(state) ? null : () => leave(from, erased);
+  const refusedArrivals = useRefusedArrivals();
+  const warning = refusedArrivals > 0 && !isRefused(state) ? <RefusedArrivals /> : null;
   const camera = !closed && state !== 'cameraOff';
   const big = layout === 'phone';
 
@@ -482,7 +490,7 @@ export function ScannerScreen({
   };
   const onRead = () => {
     const key = nextRead(last);
-    const read = readOf(key);
+    const read = readOf(key, erased);
     setLast(key);
     setResult(read);
     setTold(tell(told, saidOf(read, locale, seating, offline)));
@@ -501,7 +509,7 @@ export function ScannerScreen({
         onArrive={(key) => change(key, 1)}
         onUndo={(key) => change(key, -1)}
         onNext={onNext}
-        onSearch={() => toSearch(from)}
+        onSearch={() => toSearch(from, erased)}
       />
     );
   const strip =
@@ -519,7 +527,7 @@ export function ScannerScreen({
             { paddingTop: insets.top },
           ]}
         >
-          <CameraTop landscape from={backTo} />
+          <CameraTop landscape onBack={back} />
           {camera && (
             <View style={styles.room}>
               <Viewfinder side={360} onRead={onRead} open={result == null} />
@@ -548,6 +556,7 @@ export function ScannerScreen({
             />
           )}
           {strip}
+          {warning}
           {panel ?? (
             <Text size={20} weight="bold" style={styles.head}>
               {W.pointAtCode}
@@ -563,10 +572,13 @@ export function ScannerScreen({
       style={[styles.camera, camera ? null : styles.closed, { paddingTop: insets.top }]}
       testID="scan.screen"
     >
-      <CameraTop landscape={false} from={backTo} />
+      <CameraTop landscape={false} onBack={back} />
       <View style={[styles.under, portrait && [styles.underWide, { top: insets.top + 10 }]]}>
         {showChip && <CountChip {...count} />}
         {strip}
+        {panel == null && warning != null && (
+          <View style={portrait ? styles.warnWide : styles.warn}>{warning}</View>
+        )}
       </View>
       {camera && (
         <View style={styles.room}>
@@ -598,6 +610,7 @@ export function ScannerScreen({
               alwaysBounceVertical={false}
               testID="scan.panel"
             >
+              {warning}
               {panel}
             </ScrollView>
           </View>
@@ -658,6 +671,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   underWide: { position: 'absolute', right: tokens.spaceXxl, alignItems: 'flex-end' },
+  warn: { alignSelf: 'stretch' },
+  warnWide: { width: 380 },
   chip: { gap: 7, paddingLeft: tokens.spaceMd, paddingRight: 14 },
   hint: { paddingHorizontal: tokens.spaceLg },
   room: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 },
@@ -695,7 +710,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 30,
     backgroundColor: tokens.colorCard,
   },
-  sheetBody: { paddingHorizontal: tokens.spaceXxl },
+  sheetBody: { gap: 18, paddingHorizontal: tokens.spaceXxl },
   grip: {
     width: 38,
     height: 5,
@@ -712,6 +727,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   floatBody: {
+    gap: 18,
     paddingTop: 22,
     paddingBottom: tokens.spaceXxl,
     paddingHorizontal: tokens.spaceXxl,

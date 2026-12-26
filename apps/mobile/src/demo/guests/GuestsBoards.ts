@@ -664,6 +664,14 @@ const DOOR: Record<DoorState, Board> = {
   beforeOpen: ['before it opens', '15:20: search works, nobody marked yet'],
   ended: ['after the event', '93 of 99 arrived, read-only'],
   doorEmpty: ['nobody on the list', 'Walk-ins only'],
+  mixedErased: [
+    'some guests erased',
+    'sc-213108: Erased guest, arrived or not, with no Arrived or Undo; Rui, whose host is erased, keeps his',
+  ],
+  allErased: [
+    'everybody erased',
+    'sc-213108: Erased guest on every row; the times stay, the names go',
+  ],
   accessEnded: [
     'the event refused, with nothing else open',
     'sc-202680: This event is not available, and Continue; no list, card or ‹',
@@ -702,6 +710,19 @@ const SCAN: Record<ScanState, Board> = {
   offlineNotOnList: ['offline, not on the list', 'The same answer from the list on the device'],
   offlineNoList: ['offline, no list', 'Connect once to scan codes; no button'],
   cameraOff: ['the camera not allowed', 'Open Settings, or Search by name'],
+  erasedScanning: [
+    'some guests erased',
+    'sc-213108: an erased guest’s code is not on the list; the rest scan as before',
+  ],
+  erasedHost: [
+    'the open result’s guest erased',
+    'sc-213108: Erased guest with no arrival and no action; Rui keeps Arrived',
+  ],
+  erasedArrived: [
+    'an erased guest with a saved arrival',
+    'sc-213108: Arrived at 18:12, for the guest and their companion, and no Undo arrival',
+  ],
+  allErasedScanning: ['everybody erased', 'sc-213108: no code is on the list'],
   accessEnded: [
     'access ended mid-shift',
     'sc-202680: This event is not available; no organisation and no other event, so Continue',
@@ -744,6 +765,18 @@ const UNSYNCED_REFUSALS: readonly (readonly [string, string, string])[] = [
     'state=accessEndedMember&unsynced=2',
     '2 arrivals not confirmed, for a member of an organisation',
     'sc-203584: the same warning, over Back to Events',
+  ],
+];
+
+const ERASED_REFUSALS: readonly (readonly [string, string, string])[] = [
+  ['check-in?state=mixedErased', 'Check-in · some guests erased', 'over the list'],
+  ['check-in?state=allErased', 'Check-in · everybody erased', 'over the list'],
+  ['scan?state=erasedScanning', 'Scan a code · scanning', 'under the count'],
+  ['scan?state=erasedHost', 'Scan a code · the open result’s guest erased', 'over the result'],
+  [
+    'scan?state=erasedArrived',
+    'Scan a code · an erased guest with a saved arrival',
+    'over the result',
   ],
 ];
 
@@ -801,6 +834,18 @@ export const GUESTS_BOARDS: readonly { title: string; what: string; href: string
   ...UNSYNCED_REFUSALS.flatMap(([query, title, what]) => [
     { title: `Check-in refused · ${title}`, what, href: `/demo/guests/check-in?${query}` },
     { title: `Scan a code refused · ${title}`, what, href: `/demo/guests/scan?${query}` },
+  ]),
+  ...ERASED_REFUSALS.flatMap(([path, title, where]) => [
+    {
+      title: `${title}, 1 arrival refused`,
+      what: `sc-213108: 1 offline arrival was not recorded, ${where} until Got it`,
+      href: `/demo/guests/${path}&refused=1`,
+    },
+    {
+      title: `${title}, 2 arrivals refused`,
+      what: `sc-213108: 2 offline arrivals were not recorded, ${where} until Got it`,
+      href: `/demo/guests/${path}&refused=2`,
+    },
   ]),
   ...EVENTS.map(([state, title, what]) => ({ title, what, href: `/demo/events?state=${state}` })),
 ];

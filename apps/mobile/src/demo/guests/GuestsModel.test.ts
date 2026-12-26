@@ -108,7 +108,7 @@ describe('the states, as guests-a-spec §15 names them', () => {
       GUESTS_STATES.filter((state) => (DOOR_STATES as readonly string[]).includes(state)),
     ).toEqual([]);
     expect(GUESTS_STATES).toHaveLength(285);
-    expect(DOOR_STATES).toHaveLength(17);
+    expect(DOOR_STATES).toHaveLength(19);
   });
 
   it('refuses the event at Check-in in the scanner’s own three states (sc-202680)', () => {
