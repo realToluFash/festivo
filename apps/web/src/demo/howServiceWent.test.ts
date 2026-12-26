@@ -15,10 +15,12 @@ import {
   downloadedLine,
   filesOf,
   flagCells,
+  flagsNote,
   headerLine,
   hswStateOf,
   insteadWords,
   medianSeconds,
+  noFlagsLine,
   nobodyLine,
   overviewLine,
   personCells,
@@ -274,6 +276,49 @@ describe('once staff names were erased (sc-207713)', () => {
     const text = filesOf(after).find((f) => f.name === 'sections-and-waiters.csv')?.text ?? '';
     expect(recordsOf(text)).toHaveLength(1 + after.sections.length);
   });
+});
+
+describe('once guest details were erased (sc-210687)', () => {
+  const before = summaryOf('populated');
+  const guests = summaryOf('guestErased');
+  const both = summaryOf('guestAndStaffErased');
+
+  it('says guest details were erased, with no flag rows and no note about counts', () => {
+    for (const s of [guests, both]) {
+      expect(s.flags).toEqual([]);
+      expect(noFlagsLine(s)).toBe('Guest details were erased.');
+      expect(flagsNote(s)).toBeNull();
+    }
+  });
+
+  it('keeps the ordinary empty line and its note while guest details are intact', () => {
+    for (const s of [summaryOf('notFired'), summaryOf('quiet')]) {
+      expect(s.flags).toEqual([]);
+      expect(noFlagsLine(s)).toBe('No flagged guest was due an order.');
+      expect(flagsNote(s)).toBe('Counts only. A diet rules nothing out.');
+    }
+  });
+
+  it('changes nothing else in the report, staff names included', () => {
+    expect({ ...guests, guestsErased: false, flags: before.flags }).toEqual(before);
+    expect({ ...both, guestsErased: false, flags: before.flags }).toEqual(summaryOf('staffErased'));
+  });
+
+  it('keeps the flag figures when only staff names were erased', () => {
+    expect(summaryOf('staffErased').flags).toEqual(before.flags);
+  });
+
+  it.each(['guestErased', 'guestAndStaffErased'] as const)(
+    'downloads eight files, flagged-guests.csv holding only its header row, %s',
+    (state) => {
+      const files = filesOf(summaryOf(state));
+      expect(files.map((f) => f.name)).toEqual([...CSV_FILES]);
+      const flagged = (list: typeof files) =>
+        recordsOf(list.find((f) => f.name === 'flagged-guests.csv')?.text ?? '');
+      expect(flagged(filesOf(before)).length).toBeGreaterThan(1);
+      expect(flagged(files)).toEqual(flagged(filesOf(before)).slice(0, 1));
+    },
+  );
 });
 
 describe('the row on Overview', () => {

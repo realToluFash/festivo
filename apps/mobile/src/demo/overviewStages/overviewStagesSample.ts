@@ -1,25 +1,39 @@
+import { wallDay } from '@soirely/domain';
+
 import { type Shown, shownEvent } from '../events/EventsModel.ts';
-import { sampleEvent } from '../events/EventsSample.ts';
+import { type SampleEvent, sampleEvent } from '../events/EventsSample.ts';
+import type { RoomStateName } from '../service/ServiceRoomModel.ts';
+import { refusedWords } from '../whosHere/WhosHereModel.ts';
 import {
-  type DayFacts,
-  type Destination,
   type Figure,
-  type NeedRow,
-  type Section,
+  type Move,
+  type Needs,
+  type Pill,
+  type Reader,
+  type Run,
+  type SetUp,
   type Stage,
   type StageState,
+  type Staffer,
   type Task,
+  WORDS,
+  cover,
+  coverPills,
+  coveredWords,
   dayNeeds,
+  dayWords,
+  nextMove,
   planningNeeds,
+  setUpOf,
   stageOf,
+  staffFacts,
+  staffHere,
+  timeWords,
+  todayOf,
+  whenWords,
 } from './overviewStagesRules.ts';
 
-export type PillMark = 'draft' | 'live' | 'now' | 'finished';
-
-export interface Pill {
-  word: string;
-  mark?: PillMark;
-}
+export type { Pill, PillMark } from './overviewStagesRules.ts';
 
 export interface ComingRow {
   title: string;
@@ -27,16 +41,9 @@ export interface ComingRow {
   kind: 'automatic' | 'event';
 }
 
-export interface SetUpRow {
-  key: string;
-  label: string;
-  done: boolean;
-  line?: string;
-  value?: string;
-  to: Destination;
-}
-
-export interface Replies {
+export interface GuestCounts {
+  list: number;
+  invited: number;
   coming: number;
   maybe: number;
   noReply: number;
@@ -44,44 +51,103 @@ export interface Replies {
   notComing: number;
 }
 
-export interface StageSample {
-  /** The boards' own wedding, which the demo's other flows are drawn with. */
-  wedding: boolean;
-  /** The reader is a Member who can view, so what the role cannot do is not offered. */
-  canView: boolean;
-  name: string;
-  draft: boolean;
-  startsAt: string;
-  endsAt: string;
+/** What the page is told about one event at one moment; everything it draws is worked out from this. */
+export interface Told {
+  load: 'loading' | 'failed' | 'loaded';
+  event: SampleEvent;
   now: string;
-  today: string;
-  clock: string;
-  stage: Stage;
-  when: string;
-  venue: string;
-  pills: readonly Pill[];
-  asOf: string | null;
+  reader: Reader;
+  replyBy: string | null;
+  guests: GuestCounts;
+  unseated: number | null;
+  budget: { settled: string; potential: string } | null;
+  waiting: number | null;
+  tasks: readonly Task[];
+  picksClose: string | null;
+  arrived: number | null;
+  staff: readonly Staffer[];
+  run: Run | null;
+  service: string | null;
   offlineAsOf: string | null;
-  figures: readonly Figure[];
-  setUp: { needed: readonly SetUpRow[]; canWait: readonly SetUpRow[] } | null;
-  needs: readonly NeedRow[] | 'failed';
-  run: { now: string; ends: string; next: string; nextAt: string } | null;
-  service: boolean;
-  coming: readonly ComingRow[];
-  hosts: string;
-  replies: Replies | null;
-  peopleStrong: string | null;
-  peopleLine: string;
-  /** The cards of a board whose page stops short of the stage's own; null when it runs to the doors. */
-  drawn: readonly Section[] | null;
+  largerText: boolean;
+  /** The Service demo's state that shows this event's service at this minute; null where it has none. */
+  serviceDemo: RoomStateName | null;
 }
 
-type Told = Omit<StageSample, 'stage'>;
+export interface StageSample extends Told {
+  stage: Stage;
+  name: string;
+  zone: string;
+  today: string;
+  when: string;
+  venue: string | null;
+  pills: readonly Pill[];
+  asOf: string | null;
+  figures: readonly Figure[];
+  setUp: SetUp | null;
+  needs: Needs;
+  coming: readonly ComingRow[];
+  people: { strong: string | null; line: string };
+}
 
-const WEDDING_NAME = 'Adaeze & Tunde’s wedding';
-const HOSTS = 'Adaeze Obi and Tunde Bakare';
-const STARTS = '2026-11-05T18:00:00Z';
-const ENDS = '2026-11-07T15:00:00Z';
+export const MANAGER: Reader = {
+  edits: true,
+  creates: true,
+  budget: true,
+  messages: true,
+  invites: true,
+  actsOnDates: true,
+  seating: true,
+  checkIn: true,
+  covers: true,
+};
+
+export const VIEWER: Reader = {
+  edits: false,
+  creates: false,
+  budget: false,
+  messages: false,
+  invites: false,
+  actsOnDates: false,
+  seating: true,
+  checkIn: true,
+  covers: false,
+};
+
+/** Acts on the event's dates and can neither edit nor create events: no role is in this position today. */
+export const DATE_KEEPER: Reader = { ...MANAGER, edits: false, creates: false };
+
+const NO_SEATING: Reader = { ...MANAGER, seating: false };
+
+export const VIEWER_LOOKING = {
+  name: 'Sade Bello',
+  initials: 'SB',
+  email: 'sade@ashcomberooms.example',
+  role: null,
+};
+
+function found(id: string): SampleEvent {
+  const event = sampleEvent(id);
+  if (event == null) throw new Error('The sample wedding has gone from the demo’s events.');
+
+  return event;
+}
+
+const WEDDING = found('evt-wed-4');
+
+export function isTheWedding(event: SampleEvent): boolean {
+  return event.name === WEDDING.name;
+}
+
+const DRAFT: SampleEvent = {
+  ...WEDDING,
+  id: 'overview-stages-draft',
+  status: 'draft',
+  venue: null,
+  arrivalNote: null,
+};
+
+const ENDED = { startsAt: '2026-09-03T17:00:00Z', endsAt: '2026-09-05T14:00:00Z' };
 
 const TASKS: readonly Task[] = [
   {
@@ -89,308 +155,577 @@ const TASKS: readonly Task[] = [
     title: 'Give final numbers to the kitchen',
     short: 'final numbers',
     due: '2026-11-02',
-    to: 'menu',
   },
-  {
-    key: 'tables',
-    title: 'Share tables',
-    short: 'tables',
-    due: '2026-11-03',
-    more: '40 without a seat',
-    to: 'seating',
-  },
+  { key: 'tables', title: 'Share tables', short: 'tables', due: '2026-11-03' },
 ];
 
-function wedding(now: string, today: string, clock: string, draft = false) {
-  return {
-    wedding: true,
-    canView: false,
-    name: WEDDING_NAME,
-    draft,
-    startsAt: STARTS,
-    endsAt: ENDS,
-    now,
-    today,
-    clock,
-    when: 'Thu 5 to Sat 7 Nov · 18:00',
-    venue: 'The Ashcombe Rooms, London',
-    asOf: null,
-    offlineAsOf: null,
-    setUp: null,
-    run: null,
-    service: false,
-    hosts: HOSTS,
-    replies: null,
-    peopleStrong: null,
-    drawn: null,
-  };
-}
-
-const STARTS_ROW: ComingRow = {
-  title: `${WEDDING_NAME} starts`,
-  day: '2026-11-05',
-  kind: 'event',
+const ON_THE_LIST: GuestCounts = {
+  list: 156,
+  invited: 0,
+  coming: 0,
+  maybe: 0,
+  noReply: 0,
+  held: 0,
+  notComing: 0,
 };
-const ENDS_ROW: ComingRow = { title: `${WEDDING_NAME} ends`, day: '2026-11-07', kind: 'event' };
 
 const SETUP: Told = {
-  ...wedding('2026-09-12T08:41:00Z', '2026-09-12', '9:41', true),
-  venue: 'Venue to be confirmed',
-  pills: [{ word: 'Draft', mark: 'draft' }, { word: 'In 54 days' }],
-  figures: [],
-  setUp: {
-    needed: [{ key: 'hosts', label: 'Hosts', done: true, line: HOSTS, to: 'hosts' }],
-    canWait: [
-      { key: 'guests', label: 'Guests', done: true, value: '156 on the list', to: 'guests' },
-      { key: 'venue', label: 'Venue', done: false, value: 'Optional', to: 'venue' },
-      { key: 'replyBy', label: 'Reply by', done: false, value: 'Optional', to: 'replyBy' },
-    ],
-  },
-  needs: [],
-  coming: [STARTS_ROW, ENDS_ROW],
-  peopleLine: '156 on the list',
-};
-
-const COMING_FIGURE: Figure = {
-  key: 'coming',
-  label: 'Coming',
-  value: '96',
-  line: 'of 142 invited',
-  to: 'coming',
-};
-const NO_REPLY_FIGURE: Figure = {
-  key: 'noReply',
-  label: 'No reply',
-  value: '21',
-  line: 'Reply by 4 Nov',
-  to: 'noReply',
+  load: 'loaded',
+  event: DRAFT,
+  now: '2026-09-12T08:41:00Z',
+  reader: MANAGER,
+  replyBy: null,
+  guests: ON_THE_LIST,
+  unseated: null,
+  budget: null,
+  waiting: 0,
+  tasks: [],
+  picksClose: null,
+  arrived: 0,
+  staff: [],
+  run: null,
+  service: null,
+  offlineAsOf: null,
+  largerText: false,
+  serviceDemo: null,
 };
 
 const PLANNING: Told = {
-  ...wedding('2026-10-24T08:41:00Z', '2026-10-24', '9:41'),
-  pills: [{ word: 'Live', mark: 'live' }, { word: 'In 12 days' }],
-  figures: [
-    COMING_FIGURE,
-    NO_REPLY_FIGURE,
-    {
-      key: 'withoutSeat',
-      label: 'Without a seat',
-      value: '40',
-      line: 'of 96 coming',
-      to: 'seating',
-    },
-    {
-      key: 'budget',
-      label: 'Budget',
-      value: '£18,400',
-      suffix: 'settled',
-      line: '£24,900 if all come',
-      to: 'budget',
-    },
-  ],
-  needs: planningNeeds({ waiting: 1, tasks: TASKS, replyBy: '2026-11-04' }),
-  coming: [
-    { title: 'Picks close', day: '2026-10-30', kind: 'automatic' },
-    { title: 'Replies close', day: '2026-11-04', kind: 'automatic' },
-    STARTS_ROW,
-  ],
-  replies: { coming: 96, maybe: 10, noReply: 21, held: 6, notComing: 9 },
-  peopleLine: `Hosts · ${HOSTS}`,
+  ...SETUP,
+  event: WEDDING,
+  now: '2026-10-24T08:41:00Z',
+  replyBy: '2026-11-04',
+  guests: { list: 156, invited: 142, coming: 96, maybe: 10, noReply: 21, held: 6, notComing: 9 },
+  unseated: 40,
+  budget: { settled: '£18,400', potential: '£24,900' },
+  waiting: 1,
+  tasks: TASKS,
+  picksClose: '2026-10-30',
 };
 
-const CAN_VIEW: Told = {
+const DAY_ONE = '2026-11-05';
+
+function staffer(
+  id: string,
+  name: string,
+  job: string,
+  station: string | null,
+  shift: readonly [string, string],
+  here: boolean,
+): Staffer {
+  return {
+    id,
+    name,
+    job,
+    station,
+    placedBy: null,
+    leads: null,
+    starts: `${DAY_ONE}T${shift[0]}:00Z`,
+    ends: `${DAY_ONE}T${shift[1]}:00Z`,
+    here,
+    left: false,
+  };
+}
+
+const EVENING = ['17:30', '23:30'] as const;
+
+const ROSTER: readonly Staffer[] = [
+  staffer('tariq', 'Tariq Hassan', 'Kitchen porter', null, ['16:00', '21:00'], false),
+  staffer('ngozi', 'Ngozi Eze', 'Bartender', 'Bar', ['17:00', '23:30'], false),
+  staffer('chidi', 'Chidi Okeke', 'Waiter', 'Garden room', EVENING, true),
+  staffer('wale', 'Wale Akande', 'Waiter', 'Main hall', EVENING, true),
+  staffer('sade', 'Sade Bankole', 'Waiter', 'Main hall', EVENING, true),
+  staffer('ifeoma', 'Ifeoma Nduka', 'Floor lead', null, ['15:30', '23:30'], true),
+  {
+    ...staffer('bisi', 'Bisi Okon', 'Cook', 'Hot kitchen', ['14:30', '23:00'], true),
+    leads: 'Hot kitchen',
+  },
+  staffer('kunle', 'Kunle Ajayi', 'Kitchen porter', null, ['10:00', '14:00'], false),
+];
+
+const NAMESAKE = staffer(
+  'ngozi-waiter',
+  'Ngozi Eze',
+  'Waiter',
+  'Main hall',
+  ['18:00', '23:30'],
+  false,
+);
+
+const SECOND_WALE = staffer('wale-garden', 'Wale Akande', 'Waiter', 'Garden room', EVENING, true);
+
+function changed(staff: readonly Staffer[], id: string, change: Partial<Staffer>): Staffer[] {
+  const moved = change.station === undefined ? {} : { placedBy: nextMove(staff) };
+
+  return staff.map((one) => (one.id === id ? { ...one, ...change, ...moved } : one));
+}
+
+function covered(id: string): { staff: readonly Staffer[]; move: Move } {
+  const moved = cover(ROSTER, id, 'Bar');
+  if (moved == null) throw new Error('The sample roster no longer has this person to move.');
+
+  return moved;
+}
+
+const IFEOMA_ON_BAR = covered('ifeoma');
+const BISI_ON_BAR = covered('bisi');
+const BOTH_IN = changed(changed(ROSTER, 'tariq', { here: true }), 'ngozi', { here: true });
+const EVERYONE_IN = changed(BOTH_IN, 'kunle', { left: true });
+
+const DAY: Told = {
   ...PLANNING,
-  canView: true,
-  figures: [
-    COMING_FIGURE,
-    NO_REPLY_FIGURE,
-    { key: 'withSeat', label: 'With a seat', value: '56', line: 'of 96 coming', to: 'seating' },
-  ],
-  needs: [],
-};
-
-const NGOZI = { name: 'Ngozi Eze', late: 72 };
-const TARIQ = { name: 'Tariq Hassan', late: 132 };
-
-const DAY_FACTS: DayFacts = {
-  nobodyOn: [{ station: 'Bar', due: NGOZI }],
-  notHere: [NGOZI, TARIQ],
+  now: `${DAY_ONE}T18:12:00Z`,
+  guests: { list: 156, invited: 156, coming: 118, maybe: 0, noReply: 14, held: 0, notComing: 24 },
   unseated: 2,
-  coming: 118,
-  didntClockIn: 0,
+  budget: null,
+  waiting: 0,
+  arrived: 41,
+  staff: ROSTER,
+  run: {
+    now: 'Welcome drinks',
+    ends: `${DAY_ONE}T19:00:00Z`,
+    next: 'Grand entrance',
+    nextAt: `${DAY_ONE}T19:30:00Z`,
+    behind: 0,
+  },
+  service: WORDS.serviceNotStarted,
 };
 
-function dayFigures(input: {
-  arrived: number;
-  coming: number;
-  staff?: readonly [number, number];
-  seated?: number;
-}): Figure[] {
-  const { arrived, coming, staff, seated } = input;
+const COVERED: Told = { ...DAY, staff: IFEOMA_ON_BAR.staff };
+
+const CALM: Told = { ...DAY, unseated: 0, staff: EVERYONE_IN };
+
+const BEFORE_MIDNIGHT: Told = {
+  ...CALM,
+  now: `${DAY_ONE}T23:55:00Z`,
+  run: {
+    now: 'Last dance',
+    ends: '2026-11-06T00:10:00Z',
+    next: 'Carriages',
+    nextAt: '2026-11-06T00:10:00Z',
+    behind: 0,
+  },
+};
+
+const MEAL: Told = {
+  ...DAY,
+  now: `${DAY_ONE}T21:20:00Z`,
+  unseated: 0,
+  arrived: 109,
+  staff: BOTH_IN,
+  run: {
+    now: 'Dinner is served',
+    ends: `${DAY_ONE}T22:09:00Z`,
+    next: 'Fireworks',
+    nextAt: `${DAY_ONE}T22:15:00Z`,
+    behind: 4,
+  },
+  service: 'Service · Main course · course 2 of 3 since 21:09',
+  serviceDemo: 'weddingDinner',
+};
+
+const GALA_LATE = [72, 58, 45, 40, 31, 24, 16, 12];
+const GALA_NOW = `${DAY_ONE}T18:12:00Z`;
+const GALA_HALLS = 18;
+
+function minutesBefore(moment: string, minutes: number): string {
+  return new Date(Date.parse(moment) - minutes * 60_000).toISOString();
+}
+
+function galaStaff(): Staffer[] {
+  const person = (index: number, change: Partial<Staffer>): Staffer => ({
+    ...staffer(
+      `gala-${index}`,
+      `Gala staff ${index}`,
+      'Waiter',
+      `Hall ${(index % GALA_HALLS) + 1}`,
+      ['17:00', '23:00'],
+      true,
+    ),
+    ...change,
+  });
+  const due = [...GALA_LATE, -8].map((late, index) =>
+    person(index, {
+      here: false,
+      starts: minutesBefore(GALA_NOW, late),
+      ...(index === 0 ? { station: 'Cocktail bar' } : index === 1 ? { station: 'Cloakroom' } : {}),
+    }),
+  );
+  const morning = { starts: `${DAY_ONE}T08:00:00Z`, ends: `${DAY_ONE}T12:00:00Z` };
+
+  return [
+    ...due,
+    ...Array.from({ length: 3 }, (_, index) => person(9 + index, { here: false, ...morning })),
+    ...Array.from({ length: 5 }, (_, index) =>
+      person(12 + index, { here: false, left: true, ...morning }),
+    ),
+    ...Array.from({ length: 83 }, (_, index) => person(17 + index, {})),
+  ];
+}
+
+const GALA: Told = {
+  ...DAY,
+  event: {
+    ...WEDDING,
+    id: 'overview-stages-gala',
+    name: 'Winter charity gala',
+    type: 'gala',
+    venue: { name: 'Guildhall', address: '', place: 'Guildhall, London' },
+    arrivalNote: null,
+    startsAt: `${DAY_ONE}T17:30:00Z`,
+    endsAt: `${DAY_ONE}T23:00:00Z`,
+    hosts: ['Amara Nwosu'],
+  },
+  now: GALA_NOW,
+  replyBy: '2026-10-22',
+  guests: { list: 500, invited: 500, coming: 431, maybe: 0, noReply: 41, held: 0, notComing: 28 },
+  unseated: 18,
+  arrived: 212,
+  staff: galaStaff(),
+  run: {
+    now: 'Drinks reception',
+    ends: `${DAY_ONE}T18:30:00Z`,
+    next: 'Dinner',
+    nextAt: `${DAY_ONE}T18:30:00Z`,
+    behind: 0,
+  },
+};
+
+const BIRTHDAY: Told = {
+  ...DAY,
+  event: {
+    ...WEDDING,
+    id: 'overview-stages-dinner',
+    name: 'Chidi’s 40th birthday dinner',
+    type: 'birthday',
+    venue: { name: 'Home', address: '', place: 'Home' },
+    arrivalNote: null,
+    startsAt: '2026-11-14T19:00:00Z',
+    endsAt: '2026-11-14T23:00:00Z',
+    hosts: ['Chidi Anozie'],
+  },
+  now: '2026-11-14T19:20:00Z',
+  replyBy: '2026-11-07',
+  guests: { list: 20, invited: 20, coming: 18, maybe: 0, noReply: 0, held: 0, notComing: 2 },
+  unseated: null,
+  arrived: 12,
+  staff: [],
+  run: null,
+  service: null,
+};
+
+const FINISHED: Told = {
+  ...DAY,
+  now: '2026-11-09T09:41:00Z',
+  arrived: 112,
+  unseated: 0,
+  staff: [],
+  run: null,
+  service: null,
+};
+
+const LONG_NAME: Told = {
+  ...COVERED,
+  event: {
+    ...WEDDING,
+    id: 'overview-stages-weekend',
+    name: 'The Okonkwo-Adeyemi and Bakare families’ golden wedding anniversary weekend',
+    type: 'anniversary',
+    hosts: ['Ngozi Okonkwo-Adeyemi', 'Femi Bakare'],
+  },
+  largerText: true,
+};
+
+export const TOLD: Record<StageState, Told> = {
+  setup: { ...SETUP, event: { ...DRAFT } },
+  setupNoHost: { ...SETUP, event: { ...DRAFT, hosts: [] } },
+  setupEnded: { ...SETUP, event: { ...DRAFT, ...ENDED } },
+  setupEndedNoHost: { ...SETUP, event: { ...DRAFT, ...ENDED, hosts: [] } },
+  setupEndedView: { ...SETUP, event: { ...DRAFT, ...ENDED }, reader: VIEWER },
+  setupEndedAsked: { ...SETUP, event: { ...DRAFT, ...ENDED } },
+  planning: PLANNING,
+  planningInOrder: { ...PLANNING, replyBy: '2026-11-01' },
+  planningStatic: { ...PLANNING, reader: DATE_KEEPER },
+  planningUnsent: wentLive({ ...SETUP, event: { ...DRAFT } }),
+  planningUnsentView: { ...wentLive({ ...SETUP, event: { ...DRAFT } }), reader: VIEWER },
+  day: DAY,
+  dayAll: DAY,
+  dayOffline: { ...DAY, offlineAsOf: '18:07' },
+  dayCoverOffline: { ...DAY, offlineAsOf: '18:12' },
+  dayCovered: COVERED,
+  dayUndoLate: { ...DAY, staff: changed(ROSTER, 'ifeoma', { station: 'Main hall' }) },
+  dayUndoStale: COVERED,
+  dayUndoNewLead: { ...DAY, staff: BISI_ON_BAR.staff },
+  dayNoLength: { ...DAY, run: DAY.run == null ? null : { ...DAY.run, ends: null } },
+  dayMeal: MEAL,
+  daySameName: { ...DAY, staff: [...ROSTER, NAMESAKE] },
+  dayCoverNames: { ...DAY, staff: [...ROSTER, SECOND_WALE] },
+  dayBeforeMidnight: BEFORE_MIDNIGHT,
+  dayAtMidnight: { ...BEFORE_MIDNIGHT, now: '2026-11-06T00:00:00Z' },
+  dayFiveKinds: { ...DAY, waiting: 1 },
+  dayThreeKinds: { ...DAY, reader: NO_SEATING },
+  dayLarge: GALA,
+  dayCalm: CALM,
+  small: BIRTHDAY,
+  finished: FINISHED,
+  canView: { ...PLANNING, reader: VIEWER },
+  longName: LONG_NAME,
+  loading: { ...PLANNING, load: 'loading' },
+  failed: { ...PLANNING, load: 'failed' },
+  partFailed: { ...PLANNING, waiting: null },
+};
+
+/** The states that open on the app's refusal, as Make live gives it from anywhere else once a draft's end has passed. */
+export const ASKED: Partial<Record<StageState, string>> = { setupEndedAsked: 'makeLiveEndPassed' };
+
+export function retried(told: Told): Told {
+  return {
+    ...told,
+    load: 'loaded',
+    offlineAsOf: null,
+    waiting: told.waiting ?? PLANNING.waiting,
+  };
+}
+
+const SEEN = new Map<StageState, Told>();
+
+/** What an Overview shows now, kept for the pages it pushes, so that they open on the event as it stands there and not as its link began. */
+export function seenAs(state: StageState, told: Told | null): void {
+  if (told == null) SEEN.delete(state);
+  else SEEN.set(state, told);
+}
+
+export function seenOf(state: StageState): Told {
+  return SEEN.get(state) ?? TOLD[state];
+}
+
+/** Made live, the draft is its own record and nothing more: the same clock, reader, hosts, dates, venue, reply date and guests. Pressing Make live moves no day and invites nobody, so nothing comes from another sample. */
+export function wentLive(draft: Told): Told {
+  return { ...draft, event: { ...draft.event, status: 'live' } };
+}
+
+export interface BarStart {
+  words: string;
+  move: Move | null;
+  /** The roster as another session has left it since, which the page learns of when Undo is pressed. */
+  since: readonly Staffer[] | null;
+}
+
+const IFEOMA = 'Ifeoma Nduka';
+
+export const BARS: Partial<Record<StageState, BarStart>> = {
+  dayCovered: { words: coveredWords(IFEOMA, 'Bar'), move: IFEOMA_ON_BAR.move, since: null },
+  dayUndoLate: { words: refusedWords('movedAgain', IFEOMA), move: null, since: null },
+  dayUndoStale: {
+    words: coveredWords(IFEOMA, 'Bar'),
+    move: IFEOMA_ON_BAR.move,
+    since: changed(IFEOMA_ON_BAR.staff, 'ifeoma', { station: 'Main hall' }),
+  },
+  dayUndoNewLead: {
+    words: coveredWords('Bisi Okon', 'Bar'),
+    move: BISI_ON_BAR.move,
+    since: changed(BISI_ON_BAR.staff, 'wale', { station: 'Hot kitchen', leads: 'Hot kitchen' }),
+  },
+};
+
+export const OPENS_ALL: readonly StageState[] = ['dayAll'];
+
+/** The states that open with Cover's sheet already open, on a station and with somebody chosen. */
+export const COVERING: Partial<Record<StageState, { station: string; chosen: string }>> = {
+  dayCoverOffline: { station: 'Bar', chosen: 'ifeoma' },
+};
+
+function dateOf(day: string): string {
+  return dayWords(day).split(' ').slice(1).join(' ');
+}
+
+function arrivedOf(told: Told, to: Figure['to']): Figure[] {
+  if (told.arrived == null || !told.reader.checkIn) return [];
 
   return [
     {
       key: 'arrived',
       label: 'Arrived',
-      value: String(arrived),
-      line: `of ${coming}`,
-      to: 'checkIn',
+      value: String(told.arrived),
+      line: `of ${told.guests.coming}`,
+      to,
     },
-    ...(staff == null
-      ? []
-      : [
+  ];
+}
+
+function figuresOf(told: Told, stage: Stage): Figure[] {
+  const { guests, reader } = told;
+  const seated = told.unseated != null && reader.seating;
+  if (stage === 'setup') return [];
+  if (stage === 'finished') return arrivedOf(told, null);
+  if (stage === 'day')
+    return [
+      ...arrivedOf(told, 'checkIn'),
+      ...(told.staff.length === 0
+        ? []
+        : [
+            {
+              key: 'staffHere',
+              label: 'Staff here',
+              value: String(staffHere(told.staff)),
+              line: `of ${told.staff.length}`,
+              to: 'whosHere' as const,
+            },
+          ]),
+      ...(seated
+        ? [
+            {
+              key: 'withSeat',
+              label: 'With a seat',
+              value: String(guests.coming - (told.unseated ?? 0)),
+              line: `of ${guests.coming} coming`,
+              to: 'seating' as const,
+            },
+          ]
+        : []),
+    ];
+
+  const replies: Figure[] = [
+    {
+      key: 'coming',
+      label: 'Coming',
+      value: String(guests.coming),
+      line: `of ${guests.invited} invited`,
+      to: 'coming',
+    },
+    {
+      key: 'noReply',
+      label: 'No reply',
+      value: String(guests.noReply),
+      line: told.replyBy == null ? null : `Reply by ${dateOf(told.replyBy)}`,
+      to: 'noReply',
+    },
+  ];
+
+  return [
+    ...(guests.invited > 0 ? replies : []),
+    ...(seated
+      ? [
           {
-            key: 'staffHere',
-            label: 'Staff here',
-            value: String(staff[0]),
-            line: `of ${staff[1]}`,
-            to: 'whosHere' as const,
-          },
-        ]),
-    ...(seated == null
-      ? []
-      : [
-          {
-            key: 'withSeat',
-            label: 'With a seat',
-            value: String(seated),
-            line: `of ${coming} coming`,
+            key: 'withoutSeat',
+            label: 'Without a seat',
+            value: String(told.unseated),
+            line: `of ${guests.coming} coming`,
             to: 'seating' as const,
+          },
+        ]
+      : []),
+    ...(told.budget == null || !reader.budget
+      ? []
+      : [
+          {
+            key: 'budget',
+            label: 'Budget',
+            value: told.budget.settled,
+            suffix: 'settled',
+            line: `${told.budget.potential} if all come`,
+            to: 'budget' as const,
           },
         ]),
   ];
 }
 
-const DAY: Told = {
-  ...wedding('2026-11-05T18:12:00Z', '2026-11-05', '18:12'),
-  pills: [{ word: 'Happening now', mark: 'now' }, { word: 'Day 1 of 3' }],
-  asOf: '18:12',
-  figures: dayFigures({ arrived: 41, coming: 118, staff: [5, 8], seated: 116 }),
-  needs: dayNeeds(DAY_FACTS),
-  run: { now: 'Welcome drinks', ends: '19:00', next: 'Grand entrance', nextAt: '19:30' },
-  service: true,
-  coming: [ENDS_ROW],
-  peopleStrong: '118 coming',
-  peopleLine: 'of 156 invited',
-};
+const COMING_SHOWN = 3;
 
-const COVERED: Told = { ...DAY, needs: dayNeeds({ ...DAY_FACTS, nobodyOn: [] }) };
+function comingOf(told: Told, stage: Stage, today: string): ComingRow[] {
+  const { event } = told;
+  const at = Date.parse(told.now);
+  const before = stage === 'setup' || stage === 'planning';
+  const rows: (ComingRow | null)[] = [
+    told.picksClose == null || !before
+      ? null
+      : { title: 'Picks close', day: told.picksClose, kind: 'automatic' },
+    told.replyBy == null || !before
+      ? null
+      : { title: 'Replies close', day: told.replyBy, kind: 'automatic' },
+    Date.parse(event.startsAt) <= at
+      ? null
+      : {
+          title: `${event.name} starts`,
+          day: wallDay(event.startsAt, event.timeZone),
+          kind: 'event',
+        },
+    Date.parse(event.endsAt) <= at
+      ? null
+      : { title: `${event.name} ends`, day: wallDay(event.endsAt, event.timeZone), kind: 'event' },
+  ];
 
-const CALM: Told = {
-  ...DAY,
-  figures: dayFigures({ arrived: 41, coming: 118, staff: [7, 8], seated: 118 }),
-  needs: [],
-};
-
-const GALA_LATE = [72, 58, 45, 40, 31, 24, 16, 12, 0];
-
-const LARGE: Told = {
-  ...DAY,
-  wedding: false,
-  name: 'Winter charity gala',
-  startsAt: '2026-11-05T18:00:00Z',
-  endsAt: '2026-11-05T23:00:00Z',
-  when: 'Thu 5 Nov · 18:00',
-  venue: 'Guildhall, London',
-  pills: [{ word: 'Happening now', mark: 'now' }],
-  figures: dayFigures({ arrived: 212, coming: 431, staff: [83, 100], seated: 413 }),
-  needs: dayNeeds({
-    nobodyOn: ['Cocktail bar', 'Cloakroom'].map((station, index) => ({
-      station,
-      due: { name: `Person ${index + 1}`, late: GALA_LATE[index] ?? 0 },
-    })),
-    notHere: GALA_LATE.map((late, index) => ({ name: `Person ${index + 1}`, late })),
-    unseated: 18,
-    coming: 431,
-    didntClockIn: 3,
-  }),
-  run: { now: 'Drinks reception', ends: '18:30', next: 'Dinner', nextAt: '18:30' },
-  coming: [{ title: 'Winter charity gala ends', day: '2026-11-05', kind: 'event' }],
-  peopleStrong: '431 coming',
-  peopleLine: 'of 500 invited',
-};
-
-const SMALL: Told = {
-  ...DAY,
-  wedding: false,
-  name: 'Chidi’s 40th birthday dinner',
-  startsAt: '2026-11-14T19:00:00Z',
-  endsAt: '2026-11-14T23:00:00Z',
-  now: '2026-11-14T19:20:00Z',
-  today: '2026-11-14',
-  clock: '19:20',
-  when: 'Sat 14 Nov · 19:00',
-  venue: 'Home',
-  pills: [{ word: 'Happening now', mark: 'now' }],
-  asOf: '19:20',
-  figures: [
-    ...dayFigures({ arrived: 12, coming: 18 }),
-    { key: 'coming', label: 'Coming', value: '18', line: 'of 20 invited', to: 'coming' },
-  ],
-  needs: [],
-  run: null,
-  service: false,
-  coming: [{ title: 'Chidi’s 40th birthday dinner ends', day: '2026-11-14', kind: 'event' }],
-  peopleStrong: '18 coming',
-  peopleLine: 'of 20 invited',
-};
-
-const FINISHED: Told = {
-  ...wedding('2026-11-09T09:41:00Z', '2026-11-09', '9:41'),
-  pills: [{ word: 'Finished', mark: 'finished' }],
-  figures: [
-    ...dayFigures({ arrived: 112, coming: 118 }),
-    { key: 'coming', label: 'Coming', value: '118', line: 'of 156 invited', to: 'coming' },
-  ],
-  needs: [],
-  coming: [],
-  peopleStrong: '118 coming',
-  peopleLine: 'of 156 invited',
-};
-
-const LONG_NAME: Told = {
-  ...COVERED,
-  wedding: false,
-  name: 'The Okonkwo-Adeyemi and Bakare families’ golden wedding anniversary weekend',
-  startsAt: STARTS,
-  endsAt: ENDS,
-  drawn: ['needs', 'run'],
-};
-
-function staged(told: Told): StageSample {
-  return { ...told, stage: stageOf(told, told.now) };
+  return rows
+    .filter((row) => row != null)
+    .filter((row) => row.day >= today)
+    .sort((one, other) => one.day.localeCompare(other.day))
+    .slice(0, COMING_SHOWN);
 }
 
-export const SAMPLES: Record<StageState, StageSample> = {
-  setup: staged(SETUP),
-  planning: staged(PLANNING),
-  day: staged(DAY),
-  dayOffline: staged({ ...DAY, asOf: null, offlineAsOf: '18:07' }),
-  dayCovered: staged(COVERED),
-  dayLarge: staged(LARGE),
-  dayCalm: staged(CALM),
-  small: staged(SMALL),
-  finished: staged(FINISHED),
-  canView: staged(CAN_VIEW),
-  longName: staged(LONG_NAME),
-  loading: staged(PLANNING),
-  failed: staged(PLANNING),
-  partFailed: staged({ ...DAY, needs: 'failed', drawn: ['needs', 'run', 'service'] }),
-};
+function needsOf(told: Told, stage: Stage): Needs {
+  if (stage === 'planning')
+    return planningNeeds({
+      guests: told.guests,
+      waiting: told.waiting,
+      tasks: told.tasks,
+      replyBy: told.replyBy,
+      reader: told.reader,
+    });
+  if (stage !== 'day') return { rows: [], count: 0, failed: null };
 
-/** The sample as the app's own event card reads it, from the same start and end its stage comes from. */
-export function shownSample(sample: StageSample): Shown {
-  const wedding = sampleEvent('evt-wed-4');
-  if (wedding == null) throw new Error('The sample wedding has gone from the demo’s events.');
-
-  return shownEvent(
+  return dayNeeds(
     {
-      ...wedding,
-      name: sample.name,
-      startsAt: sample.startsAt,
-      endsAt: sample.endsAt,
-      status: sample.draft ? 'draft' : 'live',
+      ...staffFacts(told.staff, told.now),
+      unseated: told.unseated ?? 0,
+      coming: told.guests.coming,
+      waiting: told.waiting ?? 0,
     },
-    new Date(sample.now),
+    told.reader,
+    told.event.timeZone,
   );
+}
+
+function peopleOf(told: Told, stage: Stage): StageSample['people'] {
+  const { guests, event } = told;
+  if (stage === 'setup') return { strong: null, line: `${guests.list} on the list` };
+  if (stage === 'planning') return { strong: null, line: `Hosts · ${event.hosts.join(' and ')}` };
+
+  return { strong: `${guests.coming} coming`, line: `of ${guests.invited} invited` };
+}
+
+export function staged(told: Told): StageSample {
+  const { event, now } = told;
+  const zone = event.timeZone;
+  const dated = { draft: event.status === 'draft', zone, ...event };
+  const stage = stageOf(dated, now);
+  const today = todayOf(now, zone);
+  const venue = event.venue?.place ?? null;
+
+  return {
+    ...told,
+    stage,
+    name: event.name,
+    zone,
+    today,
+    when: whenWords(dated),
+    venue,
+    pills: coverPills(dated, now),
+    asOf: stage === 'day' && told.offlineAsOf == null ? timeWords(now, zone) : null,
+    figures: figuresOf(told, stage),
+    setUp:
+      stage === 'setup'
+        ? setUpOf({ ...event, venue, replyBy: told.replyBy }, now, told.reader.edits)
+        : null,
+    needs: needsOf(told, stage),
+    coming: comingOf(told, stage, today),
+    people: peopleOf(told, stage),
+  };
+}
+
+export const SAMPLES = Object.fromEntries(
+  Object.entries(TOLD).map(([state, told]) => [state, staged(told)]),
+) as Record<StageState, StageSample>;
+
+export function shownSample(sample: Pick<Told, 'event' | 'now'>): Shown {
+  return shownEvent(sample.event, new Date(sample.now));
 }

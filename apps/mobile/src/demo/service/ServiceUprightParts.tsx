@@ -17,8 +17,8 @@ const COURSES_IN_ALL = 4;
 
 const MAINS_FIRED_AT = '20:12';
 
-const underWayLine = (course: string, number: number) =>
-  `Service · ${course} · course ${number} of ${COURSES_IN_ALL} since ${MAINS_FIRED_AT}`;
+const underWayLine = (course: string, number: number, of: number, since: string) =>
+  `Service · ${course} · course ${number} of ${of} since ${since}`;
 
 const VIEW_WORDS: Record<RoomView, string> = {
   going: 'How it’s going',
@@ -32,19 +32,21 @@ export function ViewButtons({
   upright,
   testPrefix,
   manage = true,
+  going = true,
 }: {
   current: RoomView;
   onPick: (v: RoomView) => void;
   upright: boolean;
   testPrefix: string;
   manage?: boolean;
+  going?: boolean;
 }) {
   return (
     <View
       style={[styles.views, upright && styles.viewsWrap]}
       accessibilityRole={viewsA11y(upright, false).row}
     >
-      {viewsFor(manage).map((v) => (
+      {viewsFor(manage && going).map((v) => (
         <Pressable
           key={v}
           onPress={() => onPick(v)}
@@ -70,6 +72,7 @@ export function FireControls({
   online,
   wide,
   testPrefix,
+  line = { of: COURSES_IN_ALL, since: MAINS_FIRED_AT },
 }: {
   course: string;
   number: number;
@@ -77,6 +80,7 @@ export function FireControls({
   online: boolean;
   wide: boolean;
   testPrefix: string;
+  line?: { of: number; since: string } | undefined;
 }) {
   const [pressed, setPressed] = useState(0);
   const press = () => setPressed((n) => n + 1);
@@ -87,7 +91,7 @@ export function FireControls({
       <View style={styles.line}>
         <View style={styles.phase} />
         <Text size={16} weight="semibold" style={[shared.grow, styles.number]}>
-          {underWayLine(course, number)}
+          {underWayLine(course, number, line.of, line.since)}
         </Text>
       </View>
       {parts.buttons && (
