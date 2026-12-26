@@ -6,6 +6,7 @@ import {
   declinedCells,
   declinedTable,
   flagCells,
+  noFlagsLine,
   nobodyWorked,
   ranOutCells,
   requestCells,
@@ -157,6 +158,11 @@ describe('how service went', () => {
     expect(erased.columns).toEqual(kept.columns.slice(0, -1));
     expect(erased.rows).toEqual([kept.rows[0]?.slice(0, -1)]);
     expect(erased.rows[0]?.join()).toContain('None left');
+  });
+
+  it('says guest details were erased only once they were, else that no flagged guest was due', () => {
+    expect(noFlagsLine({ guestsErased: true }, words)).toBe('guestsErased');
+    expect(noFlagsLine({ guestsErased: false }, words)).toBe('empty.flags');
   });
 
   it('says nobody worked a section only where nothing was done and nobody was erased', () => {

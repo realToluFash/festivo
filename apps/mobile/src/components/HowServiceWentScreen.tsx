@@ -9,6 +9,7 @@ import {
   flagCells,
   formatEventWeekday,
   kitchenCells,
+  noFlagsLine,
   nobodyWorked,
   ranOutCells,
   requestCells,
@@ -213,8 +214,13 @@ function Cards({ went, ...shown }: Shown & { went: HowServiceWentRead }) {
       <Card id="ranOut" words={words}>
         <Rows card="ranOut" rows={went.ranOut.map((row) => ranOutCells(row, words))} {...shown} />
       </Card>
-      <Card id="flags" words={words}>
-        <Rows card="flags" rows={went.flags.map((flag) => flagCells(flag, words))} {...shown} />
+      <Card id="flags" words={words} noted={!went.guestsErased}>
+        <Rows
+          card="flags"
+          rows={went.flags.map((flag) => flagCells(flag, words))}
+          empty={noFlagsLine(went, words)}
+          {...shown}
+        />
       </Card>
       <Card id="sections" words={words} noted={!went.staffErased}>
         <Sections went={went} {...shown} />
@@ -287,15 +293,17 @@ function Rows({
   notFired = [],
   words,
   columns = wentColumns(card, words),
+  empty = words.say(`empty.${card}`),
   kind,
 }: Shown & {
   card: WentCard;
   columns?: readonly string[];
+  empty?: string;
   rows: readonly WentCells[];
   total?: WentCells;
   notFired?: readonly boolean[];
 }) {
-  if (rows.length === 0) return <Empty line={words.say(`empty.${card}`)} />;
+  if (rows.length === 0) return <Empty line={empty} />;
 
   return (
     <RowSet

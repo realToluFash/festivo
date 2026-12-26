@@ -34,7 +34,7 @@ use Psr\Clock\ClockInterface;
  * @phpstan-import-type RequestRow from RequestsRaised
  * @phpstan-import-type DeclinedRow from RequestsRaised
  *
- * @phpstan-type Summary array{startedAt: string, endedAt: string, staffErased: bool, firstDay: string, courses: list<CourseRow>, sentBack: list<SentBackRow>, kitchen: list<KitchenRow>, ranOut: list<RanOutRow>, flags: list<FlagRow>, sections: list<SectionRow>, requests: list<RequestRow>, declined: list<DeclinedRow>}
+ * @phpstan-type Summary array{startedAt: string, endedAt: string, staffErased: bool, guestsErased: bool, firstDay: string, courses: list<CourseRow>, sentBack: list<SentBackRow>, kitchen: list<KitchenRow>, ranOut: list<RanOutRow>, flags: list<FlagRow>, sections: list<SectionRow>, requests: list<RequestRow>, declined: list<DeclinedRow>}
  */
 final readonly class HowServiceWent
 {
@@ -66,6 +66,7 @@ final readonly class HowServiceWent
             'startedAt' => $night->time($night->started),
             'endedAt' => $night->time($night->ended),
             'staffErased' => $event->isServiceAttributionErased(),
+            'guestsErased' => $event->isGuestDetailsErased(),
             'firstDay' => $event->getStartsAt()->setTimezone(new DateTimeZone($event->getTimeZone()))->format('Y-m-d'),
             'courses' => Vec\map($courses, static fn (MenuCourse $course): array => CourseCards::course($course, $night)),
             'sentBack' => Vec\map(
@@ -74,7 +75,7 @@ final readonly class HowServiceWent
             ),
             'kitchen' => Vec\map($courses, static fn (MenuCourse $course): array => CourseCards::kitchen($course, $night)),
             'ranOut' => $this->itemsRanOut->of($night),
-            'flags' => $this->flaggedGuests->of($night),
+            'flags' => $event->isGuestDetailsErased() ? [] : $this->flaggedGuests->of($night),
             'sections' => $this->sectionsWorked->of($night),
             'requests' => $this->requestsRaised->counts($night),
             'declined' => $this->requestsRaised->declined($night),
