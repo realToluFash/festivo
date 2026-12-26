@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  answerTo,
+  RUN_STATES,
   type RunItem,
   type Track,
   clockOf,
@@ -13,7 +15,9 @@ import {
   later,
   minutesOf,
   nextLine,
+  ranLine,
   runAt,
+  stacksOnTablet,
   startItem,
   trackView,
 } from './runViewModel.ts';
@@ -233,5 +237,62 @@ describe('a skipped item, and a refused Start (sc-206777)', () => {
       after.tracks.find((one) => one.id === 'hall')?.items.find((one) => one.id === 'lastSong'),
     ).toMatchObject({ phase: 'now', started: '10:14' });
     expect(finishItem(after, 'hall', 'lastSong').refused).toBeNull();
+  });
+});
+
+describe('the tablet at large text sizes (sc-210940)', () => {
+  it('keeps the table to the largest ordinary size, and stacks from the first accessibility size', () => {
+    expect(stacksOnTablet('ios', 1.353)).toBe(false);
+    expect(stacksOnTablet('ios', 1.786)).toBe(true);
+    expect(stacksOnTablet('ios', 3.571)).toBe(true);
+  });
+
+  it('keeps the table up to 130% on Android, and stacks above it', () => {
+    expect(stacksOnTablet('android', Math.fround(1.3))).toBe(false);
+    expect(stacksOnTablet('android', 1.5)).toBe(true);
+    expect(stacksOnTablet('android', 2)).toBe(true);
+  });
+
+  it('puts every row of the table in Now, Next, Later or Done and skipped, once', () => {
+    for (const state of Object.keys(RUN_STATES)) {
+      const run = runAt(state);
+      for (const track of run.tracks) {
+        const view = trackView(track, run.clock);
+        const next = view.next == null ? [] : [view.next.item.id];
+        const stacked = [...view.now, ...view.then, ...view.over].map((row) => row.item.id);
+        expect([...stacked, ...next].sort()).toEqual(view.rows.map((row) => row.item.id).sort());
+      }
+    }
+  });
+
+  it('gives a finished item its start, and a skipped one its planned time alone', () => {
+    const lines = hall('skipped').over.map((row) => ranLine(row.item));
+    expect(lines).toEqual([
+      'Started 18:02 · planned 18:00 · 30 min',
+      'Started 18:33 · planned 18:30 · 10 min',
+      'Started 18:45 · planned 18:40 · 75 min',
+      'Planned 19:55 · No length set',
+    ]);
+  });
+
+  it('says what a press did, as the row it was pressed on leaves for another card', () => {
+    const started = startItem(runAt('behind'), 'hall', 'dance');
+    expect(answerTo(started, 'hall', 'dance')).toEqual({
+      track: 'hall',
+      words: 'First dance started 19:20',
+      refused: false,
+    });
+    expect(answerTo(finishItem(later(started, 20), 'hall', 'dance'), 'hall', 'dance')?.words).toBe(
+      'First dance finished 19:40',
+    );
+  });
+
+  it('says why Start was refused in the same place', () => {
+    const after = startItem(runAt('ownersRefused'), 'hall', 'lastSong');
+    expect(answerTo(after, 'hall', 'lastSong')).toEqual({
+      track: 'hall',
+      words: 'This item has already started.',
+      refused: true,
+    });
   });
 });
