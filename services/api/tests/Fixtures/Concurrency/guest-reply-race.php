@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 // One guest's request at an agreed instant, in its own process, for GuestReplyRaceTest; prints the status code, then the reply the page shows or a refusal's type.
-// php guest-reply-race.php <unix start> <reply|messages> <JSON body>
+// php guest-reply-race.php <unix start, or now> <path under /api/guest-links> <JSON body>
 
 use App\Kernel;
 use Psl\Async;
@@ -25,15 +25,17 @@ new Dotenv()->bootEnv(\dirname(__DIR__, 3) . '/.env');
 $kernel = new Kernel('test', true);
 $kernel->boot();
 
-$wait = Type\float()->coerce($startAt) - \microtime(true);
+$wait = 'now' === $startAt ? null : Type\float()->coerce($startAt) - \microtime(true);
 // Late means staggered, and staggered replies pass with or without the lock: the test must know.
-if ($wait <= 0) {
+if (null !== $wait && $wait <= 0) {
     IO\write('late');
 
     exit(0);
 }
 
-Async\sleep(Duration::milliseconds((int) ($wait * 1_000)));
+if (null !== $wait) {
+    Async\sleep(Duration::milliseconds((int) ($wait * 1_000)));
+}
 
 $response = $kernel->handle(Request::create('/api/guest-links/' . $path, 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: $body));
 

@@ -66,7 +66,9 @@ final readonly class WhatsAppInvitationAnswers
         }
 
         $event = $this->entityManager->wrapInTransaction(function () use ($tapped, $from, $providerId, $stamp): ?string {
-            $guest = $this->entityManager->find(Guest::class, Uuid::fromString($tapped['guest']), LockMode::PESSIMISTIC_WRITE);
+            $guestId = Uuid::fromString($tapped['guest']);
+            $this->guests->holdEventOf($guestId);
+            $guest = $this->entityManager->find(Guest::class, $guestId, LockMode::PESSIMISTIC_WRITE);
             $providerKey = 'whatsapp:' . $providerId;
 
             if (null === $guest || null !== $guest->getRemovedAt() || null !== $guest->getErasedAt()
