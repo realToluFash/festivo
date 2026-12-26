@@ -450,11 +450,7 @@ function RoomStrip({ r }: { r: Room }) {
       {r.strip === 'connected' && <View style={styles.dot} />}
       {r.strip === 'offline' && <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={16} />}
       {r.strip === 'notStarted' && <Glyph paths={WARN} ink={tokens.colorInk} side={16} />}
-      <Text
-        size={14}
-        weight={r.strip === 'connected' ? 'medium' : 'semibold'}
-        style={r.strip === 'connected' ? shared.secondary : undefined}
-      >
+      <Text size={14} weight={r.strip === 'connected' ? 'medium' : 'semibold'}>
         {words}
       </Text>
     </View>

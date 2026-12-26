@@ -1,4 +1,4 @@
-import { tokens } from '../../theme/tokens.ts';
+import { tokens } from '../theme/tokens.ts';
 
 export const SECTION_SWATCH = 20;
 /** Where a section's words start: its swatch and the row's gap. */

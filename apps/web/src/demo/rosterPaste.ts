@@ -23,6 +23,7 @@ import {
 } from './roster.ts';
 import { COUNTRIES, countryName, sampleFields } from './rules.ts';
 import type { DemoLink } from './settings.ts';
+import { JW } from './shifts.ts';
 
 const people = (n: number) => (n === 1 ? '1 person' : `${n} people`);
 const rowsNeed = (n: number) => (n === 1 ? '1 row needs' : `${n} rows need`);
@@ -53,7 +54,7 @@ export const CW = {
   intro:
     'Paste the crew’s names and numbers from a message. You check every row next, and nobody is added until you do.',
   label: 'The crew list',
-  hint: 'One person on each line: their name, then a mobile number or an email address. The list is read in this browser and is not kept.',
+  hint: 'One person on each line: their name, then a mobile number or an email address. The list is read in this browser and is not kept. While you check the rows, each mobile and email is sent to Soirely to look for members of your organisation. They are kept only for the people you add.',
   nothing: 'Nothing to read. Paste one person on each line.',
   tooMany: (n: number) => `That list has ${n} lines. Paste up to ${LINES_MAX} at a time.`,
   same: 'Read the same list again and everything you corrected and chose is kept.',
@@ -155,6 +156,12 @@ export const CW = {
   staleTitle: 'Nobody was added',
   stale:
     'The roster changed while you were checking. Fix what is marked below, then add again. Everything else you checked is kept.',
+  erased: 'This event’s staff details were erased.',
+  notAllowed: 'Your role does not include the permission this needs.',
+  close: JW.close,
+  loading: 'Loading the roster',
+  loadFailed: 'Could not load the roster.',
+  tryAgain: 'Try again',
   placesNow: (job: string, shift: string, open: number, asked: number) =>
     `${job}, ${shift} now has ${openPlaces(open)}, and ${areSet(asked)} for it.`,
   went: (what: string, names: readonly string[]) =>
@@ -786,7 +793,8 @@ export function addCrew(
   };
 }
 
-export type Outcome = 'ok' | 'places' | 'shiftGone' | 'jobGone' | 'match' | 'fails';
+export type Outcome =
+  'ok' | 'places' | 'shiftGone' | 'jobGone' | 'match' | 'notAllowed' | 'erased' | 'fails';
 
 export interface World {
   plan: CrewPlan;
@@ -800,13 +808,14 @@ export interface Refused {
 }
 
 export const NO_ANSWER: Refused = { title: CW.failedTitle, line: CW.failed, what: null };
+export const NOT_ALLOWED: Refused = { title: CW.staleTitle, line: CW.notAllowed, what: null };
 export const refusedFor = (what: string): Refused => ({
   title: CW.staleTitle,
   line: CW.stale,
   what,
 });
 
-export type Change = Exclude<Outcome, 'ok' | 'fails'>;
+export type Change = Exclude<Outcome, 'ok' | 'notAllowed' | 'erased' | 'fails'>;
 
 export interface Refusal {
   review: Review;
@@ -970,6 +979,8 @@ export interface PasteStart {
   world: World;
   outcome: Outcome;
   refused: Refused | null;
+  load: 'ready' | 'loading' | 'failed';
+  erased: boolean;
 }
 
 const world = (): World => ({ plan: crewPlan(), entries: sample() });
@@ -984,6 +995,8 @@ function at(name: string, o: Partial<PasteStart> = {}): PasteStart {
     world: world(),
     outcome: 'ok',
     refused: null,
+    load: 'ready',
+    erased: false,
     ...o,
   };
 }
@@ -1004,6 +1017,8 @@ function stale(name: string, change: Change): PasteStart {
 }
 
 const STATES = {
+  loading: () => at('The page loading', { load: 'loading' }),
+  loadFailed: () => at('The roster did not load', { load: 'failed' }),
   box: () => at('The paste box'),
   nothing: () => at('An empty paste', { wrong: 'nothing' }),
   tooMany: () => at('230 lines, over the limit of 200', { text: LISTS.tooMany, wrong: 'tooMany' }),
@@ -1067,6 +1082,14 @@ const STATES = {
   staleShift: () => stale('Refused at Add: the shift was removed', 'shiftGone'),
   staleJob: () => stale('Refused at Add: the job was removed', 'jobGone'),
   staleMatch: () => stale('Refused at Add: a number joined the roster', 'match'),
+  notAllowed: () =>
+    at('Refused at Add: no longer allowed to manage staff', {
+      text: LISTS.crew,
+      review: asWaiters(readCrew(LISTS.crew)),
+      outcome: 'notAllowed',
+      refused: NOT_ALLOWED,
+    }),
+  erased: () => at('Refused at Add: the event’s staff details were erased', { erased: true }),
   failed: () =>
     at('Add: no answer came back', {
       text: LISTS.crew,
@@ -1110,7 +1133,9 @@ export const ROSTER_PASTE_PAGES: readonly { name: string; states: readonly DemoL
   },
   {
     name: 'The paste box',
-    states: (['box', 'nothing', 'tooMany', 'back', 'changed'] as const).map(link),
+    states: (
+      ['loading', 'loadFailed', 'box', 'nothing', 'tooMany', 'back', 'changed'] as const
+    ).map(link),
   },
   {
     name: 'Rows to check',
@@ -1140,6 +1165,12 @@ export const ROSTER_PASTE_PAGES: readonly { name: string; states: readonly DemoL
   },
   {
     name: 'Refused at Add, with the review kept',
-    states: (['stalePlaces', 'staleShift', 'staleJob', 'staleMatch', 'failed'] as const).map(link),
+    states: (
+      ['stalePlaces', 'staleShift', 'staleJob', 'staleMatch', 'notAllowed', 'failed'] as const
+    ).map(link),
+  },
+  {
+    name: 'Refused at Add, with the review gone',
+    states: (['erased'] as const).map(link),
   },
 ];

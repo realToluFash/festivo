@@ -1,3 +1,7 @@
+import type { PlatformOSType } from 'react-native';
+
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
+
 /** The run view (sc-1404, RunOfShow.dc.html on page e33): each track's planned and expected times, how far behind it runs, fixed times and their collisions. */
 export const RUN_EVENT = 'evt-wed-4';
 
@@ -53,6 +57,7 @@ export interface TrackView {
   now: readonly Row[];
   next: { item: RunItem; expected: string } | null;
   then: readonly Row[];
+  over: readonly Row[];
 }
 
 export const RW = {
@@ -71,6 +76,7 @@ export const RW = {
   alreadyStarted: 'This item has already started.',
   next: 'Next',
   then: 'Later',
+  over: 'Done and skipped',
   nothingNow: 'Nothing is on',
   nothingThen: 'Nothing after this.',
   allDone: 'Every item on this track is done.',
@@ -80,6 +86,13 @@ export const RW = {
   later: 'Move the clock on 5 min',
   demoOnly: 'Demo only: the clock stands still here, so this moves it on to show times recompute.',
 } as const;
+
+const ANDROID_TABLE_UP_TO = 1.3;
+
+/** A tablet's table gives way to Now, Next and Later from iOS's first accessibility size, and above 130% on Android (sc-210940). */
+export function stacksOnTablet(os: PlatformOSType, fontScale: number): boolean {
+  return os === 'android' ? fontScale > ANDROID_TABLE_UP_TO : atAccessibilitySizes(fontScale);
+}
 
 const DAY_STARTS = 5 * 60;
 const DAY = 24 * 60;
@@ -208,6 +221,15 @@ export function lastsOf(item: RunItem): string {
   return item.length == null ? RW.noLength : `${item.length} min`;
 }
 
+/** "Started 17:30 · planned 17:30 · 45 min", or the planned time and length alone for an item that never started. */
+export function ranLine(item: RunItem): string {
+  return [
+    item.started == null ? `Planned ${item.planned}` : `Started ${item.started}`,
+    ...(item.started == null ? [] : [`planned ${item.planned}`]),
+    lastsOf(item),
+  ].join(' · ');
+}
+
 /** The line under a track's table: "Next: Welcome speech at about 19:40. Next step: start it when it begins." */
 export function nextLine(view: TrackView, manage = true): string {
   if (view.figure.kind === 'done') return RW.allDone;
@@ -247,6 +269,7 @@ export function trackView(track: Track, clock: string): TrackView {
     now: rows.filter((row) => row.item.phase === 'now'),
     next: next == null ? null : { item: next, expected: clockOf(starts.get(next.id) ?? 0) },
     then: rows.filter((row) => row.item.phase === 'waiting' && row.item !== next),
+    over: rows.filter((row) => isOver(row.item)),
   };
 }
 
@@ -274,6 +297,29 @@ export function finishItem(run: Run, trackId: string, itemId: string): Run {
     phase: 'done',
     ended: run.clock,
   }));
+}
+
+/** What a press on a track did, said at the top of Now where the table's row would have stayed in place (sc-210940). */
+export interface Answer {
+  track: string;
+  words: string;
+  refused: boolean;
+}
+
+/** "First dance started 19:20", "First dance finished 19:40", or why Start was refused. */
+export function answerTo(run: Run, trackId: string, itemId: string): Answer | null {
+  if (run.refused != null) return { track: trackId, words: run.refused, refused: true };
+
+  const item = run.tracks
+    .find((track) => track.id === trackId)
+    ?.items.find((one) => one.id === itemId);
+
+  if (item?.phase === 'now' && item.started != null)
+    return { track: trackId, words: `${item.title} started ${item.started}`, refused: false };
+  if (item?.phase === 'done' && item.ended != null)
+    return { track: trackId, words: `${item.title} finished ${item.ended}`, refused: false };
+
+  return null;
 }
 
 export function later(run: Run, by: number): Run {
@@ -313,7 +359,13 @@ const HALL: readonly Plan[] = [
 ];
 
 const TERRACE: readonly Plan[] = [
-  ['photos', '17:30', 'Photographs on the lawn', 45, 'Sade Lawal'],
+  [
+    'photos',
+    '17:30',
+    'Family photographs with both sets of grandparents and the bridal party on the lawn',
+    45,
+    'Sade Lawal',
+  ],
   ['cocktails', '18:15', 'Cocktails at the bar', 45, 'Bola Ajayi'],
   ['sparklers', '21:50', 'Sparklers handed out', 10, 'Sade Lawal'],
 ];
@@ -500,7 +552,7 @@ export function runAt(raw: string | null | undefined): Run {
 
 export const RUN_BOARDS = (Object.keys(RUN_STATES) as RunStateName[]).map((state) => ({
   title: `Run view · ${RUN_STATES[state].name}`,
-  what: 'Tablet: one table per track. Phone: Now, Next, Later, one track at a time',
+  what: 'Tablet: one table per track; at the accessibility text sizes, and above 130% on Android, stacked as the phone with Done and skipped. Phone: Now, Next, Later, one track at a time',
   href: `/demo/run-view?state=${state}`,
 }));
 
