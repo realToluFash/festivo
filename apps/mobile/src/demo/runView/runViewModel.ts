@@ -1,7 +1,3 @@
-import type { PlatformOSType } from 'react-native';
-
-import { atAccessibilitySizes } from '../../layout/textSize.ts';
-
 /** The run view (sc-1404, RunOfShow.dc.html on page e33): each track's planned and expected times, how far behind it runs, fixed times and their collisions. */
 export const RUN_EVENT = 'evt-wed-4';
 
@@ -86,13 +82,6 @@ export const RW = {
   later: 'Move the clock on 5 min',
   demoOnly: 'Demo only: the clock stands still here, so this moves it on to show times recompute.',
 } as const;
-
-const ANDROID_TABLE_UP_TO = 1.3;
-
-/** A tablet's table gives way to Now, Next and Later from iOS's first accessibility size, and above 130% on Android (sc-210940). */
-export function stacksOnTablet(os: PlatformOSType, fontScale: number): boolean {
-  return os === 'android' ? fontScale > ANDROID_TABLE_UP_TO : atAccessibilitySizes(fontScale);
-}
 
 const DAY_STARTS = 5 * 60;
 const DAY = 24 * 60;
