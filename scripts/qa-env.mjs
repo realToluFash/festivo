@@ -3573,6 +3573,85 @@ function seeRemoteEmulator(tools, { again = false } = {}) {
   for (let i = 0; i < 20 && !emulatorOnline(tools); i++) spawnSync('sleep', ['0.25']);
 }
 
+// A dropped serial is announced again; once the ssh session ends nothing brings it back, so the
+// run stops. Patience is seconds on the clock, since one re-announce can itself take ten.
+export function keepAnnounced({
+  remote,
+  online,
+  announce,
+  session = () => true,
+  lost = () => {},
+  every = 1000,
+  patience = 20,
+  now = Date.now,
+  timers = globalThis,
+}) {
+  if (!remote) return () => {};
+  let busy = false;
+  let goneSince = null;
+  const give = (cause) => {
+    timers.clearInterval(timer);
+    lost(cause);
+  };
+  const timer = timers.setInterval(async () => {
+    if (busy) return;
+    if (online()) {
+      goneSince = null;
+      return;
+    }
+    if (!session()) return give('session');
+    goneSince ??= now();
+    if (now() - goneSince > patience * 1000) return give('silent');
+    busy = true;
+    try {
+      await announce();
+    } catch {
+      // the next tick tries again
+    } finally {
+      busy = false;
+    }
+  }, every);
+  return () => timers.clearInterval(timer);
+}
+
+export function lostSessionReason(hostName, port) {
+  return `the emulator on ${hostName} is gone: its ssh session, which forwards adb on ports ${port} and ${port + 1}, ended`;
+}
+
+export function silentEmulatorReason(hostName, seconds) {
+  return `the emulator on ${hostName} stopped answering adb for ${seconds} s while its ssh session stayed up: its own network dropped adb`;
+}
+
+function keepEmulatorReachable(
+  tools,
+  onAndroid,
+  { lost = (why) => console.error(`\n  ${why}`) } = {},
+) {
+  const host = onAndroid ? remoteHost() : null;
+  const patience = 20;
+  return keepAnnounced({
+    remote: Boolean(host),
+    online: () => emulatorOnline(tools),
+    announce: () => reannounceEmulator(tools),
+    session: () => unitState(`${CONFIG.project}-emulator`) === 'active',
+    patience,
+    lost: (cause) =>
+      lost(
+        cause === 'session'
+          ? lostSessionReason(host.name, CONFIG.emulatorPort)
+          : silentEmulatorReason(host.name, patience),
+      ),
+  });
+}
+
+export async function reannounceEmulator(
+  tools,
+  { announce = announceEmulator, restore = restoreReverses } = {},
+) {
+  announce(tools);
+  await restore((args) => adbOut(tools, args), reversedPorts(CONFIG.ports));
+}
+
 function emulatorSerial() {
   return `emulator-${CONFIG.emulatorPort}`;
 }
@@ -4989,6 +5068,9 @@ async function maestro(args) {
   // An emulator that went offline comes back with only the API port reversed.
   if (onAndroid) await reversePorts(androidTools());
 
+  const tools = onAndroid ? androidTools() : null;
+  const lost = new AbortController();
+  const stopKeeping = keepEmulatorReachable(tools, onAndroid, { lost: (why) => lost.abort(why) });
   const ok = await runAsync(
     maestroBin() ?? 'maestro',
     [
@@ -5003,8 +5085,10 @@ async function maestro(args) {
       cwd: root,
       env: maestroEnv(onAndroid),
       timeoutMs: maestroBudgetMs(1, driverStartupMs(onAndroid, remoteHost(), process.env)),
+      signal: lost.signal,
     },
   );
+  stopKeeping();
   await helper.close();
   spawnSync('sh', ['-c', `find "${out}" -mindepth 2 -name '*.png' -exec cp {} "${out}/" \\;`]);
   trimMaestroLogs(out, { failed: !ok });
@@ -6642,7 +6726,7 @@ export async function holdClocks(heard, work) {
 export const heldFor = (heard, now = Date.now()) =>
   (heard.heldMs ?? 0) + (heard.holdSince ? now - heard.holdSince : 0);
 
-export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
+export function runAsync(command, args, { cwd, env, timeoutMs, stall, signal }) {
   return new Promise((done) => {
     const child = spawn(command, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } });
     const stop = (why) => {
@@ -6672,7 +6756,10 @@ export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
         },
         Math.min(stall.ms, 10_000),
       );
+    const abort = () => stop(`lost its device (${signal.reason})`);
+    signal?.addEventListener('abort', abort, { once: true });
     const finish = (ok) => {
+      signal?.removeEventListener('abort', abort);
       clearInterval(timer);
       clearInterval(watchdog);
       done(ok);
@@ -6846,6 +6933,7 @@ async function batch(args) {
     const since = Date.now();
     const driverMs = driverStartupMs(onAndroid, remoteHost(), process.env);
     let failed = true;
+    const stopKeeping = keepEmulatorReachable(onAndroid ? androidTools() : null, onAndroid);
     try {
       const after = await runHeld(held, {
         begun,
@@ -6879,6 +6967,7 @@ async function batch(args) {
       failed = held.some((run) => !passed.has(runId(run)));
       return after;
     } finally {
+      stopKeeping();
       trimMaestroLogs(out, { since, failed });
     }
   };

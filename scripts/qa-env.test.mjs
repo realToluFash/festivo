@@ -175,6 +175,10 @@ import {
   remoteEmulatorScript,
   adbAnnouncement,
   shouldAnnounce,
+  keepAnnounced,
+  lostSessionReason,
+  silentEmulatorReason,
+  reannounceEmulator,
   pickPlayImage,
   missingRemoteTools,
   SSH_OPTIONS,
@@ -1463,6 +1467,18 @@ describe('the reverses a batch puts back', () => {
     expect(calls[0]).toEqual(['see', { again: true }]);
     expect(calls.slice(1)).toContainEqual(['reverse', 'tcp:13180', 'tcp:13180']);
   });
+
+  it('restores the reverses after every re-announce', async () => {
+    const order = [];
+    await reannounceEmulator(
+      { adb: 'adb', env: {} },
+      {
+        announce: () => order.push('announce'),
+        restore: async (_adb, ports) => order.push(['restore', ports.length > 0]),
+      },
+    );
+    expect(order).toEqual(['announce', ['restore', true]]);
+  });
 });
 
 describe('the Android SDK', () => {
@@ -2731,6 +2747,128 @@ describe('an emulator on another computer', () => {
       shouldAnnounce({ remote: false, online: ask('online', false), unit: ask('unit', 'active') }),
     ).toBe(false);
     expect(asked).toEqual([]);
+  });
+
+  it('is announced again, with its reverses, whenever adb drops it, and only when remote', async () => {
+    const timers = {
+      fn: null,
+      setInterval(fn) {
+        this.fn = fn;
+        return 7;
+      },
+      clearInterval(id) {
+        this.cleared = id;
+      },
+    };
+    let up = true;
+    let announced = 0;
+    const stop = keepAnnounced({
+      remote: true,
+      online: () => up,
+      announce: () => announced++,
+      timers,
+    });
+    timers.fn();
+    expect(announced).toBe(0);
+    up = false;
+    timers.fn();
+    expect(announced).toBe(1);
+    stop();
+    expect(timers.cleared).toBe(7);
+
+    const order = [];
+    let gone = true;
+    const slow = keepAnnounced({
+      remote: true,
+      online: () => !gone,
+      announce: async () => {
+        order.push('announce');
+        await Promise.resolve();
+        order.push('reverses');
+        gone = false;
+      },
+      timers,
+    });
+    timers.fn();
+    timers.fn();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(order).toEqual(['announce', 'reverses']);
+    slow();
+    const local = { setInterval: () => expect.unreachable() };
+    keepAnnounced({ remote: false, online: () => false, announce: () => {}, timers: local })();
+  });
+
+  it('is not announced again once its ssh session has ended, and the run is told why', () => {
+    const timers = {
+      setInterval(fn) {
+        this.fn = fn;
+        return 9;
+      },
+      clearInterval(id) {
+        this.cleared = id;
+      },
+    };
+    let announced = 0;
+    const told = [];
+    keepAnnounced({
+      remote: true,
+      online: () => false,
+      announce: () => announced++,
+      session: () => false,
+      lost: (cause) => told.push(cause),
+      timers,
+    });
+    timers.fn();
+    expect(announced).toBe(0);
+    expect(told).toEqual(['session']);
+    expect(timers.cleared).toBe(9);
+    expect(lostSessionReason('tolu-win', 5578)).toBe(
+      'the emulator on tolu-win is gone: its ssh session, which forwards adb on ports 5578 and 5579, ended',
+    );
+  });
+
+  it('stops the run once a serial stays gone while its ssh session is up', async () => {
+    const timers = {
+      setInterval(fn) {
+        this.fn = fn;
+        return 11;
+      },
+      clearInterval(id) {
+        this.cleared = id;
+      },
+    };
+    let up = false;
+    let announced = 0;
+    let clock = 0;
+    const told = [];
+    keepAnnounced({
+      remote: true,
+      online: () => up,
+      announce: async () => {
+        announced++;
+        clock += 10_000;
+      },
+      lost: (cause) => told.push(cause),
+      patience: 20,
+      now: () => clock,
+      timers,
+    });
+    await timers.fn();
+    up = true;
+    await timers.fn();
+    up = false;
+    await timers.fn();
+    await timers.fn();
+    await timers.fn();
+    expect(told).toEqual([]);
+    await timers.fn();
+    expect(announced).toBe(4);
+    expect(told).toEqual(['silent']);
+    expect(timers.cleared).toBe(11);
+    expect(silentEmulatorReason('tolu-win', 20)).toBe(
+      'the emulator on tolu-win stopped answering adb for 20 s while its ssh session stayed up: its own network dropped adb',
+    );
   });
 
   it('is found and stopped by its console port alone', () => {
@@ -5175,6 +5313,18 @@ describe('the time a Maestro run is given', () => {
     clearInterval(beat);
     expect(ok).toBe(true);
     expect(stall.stalled).toBeUndefined();
+  });
+
+  it('stops a run at once when its device is lost', async () => {
+    const lost = new AbortController();
+    const started = Date.now();
+    setTimeout(() => lost.abort('the emulator on host is gone'), 100);
+    const ok = await runAsync(process.execPath, ['-e', 'setInterval(() => {}, 1e3)'], {
+      timeoutMs: 60_000,
+      signal: lost.signal,
+    });
+    expect(ok).toBe(false);
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 });
 
