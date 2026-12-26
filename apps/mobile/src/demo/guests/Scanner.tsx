@@ -39,11 +39,15 @@ import type { ErasedList } from './DoorErased.ts';
 import { useRefusedArrivals } from './DoorRefusals.ts';
 import { RefusedArrivals } from './RefusedArrivals.tsx';
 import {
+  CAMERA_TOP,
+  FINDER_GAP,
+  HINT,
   NOW_AT,
   OFFLINE_SINCE,
   type ScanResult,
   type ScanState,
   type Scanned,
+  UPRIGHT_FINDER,
   erasedIn,
   isClosed,
   isOffline,
@@ -59,16 +63,17 @@ import {
   type DoorFrom,
   doorHref,
   type Told,
+  uprightFinderTop,
   wayOnOf,
 } from './ScanModel.ts';
 
 const SIDE_PANEL = 420;
 const UP_PANEL = 540;
-const CAMERA_TOP = 56;
-/** Over the camera the warning takes this much of the screen at most and scrolls inside, so large text leaves the viewfinder on it. */
+/** On a phone the warning takes this much of the screen at most and scrolls inside, so large text leaves the viewfinder on it. */
 const WARNING_MOST = 0.36;
 /** The held code the stand-in camera shows: a code holds nothing a camera could read out, so the drawn one is a pattern. */
 const HELD = 'K7Q2-M9XR';
+const UNDER_TOP = 10;
 
 function leave(from: DoorFrom, erased: ErasedList | null): void {
   if (router.canGoBack()) router.back();
@@ -391,7 +396,7 @@ function Viewfinder({ side, onRead, open }: { side: number; onRead: () => void; 
 
 function Hint() {
   return (
-    <Glass height={36} style={styles.hint}>
+    <Glass height={HINT} style={styles.hint}>
       <Text size={15} weight="semibold" accessible={false} style={styles.white}>
         {W.pointAtCode}
       </Text>
@@ -583,14 +588,27 @@ export function ScannerScreen({
       testID="scan.screen"
     >
       <CameraTop landscape={false} onBack={back} />
-      <View style={[styles.under, portrait && [styles.underWide, { top: insets.top + 10 }]]}>
+      <View
+        style={[
+          styles.under,
+          portrait && [
+            styles.underWide,
+            {
+              top: insets.top + UNDER_TOP,
+              maxHeight:
+                uprightFinderTop(height, insets.top) - insets.top - UNDER_TOP - tokens.spaceMd,
+            },
+          ],
+        ]}
+      >
         {showChip && <CountChip {...count} />}
         {strip}
         {panel == null && warning != null && (
           <ScrollView
             style={[
-              portrait ? styles.warnWide : styles.warn,
-              { maxHeight: Math.round(height * WARNING_MOST) },
+              portrait
+                ? styles.warnWide
+                : [styles.warn, { maxHeight: Math.round(height * WARNING_MOST) }],
             ]}
             alwaysBounceVertical={false}
           >
@@ -600,7 +618,11 @@ export function ScannerScreen({
       </View>
       {camera && (
         <View style={styles.room}>
-          <Viewfinder side={portrait ? 340 : 248} onRead={onRead} open={result == null} />
+          <Viewfinder
+            side={portrait ? UPRIGHT_FINDER : 248}
+            onRead={onRead}
+            open={result == null}
+          />
           {result == null && <Hint />}
         </View>
       )}
@@ -690,10 +712,10 @@ const styles = StyleSheet.create({
   },
   underWide: { position: 'absolute', right: tokens.spaceXxl, alignItems: 'flex-end' },
   warn: { alignSelf: 'stretch', flexGrow: 0 },
-  warnWide: { width: 380, flexGrow: 0 },
+  warnWide: { width: 380, flexGrow: 0, flexShrink: 1 },
   chip: { gap: 7, paddingLeft: tokens.spaceMd, paddingRight: 14 },
   hint: { paddingHorizontal: tokens.spaceLg },
-  room: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 },
+  room: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: FINDER_GAP },
   finder: { alignItems: 'center', justifyContent: 'center' },
   corner: { position: 'absolute', width: 42, height: 42, borderColor: tokens.colorInkOnDark },
   held: {

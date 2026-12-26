@@ -63,6 +63,17 @@ export function unsyncedOf(value: string | undefined): number {
 export const NOW_AT = '18:41';
 export const OFFLINE_SINCE = '18:31';
 
+export const CAMERA_TOP = 56;
+export const UPRIGHT_FINDER = 340;
+export const FINDER_GAP = 18;
+export const HINT = 36;
+
+/** Where the viewfinder starts on an upright iPad, centred with its hint in the room under the top bar. */
+export function uprightFinderTop(height: number, insetTop: number): number {
+  const top = insetTop + CAMERA_TOP;
+  return top + (height - top - UPRIGHT_FINDER - FINDER_GAP - HINT) / 2;
+}
+
 export interface Scanned {
   key: string;
   name: string;
