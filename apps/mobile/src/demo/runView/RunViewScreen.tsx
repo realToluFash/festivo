@@ -187,7 +187,7 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
               key={view.track.id}
               view={view}
               erased={run.erased}
-              narrow={kind === 'tabletPortrait'}
+              ownerUnder={manage && kind === 'tabletPortrait'}
               manage={manage}
               onStart={(item) => start(view.track.id, item)}
               onFinish={(item) => finish(view.track.id, item)}
@@ -261,14 +261,14 @@ function TrackTop({ view, erased }: { view: TrackView; erased: boolean }) {
 function TabletTrack({
   view,
   erased,
-  narrow,
+  ownerUnder,
   manage,
   onStart,
   onFinish,
 }: {
   view: TrackView;
   erased: boolean;
-  narrow: boolean;
+  ownerUnder: boolean;
   manage: boolean;
   onStart: (id: string) => void;
   onFinish: (id: string) => void;
@@ -281,18 +281,13 @@ function TabletTrack({
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        {RW.columns.slice(0, 4).map((column, index) => (
+        {RW.columns.slice(0, ownerUnder ? 3 : 4).map((column, index) => (
           <Text
             key={column}
             accessible={false}
             size={12}
             weight="semibold"
-            style={[
-              styles.secondary,
-              COLUMN[index] ?? styles.grow,
-              narrow && index === 1 && styles.lastsNarrow,
-              narrow && index === 3 && styles.ownerNarrow,
-            ]}
+            style={[styles.secondary, COLUMN[index] ?? styles.grow]}
           >
             {erased && index === 3 ? RW.role : column}
           </Text>
@@ -303,7 +298,7 @@ function TabletTrack({
         <TableRow
           key={row.item.id}
           row={row}
-          narrow={narrow}
+          ownerUnder={ownerUnder}
           manage={manage}
           onStart={onStart}
           onFinish={onFinish}
@@ -320,18 +315,20 @@ function TabletTrack({
 
 function TableRow({
   row,
-  narrow,
+  ownerUnder,
   manage,
   onStart,
   onFinish,
 }: {
   row: Row;
-  narrow: boolean;
+  ownerUnder: boolean;
   manage: boolean;
   onStart: (id: string) => void;
   onFinish: (id: string) => void;
 }) {
   const { item, second } = row;
+  const owner = ownerWords(item);
+  const unowned = item.owner == null && !item.ownerErased;
 
   return (
     <View style={[styles.row, item.phase === 'now' && styles.rowNow]}>
@@ -341,14 +338,7 @@ function TableRow({
         </Text>
         {second != null && <Second second={second} size={13} />}
       </View>
-      <Text
-        size={14}
-        style={[
-          styles.lastsCol,
-          narrow && styles.lastsNarrow,
-          item.length == null ? styles.none : styles.num,
-        ]}
-      >
+      <Text size={14} style={[styles.lastsCol, item.length == null ? styles.none : styles.num]}>
         {row.lasts}
       </Text>
       <View style={styles.grow}>
@@ -358,17 +348,17 @@ function TableRow({
             {row.before}
           </Text>
         )}
+        {ownerUnder && owner != null && (
+          <Text size={14} style={unowned ? styles.none : styles.secondary}>
+            {owner}
+          </Text>
+        )}
       </View>
-      <Text
-        size={14}
-        style={[
-          styles.ownerCol,
-          narrow && styles.ownerNarrow,
-          item.owner == null && !item.ownerErased && styles.none,
-        ]}
-      >
-        {ownerWords(item)}
-      </Text>
+      {!ownerUnder && (
+        <Text size={14} style={[styles.ownerCol, unowned && styles.none]}>
+          {owner}
+        </Text>
+      )}
       {manage && (
         <View style={styles.actCol}>
           <View>
@@ -692,11 +682,9 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.colorBorder,
   },
   rowNow: { backgroundColor: tokens.colorAccentTint, borderRadius: tokens.radiusSmall },
-  startsCol: { width: 144 },
+  startsCol: { width: 160 },
   lastsCol: { width: 104 },
-  lastsNarrow: { width: 72 },
   ownerCol: { width: 150 },
-  ownerNarrow: { width: 100 },
   actCol: { width: ACT_WIDTH, alignItems: 'flex-end' },
   itemLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   tag: {
