@@ -203,6 +203,19 @@ final class RunOfShowCardErasureTest extends ApiTestCase
         self::assertSame([], $this->linked($this->eventId));
     }
 
+    /** What stops a delivery the worker had already read when the erasure committed. */
+    #[Test]
+    public function aCardIsStillDueOnlyUntilItsEventIsErased(): void
+    {
+        $card = self::service(RunOfShowCard::class);
+        $payload = ['eventId' => $this->eventId, 'day' => '2030-11-14', 'place' => 'Ballroom'];
+        self::assertTrue($card->isStillDue($payload));
+
+        $this->erase();
+
+        self::assertFalse($card->isStillDue($payload));
+    }
+
     #[Test]
     public function aSendInProgressAsItIsErasedPutsNoLinkBackWhetherItGoesOrFails(): void
     {
