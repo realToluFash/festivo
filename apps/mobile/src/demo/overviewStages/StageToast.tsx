@@ -6,22 +6,28 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { glide } from '../../motion.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Words } from './StageMarks.tsx';
+import { JewelDisc, Words } from './StageMarks.tsx';
 import { BOARD } from './overviewStagesTokens.ts';
 
 const TICK_MS = 250;
 
-/** components/Toast.tsx's rules under the boards' drawing: a change to that toast's entrance, lifetime or hold belongs here too. */
+export const TOAST_WIDTH = 440;
+
+/** components/Toast.tsx's rules under the boards' drawing: a change to that toast's entrance, lifetime or hold belongs here too. With no Undo it says an Undo was refused, under a warning's mark. */
 export function StageToast({
   words,
   onUndo,
   onClose,
+  onHeight,
   bottom,
+  wide,
 }: {
   words: string;
-  onUndo: () => void;
+  onUndo: (() => void) | null;
   onClose: () => void;
+  onHeight: (height: number) => void;
   bottom: number;
+  wide: boolean;
 }) {
   const reduced = useReducedMotion();
   const [shown] = useState(() => new Animated.Value(0));
@@ -63,11 +69,16 @@ export function StageToast({
     }, TICK_MS);
 
     return () => clearInterval(timer);
-  }, []);
+  }, [words]);
 
   return (
     <Animated.View
-      style={[styles.toast, { bottom, opacity: shown, transform: [{ translateY: rise }] }]}
+      style={[
+        styles.toast,
+        wide ? styles.wide : styles.narrow,
+        { bottom, opacity: shown, transform: [{ translateY: rise }] },
+      ]}
+      onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
       onTouchStart={() => {
         held.current = true;
       }}
@@ -76,9 +87,13 @@ export function StageToast({
       }}
       testID="demo.overviewStages.toast"
     >
-      <View style={styles.tick}>
-        <Glyph name="tick" size={11} ink={tokens.colorInkOnDark} weight={3.2} />
-      </View>
+      {onUndo == null ? (
+        <JewelDisc jewel="topaz" glyph="warn" size={20} glyphSize={12} weight={2.8} />
+      ) : (
+        <View style={styles.tick}>
+          <Glyph name="tick" size={11} ink={tokens.colorInkOnDark} weight={3.2} />
+        </View>
+      )}
       <Words
         size={15}
         line={1.35}
@@ -89,22 +104,21 @@ export function StageToast({
       >
         {words}
       </Words>
-      <Pressable
-        onPress={() => {
-          onUndo();
-          onClose();
-        }}
-        style={({ pressed }) => [styles.undoTarget, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel="Undo"
-        testID="demo.overviewStages.toast.undo"
-      >
-        <View style={styles.undo}>
-          <Words size={15} line={1.2} weight="semibold" ink={tokens.colorInkOnDark}>
-            Undo
-          </Words>
-        </View>
-      </Pressable>
+      {onUndo != null && (
+        <Pressable
+          onPress={onUndo}
+          style={({ pressed }) => [styles.undoTarget, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Undo"
+          testID="demo.overviewStages.toast.undo"
+        >
+          <View style={styles.undo}>
+            <Words size={15} line={1.2} weight="semibold" ink={tokens.colorInkOnDark}>
+              Undo
+            </Words>
+          </View>
+        </Pressable>
+      )}
       <Pressable
         onPress={onClose}
         style={({ pressed }) => [styles.close, pressed && styles.pressed]}
@@ -119,10 +133,10 @@ export function StageToast({
 }
 
 const styles = StyleSheet.create({
+  narrow: { left: tokens.spaceXl, right: tokens.spaceXl },
+  wide: { alignSelf: 'center', width: TOAST_WIDTH },
   toast: {
     position: 'absolute',
-    left: tokens.spaceXl,
-    right: tokens.spaceXl,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,

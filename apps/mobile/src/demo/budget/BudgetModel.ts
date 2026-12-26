@@ -22,6 +22,7 @@ import {
   HEADS_IF_ALL_COME,
   LINES,
   type Line,
+  EVERY_STATE_CEILINGS,
   type LinkState,
   NOW_TIME,
   OPENED,
@@ -70,6 +71,7 @@ export const BUDGET_STATES = [
   'refused_currency',
   'refused_plan',
   'ceiling_categories_only',
+  'ceiling_every_state',
   'ceiling_live_set',
   'ceiling_live_changed',
   'ceiling_live_cleared',
@@ -1122,6 +1124,8 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
       return refused('plan');
     case 'ceiling_categories_only':
       return { ...base, ceilings: { ...CEILINGS, whole: null } };
+    case 'ceiling_every_state':
+      return { ...base, ceilings: EVERY_STATE_CEILINGS };
     case 'ceiling_live_set':
       return { ...base, ceilings: { ...CEILINGS, whole: null }, ceilingLive: 'set' };
     case 'ceiling_live_changed':

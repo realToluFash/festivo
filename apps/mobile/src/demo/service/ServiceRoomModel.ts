@@ -9,6 +9,26 @@ export const COURSE = 'Mains';
 export const COURSE_NUMBER = 3;
 export const BEHIND_AFTER = 20;
 
+/** The minute a room is seen at and the course it is on. */
+export interface Sitting {
+  now: string;
+  asOf: string;
+  course: string;
+  number: number;
+  /** How many courses the meal has and when this one was fired, where they are not the first sample's. */
+  line?: { of: number; since: string };
+}
+
+export const SITTING: Sitting = { now: NOW, asOf: AS_OF, course: COURSE, number: COURSE_NUMBER };
+
+const DINNER: Sitting = {
+  now: '21:20',
+  asOf: '21:18',
+  course: 'Main course',
+  number: 2,
+  line: { of: 3, since: '21:09' },
+};
+
 export type Word =
   'behind' | 'choice' | 'serve' | 'tray' | 'kitchen' | 'notHere' | 'notFired' | 'served';
 
@@ -598,11 +618,11 @@ export function notStartedRoom(): RoomTable[] {
   }));
 }
 
-export function alertsOf(tables: readonly RoomTable[]): Alert[] {
+export function alertsOf(tables: readonly RoomTable[], now = NOW): Alert[] {
   const out: Alert[] = [];
   for (const t of tables)
     for (const r of openRequests(t))
-      if (r.kind !== 'moment' && openFor(r) >= 5)
+      if (r.kind !== 'moment' && openFor(r, now) >= 5)
         out.push({
           id: `request-${r.id}`,
           kind: 'request',
@@ -642,12 +662,12 @@ export function alertsOf(tables: readonly RoomTable[]): Alert[] {
 export type View = 'going' | 'plan' | 'list';
 export type Strip = 'connected' | 'offline' | 'notStarted';
 
-export function stripLine(strip: Strip): string {
+export function stripLine(strip: Strip, sitting = SITTING): string {
   switch (strip) {
     case 'connected':
-      return `Connected · up to date at ${NOW}`;
+      return `Connected · up to date at ${sitting.now}`;
     case 'offline':
-      return `No connection · as of ${AS_OF}`;
+      return `No connection · as of ${sitting.asOf}`;
     case 'notStarted':
       return 'Not started yet';
   }
@@ -680,6 +700,7 @@ export const ROOM_STATES = [
   'offline',
   'loading',
   'runOutPlan',
+  'weddingDinner',
 ] as const;
 
 export type RoomStateName = (typeof ROOM_STATES)[number];
@@ -718,7 +739,29 @@ export const ROOM_STATE_WHAT: Record<RoomStateName, string> = {
   loading: 'Loading',
   runOutPlan:
     'Chicken run out (sc-59384): tables 3, 9, 12 and 14 read Waiting for a choice; held guests add no wait toward Behind, so table 9 is not Behind and Section B is Behind on table 8',
+  weddingDinner:
+    'The event overview’s dinner (sc-190512): the main course at 21:20, fired at 21:09, with one request open 5 min and no table Behind',
 };
+
+const NOT_AT_DINNER = [10, 15, 16];
+
+/** The wedding as its Overview has it at 21:20: 118 covers with nine guests not here yet, eleven minutes into the main course, so nothing has waited long enough to be Behind, and one request opened at 21:15. */
+function dinnerRoom(): RoomTable[] {
+  return room()
+    .filter((t) => !NOT_AT_DINNER.includes(t.n))
+    .map((t) => ({
+      ...t,
+      wait: t.wait == null ? null : Math.min(t.wait, 11),
+      seats: t.seats.map((s) => ({
+        ...s,
+        ...(t.n === 14 && s.n > 6 ? { dish: null, state: 'Not here yet' as const } : {}),
+        owed: s.owed.filter((o) => !o.reason.startsWith('Sent back')),
+      })),
+      requests: t.requests
+        .filter((r) => r.closed != null || t.n === 3)
+        .map((r) => (r.closed == null ? { ...r, opened: '21:15' } : r)),
+    }));
+}
 
 const WAITING_FOR_CHOICE = [3, 9, 12, 14];
 
@@ -743,6 +786,9 @@ export interface Room {
   noDone: string[];
   refused: string;
   say: string;
+  sitting: Sitting;
+  /** How it’s going is drawn on its own sample, so a room that is not that sample does not offer it. */
+  going: boolean;
 }
 
 function withTable(tables: RoomTable[], n: number, f: (t: RoomTable) => RoomTable): RoomTable[] {
@@ -775,6 +821,8 @@ export function roomSeed(name: RoomStateName): Room {
     noDone: [],
     refused: '',
     say: '',
+    sitting: SITTING,
+    going: true,
   };
   const t9 = { ...base, open: 9 };
   switch (name) {
@@ -862,6 +910,8 @@ export function roomSeed(name: RoomStateName): Room {
             : t,
         ),
       };
+    case 'weddingDinner':
+      return { ...base, tables: dinnerRoom(), sitting: DINNER, going: false };
   }
 }
 
@@ -870,7 +920,8 @@ export function tableOf(r: Room, n: number | null): RoomTable | undefined {
 }
 
 export function requestsInOrder(r: Room, t: RoomTable): Request[] {
-  const open = [...openRequests(t)].sort((a, b) => openFor(b) - openFor(a));
+  const { now } = r.sitting;
+  const open = [...openRequests(t)].sort((a, b) => openFor(b, now) - openFor(a, now));
   const first = open.find((q) => q.id === r.first);
   return first == null ? open : [first, ...open.filter((q) => q !== first)];
 }
@@ -893,7 +944,7 @@ export function closeCard(r: Room): Room {
 }
 
 export function goToTable(r: Room, alertId: string): Room {
-  const a = alertsOf(r.tables).find((x) => x.id === alertId);
+  const a = alertsOf(r.tables, r.sitting.now).find((x) => x.id === alertId);
   if (a == null) return r;
   return { ...openPanel(r, a.table), first: a.request ?? null };
 }
@@ -945,7 +996,7 @@ export function done(r: Room, id: string): Room {
   }
   let tables = withRequest(r.tables, id, (x) => ({
     ...x,
-    closed: { outcome: 'Done', by: r.viewer, at: NOW },
+    closed: { outcome: 'Done', by: r.viewer, at: r.sitting.now },
   }));
   if (q.kind === 'plate' && q.plate != null && q.seat != null) {
     const { seat: n, plate } = q;
@@ -974,7 +1025,7 @@ export function decline(r: Room): Room {
     declining: null,
     tables: withRequest(r.tables, id, (x) => ({
       ...x,
-      closed: { outcome: 'Declined', by: r.viewer, at: NOW, reason: r.reason.trim() },
+      closed: { outcome: 'Declined', by: r.viewer, at: r.sitting.now, reason: r.reason.trim() },
     })),
     say: `Declined. ${q.words}`,
   };

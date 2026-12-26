@@ -1,4 +1,5 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -6,6 +7,7 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,6 +16,8 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { type Anchor, anchorUnder } from '../../components/Summary.tsx';
+import { TitleCap } from '../../components/Text.tsx';
+import { PageTitleDrawn, useTitleCap } from '../../components/Title.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import {
@@ -29,13 +33,25 @@ import { AREA_WORDS } from '../events/EventsWords.ts';
 import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import type { Open } from './StageCards.tsx';
-import { BarWords, Dots, Mark, type StageGlyph } from './StageMarks.tsx';
-import { type PageAction, pageActions } from './overviewStagesRules.ts';
+import { BarWords, Dots, Mark, type StageGlyph, Words, useMarkSize } from './StageMarks.tsx';
+import { NAME_AS_TITLE, NO_ROOM_KEPT, capUnderName, roomKept } from './overviewStagesFit.ts';
+import { LARGER_TEXT, type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
 import type { StageSample } from './overviewStagesSample.ts';
-import { BOARD } from './overviewStagesTokens.ts';
+import { BOARD, JEWELS } from './overviewStagesTokens.ts';
 
 const LINE_SHOWS_AFTER = 96;
 const END_SETTLES_MS = 400;
+const FOOT_FADE = 112;
+/** The page shows through for this far above the dark bar and no further, and its last card can be scrolled this far clear of it. */
+export const BAR_FADE = 6;
+const BAR_CLEAR = 16;
+
+/** The area a reader cannot read is left out of the sidebar, the bar of areas and More. */
+function hiddenArea(reader: Reader): AreaKey | undefined {
+  if (!reader.budget) return 'budget';
+
+  return reader.seating ? undefined : 'seating';
+}
 
 export interface StageFrameProps {
   event: StageSample;
@@ -43,11 +59,15 @@ export interface StageFrameProps {
   now: Date;
   atEnd: boolean;
   loading: boolean;
+  /** How many times the page has been loaded again: each gives back the room kept for a message. */
+  loads: number;
   /** Whether the cover is on the page, so that its line can take its place once it has gone up. */
   covered: boolean;
   onRetry: () => void;
   open: Open;
-  toast: ReactNode;
+  /** The dark bar, and how far up from the page's foot its top stands: the page ends above it. */
+  bar: ReactNode;
+  barTop: number | null;
   children: ReactNode;
 }
 
@@ -57,10 +77,12 @@ export function StageFrame({
   now,
   atEnd,
   loading,
+  loads,
   covered,
   onRetry,
   open,
-  toast,
+  bar,
+  barTop,
   children,
 }: StageFrameProps) {
   const { layout } = useShell();
@@ -71,6 +93,19 @@ export function StageFrame({
   const phone = layout === 'phone';
   const side = phone ? tokens.spaceXxl : tokens.space5xl;
   const foot = tabBarFoot(insets.bottom);
+  const without = hiddenArea(event.reader);
+  const reach = barTop == null ? null : barTop + BAR_FADE;
+  const room = phone ? foot + PHONE_TAB_BAR + tokens.sizeHit : tokens.space6xl;
+  const asked = reach == null ? room : Math.max(room, reach + BAR_CLEAR);
+  const [kept, setKept] = useState({ loads, room: asked });
+  const held = roomKept(kept.loads === loads ? kept.room : NO_ROOM_KEPT, asked);
+  const { fontScale } = useWindowDimensions();
+  const title = useTitleCap(`overviewStages|${event.name}`, NAME_AS_TITLE);
+  const cap = capUnderName(fontScale, title.cap);
+
+  if (kept.loads !== loads || kept.room !== held) setKept({ loads, room: held });
+
+  useFocusEffect(useCallback(() => () => setKept((was) => ({ ...was, room: NO_ROOM_KEPT })), []));
 
   useEffect(() => {
     if (!atEnd) return undefined;
@@ -95,33 +130,47 @@ export function StageFrame({
           paddingHorizontal: side,
         }}
       >
-        <TopBar back={layout !== 'landscape'} canView={event.canView} open={open} />
+        <TopBar back={layout !== 'landscape'} reader={event.reader} open={open} />
       </View>
-      {layout === 'portrait' && <AreaStrip onArea={onArea} />}
+      {layout === 'portrait' && <AreaStrip without={without} onArea={onArea} />}
       {event.offlineAsOf != null && (
         <OfflineBand asOf={event.offlineAsOf} side={side} onRetry={onRetry} />
       )}
-      <View style={styles.grow}>
-        <ScrollView
-          ref={scroll}
-          style={styles.grow}
-          contentContainerStyle={{
-            paddingTop: tokens.spaceSm,
-            paddingHorizontal: side,
-            paddingBottom: phone ? foot + PHONE_TAB_BAR + tokens.sizeHit : tokens.space6xl,
-          }}
-          onScroll={({ nativeEvent }) => setPast(nativeEvent.contentOffset.y > LINE_SHOWS_AFTER)}
-          scrollEventThrottle={16}
-          showsVerticalScrollIndicator={false}
-          testID="demo.overviewStages.page"
-        >
-          {children}
-        </ScrollView>
-        {phone && covered && past && <CoverLine event={event} />}
-      </View>
+      <PageTitleDrawn.Provider value={title.onDrawn}>
+        <TitleCap.Provider value={cap}>
+          <View style={styles.grow}>
+            <ScrollView
+              ref={scroll}
+              style={styles.grow}
+              contentContainerStyle={{
+                paddingTop: tokens.spaceSm,
+                paddingHorizontal: side,
+                paddingBottom: held,
+              }}
+              onScroll={({ nativeEvent }) =>
+                setPast(nativeEvent.contentOffset.y > LINE_SHOWS_AFTER)
+              }
+              onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}
+              scrollEventThrottle={16}
+              showsVerticalScrollIndicator={false}
+              testID="demo.overviewStages.page"
+            >
+              {children}
+            </ScrollView>
+            {phone && covered && past && <CoverLine event={event} />}
+          </View>
+        </TitleCap.Provider>
+      </PageTitleDrawn.Provider>
+      {reach != null ? (
+        <View
+          style={[styles.fade, styles.fadeUnderBar, { height: reach }]}
+          testID="demo.overviewStages.underBar"
+        />
+      ) : (
+        phone && <View style={styles.fade} pointerEvents="none" />
+      )}
       {phone && (
         <>
-          <View style={styles.fade} pointerEvents="none" />
           <EventBar
             bottom={foot}
             at={AREA_WORDS.overview}
@@ -133,11 +182,11 @@ export function StageFrame({
             onClose={() => setMore(false)}
             area="overview"
             onArea={onArea}
-            without={undefined}
+            without={without}
           />
         </>
       )}
-      {toast}
+      <TitleCap.Provider value={cap}>{bar}</TitleCap.Provider>
     </View>
   );
 
@@ -153,7 +202,7 @@ export function StageFrame({
           area="overview"
           onArea={onArea}
           badge={null}
-          without={undefined}
+          without={without}
           loading={loading}
           behind={undefined}
         />
@@ -170,7 +219,7 @@ const PAGE_ACTION: Record<PageAction, { glyph: GlyphName; label: string }> = {
   duplicate: { glyph: 'copy', label: 'Duplicate' },
 };
 
-function TopBar({ back, canView, open }: { back: boolean; canView: boolean; open: Open }) {
+function TopBar({ back, reader, open }: { back: boolean; reader: Reader; open: Open }) {
   const actions = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
 
@@ -226,7 +275,7 @@ function TopBar({ back, canView, open }: { back: boolean; canView: boolean; open
         at={at}
         opener={actions}
         onClose={() => setAt(null)}
-        items={pageActions(canView).map((action) => ({
+        items={pageActions(reader).map((action) => ({
           ...PAGE_ACTION[action],
           onPress: () => open(action),
           testID: `demo.overviewStages.menu.${action}`,
@@ -269,19 +318,23 @@ function RoundButton({
 
 const STRIP_GLYPH: Partial<Record<AreaKey, StageGlyph>> = { seating: 'seat', messages: 'request' };
 
-function AreaStrip({ onArea }: { onArea: (area: AreaKey) => void }) {
-  const strip = useRef<ScrollViewInstance>(null);
-
+/** The app's bar of areas on an upright iPad: one strip that scrolls, with no arrow. */
+function AreaStrip({
+  without,
+  onArea,
+}: {
+  without: AreaKey | undefined;
+  onArea: (area: AreaKey) => void;
+}) {
   return (
     <View style={styles.strip}>
       <ScrollView
-        ref={strip}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.stripRow}
         accessibilityRole="tablist"
       >
-        {AREAS.map((area) => {
+        {AREAS.filter((area) => area !== without).map((area) => {
           const on = area === 'overview';
           const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
           const glyph: StageGlyph = STRIP_GLYPH[area] ?? AREA_GLYPH[area];
@@ -304,15 +357,6 @@ function AreaStrip({ onArea }: { onArea: (area: AreaKey) => void }) {
           );
         })}
       </ScrollView>
-      <Pressable
-        onPress={() => strip.current?.scrollToEnd({ animated: true })}
-        style={({ pressed }) => [styles.round, styles.stripNext, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel="More areas"
-        testID="demo.overviewStages.area.next"
-      >
-        <Glyph name="chevron" size={18} ink={tokens.colorInk} weight={2} />
-      </Pressable>
     </View>
   );
 }
@@ -320,15 +364,36 @@ function AreaStrip({ onArea }: { onArea: (area: AreaKey) => void }) {
 function CoverLine({ event }: { event: StageSample }) {
   const words = event.pills.slice(0, event.stage === 'day' ? 1 : 2).map((pill) => pill.word);
 
+  const height = useMarkSize(tokens.sizeHit);
+  const mark = useMarkSize(24);
+
   return (
-    <View style={styles.line} testID="demo.overviewStages.line">
-      <View style={styles.lineMark} />
-      <BarWords size={15} weight="bold" style={styles.lineName}>
+    <View
+      style={[styles.line, { height }]}
+      accessible
+      accessibilityLabel={[event.name, ...words].join(', ')}
+      testID="demo.overviewStages.line"
+    >
+      <View style={[styles.lineMark, { width: mark, height: mark }]} />
+      <Words
+        size={15}
+        weight="bold"
+        numberOfLines={1}
+        maxFontSizeMultiplier={LARGER_TEXT}
+        style={styles.lineName}
+      >
         {event.name}
-      </BarWords>
-      <BarWords size={13} weight="medium" ink={tokens.colorInkSecondary} style={styles.lineWords}>
+      </Words>
+      <Words
+        size={13}
+        weight="medium"
+        ink={tokens.colorInkSecondary}
+        numberOfLines={1}
+        maxFontSizeMultiplier={LARGER_TEXT}
+        style={styles.lineWords}
+      >
         {words.join(' · ')}
-      </BarWords>
+      </Words>
     </View>
   );
 }
@@ -339,10 +404,7 @@ function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRe
   useReadOut(words);
 
   return (
-    <View
-      style={[styles.band, { paddingLeft: side, paddingRight: side - tokens.spaceXs }]}
-      testID="demo.overviewStages.offline"
-    >
+    <View style={[styles.band, { paddingHorizontal: side }]} testID="demo.overviewStages.offline">
       <Glyph name="wifiOff" size={16} ink={tokens.colorInkOnDark} weight={2.4} />
       <BarWords
         size={14}
@@ -362,7 +424,7 @@ function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRe
         testID="demo.overviewStages.offline.retry"
       >
         <View style={styles.bandPill}>
-          <BarWords size={14} weight="semibold" ink={tokens.colorInkOnDark}>
+          <BarWords size={14} weight="semibold" ink={JEWELS.topaz[0]}>
             Try again
           </BarWords>
         </View>
@@ -425,13 +487,11 @@ const styles = StyleSheet.create({
   },
   stripRow: { alignItems: 'center', gap: tokens.spaceHair },
   stripOn: { backgroundColor: tokens.colorCard, boxShadow: BOARD.shadowChosen },
-  stripNext: { borderWidth: 1, borderColor: tokens.colorBorder },
   line: {
     position: 'absolute',
     left: 0,
     right: 0,
     top: 0,
-    height: tokens.sizeHit,
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceMd,
@@ -441,8 +501,6 @@ const styles = StyleSheet.create({
     backgroundColor: BOARD.colorPage,
   },
   lineMark: {
-    width: 24,
-    height: 24,
     borderRadius: tokens.radiusSmall,
     backgroundColor: tokens.coverParty,
     backgroundImage: BOARD.coverMark,
@@ -463,14 +521,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: tokens.spaceLg,
     borderRadius: tokens.spaceXl,
-    backgroundColor: BOARD.colorBandPill,
+    backgroundColor: tokens.colorCard,
   },
   fade: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    height: 112,
+    height: FOOT_FADE,
     backgroundImage: BOARD.footFade,
   },
+  fadeUnderBar: { backgroundImage: BOARD.barFade },
 });

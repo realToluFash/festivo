@@ -1,10 +1,16 @@
-import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View, type ViewStyle, useWindowDimensions } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { Glyph } from '../../components/Glyph.tsx';
+import { TitleCap } from '../../components/Text.tsx';
+import { CappedWholeWords, usePageTitleDrawn } from '../../components/Title.tsx';
 import type { CoverLayout } from '../../components/TodayCover.tsx';
+import { titleSize } from '../../layout/textSize.ts';
+import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useMarkSize, useTextScale, Words } from './StageMarks.tsx';
+import { NAME_AS_TITLE } from './overviewStagesFit.ts';
 import { coverIsStacked } from './overviewStagesRules.ts';
 import type { Pill, PillMark, StageSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
@@ -55,15 +61,75 @@ function shapeStyle({ round, flatSide, sun, bar, seen, ...box }: Shape): ViewSty
 }
 
 const ON_COVER = tokens.colorInkOnDark;
-const NAME_LINES = 3;
 
+/** The cover says the whole name, however long: nothing is cut. A phone on the day keeps to the name and its status; date, time and venue are a press away, in About this event. */
 export function StageCover({ event, layout }: { event: StageSample; layout: CoverLayout }) {
   const stacked = coverIsStacked(useTextScale());
   const phone = layout === 'phone';
   const across = layout === 'landscape' && !stacked;
   const day = event.stage === 'day';
   const shapes = SHAPES[across ? 'across' : phone && day ? 'day' : 'tall'];
-  const place = day ? event.venue : `${event.when} · ${event.venue}`;
+  const place = [event.when, event.venue].filter((part) => part != null).join(' · ');
+  const asTitle = useAccessibilitySizes();
+  const { fontScale } = useWindowDimensions();
+  const drawn = usePageTitleDrawn();
+  const [room, setRoom] = useState(0);
+  const name = asTitle ? (
+    <View onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.width)}>
+      <TitleCap.Provider value={titleSize(NAME_AS_TITLE, fontScale)}>
+        <CappedWholeWords
+          size={NAME_AS_TITLE}
+          room={room}
+          breakAfterHyphens
+          line={1.15}
+          weight="bold"
+          onDrawn={drawn}
+          accessible
+          accessibilityRole="header"
+          style={styles.nameAsTitle}
+        >
+          {event.name}
+        </CappedWholeWords>
+      </TitleCap.Provider>
+    </View>
+  ) : (
+    <Words
+      size={across ? 26 : 24}
+      line={1.15}
+      weight="bold"
+      ink={ON_COVER}
+      tracking={-0.02}
+      accessible
+      accessibilityRole="header"
+      style={across && styles.grow}
+    >
+      {event.name}
+    </Words>
+  );
+  const pills = (
+    <View style={[styles.pills, across && styles.pillsAcross]}>
+      {event.pills.map((pill) => (
+        <CoverPill key={pill.word} pill={pill} />
+      ))}
+      {event.asOf != null && (
+        <Words
+          size={13}
+          weight="medium"
+          ink={ON_COVER}
+          figures
+          accessible
+          style={phone ? styles.asOfEnd : styles.asOf}
+        >
+          {`As of ${event.asOf}`}
+        </Words>
+      )}
+    </View>
+  );
+  const where = (
+    <Words size={16} weight="medium" ink={ON_COVER} accessible style={across && styles.clear}>
+      {place}
+    </Words>
+  );
 
   return (
     <View style={styles.shadow}>
@@ -79,53 +145,35 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
           <View key={index} style={shapeStyle(shape)} />
         ))}
         <View style={[styles.shade, across && styles.shadeAcross]} />
-        <View style={[styles.words, across && styles.grow]}>
-          <Words
-            size={across ? 26 : 24}
-            line={1.15}
-            weight="bold"
-            ink={ON_COVER}
-            tracking={-0.02}
-            accessible
-            accessibilityRole="header"
-            {...(day ? { numberOfLines: NAME_LINES } : {})}
-            style={!day && styles.name}
-          >
-            {event.name}
-          </Words>
-          {phone && !day && (
-            <>
-              <Words size={15} weight="semibold" ink={ON_COVER} accessible>
-                {event.when}
-              </Words>
-              <Words size={15} ink={ON_COVER} accessible>
-                {event.venue}
-              </Words>
-            </>
-          )}
-          {!phone && (
-            <Words size={16} weight="medium" ink={ON_COVER} accessible>
-              {place}
-            </Words>
-          )}
-        </View>
-        <View style={[styles.pills, across && styles.pillsAcross]}>
-          {event.pills.map((pill) => (
-            <CoverPill key={pill.word} pill={pill} />
-          ))}
-          {event.asOf != null && (
-            <Words
-              size={13}
-              weight="medium"
-              ink={ON_COVER}
-              figures
-              accessible
-              style={phone ? styles.asOfEnd : styles.asOf}
-            >
-              {`As of ${event.asOf}`}
-            </Words>
-          )}
-        </View>
+        {across ? (
+          <>
+            <View style={[styles.lineAcross, styles.clear]}>
+              {name}
+              {pills}
+            </View>
+            {where}
+          </>
+        ) : (
+          <>
+            <View style={styles.words}>
+              {name}
+              {phone && !day && (
+                <>
+                  <Words size={15} weight="semibold" ink={ON_COVER} accessible>
+                    {event.when}
+                  </Words>
+                  {event.venue != null && (
+                    <Words size={15} ink={ON_COVER} accessible>
+                      {event.venue}
+                    </Words>
+                  )}
+                </>
+              )}
+              {!phone && where}
+            </View>
+            {pills}
+          </>
+        )}
       </View>
     </View>
   );
@@ -176,6 +224,7 @@ function CoverMark({ mark }: { mark: PillMark }) {
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  nameAsTitle: { color: ON_COVER, letterSpacing: NAME_AS_TITLE * -0.02 },
   shadow: { borderRadius: BOARD.radiusCover, boxShadow: BOARD.coverShadow },
   cover: {
     borderRadius: BOARD.radiusCover,
@@ -193,23 +242,23 @@ const styles = StyleSheet.create({
   uprightDay: { gap: tokens.spaceMd },
   across: {
     minHeight: 92,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceXxl,
+    justifyContent: 'center',
+    gap: 3,
     paddingVertical: 18,
     paddingHorizontal: tokens.space3xl,
   },
+  lineAcross: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxl },
+  clear: { marginRight: 150 },
   shade: { ...StyleSheet.absoluteFill, backgroundImage: BOARD.coverShade },
   shadeAcross: { backgroundImage: BOARD.coverShadeAcross },
   words: { gap: tokens.spaceHair },
-  name: { marginBottom: tokens.spaceHair },
   pills: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: tokens.spaceSm,
   },
-  pillsAcross: { marginRight: 150 },
+  pillsAcross: { flexShrink: 0, flexWrap: 'nowrap' },
   pill: {
     minHeight: 28,
     flexDirection: 'row',
