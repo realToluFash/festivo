@@ -501,10 +501,9 @@ function Row({
         {row.arrival != null && (
           <p className="ci-here">
             <Glyph name="tick" size={16} weight={3} />
-            {t('checkIn.arrivedAtBy', {
-              time: clock(row.arrival.at),
-              name: row.arrival.by ?? '',
-            })}
+            {row.arrival.by == null
+              ? t('checkIn.arrivedAt', { time: clock(row.arrival.at) })
+              : t('checkIn.arrivedAtBy', { time: clock(row.arrival.at), name: row.arrival.by })}
           </p>
         )}
         {failed && (

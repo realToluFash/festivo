@@ -197,6 +197,11 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $serviceAttributionErasedAt = null;
 
+    /** Set by the fixed retention run (sc-210692): nobody is linked to its arrivals or walk-ins, and ErasedDoorAttributionListener keeps later ones so. */
+    // @mago-expect analysis:unused-property DoorAttributionEraser and ErasedDoorAttributionListener own this field through DBAL.
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $doorAttributionErasedAt = null;
+
     /** Set once a guest data run has erased every guest's details (sc-210687); erasing one guest on request never sets it. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $guestDetailsErasedAt = null;

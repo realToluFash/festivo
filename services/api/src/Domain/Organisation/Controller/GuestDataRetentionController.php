@@ -109,6 +109,7 @@ final readonly class GuestDataRetentionController
             'staffing' => $event->staffing,
             'service' => $event->service,
             'serviceReport' => $event->serviceReport,
+            'door' => $event->door,
         ];
 
         return [

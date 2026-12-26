@@ -19,6 +19,8 @@ export interface RunEvent {
   /** Who did what during its service (sc-207713), staff data as well, and whether How service went has a report of it to download. */
   service: boolean;
   serviceReport: boolean;
+  /** Who recorded its arrivals and added its walk-ins (sc-210692), staff data as well, which no export holds. */
+  door: boolean;
 }
 
 export interface GuestDataRun {
@@ -72,7 +74,8 @@ function asRunEvent(raw: unknown): RunEvent | null {
     typeof raw.guests !== 'boolean' ||
     typeof raw.staffing !== 'boolean' ||
     typeof raw.service !== 'boolean' ||
-    typeof raw.serviceReport !== 'boolean'
+    typeof raw.serviceReport !== 'boolean' ||
+    typeof raw.door !== 'boolean'
   )
     return null;
 
@@ -85,6 +88,7 @@ function asRunEvent(raw: unknown): RunEvent | null {
     staffing: raw.staffing,
     service: raw.service,
     serviceReport: raw.serviceReport,
+    door: raw.door,
   };
 }
 

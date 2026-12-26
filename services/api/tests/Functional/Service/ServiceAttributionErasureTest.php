@@ -257,10 +257,10 @@ final class ServiceAttributionErasureTest extends ServiceTestCase
             $lines = Str\split($body, "\n\n");
             $at = Iter\search(Vec\keys($lines), static fn (int $key): bool => Str\starts_with($lines[$key], '· Owambe')) ?? self::fail('Owambe is not named');
             self::assertStringEndsWith('· Staff data', $lines[$at]);
-            self::assertSame($this->line('serviceReport'), $lines[$at + 1], $address);
-            self::assertStringEndsWith('/app/events/' . $this->event->getId()->toRfc4122() . '/how-service-went', $lines[$at + 2]);
+            self::assertSame([$this->line('doorGone'), $this->line('serviceReport')], [$lines[$at + 1], $lines[$at + 2]], $address);
+            self::assertStringEndsWith('/app/events/' . $this->event->getId()->toRfc4122() . '/how-service-went', $lines[$at + 3]);
             self::assertMatchesRegularExpression('/^· Earlier, ended .+ · Guest and staff data$/u', $lines[$at - 1], 'nothing of a report is said of the event with none due');
-            self::assertSame([$this->line('whatMixed'), $this->line('whatStaffService')], [$lines[$at + 3], $lines[$at + 4]]);
+            self::assertSame([$this->line('whatMixed'), $this->line('whatStaffService')], [$lines[$at + 4], $lines[$at + 5]]);
             self::assertStringNotContainsString($this->line('noServiceReport'), $body);
             self::assertSame('owner@ire.events' === $address, Str\contains($body, '/app/settings/data-and-control/export'), $address);
             self::assertSame('bisi@ire.events' === $address, Str\contains($body, 'ask an owner of Ìrè Events to export all data'), $address);

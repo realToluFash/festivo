@@ -234,6 +234,13 @@ and nothing fails if it does not:
 - a statement for it joins `SOURCES` in `ServiceAttributionErasureTest`;
 - a new field naming a person in a service answer joins `ACTORS` or `ROSTERED` in `ServiceTaps`.
 
+It also erases who recorded each arrival and who added each walk-in (sc-210692).
+`DoorAttributionEraser` clears `guests.arrived_by_id`, and `guests.added_by_id` on a walk-in
+alone, and sets `events.door_attribution_erased_at`. The arrival, its time and the walk-in mark
+stay, and so does who added a guest to the list. `ErasedDoorAttributionListener` keeps a late
+arrival or walk-in with nobody on it. No archive holds these names, so a run of them alone
+never mentions **Export all data**.
+
 ## Audit
 
 One call, through `Auditor::record()`. It picks up the request's correlation id and IP

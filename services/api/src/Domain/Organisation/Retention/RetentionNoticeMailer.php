@@ -14,7 +14,7 @@ use Psl\Iter;
 use Psl\Str;
 use Psl\Vec;
 
-/** `retention_notice` (sc-30194): each Owner and Admin, a week before a run with events in it, told its instant in their own zone, its events, and how to hold one back; off Enterprise, that none can be and how to export each list first (sc-150569). It says what of each event goes, and how an Owner keeps the staff records first (sc-206777). */
+/** `retention_notice` (sc-30194): each Owner and Admin, a week before a run with events in it, told its instant in their own zone, its events, and how to hold one back; off Enterprise, that none can be and how to export each list first (sc-150569). It says what of each event goes, and how an Owner keeps the staff records first (sc-206777), which hold nothing of the door (sc-210692). */
 final readonly class RetentionNoticeMailer
 {
     public function __construct(
@@ -32,7 +32,11 @@ final readonly class RetentionNoticeMailer
         $guests = Iter\any($events, static fn (RunEvent $event): bool => $event->guests);
         $staff = Iter\any($events, static fn (RunEvent $event): bool => $event->isStaff());
         $staffing = Iter\any($events, static fn (RunEvent $event): bool => $event->staffing);
-        $whatStaff = Iter\any($events, static fn (RunEvent $event): bool => $event->service) ? 'retentionNotice.whatStaffService' : 'retentionNotice.whatStaff';
+        $whatStaff = match (true) {
+            Iter\any($events, static fn (RunEvent $event): bool => $event->service) => ['retentionNotice.whatStaffService'],
+            $staffing => ['retentionNotice.whatStaff'],
+            default => [],
+        };
         [$subject, $when] = match (true) {
             !$staff => ['retentionNotice.subject', 'retentionNotice.when'],
             $guests => ['retentionNotice.subjectMixed', 'retentionNotice.whenMixed'],
@@ -63,11 +67,11 @@ final readonly class RetentionNoticeMailer
                 }, $locale, [
                     '{event}' => $event->name,
                     '{day}' => $this->userMailer->day($event->endedAt, $administrator, $locale, year: true),
-                ]), ...$this->serviceReport($event, $locale)]),
+                ]), ...$event->door ? [$this->userMailer->line('retentionNotice.doorGone', $locale)] : [], ...$this->serviceReport($event, $locale)]),
                 ...Vec\map(match (true) {
                     !$staff => ['retentionNotice.what'],
-                    $guests => ['retentionNotice.whatMixed', $whatStaff, 'retentionNotice.gone'],
-                    default => [$whatStaff, 'retentionNotice.gone'],
+                    $guests => ['retentionNotice.whatMixed', ...$whatStaff, 'retentionNotice.gone'],
+                    default => [...$whatStaff, 'retentionNotice.gone'],
                 }, fn (string $key): string => $this->userMailer->line($key, $locale)),
                 ...$holdable
                     ? [$this->userMailer->line('retentionNotice.hold', $locale, $instant), $settings . '/delete-guest-data']

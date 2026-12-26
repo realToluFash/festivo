@@ -43,6 +43,7 @@ import {
   REASON_MOST,
   type RefusalWords,
   cardOf,
+  doorWords,
   dueWords,
   holdRefusalWords,
   isFixed,
@@ -336,7 +337,14 @@ function Loaded({
           <NextRun
             run={page.nextRun.events}
             linesOf={(event) =>
-              fixed ? [ended(event), dueWords(t, event), ...reportWords(t, event)] : [ended(event)]
+              fixed
+                ? [
+                    ended(event),
+                    dueWords(t, event),
+                    ...doorWords(t, event),
+                    ...reportWords(t, event),
+                  ]
+                : [ended(event)]
             }
             busy={busy}
             onHold={

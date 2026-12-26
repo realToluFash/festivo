@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\Retention;
 
 use App\Domain\Organisation\Retention\Model\RunEvent;
+use App\Domain\Staff\Erasure\DoorAttributionEraser;
 use App\Domain\Staff\Erasure\ServiceAttributionEraser;
 use App\Domain\Staff\Erasure\StaffingEraser;
 use App\Entity\GuestDataRetention;
@@ -18,7 +19,7 @@ use Doctrine\DBAL\Types\Types;
 use Psl\Type;
 use Psl\Vec;
 
-/** Which events a run takes (sc-30194): those whose end plus the period is at or before its instant, less any held back, and only while a guest of theirs, or on the fixed period their staffing (sc-206777) or who did what during service (sc-207713), is still to erase. A deleted one is left to its purge. */
+/** Which events a run takes (sc-30194): those whose end plus the period is at or before its instant, less any held back, and only while a guest of theirs, or on the fixed period their staffing (sc-206777), who did what during service (sc-207713) or who recorded arrivals at the door (sc-210692), is still to erase. A deleted one is left to its purge. */
 final readonly class RunEvents
 {
     private const string UNHELD = 'NOT EXISTS (SELECT 1 FROM guest_data_holds h WHERE h.event_id = e.id)';
@@ -37,6 +38,7 @@ final readonly class RunEvents
             self::GUESTS,
             $fixed ? StaffingEraser::LEFT_TO_ERASE : 'FALSE',
             $fixed ? ServiceAttributionEraser::LEFT_TO_ERASE : 'FALSE',
+            $fixed ? DoorAttributionEraser::LEFT_TO_ERASE : 'FALSE',
             'e.organisation_id = :organisation AND e.closes_at <= :cutoff',
             ['organisation' => $organisation->getId()->toRfc4122(), 'cutoff' => self::cutoff($periodDays, $runAt)],
             ['cutoff' => Types::DATETIME_IMMUTABLE],
@@ -50,9 +52,10 @@ final readonly class RunEvents
             'e.id IN (:guests) AND ' . self::GUESTS,
             'e.id IN (:staffing) AND ' . StaffingEraser::LEFT_TO_ERASE,
             'e.id IN (:service) AND ' . ServiceAttributionEraser::LEFT_TO_ERASE,
+            'e.id IN (:door) AND ' . DoorAttributionEraser::LEFT_TO_ERASE,
             'e.id IN (:any)',
             self::ids($retention),
-            ['guests' => ArrayParameterType::STRING, 'staffing' => ArrayParameterType::STRING, 'service' => ArrayParameterType::STRING, 'any' => ArrayParameterType::STRING],
+            ['guests' => ArrayParameterType::STRING, 'staffing' => ArrayParameterType::STRING, 'service' => ArrayParameterType::STRING, 'door' => ArrayParameterType::STRING, 'any' => ArrayParameterType::STRING],
         );
     }
 
@@ -72,6 +75,12 @@ final readonly class RunEvents
     public function serviceDue(GuestDataRetention $retention, DateTimeImmutable $runAt): array
     {
         return $retention->hasFixedPeriod() ? $this->due($retention, $retention->getRunServiceEventIds(), $runAt, ServiceAttributionEraser::LEFT_TO_ERASE) : [];
+    }
+
+    /** @return list<string> the events its notice named for who recorded arrivals at the door with any left to erase, on the same terms */
+    public function doorDue(GuestDataRetention $retention, DateTimeImmutable $runAt): array
+    {
+        return $retention->hasFixedPeriod() ? $this->due($retention, $retention->getRunDoorEventIds(), $runAt, DoorAttributionEraser::LEFT_TO_ERASE) : [];
     }
 
     /**
@@ -98,14 +107,15 @@ final readonly class RunEvents
         );
     }
 
-    /** @return array{guests: list<string>, staffing: list<string>, service: list<string>, any: list<string>} */
+    /** @return array{guests: list<string>, staffing: list<string>, service: list<string>, door: list<string>, any: list<string>} */
     private static function ids(GuestDataRetention $retention): array
     {
         $guests = $retention->getRunEventIds();
         $staffing = $retention->getRunStaffingEventIds();
         $service = $retention->getRunServiceEventIds();
+        $door = $retention->getRunDoorEventIds();
 
-        return ['guests' => $guests, 'staffing' => $staffing, 'service' => $service, 'any' => Vec\unique([...$guests, ...$staffing, ...$service])];
+        return ['guests' => $guests, 'staffing' => $staffing, 'service' => $service, 'door' => $door, 'any' => Vec\unique([...$guests, ...$staffing, ...$service, ...$door])];
     }
 
     /**
@@ -114,21 +124,21 @@ final readonly class RunEvents
      *
      * @return list<RunEvent>
      */
-    private function events(string $guests, string $staffing, string $service, string $where, array $parameters, array $types): array
+    private function events(string $guests, string $staffing, string $service, string $door, string $where, array $parameters, array $types): array
     {
         $unheld = self::UNHELD;
         $rows = $this->connection->fetchAllAssociative(
             <<<SQL
-                SELECT due.id, due.name, due.closes_at, due.guests, due.staffing, due.service,
+                SELECT due.id, due.name, due.closes_at, due.guests, due.staffing, due.service, due.door,
                        EXISTS (SELECT 1 FROM service_runs r WHERE r.event_id = due.id) AS service_report
                 FROM (
-                    SELECT e.id, e.name, e.closes_at, COALESCE({$guests}, FALSE) AS guests, COALESCE({$staffing}, FALSE) AS staffing, COALESCE({$service}, FALSE) AS service
+                    SELECT e.id, e.name, e.closes_at, COALESCE({$guests}, FALSE) AS guests, COALESCE({$staffing}, FALSE) AS staffing, COALESCE({$service}, FALSE) AS service, COALESCE({$door}, FALSE) AS door
                     FROM   events e
                     WHERE  {$where} AND {$unheld}
                       AND  e.deleted_at IS NULL
                       AND  e.closes_at IS NOT NULL
                 ) due
-                WHERE  due.guests OR due.staffing OR due.service
+                WHERE  due.guests OR due.staffing OR due.service OR due.door
                 ORDER BY due.closes_at, due.name, due.id
                 SQL,
             $parameters,
@@ -143,6 +153,7 @@ final readonly class RunEvents
             Type\bool()->coerce($row['staffing']),
             Type\bool()->coerce($row['service']),
             Type\bool()->coerce($row['service_report']),
+            Type\bool()->coerce($row['door']),
         ));
     }
 

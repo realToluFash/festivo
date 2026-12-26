@@ -818,4 +818,19 @@ class Guest
 
         return true;
     }
+
+    public function hasDoorAttribution(): bool
+    {
+        return null !== $this->arrivedBy || ($this->walkIn && null !== $this->addedBy);
+    }
+
+    /** Names nobody at the door any more, and keeps the arrival, its time, and who added a guest to the list. */
+    public function clearDoorAttribution(): void
+    {
+        $this->arrivedBy = null;
+
+        if ($this->walkIn) {
+            $this->addedBy = null;
+        }
+    }
 }

@@ -93,7 +93,7 @@ final class AccountRemovalTest extends ApiTestCase
         'erased or handed over by its own class' => ['account_deletions.roster', 'assistant_interactions.resources', 'assistant_interactions.tools_offered', 'assistant_tool_calls.arguments', 'contracts.billing_contacts'],
         'kept on its own clock' => ['audit_entries.changes', 'unsent_deletions.subject_ids', 'notification_items.lines'],
         'ids of guests, events or messages' => [
-            'guest_data_exports.record_ids', 'guest_data_retentions.run_event_ids', 'guest_data_retentions.run_service_event_ids', 'guest_data_retentions.run_staffing_event_ids', 'guest_erasures.event_ids', 'guest_erasures.guest_ids',
+            'guest_data_exports.record_ids', 'guest_data_retentions.run_door_event_ids', 'guest_data_retentions.run_event_ids', 'guest_data_retentions.run_service_event_ids', 'guest_data_retentions.run_staffing_event_ids', 'guest_erasures.event_ids', 'guest_erasures.guest_ids',
             'guest_imports.created', 'guest_messages.chosen_guest_ids', 'seat_proposals.left_over', 'seat_proposals.stamps', 'seating_arrangement_saves.versions', 'service_items.waiting_guests',
             'service_replacements.plates', 'service_steps.subjects', 'support_cancellations.record',
         ],
