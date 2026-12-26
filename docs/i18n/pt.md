@@ -1246,3 +1246,9 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   o fim do prazo de restauro e «sob forma codificada» para os dados de
   contacto conservados para impedir novos envios. A ligação aponta para o
   «Aviso de privacidade».
+
+- **Colar uma lista da equipa** (sc-210740). A atribuição comum chama-se
+  «Função e turno para todos». Use «indicativo» para o número de telefone.
+  Se a lista da equipa mudar, confirme que não foi adicionada nenhuma pessoa.
+  Se a ligação cair, indique que se pode voltar a clicar em «Adicionar»
+  sem alterar nada.

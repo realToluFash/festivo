@@ -1281,3 +1281,7 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
   event without a report, say that there is no report to download and that the
   staff names will still be erased. When a paused tray has no waiter name, use
   “The tray is paused”. Use “Someone” in service history where a name is unavailable.
+
+- **Pasting a crew list** (sc-210740). A roster conflict confirms that nobody was
+  added. When the connection drops, the outcome is unconfirmed. Tell the organiser
+  to retry the same list without edits and explain that nobody will be added twice.

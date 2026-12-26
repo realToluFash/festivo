@@ -1306,3 +1306,9 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   coordonnées conservées afin de bloquer les envois, et « Avis de confidentialité »
   pour le lien vers la notice. Dans la confirmation et l’e-mail, nommez le
   « journal de sécurité » pour désigner la trace des actions dans Soirely.
+
+- **Coller une liste du personnel** (sc-210740). L’affectation commune s’intitule
+  « Fonction et service pour tous ». Pour le téléphone, utilisez « indicatif ».
+  Si la liste du personnel a changé, confirmez que personne n’a été ajouté.
+  Si la connexion a été coupée, invitez à cliquer de nouveau sur « Ajouter »
+  sans rien modifier.
