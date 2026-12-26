@@ -748,7 +748,7 @@ describe('Staff rates once the event’s staffing is erased (sc-206777)', () => 
   async function refusedIn(key: string | null): Promise<HTMLElement> {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe(REFUSED);
-    expect(document.activeElement).toBe(alert);
+    await waitFor(() => expect(document.activeElement).toBe(alert));
     const form = alert.closest<HTMLElement>('.srt-editor') as HTMLElement;
     if (key != null) expect(form.closest(`[data-srt="${key}"]`)).not.toBeNull();
     expect(form.querySelectorAll('input, select')).toHaveLength(0);

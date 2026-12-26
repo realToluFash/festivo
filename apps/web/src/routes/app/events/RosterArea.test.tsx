@@ -2562,7 +2562,7 @@ describe('The Roster once the event’s staffing is erased (sc-206777)', () => {
 
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toBe('Not saved. This event’s staff details were erased.');
-      expect(document.activeElement).toBe(alert);
+      await waitFor(() => expect(document.activeElement).toBe(alert));
       const refused = screen.getByRole('complementary', {
         name: way === 'Add' ? 'Add a person' : 'Edit',
       });

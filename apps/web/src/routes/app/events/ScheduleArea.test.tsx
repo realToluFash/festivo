@@ -2608,7 +2608,7 @@ describe('The Schedule once the event’s staffing is erased (sc-206777)', () =>
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('Not saved. This event’s staff details were erased.');
-    expect(document.activeElement).toBe(alert);
+    await waitFor(() => expect(document.activeElement).toBe(alert));
     const form = screen.getByRole('complementary', { name: 'Edit item' });
     expect(form.querySelectorAll('input, select, textarea')).toHaveLength(0);
     expect(form.textContent).not.toMatch(/Bisi|Ebele|Speeches/u);
