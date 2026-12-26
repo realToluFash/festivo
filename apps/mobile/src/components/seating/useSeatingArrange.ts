@@ -46,7 +46,6 @@ interface SentName {
 const UNTYPED: SectionName = { typed: null, tried: null };
 const ADDED_SECTION = 'section';
 
-/** The key a section's form keeps its refusal under. */
 export const sectionField = (id: string | null) =>
   id == null ? ADDED_SECTION : `${ADDED_SECTION}.${id}`;
 
@@ -100,7 +99,6 @@ export function useSeatingArrange({
   const [sectionName, setSectionName] = useState(UNTYPED);
   const triedName = useRef(sectionName.tried);
   const sentNames = useRef(new Map<string, SentName>());
-  /** The section whose form just closed, which its list brings into view once. */
   const [backToSection, setBackToSection] = useState<string | null>(null);
   const [refusals, setRefusals] = useState<Record<string, { words: string }>>({});
   const system = seating?.measurementSystem ?? 'metric';
