@@ -1209,3 +1209,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   termine el plazo de restauración, y «en forma codificada» para los datos
   de contacto que se conservan para impedir nuevos envíos. El enlace lleva
   al «Aviso de privacidad».
+
+- **Pegar una lista del personal** (sc-210740). Use «Puesto y turno para todos»
+  para la asignación común y «prefijo internacional» para el teléfono. Si cambia
+  la lista del personal, confirme que no se ha añadido a nadie. Si se pierde la
+  conexión, indique que se puede pulsar Añadir de nuevo sin cambiar nada.
