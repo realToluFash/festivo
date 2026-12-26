@@ -199,7 +199,7 @@ export function useStartsAt(
   }, [list, resets]);
   useEffect(() => {
     const { index, atEnd } = start;
-    if (index == null && !atEnd) return undefined;
+    if ((index == null || index < 0) && !atEnd) return undefined;
     const waits = SETTLES_MS.map((ms) =>
       setTimeout(() => {
         if (touched.current) return;
