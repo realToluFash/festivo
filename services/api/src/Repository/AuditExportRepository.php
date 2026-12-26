@@ -11,16 +11,66 @@ use App\Enum\AuditExportStatus;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
+use Psl\Json;
+use Psl\Str;
+use Psl\Type;
 use Symfony\Component\Uid\Uuid;
 
 /** @extends ServiceEntityRepository<AuditExport> */
 final class AuditExportRepository extends ServiceEntityRepository
 {
+    private const int PAGE = 1_000;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, AuditExport::class);
+    }
+
+    /** How many entries match and, above `$above` and up to `$most`, which: one statement, so both are the same entries. Call it in the transaction that then saves the export `$id` names. */
+    public function keepMatching(Uuid $id, AuditFilter $filter, int $above, int $most): int
+    {
+        [$condition, $parameters, $types] = $filter->condition();
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement('SET CONSTRAINTS fk_audit_export_page_export DEFERRED');
+
+        return Type\int()->coerce($connection->fetchOne(
+            Str\format(<<<'SQL'
+                WITH matching AS MATERIALIZED (
+                    SELECT a.id, a.occurred_at, (ROW_NUMBER() OVER (ORDER BY a.occurred_at DESC, a.id DESC) - 1) / :size AS page
+                    FROM   audit_entries a
+                    WHERE  %s
+                ), counted AS (
+                    SELECT COUNT(*) AS entries FROM matching
+                ), kept AS (
+                    INSERT INTO audit_export_pages (export_id, page, entry_ids)
+                    SELECT :export, m.page, jsonb_agg(m.id ORDER BY m.occurred_at DESC, m.id DESC)
+                    FROM   matching m
+                    CROSS  JOIN counted c
+                    WHERE  c.entries > :above
+                      AND  c.entries <= :most
+                    GROUP  BY m.page
+                )
+                SELECT entries FROM counted
+                SQL, $condition),
+            [...$parameters, 'export' => $id, 'size' => self::PAGE, 'above' => $above, 'most' => $most],
+            [...$types, 'export' => 'uuid', 'size' => ParameterType::INTEGER, 'above' => ParameterType::INTEGER, 'most' => ParameterType::INTEGER],
+        ));
+    }
+
+    /** @return ?list<string> the ids of the entries kept on that page, null past the last */
+    public function findKept(AuditExport $export, int $page): ?array
+    {
+        $ids = $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT entry_ids FROM audit_export_pages WHERE export_id = :export AND page = :page',
+            ['export' => $export->getId(), 'page' => $page],
+            ['export' => 'uuid', 'page' => ParameterType::INTEGER],
+        );
+
+        return false === $ids ? null : Json\typed(Type\string()->coerce($ids), Type\vec(Type\string()));
     }
 
     public function findOneIn(Organisation $organisation, string $id): ?AuditExport
@@ -119,16 +169,26 @@ final class AuditExportRepository extends ServiceEntityRepository
     }
 
     /**
+     * Finished either way, it no longer needs the entries it kept.
+     *
      * @param array<string, int|string|DateTimeImmutable> $more
      * @param array<string, string>                       $moreTypes
      */
     private function claimFinish(AuditExport $export, string $sql, AuditExportStatus $status, DateTimeImmutable $at, array $more = [], array $moreTypes = []): bool
     {
-        $claimed = $this->getEntityManager()->getConnection()->executeStatement(
-            $sql,
-            [...$more, 'status' => $status->value, 'at' => $at, 'id' => $export->getId()->toRfc4122(), 'preparing' => AuditExportStatus::Preparing->value],
-            [...$moreTypes, 'at' => Types::DATETIME_IMMUTABLE],
-        );
+        $claimed = $this->getEntityManager()->getConnection()->transactional(static function (Connection $connection) use ($export, $sql, $status, $at, $more, $moreTypes): int|string {
+            $claimed = $connection->executeStatement(
+                $sql,
+                [...$more, 'status' => $status->value, 'at' => $at, 'id' => $export->getId()->toRfc4122(), 'preparing' => AuditExportStatus::Preparing->value],
+                [...$moreTypes, 'at' => Types::DATETIME_IMMUTABLE],
+            );
+
+            if (1 === $claimed) {
+                $connection->executeStatement('DELETE FROM audit_export_pages WHERE export_id = :id', ['id' => $export->getId()->toRfc4122()]);
+            }
+
+            return $claimed;
+        });
 
         $this->getEntityManager()->refresh($export);
 

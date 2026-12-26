@@ -269,6 +269,12 @@ The second is a refund Paddle refused. `PaymentRefunds` writes the entry for the
 approval before it asks Paddle, removes that entry, whatever its age, if Paddle refuses, and
 records the refusal as an entry of its own.
 
+A prepared export holds exactly the entries it counted (sc-211662). One statement counts them and
+keeps their ids in `audit_export_pages`, because entries are stamped to the second and one can be
+saved after a later one, so no instant says which were counted. The ids go once the file is ready
+or the export has failed. An export makes no file when either exception has deleted an entry it
+counted: its tries fail, and the person asks again.
+
 Every state change records who, what, when and from where — **including changes made by a
 support agent**. An agent action that is not audited is indistinguishable from a breach.
 

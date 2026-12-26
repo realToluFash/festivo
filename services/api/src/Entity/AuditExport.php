@@ -51,7 +51,7 @@ class AuditExport implements PreparedFile
     #[ORM\Column(type: Types::STRING, length: 20)]
     private string $locale;
 
-    /** The asker's zone when they asked, which the From and To days are read in on every try. */
+    /** The asker's zone when they asked, which the From and To days were read in. */
     #[ORM\Column(type: Types::STRING, length: 64)]
     private string $zone;
 
@@ -72,9 +72,9 @@ class AuditExport implements PreparedFile
     private ?DateTimeImmutable $readyAt = null;
 
     /** @param array<string, string> $filters */
-    public function __construct(Organisation $organisation, User $askedBy, DateTimeImmutable $askedAt, string $format, array $filters, int $entries, string $locale, string $zone)
+    public function __construct(Organisation $organisation, User $askedBy, DateTimeImmutable $askedAt, string $format, array $filters, int $entries, string $locale, string $zone, ?Uuid $id = null)
     {
-        $this->id = Uuid::v7();
+        $this->id = $id ?? Uuid::v7();
         $this->organisation = $organisation;
         $this->askedBy = $askedBy;
         $this->askedAt = $askedAt;

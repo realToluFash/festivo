@@ -72,6 +72,8 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -897,6 +899,89 @@ final class AuditLogTest extends ApiTestCase
         self::assertSame([null, 10_001], Iter\last($exported)?->getChanges()['rows']);
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function formats(): iterable
+    {
+        yield 'CSV' => ['csv'];
+        yield 'JSON Lines' => ['jsonl'];
+    }
+
+    #[Test]
+    #[DataProvider('formats')]
+    public function aPreparedExportHoldsExactlyTheEntriesItCountedThoughOthersShareItsSecond(string $format): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $admin = $this->member('julien@ire.events', 'Julien Moreau');
+        $this->join($organisation, $admin, SeededRole::Admin);
+        $byOwner = Iter\count(Vec\filter($this->entries($organisation), static fn (AuditEntry $entry): bool => AuditType::isListed($entry->getAction()) && true === $entry->getActorId()?->equals($owner->getId())));
+        $this->bulk($organisation, $owner, 9_999 - $byOwner);
+        $asked = new DateTimeImmutable('2026-12-26T10:00:00Z');
+        self::mockTime($asked);
+        $this->entry($organisation, 'event.updated', $owner, '2026-12-26T10:00:00Z', target: 'First in the second');
+        $this->entry($organisation, 'event.updated', $owner, '2026-12-26T10:00:00Z', target: 'Second in the second');
+        $this->entry($organisation, 'event.updated', $admin, '2026-12-26T09:59:00Z', target: 'Outside the filter');
+        $this->signIn($owner);
+        $recorded = 0;
+        self::serviceById('event_dispatcher', EventDispatcherInterface::class)->addListener(KernelEvents::RESPONSE, function () use ($organisation, $owner, &$recorded): void {
+            self::service(EntityManagerInterface::class)->getConnection()->executeStatement("UPDATE audit_entries SET occurred_at = '2026-12-26 10:00:00' WHERE action = :action", ['action' => AuditType::EXPORTED]);
+
+            foreach (['2026-12-26T10:00:00Z' => 'Late in the second', '2026-12-26T10:00:01Z' => 'A second later', '2026-12-26T09:59:58Z' => 'Stamped before, saved after'] as $at => $target) {
+                $this->entry($organisation, 'event.updated', $owner, $at, target: $target);
+                ++$recorded;
+            }
+        });
+
+        $this->client->request('POST', $this->path($organisation, 'exports'), server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['format' => $format, 'person' => $owner->getId()->toRfc4122()]));
+
+        self::assertResponseStatusCodeSame(202);
+        self::assertSame(3, $recorded);
+        $answered = Type\shape(['id' => Type\string(), 'count' => Type\int()], true)->coerce(Json\decode((string) $this->client->getResponse()->getContent()));
+        self::assertSame(10_001, $answered['count']);
+        $own = Iter\first(Vec\filter($this->entries($organisation), static fn (AuditEntry $entry): bool => AuditType::EXPORTED === $entry->getAction())) ?? self::fail('no export entry');
+        self::assertSame([null, 10_001], $own->getChanges()['rows']);
+
+        $this->signIn($owner);
+        $this->client->request('POST', $this->path($organisation, 'exports/' . $answered['id'] . '/download'));
+        self::assertResponseStatusCodeSame(200);
+        $file = $this->client->getInternalResponse()->getContent();
+        self::assertCount('csv' === $format ? 10_002 : 10_001, Str\split(Str\trim($file), "\n"));
+        self::assertSame(1, \substr_count($file, 'First in the second'));
+        self::assertSame(1, \substr_count($file, 'Second in the second'));
+
+        foreach (['Outside the filter', 'Late in the second', 'A second later', 'Stamped before, saved after', AuditType::EXPORTED] as $left) {
+            self::assertStringNotContainsString($left, $file);
+        }
+
+        self::assertSame(0, self::service(EntityManagerInterface::class)->getConnection()->fetchOne('SELECT COUNT(*) FROM audit_export_pages'), 'what it kept goes once its file is made');
+    }
+
+    #[Test]
+    public function anExportWhoseKeptEntriesAreNotAllThereMakesNoFile(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $export = $this->preparing($organisation, $owner, 2, new DateTimeImmutable('-1 hour'));
+        self::service(EntityManagerInterface::class)->getConnection()->executeStatement('DELETE FROM audit_export_pages');
+
+        self::service(AuditExports::class)->prepare($export);
+
+        self::assertSame([AuditExportStatus::Failed, 3], $this->triesOf($export));
+        self::assertNull($export->getFileKey());
+    }
+
+    #[Test]
+    public function anExportOneOfWhoseEntriesWasDeletedAfterItWasCountedMakesNoFile(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $this->entry($organisation, 'event.updated', $owner, '-2 hours', target: 'Deleted after the count');
+        $export = $this->preparing($organisation, $owner, 2, new DateTimeImmutable('-1 hour'));
+        self::assertSame(1, self::service(EntityManagerInterface::class)->getConnection()->executeStatement("DELETE FROM audit_entries WHERE action = 'event.updated'"));
+
+        self::service(AuditExports::class)->prepare($export);
+
+        self::assertSame([AuditExportStatus::Failed, 3], $this->triesOf($export));
+        self::assertNull($export->getFileKey());
+    }
+
     #[Test]
     public function aPreparedExportsMemoryToPrepareAndToDownloadDoesNotGrowWithItsRows(): void
     {
@@ -1024,7 +1109,8 @@ final class AuditLogTest extends ApiTestCase
         $asked = new DateTimeImmutable('2026-11-20T10:00:00Z');
         self::mockTime($asked);
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
-        $export = $this->preparing($organisation, $owner, 1, $asked, ['type' => 'not.a.type']);
+        $export = $this->preparing($organisation, $owner, 1, $asked);
+        self::service(EntityManagerInterface::class)->getConnection()->executeStatement('DELETE FROM audit_export_pages');
         $logger = new RecordingLogger();
 
         self::mockTime($asked->modify('+5 minutes'));
@@ -1078,10 +1164,10 @@ final class AuditLogTest extends ApiTestCase
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
         $this->entry($organisation, 'event.updated', $owner, '2026-11-09T12:00:00Z', target: 'the 10th in Kiritimati, the 9th in UTC');
         $this->entry($organisation, 'event.updated', $owner, '2026-11-10T12:00:00Z', target: 'the 11th in Kiritimati, the 10th in UTC');
-        $this->entry($organisation, 'event.updated', $owner, '2026-11-10T09:30:00Z', target: 'recorded after it was asked');
         $asked = new DateTimeImmutable('2026-11-10T09:00:00Z');
         self::mockTime($asked);
         $export = $this->preparing($organisation, $owner, 1, $asked, ['from' => '2026-11-10', 'to' => '2026-11-10'], 'Pacific/Kiritimati', $asked, 'jsonl');
+        $this->entry($organisation, 'event.updated', $owner, '2026-11-09T12:00:00Z', target: 'recorded after it was asked');
         $user = self::service(EntityManagerInterface::class)->find(User::class, $owner->getId()) ?? self::fail('gone');
         $user->setTimezone('UTC');
         self::service(EntityManagerInterface::class)->flush();
@@ -1260,9 +1346,7 @@ final class AuditLogTest extends ApiTestCase
         $entityManager = self::service(EntityManagerInterface::class);
         $organisation = $entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('gone');
         $by = $entityManager->find(User::class, $by->getId()) ?? self::fail('gone');
-        $export = new AuditExport($organisation, $by, new DateTimeImmutable(), 'csv', [], 0, 'en', 'Africa/Lagos');
-        $entityManager->persist($export);
-        $entityManager->flush();
+        $export = $this->preparing($organisation, $by, 0, null);
 
         \gc_collect_cycles();
         $before = \memory_get_usage();
@@ -1289,15 +1373,19 @@ final class AuditLogTest extends ApiTestCase
     private function preparing(Organisation $organisation, User $by, int $attempts, ?DateTimeImmutable $workedAt, array $filters = [], string $zone = 'Africa/Lagos', ?DateTimeImmutable $askedAt = null, string $format = 'csv'): AuditExport
     {
         $entityManager = self::service(EntityManagerInterface::class);
+        $id = Uuid::v7();
+        $asked = $askedAt ?? $workedAt ?? new DateTimeImmutable();
+        $filter = self::service(AuditFilters::class)->asked($organisation->getId(), $filters, new DateTimeZone($zone), $asked);
         $export = new AuditExport(
             $entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('gone'),
             $entityManager->find(User::class, $by->getId()) ?? self::fail('gone'),
-            $askedAt ?? $workedAt ?? new DateTimeImmutable(),
+            $asked,
             $format,
             $filters,
-            AuditExports::AT_ONCE + 1,
+            self::service(AuditExportRepository::class)->keepMatching($id, $filter, 0, AuditExports::AT_MOST),
             'en',
             $zone,
+            $id,
         );
         $entityManager->persist($export);
         $entityManager->flush();

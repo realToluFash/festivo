@@ -149,6 +149,7 @@ final class OrganisationExportTest extends ApiTestCase
         'assistant_interactions' => "the assistant's interaction log",
         'assistant_tool_calls' => "the assistant's tool call log (sc-79)",
         'audit_entries' => 'the audit log, which Settings > Audit log exports (sc-611)',
+        'audit_export_pages' => "Soirely's own records: which entries an audit log export counted, kept until its file is made (sc-211662)",
         'audit_exports' => "Soirely's own records",
         'billing_account_moves' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'billing_accounts' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
