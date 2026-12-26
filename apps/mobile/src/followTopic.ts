@@ -12,6 +12,8 @@ const SOON_AFTER_FAILING_MS = [500, 1_500] as const;
 export interface TopicFollower {
   /** Unanswered for 20 seconds, it fails as a refusal does and the signal aborts it: a request on a connection the route cut can wait for minutes. */
   subscribe: (signal?: AbortSignal) => Promise<RealtimeSubscription>;
+  /** The open line's token, before each onGap: only one of the views sharing a line is asked to subscribe (sc-212279). */
+  onToken?: (token: string) => void;
   onData: (data: string | null) => void;
   /** At every line that opens, the first one included: what was published before it never arrives. */
   onGap: () => void;
@@ -21,9 +23,24 @@ export interface TopicFollower {
 
 interface Line {
   followers: Set<TopicFollower>;
-  open: boolean;
+  /** The token of the line while it is open, or null: a view joining then waits for the next one to open. */
+  openOn: string | null;
   stop: () => void;
   reconnect: () => void;
+  refused: () => void;
+}
+
+export interface FollowedTopic {
+  stop: () => void;
+  reconnect: () => void;
+  /** The hub refused the line's token on another read: opens again with a fresh one after RETRY_MS, hearing what is published meanwhile. */
+  refused: () => void;
+  following: boolean;
+}
+
+function tellOpen(follower: TopicFollower, token: string): void {
+  follower.onToken?.(token);
+  follower.onGap();
 }
 
 const lines = new Map<string, Line>();
@@ -32,9 +49,10 @@ const lines = new Map<string, Line>();
 export function followTopic(
   topic: string | readonly string[],
   follower: TopicFollower,
-): { stop: () => void; reconnect: () => void; following: boolean } {
+): FollowedTopic {
   const hub = config.mercureUrl;
-  if (hub === '') return { stop: () => {}, reconnect: () => {}, following: false };
+  if (hub === '')
+    return { stop: () => {}, reconnect: () => {}, refused: () => {}, following: false };
 
   const topics = (typeof topic === 'string' ? [topic] : topic)
     .map((one) => `topic=${encodeURIComponent(one)}`)
@@ -47,7 +65,7 @@ export function followTopic(
   }
   const shared = line;
   shared.followers.add(follower);
-  if (shared.open) follower.onGap();
+  if (shared.openOn != null) tellOpen(follower, shared.openOn);
   let stopped = false;
 
   return {
@@ -62,6 +80,9 @@ export function followTopic(
     reconnect: () => {
       if (!stopped) shared.reconnect();
     },
+    refused: () => {
+      if (!stopped) shared.refused();
+    },
     following: true,
   };
 }
@@ -73,26 +94,39 @@ function openLine(url: string): Line {
   };
   let source: EventSource | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Set after a refusal: until it ends nothing opens, so no view reads again sooner, whatever else asks to connect. */
+  let resting: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let failed = 0;
   let openedAt: number | undefined;
 
   const line: Line = {
     followers,
-    open: false,
+    openOn: null,
     stop: () => {
       stopped = true;
-      line.open = false;
+      line.openOn = null;
       clearTimeout(timer);
+      clearTimeout(resting);
       source?.close();
     },
     reconnect: () => {
       if (stopped) return;
       source?.close();
       source = null;
-      line.open = false;
+      line.openOn = null;
       each((follower) => follower.onDrop?.());
       again(0);
+    },
+    refused: () => {
+      if (stopped) return;
+      line.openOn = null;
+      clearTimeout(resting);
+      resting = setTimeout(() => {
+        resting = undefined;
+        clearTimeout(timer);
+        void connect();
+      }, RETRY_MS);
     },
   };
 
@@ -109,7 +143,7 @@ function openLine(url: string): Line {
 
   const connect = async (): Promise<void> => {
     const asking = [...followers][0];
-    if (asking == null) return;
+    if (asking == null || resting !== undefined) return;
     let subscription;
     try {
       subscription = await answeredWithin(
@@ -120,10 +154,10 @@ function openLine(url: string): Line {
       if (!stopped) againAfterFailing();
       return;
     }
-    if (stopped) return;
+    if (stopped || resting !== undefined) return;
 
     source?.close();
-    line.open = false;
+    line.openOn = null;
     const current = new EventSource(url, {
       headers: { Authorization: `Bearer ${subscription.token}` },
       pollingInterval: RETRY_MS,
@@ -131,10 +165,10 @@ function openLine(url: string): Line {
     source = current;
 
     current.addEventListener('open', () => {
-      if (source !== current) return;
+      if (source !== current || resting !== undefined) return;
       openedAt = Date.now();
-      line.open = true;
-      each((follower) => follower.onGap());
+      line.openOn = subscription.token;
+      each((follower) => tellOpen(follower, subscription.token));
     });
     current.addEventListener('message', (message) =>
       each((follower) => follower.onData(message.data)),
@@ -142,7 +176,7 @@ function openLine(url: string): Line {
     current.addEventListener('error', () => {
       if (stopped || source !== current) return;
       current.close();
-      line.open = false;
+      line.openOn = null;
       each((follower) => follower.onDrop?.());
       againAfterFailing();
     });
