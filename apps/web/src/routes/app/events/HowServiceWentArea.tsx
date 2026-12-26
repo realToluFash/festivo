@@ -98,7 +98,7 @@ export function HowServiceWentArea({
   }
 
   return (
-    <div className="desk ev desk-page ev-page">
+    <div className="desk ev desk-page ev-page went">
       <div className="ev-wide went-page">
         <header className="went-head">
           <div className="ev-crumb-row">
@@ -218,12 +218,13 @@ function Card({
   );
 }
 
+/* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role -- a browser may drop a table's own roles once CSS stacks its rows, and the figures would lose their headings (WCAG 2.2 §1.3.1). */
 function Columns({ columns }: { columns: readonly string[] }) {
   return (
-    <thead>
-      <tr>
+    <thead role="rowgroup">
+      <tr role="row">
         {columns.map((column) => (
-          <th key={column} scope="col">
+          <th key={column} scope="col" role="columnheader">
             {column}
           </th>
         ))}
@@ -233,10 +234,12 @@ function Columns({ columns }: { columns: readonly string[] }) {
 }
 
 function Row({
+  columns,
   cells,
   inside,
   notFired = false,
 }: {
+  columns: readonly string[];
   cells: WentCells;
   inside?: string;
   notFired?: boolean;
@@ -244,30 +247,57 @@ function Row({
   const [first, ...rest] = cells;
 
   return (
-    <tr className={inside == null ? undefined : 'went-person'}>
-      <th scope="row">
+    <tr role="row" className={inside == null ? undefined : 'went-person'}>
+      <th scope="row" role="rowheader">
         {inside != null && <span className="visually-hidden">{inside} · </span>}
         {first}
       </th>
       {rest.map((cell, at) => (
-        <td key={at}>
-          {at === 0 && notFired ? (
-            <span className="went-not-fired">
-              <span className="went-ring" aria-hidden="true" />
-              <span className="went-not-fired-word">{cell}</span>
-            </span>
-          ) : typeof cell === 'string' ? (
-            cell
-          ) : (
-            cell.map((line) => (
-              <span key={line} className="went-line-of">
-                {line}
-              </span>
-            ))
-          )}
-        </td>
+        <Figure
+          key={at}
+          column={columns[at + 1] ?? ''}
+          cell={cell}
+          notFired={at === 0 && notFired}
+        />
       ))}
     </tr>
+  );
+}
+
+/** A blank cell stays in the row, so the figures after it keep their own column headings. */
+function Figure({
+  column,
+  cell,
+  notFired,
+}: {
+  column: string;
+  cell: WentCells[number];
+  notFired: boolean;
+}) {
+  if (cell === '') return <td role="cell" />;
+
+  return (
+    <td role="cell">
+      <span className="went-label" aria-hidden="true">
+        {column}
+      </span>
+      <span className="went-figure">
+        {notFired ? (
+          <span className="went-not-fired">
+            <span className="went-ring" aria-hidden="true" />
+            <span>{cell}</span>
+          </span>
+        ) : typeof cell === 'string' ? (
+          cell
+        ) : (
+          cell.map((line) => (
+            <span key={line} className="went-line-of">
+              {line}
+            </span>
+          ))
+        )}
+      </span>
+    </td>
   );
 }
 
@@ -290,16 +320,16 @@ function Table({
   if (rows.length === 0) return <p className="went-empty">{empty}</p>;
 
   return (
-    <table className="went-table">
+    <table className="went-table" role="table">
       <Columns columns={columns} />
-      <tbody>
+      <tbody role="rowgroup">
         {rows.map((cells, at) => (
-          <Row key={at} cells={cells} />
+          <Row key={at} columns={columns} cells={cells} />
         ))}
       </tbody>
       {total != null && (
-        <tfoot>
-          <Row cells={total} />
+        <tfoot role="rowgroup">
+          <Row columns={columns} cells={total} />
         </tfoot>
       )}
     </table>
@@ -308,16 +338,18 @@ function Table({
 
 function Cards({ read, words }: { read: HowServiceWentRead; words: WentWords }) {
   const declined = declinedTable(read, words);
+  const courseColumns = wentColumns('courses', words);
 
   return (
     <>
       <Card id="courses" words={words}>
-        <table className="went-table">
-          <Columns columns={wentColumns('courses', words)} />
-          <tbody>
+        <table className="went-table" role="table">
+          <Columns columns={courseColumns} />
+          <tbody role="rowgroup">
             {read.courses.map((course) => (
               <Row
                 key={course.id}
+                columns={courseColumns}
                 cells={courseCells(course, words)}
                 notFired={course.firedAt == null}
               />
@@ -380,22 +412,26 @@ function Sections({ read, words }: { read: HowServiceWentRead; words: WentWords 
   if (read.sections.length === 0)
     return <p className="went-empty">{words.say('empty.sections')}</p>;
 
+  const columns = wentColumns('sections', words);
+
   return (
-    <table className="went-table">
-      <Columns columns={wentColumns('sections', words)} />
+    <table className="went-table" role="table">
+      <Columns columns={columns} />
       {read.sections.map((section) => {
         const { id, row, people } = sectionRows(section, words);
 
         return (
-          <tbody key={id}>
-            <Row cells={row} />
+          <tbody key={id} role="rowgroup">
+            <Row columns={columns} cells={row} />
             {nobodyWorked(read, section) && (
-              <tr className="went-person">
-                <td colSpan={row.length}>{words.say('empty.nobodyOnSection')}</td>
+              <tr role="row" className="went-person">
+                <td role="cell" colSpan={row.length}>
+                  {words.say('empty.nobodyOnSection')}
+                </td>
               </tr>
             )}
             {people.map((cells, at) => (
-              <Row key={at} cells={cells} inside={String(row[0])} />
+              <Row key={at} columns={columns} cells={cells} inside={String(row[0])} />
             ))}
           </tbody>
         );
@@ -403,3 +439,4 @@ function Sections({ read, words }: { read: HowServiceWentRead; words: WentWords 
     </table>
   );
 }
+/* eslint-enable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role */
