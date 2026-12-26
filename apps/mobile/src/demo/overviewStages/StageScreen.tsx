@@ -16,8 +16,7 @@ import { reachOf } from '../events/MakeLive.ts';
 import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
 import { replyBySaved } from '../events/ReplyBy.ts';
 import { EventsShell } from '../events/Route.tsx';
-import { type WhState, closeSheet, refusedWords, undoneWords } from '../whosHere/WhosHereModel.ts';
-import { CoverSheet } from '../whosHere/WhosHereScreen.tsx';
+import { refusedWords, undoneWords } from '../whosHere/WhosHereModel.ts';
 import {
   ComingUpCard,
   FiguresCard,
@@ -32,11 +31,12 @@ import {
   WentCard,
 } from './StageCards.tsx';
 import { StageCover } from './StageCover.tsx';
+import { StageCoverPanel } from './StageCoverPanel.tsx';
 import { DoorsCard, GuestsCard } from './StageDoors.tsx';
 import { StageFrame } from './StageFrame.tsx';
 import { Grown, JewelDisc, Words } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
-import { chosenIn, coverSheetOf, movedIn, sheetOn } from './overviewStagesCover.ts';
+import { type CoverPanel, coverChanges, coverPanelOf, moveWords } from './overviewStagesPanel.ts';
 import {
   type Door,
   SECTIONS,
@@ -55,7 +55,6 @@ import {
   type BarStart,
   COVERING,
   type StageSample,
-  TOLD,
   VIEWER,
   VIEWER_LOOKING,
   retried,
@@ -100,8 +99,10 @@ function Arrived({
 const FORMS: readonly EditPart[] = ['dates', 'hosts', 'venue', 'replyBy'];
 
 interface Covering {
-  station: string;
-  sheet: WhState;
+  panel: CoverPanel;
+  chosen: string | null;
+  open: boolean;
+  round: number;
 }
 
 function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boolean }) {
@@ -118,9 +119,13 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   const [bar, setBar] = useState<BarStart | null>(seen.bar);
   const [barHeight, setBarHeight] = useState<number | null>(null);
   const [loads, setLoads] = useState(0);
-  const [covering, setCovering] = useState<Covering | null>(() =>
-    fresh ? startCover(state) : null,
-  );
+  const [covering, setCovering] = useState<Covering | null>(() => {
+    const start = fresh ? COVERING[state] : undefined;
+    const { staff, now: at, event: about } = seen.told;
+    const panel = start == null ? null : coverPanelOf(staff, start.station, at, about.timeZone);
+
+    return panel == null ? null : { panel, chosen: start?.chosen ?? null, open: true, round: 0 };
+  });
   const [form, setForm] = useState<{ part: EditPart; round: number; open: boolean } | null>(null);
   const event = useMemo(() => staged(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
@@ -170,24 +175,20 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   };
 
   const onCover = (station: string) => {
-    const sheet = coverSheetOf(
-      told.staff,
-      station,
-      told.now,
-      { ...told.event, zone: event.zone },
-      connected,
-    );
-    if (sheet != null) setCovering({ station, sheet });
+    const panel = coverPanelOf(told.staff, station, told.now, event.zone);
+    if (panel != null)
+      setCovering((last) => ({ panel, chosen: null, open: true, round: (last?.round ?? 0) + 1 }));
   };
-  const moved = (after: WhState) => {
-    if (covering == null) return;
-    setCovering({ ...covering, sheet: closeSheet(after) });
-    const id = movedIn(told.staff, after);
-    const move = id == null ? null : cover(told.staff, id, covering.station);
-    const name = told.staff.find((one) => one.id === id)?.name;
+  const closeCover = () => setCovering((last) => (last == null ? null : { ...last, open: false }));
+  const moved = () => {
+    if (covering?.chosen == null || !connected) return;
+    const { station } = covering.panel;
+    const move = cover(told.staff, covering.chosen, station);
+    const name = told.staff.find((one) => one.id === covering.chosen)?.name;
     if (move == null || name == null) return;
+    closeCover();
     setTold({ ...told, staff: move.staff });
-    setBar({ words: coveredWords(name, covering.station), move: move.move, since: null });
+    setBar({ words: coveredWords(name, station), move: move.move, since: null });
   };
   const closeBar = () => {
     setBar(null);
@@ -290,28 +291,26 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
         }}
       />
       {covering != null && (
-        <CoverSheet
-          s={sheetOn(covering.sheet, connected)}
+        <StageCoverPanel
+          key={covering.round}
+          open={covering.open}
+          panel={covering.panel}
+          chosen={covering.chosen}
+          changes={
+            covering.open
+              ? coverChanges(told.staff, covering.panel.station, covering.chosen, told.now)
+              : []
+          }
+          move={moveWords(told.staff, covering.panel.station, covering.chosen)}
+          connected={connected}
           opener={coverOpener}
-          apply={(sheet) => setCovering({ ...covering, sheet })}
-          close={() => setCovering({ ...covering, sheet: closeSheet(covering.sheet) })}
-          finish={moved}
+          onChoose={(chosen) => setCovering({ ...covering, chosen })}
+          onMove={moved}
+          onClose={closeCover}
         />
       )}
     </Grown.Provider>
   );
-}
-
-function startCover(state: StageState): Covering | null {
-  const start = COVERING[state];
-  if (start == null) return null;
-  const { staff, now, event, offlineAsOf } = TOLD[state];
-  const zone = event.timeZone;
-  const sheet = coverSheetOf(staff, start.station, now, { ...event, zone }, offlineAsOf == null);
-
-  return sheet == null
-    ? null
-    : { station: start.station, sheet: chosenIn(staff, sheet, start.chosen) };
 }
 
 function Loaded({

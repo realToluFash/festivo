@@ -12,18 +12,9 @@ import { titleSize } from '../../layout/textSize.ts';
 import { cardTags } from '../events/EventsModel.ts';
 import { sampleOnEvent } from '../people/PeopleSample.ts';
 import { EVENT, alertsOf, isBehind, roomSeed } from '../service/ServiceRoomModel.ts';
-import {
-  W,
-  choose,
-  coverCandidates,
-  moveChosen,
-  movesNow,
-  refusedWords,
-  undoneWords,
-} from '../whosHere/WhosHereModel.ts';
+import { refusedWords, undoneWords } from '../whosHere/WhosHereModel.ts';
 import { OVERVIEW_STAGES_BOARDS } from './OverviewStagesBoards.ts';
 import { NAME_AS_TITLE, NO_ROOM_KEPT, capUnderName, roomKept } from './overviewStagesFit.ts';
-import { chosenIn, coverSheetOf, movedIn, sheetOn } from './overviewStagesCover.ts';
 import { pageShownOf } from './overviewStagesPages.ts';
 import {
   DESTINATIONS,
@@ -78,7 +69,6 @@ import {
 import {
   ASKED,
   BARS,
-  COVERING,
   DATE_KEEPER,
   MANAGER,
   OPENS_ALL,
@@ -1052,122 +1042,6 @@ describe('On the day', () => {
     });
     expect(TOLD.dayUndoLate.staff.find((one) => one.id === 'ifeoma')?.station).toBe('Main hall');
     expect(undoCover(TOLD.dayUndoNewLead.staff, led.move).refused).toBeNull();
-  });
-
-  it('opens Who’s here’s own cover sheet on this roster, for the person the station waits on', () => {
-    const { staff, now, event } = TOLD.day;
-    const sheet = coverSheetOf(staff, 'Bar', now, { ...event, zone: event.timeZone });
-    if (sheet?.sheet?.kind !== 'cover') throw new Error('Cover did not open its sheet.');
-    const target = sheet.list.find(
-      (one) => one.id === (sheet.sheet?.kind === 'cover' ? sheet.sheet.target : 0),
-    );
-    const offered = coverCandidates(sheet, 'Bar');
-    const ifeoma = offered.find((one) => one.name === 'Ifeoma Nduka');
-    if (ifeoma == null) throw new Error('Ifeoma Nduka is not offered.');
-    const after = moveChosen(choose(sheet, ifeoma.id));
-
-    expect([target?.name, target?.job, target?.start, target?.end]).toEqual([
-      'Ngozi Eze',
-      'Bartender',
-      17 * 60,
-      23 * 60 + 30,
-    ]);
-    expect(sheet.clock).toBe(18 * 60 + 12);
-    expect(offered.map((one) => [one.name, one.station])).toEqual([
-      ['Bisi Okon', 'Hot kitchen'],
-      ['Chidi Okeke', 'Garden room'],
-      ['Ifeoma Nduka', ''],
-      ['Sade Bankole', 'Main hall'],
-      ['Wale Akande', 'Main hall'],
-    ]);
-    expect(sheet.leads).toEqual({ 'Hot kitchen': 7 });
-    expect(movedIn(staff, after)).toBe('ifeoma');
-    expect(movedIn(staff, sheet)).toBeNull();
-    expect(coverSheetOf(staff, 'Garden room', now, { ...event, zone: event.timeZone })).toBeNull();
-  });
-
-  it('holds a sheet that is not live while the page is offline: a row can be chosen, nobody is moved', () => {
-    const { staff, now, event, offlineAsOf } = TOLD.dayCoverOffline;
-    const dated = { ...event, zone: event.timeZone };
-    const start = COVERING.dayCoverOffline;
-    const offline = coverSheetOf(staff, 'Bar', now, dated, offlineAsOf == null);
-    const live = coverSheetOf(staff, 'Bar', now, dated, true);
-    if (offline == null || live == null || start == null)
-      throw new Error('Cover did not open its sheet.');
-    const chosen = chosenIn(staff, offline, start.chosen);
-    const other = chosenIn(staff, chosen, 'sade');
-    const sent = moveChosen(sheetOn(chosen, true));
-    const screen = readFileSync(
-      join(import.meta.dirname, '../whosHere/WhosHereScreen.tsx'),
-      'utf8',
-    );
-    const rules = readFileSync(join(import.meta.dirname, 'overviewStagesRules.ts'), 'utf8');
-
-    expect(TOLD.dayCoverOffline).toEqual({ ...TOLD.day, offlineAsOf: '18:12' });
-    expect(start).toEqual({ station: 'Bar', chosen: 'ifeoma' });
-    expect([offline.system, live.system, coverSheetOf(staff, 'Bar', now, dated)?.system]).toEqual([
-      'stale',
-      'live',
-      'live',
-    ]);
-    expect([movesNow(offline), movesNow(live)]).toEqual([false, true]);
-    expect(sheetOn(offline, true)).toEqual(live);
-    expect(sheetOn(live, false)).toEqual(offline);
-    expect([chosen.sheet, other.sheet]).toMatchObject([{ chosen: 6 }, { chosen: 5 }]);
-    for (const sheet of [offline, chosen, other]) {
-      expect(moveChosen(sheet)).toBe(sheet);
-      expect([moveChosen(sheet).toast, movedIn(staff, moveChosen(sheet))]).toEqual([null, null]);
-    }
-    expect([sent.sheet, sent.toast]).toEqual([
-      null,
-      { kind: 'moved', id: 6, covered: 2, from: '', to: 'Bar', move: 1, lead: false },
-    ]);
-    expect(movedIn(staff, sent)).toBe('ifeoma');
-    expect(
-      sent.list.filter((one) => one.station === 'Bar' && one.here).map((one) => one.name),
-    ).toEqual(['Ifeoma Nduka']);
-    expect(moveChosen(sent)).toBe(sent);
-    expect(retried(TOLD.dayCoverOffline)).toEqual(TOLD.day);
-    expect(WORDS.needsConnection).toBe(W.needsConnection);
-    expect(rules).not.toContain('Needs a connection');
-    expect(screen).toContain('{!online && <NoConnection />}');
-    expect(screen).toContain('off={!online}');
-  });
-
-  it('tells two people of one name apart in the sheet, and moves and puts back only the one chosen', () => {
-    const { staff, now, event } = TOLD.dayCoverNames;
-    const sheet = coverSheetOf(staff, 'Bar', now, { ...event, zone: event.timeZone });
-    if (sheet == null) throw new Error('Cover did not open its sheet.');
-    const wales = coverCandidates(sheet, 'Bar').filter((one) => one.name === 'Wale Akande');
-    const garden = wales.find((one) => one.station === 'Garden room');
-    if (garden == null) throw new Error('The second Wale Akande is not offered.');
-    const id = movedIn(staff, moveChosen(choose(sheet, garden.id)));
-    const moved = id == null ? null : cover(staff, id, 'Bar');
-    if (moved == null) throw new Error('Nobody was moved.');
-
-    expect(wales.map((one) => one.station).sort()).toEqual(['Garden room', 'Main hall']);
-    expect(id).toBe('wale-garden');
-    expect(
-      moved.staff.filter((one) => one.name === 'Wale Akande').map((one) => one.station),
-    ).toEqual(['Main hall', 'Bar']);
-    expect(places(undoCover(moved.staff, moved.move).staff)).toEqual(places(staff));
-
-    const other = cover(moved.staff, 'wale', 'Garden room');
-    const chosen = cover(moved.staff, 'wale-garden', 'Main hall');
-    if (other == null || chosen == null) throw new Error('Neither Wale Akande could be moved.');
-    const undone = undoCover(other.staff, moved.move);
-
-    expect(undone.refused).toBeNull();
-    expect(
-      undone.staff.filter((one) => one.name === 'Wale Akande').map((one) => [one.id, one.station]),
-    ).toEqual([
-      ['wale', 'Garden room'],
-      ['wale-garden', 'Garden room'],
-    ]);
-    expect([undoCover(chosen.staff, moved.move).refused, chosen.move.number]).toEqual([
-      'movedAgain',
-      2,
-    ]);
   });
 });
 
