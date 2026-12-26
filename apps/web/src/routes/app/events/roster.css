@@ -498,20 +498,6 @@
   color: var(--colorInkOnDark);
 }
 
-/* Below about 920 px the panel drops under the table; at 400% zoom (320 CSS px) the desk is one column and only the table scrolls sideways (WCAG 2.2 1.4.10). */
-@media (width <= 920px) {
-  .rs .mn-split {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .rs .mn-panel {
-    position: static;
-    width: auto;
-    max-height: none;
-  }
-}
-
 /* From 961 to 1279 px, until the docked Roster keeps whole words at 1280 (sc-71607), an open person or form comes before the Roster at the card's width, as its demo's wideDesk.css (sc-73291); up to 960 narrowDesk.css already does. */
 @media (60rem < width < 80rem) {
   .rs .mn-split:has(> .mn-panel) {

@@ -13,12 +13,20 @@ const BUDGET = stylesheet(`${import.meta.dirname}/events`, 'budget.css');
 
 describe('a desk window from 641 to 960 px (sc-60699)', () => {
   it('fits the pages beside the sidebar there and nowhere else', () => {
-    expect(NARROW.match(/@media [^{]*\{/gu)).toEqual(['@media (40rem < width <= 60rem) {']);
+    expect(NARROW.match(/@media [^{]*\{/gu)).toEqual([
+      '@media (40rem < width <= 60rem) {',
+      '@media (width <= 60rem) {',
+    ]);
     expect(cssRule('.shell-content.is-card', NARROW)).toContain('padding-inline: var(--spaceXxl);');
   });
 
-  it('puts an open form or detail before its list there', () => {
-    expect(cssRule('.shell .mn-split:not(.ro .mn-split) > .mn-panel', NARROW)).toMatch(
+  it('puts an open form or detail before its list there and at a phone (sc-210538)', () => {
+    const down = NARROW.slice(NARROW.indexOf('@media (width <= 60rem)'));
+
+    expect(cssRule('.shell .mn-split:not(.ro .mn-split):has(> .mn-panel)', down)).toContain(
+      'flex-direction: column;',
+    );
+    expect(cssRule('.shell .mn-split:not(.ro .mn-split) > .mn-panel', down)).toMatch(
       /position: static;\s+order: -1;/u,
     );
   });
