@@ -1,4 +1,4 @@
-# sc-206779 on an Android release build: in LANG, a door code signs in after Privacy is opened and closed on the ticked name and number step. Pass LANG, CODE, NUMBER (local), DIGITS (as sent), PFX.
+# sc-206779 on an Android release build: in LANG, a door code signs in after Privacy is opened and closed on the ticked name and number step. Pass LANG, CODE, NUMBER (local), DIGITS (as sent), PFX. LANDING is the testID the code lands on, redeem.in.open by default.
 appId: com.soirely.app
 ---
 - launchApp: { stopApp: true }
@@ -43,3 +43,7 @@ appId: com.soirely.app
 - waitForAnimationToEnd: { timeout: 2000 }
 - assertNotVisible: { id: 'legal.privacy' }
 - takeScreenshot: ${PFX}-signin-code
+- runFlow: checks/sc4235/code.yaml
+- extendedWaitUntil: { visible: { id: "${LANDING || 'redeem.in.open'}" }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: ${PFX}-signin-in
