@@ -181,6 +181,12 @@ describe('the tablet run view’s columns (sc-210939)', () => {
     expect(host.textContent).not.toContain('No owner');
   });
 
+  it('gives a started row’s time a 160 pt column, so the longest start line stays whole', async () => {
+    await show('tabletPortrait', 834);
+
+    expect(getComputedStyle(saying('started 18:05')!.parentElement!).width).toBe('160px');
+  });
+
   it('gives Start and Finish one 148 pt column, both at its right edge', async () => {
     await show('tabletPortrait', 834);
 
