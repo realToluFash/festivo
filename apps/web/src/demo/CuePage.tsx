@@ -21,6 +21,7 @@ import {
 } from './cueLinks.ts';
 import { TextMeCard, TextMeDemo, TextMePreview } from './TextMeCard.tsx';
 import { laterBy } from './guestProgramme.ts';
+import { scheduleAt } from './schedule.ts';
 import {
   ON_WORDS,
   type TextMeState,
@@ -99,11 +100,16 @@ export function PreviewShell({
   children: ReactNode;
 }) {
   const t = i18next.getFixedT(lang);
+  const [params] = useSearchParams();
+  const locale = params.get('locale');
 
   return (
     <div className="cue-preview" lang={lang}>
       <header className="cue-preview-bar">
-        <Link className="gs-pill is-secondary cue-back" to="/demo/events/evt-wed-4/schedule">
+        <Link
+          className="gs-pill is-secondary cue-back"
+          to={scheduleAt(undefined, locale == null ? '' : `locale=${locale}`)}
+        >
           <Glyph name="back" size={16} weight={2.2} />
           {t('cueLinks.previewBack')}
         </Link>

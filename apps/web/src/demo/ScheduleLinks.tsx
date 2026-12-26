@@ -10,11 +10,12 @@ import {
   type CueLang,
   cueLinkOf,
   cueTime,
+  langOf,
   ownersOf,
   previewAt,
   slugOf,
 } from './cueLinks.ts';
-import type { CuesStart, Item } from './schedule.ts';
+import { type CuesStart, HOME_READER, type Item } from './schedule.ts';
 import { useLoad } from './useDataControl.ts';
 import './showOnScreen.css';
 import './crewLinks.css';
@@ -49,14 +50,16 @@ function opensOn(start: CuesStart, lang: CueLang): Said | null {
 export function ScheduleLinks({
   start,
   items,
-  lang,
+  locale,
   onClose,
 }: {
   start: CuesStart;
   items: readonly Item[];
-  lang: CueLang;
+  locale: string;
   onClose: () => void;
 }) {
+  const lang = langOf(locale);
+  const previewLocale = locale === HOME_READER.locale ? undefined : locale;
   const t = i18next.getFixedT(lang);
   const w = CREW_WORDS[lang];
   const dialog = useRef<HTMLDivElement>(null);
@@ -181,7 +184,10 @@ export function ScheduleLinks({
                       <Glyph name="copy" size={16} weight={2.2} />
                       {w.copy}
                     </button>
-                    <Link className="gs-pill is-secondary" to={crewPreviewAt()}>
+                    <Link
+                      className="gs-pill is-secondary"
+                      to={crewPreviewAt(previewLocale == null ? '' : `locale=${previewLocale}`)}
+                    >
                       <Glyph name="eye" size={16} weight={2.2} />
                       {w.preview}
                     </Link>
@@ -251,7 +257,10 @@ export function ScheduleLinks({
                           <Glyph name="copy" size={16} weight={2.2} />
                           {t('cueLinks.copy')}
                         </button>
-                        <Link className="gs-pill is-secondary" to={previewAt(slugOf(owner.key))}>
+                        <Link
+                          className="gs-pill is-secondary"
+                          to={previewAt(slugOf(owner.key), undefined, previewLocale)}
+                        >
                           <Glyph name="eye" size={16} weight={2.2} />
                           {t('cueLinks.preview', { name: owner.name })}
                         </Link>

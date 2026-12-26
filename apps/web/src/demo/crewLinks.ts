@@ -4,11 +4,11 @@ import {
   AT_SPEECHES,
   type CueLang,
   type CueWorld,
-  cueTime,
+  LOCALES,
   doneAt,
   runningAt,
 } from './cueLinks.ts';
-import { LIVE_MARKS, type Mark, liveStarts, roundedToFive } from './guestProgramme.ts';
+import { LIVE_MARKS, type Mark, liveStarts, roundedToFive, timeText } from './guestProgramme.ts';
 import { type Item, dayOf, sampleItems } from './schedule.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -93,38 +93,19 @@ export function crewPage(world: CueWorld): CrewAnswer {
   };
 }
 
-const LOCALES: Record<CueLang, string> = {
-  en: 'en-GB',
-  es: 'es-ES',
-  fr: 'fr-FR',
-  pt: 'pt-PT',
-};
-
-const inUtc = (day: string): Date => new Date(`${day}T12:00:00Z`);
-
 export function crewDayName(day: string, lang: CueLang): string {
   const name = new Intl.DateTimeFormat(LOCALES[lang], {
     timeZone: 'UTC',
     weekday: 'long',
     day: 'numeric',
     month: 'long',
-  }).format(inUtc(day));
+  }).format(new Date(`${day}T12:00:00Z`));
 
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-/** A start past midnight carries its weekday, since it sits under the event day before, as on the Schedule page. */
 export function crewTime(row: CrewRow, day: string, lang: CueLang): string {
-  const time = cueTime(row.startsAt, lang);
-  const date = row.startsAt.slice(0, 10);
-
-  if (date === day) return time;
-  const weekday = new Intl.DateTimeFormat(LOCALES[lang], {
-    timeZone: 'UTC',
-    weekday: 'short',
-  }).format(inUtc(date));
-
-  return `${weekday} ${time}`;
+  return timeText({ startsAt: row.startsAt, day }, LOCALES[lang]);
 }
 
 export function underTitle(row: CrewRow): string {

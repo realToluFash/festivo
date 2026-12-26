@@ -137,7 +137,7 @@ export function cueTime(wall: string, lang: CueLang): string {
   return writtenTime(wall, LOCALES[lang]);
 }
 
-const LOCALES: Record<CueLang, string> = {
+export const LOCALES: Record<CueLang, string> = {
   en: 'en-GB',
   es: 'es-ES',
   fr: 'fr-FR',

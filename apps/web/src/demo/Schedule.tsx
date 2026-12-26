@@ -1121,7 +1121,7 @@ function ScheduleView({
         <ScheduleLinks
           start={cues}
           items={items}
-          lang={langOf(reader.locale)}
+          locale={reader.locale}
           onClose={() => {
             setCues(null);
             focusAfter.current = 'ro-cues';

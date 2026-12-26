@@ -159,6 +159,22 @@ describe('Schedule links (sc-212706)', () => {
     expect(dialog.textContent).not.toMatch(/cueLinks\.|\{\{/);
   });
 
+  it.each([
+    ['Vista previa', 'Así verá el equipo el programa. Esta vista se muestra en su idioma.'],
+    ['Ver como Kemi Adebayo', /en el idioma que usted usa/],
+  ])('keeps the planner’s language in Preview and back: %s', SLOW, async (name, line) => {
+    open('/demo/events/evt-wed-4/schedule?state=cues&locale=es-ES');
+    const dialog = await screen.findByRole('dialog', { name: 'Enlaces del programa' }, SLOW);
+
+    fireEvent.click(within(dialog).getByRole('link', { name }));
+    const frame = await screen.findByRole('region', { name: 'Vista previa' }, SLOW);
+
+    expect(screen.getByText(line)).toBeDefined();
+    expect(within(frame).getByRole('main').lang).toBe('es');
+    fireEvent.click(screen.getByRole('link', { name: 'Volver al programa' }));
+    expect(await screen.findByRole('button', { name: 'Enlaces del programa' }, SLOW)).toBeDefined();
+  });
+
   it('keeps the last order offline, with its time in the reader’s language', SLOW, async () => {
     open('/demo/crew?state=offline&lang=es-ES');
     await screen.findByRole('heading', { level: 1, name: 'Programa del evento' }, SLOW);
