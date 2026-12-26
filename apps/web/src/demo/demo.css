@@ -433,6 +433,15 @@
   align-self: flex-start;
 }
 
+/* Privacy above Create account (sc-23907): 44 high, its words the form's own gap from the fields and the button. */
+.demo-form > .demo-form-privacy {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-width: var(--sizeHit);
+  margin-block: calc(-1 * var(--spaceLg));
+}
+
 .demo-wide {
   width: 100%;
 }
