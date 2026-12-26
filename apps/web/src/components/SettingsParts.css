@@ -106,6 +106,14 @@
   line-height: 1.1;
 }
 
+/* The same rule as the demo's deskReflow.css; the pages that fit a phone keep the size phoneFit.css gives them. */
+@media (width <= 40rem) {
+  .shell:not(.fits-phone) .desk-title {
+    font: var(--typeTitlePhone);
+    hyphens: auto;
+  }
+}
+
 .desk-top.is-end {
   justify-content: flex-end;
 }
