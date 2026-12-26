@@ -16,6 +16,7 @@ import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Text } from '../../components/Text.tsx';
+import { stacksOnTablet } from '../../layout/textSize.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
@@ -50,7 +51,6 @@ import {
   ranLine,
   later,
   runAt,
-  stacksOnTablet,
   startItem,
   trackView,
 } from './runViewModel.ts';

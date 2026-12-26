@@ -17,7 +17,6 @@ import {
   nextLine,
   ranLine,
   runAt,
-  stacksOnTablet,
   startItem,
   trackView,
 } from './runViewModel.ts';
@@ -241,18 +240,6 @@ describe('a skipped item, and a refused Start (sc-206777)', () => {
 });
 
 describe('the tablet at large text sizes (sc-210940)', () => {
-  it('keeps the table to the largest ordinary size, and stacks from the first accessibility size', () => {
-    expect(stacksOnTablet('ios', 1.353)).toBe(false);
-    expect(stacksOnTablet('ios', 1.786)).toBe(true);
-    expect(stacksOnTablet('ios', 3.571)).toBe(true);
-  });
-
-  it('keeps the table up to 130% on Android, and stacks above it', () => {
-    expect(stacksOnTablet('android', Math.fround(1.3))).toBe(false);
-    expect(stacksOnTablet('android', 1.5)).toBe(true);
-    expect(stacksOnTablet('android', 2)).toBe(true);
-  });
-
   it('puts every row of the table in Now, Next, Later or Done and skipped, once', () => {
     for (const state of Object.keys(RUN_STATES)) {
       const run = runAt(state);

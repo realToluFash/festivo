@@ -127,6 +127,7 @@ final class ServiceAttributionErasureTest extends ServiceTestCase
         self::assertSame([
             ...$before,
             'staffErased' => true,
+            'guestsErased' => true,
             'ranOut' => $unnamed($before['ranOut'], ['by' => null, 'availableBy' => null]),
             'sections' => $unnamed($before['sections'], ['people' => []]),
             'declined' => $unnamed($before['declined'], ['by' => null]),

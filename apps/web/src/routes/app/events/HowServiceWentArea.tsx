@@ -9,6 +9,7 @@ import {
   flagCells,
   formatEventWeekday,
   kitchenCells,
+  noFlagsLine,
   nobodyWorked,
   ranOutCells,
   requestCells,
@@ -276,15 +277,17 @@ function Table({
   rows,
   words,
   columns = wentColumns(card, words),
+  empty = words.say(`empty.${card}`),
   total,
 }: {
   card: WentCard;
   rows: readonly WentCells[];
   words: WentWords;
   columns?: readonly string[];
+  empty?: string;
   total?: WentCells;
 }) {
-  if (rows.length === 0) return <p className="went-empty">{words.say(`empty.${card}`)}</p>;
+  if (rows.length === 0) return <p className="went-empty">{empty}</p>;
 
   return (
     <table className="went-table">
@@ -344,8 +347,13 @@ function Cards({ read, words }: { read: HowServiceWentRead; words: WentWords }) 
           words={words}
         />
       </Card>
-      <Card id="flags" words={words}>
-        <Table card="flags" rows={read.flags.map((flag) => flagCells(flag, words))} words={words} />
+      <Card id="flags" words={words} noted={!read.guestsErased}>
+        <Table
+          card="flags"
+          rows={read.flags.map((flag) => flagCells(flag, words))}
+          words={words}
+          empty={noFlagsLine(read, words)}
+        />
       </Card>
       <Card id="sections" words={words} noted={!read.staffErased}>
         <Sections read={read} words={words} />

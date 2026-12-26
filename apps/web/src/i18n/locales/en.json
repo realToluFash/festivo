@@ -12455,6 +12455,7 @@
     "notDownloaded": "Not downloaded.",
     "eventLine": "{{event}} · {{day}}",
     "staffErased": "Staff names were permanently erased.",
+    "guestsErased": "Guest details were erased.",
     "header_one": "Started {{start}} · ended {{end}} · {{fired}} of {{count, number}} course fired",
     "header_other": "Started {{start}} · ended {{end}} · {{fired}} of {{count, number}} courses fired",
     "endedAt_one": "Service ended at {{time}} · {{fired}} of {{count, number}} course fired",

@@ -29,6 +29,7 @@ import { ERASED_CLOCK } from './staffingErased.ts';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
+import '../routes/app/events/runArea.css';
 import './runView.css';
 
 /** /demo/events/evt-wed-4/run (sc-1404): the run view at 1280 × 800, one table per track, by ?state=. */

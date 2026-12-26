@@ -123,8 +123,9 @@ vi.mock('./ReadOut.tsx', () => ({
   useReadOut: vi.fn(),
   useSendingWords: () => async () => undefined,
 }));
-vi.mock('./Screen.tsx', () => ({
+vi.mock('./Screen.tsx', async () => ({
   Screen: ({ children }: { children: ReactNode }) => children,
+  ScreenScroll: (await import('react')).createContext(null),
   SETTLED_MS: 0,
 }));
 vi.mock('./FrameOverlay.tsx', () => ({ OverTabs: () => null }));
@@ -382,15 +383,19 @@ const schedule = (staffingErased: boolean): Schedule => ({
 });
 
 describe('the run view once owner names are erased', () => {
-  const run = (kind: 'phone' | 'tabletLandscape') => (
-    <RunView
-      eventId="e1"
-      kind={kind}
-      title="Run of show"
-      titleRef={{ current: null }}
-      onEvent={vi.fn()}
-    />
-  );
+  const run = (kind: 'phone' | 'tabletLandscape') => {
+    if (kind === 'tabletLandscape') Object.assign(state, { width: 1194, height: 834 });
+
+    return (
+      <RunView
+        eventId="e1"
+        kind={kind}
+        title="Run of show"
+        titleRef={{ current: null }}
+        onEvent={vi.fn()}
+      />
+    );
+  };
 
   it('shows roles alone, each recorded mark, and nothing about how late it runs', async () => {
     state.api.schedule.mockResolvedValue(schedule(true));
@@ -549,6 +554,28 @@ describe('the Budget once staff pay is erased', () => {
       'Whole event · £9,000. Not compared with the costs, because staff pay was erased.',
     );
     expect(host.textContent).toContain('Ceiling £1,000 · not compared');
+  });
+
+  it('starts a ceiling under a heading it does not fit beside, with no row where there is none', async () => {
+    state.figures = figures(false);
+    await show(budget());
+    const row = (heading: string) =>
+      [...host.querySelectorAll<HTMLElement>('[role="heading"]')].find(
+        (one) => one.textContent === heading,
+      )!.parentElement!;
+
+    document.body.append(host);
+    expect(getComputedStyle(row('STAFFING')).flexWrap).toBe('wrap');
+    for (const part of row('STAFFING').children) {
+      expect(getComputedStyle(part).flexShrink).toBe('0');
+      expect(getComputedStyle(part).maxWidth).toBe('100%');
+    }
+    expect([...row('STAFFING').children].map((part) => part.textContent)).toEqual([
+      'STAFFING',
+      'Ceiling £1,000 · not compared',
+    ]);
+    expect(row('VENUE').children).toHaveLength(1);
+    host.remove();
   });
 
   it('reads Not counted, never £0, once erased staff pay is the only cost', async () => {

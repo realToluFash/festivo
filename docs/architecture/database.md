@@ -185,6 +185,14 @@ goes once the private bucket holds the entry. `deploy/restore.sh` replays the en
 `app:replay-deletions`, one `DeletionReplayerInterface` per kind. `deploy/README.md`,
 **Restoring**, lists what the record covers.
 
+### Erased guest details
+
+A guest data run erases every guest of an event (sc-30194, sc-150569) and, in the transaction
+that finishes it, sets `events.guest_details_erased_at` (sc-210687). A run's row in
+`guest_erasures` carries `whole_events`; one on a guest's request does not, and never sets the
+mark. A null `asked_by_id` does not tell the two apart, since a removed account leaves one
+too. The restore record keeps the same flag, so a replay sets the mark again.
+
 ### Erased staffing
 
 A year after an event ends, the fixed retention run erases who worked it with its guests

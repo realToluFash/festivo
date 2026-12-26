@@ -13285,6 +13285,7 @@
     "notDownloaded": "Non téléchargé.",
     "eventLine": "{{event}} · {{day}}",
     "staffErased": "Les noms du personnel ont été définitivement supprimés.",
+    "guestsErased": "Les données des invités ont été supprimées.",
     "header_one": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",
     "header_many": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",
     "header_other": "Début {{start}} · fin {{end}} · Services du menu envoyés : {{fired}} sur {{count, number}}",
