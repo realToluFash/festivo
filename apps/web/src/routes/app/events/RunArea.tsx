@@ -211,7 +211,7 @@ function RunView({
   return (
     <>
       <header className="gs-top rv-top">
-        <div className="mn-head">
+        <div className="rv-head">
           <h1 className="gs-title">{t('runView.title')}</h1>
           {!erased && <p className="mn-sub">{t('runView.sub')}</p>}
         </div>

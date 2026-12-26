@@ -3,6 +3,15 @@
   align-items: flex-start;
 }
 
+/* 16rem or its own row, at every width; .mn-head would size by its longest line from 641 to 960 px (sc-212721). */
+.rv-head {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  min-width: 0;
+}
+
 .rv-clock {
   display: inline-flex;
   flex: none;
