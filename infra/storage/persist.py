@@ -6,7 +6,7 @@ still holds the rows that point into them. This mirrors each bucket to a volume
 (PERSIST_DIR) and back, with each object's content type and metadata.
 
   restore   copy the volume into the buckets; runs once, after they are configured
-  save      mirror the buckets onto the volume once
+  save      mirror the buckets onto the volume once; with --strict, exit 1 if any bucket or object could not be saved
   loop      save every PERSIST_INTERVAL seconds; a graceful stop saves once more first (entrypoint.sh), so only a kill loses the last few seconds
 
 Only the current version of an object is kept. A bucket that cannot be listed is
@@ -67,11 +67,14 @@ def write(path, data):
 
 
 def save():
+    """Returns whether every bucket and object was saved."""
+    complete = True
     for bucket in BUCKETS:
         try:
             current = listing(bucket)
         except Exception as error:
             print(f"persist: not saving {bucket}: {error}", flush=True)
+            complete = False
             continue
         on_disk = kept(bucket)
         for key, etag in current.items():
@@ -95,11 +98,13 @@ def save():
                 write(meta_path, json.dumps({k: v for k, v in meta.items() if v}).encode())
             except Exception as error:
                 print(f"persist: skipped {bucket}/{key}: {error}", flush=True)
+                complete = False
         for key in set(on_disk) - set(current):
             data_path, meta_path = paths(bucket, key)
             for path in (meta_path, data_path):
                 if os.path.exists(path):
                     os.remove(path)
+    return complete
 
 
 def restore():
@@ -123,7 +128,8 @@ if __name__ == "__main__":
     if mode == "restore":
         restore()
     elif mode == "save":
-        save()
+        if not save() and "--strict" in sys.argv[2:]:
+            sys.exit(1)
     elif mode == "loop":
         interval = int(os.environ.get("PERSIST_INTERVAL", "5"))
         while True:

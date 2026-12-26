@@ -51,6 +51,7 @@ awslocal s3api put-bucket-policy --bucket "${BUCKET_PUBLIC}" --policy \
 # restore, so an empty store never overwrites the copy.
 PYTHON=/opt/code/localstack/.venv/bin/python
 "${PYTHON}" /etc/localstack/persist.py restore
+touch "${STORAGE_READY_MARK:-/tmp/storage-restored}"
 setsid "${PYTHON}" /etc/localstack/persist.py loop >/proc/1/fd/1 2>&1 </dev/null &
 
 echo "buckets ready"

@@ -53,6 +53,7 @@ export function seed() {
       PYTHON,
       '-',
       'save',
+      '--strict',
     ],
     {
       input: script,

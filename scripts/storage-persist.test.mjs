@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -78,8 +78,8 @@ function s3(buckets, extra = {}) {
   writeFileSync(state, JSON.stringify({ buckets, ...extra }));
 }
 
-function persist(mode) {
-  return spawnSync('python3', [SCRIPT, mode], {
+function persist(mode, ...flags) {
+  return spawnSync('python3', [SCRIPT, mode, ...flags], {
     encoding: 'utf8',
     env: {
       PATH: process.env.PATH,
@@ -153,5 +153,54 @@ describe('infra/storage/persist.py', () => {
     persist('restore');
     expect(Object.keys(buckets().pub)).toContain('z');
     expect(existsSync(join(dir, 'volume/pub/data/z'))).toBe(true);
+  });
+
+  it('exits non-zero on a partial save only when asked to be strict', () => {
+    s3({ pub: { a: objectOf('1') } }, { list_fails: true });
+
+    expect(persist('save').status).toBe(0);
+    expect(persist('save', '--strict').status).toBe(1);
+
+    s3({ pub: { a: objectOf('1') } });
+    expect(persist('save', '--strict').status).toBe(0);
+  });
+});
+
+describe('infra/storage/entrypoint.sh', () => {
+  const ENTRYPOINT = new URL('../infra/storage/entrypoint.sh', import.meta.url).pathname;
+
+  // Runs the entrypoint around a LocalStack that only sleeps, stops it, and returns the saves made.
+  async function stopped({ restored }) {
+    const bin = join(dir, 'bin');
+    const log = join(dir, 'saves.log');
+    const mark = join(dir, 'restored');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'docker-entrypoint.sh'), '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
+    writeFileSync(join(dir, 'python'), `#!/bin/sh\necho "$@" >> "${log}"\n`, { mode: 0o755 });
+    // The mark of an earlier run, as a restart keeps the filesystem.
+    writeFileSync(mark, '');
+
+    const child = spawn('sh', [ENTRYPOINT], {
+      env: {
+        PATH: `${bin}:${process.env.PATH}`,
+        PERSIST_PYTHON: join(dir, 'python'),
+        STORAGE_READY_MARK: mark,
+      },
+    });
+    const exited = new Promise((resolve) => child.on('exit', resolve));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(existsSync(mark)).toBe(false);
+    if (restored) writeFileSync(mark, '');
+    child.kill('SIGTERM');
+    await exited;
+    return existsSync(log) ? readFileSync(log, 'utf8') : '';
+  }
+
+  it('leaves the volume as it was when the stop lands before the restore', async () => {
+    expect(await stopped({ restored: false })).toBe('');
+  });
+
+  it('saves once more on a stop after the restore', async () => {
+    expect(await stopped({ restored: true })).toContain('persist.py save');
   });
 });

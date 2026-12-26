@@ -171,6 +171,10 @@ function setup(config) {
 export function startStack(root, env = {}) {
   ensurePhpPackages(root);
   ensureShared(root);
+  // A store from before its files were kept holds them in memory only; copy them out before the update recreates it (sc-205453).
+  if (existsSync(join(root, 'scripts/seed-storage-volume.mjs'))) {
+    run('node', ['scripts/seed-storage-volume.mjs'], root, env);
+  }
   run('docker', ['compose', 'up', '-d', '--build'], root, env);
   run(
     'docker',
