@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -327,5 +327,53 @@ describe('Add', () => {
     add('Add 15 people');
     await screen.findByRole('table', { name: 'Roster' });
     expect(screen.getAllByRole('rowheader')).toHaveLength(12 + 15);
+  });
+
+  it('says so when staff may no longer be managed, and keeps the review', async () => {
+    await open('/paste?state=check');
+    press('No longer allowed');
+    add('Add 15 people');
+    const box = within(screen.getByRole('alert'));
+    expect(box.getByText('Nobody was added')).toBeTruthy();
+    expect(box.getByText(CW.notAllowed)).toBeTruthy();
+    expect(document.activeElement).toBe(button('Add 15 people'));
+    expect(screen.getByRole('group', { name: 'Ope Salami' })).toBeTruthy();
+  });
+
+  it('empties the page when the staff details were erased, and Close shows the roster erased', async () => {
+    await open('/paste?state=check');
+    press('Staff details erased');
+    add('Add 15 people');
+    expect(screen.getByRole('alert').textContent).toBe(`Nobody was added${CW.erased}`);
+    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    expect(title()).toBe('Paste a list');
+    expect(document.body.textContent).not.toMatch(/Ope Salami|7700/);
+    expect(button('Back')).toBeNull();
+    press('Close');
+    const heading = await screen.findByRole('heading', { name: 'Staff details were erased' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it('leaves the erased page by the Roster crumb to the same erased roster', async () => {
+    await open('/paste?state=erased');
+    const crumbs = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
+    fireEvent.click(crumbs.getByRole('link', { name: 'Roster' }));
+    expect(await screen.findByRole('heading', { name: 'Staff details were erased' })).toBeTruthy();
+  });
+});
+
+describe('before the paste box', () => {
+  it('keeps the page’s title while the roster loads', async () => {
+    await open('/paste?state=loading');
+    expect(title()).toBe('Paste a list');
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+    expect(screen.queryByLabelText('The crew list')).toBeNull();
+  });
+
+  it('says the roster did not load, and Try again opens the box with focus in it', async () => {
+    await open('/paste?state=loadFailed');
+    expect(screen.getByRole('alert').textContent).toContain(CW.loadFailed);
+    add('Try again');
+    expect(document.activeElement).toBe(box());
   });
 });
