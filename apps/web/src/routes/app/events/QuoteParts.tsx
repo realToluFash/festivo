@@ -46,6 +46,7 @@ import {
 import './quotes.css';
 
 const PIECES = [1, 2, 3, 4, 5, 6];
+const LOWEST = 5;
 
 export interface Amending {
   id: string;
@@ -57,10 +58,13 @@ export interface Amending {
 export function CoverCard({
   event,
   label,
+  lowestPiece = true,
   children,
 }: {
   event: OrganisationEvent;
   label?: string;
+  /** Off on Against plan: a card at its 150 px would cut the piece in two. */
+  lowestPiece?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -71,7 +75,7 @@ export function CoverCard({
       aria-label={label ?? t('budget.card')}
     >
       <span className="ev-scrim" aria-hidden="true" />
-      {PIECES.map((piece) => (
+      {PIECES.filter((piece) => lowestPiece || piece !== LOWEST).map((piece) => (
         <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
       ))}
       <div className="ev-card-inner bt-card-inner">{children}</div>
