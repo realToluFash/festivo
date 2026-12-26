@@ -80,7 +80,7 @@
   overflow-wrap: anywhere;
 }
 
-/* sc-212727: an amount too wide to leave its name 6rem goes under it, whole, at the row's end; the chevron stays beside the amount, in the room its padding keeps (17 px and the row's gap). */
+/* sc-212727: an amount too wide to leave its name 6rem goes under it, whole, at the row's end; the chevron stays beside the amount, in the room its padding keeps (17 px and the row's gap). With no amount before it the chevron keeps its own place. */
 .bud :is(.ev-left, .py-pane) .bt-row {
   flex-wrap: wrap;
   row-gap: var(--spaceXs);
@@ -103,6 +103,6 @@
   padding-inline-end: calc(17px + var(--spaceLg));
 }
 
-.bud .ev-left .bt-row > .desk-chevron {
+.bud .ev-left .bt-row > .bt-amount + .desk-chevron {
   margin-inline-start: calc(-17px - var(--spaceLg));
 }
