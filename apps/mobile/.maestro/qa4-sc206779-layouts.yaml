@@ -15,7 +15,13 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'redeem.event.send' }, timeout: 20000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: ${PFX}-number-product
-- scrollUntilVisible: { element: { id: 'redeem.name.field' }, direction: UP, timeout: 10000, visibilityPercentage: 100 }
+- scrollUntilVisible:
+    {
+      element: { id: 'redeem.name.field' },
+      direction: UP,
+      timeout: 10000,
+      visibilityPercentage: 100,
+    }
 - tapOn: { id: 'redeem.name.field' }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: ${PFX}-keysname-product
@@ -29,5 +35,6 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'redeem.event.adult.said' }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: ${PFX}-keysadultblank-product
-- scrollUntilVisible: { element: { id: 'legal.privacy' }, timeout: 10000, visibilityPercentage: 100 }
+- scrollUntilVisible:
+    { element: { id: 'legal.privacy' }, timeout: 10000, visibilityPercentage: 100 }
 - takeScreenshot: ${PFX}-keysadultblank-foot-product

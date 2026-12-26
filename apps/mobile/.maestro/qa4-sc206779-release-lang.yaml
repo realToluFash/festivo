@@ -10,7 +10,8 @@ appId: com.soirely.app
 - waitForAnimationToEnd
 - tapOn: { id: 'language.done', optional: true }
 - waitForAnimationToEnd
-- scrollUntilVisible: { element: { id: 'welcome.doorCode' }, timeout: 10000, visibilityPercentage: 100 }
+- scrollUntilVisible:
+    { element: { id: 'welcome.doorCode' }, timeout: 10000, visibilityPercentage: 100 }
 - tapOn: { id: 'welcome.doorCode' }
 - extendedWaitUntil: { visible: { id: 'redeem.enter.code' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }

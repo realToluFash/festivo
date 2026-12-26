@@ -4,7 +4,13 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/d/${CODE}
 - extendedWaitUntil: { visible: { id: 'redeem.event.send' }, timeout: 60000 }
 - waitForAnimationToEnd: { timeout: 4000 }
-- scrollUntilVisible: { element: { id: 'redeem.name.field' }, direction: UP, timeout: 10000, visibilityPercentage: 100 }
+- scrollUntilVisible:
+    {
+      element: { id: 'redeem.name.field' },
+      direction: UP,
+      timeout: 10000,
+      visibilityPercentage: 100,
+    }
 - tapOn: { id: 'redeem.name.field' }
 - inputText: 'Joao Pereira'
 - pressKey: Enter
@@ -16,9 +22,16 @@ appId: host.exp.Exponent
 - runFlow: qa4-sc206779-send.yaml
 - extendedWaitUntil: { visible: { id: 'redeem.event.adult.said' }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 3000 }
-- scrollUntilVisible: { element: { id: 'redeem.name.field' }, direction: UP, timeout: 10000, visibilityPercentage: 100 }
+- scrollUntilVisible:
+    {
+      element: { id: 'redeem.name.field' },
+      direction: UP,
+      timeout: 10000,
+      visibilityPercentage: 100,
+    }
 - tapOn: { id: 'redeem.name.field' }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: ${PFX}-refusedkeys-product
-- scrollUntilVisible: { element: { id: 'redeem.event.send' }, timeout: 10000, visibilityPercentage: 100 }
+- scrollUntilVisible:
+    { element: { id: 'redeem.event.send' }, timeout: 10000, visibilityPercentage: 100 }
 - takeScreenshot: ${PFX}-refusedkeys-foot-product

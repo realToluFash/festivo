@@ -5,7 +5,8 @@ appId: com.soirely.app
 - runFlow:
     when: { visible: { id: 'welcome.doorCode' } }
     commands:
-      - scrollUntilVisible: { element: { id: 'welcome.doorCode' }, timeout: 10000, visibilityPercentage: 100 }
+      - scrollUntilVisible:
+          { element: { id: 'welcome.doorCode' }, timeout: 10000, visibilityPercentage: 100 }
       - tapOn: { id: 'welcome.doorCode' }
 - extendedWaitUntil: { visible: { id: 'redeem.enter.code' }, timeout: 60000 }
 - waitForAnimationToEnd: { timeout: 4000 }
@@ -28,7 +29,13 @@ appId: com.soirely.app
 - extendedWaitUntil: { visible: { id: 'redeem.event.send' }, timeout: 20000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: ${PFX}-number-product
-- scrollUntilVisible: { element: { id: 'redeem.name.field' }, direction: UP, timeout: 10000, visibilityPercentage: 100 }
+- scrollUntilVisible:
+    {
+      element: { id: 'redeem.name.field' },
+      direction: UP,
+      timeout: 10000,
+      visibilityPercentage: 100,
+    }
 - tapOn: { id: 'redeem.name.field' }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: ${PFX}-keysname-product
@@ -42,7 +49,8 @@ appId: com.soirely.app
 - extendedWaitUntil: { visible: { id: 'redeem.event.adult.said' }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: ${PFX}-keysadultblank-product
-- scrollUntilVisible: { element: { id: 'legal.privacy' }, timeout: 10000, visibilityPercentage: 100 }
+- scrollUntilVisible:
+    { element: { id: 'legal.privacy' }, timeout: 10000, visibilityPercentage: 100 }
 - tapOn: { id: 'legal.privacy' }
 - extendedWaitUntil: { notVisible: { id: 'redeem.event.send' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 6000 }
