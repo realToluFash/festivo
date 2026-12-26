@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type Session, __setSessionState } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 import { likeCoded } from './rosterPaste.ts';
 
@@ -493,5 +494,16 @@ describe('Add', () => {
     fireEvent.click(crumbs.getByRole('link', { name: 'Roster' }));
     expect(await screen.findByRole('heading', { name: 'Staff details were erased' })).toBeTruthy();
     expect(router.state.location.pathname).toBe(ROSTER);
+  });
+});
+
+describe('the review where the page is short or narrow (sc-209812)', () => {
+  const PASTE_CSS = stylesheet(import.meta.dirname, 'rosterPaste.css');
+
+  it('keeps a focused control clear of the dock in the card that scrolls', () => {
+    expect(cssRule('.shell-content:has(.rp)', PASTE_CSS)).toContain(
+      'scroll-padding-block: 24px 160px;',
+    );
+    expect(cssRule('.rp', PASTE_CSS)).toBe('');
   });
 });

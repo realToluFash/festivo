@@ -114,7 +114,8 @@
   background: var(--colorCard);
 }
 
-.rp {
+/* The shell's card scrolls the page, not .rp, so the room the dock needs over a focused control is the card's. */
+.shell-content:has(.rp) {
   scroll-padding-block: 24px 160px;
 }
 
@@ -190,7 +191,7 @@
     position: static;
   }
 
-  .rp {
+  .shell-content:has(.rp) {
     scroll-padding-block: 24px;
   }
 }
