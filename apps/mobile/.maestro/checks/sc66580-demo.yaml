@@ -1,0 +1,24 @@
+# sc-66580: the demo's lock-screen card in Notification Center, for side-by-side pairs.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/lock-screen-card?state=now_next&surface=center
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: '.*Ballroom.*', timeout: 20000 }
+- takeScreenshot: card-center-now_next-demo
+- openLink: ${METRO_URL}/--/demo/lock-screen-card?state=offline_one&surface=center
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '.*waiting to send.*', timeout: 20000 }
+- takeScreenshot: card-center-offline_one-demo
+- openLink: ${METRO_URL}/--/demo/lock-screen-card?state=offline_two&surface=center
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '.*waiting to send.*', timeout: 20000 }
+- takeScreenshot: card-center-offline_two-demo
+- openLink: ${METRO_URL}/--/demo/lock-screen-card?state=two_tracks&surface=center
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '.*Ballroom.*', timeout: 20000 }
+- takeScreenshot: card-center-two_tracks-demo
+- openLink: ${METRO_URL}/--/demo/lock-screen-card?state=end&surface=center
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '.*everything.*', timeout: 20000 }
+- takeScreenshot: card-center-end-demo

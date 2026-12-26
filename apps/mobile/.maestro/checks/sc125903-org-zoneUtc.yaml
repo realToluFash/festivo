@@ -1,0 +1,16 @@
+# sc-125903: Organisation General's Time zone list with "UTC" in its search, for the pair beside /demo/settings/organisation?state=zoneUtc.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.search' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone.search' }
+- inputText: 'UTC'
+- swipe: { start: '50%, 55%', end: '50%, 65%', duration: 400 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'organisation.timezone.search' }
+- assertVisible: { id: 'organisation.timezone.UTC' }
+- takeScreenshot: zoneUtc-product

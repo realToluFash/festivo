@@ -1,0 +1,385 @@
+import { type ReactNode, createContext, useContext } from 'react';
+import {
+  type StyleProp,
+  StyleSheet,
+  type TextStyle,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+
+import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { Text, type TextProps } from '../../components/Text.tsx';
+import { tokens } from '../../theme/tokens.ts';
+import { capUnderName, stacks, unitsKept } from './overviewStagesFit.ts';
+import { LARGER_TEXT } from './overviewStagesRules.ts';
+import { BOARD, type Jewel, jewelFill, tileFill } from './overviewStagesTokens.ts';
+
+/** Where a stage's main action tells the page it is, so the page can open with it clear of its foot. */
+export const MainAction = createContext<((node: ViewInstance | null) => void) | null>(null);
+
+/** How much a state grows the page's words over the device's own text size; 1 leaves them to the device. */
+export const Grown = createContext(1);
+
+export function useTextScale(): number {
+  return useContext(Grown) * useWindowDimensions().fontScale;
+}
+
+export function useStacked(): boolean {
+  return stacks(useTextScale());
+}
+
+/** A mark beside words that run to several lines stands at the middle of their first line, not of them all. */
+export function AtFirstLine({
+  on,
+  words,
+  line = 1.3,
+  mark,
+  inset = 0,
+  children,
+}: {
+  on: boolean;
+  words: number;
+  line?: number;
+  mark: number;
+  inset?: number;
+  children: ReactNode;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const size = words * useContext(Grown) * fontScale;
+  const first = Math.min(size, capUnderName(fontScale) ?? size) * line;
+
+  return (
+    <View style={on && { marginTop: inset + Math.max(0, Math.round((first - mark) / 2)) }}>
+      {children}
+    </View>
+  );
+}
+
+const DOT_ROOM = 0.86;
+
+/** Facts on one line with a dot between them. Where a fact goes to the next line its dot is left out, so no dot ends a line or starts one. */
+export function DottedParts({
+  parts,
+  size,
+  line = 1.35,
+  ink = tokens.colorInkSecondary,
+}: {
+  parts: readonly string[];
+  size: number;
+  line?: number;
+  ink?: string;
+}) {
+  const gap = Math.round(size * DOT_ROOM * Math.min(Math.max(useTextScale(), 1), 3));
+  const words = { size, line, ink, figures: true };
+
+  return (
+    <View style={styles.clipped}>
+      <View style={[styles.wrapped, { marginLeft: -gap }]}>
+        {parts.map((part, index) => (
+          <View key={part} style={[styles.part, { paddingLeft: gap }]}>
+            {index > 0 && (
+              <Words {...words} style={[styles.partDot, { width: gap }]}>
+                ·
+              </Words>
+            )}
+            <Words {...words}>{unitsKept(part)}</Words>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export function useMarkSize(size: number): number {
+  return Math.round(size * Math.min(Math.max(useTextScale(), 1), LARGER_TEXT));
+}
+
+export function Words({
+  size,
+  line = 1.3,
+  ink = tokens.colorInk,
+  figures = false,
+  tracking = 0,
+  style,
+  ...rest
+}: Omit<TextProps, 'size' | 'style' | 'wholeLines'> & {
+  size: number;
+  line?: number;
+  ink?: string;
+  figures?: boolean;
+  tracking?: number;
+  style?: StyleProp<TextStyle>;
+}) {
+  const grown = useContext(Grown);
+
+  return (
+    <Text
+      size={size * grown}
+      wholeLines={line}
+      accessible={false}
+      style={[
+        { color: ink },
+        figures && styles.figures,
+        tracking !== 0 && { letterSpacing: size * grown * tracking },
+        style,
+      ]}
+      {...rest}
+    />
+  );
+}
+
+/** The bar's own words, capped as the app's bars are so its row keeps its height. */
+export function BarWords(props: Parameters<typeof Words>[0]) {
+  return (
+    <Grown.Provider value={1}>
+      <Words maxFontSizeMultiplier={1.2} numberOfLines={1} {...props} />
+    </Grown.Provider>
+  );
+}
+
+const DRAWN = {
+  seat: [
+    { cx: 12, cy: 12, r: 4.5 },
+    { cx: 12, cy: 3.2, r: 1.2 },
+    { cx: 20.8, cy: 12, r: 1.2 },
+    { cx: 12, cy: 20.8, r: 1.2 },
+    { cx: 3.2, cy: 12, r: 1.2 },
+  ],
+  star: [
+    {
+      d: 'm12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z',
+    },
+  ],
+  unsure: [{ d: 'M8.6 8.5a3.6 3.6 0 0 1 7 1.2c0 2.4-3.6 3.2-3.6 5.3' }, { d: 'M12 19.5h.01' }],
+  failed: [
+    { d: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z' },
+    { d: 'M12 9v4' },
+    { d: 'M12 17h.01' },
+  ],
+  missed: [{ cx: 12, cy: 12, r: 10 }, { d: 'm4.9 4.9 14.2 14.2' }],
+} as const;
+
+export type StageGlyph = GlyphName | keyof typeof DRAWN;
+
+export function Mark({
+  name,
+  size,
+  ink,
+  weight = 2,
+}: {
+  name: StageGlyph;
+  size: number;
+  ink: string;
+  weight?: number;
+}) {
+  if (!(name in DRAWN))
+    return <Glyph name={name as GlyphName} size={size} ink={ink} weight={weight} />;
+
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={ink}
+      strokeWidth={weight}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {DRAWN[name as keyof typeof DRAWN].map((shape, index) =>
+        'd' in shape ? (
+          <Path key={index} d={shape.d} />
+        ) : (
+          <Circle key={index} cx={shape.cx} cy={shape.cy} r={shape.r} />
+        ),
+      )}
+    </Svg>
+  );
+}
+
+export function Dots({ size = 20, ink = tokens.colorInk }: { size?: number; ink?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      {[5, 12, 19].map((x) => (
+        <Circle key={x} cx={x} cy={12} r={1.9} fill={ink} />
+      ))}
+    </Svg>
+  );
+}
+
+export function JewelDisc({
+  jewel,
+  glyph,
+  size = 28,
+  glyphSize = 15,
+  weight = 2.4,
+}: {
+  jewel: Jewel;
+  glyph: StageGlyph;
+  size?: number;
+  glyphSize?: number;
+  weight?: number;
+}) {
+  const side = useMarkSize(size);
+  const mark = useMarkSize(glyphSize);
+
+  return (
+    <View
+      style={[
+        styles.centred,
+        { width: side, height: side, borderRadius: side / 2 },
+        jewelFill(jewel),
+      ]}
+    >
+      <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={weight} />
+    </View>
+  );
+}
+
+export function TintDisc({ glyph }: { glyph: StageGlyph }) {
+  const side = useMarkSize(28);
+  const mark = useMarkSize(16);
+
+  return (
+    <View
+      style={[styles.centred, styles.tint, { width: side, height: side, borderRadius: side / 2 }]}
+    >
+      <Mark name={glyph} size={mark} ink={tokens.colorAccent} weight={2.2} />
+    </View>
+  );
+}
+
+export function Tile({
+  glyph,
+  colour = tokens.colorAccent,
+  door = false,
+}: {
+  glyph: StageGlyph;
+  colour?: string;
+  door?: boolean;
+}) {
+  const side = useMarkSize(door ? 36 : 28);
+  const mark = useMarkSize(door ? 19 : 15);
+
+  return (
+    <View
+      style={[
+        styles.centred,
+        { width: side, height: side, borderRadius: door ? 11 : 8 },
+        tileFill(colour),
+        !door && styles.headingTile,
+      ]}
+    >
+      <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.1} />
+    </View>
+  );
+}
+
+export function Chevron({ small = false }: { small?: boolean }) {
+  const size = useMarkSize(small ? 14 : 18);
+
+  return <Glyph name="chevron" size={size} ink={BOARD.colorChevron} weight={small ? 2.4 : 2.2} />;
+}
+
+export function Hairline({ inset = 0 }: { inset?: number }) {
+  return <View style={[styles.hairline, { marginLeft: inset }]} />;
+}
+
+export function StageCard({
+  children,
+  foot = 6,
+  testID,
+}: {
+  children: ReactNode;
+  foot?: number;
+  testID?: string;
+}) {
+  return (
+    <View style={[styles.card, styles.cardBody, { paddingBottom: foot }]} testID={testID}>
+      {children}
+    </View>
+  );
+}
+
+export function CardHeading({
+  glyph,
+  title,
+  end,
+}: {
+  glyph: StageGlyph;
+  title: string;
+  end?: ReactNode;
+}) {
+  const stacked = useStacked();
+  const tile = useMarkSize(28);
+  const line = (
+    <>
+      <AtFirstLine on={stacked} words={17} mark={tile}>
+        <Tile glyph={glyph} />
+      </AtFirstLine>
+      <Words
+        size={17}
+        weight="bold"
+        tracking={-0.01}
+        accessible
+        accessibilityRole="header"
+        style={styles.grow}
+      >
+        {title}
+      </Words>
+    </>
+  );
+  if (!stacked)
+    return (
+      <View style={styles.heading}>
+        {line}
+        {end}
+      </View>
+    );
+
+  return (
+    <View style={styles.headingStacked}>
+      <View style={styles.headingLine}>{line}</View>
+      {end != null && end !== false && <View style={styles.headingUnder}>{end}</View>}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  clipped: { overflow: 'hidden' },
+  wrapped: { flexDirection: 'row', flexWrap: 'wrap' },
+  part: { maxWidth: '100%' },
+  partDot: { position: 'absolute', left: 0, top: 0, textAlign: 'center' },
+  grow: { flex: 1, minWidth: 0 },
+  figures: { fontVariant: ['tabular-nums'] },
+  centred: { flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  tint: {
+    marginVertical: -tokens.spaceXxs,
+    marginLeft: -tokens.spaceXxs,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  headingTile: { marginLeft: -tokens.spaceXxs },
+  hairline: { height: 1, backgroundColor: BOARD.colorHairline },
+  card: {
+    borderWidth: 1,
+    borderColor: BOARD.colorHairline,
+    borderRadius: BOARD.radiusCard,
+    backgroundColor: tokens.colorCard,
+    boxShadow: BOARD.shadowCard,
+  },
+  cardBody: { paddingTop: tokens.spacePillEnd, paddingHorizontal: tokens.spaceXl },
+  headingStacked: { marginBottom: tokens.spaceXs },
+  headingLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
+  headingUnder: { alignItems: 'flex-start', marginTop: tokens.spaceXs },
+  heading: {
+    minHeight: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceLg,
+    marginBottom: tokens.spaceXs,
+  },
+});

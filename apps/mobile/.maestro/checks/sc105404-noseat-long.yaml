@@ -1,0 +1,30 @@
+# sc-105404: on Floor for ${EV}, ${TBL} where every course is dished: Change a plate says no plate can change and each seat why (Add request found scrolling up, past a long requests list). L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: '${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: '${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: requests-${L}
+- scroll
+- assertVisible: { id: 'floor\.request.*' }
+- takeScreenshot: requests-b-${L}
+- scrollUntilVisible: { element: { id: floor.requests.add }, direction: UP, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests.noSeat }
+- takeScreenshot: noSeat-${L}
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- tapOn: { id: floor.requests.send }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: noSeatSent-${L}
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: noSeatSentTop-${L}

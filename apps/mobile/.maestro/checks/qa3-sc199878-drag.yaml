@@ -1,0 +1,75 @@
+# sc-199878 (qa3): in EV, the follow-up check for MID in ORIENT, dragged four ways (long on the card, on the left gutter, slow, a flick); fails when Send to … cannot be reached by any of them. Shots named by TAG.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MID}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${TAG}-0-sent
+- tapOn: '{{t:eventMessages.writeFollowUp}}'
+- runFlow:
+    when:
+      notVisible:
+        id: messages.body
+    commands:
+      - waitForAnimationToEnd
+      - tapOn: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 200
+- tapOn:
+    id: messages.body
+- inputText: See you all at 17:00
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.send
+- takeScreenshot: ${TAG}-1-composer-keysup
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.check'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${TAG}-2-check-top
+- swipe:
+    start: 60%,90%
+    end: 60%,30%
+    duration: 800
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\.check\.(to|email|go)'
+- takeScreenshot: ${TAG}-drag1
+- swipe:
+    start: 6%,85%
+    end: 6%,30%
+    duration: 800
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\.check\.(to|email|go)'
+- takeScreenshot: ${TAG}-drag2
+- swipe:
+    start: 60%,80%
+    end: 60%,35%
+    duration: 2500
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\.check\.(to|email|go)'
+- takeScreenshot: ${TAG}-drag3
+- swipe:
+    start: 60%,85%
+    end: 60%,25%
+    duration: 150
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\.check\.(to|email|go)'
+- takeScreenshot: ${TAG}-drag4
+- assertVisible:
+    id: messages.check.go

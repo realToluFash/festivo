@@ -1,0 +1,36 @@
+# sc-151339 (qa8), Android: Back over Close as lost acts as Keep it open; with the keyboard up in Anything to add, the first Back only hides it. Vars: ID (date check); the others open Ada Back from Enquiries.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: 'Ada Back.*'
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'enquiry.closeAsLost' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'enquiry.closeAsLost' }
+- extendedWaitUntil: { visible: { id: 'enquiry.close.keep' }, timeout: 10000 }
+- takeScreenshot: lost-sheet-open
+- tapOn: { id: 'enquiry.close.line' }
+- inputText: 'Typed then back'
+- assertVisible: 'Typed then back'
+- takeScreenshot: lost-keys-up
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'enquiry.close.keep' }
+- assertVisible: 'Typed then back'
+- takeScreenshot: lost-after-first-back
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'enquiry.close.keep' }
+- assertNotVisible: { id: 'enquiry.lost' }
+- assertVisible: { id: 'enquiry.closeAsLost' }
+- takeScreenshot: lost-after-second-back
+- tapOn: { id: 'enquiry.closeAsLost' }
+- extendedWaitUntil: { visible: { id: 'enquiry.close.keep' }, timeout: 10000 }
+- takeScreenshot: lost-reopened
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'enquiry.close.keep' }
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 10000 }
+- takeScreenshot: lost-left-page

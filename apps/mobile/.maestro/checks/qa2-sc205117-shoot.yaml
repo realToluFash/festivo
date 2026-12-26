@@ -1,0 +1,24 @@
+# sc-205117: from New message, opens the send check and shoots its waiting line as ${NAME}, or its foot when ${LINE} is no and there must be none.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible: { element: { id: messages.send }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: messages.send }
+- extendedWaitUntil: { visible: { id: messages.check }, timeout: 30000 }
+- runFlow:
+    when: { true: "${LINE == 'yes'}" }
+    commands:
+      - scrollUntilVisible:
+          {
+            element: { id: messages.check.quiet },
+            direction: DOWN,
+            timeout: 10000,
+            visibilityPercentage: 100,
+          }
+- scrollUntilVisible: { element: { id: messages.check.change }, direction: DOWN, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- runFlow:
+    when: { true: "${LINE == 'no'}" }
+    commands:
+      - assertNotVisible: { id: messages.check.quiet }
+- assertVisible: { id: messages.check.change }
+- takeScreenshot: ${NAME}
