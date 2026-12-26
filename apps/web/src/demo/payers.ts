@@ -558,6 +558,13 @@ const FLAGGED: Book = {
   },
 };
 
+/** One fixed cost of £1,234,567.00, all of it Mr and Mrs Obi's (sc-212727). */
+const MILLIONS: Book = {
+  lines: [{ id: 'room', name: 'Room hire', category: 'venue', basis: 'fixed', rate: 123456700 }],
+  payers: SAMPLE_PAYERS.filter((one) => one.id === 'obi'),
+  splits: { room: { kind: 'one', payerId: 'obi' } },
+};
+
 const NOT_PRICED: Book = {
   ...SAMPLE_BOOK,
   splits: { ...SAMPLE_SPLITS, arch: { kind: 'one', payerId: 'couple' } },
@@ -615,6 +622,7 @@ const STATE_NAMES = [
   'choose_fixed_blank',
   'choose_fixed_decimals',
   'choose_fixed_over',
+  'payers_millions',
 ] as const;
 
 export type PayersState = (typeof STATE_NAMES)[number];
@@ -728,6 +736,7 @@ export function startOf(
   if (name === 'payer_renamed') book = editPayer(SAMPLE_BOOK, 'obi', RENAMED, 'Adaeze’s parents');
   if (name === 'split_flag') book = FLAGGED;
   if (name === 'payer_not_priced') book = NOT_PRICED;
+  if (name === 'payers_millions') book = MILLIONS;
   if (name === 'payer_cap')
     book = {
       ...SAMPLE_BOOK,
@@ -745,7 +754,8 @@ export function startOf(
   if (kind === 'copied' || kind === 'refused' || kind === 'shared')
     book = withLink(book, 'couple', 'sent');
 
-  const payments = name === 'payer_paid_past' ? PAID_PAST : PAYMENTS;
+  const payments =
+    name === 'payer_paid_past' ? PAID_PAST : name === 'payers_millions' ? [] : PAYMENTS;
   const paidShown = name !== 'payer_share_alone';
   const read = served(book, payments, paidShown);
   const problem = (typed: string) => nameProblem(t, typed, read.payers, null, locale);
@@ -970,6 +980,10 @@ export const PAYERS_PAGES: readonly DemoGroup[] = [
       {
         to: at('payer_share_alone'),
         name: 'No vendors and nothing paid: the share alone (payer_share_alone)',
+      },
+      {
+        to: at('payers_millions'),
+        name: 'A cost of £1,234,567.00, one payer: no sideways scroll at 320 px, Spanish and French too (payers_millions)',
       },
     ],
   },

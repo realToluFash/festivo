@@ -114,6 +114,18 @@ describe('the demo’s stand-in for the server’s Who is paying (sc-91)', () =>
     expect(obi.stillToCome).toEqual({ confirmed: '0.00', potential: '0.00' });
   });
 
+  it('gives one payer the whole of a cost in the millions, none of it paid', () => {
+    const millions = read('payers_millions');
+
+    expect(millions.payers.map((one) => one.id)).toEqual(['obi']);
+    expect(pair(millions.hasPayer)).toEqual([123456700, 123456700]);
+    expect(millions.noPayer.costs).toBe(0);
+    expect(payer(millions, 'obi')).toMatchObject({
+      paid: '0.00',
+      stillToCome: { confirmed: '1234567.00', potential: '1234567.00' },
+    });
+  });
+
   it('leaves out Paid and Still to come only on the share alone', () => {
     expect(read('payer_share_alone').paidShown).toBe(false);
     expect(payer(read('payer_share_alone'), 'obi').paid).toBeNull();
@@ -181,6 +193,7 @@ describe('the demo’s states (budget-a-spec.md §9)', () => {
     'choose_fixed_blank',
     'choose_fixed_decimals',
     'choose_fixed_over',
+    'payers_millions',
   ];
 
   it('has every name the spec gives, each linked from the demo’s home', () => {
