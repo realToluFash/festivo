@@ -269,6 +269,19 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(source('StageWhosHere.tsx')).toContain('seen={fresh ? { ...seen, bar: null } : seen}');
   });
 
+  it('keeps every word whole at the accessibility sizes: the app’s title and its cap, a name over its count', () => {
+    const page = source('StageWhosHere.tsx');
+
+    expect(page).toContain('const title = useTitleCap(`overviewStages.whosHere|${kind}`, TITLE);');
+    expect(page).toContain('<TitleCap.Provider value={capUnderName(fontScale, title.cap)}>');
+    expect(page.match(/onDrawn=\{onTitle\}/g)).toHaveLength(2);
+    expect(page).toContain('<View style={stacked ? styles.nameStacked : styles.nameLine}>');
+    expect(page).toContain("<DottedParts parts={row.line.split(' · ')} size={15}");
+    expect(page).toContain('<View style={stacked ? styles.coverUnder : styles.coverBeside}>');
+    expect(page).toContain('backgroundImage: BOARD.footFade,');
+    expect(page.match(/<BarWords/g)).toHaveLength(2);
+  });
+
   it('hands over what no board draws to the page that says what the product opens', () => {
     const page = source('StageWhosHere.tsx');
     const handed = [

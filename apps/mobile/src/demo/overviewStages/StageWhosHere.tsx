@@ -1,18 +1,27 @@
 import { type Href, router } from 'expo-router';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { TitleCap } from '../../components/Text.tsx';
+import { Title, useTitleCap } from '../../components/Title.tsx';
 import { tabBarFoot } from '../../components/TodayCover.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { W } from '../whosHere/WhosHereModel.ts';
 import { useCovering, useVisitEvent } from './StageCovering.tsx';
 import { StageDestination } from './StageDestination.tsx';
-import { Hairline, Mark, Words, useStacked } from './StageMarks.tsx';
+import { BarWords, DottedParts, Hairline, Mark, Words, useStacked } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
-import { unitsKept } from './overviewStagesFit.ts';
+import { capUnderName, unitsKept } from './overviewStagesFit.ts';
 import { type Destination, type StageState, hrefOf, timeWords } from './overviewStagesRules.ts';
 import { BOARD, JEWELS, type Jewel, jewelFill } from './overviewStagesTokens.ts';
 import { type Seen, arrive } from './overviewStagesVisit.ts';
@@ -77,6 +86,8 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
   const { told, setTold, bar, setBar } = useVisitEvent(seen);
   const covering = useCovering({ told, setTold, bar, setBar, start: null });
   const [view, setView] = useState(first);
+  const { fontScale } = useWindowDimensions();
+  const title = useTitleCap(`overviewStages.whosHere|${kind}`, TITLE);
   const zone = told.event.timeZone;
   const { covers } = told.reader;
   const rows = useMemo(
@@ -98,30 +109,34 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]} testID="demo.whosHere">
-      {phone ? (
-        <Phone
-          name={told.event.name}
-          live={live}
-          rows={rows}
-          foot={foot}
-          onBack={back}
-          onCover={covering.onCover}
-          go={go}
-        />
-      ) : (
-        <Pad
-          side={kind === 'tabletLandscape'}
-          name={told.event.name}
-          live={live}
-          rows={rows}
-          people={people}
-          view={view}
-          onView={setView}
-          onBack={back}
-          onCover={covering.onCover}
-          go={go}
-        />
-      )}
+      <TitleCap.Provider value={capUnderName(fontScale, title.cap)}>
+        {phone ? (
+          <Phone
+            name={told.event.name}
+            live={live}
+            rows={rows}
+            foot={foot}
+            onTitle={title.onDrawn}
+            onBack={back}
+            onCover={covering.onCover}
+            go={go}
+          />
+        ) : (
+          <Pad
+            side={kind === 'tabletLandscape'}
+            name={told.event.name}
+            live={live}
+            rows={rows}
+            people={people}
+            view={view}
+            onView={setView}
+            onTitle={title.onDrawn}
+            onBack={back}
+            onCover={covering.onCover}
+            go={go}
+          />
+        )}
+      </TitleCap.Provider>
       {bar != null && (
         <StageToast
           words={bar.words}
@@ -172,9 +187,9 @@ function BackPill({
       testID="demo.whosHere.back"
     >
       <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
-      <Words size={15} weight="semibold" numberOfLines={1} style={styles.shrinks}>
+      <BarWords size={15} weight="semibold" style={styles.shrinks}>
         {words}
-      </Words>
+      </BarWords>
     </Pressable>
   );
 }
@@ -184,6 +199,7 @@ function Pill({
   glyph,
   look,
   tight = false,
+  bar = false,
   label,
   onPress,
   testID,
@@ -192,6 +208,7 @@ function Pill({
   glyph: GlyphName;
   look: 'filled' | 'soft' | 'jewel';
   tight?: boolean;
+  bar?: boolean;
   label?: string;
   onPress: () => void;
   testID?: string;
@@ -212,9 +229,15 @@ function Pill({
       testID={testID}
     >
       <Glyph name={glyph} size={16} ink={ink} weight={2.4} />
-      <Words size={15} weight="semibold" ink={ink}>
-        {words}
-      </Words>
+      {bar ? (
+        <BarWords size={15} weight="semibold" ink={ink}>
+          {words}
+        </BarWords>
+      ) : (
+        <Words size={15} weight="semibold" ink={ink}>
+          {words}
+        </Words>
+      )}
     </Pressable>
   );
 }
@@ -224,6 +247,7 @@ function Phone({
   live,
   rows,
   foot,
+  onTitle,
   onBack,
   onCover,
   go,
@@ -232,6 +256,7 @@ function Phone({
   live: string;
   rows: readonly StationRow[];
   foot: number;
+  onTitle: (size: number) => void;
   onBack: () => void;
   onCover: (station: string) => void;
   go: Go;
@@ -254,6 +279,7 @@ function Phone({
           words={WHOS_WORDS.addStaff}
           glyph="plus"
           look="filled"
+          bar
           onPress={() => go('addStaff')}
           testID="demo.whosHere.addStaff"
         />
@@ -264,16 +290,16 @@ function Phone({
         contentContainerStyle={[styles.phonePage, { paddingBottom: foot + NAV + FADE }]}
       >
         <View style={[styles.phoneHead, stacked && styles.column]}>
-          <Words
-            size={28}
+          <Title
+            size={TITLE}
             line={1.2}
-            weight="bold"
-            tracking={-0.02}
-            accessibilityRole="header"
+            onDrawn={onTitle}
             accessible
+            accessibilityRole="header"
+            style={styles.title}
           >
             {WHOS_WORDS.stations}
-          </Words>
+          </Title>
           <Status words={live} strong />
         </View>
         <View style={[styles.counts, stacked && styles.countsStacked]} accessibilityRole="summary">
@@ -474,8 +500,8 @@ function PhoneStation({
         accessibilityLabel={row.heard}
         testID={`demo.whosHere.station.${row.station}`}
       >
-        <View style={[styles.nameLine, stacked && styles.wraps]}>
-          <View style={styles.nameAndMark}>
+        <View style={stacked ? styles.nameStacked : styles.nameLine}>
+          <View style={[styles.nameAndMark, stacked && styles.nameAlone]}>
             <Words size={17} weight="semibold" style={styles.shrinks}>
               {row.station}
             </Words>
@@ -487,7 +513,10 @@ function PhoneStation({
           </View>
           <CountWords row={row} />
         </View>
-        {row.line != null && (
+        {row.line != null && stacked && (
+          <DottedParts parts={row.line.split(' · ')} size={15} line={1.35} ink={SECONDARY} />
+        )}
+        {row.line != null && !stacked && (
           <Words size={15} line={1.35} ink={SECONDARY} figures style={styles.under}>
             {unitsKept(row.line)}
           </Words>
@@ -573,6 +602,7 @@ function Pad({
   people,
   view,
   onView,
+  onTitle,
   onBack,
   onCover,
   go,
@@ -584,6 +614,7 @@ function Pad({
   people: People;
   view: WhosView;
   onView: (view: WhosView) => void;
+  onTitle: (size: number) => void;
   onBack: () => void;
   onCover: (station: string) => void;
   go: Go;
@@ -601,16 +632,16 @@ function Pad({
   const head = (
     <View style={styles.padHead}>
       <View style={styles.padTitle}>
-        <Words
-          size={28}
+        <Title
+          size={TITLE}
           line={1.1}
-          weight="bold"
-          tracking={-0.02}
+          onDrawn={onTitle}
           accessible
           accessibilityRole="header"
+          style={styles.title}
         >
           {W.title}
-        </Words>
+        </Title>
         <Status words={live} strong={false} />
       </View>
       <Pressable
@@ -691,8 +722,8 @@ function Pad({
           </Words>
         </View>
         <View style={styles.padBarRight}>
-          <Pill words={W.hoursWorked} glyph="clock" look="soft" onPress={() => go('hours')} />
-          <Pill words={W.door} glyph="plus" look="jewel" onPress={() => go('door')} />
+          <Pill words={W.hoursWorked} glyph="clock" look="soft" bar onPress={() => go('hours')} />
+          <Pill words={W.door} glyph="plus" look="jewel" bar onPress={() => go('door')} />
         </View>
       </View>
       <ScrollView style={styles.grow} contentContainerStyle={styles.padPage}>
@@ -947,6 +978,7 @@ function PadStation({ row, onCover }: { row: StationRow; onCover: (station: stri
   );
 }
 
+const TITLE = 28;
 const NAV = 64;
 const FADE = 44;
 
@@ -956,7 +988,6 @@ const styles = StyleSheet.create({
   shrinks: { flexShrink: 1, minWidth: 0 },
   pressed: { opacity: 0.7 },
   column: { flexDirection: 'column', alignItems: 'flex-start' },
-  wraps: { flexWrap: 'wrap', height: undefined },
   status: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingBottom: 3 },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: BOARD.colorDone },
   backPill: {
@@ -1021,6 +1052,9 @@ const styles = StyleSheet.create({
   phoneRow: { paddingVertical: 12 },
   besideCover: { paddingRight: 99 },
   nameLine: { minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  nameStacked: { alignItems: 'flex-start', gap: 2 },
+  nameAlone: { flex: 0, alignSelf: 'stretch' },
+  title: { letterSpacing: -0.56 },
   nameAndMark: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   under: { marginTop: 2 },
   warn: { marginTop: 2, flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -1033,7 +1067,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundImage: `linear-gradient(180deg, rgba(244,244,247,0) 0, ${BOARD.colorPage} 28px)`,
+    backgroundImage: BOARD.footFade,
   },
   nav: {
     position: 'absolute',
