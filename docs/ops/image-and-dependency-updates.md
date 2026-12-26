@@ -55,6 +55,31 @@ Then build the dev stage (`docker compose build api`): it fails on a broken Weas
 font or veraPDF install. Once sc-3911's `KitchenSheetTest` is in, run it too, since it is
 what shows the sheet still passes PDF/UA-1.
 
+## When the update moves Caddy
+
+From 2.11.6, Caddy cuts off a response whose reader stalls for one minute, which ends a
+paused export download part way (sc-209171). Every Caddy a download passes through needs
+the same longer limit, `write_idle 10m`:
+
+- **The API image**, whose FrankenPHP base carries its own Caddy:
+  `services/api/docker/caddy/options.caddyfile`. `StalledDownloadTest` checks it.
+- **The QA LAN proxy** (`PROXY_IMAGE` in `scripts/qa-env.mjs`): the Caddyfile `lanProxy()`
+  writes. `scripts/qa-env.test.mjs` checks it against the API image's value.
+- **The front proxy** (`caddy` in `deploy/compose.yaml`): on 2.10.2, which has no such limit
+  and refuses to start with the setting in its file, so do not add it early. No test checks
+  it. The pull request that moves it to 2.11.6 or later adds this inside the global block at
+  the top of `deploy/Caddyfile`, beside `email`:
+
+  ```caddyfile
+  servers {
+  	timeouts {
+  		write_idle 10m
+  	}
+  }
+  ```
+
+A change to the value changes it in all of them.
+
 ## When the update bumps PHP's tzdata
 
 PHP carries its own copy of the time-zone database, compiled into `ext/date`. Every event's
