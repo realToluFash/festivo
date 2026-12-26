@@ -7133,7 +7133,7 @@
     "sectionsSubErased": "Les zones suivent l’ordre du plan de table.",
     "addNoteErased": "Au départ, le poste n’a rien à servir.",
     "renameNoteErased": "Le nouveau nom apparaît sur chaque plateau.",
-    "saidAddedErased": "Poste ajouté : {{name}}."
+    "saidAddedErased": "Lieu {{name}} ajouté."
   },
   "budget": {
     "title": "Budget",
