@@ -333,6 +333,20 @@ describe('Start from an earlier schedule: the preview (sc-206154)', () => {
     expect(screen.queryByText(/^Now ends/)).toBeNull();
   });
 
+  it('scrolls a checkbox the keyboard reaches out from behind the Add area (AC 12)', async () => {
+    await chosen();
+    const target = box(/Speeches$/);
+    const foot = document.querySelector<HTMLElement>('.sfe-foot')!;
+    foot.style.position = 'sticky';
+    vi.spyOn(foot, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 480, 320, 160));
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 500, 24, 24));
+    vi.spyOn(target, 'matches').mockImplementation((selector) => selector === ':focus-visible');
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    target.focus();
+
+    expect(scroll).toHaveBeenCalledOnce();
+  });
+
   it('counts the ticks and says why Add is unavailable at none', async () => {
     const { sent } = await chosen();
     for (const name of [/seated$/, /Speeches$/, /First dance$/]) fireEvent.click(box(name));
