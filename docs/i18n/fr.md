@@ -175,6 +175,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Déroulé sur tablette** (sc-211374). Les confirmations reprennent le titre
+  complet entre guillemets, puis « a commencé » ou « a pris fin ». Ces verbes
+  conviennent quel que soit le genre du titre. « À » vaut pour toutes les heures.
+
 - **Vérification de l’enregistrement sur la fiche cuisine** (sc-209123).
   Utilisez « Vérifier à nouveau » pour consulter l’état de la copie. L’écran et
   l’API confirment le même résultat par « Cette copie n’a pas été enregistrée »,
