@@ -19,10 +19,18 @@ import { tokens } from '../../theme/tokens.ts';
 import { W } from '../whosHere/WhosHereModel.ts';
 import { useCovering, useVisitEvent } from './StageCovering.tsx';
 import { StageDestination } from './StageDestination.tsx';
+import { OfflineBand } from './StageFrame.tsx';
 import { BarWords, DottedParts, Hairline, Mark, Words, useStacked } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
 import { capUnderName, unitsKept } from './overviewStagesFit.ts';
-import { type Destination, type StageState, hrefOf, timeWords } from './overviewStagesRules.ts';
+import {
+  type Destination,
+  type StageState,
+  WORDS,
+  hrefOf,
+  timeWords,
+} from './overviewStagesRules.ts';
+import { retried } from './overviewStagesSample.ts';
 import { BOARD, JEWELS, type Jewel, jewelFill } from './overviewStagesTokens.ts';
 import { type Seen, arrive } from './overviewStagesVisit.ts';
 import {
@@ -40,6 +48,7 @@ import {
   peopleOf,
   standingCounts,
   stationRows,
+  switchHeard,
 } from './overviewStagesWhosHere.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
@@ -99,7 +108,11 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
     [told.staff, told.now, zone, covers],
   );
   const phone = kind === 'phone';
-  const live = W.live(timeWords(told.now, zone));
+  const offline = told.offlineAsOf != null;
+  const live = offline ? null : W.live(timeWords(told.now, zone));
+  const band = told.offlineAsOf != null && (
+    <OfflineBand asOf={told.offlineAsOf} side={phone ? 20 : 28} onRetry={() => setTold(retried)} />
+  );
   const go: Go = (to) => router.push(hrefOf(to, null) as Href);
   const back = () => {
     if (router.canGoBack()) router.back();
@@ -114,6 +127,8 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
           <Phone
             name={told.event.name}
             live={live}
+            offline={offline}
+            band={band}
             rows={rows}
             foot={foot}
             onTitle={title.onDrawn}
@@ -126,6 +141,8 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
             side={kind === 'tabletLandscape'}
             name={told.event.name}
             live={live}
+            offline={offline}
+            band={band}
             rows={rows}
             people={people}
             view={view}
@@ -200,6 +217,7 @@ function Pill({
   look,
   tight = false,
   bar = false,
+  off = false,
   label,
   onPress,
   testID,
@@ -209,23 +227,28 @@ function Pill({
   look: 'filled' | 'soft' | 'jewel';
   tight?: boolean;
   bar?: boolean;
+  off?: boolean;
   label?: string;
   onPress: () => void;
   testID?: string;
 }) {
-  const ink = look === 'soft' ? tokens.colorAccent : tokens.colorCard;
+  const ink = off ? SECONDARY : look === 'soft' ? tokens.colorAccent : tokens.colorCard;
 
   return (
     <Pressable
       onPress={onPress}
+      disabled={off}
       style={({ pressed }) => [
         styles.pill,
         tight && styles.pillTight,
         look === 'soft' ? styles.pillSoft : look === 'jewel' ? jewelFill('violet') : styles.pillOn,
+        off && styles.pillOff,
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
       accessibilityLabel={label ?? words}
+      accessibilityState={{ disabled: off }}
+      {...(off ? { accessibilityHint: WORDS.needsConnection } : {})}
       testID={testID}
     >
       <Glyph name={glyph} size={16} ink={ink} weight={2.4} />
@@ -242,9 +265,55 @@ function Pill({
   );
 }
 
+/** Cover for a station: off with the no-connection mark while the app is offline, with NeedsConnection under its row. */
+function CoverPill({
+  station,
+  look,
+  tight = false,
+  offline,
+  onCover,
+  testID,
+}: {
+  station: string;
+  look: 'filled' | 'soft';
+  tight?: boolean;
+  offline: boolean;
+  onCover: (station: string) => void;
+  testID: string;
+}) {
+  return (
+    <Pill
+      words="Cover"
+      glyph={offline ? 'wifiOff' : 'arrow'}
+      look={look}
+      tight={tight}
+      off={offline}
+      label={W.cover(station)}
+      onPress={() => onCover(station)}
+      testID={testID}
+    />
+  );
+}
+
+function NeedsConnection({ inset = 0 }: { inset?: number }) {
+  return (
+    <Words
+      size={14}
+      line={1.35}
+      ink={SECONDARY}
+      accessible
+      style={[styles.needsConnection, { marginLeft: inset }]}
+    >
+      {WORDS.needsConnection}
+    </Words>
+  );
+}
+
 function Phone({
   name,
   live,
+  offline,
+  band,
   rows,
   foot,
   onTitle,
@@ -253,7 +322,9 @@ function Phone({
   go,
 }: {
   name: string;
-  live: string;
+  live: string | null;
+  offline: boolean;
+  band: ReactNode;
   rows: readonly StationRow[];
   foot: number;
   onTitle: (size: number) => void;
@@ -284,10 +355,15 @@ function Phone({
           testID="demo.whosHere.addStaff"
         />
       </View>
+      {band}
       <ScrollView
         ref={page}
         style={styles.grow}
-        contentContainerStyle={[styles.phonePage, { paddingBottom: foot + NAV + FADE }]}
+        contentContainerStyle={[
+          styles.phonePage,
+          offline && styles.underBand,
+          { paddingBottom: foot + NAV + FADE },
+        ]}
       >
         <View style={[styles.phoneHead, stacked && styles.column]}>
           <Title
@@ -300,7 +376,7 @@ function Phone({
           >
             {WHOS_WORDS.stations}
           </Title>
-          <Status words={live} strong />
+          {live != null && <Status words={live} strong />}
         </View>
         <View style={[styles.counts, stacked && styles.countsStacked]} accessibilityRole="summary">
           {STANDINGS.map((standing, index) => (
@@ -360,6 +436,7 @@ function Phone({
                     stacked={stacked}
                     open={opened === row.station}
                     onOpen={() => setOpened(opened === row.station ? null : row.station)}
+                    offline={offline}
                     onCover={onCover}
                   />
                 </View>
@@ -473,12 +550,14 @@ function PhoneStation({
   row,
   stacked,
   open,
+  offline,
   onOpen,
   onCover,
 }: {
   row: StationRow;
   stacked: boolean;
   open: boolean;
+  offline: boolean;
   onOpen: () => void;
   onCover: (station: string) => void;
 }) {
@@ -525,17 +604,17 @@ function PhoneStation({
       </Pressable>
       {row.cover && (
         <View style={stacked ? styles.coverUnder : styles.coverBeside}>
-          <Pill
-            words="Cover"
-            glyph="arrow"
+          <CoverPill
+            station={row.station}
             look="filled"
             tight
-            label={W.cover(row.station)}
-            onPress={() => onCover(row.station)}
+            offline={offline}
+            onCover={onCover}
             testID={`demo.whosHere.cover.${row.station}`}
           />
         </View>
       )}
+      {row.cover && offline && <NeedsConnection />}
       {open && names.length > 0 && (
         <View style={styles.opened} testID={`demo.whosHere.opened.${row.station}`}>
           {names.map((one) => (
@@ -592,12 +671,15 @@ const GROUP_JEWEL: Record<PadGroup, Jewel | null> = {
   nobody: 'ruby',
   missing: 'topaz',
   staffed: null,
+  none: null,
 };
 
 function Pad({
   side,
   name,
   live,
+  offline,
+  band,
   rows,
   people,
   view,
@@ -609,7 +691,9 @@ function Pad({
 }: {
   side: boolean;
   name: string;
-  live: string;
+  live: string | null;
+  offline: boolean;
+  band: ReactNode;
   rows: readonly StationRow[];
   people: People;
   view: WhosView;
@@ -642,7 +726,7 @@ function Pad({
         >
           {W.title}
         </Title>
-        <Status words={live} strong={false} />
+        {live != null && <Status words={live} strong={false} />}
       </View>
       <Pressable
         onPress={() => go('staffSearch')}
@@ -689,7 +773,7 @@ function Pad({
           {people[list.key].map((person, index) => (
             <View key={person.id}>
               {index > 0 && <Hairline inset={AVATAR + 12} />}
-              <Person person={person} onCover={onCover} go={go} />
+              <Person person={person} offline={offline} onCover={onCover} go={go} />
             </View>
           ))}
         </Card>
@@ -706,7 +790,7 @@ function Pad({
       {group.rows.map((row, index) => (
         <View key={row.station}>
           {index > 0 && <Hairline inset={0} />}
-          <PadStation row={row} onCover={onCover} />
+          <PadStation row={row} offline={offline} onCover={onCover} />
         </View>
       ))}
     </Card>
@@ -726,7 +810,11 @@ function Pad({
           <Pill words={W.door} glyph="plus" look="jewel" bar onPress={() => go('door')} />
         </View>
       </View>
-      <ScrollView style={styles.grow} contentContainerStyle={styles.padPage}>
+      {band}
+      <ScrollView
+        style={styles.grow}
+        contentContainerStyle={[styles.padPage, offline && styles.underBand]}
+      >
         {side ? (
           <View style={styles.columns}>
             <View style={styles.main}>
@@ -757,6 +845,7 @@ function Pad({
             <View style={styles.track} accessibilityRole="tablist">
               <Switch
                 words={WHOS_WORDS.people}
+                heard={switchHeard('people', people.notHere.length)}
                 glyph="users"
                 on={view === 'people'}
                 count={people.notHere.length}
@@ -766,6 +855,7 @@ function Pad({
               />
               <Switch
                 words={WHOS_WORDS.stations}
+                heard={switchHeard('stations', nobody)}
                 glyph="pin"
                 on={view === 'stations'}
                 count={nobody}
@@ -784,6 +874,7 @@ function Pad({
 
 function Switch({
   words,
+  heard,
   glyph,
   on,
   count,
@@ -792,6 +883,7 @@ function Switch({
   onPress,
 }: {
   words: string;
+  heard: string;
   glyph: GlyphName;
   on: boolean;
   count: number;
@@ -805,7 +897,7 @@ function Switch({
       style={[styles.segment, on && styles.segmentOn]}
       accessibilityRole="tab"
       accessibilityState={{ selected: on }}
-      accessibilityLabel={`${words}, ${count}`}
+      accessibilityLabel={heard}
       testID={`demo.whosHere.view.${words.toLowerCase()}`}
     >
       <Glyph name={glyph} size={18} ink={on ? tokens.colorInk : SECONDARY} weight={2} />
@@ -852,10 +944,12 @@ const AVATAR = 36;
 
 function Person({
   person,
+  offline,
   onCover,
   go,
 }: {
   person: PersonRow;
+  offline: boolean;
   onCover: (station: string) => void;
   go: Go;
 }) {
@@ -908,12 +1002,11 @@ function Person({
           />
         )}
         {cover != null && (
-          <Pill
-            words="Cover"
-            glyph="arrow"
+          <CoverPill
+            station={cover}
             look="soft"
-            label={W.cover(cover)}
-            onPress={() => onCover(cover)}
+            offline={offline}
+            onCover={onCover}
             testID={`demo.whosHere.person.cover.${person.id}`}
           />
         )}
@@ -930,16 +1023,24 @@ function Person({
           ))}
         </View>
       )}
+      {cover != null && offline && <NeedsConnection inset={AVATAR + 12} />}
     </View>
   );
 }
 
-function PadStation({ row, onCover }: { row: StationRow; onCover: (station: string) => void }) {
+function PadStation({
+  row,
+  offline,
+  onCover,
+}: {
+  row: StationRow;
+  offline: boolean;
+  onCover: (station: string) => void;
+}) {
   const lines = [
     ...(row.line != null && row.standing !== 'full' ? [row.line] : []),
     ...(row.here.length > 0 ? [row.here.join(', ')] : []),
     ...(row.covering != null ? [row.covering] : []),
-    ...(row.standing === 'none' ? [WHOS_WORDS.nobodyDueNow] : []),
   ];
 
   return (
@@ -956,12 +1057,11 @@ function PadStation({ row, onCover }: { row: StationRow; onCover: (station: stri
           {row.station}
         </Words>
         {row.cover && (
-          <Pill
-            words="Cover"
-            glyph="arrow"
+          <CoverPill
+            station={row.station}
             look="soft"
-            label={W.cover(row.station)}
-            onPress={() => onCover(row.station)}
+            offline={offline}
+            onCover={onCover}
             testID={`demo.whosHere.cover.${row.station}`}
           />
         )}
@@ -974,6 +1074,7 @@ function PadStation({ row, onCover }: { row: StationRow; onCover: (station: stri
         ))}
         {row.warn != null && <NoLead words={row.warn} size={14} />}
       </View>
+      {row.cover && offline && <NeedsConnection />}
     </View>
   );
 }
@@ -1012,6 +1113,8 @@ const styles = StyleSheet.create({
   },
   pillTight: { gap: 6, paddingLeft: 11, paddingRight: 14 },
   pillOn: { backgroundColor: tokens.colorAccent },
+  pillOff: { backgroundColor: BOARD.colorHairline },
+  needsConnection: { marginTop: 6 },
   pillSoft: { backgroundColor: tokens.colorAccentTint },
   phoneBar: {
     minHeight: 56,
@@ -1022,6 +1125,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   phonePage: { paddingTop: 4, paddingHorizontal: 20 },
+  underBand: { paddingTop: 12 },
   phoneHead: {
     flexDirection: 'row',
     alignItems: 'flex-end',

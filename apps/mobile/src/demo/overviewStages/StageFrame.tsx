@@ -489,7 +489,15 @@ function CoverLine({ event }: { event: StageSample }) {
   );
 }
 
-function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRetry: () => void }) {
+export function OfflineBand({
+  asOf,
+  side,
+  onRetry,
+}: {
+  asOf: string;
+  side: number;
+  onRetry: () => void;
+}) {
   const words = `Offline · as of ${asOf}`;
 
   useReadOut(words);

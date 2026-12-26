@@ -183,7 +183,53 @@ describe('a station that a Cover move leaves with nobody', () => {
       },
     ]);
     expect(stationCount(filled.staff, HOT, NOW)).toEqual({ here: 1, due: 1 });
-    expect(stationCount(emptied.staff, HOT, NOW)).toEqual({ here: 0, due: 2 });
+    expect(stationCount(emptied.staff, HOT, NOW)).toEqual({ here: 0, due: 1 });
+  });
+
+  it('leaves no second place behind somebody who stood in and moved on', () => {
+    const onBar = moved(ROSTER, 'ifeoma', 'Bar');
+    const offBar = moved(onBar.staff, 'ifeoma', 'Garden room');
+    const short = TOLD.daySameName.staff;
+    const helped = moved(short, 'ifeoma', 'Main hall');
+    const helpedOff = moved(helped.staff, 'ifeoma', 'Bar');
+
+    expect(stationCount(onBar.staff, 'Bar', NOW)).toEqual({ here: 1, due: 1 });
+    expect(stationCount(offBar.staff, 'Bar', NOW)).toEqual({ here: 0, due: 1 });
+    expect(stationCount(with_(offBar.staff, 'ngozi', { here: true }), 'Bar', NOW)).toEqual({
+      here: 1,
+      due: 1,
+    });
+    expect(stationCount(with_(offBar.staff, 'ngozi', { left: true }), 'Bar', NOW)).toEqual({
+      here: 0,
+      due: 1,
+    });
+    expect(stationCount(helped.staff, 'Main hall', NOW)).toEqual({ here: 3, due: 3 });
+    expect(stationCount(helpedOff.staff, 'Main hall', NOW)).toEqual({ here: 2, due: 3 });
+  });
+
+  it('opens one place on a station emptied by two moves, filled by one person', () => {
+    const one = moved(ROSTER, 'sade', 'Bar');
+    const two = moved(one.staff, 'wale', 'Garden room');
+    const filled = moved(two.staff, 'ifeoma', 'Main hall');
+
+    expect(stationCount(one.staff, 'Main hall', NOW)).toEqual({ here: 1, due: 2 });
+    expect(stationCount(two.staff, 'Main hall', NOW)).toEqual({ here: 0, due: 1 });
+    expect(stationCount(filled.staff, 'Main hall', NOW)).toEqual({ here: 1, due: 1 });
+    expect(stationCount(undoCover(two.staff, two.move).staff, 'Main hall', NOW)).toEqual({
+      here: 1,
+      due: 2,
+    });
+  });
+
+  it('counts somebody put back by Undo as on their own station, not as standing in', () => {
+    const short = TOLD.daySameName.staff;
+    const away = moved(short, 'wale', 'Bar');
+
+    expect(stationCount(short, 'Main hall', NOW)).toEqual({ here: 2, due: 3 });
+    expect(stationCount(undoCover(away.staff, away.move).staff, 'Main hall', NOW)).toEqual({
+      here: 2,
+      due: 3,
+    });
   });
 
   it('is one kind in Needs you however many stations there are', () => {

@@ -22,6 +22,7 @@ import {
   peopleOf,
   standingCounts,
   stationRows,
+  switchHeard,
   whosHereHref,
   whosHereStateHref,
   whosHereView,
@@ -91,8 +92,7 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
       expect(
         padGroups(listed)
           .find((group) => group.key === 'nobody')
-          ?.rows.filter((one) => one.standing === 'unstaffed')
-          .map((one) => one.station) ?? [],
+          ?.rows.map((one) => one.station) ?? [],
       ).toEqual(nobody);
     }
   });
@@ -109,18 +109,69 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(peopleOf(after, NOW, ZONE, true).here).toHaveLength(5);
   });
 
-  it('puts the iPad’s stations in its lists: nobody here with those nobody is due on, then staffed', () => {
+  it('keeps the iPad’s Nobody here to the vacancies, and the stations nobody is due on in a list of their own', () => {
     const groups = padGroups(rows('dayVacated'));
 
     expect(groups.map((group) => [group.title, group.rows.map((one) => one.station)])).toEqual([
-      ['Nobody here', ['Hot kitchen', 'Pass', 'Pastry']],
+      ['Nobody here', ['Hot kitchen']],
       ['Staffed', ['Bar', 'Garden room', 'Main hall']],
+      ['Nobody due now', ['Pass', 'Pastry']],
     ]);
     expect(padGroups(rows('daySameName')).map((group) => group.title)).toEqual([
       'Nobody here',
       'Somebody missing',
       'Staffed',
+      'Nobody due now',
     ]);
+    expect(source('StageWhosHere.tsx')).toMatch(
+      /nobody: 'ruby',\s+missing: 'topaz',\s+staffed: null,\s+none: null,/,
+    );
+  });
+
+  it('clears every vacancy count once Hot kitchen is filled and no other station is emptied', () => {
+    const filled = cover(TOLD.dayVacated.staff, 'ifeoma', 'Hot kitchen', NOW);
+    const listed = stationRows(filled?.staff ?? [], NOW, ZONE, true);
+
+    expect(padGroups(listed).map((group) => [group.key, group.rows.length])).toEqual([
+      ['staffed', 4],
+      ['none', 2],
+    ]);
+    expect(standingCounts(listed).unstaffed).toBe(0);
+    expect(switchHeard('stations', standingCounts(listed).unstaffed)).toBe('Stations');
+  });
+
+  it('says what the upright switch counts', () => {
+    expect(switchHeard('stations', 1)).toBe('Stations · 1 with nobody here');
+    expect(switchHeard('people', 2)).toBe('People · 2 not here yet');
+    expect(switchHeard('people', 0)).toBe('People');
+    expect(source('StageWhosHere.tsx')).toContain('accessibilityLabel={heard}');
+  });
+
+  it('turns every Cover off while offline, with the reason under it, and says when the figures are from', () => {
+    const page = source('StageWhosHere.tsx');
+
+    expect(TOLD.dayOffline.offlineAsOf).toBe('18:07');
+    expect(page.match(/<CoverPill/g)).toHaveLength(3);
+    expect(page.match(/offline && <NeedsConnection/g)).toHaveLength(3);
+    expect(page.match(/words="Cover"/g)).toHaveLength(1);
+    expect(page).toContain('off={offline}');
+    expect(page).toContain('disabled={off}');
+    expect(page).toContain("glyph={offline ? 'wifiOff' : 'arrow'}");
+    expect(page).toContain('const live = offline ? null : W.live(timeWords(told.now, zone));');
+    expect(page.match(/\{band\}\s+<ScrollView/g)).toHaveLength(2);
+    expect(page).toContain('onRetry={() => setTold(retried)}');
+  });
+
+  it('offers Cover only where its panel opens', () => {
+    const short = cover(TOLD.day.staff, 'sade', 'Bar', NOW);
+    const hall = stationRows(short?.staff ?? [], NOW, ZONE, true).find(
+      (one) => one.station === 'Main hall',
+    );
+
+    expect(hall).toMatchObject({ standing: 'part', count: '1 of 2 here', cover: false });
+    for (const state of WHOS_STATES)
+      for (const one of rows(state).filter((listed) => listed.cover))
+        expect(coverPanelOf(TOLD[state].staff, one.station, NOW, ZONE)).not.toBeNull();
   });
 
   it('lists the people as board 102 has them, the longest late first and the latest in first', () => {
@@ -221,7 +272,8 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(page).toContain(
       'const covering = useCovering({ told, setTold, bar, setBar, start: null });',
     );
-    expect(page).toContain('onPress={() => onCover(cover)}');
+    expect(page).toContain('onPress={() => onCover(station)}');
+    expect(page).toContain('station={cover}');
     expect(page).toContain('{covering.panel}');
   });
 

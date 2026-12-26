@@ -226,6 +226,7 @@ function staffer(
     name,
     job,
     station,
+    home: station,
     placedBy: null,
     leads: null,
     starts: `${DAY_ONE}T${shift[0]}:00Z`,

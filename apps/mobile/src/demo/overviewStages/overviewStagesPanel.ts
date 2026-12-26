@@ -4,6 +4,7 @@ import {
   cover,
   staffFacts,
   staffNames,
+  standsIn,
   timeWords,
   vacancies,
 } from './overviewStagesRules.ts';
@@ -32,17 +33,19 @@ function standingOf({ here, due }: Count): Standing {
   return here === 0 ? 'need' : here < due ? 'part' : 'full';
 }
 
-/** A station's people here of those due on it. Somebody placed on it beside a person who is due and not here stands in that person's place, so the two count once; somebody moved off it is still due on it, and whoever is placed on it since stands in for them. */
+/** A station's people here of the places it has: those here, those due and not here, and the places left by people moved off it. Somebody standing in fills one of those places, and leaves none behind when they move on. A station a move emptied has one place open, however many were moved off it, unless somebody is still due there. */
 export function stationCount(staff: readonly Staffer[], station: string, now: string): Count {
   const here = staff.filter((one) => one.here && one.station === station);
   const due = staffFacts(staff, now).notHere.map((one) => one.id);
   const absent = staff.filter((one) => one.station === station && due.includes(one.id)).length;
-  const away = staff.filter(
-    (one) => one.station !== station && one.movedOff.some((off) => off.station === station),
-  ).length;
-  const covering = Math.min(here.filter((one) => one.placedBy != null).length, absent + away);
+  const away = staff.filter((one) => one.home === station && one.station !== station).length;
+  const emptied = staff.some((one) =>
+    one.movedOff.some((off) => off.station === station && off.emptied),
+  );
+  const left = emptied && absent === 0 ? Number(away > 0 || here.length === 0) : away;
+  const covering = Math.min(here.filter(standsIn).length, absent + left);
 
-  return { here: here.length, due: here.length - covering + absent + away };
+  return { here: here.length, due: here.length - covering + absent + left };
 }
 
 export interface Candidate {

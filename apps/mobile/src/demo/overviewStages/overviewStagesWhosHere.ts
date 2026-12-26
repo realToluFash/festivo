@@ -11,6 +11,7 @@ import {
   lateWords,
   staffFacts,
   staffNames,
+  standsIn,
   timeWords,
   vacancies,
 } from './overviewStagesRules.ts';
@@ -98,7 +99,7 @@ export function stationRows(
       const absent = due.filter(
         (one) => staff.find((who) => who.id === one.id)?.station === station,
       );
-      const coverer = on.find((one) => one.placedBy != null);
+      const coverer = on.find(standsIn);
       const [first] = absent;
       const moved = gone?.moved;
       const standing: Standing =
@@ -136,7 +137,7 @@ export function stationRows(
         count,
         line,
         warn,
-        cover: covers && (standing === 'unstaffed' || standing === 'part'),
+        cover: covers && (standing === 'unstaffed' || (standing === 'part' && first != null)),
         here: on.map(seen).sort((one, other) => one.localeCompare(other)),
         absent: absent.map((one) => one.name),
         covering: coverer != null && first != null ? `Covering for ${first.name}` : null,
@@ -181,18 +182,19 @@ export function standingCounts(rows: readonly StationRow[]): Record<Standing, nu
   };
 }
 
-export type PadGroup = 'nobody' | 'missing' | 'staffed';
+export type PadGroup = 'nobody' | 'missing' | 'staffed' | 'none';
 
-/** The iPad's three lists of stations: with nobody here (the ones somebody should be on first, then the ones nobody is due on), with somebody missing, and staffed. A list with no station is left out. */
+/** The iPad's lists of stations: the Overview's own vacancies, with somebody missing, staffed, and the ones nobody is due on, which ask for nothing. A list with no station is left out. */
 export function padGroups(
   rows: readonly StationRow[],
 ): readonly { key: PadGroup; title: string; rows: readonly StationRow[] }[] {
-  const of = (...standings: Standing[]) => rows.filter((row) => standings.includes(row.standing));
+  const of = (standing: Standing) => rows.filter((row) => row.standing === standing);
 
   return [
-    { key: 'nobody' as const, title: WHOS_WORDS.nobodyHere, rows: of('unstaffed', 'none') },
+    { key: 'nobody' as const, title: WHOS_WORDS.nobodyHere, rows: of('unstaffed') },
     { key: 'missing' as const, title: WHOS_WORDS.missing, rows: of('part') },
     { key: 'staffed' as const, title: WHOS_WORDS.staffed, rows: of('full') },
+    { key: 'none' as const, title: WHOS_WORDS.nobodyDueNow, rows: of('none') },
   ].filter((group) => group.rows.length > 0);
 }
 
@@ -255,7 +257,7 @@ export function peopleOf(
         const one = find(absent.id);
         if (one == null) return [];
         const by = staff
-          .filter((who) => who.here && who.station === one.station && who.placedBy != null)
+          .filter((who) => who.station === one.station && standsIn(who))
           .map((who) => names.get(who.id)?.seen ?? who.name);
         const mobile = !NO_MOBILE.includes(one.id);
 
@@ -285,6 +287,14 @@ export function peopleOf(
   };
 }
 
+/** What the upright iPad's switch says aloud: its view, and the number on its chip with what it counts. */
+export function switchHeard(view: WhosView, count: number): string {
+  const words = view === 'people' ? WHOS_WORDS.people : WHOS_WORDS.stations;
+  if (count === 0) return words;
+
+  return `${words} · ${count} ${view === 'people' ? 'not here yet' : 'with nobody here'}`;
+}
+
 /** Who's here is drawn for the wedding on its day, the one event whose roster and stations this demo holds. */
 export function holdsRoster(told: Told): boolean {
   return isTheWedding(told.event) && told.staff.length > 0 && staged(told).stage === 'day';
@@ -308,6 +318,7 @@ export function whosHereView(to: Destination, phone: boolean, told: Told): WhosV
 export const WHOS_STATES = [
   'dayVacated',
   'day',
+  'dayOffline',
   'daySameName',
   'dayCoverNames',
   'daySameAll',

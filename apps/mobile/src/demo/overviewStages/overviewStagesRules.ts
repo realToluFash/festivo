@@ -447,6 +447,8 @@ export interface Staffer {
   name: string;
   job: string;
   station: string | null;
+  /** The station they were on before any Cover move: the place that is theirs. */
+  home: string | null;
   placedBy: number | null;
   leads: string | null;
   starts: string;
@@ -628,6 +630,11 @@ export interface Move {
 
 export function nextMove(staff: readonly Staffer[]): number {
   return 1 + Math.max(0, ...staff.map((one) => one.placedBy ?? 0));
+}
+
+/** Somebody here on a station that is not their own, put there by Cover. Back on their own station, by Undo or by another move, they stand in for nobody. */
+export function standsIn(one: Staffer): boolean {
+  return one.here && one.station != null && one.station !== one.home;
 }
 
 /** A move is remembered on the person by the station they left, with whether it left that station with nobody here. */

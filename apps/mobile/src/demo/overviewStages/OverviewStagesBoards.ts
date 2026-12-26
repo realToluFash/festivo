@@ -172,6 +172,11 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     href: whosHereStateHref('day'),
   },
   {
+    title: 'Who’s here, offline',
+    what: 'The Overview’s band with the time of the last figures, in place of Live; every Cover is off with the no-connection mark, and the app’s sentence is under it. Try again brings Cover back',
+    href: whosHereStateHref('dayOffline'),
+  },
+  {
     title: 'Who’s here, two people of one name',
     what: 'Ngozi Eze (Bartender) is due on Bar and Ngozi Eze (Waiter) on Main hall, which is Partially staffed, 2 of 3 here',
     href: whosHereStateHref('daySameName'),
