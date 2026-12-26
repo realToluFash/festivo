@@ -84,6 +84,26 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
     );
   });
 
+  it('centres the refusal on the whole page, clear of whatever covers its foot', () => {
+    const refusal = between('if (forbidden)', 'const pendingNew =');
+
+    expect(refusal).toContain("bodyEdges(kind).filter((edge) => edge !== 'bottom')");
+    expect(refusal).toContain('[styles.refusalRoom, { flexBasis: footRoom }]');
+    expect(refusal).toContain('[styles.refusalRoom, { flexBasis: footRoom, minHeight: footRoom }]');
+    expect(page).toContain('refusalRoom: { flexGrow: 1, flexShrink: 1 },');
+  });
+
+  it('keeps the check as far from the screen’s edge and the message box as the demo does', () => {
+    const compose = between('const streamFoot =', '{hasPageScroller ? (');
+
+    expect(page).toContain(
+      'const UNDER_CHECK = { phone: tokens.spaceLg + tokens.spaceXs, tablet: 28 };',
+    );
+    expect(compose).toContain('phone && (checking ? styles.phoneStream : styles.phonePad)');
+    expect(compose).toContain('{ paddingBottom: streamFoot + underFoot }');
+    expect(compose).toContain('<KeysClear style={styles.fill}>');
+  });
+
   it('draws the refusal as the demo does: ruled off from the tabs upright, with no bell of its own', () => {
     const refusal = between('if (forbidden)', 'const pendingNew =');
 
