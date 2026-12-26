@@ -340,7 +340,7 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     (key) => `http://:${ports[key] + PLAIN_OFFSET} {\n\treverse_proxy ${PROXIED[key]}\n}`,
   );
   const caddyfile = [
-    `{\n\tadmin off\n\tauto_https off\n\tdefault_sni ${address}\n}`,
+    `{\n\tadmin off\n\tauto_https off\n\tdefault_sni ${address}\n\tservers {\n\t\ttimeouts {\n\t\t\twrite_idle 10m\n\t\t}\n\t}\n}`,
     `http://:${PROXY_HEALTH_PORT} {\n\trespond "ok"\n}`,
     ...sites,
     ...plainSites,

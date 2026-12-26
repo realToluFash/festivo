@@ -804,6 +804,19 @@ describe('the stack a person tests on', () => {
     expect(compose).toContain("soirely.certificate: 'AB:CD'");
   });
 
+  it('holds a stalled download through the proxy as long as the API image does', () => {
+    const { ports } = qaConfig(LAN, '192.168.1.40');
+    const { caddyfile } = lanProxy(ports, '192.168.1.40', '/ca');
+    const api = readFileSync(
+      new URL('../services/api/docker/caddy/options.caddyfile', import.meta.url),
+      'utf8',
+    );
+    const writeIdle = /^\s*write_idle (\S+)$/m;
+
+    const globalOptions = caddyfile.slice(0, caddyfile.indexOf('\n}\n'));
+    expect(globalOptions.match(writeIdle)?.[1]).toBe(api.match(writeIdle)[1]);
+  });
+
   it('issues a certificate for the LAN address from a CA of its own, and re-issues it when the address moves', () => {
     const dir = mkdtempSync(join(tmpdir(), 'qa-lan-ca-'));
     try {
