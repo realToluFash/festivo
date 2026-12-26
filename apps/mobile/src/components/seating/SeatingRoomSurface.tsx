@@ -702,7 +702,6 @@ export function SeatingRoomSurface({
           />
         ))}
       </Svg>
-      {caption != null && <Caption caption={caption} v={v} width={width} />}
       <View pointerEvents="none" style={StyleSheet.absoluteFill} {...hidden}>
         {pillsAt.map((one) => (
           <View
@@ -776,6 +775,7 @@ export function SeatingRoomSurface({
             }),
           )}
       </View>
+      {caption != null && <Caption caption={caption} v={v} width={width} />}
       {rows.map((row) => {
         const at = itemTarget(row.item, v);
         const name =

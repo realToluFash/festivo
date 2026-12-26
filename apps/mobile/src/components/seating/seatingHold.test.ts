@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import type { SeatingPlan } from '@soirely/api-client';
+import type { ColleagueRing, SeatingPlan } from '@soirely/api-client';
 import { type ReactNode, act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { besideLeft, rowPlace } from '../../kit/seatingCaption.ts';
+import { besideLeft, padFor, rowPlace } from '../../kit/seatingCaption.ts';
 import type { Fingers } from '../../kit/seatingHold.ts';
+import { type ListRow, listRows } from '../../kit/seatingList.ts';
+import { fitRoom } from '../../kit/seatingRoom.ts';
 import type { RoomCaption } from './SeatingRoomSurface.tsx';
 
 type Props = Record<string, unknown> & { children?: ReactNode };
@@ -45,7 +47,7 @@ vi.mock('../../i18n/index.ts', () => ({ dateLocale: () => 'en' }));
 vi.mock('../Text.tsx', () => ({ Text: host }));
 vi.mock('./SeatingMarks.tsx', () => ({ SECTION_INK: {}, presenceInk: () => undefined }));
 vi.mock('./SeatingSegments.tsx', () => ({ SEATING_SEGMENTS_MIN_HEIGHT: 56 }));
-vi.mock('./proposedSeats.ts', () => ({ useProposedSeats: () => null }));
+vi.mock('./proposedSeats.ts', () => ({ useProposedSeats: () => new Map() }));
 
 const { SeatingRoomSurface } = await import('./SeatingRoomSurface.tsx');
 
@@ -62,12 +64,19 @@ const touch = (name: 'onTouchStart' | 'onTouchEnd' | 'onTouchCancel', nativeEven
 
 const VIEW = { s: 0.2, ox: 0, oy: 0 };
 
-const render = (caption: RoomCaption | null = null, view = VIEW, width = 800) =>
+const render = (
+  caption: RoomCaption | null = null,
+  view = VIEW,
+  width = 800,
+  rows: readonly ListRow[] = [],
+  rings: Record<string, readonly ColleagueRing[]> = {},
+) =>
   act(async () => {
     root.render(
       createElement(SeatingRoomSurface, {
         plan,
-        rows: [],
+        rows,
+        rings,
         view,
         width,
         height: 560,
@@ -179,5 +188,50 @@ describe('the room caption as it is drawn (sc-208108)', () => {
 
     expect(placed().at).toMatchObject({ left: besideLeft(size, 350, 285, 617) });
     expect(placed().lines).toBe(1);
+  });
+
+  const rows = listRows({
+    ...plan,
+    tables: [
+      {
+        id: 'table-8',
+        name: 'Table 8',
+        shape: 'round',
+        seats: 8,
+        widthCm: 150,
+        lengthCm: 150,
+        endSeats: 0,
+        rotation: 0,
+        xCm: 200,
+        yCm: 200,
+        unusableSeats: [],
+        wheelchairSpaces: [],
+      },
+    ],
+    rows: [],
+    singleSeats: [],
+    features: [],
+  } as unknown as SeatingPlan);
+  const ring = { initials: 'AO', name: 'Ada', tone: 0, chair: null } as unknown as ColleagueRing;
+
+  it.each([
+    ['a plan dragged up', { s: 0.25, ox: 60, oy: 40 }],
+    [
+      'a long room as it opens',
+      fitRoom({ w: 412, h: 354 }, { widthCm: 1000, lengthCm: 3000 }, padFor(size.h)),
+    ],
+  ])('over the table names and initials, and under what is tapped, in %s', async (_, view) => {
+    await render(caption, view, 412, rows, { 'table-8': [ring] });
+    const order = [...page.querySelectorAll('div')];
+    const words = (text: string) => order.findLastIndex((one) => one.textContent === text);
+    const at = order.findIndex((one) => one.dataset.testid === 'seating.roomCaption');
+    const target = order.findIndex((one) => one.dataset.testid === 'seating.item.table-8');
+
+    expect(rowPlace(size, view, 412, null).over).toBe(true);
+    expect(words('AO')).toBeGreaterThan(-1);
+    expect(words('Table 8')).toBeGreaterThan(-1);
+    expect(at).toBeGreaterThan(words('AO'));
+    expect(at).toBeGreaterThan(words('Table 8'));
+    expect(target).toBeGreaterThan(at);
   });
 });
