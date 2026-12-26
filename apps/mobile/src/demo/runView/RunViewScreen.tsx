@@ -80,7 +80,7 @@ export function RunViewRoute() {
 
 function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
   const insets = useSafeAreaInsets();
-  const { kind } = useLayout();
+  const { kind, width } = useLayout();
   const [run, setRun] = useState(first);
   const [trackId, setTrackId] = useState(first.tracks[0]?.id ?? '');
   const views = run.tracks.map((track) => trackView(track, run.clock));
@@ -187,7 +187,7 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
               key={view.track.id}
               view={view}
               erased={run.erased}
-              ownerUnder={manage && kind === 'tabletPortrait'}
+              ownerUnder={manage && width < OWNER_BESIDE_MIN_WIDTH}
               manage={manage}
               onStart={(item) => start(view.track.id, item)}
               onFinish={(item) => finish(view.track.id, item)}
@@ -604,6 +604,9 @@ function PhoneTrack({
 
 /** Holds Commencer, the widest Start, whole at the largest text below the accessibility sizes. */
 const ACT_WIDTH = 148;
+
+/** An iPad mini on its side: any narrower, and the owner's column beside the buttons leaves titles too little room. */
+const OWNER_BESIDE_MIN_WIDTH = 1133;
 
 const styles = StyleSheet.create({
   body: { gap: tokens.spaceLg },
