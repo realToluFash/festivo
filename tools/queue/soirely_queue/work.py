@@ -973,7 +973,7 @@ def waits_on(story, pr):
     if story["state"] in ("In Progress", "Failed Code Review") and not side_pr(story, pr) \
             and not design_pr(pr):
         return role, f"{role} to move sc-{story['id']} to In Review"
-    if story["state"] == R.WAITING:
+    if story["state"] == R.WAITING and not side_pr(story, pr) and not design_pr(pr):
         return "owner", f"the owner: sc-{story['id']} is in {R.WAITING}"
     return "lead", "lead to review it"
 

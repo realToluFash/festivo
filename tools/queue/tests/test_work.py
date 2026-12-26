@@ -1342,6 +1342,15 @@ class WaitingOnOwnerPullRequests(unittest.TestCase):
         self.assertEqual(work.waits_on(story(1, "In Review", labels=["dev1"]), back),
                          ("lead", "lead to review it"))
 
+    def test_the_prs_the_lead_reviews_in_any_state_still_wait_on_the_lead(self):
+        on = story(1, "Waiting On Owner", labels=["dev1"])
+        ticket = story(1, "Waiting On Owner", labels=["translation", "dev1"])
+        for found, held in (
+                (dict(pr(), branch="ops/sc-1-two-checks"), on),
+                (dict(pr(), branch="ux/sc-1-sign-in"), on),
+                (pr(), ticket)):
+            self.assertEqual(work.waits_on(held, found), ("lead", "lead to review it"))
+
 
 class OpsPullRequests(unittest.TestCase):
     """Ops's pull request on another role's story, from an ops/ branch, is ops's to finish:
