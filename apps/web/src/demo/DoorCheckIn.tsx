@@ -276,7 +276,7 @@ function CheckInPage({
                   one={one}
                   name={shownName(one, people)}
                   seat={seatOf(one.id, seating)}
-                  open={open}
+                  open={open && !one.erased}
                   failed={failed === one.id}
                   fresh={fresh.includes(one.id)}
                   onArrive={() => arrived(one)}

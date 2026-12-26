@@ -185,6 +185,8 @@ describe('door staff check guests in from a browser (sc-28230)', () => {
       expect(screen.getByText('Walk-in')).toBeDefined();
       expect(screen.getByText('Arrived at 19:38 · Samuel Okafor')).toBeDefined();
       expect(screen.getByText('4 of 7 arrived')).toBeDefined();
+      expect(screen.queryByRole('button', { name: /Erased guest/ })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Undo arrival: Tunde Bakare' })).toBeDefined();
 
       fireEvent.change(screen.getByLabelText('Search by name'), { target: { value: 'Adewale' } });
       expect(screen.getByText('Nobody on the list matches “Adewale”.')).toBeDefined();
@@ -196,6 +198,7 @@ describe('door staff check guests in from a browser (sc-28230)', () => {
       expect(screen.getAllByText('Erased guest')).toHaveLength(14);
       expect(screen.getByText('Arrived at 19:38')).toBeDefined();
       expect(screen.getByText('4 of 7 arrived')).toBeDefined();
+      expect(screen.queryByRole('button', { name: /arriv/i })).toBeNull();
     },
   );
 
