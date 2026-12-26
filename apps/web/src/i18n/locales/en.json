@@ -9559,6 +9559,7 @@
     "clearSearch": "Clear search",
     "arrived": "Arrived",
     "arrivedFor": "Arrived: {{name}}",
+    "arrivedAt": "Arrived at {{time}}",
     "arrivedAtBy": "Arrived at {{time}} · {{name}}",
     "arrivedAnnounced": "{{name}} arrived at {{time}}.",
     "undo": "Undo arrival",
