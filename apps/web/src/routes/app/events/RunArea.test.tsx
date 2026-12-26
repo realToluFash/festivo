@@ -170,6 +170,10 @@ describe('The run view (sc-1404)', () => {
     ).toBeDefined();
   });
 
+  it('keeps the clock level with the title whichever of its sheet and Guests’ loads last (sc-210545)', () => {
+    expect(cssRule('.gs-top.rv-top', RUN_CSS)).toContain('align-items: flex-start;');
+  });
+
   it('measures the track, not the window, as the sidebar takes its share (sc-210545)', () => {
     expect(cssRule('.rv-track', RUN_CSS)).toContain('container: rv-track / inline-size;');
   });

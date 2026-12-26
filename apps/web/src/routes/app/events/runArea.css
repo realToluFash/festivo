@@ -1,5 +1,5 @@
 /* The run view (sc-1404), built to its demo: one table per track, the expected time under the planned one. */
-.rv-top {
+.gs-top.rv-top {
   align-items: flex-start;
 }
 
