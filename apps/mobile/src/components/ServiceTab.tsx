@@ -172,7 +172,7 @@ export function BackLink({ back, ref }: { back: BackTo; ref?: Ref<ViewInstance> 
       style={styles.back}
       testID="service.back"
     >
-      <View style={styles.wrap}>
+      <View style={styles.backTo}>
         {back.from != null && (
           <Text size={15} weight="semibold" style={styles.accent} importantForAccessibility="no">
             ‹
@@ -1322,6 +1322,7 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
+  backTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceXs },
   body: { paddingTop: tokens.spaceSm, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
   header: { gap: tokens.spaceSm },
