@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { type Href, router, useFocusEffect } from 'expo-router';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
@@ -20,13 +20,7 @@ import { TitleCap } from '../../components/Text.tsx';
 import { PageTitleDrawn, useTitleCap } from '../../components/Title.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import {
-  EventBar,
-  EventSidebar,
-  MoreSheet,
-  areaTrack,
-  backToEvents,
-} from '../events/EventFrame.tsx';
+import { EventBar, EventSidebar, MoreSheet, areaTrack } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import { AREAS, type AreaKey, areaOf } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
@@ -35,7 +29,13 @@ import { Landscape } from '../settings/Frame.tsx';
 import type { Open } from './StageCards.tsx';
 import { BarWords, Dots, Mark, type StageGlyph, Words, useMarkSize } from './StageMarks.tsx';
 import { NAME_AS_TITLE, NO_ROOM_KEPT, capUnderName, roomKept } from './overviewStagesFit.ts';
-import { LARGER_TEXT, type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
+import {
+  EVENTS_HREF,
+  LARGER_TEXT,
+  type PageAction,
+  type Reader,
+  pageActions,
+} from './overviewStagesRules.ts';
 import type { StageSample } from './overviewStagesSample.ts';
 import { BOARD, JEWELS } from './overviewStagesTokens.ts';
 
@@ -204,7 +204,7 @@ export function StageFrame({
           badge={null}
           without={without}
           loading={loading}
-          behind={undefined}
+          behind={EVENTS_BEHIND}
         />
       }
     >
@@ -212,6 +212,18 @@ export function StageFrame({
     </Landscape>
   );
 }
+
+function toEvents(): void {
+  router.dismissTo(EVENTS_HREF as Href);
+}
+
+const EVENTS_BEHIND = {
+  name: 'Events',
+  short: 'Events',
+  heard: 'Back to Events',
+  screen: 'events',
+  onPress: toEvents,
+} as const;
 
 const PAGE_ACTION: Record<PageAction, { glyph: GlyphName; label: string }> = {
   edit: { glyph: 'edit', label: 'Edit' },
@@ -227,7 +239,7 @@ function TopBar({ back, reader, open }: { back: boolean; reader: Reader; open: O
     <View style={styles.bar}>
       {back ? (
         <Pressable
-          onPress={backToEvents}
+          onPress={toEvents}
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="Back to Events"
