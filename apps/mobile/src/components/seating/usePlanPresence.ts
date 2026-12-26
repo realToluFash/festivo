@@ -131,18 +131,20 @@ export function usePlanPresence(eventId: string, editor: boolean, live: PlanLive
         {
           subscribe: async () => {
             try {
-              const subscription = await api.seatingSubscription(eventId);
-              token = subscription.token;
-              return subscription;
+              return await api.seatingSubscription(eventId);
             } catch (refused) {
               presenceOf.lost();
               throw refused;
             }
           },
+          onToken: (current) => {
+            token = current;
+          },
           onGap: () => {
             presenceOf.opened({
               list: () => subscribersOn(hub, topic, token),
               reconnect: () => line.reconnect(),
+              refused: () => line.refused(),
             });
             onPlan.current.gap();
           },

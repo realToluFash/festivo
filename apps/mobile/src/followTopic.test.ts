@@ -276,6 +276,114 @@ describe('one line for views following the same topics (sc-106642)', () => {
   });
 });
 
+describe('the token of a shared line (sc-212279)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sources.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function counted() {
+    let asked = 0;
+
+    return async () => ({
+      token: `t${(asked += 1)}`,
+      expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+    });
+  }
+
+  function view(asks: () => ReturnType<typeof subscribe>) {
+    const read: string[] = [];
+    let token = '';
+
+    return {
+      read,
+      subscribe: vi.fn(asks),
+      onToken: (current: string) => {
+        token = current;
+      },
+      onGap: () => {
+        read.push(token);
+      },
+      onData: vi.fn(),
+      onDrop: vi.fn(),
+    };
+  }
+
+  it('reaches every view as the line opens, one joining later, and each again once renewed', async () => {
+    const asks = counted();
+    const [first, second] = [view(asks), view(asks)];
+    const under = followTopic('topic', first);
+    await vi.advanceTimersByTimeAsync(0);
+    sources[0]!.listeners.get('open')!();
+    const over = followTopic('topic', second);
+    expect([first.read, second.read]).toEqual([['t1'], ['t1']]);
+
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    sources[1]!.listeners.get('open')!();
+    expect([first.read, second.read]).toEqual([
+      ['t1', 't2'],
+      ['t1', 't2'],
+    ]);
+    expect(second.subscribe).not.toHaveBeenCalled();
+
+    under.stop();
+    over.stop();
+  });
+
+  it('is replaced 5 seconds after the last refusal, with the line still heard meanwhile', async () => {
+    const asks = counted();
+    const [first, second] = [view(asks), view(asks)];
+    const under = followTopic('topic', first);
+    await vi.advanceTimersByTimeAsync(0);
+    sources[0]!.listeners.get('open')!();
+
+    under.refused();
+    await vi.advanceTimersByTimeAsync(2_000);
+    under.refused();
+    const over = followTopic('topic', second);
+    expect(second.read).toEqual([]);
+    (sources[0]!.listeners.get('message') as unknown as (m: { data: string }) => void)({
+      data: 'published',
+    });
+    expect(first.onData).toHaveBeenCalledWith('published');
+    expect(first.onDrop).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(sources).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    sources[1]!.listeners.get('open')!();
+    expect([first.read, second.read]).toEqual([['t1', 't2'], ['t2']]);
+
+    under.stop();
+    over.stop();
+  });
+
+  it('is not replaced sooner when the line drops or is opened again after a refusal', async () => {
+    const only = view(counted());
+    const line = followTopic('topic', only);
+    await vi.advanceTimersByTimeAsync(0);
+    sources[0]!.listeners.get('open')!();
+
+    line.refused();
+    sources[0]!.listeners.get('error')!();
+    await vi.advanceTimersByTimeAsync(2_000);
+    line.reconnect();
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(sources).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sources).toHaveLength(2);
+
+    line.refused();
+    line.stop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(sources).toHaveLength(2);
+  });
+});
+
 describe('reading again after a read failed, with the line open (sc-138230)', () => {
   beforeEach(() => {
     vi.useFakeTimers();

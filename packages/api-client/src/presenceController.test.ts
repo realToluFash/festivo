@@ -13,6 +13,7 @@ import {
 } from './planPresence.ts';
 import {
   LIST_RETRY_MS,
+  ListingRefused,
   type PresenceTimers,
   WATCH_MS,
   presenceController,
@@ -445,6 +446,35 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
     plan.time.advance(LIST_RETRY_MS * 2);
     await settle();
     expect(plan.line.lists).toBe(4);
+  });
+
+  it('leaves a refused listing to its line, never asking again on the same token (sc-212279)', async () => {
+    const plan = wired();
+    plan.controller.start();
+    let lists = 0;
+    let refusals = 0;
+    plan.controller.opened({
+      list: () => {
+        lists += 1;
+        return Promise.reject(new ListingRefused('401'));
+      },
+      reconnect: () => {},
+      refused: () => {
+        refusals += 1;
+      },
+    });
+    await settle();
+    expect(plan.state().connection).toBe('lost');
+
+    plan.time.advance(LIST_RETRY_MS);
+    plan.controller.heard({ userId: 'u_kemi' });
+    plan.time.advance(LIST_RETRY_MS);
+    await settle();
+    expect([lists, refusals]).toEqual([1, 1]);
+
+    await plan.open([subscription('u_kemi', 'Kemi Adeyemi')]);
+    expect(plan.state().connection).toBe('open');
+    expect(plan.people()).toEqual(['Kemi Adeyemi']);
   });
 
   it('leaves the plan when stopped, and hears nothing after', async () => {
