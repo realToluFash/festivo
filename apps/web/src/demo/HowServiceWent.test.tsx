@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 
@@ -43,6 +44,18 @@ describe('/demo/how-service-went (sc-4029)', () => {
     const coffee = within(courses).getByRole('row', { name: /Coffee/ });
     expect(within(coffee).getByText('Not fired')).toBeTruthy();
     expect(within(coffee).getAllByText('None')).toHaveLength(6);
+  });
+
+  it('carries each figure’s column heading in its own cell, for a row that stands as a block (sc-211473)', async () => {
+    await open('populated');
+    const starter = within(card('Courses')).getByRole('row', { name: /^Starter/ });
+    expect(within(starter).getByRole('cell', { name: 'Median wait 18 min' })).toBeTruthy();
+    const mei = within(card('Sections and waiters')).getByRole('row', { name: /Mei Chen/ });
+    expect(within(mei).getByRole('rowheader', { name: 'Section A · Mei Chen' })).toBeTruthy();
+    expect(within(mei).getByRole('cell', { name: 'Guests served 38' })).toBeTruthy();
+    expect(within(mei).queryByRole('cell', { name: /Median wait/ })).toBeNull();
+    const total = within(card('Requests')).getByRole('row', { name: /^All requests/ });
+    expect(within(total).getByRole('cell', { name: 'Still open 1' })).toBeTruthy();
   });
 
   it('lists a person on two sections under each, with no wait beside them', async () => {
@@ -158,9 +171,9 @@ describe('/demo/how-service-went (sc-4029)', () => {
     await open('staffErased');
     expect(screen.getByText('Staff names were permanently erased.')).toBeTruthy();
     const ranOut = card('What ran out');
-    expect(within(ranOut).getByRole('cell', { name: '20:31' })).toBeTruthy();
-    expect(within(ranOut).getByRole('cell', { name: '20:49' })).toBeTruthy();
-    expect(within(ranOut).getByRole('cell', { name: 'Not again' })).toBeTruthy();
+    expect(within(ranOut).getByRole('cell', { name: 'Run out at 20:31' })).toBeTruthy();
+    expect(within(ranOut).getByRole('cell', { name: 'Available again at 20:49' })).toBeTruthy();
+    expect(within(ranOut).getByRole('cell', { name: 'Available again at Not again' })).toBeTruthy();
     const sections = card('Sections and waiters');
     expect(
       within(sections)
@@ -170,7 +183,7 @@ describe('/demo/how-service-went (sc-4029)', () => {
     expect(within(sections).queryByText('Nobody worked this section.')).toBeNull();
     expect(within(sections).queryByText(/A person’s figures/)).toBeNull();
     const requests = card('Requests');
-    expect(within(requests).getByRole('cell', { name: '20:48' })).toBeTruthy();
+    expect(within(requests).getByRole('cell', { name: 'Declined at 20:48' })).toBeTruthy();
     expect(within(requests).queryByRole('columnheader', { name: 'Declined by' })).toBeNull();
   });
 
@@ -211,6 +224,28 @@ describe('/demo/how-service-went (sc-4029)', () => {
     expect(
       screen.getByText('Downloaded how-service-went-2026-11-28.zip · 8 CSV files'),
     ).toBeTruthy();
+  });
+});
+
+describe('How service went from 320 px up (sc-211473)', () => {
+  const sheet = stylesheet(import.meta.dirname, 'howServiceWent.css');
+  const container = (name: string, query: string) =>
+    mediaBlock(query, sheet.replace(`@container ${name} ${query} {`, `@media ${query} {`));
+
+  it('measures the card, not the window, since the sidebar takes its own share', () => {
+    expect(cssRule('.hsw-card', sheet)).toContain('container: hsw-card / inline-size;');
+    const blocks = container('hsw-card', '(width < 46rem)');
+    expect(cssRule('.hsw-table thead', blocks)).toContain('display: none;');
+    expect(cssRule('.hsw-table tr', blocks)).toContain('display: grid;');
+    expect(cssRule('.hsw-col', blocks)).toContain('display: block;');
+    expect(cssRule('.hsw-col', sheet)).toContain('display: none;');
+  });
+
+  it('drops Download CSV under the words, and never lets a table column break a word', () => {
+    expect(cssRule('.hsw-head-row', container('hsw-header', '(width < 34rem)'))).toContain(
+      'flex-direction: column;',
+    );
+    expect(cssRule('.hsw-table :is(th, td, span)', sheet)).toContain('overflow-wrap: break-word;');
   });
 });
 

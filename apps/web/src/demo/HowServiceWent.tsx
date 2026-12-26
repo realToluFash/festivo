@@ -55,7 +55,7 @@ const DOWNLOAD_MS = 600;
 type Load = 'loading' | 'failed' | 'ready';
 type Download = 'idle' | 'working' | 'done' | 'failed';
 
-/** /demo/how-service-went (sc-4029): the night's figures once service has ended, at 1280 × 800. */
+/** /demo/how-service-went (sc-4029): the night's figures once service has ended, at 1280 × 800 and reflowed from 320 px (sc-211473). */
 export function HowServiceWentPage() {
   const [params] = useSearchParams();
   const name = hswStateOf(params.get('state'));
@@ -244,29 +244,58 @@ function Table({
 }) {
   return (
     <table className="hsw-table">
-      <thead>
-        <tr>
-          {cols.map((col) => (
-            <th key={col} scope="col">
-              {col}
-            </th>
-          ))}
-        </tr>
-      </thead>
+      <Columns cols={cols} />
       <tbody>{children}</tbody>
       {foot != null && <tfoot>{foot}</tfoot>}
     </table>
   );
 }
 
-function Row({ cells, head }: { cells: readonly string[]; head?: ReactNode }) {
+function Columns({ cols }: { cols: readonly string[] }) {
+  return (
+    <thead>
+      <tr>
+        {cols.map((col) => (
+          <th key={col} scope="col">
+            {col}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+}
+
+/** A figure with its column heading, which shows only while the row stands as a block (sc-211473). */
+function Figure({ col, children }: { col: string | undefined; children: ReactNode }) {
+  if (children === '') return <td />;
+
+  return (
+    <td>
+      <span className="hsw-col">{col}</span> <span className="hsw-figure">{children}</span>
+    </td>
+  );
+}
+
+function Row({
+  cols,
+  cells,
+  head,
+  person = false,
+}: {
+  cols: readonly string[];
+  cells: readonly ReactNode[];
+  head?: ReactNode;
+  person?: boolean;
+}) {
   const [first, ...rest] = cells;
 
   return (
-    <tr>
+    <tr className={person ? 'hsw-person' : undefined}>
       <th scope="row">{head ?? first}</th>
       {rest.map((cell, i) => (
-        <td key={i}>{cell}</td>
+        <Figure key={i} col={cols[i + 1]}>
+          {cell}
+        </Figure>
       ))}
     </tr>
   );
@@ -283,27 +312,22 @@ function Cards({ s }: { s: Summary }) {
     <>
       <Card id="hsw-courses" title={CARD.courses} note={NOTE.courses}>
         <Table cols={COLS.courses}>
-          {s.courses.map((c) => {
-            const cells = courseCells(c);
-
-            return (
-              <tr key={c.course}>
-                <th scope="row">{c.course}</th>
-                {cells.slice(1).map((cell, i) => (
-                  <td key={i}>
-                    {i === 0 && cell === NOT_FIRED ? (
-                      <span className="hsw-not-fired">
-                        <span className="hsw-ring" aria-hidden="true" />
-                        {cell}
-                      </span>
-                    ) : (
-                      cell
-                    )}
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
+          {s.courses.map((c) => (
+            <Row
+              key={c.course}
+              cols={COLS.courses}
+              cells={courseCells(c).map((cell, i) =>
+                i === 1 && cell === NOT_FIRED ? (
+                  <span key={NOT_FIRED} className="hsw-not-fired">
+                    <span className="hsw-ring" aria-hidden="true" />
+                    {cell}
+                  </span>
+                ) : (
+                  cell
+                ),
+              )}
+            />
+          ))}
         </Table>
       </Card>
 
@@ -313,7 +337,7 @@ function Cards({ s }: { s: Summary }) {
         ) : (
           <Table cols={COLS.sentBack}>
             {s.sentBack.map((r) => (
-              <Row key={r.course} cells={sentBackCells(r)} />
+              <Row key={r.course} cols={COLS.sentBack} cells={sentBackCells(r)} />
             ))}
           </Table>
         )}
@@ -328,7 +352,7 @@ function Cards({ s }: { s: Summary }) {
             ) : (
               <Table cols={COLS.kitchen}>
                 {k.items.map((i) => (
-                  <Row key={i.item} cells={kitchenCells(i)} />
+                  <Row key={i.item} cols={COLS.kitchen} cells={kitchenCells(i)} />
                 ))}
               </Table>
             )}
@@ -342,21 +366,23 @@ function Cards({ s }: { s: Summary }) {
         ) : (
           <Table cols={COLS.ranOut}>
             {s.ranOut.map((r) => (
-              <tr key={`${r.item}-${r.ranOut.at}`}>
-                <th scope="row">{r.item}</th>
-                <td>{r.course}</td>
-                <td>{r.station}</td>
-                <td>{markWord(r.ranOut)}</td>
-                <td>{markWord(r.again)}</td>
-                <td>
-                  {insteadWords(r).map((line) => (
+              <Row
+                key={`${r.item}-${r.ranOut.at}`}
+                cols={COLS.ranOut}
+                cells={[
+                  r.item,
+                  r.course,
+                  r.station,
+                  markWord(r.ranOut),
+                  markWord(r.again),
+                  insteadWords(r).map((line) => (
                     <span key={line} className="hsw-line-of">
                       {line}
                     </span>
-                  ))}
-                </td>
-                <td>{r.chosen}</td>
-              </tr>
+                  )),
+                  r.chosen,
+                ]}
+              />
             ))}
           </Table>
         )}
@@ -368,7 +394,7 @@ function Cards({ s }: { s: Summary }) {
         ) : (
           <Table cols={COLS.flags}>
             {s.flags.map((f) => (
-              <Row key={f.flag} cells={flagCells(f)} />
+              <Row key={f.flag} cols={COLS.flags} cells={flagCells(f)} />
             ))}
           </Table>
         )}
@@ -379,38 +405,29 @@ function Cards({ s }: { s: Summary }) {
           <Empty line={EMPTY.sections} />
         ) : (
           <table className="hsw-table">
-            <thead>
-              <tr>
-                {COLS.sections.map((col) => (
-                  <th key={col} scope="col">
-                    {col}
-                  </th>
-                ))}
-              </tr>
-            </thead>
+            <Columns cols={COLS.sections} />
             {s.sections.map((x) => (
               <tbody key={x.section} className="hsw-section">
-                <Row cells={sectionCells(x)} />
+                <Row cols={COLS.sections} cells={sectionCells(x)} />
                 {nobodyLine(s, x) != null && (
                   <tr className="hsw-person">
                     <td colSpan={COLS.sections.length}>{nobodyLine(s, x)}</td>
                   </tr>
                 )}
-                {x.people.map((p) => {
-                  const cells = personCells(p);
-
-                  return (
-                    <tr key={p.name} className="hsw-person">
-                      <th scope="row">
+                {x.people.map((p) => (
+                  <Row
+                    key={p.name}
+                    cols={COLS.sections}
+                    cells={personCells(p)}
+                    head={
+                      <>
                         <span className="visually-hidden">{x.section} · </span>
                         {p.name}
-                      </th>
-                      {cells.slice(1).map((cell, i) => (
-                        <td key={i}>{cell}</td>
-                      ))}
-                    </tr>
-                  );
-                })}
+                      </>
+                    }
+                    person
+                  />
+                ))}
               </tbody>
             ))}
           </table>
@@ -422,10 +439,14 @@ function Cards({ s }: { s: Summary }) {
           <Empty line={EMPTY.requests} />
         ) : (
           <>
-            <Table cols={COLS.requests} foot={<Row cells={requestTotal(s.requests)} />}>
+            <Table
+              cols={COLS.requests}
+              foot={<Row cols={COLS.requests} cells={requestTotal(s.requests)} />}
+            >
               {s.requests.map((r) => (
                 <Row
                   key={r.kind}
+                  cols={COLS.requests}
                   cells={requestCells(r)}
                   head={
                     NOT_BUILT.includes(r.kind) ? (
@@ -445,7 +466,7 @@ function Cards({ s }: { s: Summary }) {
               ) : (
                 <Table cols={declined.cols}>
                   {declined.rows.map((cells) => (
-                    <Row key={cells.join()} cells={cells} />
+                    <Row key={cells.join()} cols={declined.cols} cells={cells} />
                   ))}
                 </Table>
               )}

@@ -1,4 +1,5 @@
 .hsw-header {
+  container: hsw-header / inline-size;
   flex-direction: column;
   align-items: stretch;
   gap: var(--spaceSm);
@@ -79,15 +80,21 @@
   font: var(--typeSmallStrong);
 }
 
+.hsw-said .link-button {
+  flex: none;
+}
+
 .hsw-said p:empty {
   display: none;
 }
 
 .hsw-scroll {
+  position: relative;
   gap: var(--spaceXl);
 }
 
 .hsw-card {
+  container: hsw-card / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--spaceLg);
@@ -124,9 +131,13 @@
 .hsw-table td {
   padding: var(--spaceMd) var(--spaceLg);
   border-bottom: var(--borderDivider);
-  overflow-wrap: anywhere;
   text-align: left;
   vertical-align: top;
+}
+
+/* The site's own rule lets every span break anywhere, which would let a column shrink below its longest word. */
+.hsw-table :is(th, td, span) {
+  overflow-wrap: break-word;
 }
 
 .hsw-table thead th {
@@ -156,6 +167,10 @@
 
 .hsw-section .hsw-person td[colspan] {
   color: var(--colorInkSecondary);
+}
+
+.hsw-col {
+  display: none;
 }
 
 .hsw-not-fired {
@@ -239,4 +254,99 @@
 .hsw-failed-line {
   margin: 0;
   font: var(--typeRowTitle);
+}
+
+/* sc-211473: Download CSV steps down under the words before they have to break. */
+@container hsw-header (width < 34rem) {
+  .hsw-head-row {
+    flex-direction: column;
+    gap: var(--spaceMd);
+  }
+}
+
+/* sc-211473: the widest table, Portuguese Courses, needs 669 px for its words to stay whole. Under 46rem of card every row stands as a block, each figure beside its column heading, or under it where the two do not fit. */
+@container hsw-card (width < 46rem) {
+  .hsw-table,
+  .hsw-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spaceSm);
+  }
+
+  .hsw-table thead {
+    display: none;
+  }
+
+  .hsw-table tfoot {
+    display: block;
+  }
+
+  .hsw-table tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: var(--spaceXs) var(--spaceXl);
+    padding: var(--spaceMd);
+    border: var(--borderInset);
+    border-radius: var(--radiusInset);
+    background: var(--colorInset);
+  }
+
+  .hsw-table .hsw-person {
+    margin-left: var(--spaceLg);
+  }
+
+  .hsw-table :is(tbody, tfoot) :is(th, td) {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .hsw-table :is(tbody, tfoot) th {
+    grid-column: 1 / -1;
+    font: var(--typeRowTitle);
+  }
+
+  .hsw-section .hsw-person :is(th, td:first-child) {
+    padding-left: 0;
+  }
+
+  .hsw-section .hsw-person th {
+    font: var(--typeRowTitle);
+  }
+
+  .hsw-table td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--spaceMd);
+  }
+
+  .hsw-table td:empty {
+    display: none;
+  }
+
+  .hsw-table td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  .hsw-col {
+    display: block;
+    min-width: 0;
+    color: var(--colorInkSecondary);
+    font: var(--typeSmall);
+  }
+
+  .hsw-figure {
+    min-width: 0;
+    margin-left: auto;
+    text-align: right;
+  }
+}
+
+@media (width <= 40rem) {
+  .hsw-card,
+  .hsw-failed {
+    padding: var(--spaceXl);
+  }
 }
