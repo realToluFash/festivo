@@ -1,0 +1,48 @@
+# sc-151339 (qa8), Android: Back over a booked consultation's Change acts as Cancel; over the Tell offer after a save acts as Close; over Tell {client} acts as Close; a second Back leaves the page. Vars: ID, C (consultation id).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: 'Bola Back.*'
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'consultations.change.${C}' }, direction: DOWN, timeout: 15000 }
+- assertVisible: { id: 'consultations.change.${C}' }
+- takeScreenshot: change-page-before
+- tapOn: { id: 'consultations.change.${C}' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.close' }, timeout: 10000 }
+- takeScreenshot: change-sheet-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'consultations.form.close' }
+- assertVisible: { id: 'consultations.change.${C}' }
+- assertNotVisible: { id: 'tell.offer.close' }
+- takeScreenshot: change-after-back
+- tapOn: { id: 'consultations.change.${C}' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.close' }, timeout: 10000 }
+- scrollUntilVisible:
+    { element: { id: 'consultations.form.length.30' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'consultations.form.length.30' }
+- scrollUntilVisible: { element: { id: 'consultations.form.go' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'consultations.form.go' }
+- extendedWaitUntil: { visible: { id: 'tell.offer.close' }, timeout: 15000 }
+- takeScreenshot: offer-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'tell.offer.close' }
+- assertNotVisible: { id: 'tell.panel.close' }
+- scrollUntilVisible: { element: { id: 'tell.open.${C}' }, direction: DOWN, timeout: 15000 }
+- assertVisible: { id: 'tell.open.${C}' }
+- takeScreenshot: offer-after-back
+- tapOn: { id: 'tell.open.${C}' }
+- extendedWaitUntil: { visible: { id: 'tell.panel.close' }, timeout: 10000 }
+- takeScreenshot: tell-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'tell.panel.close' }
+- assertVisible: { id: 'tell.open.${C}' }
+- takeScreenshot: tell-after-back
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 10000 }
+- takeScreenshot: tell-left-page

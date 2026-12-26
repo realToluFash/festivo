@@ -1,0 +1,12 @@
+# sc-155560: New event on the iPhone SE, Hoxton typed into Address with the keys up, at sc-123666's rest plus 1 s.
+appId: host.exp.Exponent
+---
+- runFlow: ../sc116514/open.yaml
+- scrollUntilVisible:
+    { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.venue.address' }
+- inputText: 'Hoxton'
+- extendedWaitUntil: { visible: { id: 'eventForm.venue.suggestion.Hoxton Market' }, timeout: 15000 }
+- evalScript: ${(function(){var t=Date.now()+2500;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.suggestion.Hoxton Square' }
+- takeScreenshot: rest

@@ -1,0 +1,43 @@
+# sc-185025 (qa1): a Draft's Guests with the guest-list request held (API paused), then failed (API stopped). Needs ${EV} (a Draft's event id), ${METRO_URL}. Stops by putting the API back up.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { id: 'event.nav.guests' }, timeout: 30000 }
+- waitForAnimationToEnd
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn: { id: 'event.nav.guests' }
+- extendedWaitUntil: { visible: { id: 'events.draftRow' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: loading-1
+- swipe: { start: '50%, 70%', end: '50%, 45%' }
+- extendedWaitUntil: { visible: { id: 'events.draftLine' }, timeout: 5000 }
+- takeScreenshot: loading-2
+- swipe: { start: '50%, 70%', end: '50%, 45%' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive' }, timeout: 5000 }
+- takeScreenshot: loading-3
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 8000, optional: true }
+- swipe: { start: '50%, 30%', end: '50%, 90%' }
+- swipe: { start: '50%, 30%', end: '50%, 90%' }
+- extendedWaitUntil: { visible: { id: 'events.draftLine' }, timeout: 5000 }
+- takeScreenshot: failed-1
+- swipe: { start: '50%, 70%', end: '50%, 45%' }
+- extendedWaitUntil: { visible: { id: 'events.draftLine' }, timeout: 5000 }
+- takeScreenshot: failed-2
+- swipe: { start: '50%, 70%', end: '50%, 45%' }
+- extendedWaitUntil: { visible: { id: 'events.draftLine' }, timeout: 5000 }
+- takeScreenshot: failed-3
+- swipe: { start: '50%, 70%', end: '50%, 45%' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive' }, timeout: 5000 }
+- takeScreenshot: failed-4

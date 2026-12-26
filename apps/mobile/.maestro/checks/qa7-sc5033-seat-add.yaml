@@ -1,0 +1,29 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Seat chosen, nobody picked: Add table, round, Place at the centre chooses the new table and moves the panel to Arrange. Vars: METRO_URL, EV, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.tray' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: seat-bar
+- tapOn: { id: 'seating\.addTable' }
+- extendedWaitUntil: { visible: { id: 'seating\.add\.round' }, timeout: 10000 }
+- tapOn: { id: 'seating\.add\.round' }
+- extendedWaitUntil: { visible: { id: 'seating\.placeCentre' }, timeout: 10000 }
+- tapOn: { id: 'seating\.placeCentre' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
+- assertVisible: { id: 'seating\.tab\.arrange', selected: true }
+- waitForAnimationToEnd
+- takeScreenshot: added-from-seat
