@@ -293,11 +293,18 @@ describe('the paste box', () => {
 });
 
 describe('the rows', () => {
-  it('checks only the edited row’s number again, and counts the local numbers once', async () => {
+  it.each([
+    ['local', false],
+    ['coded', true],
+  ])('checks only the edited row’s %s number again, and counts the rows once', async (_, add) => {
     await open();
     await readList(
       Array.from({ length: 20 }, (_, at) => `Person ${at} 07400 9005${10 + at}`).join('\n'),
     );
+    if (add) {
+      press('Add +44: Person 0');
+      press('Add +44 to 19 more rows');
+    }
     const name = group('Person 7').getByLabelText('Name');
     vi.mocked(phoneOutOfLength).mockClear();
     vi.mocked(likeCoded).mockClear();

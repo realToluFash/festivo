@@ -197,6 +197,17 @@ function faultOf(number: string, country: string): Fault | null {
   return e164 == null || planFields(e164) == null ? 'plan' : null;
 }
 
+const FAULT = new WeakMap<CrewRow, Fault | null>();
+
+function rowFault(row: CrewRow): Fault | null {
+  const known = FAULT.get(row);
+  if (known !== undefined) return known;
+  const fault = faultOf(row.number, row.country);
+  FAULT.set(row, fault);
+
+  return fault;
+}
+
 const STORED = new WeakMap<CrewRow, string | null>();
 
 /** Every row is compared with every other, so each number is parsed once per edit of its row. */
@@ -212,7 +223,7 @@ export function mobileOfRow(row: CrewRow): string | null {
 function storedMobile(row: CrewRow): string | null {
   if (row.number.trim() === '') return null;
   if (row.country === '' && !coded(row.number)) return null;
-  if (faultOf(row.number, row.country) != null) return null;
+  if (rowFault(row) != null) return null;
 
   return phoneE164(
     coded(row.number) ? plussed(row.number) : row.number,
@@ -617,7 +628,7 @@ function mobileCheck(
   if (row.number.trim() === '') return { wrong: row.refused.mobile ?? null, issue: null };
   if (row.country === '' && !coded(row.number))
     return { wrong: null, issue: noCodeIssue(row, home) };
-  const fault = faultOf(row.number, row.country);
+  const fault = rowFault(row);
   if (fault == null) return { wrong: row.refused.mobile ?? null, issue: null };
 
   return {
