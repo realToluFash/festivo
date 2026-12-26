@@ -53,8 +53,10 @@ describe('compose.yaml', () => {
     );
   });
 
-  it('copies the store\'s objects to a volume and puts them back, as LocalStack keeps none (sc-205453)', () => {
-    expect(stack.storage.volumes).toContain('./infra/storage/persist.py:/etc/localstack/persist.py:ro');
+  it("copies the store's objects to a volume and puts them back, as LocalStack keeps none (sc-205453)", () => {
+    expect(stack.storage.volumes).toContain(
+      './infra/storage/persist.py:/etc/localstack/persist.py:ro',
+    );
     expect(stack.storage.volumes).toContain('storage-data:/persist');
     expect(stack.storage.environment.PERSIST_BUCKETS).toContain('soirely-private-test');
   });
