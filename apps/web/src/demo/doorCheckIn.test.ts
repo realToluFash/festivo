@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { cssRule, stylesheet } from '../test-styles.ts';
 import {
   CHECK_IN_PAGES,
   CHECK_IN_STATES,
@@ -90,5 +91,12 @@ describe('check-in in the browser (sc-28230)', () => {
     expect(seatOf('walkin-1', 'seated')).toBe(CW.noSeat);
     expect(seatingOf('none')).toBe('none');
     expect(seatOf('adaeze', seatingOf('none'))).toBeNull();
+  });
+
+  it('keeps the walk-in sheet inside the visible page while the browser bars show (sc-211832)', () => {
+    const sheet = cssRule('.ci-sheet', stylesheet(import.meta.dirname, 'doorCheckIn.css'));
+
+    expect(sheet).toContain('max-height: calc(100dvh - 48px);');
+    expect(sheet).toContain('overflow-y: auto;');
   });
 });
