@@ -64,6 +64,6 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
   });
 
   it('rules To off from the stream on the iPad, as the demo’s pane head is', () => {
-    expect(page).toContain('styles.underBar : styles.toRuled}>{toHead}');
+    expect(page).toContain('[styles.underBar, styles.phonePad] : styles.toRuled}>{toHead}');
   });
 });

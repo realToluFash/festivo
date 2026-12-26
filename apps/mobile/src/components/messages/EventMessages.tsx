@@ -5871,10 +5871,12 @@ function NewPage({
       </View>,
     );
 
+  const underCheck = phone ? UNDER_CHECK.phone : UNDER_CHECK.tablet;
+  const streamFoot = checking ? underCheck : tokens.spaceLg;
   const compose = (
     <>
       {!toFolded && toFixed && (
-        <View style={phone ? styles.underBar : styles.toRuled}>{toHead}</View>
+        <View style={phone ? [styles.underBar, styles.phonePad] : styles.toRuled}>{toHead}</View>
       )}
       <ScrollView
         ref={stream}
@@ -5885,8 +5887,8 @@ function NewPage({
         disableScrollViewPanResponder={onePage}
         contentContainerStyle={[
           styles.stream,
-          sendBeside && styles.phonePad,
-          underFoot > 0 && { paddingBottom: tokens.spaceLg + underFoot },
+          phone && (checking ? styles.phoneStream : styles.phonePad),
+          { paddingBottom: streamFoot + underFoot },
         ]}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
@@ -5940,7 +5942,7 @@ function NewPage({
         {!toFixed && !toFolded && toHead}
       </ScrollView>
       <View
-        style={sendBeside && styles.phonePad}
+        style={phone && styles.phonePad}
         onLayout={(event) => {
           const { y, height } = event.nativeEvent.layout;
           pageView.current.footAt = y;
@@ -5985,7 +5987,7 @@ function NewPage({
   );
 
   return whole(
-    <KeysClear style={[styles.fill, phone && !sendBeside && styles.phonePad]}>
+    <KeysClear style={styles.fill}>
       {hasPageScroller ? (
         <ScrollView
           ref={page}
@@ -6040,6 +6042,9 @@ function NewPage({
     </KeysClear>,
   );
 }
+
+/** Between a new message's check and the message box under it. */
+const UNDER_CHECK = { phone: tokens.spaceLg + tokens.spaceXs, tablet: 28 };
 
 const styles = StyleSheet.create({
   changeReceipt: { alignItems: 'flex-end', gap: 5 },
