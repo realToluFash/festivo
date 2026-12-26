@@ -7,7 +7,7 @@ still holds the rows that point into them. This mirrors each bucket to a volume
 
   restore   copy the volume into the buckets; runs once, after they are configured
   save      mirror the buckets onto the volume once
-  loop      save every PERSIST_INTERVAL seconds: LocalStack runs no hook while it still serves, so a stop loses the last few seconds at most
+  loop      save every PERSIST_INTERVAL seconds; a graceful stop saves once more first (entrypoint.sh), so only a kill loses the last few seconds
 
 Only the current version of an object is kept. A bucket that cannot be listed is
 left as the volume has it, so a failure never empties the copy.
@@ -83,19 +83,18 @@ def save():
             try:
                 head = s3.head_object(Bucket=bucket, Key=key)
                 body = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
+                meta = {
+                    "ETag": etag,
+                    "ContentType": head.get("ContentType"),
+                    "CacheControl": head.get("CacheControl"),
+                    "ContentDisposition": head.get("ContentDisposition"),
+                    "ContentEncoding": head.get("ContentEncoding"),
+                    "Metadata": head.get("Metadata", {}),
+                }
+                write(data_path, body)
+                write(meta_path, json.dumps({k: v for k, v in meta.items() if v}).encode())
             except Exception as error:
                 print(f"persist: skipped {bucket}/{key}: {error}", flush=True)
-                continue
-            write(data_path, body)
-            meta = {
-                "ETag": etag,
-                "ContentType": head.get("ContentType"),
-                "CacheControl": head.get("CacheControl"),
-                "ContentDisposition": head.get("ContentDisposition"),
-                "ContentEncoding": head.get("ContentEncoding"),
-                "Metadata": head.get("Metadata", {}),
-            }
-            write(meta_path, json.dumps({k: v for k, v in meta.items() if v}).encode())
         for key in set(on_disk) - set(current):
             data_path, meta_path = paths(bucket, key)
             for path in (meta_path, data_path):

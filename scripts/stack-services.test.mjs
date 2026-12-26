@@ -58,7 +58,21 @@ describe('compose.yaml', () => {
       './infra/storage/persist.py:/etc/localstack/persist.py:ro',
     );
     expect(stack.storage.volumes).toContain('storage-data:/persist');
-    expect(stack.storage.environment.PERSIST_BUCKETS).toContain('soirely-private-test');
+    expect(stack.storage.entrypoint).toEqual(['/etc/localstack/entrypoint.sh']);
+  });
+
+  it('puts the saved objects back after the buckets are configured and before it starts saving', () => {
+    const script = readFileSync(
+      new URL('../infra/storage/ready.d/buckets.sh', import.meta.url),
+      'utf8',
+    );
+    const configured = script.indexOf('put-bucket-policy');
+    const restored = script.indexOf('persist.py restore');
+    const saving = script.indexOf('persist.py loop');
+
+    expect(configured).toBeGreaterThanOrEqual(0);
+    expect(restored).toBeGreaterThan(configured);
+    expect(saving).toBeGreaterThan(restored);
   });
 
   it('loads the mocks each time Smocker starts, as they are lost with the process', () => {

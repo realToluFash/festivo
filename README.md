@@ -99,7 +99,7 @@ The setup is `infra/storage/ready.d/buckets.sh`, which LocalStack runs on every 
 so the buckets come back after Docker restarts. LocalStack keeps no objects of its own, so
 `infra/storage/persist.py` copies them (with content types) to the `storage-data` volume every
 5 seconds and puts them back before the store reports ready: uploaded covers survive a restart or
-`--force-recreate` of the store, and a stop loses at most the last few seconds. `down -v` removes
+`--force-recreate` of the store; a graceful stop saves once more first, so only a kill loses the last few seconds. A store started before this existed is copied into the volume by `just up` (or the QA rebuild) before it is recreated. `down -v` removes
 the volume, and the files with it. After changing the setup, recreate the store:
 
 ```bash
