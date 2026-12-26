@@ -151,7 +151,7 @@ interface Words {
   empty: string;
 }
 
-/** [l10n]'s copy from sc-212774. The three in brackets are not in it yet, and stand in at their length. */
+/** [l10n]'s copy from sc-212774. */
 export const CREW_WORDS: Record<CueLang, Words> = {
   en: {
     open: 'Schedule links',
@@ -166,7 +166,7 @@ export const CREW_WORDS: Record<CueLang, Words> = {
     replaceTitle: 'Replace the crew link?',
     replaceBody: 'The old crew link will stop working. Copy and share the new link with the crew.',
     replacedSaid: 'Crew link replaced.',
-    notReplaced: 'The crew link was not replaced, so the old link still works. Try again.',
+    notReplaced: 'Could not replace the crew link. The old link still works. Try again.',
     loading: 'Loading the schedule links…',
     notLoaded: 'The schedule links did not load.',
     previewLine: 'This is what the crew sees, in your language.',
@@ -189,9 +189,9 @@ export const CREW_WORDS: Record<CueLang, Words> = {
       'El enlace anterior dejará de funcionar. Copie el nuevo enlace y compártalo con el equipo.',
     replacedSaid: 'Se ha sustituido el enlace para el equipo.',
     notReplaced:
-      '[No se ha sustituido el enlace para el equipo, así que el anterior sigue funcionando. Inténtelo de nuevo.]',
-    loading: '[Cargando los enlaces del programa…]',
-    notLoaded: '[No se han podido cargar los enlaces del programa.]',
+      'No se ha podido sustituir el enlace para el equipo. El enlace anterior sigue funcionando. Vuelva a intentarlo.',
+    loading: 'Cargando los enlaces del programa…',
+    notLoaded: 'No se han podido cargar los enlaces del programa.',
     previewLine: 'Así verá el equipo el programa. Esta vista se muestra en su idioma.',
     title: 'Programa del evento',
     empty: 'Aún no hay elementos en el programa.',
@@ -207,14 +207,14 @@ export const CREW_WORDS: Record<CueLang, Words> = {
     copied: 'Le lien pour l’équipe a été copié.',
     copyRefused:
       'Impossible de copier le lien pour l’équipe. Le lien est sélectionné. Appuyez sur Ctrl+C ou Commande+C.',
-    replaceTitle: 'Remplacer le lien pour l’équipe ?',
+    replaceTitle: 'Remplacer le lien pour l’équipe\u00a0?',
     replaceBody:
       'L’ancien lien cessera de fonctionner. Copiez le nouveau lien et partagez-le avec l’équipe.',
     replacedSaid: 'Le lien pour l’équipe a été remplacé.',
     notReplaced:
-      '[Le lien pour l’équipe n’a pas été remplacé : l’ancien fonctionne toujours. Veuillez réessayer.]',
-    loading: '[Chargement des liens du programme…]',
-    notLoaded: '[Les liens du programme n’ont pas pu être chargés.]',
+      'Impossible de remplacer le lien pour l’équipe. L’ancien lien fonctionne toujours. Réessayez.',
+    loading: 'Chargement des liens du programme…',
+    notLoaded: 'Impossible de charger les liens du programme.',
     previewLine: 'Voici ce que verra l’équipe. L’aperçu s’affiche dans votre langue.',
     title: 'Programme de l’événement',
     empty: 'Le programme ne contient encore aucun élément.',
@@ -235,9 +235,9 @@ export const CREW_WORDS: Record<CueLang, Words> = {
       'A ligação anterior deixará de funcionar. Copie a nova ligação e partilhe-a com a equipa.',
     replacedSaid: 'Ligação para a equipa substituída.',
     notReplaced:
-      '[A ligação para a equipa não foi substituída, por isso a antiga continua a funcionar. Tente novamente.]',
-    loading: '[A carregar as ligações do programa…]',
-    notLoaded: '[Não foi possível carregar as ligações do programa.]',
+      'Não foi possível substituir a ligação para a equipa. A ligação anterior continua a funcionar. Tente novamente.',
+    loading: 'A carregar as ligações do programa…',
+    notLoaded: 'Não foi possível carregar as ligações do programa.',
     previewLine: 'É este o programa que a equipa vê. A pré-visualização está no seu idioma.',
     title: 'Programa do evento',
     empty: 'Ainda não há itens no programa.',

@@ -101,6 +101,18 @@ describe('Schedule links (sc-212706)', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
   });
 
+  it('keeps the old crew link when Replace link fails', SLOW, async () => {
+    open('/demo/events/evt-wed-4/schedule?state=crewReplaceFailed');
+    const dialog = await screen.findByRole('dialog', { name: 'Schedule links' }, SLOW);
+    const crew = within(dialog).getByRole('region', { name: 'Crew link' });
+
+    expect(within(dialog).getByRole('status').textContent).toBe(
+      'Could not replace the crew link. The old link still works. Try again.',
+    );
+    expect(within(crew).queryByText(/Replaced at/)).toBeNull();
+    expect(document.activeElement).toBe(within(crew).getByRole('button', { name: 'Replace link' }));
+  });
+
   it('replaces the crew link and leaves the cue links as they were', SLOW, async () => {
     open('/demo/events/evt-wed-4/schedule?state=cues');
     const dialog = await screen.findByRole('dialog', { name: 'Schedule links' }, SLOW);
