@@ -16,6 +16,7 @@ export interface DoorPerson {
   host: string | null;
   arrivedAt: string | null;
   by: string | null;
+  erased?: boolean;
 }
 
 export type Holder = 'shift' | 'code';
@@ -35,6 +36,8 @@ export const CHECK_IN_STATES = [
   'walk_in_duplicate',
   'not_recorded',
   'live',
+  'mixed_erased',
+  'all_erased',
   'before_open',
   'loading',
   'empty',
@@ -113,7 +116,9 @@ export const CW = {
   } satisfies Record<DoorReply, string>,
   guestOf: (host: string) => `Guest of ${host}`,
   arrived: 'Arrived',
-  arrivedAt: (time: string, who: string) => `Arrived at ${time} · ${who}`,
+  erased: 'Erased guest',
+  arrivedAt: (time: string, who: string | null) =>
+    who == null ? `Arrived at ${time}` : `Arrived at ${time} · ${who}`,
   arriveName: (name: string) => `Arrived: ${name}`,
   undo: 'Undo arrival',
   undoName: (name: string) => `Undo arrival: ${name}`,
@@ -211,8 +216,35 @@ export const PEOPLE: readonly DoorPerson[] = [
   person('zainab', 'Zainab Sani-Bello', 'coming'),
 ];
 
-/** An unnamed companion is named by their host's full name, numbered when the host brings more than one. */
+const WALKED_IN: DoorPerson = {
+  id: 'walkin-1',
+  name: 'Gbenga Alabi',
+  reply: 'walkIn',
+  host: null,
+  arrivedAt: '19:38',
+  by: OTHER,
+};
+
+/** The list once `ids` are erased (sc-212911): reply, seat, arrival and walk-in mark stay. An erased party is listed under E for Erased guest, since its old place would hint at the name. */
+function erasedList(people: readonly DoorPerson[], ids: readonly string[]): DoorPerson[] {
+  const collator = new Intl.Collator('en');
+  const after = people.map((one) =>
+    ids.includes(one.id) ? { ...one, name: null, erased: true } : one,
+  );
+  const hosts = after.filter((one) => one.host == null);
+
+  return hosts
+    .sort((a, b) => collator.compare(listedName(a), listedName(b)))
+    .flatMap((host) => [host, ...after.filter((one) => one.host === host.id)]);
+}
+
+function listedName(one: DoorPerson): string {
+  return one.erased ? CW.erased : (one.name ?? '');
+}
+
+/** An erased person reads Erased guest. An unnamed companion is named by their host's full name, numbered when the host brings more than one. */
 export function shownName(one: DoorPerson, people: readonly DoorPerson[]): string {
+  if (one.erased) return CW.erased;
   if (one.name != null) return one.name;
 
   const host = people.find((other) => other.id === one.host);
@@ -244,12 +276,13 @@ export function sameName(a: string, b: string): boolean {
   return wordsOf(a).join(' ') === wordsOf(b).join(' ');
 }
 
+/** Erased guest is a label, not a name, so no search finds it. */
 export function shownPeople(people: readonly DoorPerson[], typed: string): DoorPerson[] {
   if (typed.trim() === '') return [...people];
 
   const partyOf = (one: DoorPerson) => one.host ?? one.id;
   const hit = new Set(
-    people.filter((one) => nameMatches(shownName(one, people), typed)).map(partyOf),
+    people.filter((one) => !one.erased && nameMatches(shownName(one, people), typed)).map(partyOf),
   );
 
   return people.filter((one) => hit.has(partyOf(one)));
@@ -296,7 +329,7 @@ export function addWalkIn(
   const walkIn: DoorPerson = { id, name, reply: 'walkIn', host: null, arrivedAt: at, by };
   const collator = new Intl.Collator('en');
   const before = people.findIndex(
-    (one) => one.host == null && collator.compare(one.name ?? '', name) > 0,
+    (one) => one.host == null && collator.compare(listedName(one), name) > 0,
   );
 
   return before < 0
@@ -399,6 +432,22 @@ export function checkInStart(state: CheckInState, holder: Holder): CheckInStart 
       return { ...start, failed: 'adaeze', said: CW.notRecorded };
     case 'live':
       return { ...start, live: true };
+    case 'mixed_erased':
+      return {
+        ...start,
+        people: erasedList([...start.people, WALKED_IN], ['bisi', 'kemi', WALKED_IN.id]),
+      };
+    case 'all_erased': {
+      const everybody = [...start.people, WALKED_IN].map((one) => ({ ...one, by: null }));
+
+      return {
+        ...start,
+        people: erasedList(
+          everybody,
+          everybody.map((one) => one.id),
+        ),
+      };
+    }
     case 'before_open':
       return { ...start, phase: 'before', people: [...PEOPLE] };
     case 'loading':
@@ -471,6 +520,11 @@ export const CHECK_IN_PAGES: readonly { name: string; states: readonly DemoLink[
       at('undone', 'Arrival undone'),
       at('not_recorded', 'Not recorded'),
       at('live', 'Another device’s arrival, not announced'),
+      at(
+        'mixed_erased',
+        'A guest, their companion and a walk-in erased, the rest named (sc-212911)',
+      ),
+      at('all_erased', 'Everybody erased, and who recorded each arrival (sc-212911)'),
       at('empty', 'Nobody on the list yet'),
       { to: '/demo/check-in?state=list&seats=none', name: 'Nobody seated yet: no seat line' },
     ],
