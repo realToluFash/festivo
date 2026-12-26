@@ -1142,7 +1142,7 @@ const styles = StyleSheet.create({
   phone: {
     gap: 18,
     paddingHorizontal: tokens.spaceXxl,
-    paddingTop: tokens.spaceSm,
+    paddingTop: 14,
     paddingBottom: tokens.space3xl,
   },
   sendBar: {
