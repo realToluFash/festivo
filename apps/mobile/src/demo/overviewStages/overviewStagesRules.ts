@@ -45,6 +45,7 @@ export const STAGE_STATES = [
 export type StageState = (typeof STAGE_STATES)[number];
 
 export interface Reader {
+  id: string;
   edits: boolean;
   creates: boolean;
   budget: boolean;
@@ -77,6 +78,13 @@ export function opensAtEnd(at: string | undefined): boolean {
 
 export function stagesHref(state: StageState, atEnd = false): string {
   return `/demo/overview-stages?state=${state}${atEnd ? '&at=end' : ''}`;
+}
+
+export const EVENTS_HREF = '/demo/overview-stages-events';
+
+/** An event opened again from the visit's list: its Overview as the visit left it, where a state's own link starts the visit again. */
+export function eventHref(id: string): string {
+  return `/demo/overview-stages?event=${encodeURIComponent(id)}`;
 }
 
 export type Stage = 'setup' | 'planning' | 'day' | 'finished';
@@ -795,10 +803,11 @@ export function destinationOf(name: string | undefined): Destination | null {
 }
 
 /** No other demo shows these events with these numbers, so a row opens the page that says what the product opens. The one exception is Service during dinner, which has this wedding's own state in the Service demo. */
-export function hrefOf(to: Destination, service: string | null): string {
-  return to === 'floor' && service != null
-    ? `/demo/service-room?state=${service}`
-    : `/demo/overview-stages-to?what=${to}`;
+export function hrefOf(to: Destination, service: string | null, event?: string): string {
+  if (to !== 'floor' || service == null) return `/demo/overview-stages-to?what=${to}`;
+  const kept = event == null ? '' : `&event=${encodeURIComponent(event)}`;
+
+  return `/demo/service-room?state=${service}${kept}`;
 }
 
 export function heardFigure(figure: Figure): string {

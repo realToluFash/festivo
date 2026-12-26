@@ -215,6 +215,11 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     what: 'The messages failed and the rest of Planning stands, with no number in the heading (boards 22, 38 and 54)',
     href: stagesHref('partFailed'),
   },
+  {
+    title: 'Event settings, for another member of the same wedding',
+    what: 'Opened after the wedding on the day: Guests can write is as the visit left it for the event, Mute this event is this member’s own. A page’s link keeps the visit; only a state’s own link starts it again',
+    href: doorHref('settings', 'dayThreeKinds'),
+  },
   ...DOORS.flatMap((door) => [
     {
       title: `${PAGE[door]}, from Planning`,

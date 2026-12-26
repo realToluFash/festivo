@@ -187,6 +187,7 @@ export function NeedsCard({
   needs,
   offline,
   startsOpen,
+  onAll,
   open,
   onCover,
   onRetry,
@@ -196,6 +197,7 @@ export function NeedsCard({
   needs: Needs;
   offline: boolean;
   startsOpen: boolean;
+  onAll: () => void;
   open: Open;
   onCover: (station: string) => void;
   onRetry: () => void;
@@ -218,7 +220,10 @@ export function NeedsCard({
               shown={shown.rows.length}
               total={shown.showAll}
               tone={tone}
-              onPress={() => setAll(true)}
+              onPress={() => {
+                setAll(true);
+                onAll();
+              }}
             />
           ) : (
             needs.count != null &&

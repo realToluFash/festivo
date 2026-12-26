@@ -87,12 +87,11 @@ import {
   type Told,
   VIEWER,
   retried,
-  seenAs,
-  seenOf,
   shownSample,
   staged,
   wentLive,
 } from './overviewStagesSample.ts';
+import { begun, eventOf, kept, toldFor } from './overviewStagesVisit.ts';
 
 const WEDDING = {
   draft: false,
@@ -553,8 +552,8 @@ describe('Setting up', () => {
 
     for (const { dates, when } of cases) {
       const live = wentLive(withHosts(withDates(TOLD.setupEndedNoHost, dates), ['Adaeze Obi']));
-      seenAs('setupEndedNoHost', live);
-      const about = pageShownOf(seenOf('setupEndedNoHost')).event;
+      const visit = kept(begun('setupEndedNoHost'), eventOf('setupEndedNoHost'), { told: live });
+      const about = pageShownOf(toldFor(visit, 'setupEndedNoHost')).event;
 
       expect([about.status, about.date, about.starts, about.hosts]).toEqual([
         'Live',
@@ -563,10 +562,9 @@ describe('Setting up', () => {
         ['Adaeze Obi'],
       ]);
       expect(about.guests).toBeNull();
-      expect(pageShownOf(seenOf('setupEndedNoHost')).listed).toBe(156);
+      expect(pageShownOf(toldFor(visit, 'setupEndedNoHost')).listed).toBe(156);
     }
-    seenAs('setupEndedNoHost', null);
-    expect(seenOf('setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
+    expect(toldFor(begun('setupEndedNoHost'), 'setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
   });
 
   it('uses the app’s own words', () => {
@@ -1392,21 +1390,23 @@ describe('the three pages behind This event', () => {
   it('open on the event as its Overview has it now, not as the link began', () => {
     const saved = withHosts(withDates(TOLD.setupEndedNoHost, NOVEMBER), ['Adaeze Obi']);
 
-    expect(seenOf('setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
-    seenAs('setupEndedNoHost', saved);
-    expect(pageShownOf(seenOf('setupEndedNoHost')).event).toMatchObject({
+    const start = begun('setupEndedNoHost');
+    const id = eventOf('setupEndedNoHost');
+    const edited = kept(start, id, { told: saved });
+    const live = kept(edited, id, { told: wentLive(saved) });
+
+    expect(toldFor(start, 'setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
+    expect(pageShownOf(toldFor(edited, 'setupEndedNoHost')).event).toMatchObject({
       dateShort: 'Thu 5 to Sat 7 Nov',
       hosts: ['Adaeze Obi'],
     });
-    seenAs('setupEndedNoHost', wentLive(saved));
-    expect(pageShownOf(seenOf('setupEndedNoHost')).event).toMatchObject({
+    expect(pageShownOf(toldFor(live, 'setupEndedNoHost')).event).toMatchObject({
       status: 'Live',
       dateShort: 'Thu 5 to Sat 7 Nov',
       hosts: ['Adaeze Obi'],
       guests: null,
     });
-    seenAs('setupEndedNoHost', null);
-    expect(seenOf('setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
+    expect(toldFor(begun('setupEndedNoHost'), 'setupEndedNoHost')).toBe(TOLD.setupEndedNoHost);
   });
 });
 
@@ -1414,9 +1414,12 @@ describe('what a row opens, and the demo’s list', () => {
   it('opens the page that says what the product opens, never another event’s demo', () => {
     for (const to of Object.keys(DESTINATIONS) as Destination[]) {
       expect(hrefOf(to, null)).toBe(`/demo/overview-stages-to?what=${to}`);
-      if (to !== 'floor') expect(hrefOf(to, 'weddingDinner')).toBe(hrefOf(to, null));
+      if (to !== 'floor') expect(hrefOf(to, 'weddingDinner', 'evt-wed-4')).toBe(hrefOf(to, null));
     }
     expect(hrefOf('floor', 'weddingDinner')).toBe('/demo/service-room?state=weddingDinner');
+    expect(hrefOf('floor', 'weddingDinner', 'evt-wed-4')).toBe(
+      '/demo/service-room?state=weddingDinner&event=evt-wed-4',
+    );
     expect(destinationOf('seating')).toBe('seating');
     expect(destinationOf('nope')).toBeNull();
     expect(destinationOf(undefined)).toBeNull();

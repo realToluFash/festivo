@@ -91,6 +91,7 @@ export interface StageSample extends Told {
 }
 
 export const MANAGER: Reader = {
+  id: 'manager',
   edits: true,
   creates: true,
   budget: true,
@@ -103,6 +104,7 @@ export const MANAGER: Reader = {
 };
 
 export const VIEWER: Reader = {
+  id: 'viewer',
   edits: false,
   creates: false,
   budget: false,
@@ -115,9 +117,14 @@ export const VIEWER: Reader = {
 };
 
 /** Acts on the event's dates and can neither edit nor create events: no role is in this position today. */
-export const DATE_KEEPER: Reader = { ...MANAGER, edits: false, creates: false };
+export const DATE_KEEPER: Reader = {
+  ...MANAGER,
+  id: 'dateKeeper',
+  edits: false,
+  creates: false,
+};
 
-const NO_SEATING: Reader = { ...MANAGER, seating: false };
+const NO_SEATING: Reader = { ...MANAGER, id: 'noSeating', seating: false };
 
 export const VIEWER_LOOKING = {
   name: 'Sade Bello',
@@ -487,18 +494,6 @@ export function retried(told: Told): Told {
   };
 }
 
-const SEEN = new Map<StageState, Told>();
-
-/** What an Overview shows now, kept for the pages it pushes, so that they open on the event as it stands there and not as its link began. */
-export function seenAs(state: StageState, told: Told | null): void {
-  if (told == null) SEEN.delete(state);
-  else SEEN.set(state, told);
-}
-
-export function seenOf(state: StageState): Told {
-  return SEEN.get(state) ?? TOLD[state];
-}
-
 /** Made live, the draft is its own record and nothing more: the same clock, reader, hosts, dates, venue, reply date and guests. Pressing Make live moves no day and invites nobody, so nothing comes from another sample. */
 export function wentLive(draft: Told): Told {
   return { ...draft, event: { ...draft.event, status: 'live' } };
@@ -529,6 +524,9 @@ export const BARS: Partial<Record<StageState, BarStart>> = {
 };
 
 export const OPENS_ALL: readonly StageState[] = ['dayAll'];
+
+/** The sample's events as a list of events has them, each by the state that is its own page; one is listed beside another only where both stand at the same minute. */
+export const LISTED: readonly StageState[] = ['day', 'dayLarge', 'small'];
 
 /** The states that open with Cover's sheet already open, on a station and with somebody chosen. */
 export const COVERING: Partial<Record<StageState, { station: string; chosen: string }>> = {
