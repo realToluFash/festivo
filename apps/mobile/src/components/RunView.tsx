@@ -274,7 +274,10 @@ function Loaded({
   const mark = (item: RunItem, how: 'start' | 'finish') => {
     const track =
       views.find((view) => view.track.rows.some((row) => row.item.id === item.id))?.key ?? null;
-    const refuse = (words: string) => setAnswer({ track, words, refused: true });
+    const refuse = (words: string) => {
+      setAnswer({ track, words, refused: true });
+      if (!phone && track != null) setTrackKey(track);
+    };
 
     setBusy(item.id);
     if (!large) setAnswer(null);

@@ -164,6 +164,7 @@ async function show(kind: LayoutKind = 'tabletLandscape'): Promise<void> {
 const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const press = async (id: string) => act(async () => at(id)!.click());
 const HALL = 'run.track.2025-06-01|Hall';
+const TERRACE = 'run.track.2025-06-01|Terrace';
 
 describe('the run view on a tablet at the large text sizes (sc-210940)', () => {
   it.each(['tabletLandscape', 'tabletPortrait'] as const)(
@@ -264,6 +265,61 @@ describe('the run view on a tablet at the large text sizes (sc-210940)', () => {
 
     expect(at('run.answer')!.textContent).toBe('This item has already started.');
     expect(host.textContent.match(/already started/gu)).toHaveLength(1);
+  });
+
+  it('brings the pressed track back when its Start is refused after another was picked', async () => {
+    let refuse: (why: Error) => void = () => undefined;
+    state.api.pressScheduleItem.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        refuse = reject;
+      }),
+    );
+    await show();
+    await press(HALL);
+    await press('run.start.dance');
+    await press(TERRACE);
+    expect(at('run.start.dance')).toBeNull();
+    await act(async () => refuse(new Error('offline')));
+
+    expect(at('run.answer')!.textContent).toContain('That did not save.');
+    expect(at('run.start.dance')).not.toBeNull();
+    expect(moveScreenReaderFocus).toHaveBeenCalledWith(at('run.answer'));
+  });
+
+  it('shows the role alone on an erased event, on a skipped item too', async () => {
+    state.api.schedule.mockResolvedValue({
+      ...schedule(
+        ITEMS.map((one) => ({
+          ...one,
+          ownerName: null,
+          ownerRole: one.id === 'photos' ? 'Photographer' : null,
+        })),
+      ),
+      staffingErased: true,
+    });
+    await show();
+    expect(at('run.over')!.textContent).toContain('Photographer');
+
+    await press(HALL);
+    expect(at('run.over')!.textContent).toContain('ToastSkipped');
+    expect(host.textContent).not.toContain('No owner yet');
+  });
+
+  it('keeps the chosen track and the answer when the text size and the orientation change', async () => {
+    state.api.pressScheduleItem.mockRejectedValue(new Error('offline'));
+    await show();
+    await press(HALL);
+    await press('run.start.speeches');
+
+    state.fontScale = 1;
+    await show();
+    expect(host.textContent).toContain('Lasts');
+    expect(at('run.over')).toBeNull();
+
+    state.fontScale = 2;
+    await show('tabletPortrait');
+    expect(at('run.finish.dinner')).not.toBeNull();
+    expect(at('run.answer')!.textContent).toContain('That did not save.');
   });
 
   it('keeps the table’s refusal above it, and says nothing of a Start that worked', async () => {
