@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
@@ -8,7 +9,6 @@ import {
   type CueAnswer,
   type CueLang,
   type CueWorld,
-  PREVIEW_WORDS as PW,
   type Wake,
   cuePage,
   cueStart,
@@ -20,8 +20,8 @@ import {
   worldOf,
 } from './cueLinks.ts';
 import { TextMeCard, TextMeDemo, TextMePreview } from './TextMeCard.tsx';
-import { EVENT_WORDS } from './events.ts';
 import { laterBy } from './guestProgramme.ts';
+import { scheduleAt } from './schedule.ts';
 import {
   ON_WORDS,
   type TextMeState,
@@ -31,7 +31,7 @@ import {
   upcomingOf,
   waitingSaid,
 } from './textMe.ts';
-import { useLoad } from './useDataControl.ts';
+import { type Load, useLoad } from './useDataControl.ts';
 import { type Card, afterStop, useTextMe } from './useTextMe.ts';
 import '../components/SettingsParts.css';
 import '../routes/app/events/runArea.css';
@@ -75,27 +75,59 @@ export function CuePreviewRoute() {
   const [load, retry] = useLoad(params.get('load') === 'failed' ? 'failed' : 'loaded');
 
   return (
-    <div className="cue-preview">
+    <PreviewShell
+      lang={lang}
+      line={i18next.getFixedT(lang)('cueLinks.previewLine', { name })}
+      load={load}
+      retry={retry}
+    >
+      <CueView shown={shown} lang={lang} asOf={null} wake="held" card={card} />
+    </PreviewShell>
+  );
+}
+
+export function PreviewShell({
+  lang,
+  line,
+  load,
+  retry,
+  children,
+}: {
+  lang: CueLang;
+  line: string;
+  load: Load;
+  retry: () => void;
+  children: ReactNode;
+}) {
+  const t = i18next.getFixedT(lang);
+  const [params] = useSearchParams();
+  const locale = params.get('locale');
+
+  return (
+    <div className="cue-preview" lang={lang}>
       <header className="cue-preview-bar">
-        <Link className="gs-pill is-secondary cue-back" to="/demo/events/evt-wed-4/schedule">
+        <Link
+          className="gs-pill is-secondary cue-back"
+          to={scheduleAt(undefined, locale == null ? '' : `locale=${locale}`)}
+        >
           <Glyph name="back" size={16} weight={2.2} />
-          {PW.back}
+          {t('cueLinks.previewBack')}
         </Link>
         <p className="cue-preview-badge">
           <Glyph name="eye" size={16} weight={2.2} />
-          {PW.badge}
+          {t('cueLinks.previewBadge')}
         </p>
-        <p className="cue-preview-line">{PW.line(name)}</p>
+        <p className="cue-preview-line">{line}</p>
       </header>
-      <section className="cue-preview-frame" aria-label={PW.badge}>
+      <section className="cue-preview-frame" aria-label={t('cueLinks.previewBadge')}>
         {load === 'loaded' ? (
-          <CueView shown={shown} lang={lang} asOf={null} wake="held" card={card} />
+          children
         ) : (
           <div className="desk-failed cue-preview-failed">
             <p className="desk-line" role="status">
-              {load === 'loading' ? PW.loading : PW.notLoaded}
+              {load === 'loading' ? t('cueLinks.previewLoading') : t('cueLinks.previewFailed')}
             </p>
-            {load === 'failed' && <TextAction label={EVENT_WORDS.retry} onClick={retry} />}
+            {load === 'failed' && <TextAction label={t('cueLinks.tryAgain')} onClick={retry} />}
           </div>
         )}
       </section>
@@ -335,22 +367,14 @@ function CueView({
 }) {
   const w = CUE_WORDS[lang];
 
-  if (shown.kind === 'gone')
-    return (
-      <main className="cue-page is-said" lang={lang}>
-        <h1 className="cue-said">{w.goneTitle}</h1>
-        <p className="cue-text">{w.goneBody}</p>
-        <p className="cue-text">{w.goneNext}</p>
-        <p className="cue-text cue-foot">{w.foot}</p>
-      </main>
-    );
+  if (shown.kind === 'gone') return <GonePage lang={lang} />;
   if (shown.kind === 'ended' || shown.kind === 'allDone')
     return (
       <main className="cue-page is-said" lang={lang}>
         <h1 className="cue-said">{w.noMore}</h1>
         <p className="cue-text">{w.thanks(shown.name)}</p>
         {shown.kind === 'allDone' && <p className="cue-text">{w.willMessage(shown.organiser)}</p>}
-        {asOf != null && <AsOf time={asOf} lang={lang} />}
+        {asOf != null && <AsOf said={w.asOf(cueTime(asOf, lang))} />}
       </main>
     );
 
@@ -363,7 +387,7 @@ function CueView({
         <p className="cue-text" dir="auto">
           {headerLine(shown, lang)}
         </p>
-        {asOf != null && <AsOf time={asOf} lang={lang} />}
+        {asOf != null && <AsOf said={w.asOf(cueTime(asOf, lang))} />}
       </header>
       <div className="cue-body">
         <div className="cue-left">
@@ -423,11 +447,24 @@ function CueView({
   );
 }
 
-function AsOf({ time, lang }: { time: string; lang: CueLang }) {
+export function GonePage({ lang }: { lang: CueLang }) {
+  const w = CUE_WORDS[lang];
+
+  return (
+    <main className="cue-page is-said" lang={lang}>
+      <h1 className="cue-said">{w.goneTitle}</h1>
+      <p className="cue-text">{w.goneBody}</p>
+      <p className="cue-text">{w.goneNext}</p>
+      <p className="cue-text cue-foot">{w.foot}</p>
+    </main>
+  );
+}
+
+export function AsOf({ said }: { said: string }) {
   return (
     <p className="cue-text cue-asof" role="status">
       <span className="cue-dot" aria-hidden="true" />
-      {CUE_WORDS[lang].asOf(cueTime(time, lang))}
+      {said}
     </p>
   );
 }

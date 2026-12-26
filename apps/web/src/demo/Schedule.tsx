@@ -20,7 +20,7 @@ import { RunAside } from './RunningOrder.tsx';
 import { runStart, runStateOf } from './runningOrder.ts';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
-import { EVENT_WORDS, type SampleEvent, sampleEvent } from './events.ts';
+import { EVENT_WORDS, type SampleEvent, sampleEvent, shownOf } from './events.ts';
 import { EventNotLoaded, KeptBox } from './KeptOffline.tsx';
 import { NW, nightAtUrl } from './night.ts';
 import { type Kept, clockWords, tabNow, tabStartOf, useKept } from './tabKept.ts';
@@ -113,10 +113,11 @@ import {
 import { RW as RUN_WORDS, runViewAt } from './runView.ts';
 import { SHOW_WORDS } from './roomScreen.ts';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
-import { CUE_LINK_WORDS, ownersOf } from './cueLinks.ts';
+import { CREW_WORDS } from './crewLinks.ts';
+import { langOf } from './cueLinks.ts';
 import { ERASED_CLOCK } from './staffingErased.ts';
 import { RefusedPanel } from './SaveRefused.tsx';
-import { CueLinks } from './CueLinks.tsx';
+import { ScheduleLinks } from './ScheduleLinks.tsx';
 import type { Copied } from './StartSchedule.tsx';
 import { sampleCopy, startScheduleAt } from './startSchedule.ts';
 import { startWords } from './startScheduleWords.ts';
@@ -185,6 +186,7 @@ function ScheduleAt({
     return run == null ? base : { ...base, items: run.items, manage: run.manage };
   });
   const [items, setItems] = useState<Item[]>(first.items);
+  const [finished, setFinished] = useState(first.terminal === 'finished');
   const kept = useKept(
     id ?? '',
     'schedule',
@@ -192,19 +194,30 @@ function ScheduleAt({
     tabStartOf(raw, tab),
   );
 
+  useEffect(() => {
+    if (first.terminal !== 'finishing') return;
+    const finish = window.setTimeout(() => setFinished(true), FINISHES_AFTER_MS);
+
+    return () => window.clearTimeout(finish);
+  }, [first]);
+
   if (event == null) return <Navigate to="/demo/events" replace />;
   if (event.id !== SCHEDULE_EVENT)
     return <Navigate to={`/demo/events/${event.id}?area=schedule`} replace />;
   if (kept.offline && kept.asOf == null)
     return <EventNotLoaded id={event.id} onRetry={kept.retry} />;
 
+  const shown = endedAs(event, first.terminal === 'calledOff' ? 'calledOff' : finished);
+  const now = first.ownersErased || first.staleErased ? ERASED_CLOCK : clockOfKitchen();
+  const closed = ['finished', 'calledOff'].includes(shownOf(shown, now));
+
   const page = (
     <EventsShell
       renderSide={(tell, covered) => (
         <EventSidebar
-          event={event}
+          event={shown}
           area="schedule"
-          now={first.ownersErased || first.staleErased ? ERASED_CLOCK : clockOfKitchen()}
+          now={now}
           tell={tell}
           inert={covered}
           waiting={waitingLine(keptInbox())}
@@ -233,7 +246,8 @@ function ScheduleAt({
             first={first}
             items={items}
             setItems={setItems}
-            event={event}
+            event={shown}
+            closed={closed}
             reader={reader}
             tell={tell}
             kept={kept}
@@ -248,6 +262,15 @@ function ScheduleAt({
   ) : (
     <AssistantProvider start={startOf(panelStateOf('empty'))}>{page}</AssistantProvider>
   );
+}
+
+const FINISHES_AFTER_MS = 5000;
+
+function endedAs(event: SampleEvent, how: 'calledOff' | boolean): SampleEvent {
+  if (how === false) return event;
+  const concludedAt = how === 'calledOff' ? '2026-10-01T09:00:00Z' : event.endsAt;
+
+  return { ...event, status: 'ended', concludedAt };
 }
 
 /** The status is empty as the page opens, so what goes into it after is read out. */
@@ -322,6 +345,7 @@ function ScheduleView({
   items,
   setItems,
   event,
+  closed,
   reader,
   tell,
   kept,
@@ -331,6 +355,8 @@ function ScheduleView({
   items: Item[];
   setItems: Dispatch<SetStateAction<Item[]>>;
   event: SampleEvent;
+  /** Finished or called off: every shared link has stopped, so Schedule links goes too (sc-212706). */
+  closed: boolean;
   reader: Reader;
   tell: Tell;
   kept: Kept;
@@ -416,6 +442,10 @@ function ScheduleView({
     const there = document.getElementById(at);
     (first.focus === 'dismiss' ? there?.querySelector('button') : there)?.focus();
   }, [first]);
+
+  useEffect(() => {
+    if (closed && cues != null) document.getElementById(SCHEDULE_TITLE)?.focus();
+  }, [closed, cues]);
 
   useEffect(() => {
     if (first.copy == null) return;
@@ -805,7 +835,7 @@ function ScheduleView({
               {SHOW_WORDS.open}
             </button>
           )}
-          {acts && ownersOf(items).length > 0 && (
+          {acts && !closed && items.length > 0 && (
             <button
               id="ro-cues"
               type="button"
@@ -813,7 +843,7 @@ function ScheduleView({
               onClick={() => setCues('list')}
             >
               <Glyph name="link" size={17} weight={2.2} />
-              {CUE_LINK_WORDS.open}
+              {CREW_WORDS[langOf(reader.locale)].open}
             </button>
           )}
           {acts && (
@@ -1087,10 +1117,11 @@ function ScheduleView({
           }}
         />
       )}
-      {cues != null && (
-        <CueLinks
+      {cues != null && !closed && (
+        <ScheduleLinks
           start={cues}
           items={items}
+          locale={reader.locale}
           onClose={() => {
             setCues(null);
             focusAfter.current = 'ro-cues';
