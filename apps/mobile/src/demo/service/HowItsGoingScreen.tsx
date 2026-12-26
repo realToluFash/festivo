@@ -211,7 +211,7 @@ function ServiceLead({
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, kind === 'phone' && styles.bodyPhone]}>
         <Pressable
           onPress={goBack}
           accessibilityRole="button"
@@ -960,6 +960,7 @@ function GiveSheet({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.spaceLg, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
+  bodyPhone: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXl },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   backTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
   header: { gap: tokens.spaceXs },
