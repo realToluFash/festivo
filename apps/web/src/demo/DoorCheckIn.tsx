@@ -400,7 +400,7 @@ function Row({
         {here && (
           <p className="ci-here">
             <Glyph name="tick" size={16} weight={3} />
-            {CW.arrivedAt(one.arrivedAt ?? '', one.by ?? '')}
+            {CW.arrivedAt(one.arrivedAt ?? '', one.by)}
           </p>
         )}
         {failed && (

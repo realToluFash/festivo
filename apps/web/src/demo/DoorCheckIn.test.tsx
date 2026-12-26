@@ -175,6 +175,30 @@ describe('door staff check guests in from a browser (sc-28230)', () => {
     expect(screen.queryByText('This event has ended.')).toBeNull();
   });
 
+  it(
+    'shows the erased as Erased guest with their arrivals, and clears a search back to them (sc-212911)',
+    SLOW,
+    async () => {
+      await open('/demo/check-in?state=mixed_erased');
+
+      expect(screen.getAllByText('Erased guest')).toHaveLength(3);
+      expect(screen.getByText('Walk-in')).toBeDefined();
+      expect(screen.getByText('Arrived at 19:38 · Samuel Okafor')).toBeDefined();
+      expect(screen.getByText('4 of 7 arrived')).toBeDefined();
+
+      fireEvent.change(screen.getByLabelText('Search by name'), { target: { value: 'Adewale' } });
+      expect(screen.getByText('Nobody on the list matches “Adewale”.')).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+      expect(screen.getAllByText('Erased guest')).toHaveLength(3);
+      cleanup();
+
+      await open('/demo/check-in?state=all_erased');
+      expect(screen.getAllByText('Erased guest')).toHaveLength(14);
+      expect(screen.getByText('Arrived at 19:38')).toBeDefined();
+      expect(screen.getByText('4 of 7 arrived')).toBeDefined();
+    },
+  );
+
   it('names nothing when not signed in, and offers a door code', SLOW, async () => {
     await open('/demo/check-in?state=not_signed_in');
 

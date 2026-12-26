@@ -93,6 +93,40 @@ describe('check-in in the browser (sc-28230)', () => {
     expect(seatOf('adaeze', seatingOf('none'))).toBeNull();
   });
 
+  it('keeps every row, arrival and count when names are erased, and no name (sc-212911)', () => {
+    const mixed = checkInStart('mixed_erased', 'shift').people;
+    const all = checkInStart('all_erased', 'shift').people;
+    const erased = mixed.filter((one) => one.erased);
+
+    expect(erased.map((one) => [one.id, one.name, one.arrivedAt, one.reply])).toEqual([
+      ['bisi', null, '19:31', 'coming'],
+      ['kemi', null, '19:31', 'coming'],
+      ['walkin-1', null, '19:38', 'walkIn'],
+    ]);
+    expect(all.every((one) => one.name == null && one.by == null)).toBe(true);
+    expect(all).toHaveLength(PEOPLE.length + 1);
+    expect(countOf(mixed)).toEqual({ arrived: 4, expected: 7 });
+    expect(countOf(all)).toEqual(countOf(mixed));
+  });
+
+  it('lists the erased under E, companions under their host, and finds none by a search (sc-212911)', () => {
+    const mixed = checkInStart('mixed_erased', 'shift').people;
+    const names = mixed.map((one) => shownName(one, mixed));
+    const first = names.indexOf(CW.erased);
+
+    expect(names.slice(first - 1, first + 4)).toEqual([
+      'Dr Emeka Nwosu',
+      CW.erased,
+      CW.erased,
+      CW.erased,
+      'Folasade Bello',
+    ]);
+    expect(mixed.map((one) => one.id).slice(first, first + 2)).toEqual(['bisi', 'kemi']);
+    for (const typed of ['adewale', 'gbenga', 'erased'])
+      expect(shownPeople(mixed, typed)).toEqual([]);
+    expect(shownPeople(mixed, 'folasade').map((one) => one.id)).toEqual(['folasade']);
+  });
+
   it('keeps the walk-in sheet inside the visible page while the browser bars show (sc-211832)', () => {
     const sheet = cssRule('.ci-sheet', stylesheet(import.meta.dirname, 'doorCheckIn.css'));
 
