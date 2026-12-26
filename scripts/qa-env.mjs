@@ -359,9 +359,11 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     '  tls-proxy:',
     `    image: ${PROXY_IMAGE}`,
     '    restart: unless-stopped',
-    // A re-issued certificate changes the label, so compose recreates the proxy to load it.
+    // Compose ignores a change inside a mounted file and `admin off` rules out a reload, so a
+    // changed label is what recreates the proxy to load a new certificate or Caddyfile.
     '    labels:',
     `      soirely.certificate: '${fingerprint}'`,
+    `      soirely.caddyfile: '${createHash('sha256').update(caddyfile).digest('hex')}'`,
     '    depends_on:',
     ...services.map((name) => `      - ${name}`),
     '    ports:',

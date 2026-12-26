@@ -804,6 +804,19 @@ describe('the stack a person tests on', () => {
     expect(compose).toContain("soirely.certificate: 'AB:CD'");
   });
 
+  it('recreates a running proxy when its Caddyfile changes, and only then', () => {
+    const { ports } = qaConfig(LAN, '192.168.1.40');
+    const label = (address, fingerprint) =>
+      lanProxy(ports, address, '/ca', fingerprint).compose.match(
+        /^ {6}soirely\.caddyfile: '([0-9a-f]{64})'$/m,
+      )?.[1];
+
+    const before = label('192.168.1.40', 'AB:CD');
+    expect(before).toBeDefined();
+    expect(label('192.168.1.40', 'EF:01')).toBe(before);
+    expect(label('192.168.1.41', 'AB:CD')).not.toBe(before);
+  });
+
   it('holds a stalled download through the proxy as long as the API image does', () => {
     const { ports } = qaConfig(LAN, '192.168.1.40');
     const { caddyfile } = lanProxy(ports, '192.168.1.40', '/ca');
