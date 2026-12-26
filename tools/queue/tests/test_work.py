@@ -1333,6 +1333,16 @@ class DesignPullRequests(unittest.TestCase):
         self.assertFalse(work.side_pr(ticket, self.design()))
         self.assertEqual(work.builder(ticket, self.design()), "ux")
 
+class WaitingOnOwnerPullRequests(unittest.TestCase):
+    def test_a_pr_whose_story_waits_on_the_owner_waits_on_the_owner_not_the_lead(self):
+        on = story(1, "Waiting On Owner", labels=["dev1"])
+        back = pr(lead=[verdict("back", OLD[:7])])
+        self.assertEqual(work.waits_on(on, back),
+                         ("owner", "the owner: sc-1 is in Waiting On Owner"))
+        self.assertEqual(work.waits_on(story(1, "In Review", labels=["dev1"]), back),
+                         ("lead", "lead to review it"))
+
+
 class OpsPullRequests(unittest.TestCase):
     """Ops's pull request on another role's story, from an ops/ branch, is ops's to finish:
     the story's developer is not woken for it, and the story keeps its state."""
