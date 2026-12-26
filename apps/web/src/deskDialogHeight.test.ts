@@ -14,7 +14,7 @@ describe('a desk dialog on a phone whose browser bars are showing (sc-204965)', 
     expect(own).toContain('max-height: calc(100dvh - 2 * var(--space6xl));');
   });
 
-  it('no sheet limits a dialog by 100vh, which counts the page behind the bars', () => {
+  it('no desk dialog is limited by 100vh, which counts the page behind the bars', () => {
     const tall = globSync('**/*.css', { cwd: import.meta.dirname }).filter((sheet) =>
       /height: calc\(100vh - 2 \* var\(--space(?:6xl|Xl)\)\)/u.test(
         readFileSync(join(import.meta.dirname, sheet), 'utf8'),
