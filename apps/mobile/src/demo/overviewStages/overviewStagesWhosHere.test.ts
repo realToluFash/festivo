@@ -161,8 +161,11 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(page).toContain('const live = offline ? null : W.live(timeWords(told.now, zone));');
     expect(W.stale('18:07')).toBe('Not live · last updated 18:07. Reconnecting.');
     expect(page).toContain('<NotLive words={W.stale(told.offlineAsOf)}');
-    expect(page.match(/\{notice\}/g)).toHaveLength(4);
-    expect(page).toContain('{side && notice}');
+    expect(page.match(/\{notice\}/g)).toHaveLength(5);
+    expect(page).toMatch(
+      /<View style=\{styles\.main\}>\{head\}<\/View>[\s\S]*\{WHOS_WORDS\.stations\}[\s\S]*\{notice\}\s*<View style=\{styles\.columns\}>\s*<View style=\{styles\.main\}>\{peopleCards\}<\/View>\s*<View style=\{styles\.aside\}>\{stationCards\}<\/View>/,
+    );
+    expect(page).toMatch(/\{head\}\s*\{notice\}\s*<View style=\{styles\.switch\}/);
     expect(page).not.toMatch(/OfflineBand|onRetry|Try again"/);
   });
 

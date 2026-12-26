@@ -118,7 +118,7 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
   const offline = told.offlineAsOf != null;
   const live = offline ? null : W.live(timeWords(told.now, zone));
   const notice = told.offlineAsOf != null && (
-    <NotLive words={W.stale(told.offlineAsOf)} foot={kind === 'tabletPortrait' ? 0 : 12} />
+    <NotLive words={W.stale(told.offlineAsOf)} foot={phone ? 12 : 0} />
   );
   const go: Go = (to) => router.push(hrefOf(to, null) as Href);
   const back = () => {
@@ -209,7 +209,7 @@ function NotLive({ words, foot }: { words: string; foot: number }) {
     >
       <Glyph name="wifiOff" size={mark} ink={tokens.colorCard} weight={2.6} />
       <Words
-        size={14}
+        size={13}
         line={1.35}
         weight="semibold"
         ink={tokens.colorCard}
@@ -334,7 +334,7 @@ function CoverPill({
 function NeedsConnection({ inset = 0 }: { inset?: number }) {
   return (
     <Words
-      size={14}
+      size={15}
       line={1.35}
       ink={SECONDARY}
       accessible
@@ -762,11 +762,7 @@ function Pad({
       </View>
       <Pressable
         onPress={() => go('staffSearch')}
-        style={({ pressed }) => [
-          styles.search,
-          !side && styles.searchUpright,
-          pressed && styles.pressed,
-        ]}
+        style={({ pressed }) => [styles.search, pressed && styles.pressed]}
         accessibilityRole="search"
         accessibilityLabel={WHOS_WORDS.search}
         testID="demo.whosHere.search"
@@ -830,7 +826,7 @@ function Pad({
 
   return (
     <>
-      <View style={styles.padBar}>
+      <View style={[styles.padBar, !side && styles.upright]}>
         <View style={styles.padBarLeft}>
           <BackPill words={WHOS_WORDS.staff} label={`${WHOS_WORDS.staff}, back`} onPress={onBack} />
           <Words size={15} weight="semibold" numberOfLines={1} style={styles.shrinks}>
@@ -842,16 +838,15 @@ function Pad({
           <Pill words={W.door} glyph="plus" look="jewel" bar onPress={() => go('door')} />
         </View>
       </View>
-      <ScrollView style={styles.grow} contentContainerStyle={styles.padPage}>
-        {side && notice}
+      <ScrollView
+        style={styles.grow}
+        contentContainerStyle={[styles.padPage, !side && styles.upright]}
+      >
         {side ? (
-          <View style={styles.columns}>
-            <View style={styles.main}>
-              {head}
-              {peopleCards}
-            </View>
-            <View style={styles.aside}>
-              <View style={styles.asideHead}>
+          <View style={styles.sidePage}>
+            <View style={styles.columns}>
+              <View style={styles.main}>{head}</View>
+              <View style={[styles.aside, styles.asideHead]}>
                 <View style={styles.asideTile}>
                   <Glyph name="pin" size={16} ink={tokens.colorCard} weight={2.2} />
                 </View>
@@ -865,14 +860,18 @@ function Pad({
                   {WHOS_WORDS.stations}
                 </Words>
               </View>
-              {stationCards}
+            </View>
+            {notice}
+            <View style={styles.columns}>
+              <View style={styles.main}>{peopleCards}</View>
+              <View style={styles.aside}>{stationCards}</View>
             </View>
           </View>
         ) : (
           <View style={styles.main}>
             {head}
             {notice}
-            <View style={styles.track} accessibilityRole="tablist">
+            <View style={styles.switch} accessibilityRole="tablist">
               <Switch
                 words={WHOS_WORDS.people}
                 heard={switchHeard('people', people.notHere.length)}
@@ -924,7 +923,7 @@ function Switch({
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.segment, on && styles.segmentOn]}
+      style={[styles.segment, styles.switchSide, on && styles.segmentOn]}
       accessibilityRole="tab"
       accessibilityState={{ selected: on }}
       accessibilityLabel={heard}
@@ -1124,7 +1123,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    paddingVertical: 10,
+    paddingVertical: 9,
     paddingHorizontal: 12,
     borderRadius: 14,
   },
@@ -1257,6 +1256,8 @@ const styles = StyleSheet.create({
   padBarLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   padBarRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   padPage: { paddingTop: 4, paddingHorizontal: 28, paddingBottom: 96 },
+  upright: { paddingHorizontal: 32 },
+  sidePage: { gap: 12 },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
   main: { flex: 1, minWidth: 0, gap: 12 },
   aside: { width: 380, gap: 12 },
@@ -1290,7 +1291,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: tokens.colorCard,
   },
-  searchUpright: { width: 280 },
   track: {
     flexDirection: 'row',
     gap: 2,
@@ -1313,14 +1313,22 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: '0 1px 2px rgba(20,22,28,0.10), 0 2px 8px rgba(20,22,28,0.06)',
   },
+  switch: {
+    flexDirection: 'row',
+    gap: 2,
+    padding: 4,
+    borderRadius: 26,
+    backgroundColor: tokens.colorNeutralFill,
+  },
+  switchSide: { borderRadius: 22 },
   switchChip: {
-    height: 22,
+    height: 24,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingLeft: 6,
     paddingRight: 8,
-    borderRadius: 11,
+    borderRadius: 12,
   },
   padCard: {
     paddingVertical: 4,
