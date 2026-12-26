@@ -1,4 +1,4 @@
-import { stagesHref } from './overviewStagesRules.ts';
+import { type Door, doorHref, stagesHref } from './overviewStagesRules.ts';
 
 export interface OverviewStagesBoard {
   title: string;
@@ -6,85 +6,225 @@ export interface OverviewStagesBoard {
   href: string;
 }
 
+const PAGE: Record<Door, string> = {
+  people: 'Guests, hosts and team',
+  about: 'About this event',
+  settings: 'Event settings',
+};
+
+const DOORS: readonly Door[] = ['people', 'about', 'settings'];
+
 export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   {
     title: 'Setting up',
-    what: 'A draft: Set up with Make live, then Coming up and the pages (boards 1, 6 and 10)',
+    what: 'A draft with nothing missing: Ready to go live, what can wait, and Make live, which moves this draft to Planning (boards 1, 6 and 10)',
     href: stagesHref('setup'),
   },
   {
+    title: 'Setting up, with no host yet',
+    what: 'Hosts under Needed to go live and Add a host as the card’s button; saving a host brings Make live (boards 23, 39 and 55)',
+    href: stagesHref('setupNoHost'),
+  },
+  {
+    title: 'Setting up, the end has passed',
+    what: 'Dates is a step again with the app’s sentence and Change dates; saving dates still to come clears it (boards 68, 69 and 70)',
+    href: stagesHref('setupEnded'),
+  },
+  {
+    title: 'Setting up, the end has passed and no host yet',
+    what: 'Dates first with the card’s one button, Hosts a row of its own; each is cleared on its own (boards 71, 72 and 73)',
+    href: stagesHref('setupEndedNoHost'),
+  },
+  {
+    title: 'Setting up, the end has passed, for a member who can view',
+    what: 'The rows are read, not pressed: no Change dates, no Make live and no Budget (boards 74, 75 and 76)',
+    href: stagesHref('setupEndedView'),
+  },
+  {
+    title: 'Setting up, the end has passed: Make live refused',
+    what: 'The app’s refusal, as Make live gives it anywhere else once a draft’s end has passed; Change dates opens the dates of this same draft',
+    href: stagesHref('setupEndedAsked'),
+  },
+  {
     title: 'Planning',
-    what: 'Four figures, what needs you, what is coming and the replies (boards 2, 7 and 11)',
+    what: 'Messages, the one warning, which opens Reply by, and the two tasks finished on the web (boards 2, 7 and 11)',
     href: stagesHref('planning'),
   },
   {
     title: 'Planning, scrolled to the end',
-    what: 'On a phone the cover’s one line stays under the bar (board 3)',
+    what: 'On a phone the cover’s one line stays under the bar; This event is the last card (board 3)',
     href: stagesHref('planning', true),
   },
   {
+    title: 'Planning, with the dates in order',
+    what: 'Replies close on Sun 1 Nov, so there is no warning and the heading’s number is 3 (boards 24, 40 and 56)',
+    href: stagesHref('planningInOrder'),
+  },
+  {
+    title: 'Planning, a warning that is only read',
+    what: 'A sample reader who can act on the dates and cannot edit the event: the warning has no arrow and is not pressed (boards 62, 63 and 64)',
+    href: stagesHref('planningStatic'),
+  },
+  {
+    title: 'Planning, nobody invited yet',
+    what: 'The ready draft made live, with 156 on the list: Send invitations is first in Needs you, read and not pressed; no Coming and no No reply; Guests says who is on the list (boards 84, 86 and 87)',
+    href: stagesHref('planningUnsent'),
+  },
+  {
+    title: 'Planning, nobody invited yet, scrolled to the end',
+    what: 'On a phone the line under the bar reads Live · In 54 days; This event is the last card (board 85)',
+    href: stagesHref('planningUnsent', true),
+  },
+  {
+    title: 'Planning, nobody invited yet, for a member who can view',
+    what: 'The same event for a member who cannot send invitations: no row, Nothing needs you, and Guests still says who is on the list',
+    href: stagesHref('planningUnsentView'),
+  },
+  {
     title: 'On the day',
-    what: 'Who is missing with Cover beside the station, Now and Next, Service (boards 4, 8 and 12)',
+    what: 'Three kinds of four with Show all 4, Cover beside the station, Now and Next, Service (boards 4, 8 and 12)',
     href: stagesHref('day'),
   },
   {
     title: 'On the day, scrolled to the end',
-    what: 'Service, the one date still to come and the three pages (board 5)',
+    what: 'Service, the one date still to come and This event (board 5)',
     href: stagesHref('day', true),
   },
   {
+    title: 'On the day, the whole list open',
+    what: 'Show all 4 pressed: the fourth kind is under the three and the heading is the plain number (boards 25, 41 and 57)',
+    href: stagesHref('dayAll'),
+  },
+  {
     title: 'On the day, offline',
-    what: 'The band with the time of the last figures; Try again brings it back (board 9)',
+    what: 'The band with the time of the last figures; Cover is off, with the app’s sentence under its row (boards 9, 28 and 44)',
     href: stagesHref('dayOffline'),
   },
   {
+    title: 'On the day, Cover open and the connection lost',
+    what: 'Cover’s sheet is open on Bar with Ifeoma Nduka chosen; its button is off under the app’s sentence, a row can still be chosen and nothing is kept to send later (boards 81, 82 and 83)',
+    href: stagesHref('dayCoverOffline'),
+  },
+  {
     title: 'On the day, after Bar is covered',
-    what: 'The station’s row has gone and the toast has Undo (board 13)',
+    what: 'The station’s row has gone and the dark bar has Undo, which puts Ifeoma Nduka back on no station (boards 13, 29 and 45)',
     href: stagesHref('dayCovered'),
   },
   {
+    title: 'On the day, an Undo that came too late',
+    what: 'The bar says the latest move stands, with a warning’s mark and no Undo (boards 65, 66 and 67)',
+    href: stagesHref('dayUndoLate'),
+  },
+  {
+    title: 'On the day, Undo after somebody else moved the same person',
+    what: 'It opens as after Bar is covered; press Undo and it is refused, with the page as it now stands',
+    href: stagesHref('dayUndoStale'),
+  },
+  {
+    title: 'On the day, Undo after the station they led has a new lead',
+    what: 'Bisi Okon, who led Hot kitchen, is on Bar; press Undo and it is refused, so the move stands',
+    href: stagesHref('dayUndoNewLead'),
+  },
+  {
+    title: 'On the day, an item with no length',
+    what: 'Welcome drinks has no length set, so Now says nothing of the time left (boards 26, 42 and 58)',
+    href: stagesHref('dayNoLength'),
+  },
+  {
+    title: 'On the day, during dinner',
+    what: '21:20, mains fired at 21:09. Floor opens Service for this dinner, with its open request under Alerts; Needs you stays one row (boards 27, 43 and 59)',
+    href: stagesHref('dayMeal'),
+  },
+  {
+    title: 'On the day, two people with one name',
+    what: 'Ngozi Eze is due on Bar; another Ngozi Eze, a waiter, is still counted with those not here yet',
+    href: stagesHref('daySameName'),
+  },
+  {
+    title: 'On the day, two people with one name in the Cover sheet',
+    what: 'Two waiters named Wale Akande are here; Cover lists each with their station, and moves and puts back only the one chosen',
+    href: stagesHref('dayCoverNames'),
+  },
+  {
+    title: 'On the day, five minutes to midnight',
+    what: 'Last dance ends at 00:10 and the clock is 23:55 on Thu 5 Nov: 15 min left, Day 1 of 3',
+    href: stagesHref('dayBeforeMidnight'),
+  },
+  {
+    title: 'On the day, at midnight',
+    what: 'The same item at 00:00 on Fri 6 Nov: 10 min left, Day 2 of 3',
+    href: stagesHref('dayAtMidnight'),
+  },
+  {
+    title: 'On the day, five kinds',
+    what: 'A message is waiting too, so Show all 5 opens the fourth and fifth kinds',
+    href: stagesHref('dayFiveKinds'),
+  },
+  {
+    title: 'On the day, for a reader without Seating',
+    what: 'Three kinds are theirs to open, so all three show and there is no Show all',
+    href: stagesHref('dayThreeKinds'),
+  },
+  {
     title: 'On the day, a large event with more wrong',
-    what: 'One row a kind, three at most; All 4 opens the rest in the card (board 14)',
+    what: 'One row a kind, three at most; Show all 4 opens the rest in the card (boards 14, 30 and 46)',
     href: stagesHref('dayLarge'),
   },
   {
     title: 'On the day, nothing wrong',
-    what: 'Nothing needs you (board 15)',
+    what: 'Nothing needs you (boards 15, 31 and 47)',
     href: stagesHref('dayCalm'),
   },
   {
     title: 'On the day, a small event',
-    what: 'No run of show, no staff and no seating, so no empty cards (board 16)',
+    what: 'No run of show, no staff and no seating, so Arrived is the one figure (boards 16, 32 and 48)',
     href: stagesHref('small'),
   },
   {
     title: 'After the event',
-    what: 'A thank-you, how service went, hours worked and Duplicate (board 17)',
+    what: 'Arrived to read only, a thank-you, how service went, hours worked and Duplicate (boards 17, 33 and 49)',
     href: stagesHref('finished'),
   },
   {
     title: 'Planning, for a member who can view',
-    what: 'No budget and nothing to do (board 18)',
+    what: 'No budget and nothing to do (boards 18, 34 and 50)',
     href: stagesHref('canView'),
   },
   {
     title: 'A long name, with larger text',
-    what: 'Text at 135% or your own size if larger; the figures become rows (board 19)',
+    what: 'Text at 135% or your own size if larger; the whole name, and the figures as rows (boards 19, 35 and 51)',
     href: stagesHref('longName'),
   },
   {
+    title: 'A long name, with larger text, at the end',
+    what: 'One line of the cover stays under the bar; This event is the last card (boards 60 and 61)',
+    href: stagesHref('longName', true),
+  },
+  {
     title: 'Loading',
-    what: 'The bars with shapes of what is coming, read out as Loading the event (board 20)',
+    what: 'The bars with shapes of what is coming, read out as Loading the event (boards 20, 36 and 52)',
     href: stagesHref('loading'),
   },
   {
     title: 'The event did not load',
-    what: 'Try again opens Planning (board 21)',
+    what: 'No figure is shown as zero; Try again opens Planning (boards 21, 37 and 53)',
     href: stagesHref('failed'),
   },
   {
     title: 'One part did not load',
-    what: 'The dates failed and the rest of the day stands (board 22)',
+    what: 'The messages failed and the rest of Planning stands, with no number in the heading (boards 22, 38 and 54)',
     href: stagesHref('partFailed'),
   },
+  ...DOORS.flatMap((door) => [
+    {
+      title: `${PAGE[door]}, from Planning`,
+      what: 'The page behind This event, for the wedding with its venue, reply date and hosts',
+      href: doorHref(door, 'planning'),
+    },
+    {
+      title: `${PAGE[door]}, from the draft`,
+      what: 'The same page for the draft, which has no venue and no reply date yet',
+      href: doorHref(door, 'setup'),
+    },
+  ]),
 ];

@@ -30,11 +30,8 @@ import {
 import { HowItsGoingInRoom } from './HowItsGoingScreen.tsx';
 import { RequestCardView } from './RequestsScreen.tsx';
 import {
-  AS_OF,
   type Action,
   type Alert,
-  COURSE,
-  COURSE_NUMBER,
   EVENT,
   FLAGGED_KEY,
   keyOf,
@@ -194,12 +191,13 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       {r.started && (
         <FireControls
           key={`${round}-${r.strip === 'offline'}-${r.manage}`}
-          course={COURSE}
-          number={COURSE_NUMBER}
+          course={r.sitting.course}
+          number={r.sitting.number}
           manage={r.manage}
           online={r.strip !== 'offline'}
           wide={wide}
           testPrefix="room"
+          line={r.sitting.line}
         />
       )}
       {!r.started && <NotStarted manage={r.manage} online={r.strip !== 'offline'} />}
@@ -213,6 +211,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       upright={upright}
       testPrefix="room"
       manage={r.manage}
+      going={r.going}
     />
   );
   const loading = (
@@ -445,17 +444,13 @@ function NoPlanList() {
 }
 
 function RoomStrip({ r }: { r: Room }) {
-  const words = stripLine(r.strip);
+  const words = stripLine(r.strip, r.sitting);
   return (
     <View style={styles.strip} accessible accessibilityLabel={words} testID="room.strip">
       {r.strip === 'connected' && <View style={styles.dot} />}
       {r.strip === 'offline' && <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={16} />}
       {r.strip === 'notStarted' && <Glyph paths={WARN} ink={tokens.colorInk} side={16} />}
-      <Text
-        size={14}
-        weight={r.strip === 'connected' ? 'medium' : 'semibold'}
-        style={r.strip === 'connected' ? shared.secondary : undefined}
-      >
+      <Text size={14} weight={r.strip === 'connected' ? 'medium' : 'semibold'}>
         {words}
       </Text>
     </View>
@@ -760,7 +755,7 @@ function Alerts({
   target: (key: string) => (node: ScreenReaderTarget | null) => void;
   upright: boolean;
 }) {
-  const alerts = r.started ? alertsOf(r.tables) : [];
+  const alerts = r.started ? alertsOf(r.tables, r.sitting.now) : [];
   return (
     <View style={[shared.card, !upright && styles.side]} testID="room.alerts">
       <Text size={20} weight="bold" accessibilityRole="header">
@@ -939,7 +934,7 @@ function Panel({
             words={q.words}
             plate={q.plate}
             flags={t.seats.find((s) => s.n === q.seat)?.flags ?? []}
-            owner={`${ownerLine(q, r.viewer)}${offline ? ` · as of ${AS_OF}` : ''}`}
+            owner={`${ownerLine(q, r.viewer, r.sitting.now)}${offline ? ` · as of ${r.sitting.asOf}` : ''}`}
             notice={r.notice[q.id]}
             declining={r.declining === q.id}
             reason={r.reason}

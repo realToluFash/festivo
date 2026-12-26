@@ -31,7 +31,8 @@ import {
   trailWords,
   typedOf,
 } from './hoursWorked.ts';
-import { PanelFoot, PanelTop, When } from './JobsShiftsArea.tsx';
+import { PanelFoot, When } from './JobsShiftsArea.tsx';
+import { PanelTop } from './StaffPanelTop.tsx';
 import { STAFFING_ERASED, StaffingErased } from './StaffingErased.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
 import { rangeWords, staffTimes } from './staffTimes.ts';

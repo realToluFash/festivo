@@ -298,16 +298,20 @@ function RedeemPage({ state }: { state: RedeemState }) {
             onAdult={(adult) => setStep({ ...step, adult, adultWrong: false })}
             onSend={() => {
               const lines = eventLines(name, number, country);
-              setStep({ ...step, checked: true, adultWrong: !step.adult });
-              if (lines.name != null || lines.number != null) {
-                document.getElementById(lines.name != null ? 'rd-name' : 'rd-number')?.focus();
+              const refused = { ...step, checked: true, adultWrong: !step.adult };
+              if (lines.name != null) {
+                go(refused, 'field');
+                return;
+              }
+              if (lines.number != null) {
+                go(refused, 'number');
                 return;
               }
               if (!step.adult) {
-                document.getElementById(ADULT_ID)?.focus();
+                go(refused, 'adult');
                 return;
               }
-              setStep({ ...step, checked: true, busy: 'busy' });
+              setStep({ ...step, checked: true, adultWrong: false, busy: 'busy' });
             }}
           />
         );

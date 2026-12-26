@@ -3661,6 +3661,28 @@
       "offlineWaiting_other": "Offline since {{time}} · {{count, number}} arrivals waiting to sync"
     }
   },
+  "kitchenSheet": {
+    "download": "Download PDF",
+    "making": "Making the PDF",
+    "loading": "Loading the kitchen sheet…",
+    "finalNumbers": "Final numbers",
+    "due": "Final numbers due",
+    "give": "Give final numbers…",
+    "giveTitle": "Give the kitchen final numbers",
+    "giveBody": "Download the kitchen sheet as a PDF and pass it on to the kitchen yourself. Soirely keeps this copy as the numbers you gave, and sends it to nobody.",
+    "giveFailed": "The PDF could not be made, so nothing has been recorded.",
+    "givenKitchen": "Given to the kitchen. A copy is kept on this page.",
+    "copy": "Given to the kitchen on {{date}} at {{time}} by {{name}}",
+    "copyDownload": "Download this copy",
+    "copyFailed": "The copy could not be downloaded. Try again.",
+    "checking": "Checking whether this copy was saved…",
+    "checkFailed": "We could not confirm whether this copy was saved. Check your connection, then select Check again.",
+    "checkAgain": "Check again",
+    "notSaved": "This copy was not saved.",
+    "notSavedOther": "This copy was not saved. Another copy was given to the kitchen on {{date}} at {{time}} by {{name}}.",
+    "whyOff": "Check whether this copy was saved before giving final numbers again.",
+    "loadFailed": "The kitchen sheet could not be loaded. Check your connection and try again."
+  },
   "menuPicks": {
     "kitchenSheet": "Kitchen sheet",
     "downloading": "Downloading",

@@ -21,6 +21,8 @@ async function redeem(state: string) {
   const router = createMemoryRouter(routes, { initialEntries: [`/demo/redeem?state=${state}`] });
   render(<RouterProvider router={router} />);
   await screen.findByRole('heading', { level: 1 }, { timeout: 8000 });
+
+  return router;
 }
 
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -65,6 +67,24 @@ describe('the 18+ box over Send code (sc-206778)', () => {
     press('Send code');
     await wait(1000);
     expect(screen.getByRole('heading', { name: 'Check WhatsApp' })).toBeDefined();
+  });
+
+  it('keeps focus on the box when the press beats the page’s first focus', async () => {
+    const router = await redeem('join-as');
+    const watch = new MutationObserver(() => {
+      const send = screen.queryByRole('button', { name: 'Send code' });
+      if (send == null) return;
+      watch.disconnect();
+      fireEvent.click(send);
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+
+    // Navigated to, not rendered: render() runs the first focus before the observer can press.
+    const refused = screen.findByText(ADULT.blank);
+    await router.navigate('/demo/redeem?state=event');
+    await refused;
+
+    expect(document.activeElement).toBe(adultBox());
   });
 
   it('says nothing on a box ticked and unticked again until the next press', async () => {

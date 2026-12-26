@@ -3831,6 +3831,28 @@
       "offlineWaiting_many": "Sem ligação desde {{time}} · {{count, number}} chegadas por sincronizar"
     }
   },
+  "kitchenSheet": {
+    "download": "Transferir PDF",
+    "making": "A criar o PDF",
+    "loading": "A carregar a folha da cozinha…",
+    "finalNumbers": "Números finais",
+    "due": "Prazo dos números finais",
+    "give": "Entregar os números finais…",
+    "giveTitle": "Entregar os números finais à cozinha",
+    "giveBody": "Transfira a folha da cozinha em PDF e entregue-a à cozinha. O Soirely guarda esta cópia como registo dos números entregues e não a envia a ninguém.",
+    "giveFailed": "Não foi possível criar o PDF, por isso nada foi registado.",
+    "givenKitchen": "Números entregues à cozinha. Fica uma cópia guardada nesta página.",
+    "copy": "Entregues à cozinha: {{date}}, {{time}}, por {{name}}",
+    "copyDownload": "Transferir esta cópia",
+    "copyFailed": "Não foi possível transferir a cópia. Tente novamente.",
+    "checking": "A verificar se esta cópia foi guardada…",
+    "checkFailed": "Não foi possível confirmar se esta cópia foi guardada. Verifique a ligação e selecione «Voltar a verificar».",
+    "checkAgain": "Voltar a verificar",
+    "notSaved": "Esta cópia não foi guardada.",
+    "notSavedOther": "Esta cópia não foi guardada. Outra cópia foi entregue à cozinha em {{date}}, {{time}}, por {{name}}.",
+    "whyOff": "Verifique se esta cópia foi guardada antes de voltar a entregar os números finais.",
+    "loadFailed": "Não foi possível carregar a folha da cozinha. Verifique a ligação e tente novamente."
+  },
   "menuPicks": {
     "kitchenSheet": "Folha da cozinha",
     "downloading": "A transferir",

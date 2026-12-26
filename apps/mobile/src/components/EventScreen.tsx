@@ -83,6 +83,9 @@ import { ExportButton } from './GuestExport.tsx';
 import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
+import { KitchenSheetPage } from './KitchenSheet.tsx';
+import { useKitchenSheet } from './useKitchenSheet.ts';
+import { useKitchenWayIn } from './useKitchenWayIn.ts';
 import { type BudgetBack, EventBudget } from './budget/EventBudget.tsx';
 import { ReportsCosts } from './reports/ReportsCosts.tsx';
 import type { SeatingOpens } from '../kit/seatingTap.ts';
@@ -299,6 +302,15 @@ export function EventScreen({
     heading: title,
   });
   const sharing = useTableSharing({ eventId, event, change, told });
+  const kitchenWay = useKitchenWayIn(area);
+  const kitchenFrom = event == null ? null : kitchenWay.from;
+  const kitchen = useKitchenSheet({
+    eventId,
+    accountId: account?.id ?? '',
+    open: kitchenFrom != null,
+    manages: event?.permissions.includes('menu.manage') === true,
+    refresh,
+  });
   const noStaff = event != null && !event.permissions.includes('staff.read');
   const noSeating = event != null && !event.permissions.includes('seating.read');
   const noBudget = event != null && !event.permissions.includes('budget.read');
@@ -352,6 +364,11 @@ export function EventScreen({
 
   const chooseArea = (next: EventPlace, choice?: Choice) =>
     navigation.setParams({ [EVENT_AREA]: next, [GUESTS_FILTER]: choice });
+  /** Menu chosen while its Kitchen sheet is open shows Menu. */
+  const toArea = (next: EventPlace) => {
+    if (next === 'menu') kitchenWay.leave();
+    chooseArea(next);
+  };
   const staffClosed = noStaff && area === 'staff';
   const seatingClosed = noSeating && area === 'seating';
   const budgetClosed = noBudget && area === 'budget';
@@ -397,7 +414,15 @@ export function EventScreen({
   const fromSearch = backPlace === 'search';
   const areaBackTo = backPlace === 'overview' ? () => chooseArea('overview') : leave;
   // Who is paying goes back to Budget, and a payer to Who is paying, before Budget goes back to Overview (sc-30200).
-  const back = area === 'budget' && budgetBack != null ? budgetBack.go : areaBackTo;
+  const back =
+    kitchenFrom != null
+      ? () => {
+          kitchenWay.close();
+          if (kitchenFrom === 'overview') chooseArea('overview');
+        }
+      : area === 'budget' && budgetBack != null
+        ? budgetBack.go
+        : areaBackTo;
   const backs = outside == null || area !== 'overview' || heldOverScreen(behind, chosen);
   const bare = area === 'overview' && outside != null && readsOverview(outside.role);
   const behindBack = eventLeave.back;
@@ -492,6 +517,11 @@ export function EventScreen({
               sharing.setArriving(true);
               chooseArea('seating');
             }}
+            onOpenKitchen={() => {
+              kitchenWay.open('overview');
+              chooseArea('menu');
+            }}
+            kitchenRef={kitchenWay.rowRef}
             nameRef={cardNamed ? cardName : undefined}
             manages={manages}
             takes={(action) => takesCardStep(event, action)}
@@ -661,20 +691,22 @@ export function EventScreen({
             ? { orBack: { place: null, plain: messagesBack.label } }
             : {}),
         }
-      : budget && budgetBack != null
-        ? { label: budgetBack.label, onPress: budgetBack.go }
-        : guestBack != null
-          ? {
-              label: guestsTop.toSearch ? t('todayScreen.search') : t('eventNav.guests'),
-              onPress: guestBack,
-            }
-          : top.frameBack === 'area'
-            ? fromSearch || area !== 'overview'
-              ? { label: backLabel, onPress: back }
-              : { ...behindBack, onPress: back }
-            : top.frameBack === 'events' && (outside == null || area === 'overview')
-              ? { ...behindBack, onPress: leave }
-              : undefined;
+      : kitchenFrom != null
+        ? { label: t(`eventNav.${kitchenFrom}`), onPress: back }
+        : budget && budgetBack != null
+          ? { label: budgetBack.label, onPress: budgetBack.go }
+          : guestBack != null
+            ? {
+                label: guestsTop.toSearch ? t('todayScreen.search') : t('eventNav.guests'),
+                onPress: guestBack,
+              }
+            : top.frameBack === 'area'
+              ? fromSearch || area !== 'overview'
+                ? { label: backLabel, onPress: back }
+                : { ...behindBack, onPress: back }
+              : top.frameBack === 'events' && (outside == null || area === 'overview')
+                ? { ...behindBack, onPress: leave }
+                : undefined;
 
   // With no organisation there is no frame to stand in: no Events to go back to and no tabs, only the way on (sc-68438).
   if (away != null)
@@ -728,7 +760,7 @@ export function EventScreen({
               onArea: (next: EventPlace) =>
                 next === 'budget' && area === 'budget' && budgetBack != null
                   ? budgetBack.toTab()
-                  : chooseArea(next),
+                  : toArea(next),
               card,
               up:
                 original != null ? { label: t('timeline.backToEvent'), onPress: leave } : undefined,
@@ -792,6 +824,15 @@ export function EventScreen({
           }
           onOffline={setGuestsOffline}
         />
+      ) : kitchenFrom != null && event != null ? (
+        <KitchenSheetPage
+          key={`${event.id}.kitchen`}
+          sheet={kitchen}
+          event={event}
+          kind={kind}
+          titleRef={title}
+          back={{ label: t(`eventNav.${kitchenFrom}`), onPress: back }}
+        />
       ) : menu && event != null ? (
         <EventMenu
           key={event.id}
@@ -799,6 +840,8 @@ export function EventScreen({
           kind={kind}
           titleRef={title}
           onGuests={() => toGuests()}
+          onKitchenSheet={() => kitchenWay.open('menu')}
+          kitchenRef={kitchenWay.pillRef}
           switched={switched}
         />
       ) : budget && event != null ? (
@@ -966,7 +1009,7 @@ export function EventScreen({
       userId={account?.id ?? ''}
       area={area}
       shown={shownPlaces(outside?.role ?? null, hiddenAreas)}
-      onArea={chooseArea}
+      onArea={toArea}
       onDates={() => router.push(`/events/${encodeURIComponent(eventId)}/dates`)}
       permissions={event?.permissions ?? []}
       drafting={

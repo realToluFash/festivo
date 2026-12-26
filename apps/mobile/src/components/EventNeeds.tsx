@@ -1,6 +1,7 @@
 import { type OrganisationEvent } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import type { Ref } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { dateLocale } from '../i18n/index.ts';
@@ -30,6 +31,8 @@ export function EventNeeds({
   onRetryMessages,
   onOpenMessages,
   onOpenSeating,
+  onOpenKitchen,
+  kitchenRef,
 }: {
   event: OrganisationEvent;
   timeline: TimelineRead;
@@ -37,6 +40,8 @@ export function EventNeeds({
   onRetryMessages: () => void;
   onOpenMessages: () => void;
   onOpenSeating: () => void;
+  onOpenKitchen: () => void;
+  kitchenRef: Ref<ViewInstance>;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
@@ -69,6 +74,8 @@ export function EventNeeds({
       }}
       onOpenMessages={onOpenMessages}
       onOpenSeating={onOpenSeating}
+      onOpenKitchen={onOpenKitchen}
+      kitchenRef={kitchenRef}
       t={t}
     />
   );
@@ -82,6 +89,8 @@ export function EventNeedsCard({
   onRetryMessages,
   onOpenMessages,
   onOpenSeating,
+  onOpenKitchen,
+  kitchenRef,
   t,
 }: {
   dates: DatesLoad;
@@ -91,6 +100,9 @@ export function EventNeedsCard({
   onRetryMessages: () => void;
   onOpenMessages: () => void;
   onOpenSeating: () => void;
+  /** Without it, as in a demo with no Kitchen sheet, the kitchen's row opens nothing. */
+  onOpenKitchen?: () => void;
+  kitchenRef?: Ref<ViewInstance>;
   t: TFunction;
 }) {
   const { entry, total, allClear, heading, messagesLoading, messagesError } = needsSummary(
@@ -179,17 +191,23 @@ export function EventNeedsCard({
           const last = index === rows.length - 1;
           const label = t('todayScreen.needRowHere', { title: need.title, due: need.due });
 
-          return need.opens === 'seating' ? (
+          const open =
+            need.opens === 'seating'
+              ? { onPress: onOpenSeating, testID: 'event.needsYou.shareTables' }
+              : need.opens === 'kitchen' && onOpenKitchen != null
+                ? { onPress: onOpenKitchen, testID: 'event.needsYou.kitchen', ref: kitchenRef }
+                : null;
+
+          return open != null ? (
             <OpenRow
               key={need.key}
-              glyph="seating"
+              glyph={need.opens === 'seating' ? 'seating' : 'menu'}
               title={need.title}
               line={need.due}
               late={need.late}
               label={label}
               last={last}
-              onPress={onOpenSeating}
-              testID="event.needsYou.shareTables"
+              {...open}
             />
           ) : (
             <Row key={need.key} need={need} label={label} last={last} />
@@ -231,7 +249,7 @@ function Due({ words, late }: { words: string; late: boolean }) {
   );
 }
 
-/** A row that opens its area: Messages, and Share tables (sc-209020). */
+/** A row that opens its area: Messages, Share tables (sc-209020) and the kitchen's (sc-209019). */
 function OpenRow({
   glyph,
   title,
@@ -240,6 +258,7 @@ function OpenRow({
   label,
   last,
   onPress,
+  ref,
   testID,
 }: {
   glyph: GlyphName;
@@ -249,10 +268,12 @@ function OpenRow({
   label: string;
   last: boolean;
   onPress: () => void;
+  ref?: Ref<ViewInstance> | undefined;
   testID: string;
 }) {
   return (
     <Pressable
+      ref={ref}
       style={({ pressed }) => [
         styles.row,
         styles.entry,

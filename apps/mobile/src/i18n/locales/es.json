@@ -3831,6 +3831,28 @@
       "offlineWaiting_many": "Sin conexión desde {{time}} · {{count, number}} llegadas pendientes de sincronizar"
     }
   },
+  "kitchenSheet": {
+    "download": "Descargar PDF",
+    "making": "Generando el PDF",
+    "loading": "Cargando la hoja de cocina…",
+    "finalNumbers": "Cifras definitivas",
+    "due": "Plazo de las cifras definitivas",
+    "give": "Entregar cifras definitivas…",
+    "giveTitle": "Entregar las cifras definitivas a cocina",
+    "giveBody": "Descargue la hoja de cocina en PDF y hágasela llegar a cocina. Soirely guarda esta copia como constancia de las cifras entregadas y no se la envía a nadie.",
+    "giveFailed": "No se ha podido generar el PDF, así que no se ha registrado nada.",
+    "givenKitchen": "Cifras entregadas a cocina. Hay una copia guardada en esta página.",
+    "copy": "Entregadas a cocina el {{date}} a las {{time}} por {{name}}",
+    "copyDownload": "Descargar esta copia",
+    "copyFailed": "No se ha podido descargar la copia. Vuelva a intentarlo.",
+    "checking": "Comprobando si se ha guardado esta copia…",
+    "checkFailed": "No se ha podido confirmar si se ha guardado esta copia. Compruebe la conexión y pulse «Volver a comprobar».",
+    "checkAgain": "Volver a comprobar",
+    "notSaved": "Esta copia no se ha guardado.",
+    "notSavedOther": "Esta copia no se ha guardado. {{name}} entregó otra copia a cocina el {{date}} a las {{time}}.",
+    "whyOff": "Compruebe si se ha guardado esta copia antes de volver a entregar las cifras definitivas.",
+    "loadFailed": "No se ha podido cargar la hoja de cocina. Compruebe la conexión y vuelva a intentarlo."
+  },
   "menuPicks": {
     "kitchenSheet": "Hoja de cocina",
     "downloading": "Descargando",

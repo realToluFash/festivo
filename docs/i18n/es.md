@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Recuperación en la hoja de cocina** (sc-209123). Use «Volver a comprobar»
+  para consultar el estado de la copia. La confirmación «Esta copia no se ha
+  guardado» se comparte con la API y se mantiene si se entregó otra copia a cocina.
+
 - **Comprobar si las mesas están compartidas** (sc-209491). Use «Comprobar el estado»
   y «Comprobando el estado…». Los dos avisos dejan abierta la posibilidad de que las mesas
   estén compartidas. Si se confirma que no se han podido dejar de compartir, indique cómo

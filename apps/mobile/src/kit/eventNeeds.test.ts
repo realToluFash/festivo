@@ -76,7 +76,7 @@ describe('an event’s Needs you rows', () => {
     expect(rows(done, '2026-11-12T09:00:00Z', ['seating.manage'])).toEqual([]);
   });
 
-  it('opens Seating from Share tables alone, for a member who can share', () => {
+  it('opens Seating from Share tables and the Kitchen sheet from final numbers, for a member who can act', () => {
     const own = [
       milestone('2026-11-20T22:59:00Z', { title: 'Share tables', area: 'seating' }),
       milestone('2026-11-21T22:59:00Z'),
@@ -85,7 +85,7 @@ describe('an event’s Needs you rows', () => {
 
     expect(rows(own, at, [...MANAGES, 'seating.manage']).map((row) => row.opens)).toEqual([
       'seating',
-      undefined,
+      'kitchen',
     ]);
     expect(rows(own, at, ['seating.read'])).toEqual([]);
   });

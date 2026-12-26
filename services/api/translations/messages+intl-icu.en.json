@@ -851,6 +851,7 @@
     "kitchen_sheet.changes.named": "{dish} · {name}",
     "kitchen_sheet.changes.in_course": "{course} · {name}",
     "kitchen_sheet.changes.since_page": "Changes since {date} at {time}",
+    "kitchen_sheet.attempt_closed": "This copy was not saved. Start a new attempt to save a copy.",
     "guest_message.notice.subject": "{event}: a message from {hosts}",
     "guest_message.notice.dear": "Dear {greeting},",
     "guest_message.notice.body": "{hosts} sent you a message about {event}. It is on your page.",

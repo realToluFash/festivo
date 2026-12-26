@@ -175,6 +175,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Vérification de l’enregistrement sur la fiche cuisine** (sc-209123).
+  Utilisez « Vérifier à nouveau » pour consulter l’état de la copie. L’écran et
+  l’API confirment le même résultat par « Cette copie n’a pas été enregistrée »,
+  même si une autre copie a été remise à la cuisine.
+
 - **Vérifier le partage des tables** (sc-209491). Le bouton indique « Vérifier l’état »,
   puis « Vérification… ». Les deux avis laissent ouverte la possibilité que les tables
   soient partagées avec les invités. Quand l’arrêt a échoué, le message invite à vérifier
@@ -1284,6 +1289,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Suppression des données du personnel après un événement** (sc-206833).
   Utilisez « Les données du personnel ont été supprimées » dans la fiche web et dans
   l’application. Dans le Budget partagé, indiquez ce que les montants excluent.
+  Dans les consignes d’exportation des paramètres et des e-mails, utilisez
+  « dossiers du personnel » pour les documents à conserver. Après l’ajout
+  d’un lieu à un événement dont les données du personnel ont été supprimées,
+  affichez « Lieu {{name}} ajouté. ».
 
 - **Rapport de service après la suppression des données du personnel** (sc-207793).
   Dans les paramètres et l’e-mail, indiquez le chemin Aperçu › Comment s’est

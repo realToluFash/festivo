@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } 
 
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { Glyph } from '../components/Glyph.tsx';
+import { focusWhenFree } from '../layers.ts';
 import { useMatches } from '../phoneWidth.ts';
 import { Dialog, type Tell } from '../components/SettingsParts.tsx';
 import { BriefingRefused, useBriefing } from './Briefing.tsx';
@@ -85,6 +86,7 @@ import { HoursLink, StaffingErased } from './StaffingErased.tsx';
 import { staffLangOf } from './staffTabs.ts';
 import { LINK_REFUSAL, refusalFocus, rosterStoppedWhen, textPressed } from './rosterStopped.ts';
 import { StoppedNotice, StoppedRefusal } from './SendingStopped.tsx';
+import { RefusedPanel } from './SaveRefused.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -121,6 +123,7 @@ function RosterAt({
     ...rosterIn(briefingRosterStart(raw) ?? rosterStart(raw), staffLangOf(locale)),
     ...fromPaste(location.state),
   }));
+  const [staffErased, setStaffErased] = useState(first.staffErased);
 
   if (event == null) return <Navigate to="/demo/events" replace />;
   if (event.id !== STATIONS_EVENT)
@@ -148,10 +151,18 @@ function RosterAt({
           <RosterWordsContext value={ROSTER_WORDS[first.lang]}>
             {first.briefing?.access === 'none' ? (
               <BriefingRefused event={event} />
-            ) : first.staffErased ? (
+            ) : staffErased ? (
               <RosterErased event={event} tell={tell} />
             ) : (
-              <RosterView first={first} event={event} tell={tell} />
+              <RosterView
+                first={first}
+                event={event}
+                tell={tell}
+                onErased={() => {
+                  setStaffErased(true);
+                  focusWhenFree(() => document.getElementById('staffing-erased'));
+                }}
+              />
             )}
           </RosterWordsContext>
         )}
@@ -249,11 +260,14 @@ function RosterView({
   first,
   event,
   tell,
+  onErased,
 }: {
   first: RosterStart;
   event: SampleEvent;
   tell: Tell;
+  onErased: () => void;
 }) {
+  const [refused, setRefused] = useState(false);
   const { rw: RW, lw: LW, lang } = useRosterWords();
   const TW = TEXT_WORDS[lang];
   const navigate = useNavigate();
@@ -420,6 +434,10 @@ function RosterView({
       return;
     }
 
+    if (first.stale) {
+      setRefused(true);
+      return;
+    }
     const made = bf.adopt(entryFrom(draft, editing), editing);
     setPressed(false);
     setWarning(null);
@@ -579,7 +597,7 @@ function RosterView({
     }, ISSUE_MS);
   }
 
-  const acts = manage && !finished && !erased && !bf.concluded;
+  const acts = manage && !finished && !erased && !bf.concluded && !refused;
   const texts = sms != null && acts;
   const bulk = sms == null ? null : bulkCheck(entries, sms);
   const check =
@@ -639,7 +657,7 @@ function RosterView({
                     {TW.bulk(n)}
                   </button>
                 )}
-                {manage && rows.length > 0 && (
+                {manage && !refused && rows.length > 0 && (
                   <button
                     id="rs-add"
                     type="button"
@@ -650,7 +668,7 @@ function RosterView({
                     {RW.add}
                   </button>
                 )}
-                {manage && rows.length > 0 && (
+                {manage && !refused && rows.length > 0 && (
                   <button id="rs-paste" type="button" className="desk-text" onClick={pasteList}>
                     <Clipboard />
                     {RW.paste}
@@ -670,7 +688,7 @@ function RosterView({
                   <Glyph name="staff" size={28} weight={2} />
                   <p className="rs-empty-title">{RW.empty}</p>
                   <p className="mn-sub">{RW.emptySub}</p>
-                  {manage && (
+                  {manage && !refused && (
                     <div className="rs-empty-acts">
                       <button
                         id="rs-add"
@@ -728,6 +746,7 @@ function RosterView({
                                 type="button"
                                 className="rs-name"
                                 aria-current={lit === one.id || undefined}
+                                disabled={refused}
                                 onClick={() => open({ kind: 'details', id: one.id })}
                               >
                                 {one.name}
@@ -811,7 +830,10 @@ function RosterView({
               )}
             </section>
           </div>
-          {panel != null && (manage || panel.kind === 'details') && (
+          {refused && (
+            <RefusedPanel title={editing == null ? RW.add : RW.edit} onClose={onErased} />
+          )}
+          {!refused && panel != null && (manage || panel.kind === 'details') && (
             <aside className="mn-panel" aria-labelledby="sn-panel-title">
               {panel.kind === 'details' && (
                 <Details

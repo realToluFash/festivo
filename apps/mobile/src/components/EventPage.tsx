@@ -99,6 +99,8 @@ export function EventPage({
   onRetryMessageCounts,
   onOpenMessages,
   onOpenSeating,
+  onOpenKitchen,
+  kitchenRef,
   tell,
   onMessages,
   opensEndNow = false,
@@ -121,6 +123,9 @@ export function EventPage({
   onOpenMessages: () => void;
   /** The event's Seating, from Needs you's Share tables (sc-209020). */
   onOpenSeating: () => void;
+  /** The event's Kitchen sheet, from its date in Needs you (sc-209019). */
+  onOpenKitchen: () => void;
+  kitchenRef: Ref<ViewInstance>;
   /** The card's name, where it is the page's only title. */
   nameRef?: Ref<TextHandle> | undefined;
   manages: boolean;
@@ -358,6 +363,8 @@ export function EventPage({
       onRetryMessages={onRetryMessageCounts}
       onOpenMessages={onOpenMessages}
       onOpenSeating={onOpenSeating}
+      onOpenKitchen={onOpenKitchen}
+      kitchenRef={kitchenRef}
     />
   );
   const nameCover = (

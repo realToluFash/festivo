@@ -14,8 +14,11 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'kitchen_copies')]
 #[ORM\Index(name: 'idx_kitchen_copy_event', columns: ['event_id', 'recorded_at'])]
+#[ORM\UniqueConstraint(name: 'uniq_kitchen_copy_idempotency', columns: ['event_id', 'recorded_by_id', 'idempotency_key'])]
 class KitchenCopy
 {
+    public const int IDEMPOTENCY_KEY_MAXIMUM = 100;
+
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
     private Uuid $id;
@@ -42,8 +45,12 @@ class KitchenCopy
     #[ORM\Column(type: Types::JSON, options: ['jsonb' => true])]
     private array $sheet;
 
+    /** The recorder's Idempotency-Key, so a press whose answer was lost can be found again (sc-209019). */
+    #[ORM\Column(type: Types::STRING, length: self::IDEMPOTENCY_KEY_MAXIMUM, nullable: true)]
+    private ?string $idempotencyKey;
+
     /** @param array<string, mixed> $sheet */
-    public function __construct(Event $event, DateTimeImmutable $recordedAt, User $recordedBy, bool $names, array $sheet)
+    public function __construct(Event $event, DateTimeImmutable $recordedAt, User $recordedBy, bool $names, array $sheet, ?string $idempotencyKey = null)
     {
         $this->id = Uuid::v7();
         $this->event = $event;
@@ -52,6 +59,7 @@ class KitchenCopy
         $this->recordedByName = $recordedBy->getName();
         $this->names = $names;
         $this->sheet = $sheet;
+        $this->idempotencyKey = $idempotencyKey;
     }
 
     public function getId(): Uuid
@@ -72,6 +80,11 @@ class KitchenCopy
     public function getRecordedByName(): string
     {
         return $this->recordedByName;
+    }
+
+    public function getIdempotencyKey(): ?string
+    {
+        return $this->idempotencyKey;
     }
 
     public function heldNames(): bool
