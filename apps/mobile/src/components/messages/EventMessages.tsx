@@ -3646,12 +3646,18 @@ export function EventMessages({
     <OnlySendCard />
   );
 
-  if (forbidden)
+  if (forbidden) {
+    const footRoom = Math.max(underTabs, kind === 'tabletPortrait' ? insets.bottom : 0);
+
     return (
-      <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
+      <Screen
+        edges={bodyEdges(kind).filter((edge) => edge !== 'bottom')}
+        scroll={false}
+        contentStyle={styles.bare}
+      >
         <View style={[styles.fill, kind === 'tabletPortrait' && styles.panesUp]}>
           {notice != null && <View style={styles.across}>{notice}</View>}
-          <View style={styles.fill} />
+          <View style={[styles.refusalRoom, { flexBasis: footRoom }]} />
           <View style={styles.refusal} testID="messages.forbidden">
             <Text size={22} weight="bold" accessibilityRole="header" style={styles.refusalTitle}>
               {t('forbidden.title')}
@@ -3660,10 +3666,11 @@ export function EventMessages({
               {t('forbidden.body')}
             </Text>
           </View>
-          <View style={[styles.fill, { minHeight: underTabs }]} />
+          <View style={[styles.refusalRoom, { flexBasis: footRoom, minHeight: footRoom }]} />
         </View>
       </Screen>
     );
+  }
 
   const pendingNew = sent != null && sent.id === openId && open?.kind === 'message' ? sent : null;
   const waiting = messageFailed ? (
@@ -6118,6 +6125,8 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
     paddingHorizontal: tokens.space3xl,
   },
+  // Both sides start as tall as what covers the foot: centred on the whole page, clear of the tabs on a short one.
+  refusalRoom: { flexGrow: 1, flexShrink: 1 },
   refusalTitle: { textAlign: 'center', lineHeight: 22 * 1.25 },
   refusalBody: { textAlign: 'center', lineHeight: 15 * 1.45, maxWidth: 420 },
   phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14 },
