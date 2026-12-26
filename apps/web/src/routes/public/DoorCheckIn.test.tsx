@@ -161,6 +161,55 @@ describe('check-in in the browser (sc-28230)', () => {
     expect((await screen.findByText(/^Arrived at/)).textContent).toMatch(/^Arrived at [\d:]+$/);
   });
 
+  it('shows the erased as Erased guest with no arrival action, and still adds a walk-in (sc-212911)', async () => {
+    signedIn();
+    const gone = { fullName: 'Erased guest', erased: true, reply: 'coming' };
+    const arrival = { at: '2030-11-14T19:05:00+00:00', by: null };
+    const read = list();
+    const erased = [
+      {
+        id: 'g_gone',
+        ...gone,
+        arrival,
+        companions: [{ id: 'c_gone', ...gone, state: 'coming', arrival: null }],
+      },
+      { id: 'g_walked', ...gone, walkIn: true, arrival, companions: [] },
+    ];
+    const guests = [...(read.guests as unknown[]), ...erased];
+    const zainab = {
+      id: 'g_new',
+      fullName: 'Zainab Bello',
+      reply: 'noReply',
+      walkIn: true,
+      arrival: { at: '2030-11-14T19:10:00+00:00', by: 'Kemi Okafor' },
+      companions: [],
+    };
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json({ ...read, guests }),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+      'POST /api/events/ev_1/check-in/walk-ins': () =>
+        json({ ...read, guests: [...guests, zainab], walkIn: { id: 'g_new' } }, 201),
+    });
+
+    expect(await screen.findAllByText('Erased guest')).toHaveLength(3);
+    expect(screen.getAllByText(/^Arrived at [\d:]+$/)).toHaveLength(2);
+    expect(screen.getByText('Walk-in')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Erased guest/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Undo arrival/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Arrived: Amara Eze' })).toBeTruthy();
+
+    const search = screen.getByLabelText('Search by name');
+    fireEvent.change(search, { target: { value: 'erased' } });
+    expect(screen.queryByText('Erased guest')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getAllByText('Erased guest')).toHaveLength(3);
+
+    fireEvent.change(search, { target: { value: 'Zainab Bello' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add walk-in' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add and mark arrived' }));
+    expect(await screen.findByRole('button', { name: 'Undo arrival: Zainab Bello' })).toBeTruthy();
+  });
+
   it('finds a guest by a name typed without its accents', async () => {
     signedIn();
     at('/door/ev_1', {

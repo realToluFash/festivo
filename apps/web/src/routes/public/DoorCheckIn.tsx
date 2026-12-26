@@ -380,7 +380,7 @@ function DoorList({
                     key={row.id}
                     row={row}
                     clock={clock}
-                    open={open}
+                    open={open && !row.erased}
                     failed={failed === row.id}
                     fresh={fresh.includes(row.id)}
                     onArrive={() => void arrived(row)}

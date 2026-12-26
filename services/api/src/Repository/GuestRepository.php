@@ -255,6 +255,7 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->where('g.event = :event')
             ->andWhere('g.nameKey = :key')
             ->andWhere('g.removedAt IS NULL')
+            ->andWhere('g.erasedAt IS NULL')
             ->setParameter('event', $event->getId(), 'uuid')
             ->setParameter('key', $nameKey)
             ->setMaxResults(1);
