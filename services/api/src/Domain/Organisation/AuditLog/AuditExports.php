@@ -26,6 +26,7 @@ use App\Repository\AuditEntryRepository;
 use App\Repository\AuditExportRepository;
 use App\Repository\AuditFilter;
 use DateInterval;
+use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
@@ -84,7 +85,23 @@ final readonly class AuditExports
         $now = $this->clock->now();
         $filter = $this->auditFilters->asked($organisation->getId(), $filters, $zone, $now);
         $described = [] === $filters ? null : $this->described($organisation, $filter, $filters);
-        $count = $this->auditEntryRepository->countMatching($filter);
+        $exported = $this->entityManager->getConnection()->transactional(fn (): string|AuditExport => $this->exported($organisation, $by, $filters, $filter, $described, $zone, $format, $locale, $now));
+
+        if ($exported instanceof AuditExport) {
+            $this->afterResponse->defer(fn () => $this->prepare($exported));
+        }
+
+        return $exported;
+    }
+
+    /**
+     * @param array<string, string>   $filters
+     * @param ?array<string, ?string> $described
+     */
+    private function exported(Organisation $organisation, User $by, array $filters, AuditFilter $filter, ?array $described, DateTimeZone $zone, string $format, string $locale, DateTimeImmutable $now): string|AuditExport
+    {
+        $id = Uuid::v7();
+        $count = $this->auditExportRepository->keepMatching($id, $filter, self::AT_ONCE, self::AT_MOST);
 
         if ($count > self::AT_MOST) {
             throw new ApiException(ErrorCode::AuditExportTooMany, 'audit.export_too_many', [], null, [], ['count' => $count, 'most' => self::AT_MOST], ['{most}' => self::AT_MOST]);
@@ -98,11 +115,10 @@ final readonly class AuditExports
             return $file;
         }
 
-        $export = new AuditExport($organisation, $by, $now, $format, $filters, $count, $locale, $zone->getName());
+        $export = new AuditExport($organisation, $by, $now, $format, $filters, $count, $locale, $zone->getName(), $id);
         $this->entityManager->persist($export);
         $this->audit($organisation, $by, $described, $format, $count);
         $this->entityManager->flush();
-        $this->afterResponse->defer(fn () => $this->prepare($export));
 
         return $export;
     }
@@ -127,9 +143,8 @@ final readonly class AuditExports
 
         try {
             $key = Str\format('%s%s/%s-%d.%s', self::PREFIX, $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $attempt, $export->getFormat());
-            $filter = $this->auditFilters->asked($export->getOrganisation()->getId(), $export->getFilters(), new DateTimeZone($export->getZone()), $export->getAskedAt())->upTo($export->getAskedAt());
             $working = fn () => $this->auditExportRepository->working($export, $attempt, $this->clock->now());
-            $this->preparedFiles->keep($key, self::contentType($export->getFormat()), fn ($file) => $this->write($file, $filter, $export->getFormat(), $export->getLocale(), $working), $working);
+            $this->preparedFiles->keep($key, self::contentType($export->getFormat()), fn ($file) => $this->write($file, $this->kept($export), $export->getFormat(), $export->getLocale(), $working), $working);
         } catch (Throwable $e) {
             $this->logger->error('An audit log export failed to prepare.', [...self::context($export, $attempt), 'exception' => $e::class]);
 
@@ -253,7 +268,7 @@ final readonly class AuditExports
     private function file(AuditFilter $filter, string $format, string $locale): string
     {
         $stream = \fopen('php://temp', 'r+') ?: throw new RuntimeException('No memory stream for the audit log export.');
-        $this->write($stream, $filter, $format, $locale);
+        $this->write($stream, $this->matching($filter), $format, $locale);
         \rewind($stream);
         $written = \stream_get_contents($stream);
         \fclose($stream);
@@ -261,11 +276,42 @@ final readonly class AuditExports
         return false === $written ? '' : $written;
     }
 
+    /** @return iterable<list<AuditEntry>> */
+    private function matching(AuditFilter $filter): iterable
+    {
+        $after = null;
+
+        do {
+            $entries = $this->auditEntryRepository->findPage($filter, $after, self::BATCH);
+            $last = Iter\last($entries);
+            $after = $last instanceof AuditEntry ? [$last->getOccurredAt(), $last->getId()] : null;
+
+            yield $entries;
+        } while (self::BATCH === Iter\count($entries));
+    }
+
+    /** @return iterable<list<AuditEntry>> the entries counted when it was asked, and no file at all when what was kept of them is not whole */
+    private function kept(AuditExport $export): iterable
+    {
+        $kept = 0;
+
+        for ($page = 0; null !== ($ids = $this->auditExportRepository->findKept($export, $page)); ++$page) {
+            $kept += Iter\count($ids);
+
+            yield $this->auditEntryRepository->findNamed($ids);
+        }
+
+        if ($kept !== $export->getEntries()) {
+            throw new RuntimeException('The entries kept for an audit log export are not all there.');
+        }
+    }
+
     /**
-     * @param resource          $stream
-     * @param ?callable(): void $working told after each batch, so a long export is never taken for a stopped one
+     * @param resource                   $stream
+     * @param iterable<list<AuditEntry>> $batches
+     * @param ?callable(): void          $working told after each batch, so a long export is never taken for a stopped one
      */
-    private function write($stream, AuditFilter $filter, string $format, string $locale, ?callable $working = null): void
+    private function write($stream, iterable $batches, string $format, string $locale, ?callable $working = null): void
     {
         $columns = AuditEntryView::columns();
 
@@ -274,11 +320,7 @@ final readonly class AuditExports
             \fputcsv($stream, $columns, ',', '"', '', "\r\n");
         }
 
-        $after = null;
-
-        do {
-            $entries = $this->auditEntryRepository->findPage($filter, $after, self::BATCH);
-
+        foreach ($batches as $entries) {
             foreach ($this->auditEntryView->exported($locale, ...$entries) as $row) {
                 if ('csv' === $format) {
                     CsvFile::row($stream, Vec\map($columns, static fn (string $column): string => $row[$column] ?? ''));
@@ -287,9 +329,6 @@ final readonly class AuditExports
                 }
             }
 
-            $last = Iter\last($entries);
-            $after = $last instanceof AuditEntry ? [$last->getOccurredAt(), $last->getId()] : null;
-
             foreach ($entries as $entry) {
                 $this->entityManager->detach($entry);
             }
@@ -297,6 +336,6 @@ final readonly class AuditExports
             if (null !== $working) {
                 $working();
             }
-        } while (self::BATCH === Iter\count($entries));
+        }
     }
 }
