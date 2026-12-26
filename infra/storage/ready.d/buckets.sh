@@ -1,6 +1,8 @@
 #!/bin/sh
 # LocalStack runs this on every start of the store, including a restart by
 # Docker, which comes back with no buckets (persistence is a Pro feature).
+# The objects come back from the volume at the end (persist.py), before the
+# store reports ready.
 set -eu
 
 awslocal s3 mb "s3://${BUCKET_PUBLIC}" 2>/dev/null || true
@@ -43,5 +45,13 @@ done
 # a guest with no account and no credentials.
 awslocal s3api put-bucket-policy --bucket "${BUCKET_PUBLIC}" --policy \
   '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::'"${BUCKET_PUBLIC}"'/*"}]}'
+
+# Only after the buckets are configured, and before the store is ready, so nothing
+# reads or writes while the saved objects are put back. The loop starts after the
+# restore, so an empty store never overwrites the copy.
+PYTHON=/opt/code/localstack/.venv/bin/python
+"${PYTHON}" /etc/localstack/persist.py restore
+touch "${STORAGE_READY_MARK:-/tmp/storage-restored}"
+setsid "${PYTHON}" /etc/localstack/persist.py loop >/proc/1/fd/1 2>&1 </dev/null &
 
 echo "buckets ready"

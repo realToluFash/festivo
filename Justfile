@@ -34,6 +34,7 @@ setup:
 up:
     node scripts/migrate-storage-key.mjs
     node scripts/php-packages.mjs
+    node scripts/seed-storage-volume.mjs
     node scripts/shared-services.mjs up
     {{COMPOSE}} up -d --remove-orphans
     services="$(node scripts/stack-services.mjs)" && {{COMPOSE}} up -d --wait --no-recreate $services
