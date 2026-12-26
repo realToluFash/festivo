@@ -529,7 +529,7 @@
     flex-wrap: wrap;
   }
 
-  .rs .sn-card-names {
+  .rs .sn-card-top > .sn-card-names {
     flex-basis: 12rem;
   }
 

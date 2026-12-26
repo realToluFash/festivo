@@ -162,7 +162,7 @@ describe('mobile numbers', () => {
       'That number looks too short for United Kingdom. Check it and try again.',
     );
     expect(check(review, 3).mobile).toBe(
-      'That is not a valid number for United States. Check it and try again.',
+      'That number is not valid for the selected country (United States). Check it and try again.',
     );
   });
 
@@ -295,7 +295,7 @@ describe('jobs, shifts and places', () => {
     const bar = chooseJob(all, plan, 'Bar');
     expect(bar.everyone.shift).toBe('');
     expect(everyoneIssue(bar, plan)?.lines[0]).toBe(
-      '17:00 to 00:00 is a Waiter shift, so it was cleared when the job changed to Bar. Choose a Bar shift, or confirm no shift.',
+      'Changing the job cleared 17:00 to 00:00, which belongs to Waiter. Current job: Bar. Choose a Bar shift, or confirm no shift.',
     );
     expect(everyoneIssue(bar, plan)?.fixes[0]?.label).toBe('Confirm no shift for everyone');
     expect(everyoneIssue(chooseShift(bar, ''), plan)).toBeNull();
@@ -303,7 +303,7 @@ describe('jobs, shifts and places', () => {
       'Floor lead has no shift with open places. Confirm no shift, or choose another job.',
     );
     expect(everyoneIssue(chooseJob(all, plan, ''), plan)?.lines[0]).toContain(
-      'when the job changed to No job yet. Confirm no shift, or choose a job.',
+      'Current job: No job yet. Confirm no shift, or choose a job.',
     );
 
     const own = editRow(all, 3, { shift: LATE });
@@ -388,7 +388,7 @@ describe('Add', () => {
 
     const runner = chooseJob(review, world.plan, 'Runner');
     expect(jobOfRow(row(runner, 3), runner.everyone)).toBe('Runner');
-    expect(at(runner, 3).issues[0]?.lines[0]).toContain('19:00 to 23:00 is a Waiter shift');
+    expect(at(runner, 3).issues[0]?.lines[0]).toContain('19:00 to 23:00, which belongs to Waiter.');
     expect(at(runner, 4).issues).toEqual([]);
     expect(at(act(runner, roster, row(runner, 3), 'noShift'), 3).issues).toEqual([]);
   });

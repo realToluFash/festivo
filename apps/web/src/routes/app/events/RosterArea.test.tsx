@@ -237,7 +237,10 @@ describe('The Roster on the Staff page (sc-3906)', () => {
     const add = await screen.findByRole('button', { name: 'Add a person' });
     expect(add.closest('.desk.ev')).not.toBeNull();
     expect(
-      cssRule('.rs .sn-card-names', ROSTER_CSS.slice(ROSTER_CSS.indexOf('(width <= 720px)'))),
+      cssRule(
+        '.rs .sn-card-top > .sn-card-names',
+        ROSTER_CSS.slice(ROSTER_CSS.indexOf('(width <= 720px)')),
+      ),
     ).toContain('flex-basis: 12rem;');
   });
 
