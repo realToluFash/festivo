@@ -120,7 +120,8 @@ type Apply = (next: FireState, focus?: Focus) => void;
 
 function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
   const insets = useSafeAreaInsets();
-  const wide = useLayout().kind === 'tabletLandscape';
+  const kind = useLayout().kind;
+  const wide = kind === 'tabletLandscape';
   const scale = undoScale('device', useWindowDimensions().fontScale);
   const [s, setS] = useState<FireState>(() => seed(start));
   const [said, setSaid] = useState(0);
@@ -163,7 +164,7 @@ function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, kind === 'phone' && styles.bodyPhone]}>
         <Pressable
           onPress={goBack}
           accessibilityRole="button"
@@ -855,6 +856,7 @@ const PHASE = StyleSheet.create({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.spaceLg, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
+  bodyPhone: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXl },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   header: { gap: tokens.spaceSm },
   bar: { gap: tokens.spaceSm, paddingTop: tokens.spaceXs },
