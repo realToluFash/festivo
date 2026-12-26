@@ -113,10 +113,10 @@ import {
 import { RW as RUN_WORDS, runViewAt } from './runView.ts';
 import { SHOW_WORDS } from './roomScreen.ts';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
-import { CUE_LINK_WORDS, ownersOf } from './cueLinks.ts';
+import { CREW_LINK_WORDS } from './crewLinks.ts';
 import { ERASED_CLOCK } from './staffingErased.ts';
 import { RefusedPanel } from './SaveRefused.tsx';
-import { CueLinks } from './CueLinks.tsx';
+import { CrewLinks } from './CrewLinks.tsx';
 import type { Copied } from './StartSchedule.tsx';
 import { sampleCopy, startScheduleAt } from './startSchedule.ts';
 import { startWords } from './startScheduleWords.ts';
@@ -805,7 +805,7 @@ function ScheduleView({
               {SHOW_WORDS.open}
             </button>
           )}
-          {acts && ownersOf(items).length > 0 && (
+          {acts && items.length > 0 && (
             <button
               id="ro-cues"
               type="button"
@@ -813,7 +813,7 @@ function ScheduleView({
               onClick={() => setCues('list')}
             >
               <Glyph name="link" size={17} weight={2.2} />
-              {CUE_LINK_WORDS.open}
+              {CREW_LINK_WORDS.open}
             </button>
           )}
           {acts && (
@@ -1088,7 +1088,7 @@ function ScheduleView({
         />
       )}
       {cues != null && (
-        <CueLinks
+        <CrewLinks
           start={cues}
           items={items}
           onClose={() => {

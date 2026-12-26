@@ -71,11 +71,11 @@ export function ownersOf(items: readonly Item[]): Owner[] {
   return [...owners.values()];
 }
 
-function doneAt(mark: Mark | undefined, at: string): boolean {
+export function doneAt(mark: Mark | undefined, at: string): boolean {
   return mark?.ended != null && mark.ended <= at;
 }
 
-function runningAt(mark: Mark | undefined, at: string): boolean {
+export function runningAt(mark: Mark | undefined, at: string): boolean {
   return mark != null && mark.started <= at && !doneAt(mark, at);
 }
 
@@ -243,9 +243,6 @@ export const CUE_WORDS: Record<CueLang, Words> = {
 };
 
 export const CUE_LINK_WORDS = {
-  open: 'Cue links',
-  title: 'Cue links',
-  line: 'One link for each owner. They open it on their own phone, with no sign-in, and see only their own cues, at the times the event is running to.',
   copy: 'Copy cue link',
   preview: (name: string) => `Preview as ${name}`,
   replace: 'Replace link',
@@ -261,8 +258,6 @@ export const CUE_LINK_WORDS = {
   replacedSaid: (name: string) => `Cue link for ${name} replaced.`,
   notReplaced: (name: string) =>
     `The link for ${name} was not replaced, so the old link still works. Try again.`,
-  loading: 'Loading the cue links…',
-  notLoaded: 'The cue links did not load.',
   tryAgain: 'Try again',
 } as const;
 
@@ -327,7 +322,7 @@ const AFTER_DINNER: Readonly<Record<string, Mark>> = {
   dinner: { started: '2026-11-06T17:41', ended: '2026-11-06T19:18' },
 };
 
-const AT_SPEECHES: Readonly<Record<string, Mark>> = {
+export const AT_SPEECHES: Readonly<Record<string, Mark>> = {
   ...AFTER_DINNER,
   speeches: { started: '2026-11-06T19:22' },
 };
