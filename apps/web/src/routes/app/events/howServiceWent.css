@@ -240,7 +240,7 @@
   font: var(--typeRowTitle);
 }
 
-/* sc-211473: the widest table, Courses in Portuguese, needs 40rem with every word whole, plus its card's padding. The report's own width decides, so a panel open beside it stacks the rows too. */
+/* sc-211473: the widest table, Courses in Portuguese, needs 43rem with every word whole, plus its card's padding. The report's own width decides, so a panel open beside it stacks the rows too. */
 @container went-report (width < 48rem) {
   .went-head-row {
     flex-direction: column;

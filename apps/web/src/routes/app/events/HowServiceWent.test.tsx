@@ -367,6 +367,13 @@ describe('How service went (sc-4029)', () => {
       expect(part.getAttribute('role'), part.outerHTML).not.toBeNull();
   });
 
+  it('is the page whose desk padding the narrow sheet drops, so the cards fill the width (sc-211473)', async () => {
+    open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(READ) });
+    const courses = await screen.findByRole('region', { name: 'Courses' });
+
+    expect(courses.closest('.desk-page')?.classList.contains('went')).toBe(true);
+  });
+
   it('says what there was none of', async () => {
     open(PAGE, {
       [`${SERVICE}/how-it-went`]: () =>
