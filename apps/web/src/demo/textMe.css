@@ -161,6 +161,17 @@
   font: 700 20px/1.4 var(--fontFamily);
 }
 
+/* As high counting down as when it is a link, so the card keeps still when the count ends. */
+.tm-card .demo-resend-line > :last-child {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+}
+
+.tm-card .demo-resend .demo-link {
+  font: 700 20px/1.4 var(--fontFamily);
+}
+
 .tm-said {
   position: absolute;
   width: 1px;
