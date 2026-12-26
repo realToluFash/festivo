@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment, type RefObject, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -68,7 +69,7 @@ import {
 } from './RunOutModel.ts';
 import { Refusal, RunOutPanel } from './RunOutPanel.tsx';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
-import { BACK_SIZE, serviceBackOf } from './serviceBack.ts';
+import { BACK_SIZE, serviceBackOf, serviceBackSize } from './serviceBack.ts';
 import { GOING_ORDER } from './serviceUprightLayout.ts';
 import { FitTabBar, WholeTitle } from '../undoDock/UndoDock.tsx';
 import {
@@ -227,7 +228,7 @@ function ServiceLead({
               {['‹', back].map((part) => (
                 <Text
                   key={part}
-                  size={BACK_SIZE * scale}
+                  size={serviceBackSize(size, Platform.OS, fontScale)}
                   weight="semibold"
                   allowFontScaling={false}
                   style={shared.accent}

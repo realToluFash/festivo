@@ -7,7 +7,7 @@ export const SERVICE_BACK_BOARDS: readonly { title: string; what: string; href: 
   },
   {
     title: 'Service · ‹ Aperçu · French · Android 200%',
-    what: 'Aperçu whole at twice its size with the chevron beside it, on its own row above Service, whole at 43',
+    what: 'Aperçu whole at 27, as Android draws 15 there, with the chevron beside it, on its own row above Service. Service is whole at 43 here; the app draws it at 38',
     href: '/demo/how-its-going?from=overview&lang=fr&size=android200',
   },
   {
