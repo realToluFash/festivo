@@ -969,6 +969,20 @@ final class AuditLogTest extends ApiTestCase
     }
 
     #[Test]
+    public function anExportOneOfWhoseEntriesWasDeletedAfterItWasCountedMakesNoFile(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $this->entry($organisation, 'event.updated', $owner, '-2 hours', target: 'Deleted after the count');
+        $export = $this->preparing($organisation, $owner, 2, new DateTimeImmutable('-1 hour'));
+        self::assertSame(1, self::service(EntityManagerInterface::class)->getConnection()->executeStatement("DELETE FROM audit_entries WHERE action = 'event.updated'"));
+
+        self::service(AuditExports::class)->prepare($export);
+
+        self::assertSame([AuditExportStatus::Failed, 3], $this->triesOf($export));
+        self::assertNull($export->getFileKey());
+    }
+
+    #[Test]
     public function aPreparedExportsMemoryToPrepareAndToDownloadDoesNotGrowWithItsRows(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');

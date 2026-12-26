@@ -257,11 +257,6 @@ is deleted it answers nothing.
 `AuditEntry` has no setters, and nobody, support included, can edit or delete one. A trail the
 application can edit answers "who changed this" with "somebody who could also change the answer".
 
-A prepared export holds exactly the entries it counted (sc-211662). One statement counts them and
-keeps their ids in `audit_export_pages`, because entries are stamped to the second and one can be
-saved after a later one, so no instant says which were counted. The ids go once the file is ready
-or the export has failed.
-
 There are two exceptions. The first is age (sc-206776, UK GDPR Art. 5(1)(e)).
 `app:prune-audit-entries` runs at 03:45 UTC, before the 04:00 backup, and deletes every entry recorded more than 365 × 24 hours
 before the run started, on every plan and for account entries with no organisation. The Audit
@@ -273,6 +268,12 @@ never only here.
 The second is a refund Paddle refused. `PaymentRefunds` writes the entry for the request or its
 approval before it asks Paddle, removes that entry, whatever its age, if Paddle refuses, and
 records the refusal as an entry of its own.
+
+A prepared export holds exactly the entries it counted (sc-211662). One statement counts them and
+keeps their ids in `audit_export_pages`, because entries are stamped to the second and one can be
+saved after a later one, so no instant says which were counted. The ids go once the file is ready
+or the export has failed. An export makes no file when either exception has deleted an entry it
+counted: its tries fail, and the person asks again.
 
 Every state change records who, what, when and from where — **including changes made by a
 support agent**. An agent action that is not audited is indistinguishable from a breach.

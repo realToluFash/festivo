@@ -290,19 +290,20 @@ final readonly class AuditExports
         } while (self::BATCH === Iter\count($entries));
     }
 
-    /** @return iterable<list<AuditEntry>> the entries counted when it was asked, and no file at all when what was kept of them is not whole */
+    /** @return iterable<list<AuditEntry>> the entries counted when it was asked, and no file at all when one of them is no longer there, whether its id or the entry itself has gone */
     private function kept(AuditExport $export): iterable
     {
-        $kept = 0;
+        $found = 0;
 
         for ($page = 0; null !== ($ids = $this->auditExportRepository->findKept($export, $page)); ++$page) {
-            $kept += Iter\count($ids);
+            $entries = $this->auditEntryRepository->findNamed($ids);
+            $found += Iter\count($entries);
 
-            yield $this->auditEntryRepository->findNamed($ids);
+            yield $entries;
         }
 
-        if ($kept !== $export->getEntries()) {
-            throw new RuntimeException('The entries kept for an audit log export are not all there.');
+        if ($found !== $export->getEntries()) {
+            throw new RuntimeException('The entries counted for an audit log export are not all there.');
         }
     }
 
