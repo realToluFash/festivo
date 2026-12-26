@@ -46,8 +46,8 @@ const SHARED: readonly Family[] = [
   },
   {
     prefix: 'demo',
-    sheets: ['deleteAccount.css', 'demo.css', 'legal.css', 'unsubscribe.css'],
-    part: 'the demo page (demo-page) that Legal, Unsubscribe and Delete your account sit in',
+    sheets: ['deleteAccount.css', 'demo.css', 'legal.css', 'textMe.css', 'unsubscribe.css'],
+    part: 'the demo page (demo-page) that Legal, Unsubscribe and Delete your account sit in, and the fields and resend line (demo-input, demo-resend) the Text me card sizes up',
   },
   {
     prefix: 'desk',

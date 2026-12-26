@@ -502,6 +502,14 @@ describe('The cue page’s Text me card (sc-14611)', () => {
     expect(css).toMatch(/\.tm-card \.tm-form label[^{]*\{\s*font: 700 20px/);
   });
 
+  it('keeps the resend line 44 px high at the card’s 20 px, counting down or a link', () => {
+    const css = readFileSync(join(import.meta.dirname, 'textMe.css'), 'utf8');
+    expect(css).toMatch(
+      /\.tm-card \.demo-resend-line > :last-child \{[^}]*min-height: var\(--sizeHit\);/,
+    );
+    expect(css).toMatch(/\.tm-card \.demo-resend \.demo-link \{\s*font: 700 20px/);
+  });
+
   it('gives a narrow card’s number the whole row, under the country', () => {
     const css = readFileSync(join(import.meta.dirname, 'textMe.css'), 'utf8');
     expect(css).toMatch(/\.tm-form \{[^}]*container: tm-form \/ inline-size;/);
