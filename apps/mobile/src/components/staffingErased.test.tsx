@@ -123,8 +123,9 @@ vi.mock('./ReadOut.tsx', () => ({
   useReadOut: vi.fn(),
   useSendingWords: () => async () => undefined,
 }));
-vi.mock('./Screen.tsx', () => ({
+vi.mock('./Screen.tsx', async () => ({
   Screen: ({ children }: { children: ReactNode }) => children,
+  ScreenScroll: (await import('react')).createContext(null),
   SETTLED_MS: 0,
 }));
 vi.mock('./FrameOverlay.tsx', () => ({ OverTabs: () => null }));

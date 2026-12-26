@@ -26,8 +26,23 @@ import {
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import type { TFunction } from 'i18next';
-import { type RefObject, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import {
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
@@ -36,11 +51,14 @@ import { followReadingAgain } from '../followTopic.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import type { LayoutKind } from '../layout/classify.ts';
+import { stacksOnTablet } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Glyph as KitGlyph } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { PushedTitle } from './PushedTop.tsx';
+import { ScreenScroll } from './Screen.tsx';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text, type TextHandle } from './Text.tsx';
 
 /** Read again this often while the hub is not delivering, so a mark reaches every viewer within 10 seconds (sc-1404). */
@@ -48,6 +66,12 @@ const READ_AGAIN_MS = 10_000;
 
 type RunItem = ScheduleItem & { planned: string };
 type TrackView = RunTrackShown<RunItem>;
+/** What a press did, or why it was refused, and the track it was pressed on. */
+interface Answer {
+  track: string | null;
+  words: string;
+  refused: boolean;
+}
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; schedule: Schedule };
 
 const PATHS = {
@@ -106,7 +130,7 @@ function dayName(day: string, locale: string): string {
   }).format(new Date(`${day}T12:00:00Z`));
 }
 
-/** The run view (sc-1404), as its demo draws it: a table per track on a tablet; on a phone, Now, Next and Then for one track at a time. */
+/** The run view (sc-1404), as its demo draws it: a table per track on a tablet; on a phone, and on a tablet at the large text sizes (sc-210940), Now, Next and Later for one track at a time. */
 export function RunView({
   eventId,
   kind,
@@ -219,16 +243,41 @@ function Loaded({
   const views = erased ? live.map(longOver) : live;
   const [trackKey, setTrackKey] = useState(views[0]?.key ?? '');
   const [busy, setBusy] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
   const phone = kind === 'phone';
+  const { fontScale } = useWindowDimensions();
+  const large = !phone && stacksOnTablet(Platform.OS, fontScale);
+  const scroll = useContext(ScreenScroll);
+  const nowCard = useRef<ViewInstance>(null);
+  const answerLine = useRef<ViewInstance>(null);
 
   useReadOut(views.map((view) => trackSaid(view, erased, t)).join('. '), {
     quietAtMount: true,
   });
 
+  const showAnswer = useEffectEvent(() => {
+    const content = scroll?.ref.current?.getInnerViewRef();
+    if (!large || content == null || answerLine.current == null) return;
+    nowCard.current?.measureLayout(content, (_x, y) =>
+      scroll?.ref.current?.scrollTo({
+        y: Math.max(0, y - tokens.spaceLg),
+        animated: !scroll.jumps.current,
+      }),
+    );
+    moveScreenReaderFocus(answerLine.current);
+  });
+
+  useEffect(() => {
+    if (answer != null) showAnswer();
+  }, [answer]);
+
   const mark = (item: RunItem, how: 'start' | 'finish') => {
+    const track =
+      views.find((view) => view.track.rows.some((row) => row.item.id === item.id))?.key ?? null;
+    const refuse = (words: string) => setAnswer({ track, words, refused: true });
+
     setBusy(item.id);
-    setFailed(null);
+    if (!large) setAnswer(null);
     api
       .pressScheduleItem(eventId, item.id, how === 'finish' ? 'done' : 'start', {
         key: randomUUID(),
@@ -236,20 +285,23 @@ function Loaded({
       })
       .then(
         (next) => {
+          const words = pressedWords(next, item.id, how, t);
+
           setBusy(null);
+          setAnswer(words == null ? null : { track, words, refused: false });
           onSchedule(next);
         },
         (error: unknown) => {
           setBusy(null);
           if (error instanceof ApiError && error.status === 409) {
-            setFailed(
+            refuse(
               error.is('item_started') && error.problem.superseded_by == null
                 ? t('runView.alreadyStarted')
                 : error.problem.title,
             );
             api.schedule(eventId).then(onSchedule, () => undefined);
           } else {
-            setFailed(t('runView.markFailed'));
+            refuse(t('runView.markFailed'));
           }
         },
       );
@@ -260,8 +312,8 @@ function Loaded({
     <View style={styles.body}>
       <PushedTitle kind={kind} title={title} titleRef={titleRef}>
         {!erased && (
-          <View style={styles.head}>
-            <Text size={15} style={[styles.secondary, styles.grow]}>
+          <View style={[styles.head, large && styles.stack]}>
+            <Text size={15} style={[styles.secondary, !large && styles.grow]}>
               {t('runView.sub')}
             </Text>
             <View style={styles.clock}>
@@ -281,9 +333,9 @@ function Loaded({
           </Text>
         </View>
       )}
-      {failed != null && (
+      {answer?.refused === true && !large && (
         <Text size={15} weight="semibold" style={styles.attention} accessibilityRole="alert">
-          {failed}
+          {answer.words}
         </Text>
       )}
       {views.length === 0 && (
@@ -291,8 +343,17 @@ function Loaded({
           {t('runView.empty')}
         </Text>
       )}
-      {phone ? (
-        <PhoneTrack views={views} trackKey={trackKey} onTrack={setTrackKey} act={act} />
+      {phone || large ? (
+        <StackedTrack
+          large={large}
+          answer={large ? answer : null}
+          nowCard={nowCard}
+          answerLine={answerLine}
+          views={views}
+          trackKey={trackKey}
+          onTrack={setTrackKey}
+          act={act}
+        />
       ) : (
         views.map((view) => (
           <TabletTrack key={view.key} view={view} narrow={kind === 'tabletPortrait'} act={act} />
@@ -300,6 +361,24 @@ function Loaded({
       )}
     </View>
   );
+}
+
+/** "First dance started 19:20", at the time the server kept. */
+function pressedWords(
+  schedule: Schedule,
+  id: string,
+  how: 'start' | 'finish',
+  t: TFunction,
+): string | null {
+  const item = schedule.items.find((one) => one.id === id);
+  const at = how === 'start' ? item?.startedAt : item?.endedAt;
+
+  if (item == null || at == null) return null;
+
+  return t(how === 'start' ? 'runView.itemStarted' : 'runView.itemFinished', {
+    title: item.title,
+    ...timeSlot(at, dateLocale()),
+  });
 }
 
 interface ActProps {
@@ -373,15 +452,27 @@ function FigureMark({ figure }: { figure: RunFigure }) {
   );
 }
 
-function TrackTop({ view, erased }: { view: TrackView; erased: boolean }) {
+function TrackTop({
+  view,
+  erased,
+  large = false,
+}: {
+  view: TrackView;
+  erased: boolean;
+  large?: boolean;
+}) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const name = said(t, view.name);
 
   return (
     <>
-      <View style={styles.trackTop} accessible accessibilityLabel={trackSaid(view, erased, t)}>
-        <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
+      <View
+        style={[styles.trackTop, large && styles.stack]}
+        accessible
+        accessibilityLabel={trackSaid(view, erased, t)}
+      >
+        <Text size={20} weight="bold" accessibilityRole="header" style={!large && styles.grow}>
           {name}
         </Text>
         {!erased && view.track.figure.kind !== 'done' && <FigureMark figure={view.track.figure} />}
@@ -605,12 +696,131 @@ function Act({ row, act }: { row: RunRow<RunItem>; act: ActProps }) {
   return null;
 }
 
-function PhoneTrack({
+function AnswerLine({ answer, at }: { answer: Answer; at: RefObject<ViewInstance | null> }) {
+  return (
+    <View
+      ref={at}
+      style={styles.answer}
+      accessible
+      accessibilityLabel={answer.words}
+      testID="run.answer"
+    >
+      {answer.refused ? (
+        <KitGlyph name="warn" ink={tokens.colorAttentionText} size={16} weight={2.4} />
+      ) : (
+        <Glyph paths={PATHS.tick} ink={tokens.colorAccentText} side={16} />
+      )}
+      <Text
+        size={15}
+        weight="semibold"
+        style={[styles.grow, answer.refused ? styles.attention : styles.accentText]}
+      >
+        {answer.words}
+      </Text>
+    </View>
+  );
+}
+
+function OwnerLine({ item, erased }: { item: RunItem; erased: boolean }) {
+  const { t } = useTranslation();
+  const owner = ownerOf(item, erased, t);
+
+  return (
+    owner != null && (
+      <Text size={14} style={!erased && item.ownerName == null ? styles.none : styles.secondary}>
+        {owner}
+      </Text>
+    )
+  );
+}
+
+function PlannedAndAbout({ row }: { row: RunRow<RunItem> }) {
+  const { t } = useTranslation();
+  const locale = dateLocale();
+
+  return (
+    <View style={styles.itemLine} accessible accessibilityLabel={startsSaid(row, t)}>
+      <Text size={16} weight="semibold" style={styles.num}>
+        {formatWallClock(wallOfZoned(row.item.planned), locale)}
+      </Text>
+      {row.expected != null && (
+        <Text size={16} weight="semibold" style={[styles.num, styles.attention]}>
+          {t('runView.arrowAbout', timeSlot(row.expected, locale))}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/** "Started 17:30 · planned 17:30 · 45 min", or the planned time and length alone for an item that never started. */
+function ranLine(item: RunItem, t: TFunction): string {
+  const locale = dateLocale();
+  const planned = formatWallClock(wallOfZoned(item.planned), locale);
+  const lasts = lastsOf(item, t);
+
+  return item.startedAt == null
+    ? t('runView.plannedLine', { planned, lasts })
+    : t('runView.nowLine', {
+        started: formatWallClock(wallOfZoned(item.startedAt), locale),
+        planned,
+        lasts,
+      });
+}
+
+/** One item of Later, or of Done and skipped, on a tablet at the large text sizes: every line has the card's whole width. */
+function LargeRow({
+  row,
+  erased,
+  children,
+}: {
+  row: RunRow<RunItem>;
+  erased: boolean;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const { item } = row;
+
+  return (
+    <View style={styles.largeRow}>
+      <ItemLine row={row} />
+      {isOver(row) ? (
+        <Text size={14} style={[styles.num, styles.secondary]}>
+          {ranLine(item, t)}
+        </Text>
+      ) : (
+        <>
+          <PlannedAndAbout row={row} />
+          <Text size={14} style={item.lengthMinutes == null ? styles.none : styles.secondary}>
+            {lastsOf(item, t)}
+          </Text>
+        </>
+      )}
+      {row.startedBefore != null && (
+        <Text size={14} style={styles.secondary}>
+          {t('runView.startedBefore', { title: row.startedBefore.title })}
+        </Text>
+      )}
+      <OwnerLine item={item} erased={erased} />
+      {children}
+    </View>
+  );
+}
+
+function StackedTrack({
+  large,
+  answer,
+  nowCard,
+  answerLine,
   views,
   trackKey,
   onTrack,
   act,
 }: {
+  /** The tablet at the large text sizes, where it stands in for the table and so keeps all the table shows (sc-210940). */
+  large: boolean;
+  answer: Answer | null;
+  nowCard: RefObject<ViewInstance | null>;
+  answerLine: RefObject<ViewInstance | null>;
   views: readonly TrackView[];
   trackKey: string;
   onTrack: (key: string) => void;
@@ -628,19 +838,27 @@ function PhoneTrack({
     track.next == null ? null : (track.rows.find((row) => row.item === track.next?.item) ?? null);
   const nextOwner = nextRow == null ? null : ownerOf(nextRow.item, act.erased, t);
   const then = track.rows.filter((row) => row.phase === 'waiting' && row !== nextRow);
+  const over = track.rows.filter(isOver);
   const upper = (key: string) => t(key).toLocaleUpperCase(locale);
 
   return (
     <>
       {views.length > 1 && (
-        <View style={styles.segments} accessibilityRole="tablist">
+        <View
+          style={[styles.segments, large && styles.segmentsStacked]}
+          accessibilityRole="tablist"
+        >
           {views.map((one) => (
             <Pressable
               key={one.key}
               accessibilityRole="tab"
               accessibilityState={{ selected: one.key === view.key }}
               onPress={() => onTrack(one.key)}
-              style={[styles.segment, one.key === view.key && styles.segmentOn]}
+              style={[
+                styles.segment,
+                large && styles.segmentStacked,
+                one.key === view.key && styles.segmentOn,
+              ]}
               testID={`run.track.${one.key}`}
             >
               <Text
@@ -655,12 +873,13 @@ function PhoneTrack({
         </View>
       )}
       <View style={styles.card}>
-        <TrackTop view={view} erased={act.erased} />
+        <TrackTop view={view} erased={act.erased} large={large} />
       </View>
-      <View style={styles.card}>
+      <View ref={nowCard} style={styles.card}>
         <Text size={13} weight="semibold" style={styles.secondary}>
           {upper('runView.now')}
         </Text>
+        {answer?.track === view.key && <AnswerLine answer={answer} at={answerLine} />}
         {nowRows.length === 0 ? (
           <Text size={18} weight="semibold" style={styles.secondary}>
             {track.figure.kind === 'done' ? t('runView.allDone') : t('runView.nothingNow')}
@@ -670,30 +889,14 @@ function PhoneTrack({
             <View key={nowRow.item.id} style={[styles.nowItem, index > 0 && styles.nowAlso]}>
               <ItemLine row={nowRow} />
               <Text size={14} style={styles.secondary}>
-                {t('runView.nowLine', {
-                  started: formatWallClock(
-                    wallOfZoned(nowRow.item.startedAt ?? nowRow.item.planned),
-                    locale,
-                  ),
-                  planned: formatWallClock(wallOfZoned(nowRow.item.planned), locale),
-                  lasts: lastsOf(nowRow.item, t),
-                })}
+                {ranLine(nowRow.item, t)}
               </Text>
               {nowRow.startedBefore != null && (
                 <Text size={14} style={styles.secondary}>
                   {t('runView.startedBefore', { title: nowRow.startedBefore.title })}
                 </Text>
               )}
-              {ownerOf(nowRow.item, act.erased, t) != null && (
-                <Text
-                  size={14}
-                  style={
-                    !act.erased && nowRow.item.ownerName == null ? styles.none : styles.secondary
-                  }
-                >
-                  {ownerOf(nowRow.item, act.erased, t)}
-                </Text>
-              )}
+              <OwnerLine item={nowRow.item} erased={act.erased} />
               <Act row={nowRow} act={act} />
             </View>
           ))
@@ -705,16 +908,7 @@ function PhoneTrack({
             {upper('runView.next')}
           </Text>
           <ItemLine row={nextRow} />
-          <View style={styles.itemLine} accessible accessibilityLabel={startsSaid(nextRow, t)}>
-            <Text size={16} weight="semibold" style={styles.num}>
-              {formatWallClock(wallOfZoned(nextRow.item.planned), locale)}
-            </Text>
-            {nextRow.expected != null && (
-              <Text size={16} weight="semibold" style={[styles.num, styles.attention]}>
-                {t('runView.arrowAbout', timeSlot(nextRow.expected, locale))}
-              </Text>
-            )}
-          </View>
+          <PlannedAndAbout row={nextRow} />
           <Text size={14} style={styles.secondary}>
             {nextOwner == null
               ? lastsOf(nextRow.item, t)
@@ -733,26 +927,42 @@ function PhoneTrack({
               {t('runView.nothingAfter')}
             </Text>
           ) : (
-            then.map((row) => (
-              <View key={row.item.id} style={styles.thenRow}>
-                <View style={styles.thenTime} accessible accessibilityLabel={startsSaid(row, t)}>
-                  <Text size={15} weight="semibold" style={styles.num}>
-                    {formatWallClock(wallOfZoned(row.item.planned), locale)}
-                  </Text>
-                  <Second row={row} size={12} />
+            then.map((row) =>
+              large ? (
+                <LargeRow key={row.item.id} row={row} erased={act.erased}>
+                  <Act row={row} act={act} />
+                </LargeRow>
+              ) : (
+                <View key={row.item.id} style={styles.thenRow}>
+                  <View style={styles.thenTime} accessible accessibilityLabel={startsSaid(row, t)}>
+                    <Text size={15} weight="semibold" style={styles.num}>
+                      {formatWallClock(wallOfZoned(row.item.planned), locale)}
+                    </Text>
+                    <Second row={row} size={12} />
+                  </View>
+                  <View style={styles.grow}>
+                    <ItemLine row={row} />
+                    <Text
+                      size={13}
+                      style={row.item.lengthMinutes == null ? styles.none : styles.secondary}
+                    >
+                      {lastsOf(row.item, t)}
+                    </Text>
+                  </View>
                 </View>
-                <View style={styles.grow}>
-                  <ItemLine row={row} />
-                  <Text
-                    size={13}
-                    style={row.item.lengthMinutes == null ? styles.none : styles.secondary}
-                  >
-                    {lastsOf(row.item, t)}
-                  </Text>
-                </View>
-              </View>
-            ))
+              ),
+            )
           )}
+        </View>
+      )}
+      {large && over.length > 0 && (
+        <View style={styles.card} testID="run.over">
+          <Text size={13} weight="semibold" style={styles.secondary}>
+            {upper('runView.over')}
+          </Text>
+          {over.map((row) => (
+            <LargeRow key={row.item.id} row={row} erased={act.erased} />
+          ))}
         </View>
       )}
     </>
@@ -767,6 +977,7 @@ const styles = StyleSheet.create({
   none: { color: tokens.colorInkSecondary, fontStyle: 'italic' },
   num: { fontVariant: ['tabular-nums'] },
   grow: { flex: 1, minWidth: 0 },
+  stack: { flexDirection: 'column', alignItems: 'flex-start' },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   clock: {
     flexDirection: 'row',
@@ -869,6 +1080,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: tokens.radiusPill,
   },
+  segmentsStacked: { flexDirection: 'column', borderRadius: tokens.radiusCardPhone },
+  segmentStacked: {
+    flex: 0,
+    paddingHorizontal: tokens.spaceMd,
+    paddingVertical: tokens.spaceSm,
+    borderRadius: tokens.radiusCardPhone,
+  },
   segmentOn: { backgroundColor: tokens.colorCard },
   thenRow: {
     flexDirection: 'row',
@@ -878,6 +1096,13 @@ const styles = StyleSheet.create({
     borderTopColor: tokens.colorBorder,
   },
   thenTime: { width: 112 },
+  largeRow: {
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceMd,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
+  answer: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   nowItem: { gap: tokens.spaceMd },
   nowAlso: {
     paddingTop: tokens.spaceMd,
