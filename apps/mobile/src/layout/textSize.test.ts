@@ -18,6 +18,7 @@ import {
   fitWordsAt,
   lineFromLetters,
   scaledLineHeight,
+  stacksOnTablet,
   textLineHeight,
   wholePixelRoom,
   besideGlyph,
@@ -894,5 +895,19 @@ describe('textLineHeight, the line a Text draws with (sc-145604)', () => {
       wholeLineHeight(15, 30),
     );
     expect(textLineHeight('android', 2, label)).toBeUndefined();
+  });
+});
+
+describe('the run view on a tablet at large text sizes (sc-210940)', () => {
+  it('keeps the table to the largest ordinary size, and stacks from the first accessibility size', () => {
+    expect(stacksOnTablet('ios', 1.353)).toBe(false);
+    expect(stacksOnTablet('ios', 1.786)).toBe(true);
+    expect(stacksOnTablet('ios', 3.571)).toBe(true);
+  });
+
+  it('keeps the table up to 130% on Android, and stacks above it', () => {
+    expect(stacksOnTablet('android', Math.fround(1.3))).toBe(false);
+    expect(stacksOnTablet('android', 1.5)).toBe(true);
+    expect(stacksOnTablet('android', 2)).toBe(true);
   });
 });

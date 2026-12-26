@@ -17,6 +17,7 @@
 }
 
 .rv-track {
+  container: rv-track / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--spaceMd);
@@ -263,12 +264,8 @@
   font: var(--typeSmall);
 }
 
-/* sc-32279: at 320 px each item is a block of its own, the Mark button beside its start, so nothing scrolls sideways. */
-@media (width <= 40rem) {
-  .rv-track {
-    padding: var(--spaceLg);
-  }
-
+/* sc-206777: where the fixed columns leave Item too little room, each item is a block, its name beside its start and its owner under the name. */
+@container rv-track (width < 46rem) {
   .rv-table,
   .rv-table tbody {
     display: block;
@@ -286,11 +283,9 @@
   .rv-row {
     display: grid;
     grid-template-areas:
-      'starts act'
-      'lasts act'
-      'item item'
-      'owner owner';
-    grid-template-columns: minmax(0, 1fr) auto;
+      'starts item act'
+      'lasts owner act';
+    grid-template-columns: 144px minmax(0, 1fr) auto;
     gap: var(--spaceXxs) var(--spaceMd);
     padding: var(--spaceMd) var(--spaceSm);
     border-bottom: 1px solid var(--colorBorder);
@@ -321,7 +316,6 @@
 
   .rv-row .rv-item {
     grid-area: item;
-    margin-top: var(--spaceXs);
   }
 
   .rv-row .rv-owner {
@@ -331,5 +325,41 @@
   .rv-row .rv-act-col {
     grid-area: act;
     align-self: start;
+  }
+}
+
+/* sc-210545: under 24rem a block leaves the name too little room for a whole word, so it stacks as at 320 px. */
+@container rv-track (width < 24rem) {
+  .rv-row {
+    grid-template-areas:
+      'starts act'
+      'lasts act'
+      'item item'
+      'owner owner';
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .rv-row .rv-item {
+    margin-top: var(--spaceXs);
+  }
+}
+
+/* sc-32279: at 320 px the name and the owner go under the times, the Mark button beside its start, so nothing scrolls sideways. */
+@media (width <= 40rem) {
+  .rv-track {
+    padding: var(--spaceLg);
+  }
+
+  .rv-row {
+    grid-template-areas:
+      'starts act'
+      'lasts act'
+      'item item'
+      'owner owner';
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .rv-row .rv-item {
+    margin-top: var(--spaceXs);
   }
 }

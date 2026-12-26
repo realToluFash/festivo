@@ -35,6 +35,10 @@ vi.mock('./PushedTop.tsx', () => ({
   PushedTitle: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('./ReadOut.tsx', () => ({ useReadOut: vi.fn() }));
+vi.mock('./Screen.tsx', async () => ({
+  ScreenScroll: (await import('react')).createContext(null),
+}));
+vi.mock('./screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 
 const item = (over: Partial<ScheduleItem>): ScheduleItem => ({
   id: 'i',

@@ -69,6 +69,7 @@ import { scheduleAt } from './schedule.ts';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
+import '../routes/app/events/runArea.css';
 import './runView.css';
 import './night.css';
 
