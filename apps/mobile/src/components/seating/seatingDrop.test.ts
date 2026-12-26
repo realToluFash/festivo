@@ -53,6 +53,7 @@ const seen = vi.hoisted(() => ({
   fontScale: 1,
   widths: {} as Record<string, number>,
   wordWidth: 0,
+  captionMeasured: true,
   boxes: null as Record<string, { y: number; height: number }> | null,
   scrolled: vi.fn(),
   keyboardCover: 0,
@@ -222,7 +223,19 @@ vi.mock('../keyboardWatch.ts', () => ({
     measure: () => undefined,
   }),
 }));
-vi.mock('../Text.tsx', () => ({ Text: host(), TitleCap: createContext(null) }));
+vi.mock('../Text.tsx', () => ({
+  Text: (props: Props) => {
+    const onLayout = props.onLayout as ((event: unknown) => void) | undefined;
+    useEffect(() => {
+      if (props.testID === 'seating.captionSizer' && seen.captionMeasured)
+        onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 141.4, height: 17.6 } } });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the view is laid out
+    }, []);
+
+    return host()(props);
+  },
+  TitleCap: createContext(null),
+}));
 vi.mock('../Title.tsx', () => ({
   BodyTitle: host(),
   MeasuredWords: ({ onWidth }: { onWidth: (word: string, width: number) => void }) => {
@@ -480,6 +493,7 @@ beforeEach(() => {
   seen.fontScale = 1;
   seen.widths = FITS;
   seen.wordWidth = 0;
+  seen.captionMeasured = true;
   seen.boxes = null;
   seen.keyboardCover = 0;
   seen.keyboardRoom = null;
@@ -791,6 +805,17 @@ describe('the room’s name and dimensions beside Print (sc-208108)', () => {
     expect(captionDrawn().row).toEqual({ w: 142, h: 18 });
     expect(viewDrawn()).toEqual(fitRoom({ w: 800, h: 600 }, plan, padFor(18)));
     expect(viewDrawn()).not.toEqual(before);
+  });
+
+  it('is measured before the room is first drawn, so the room opens at one size', async () => {
+    seen.captionMeasured = false;
+    drawn.delete('room');
+    await open('tabletLandscape', plan);
+    await laid('seating.viewsBox', 16, 270, 56);
+    await laid('seating.printBox', 313, 90, 48);
+    expect(drawn.has('room')).toBe(false);
+    await laid('seating.captionSizer', 0, 141.4, 17.6);
+    expect(viewDrawn()).toEqual(fitRoom({ w: 800, h: 600 }, plan, padFor(18)));
   });
 
   it('stays between the tools where it fits there whole', async () => {

@@ -987,15 +987,17 @@ function RoomPlan({
   const roomKey = `${plan.id}.${plan.widthCm}.${plan.lengthCm}`;
   const fitted = useRef<{ key: string; pad: Pad; view: RoomView } | null>(null);
 
+  const captionMeasured = out || captionSize != null;
+
   useEffect(() => {
-    if (box == null) return;
+    if (box == null || !captionMeasured) return;
     const last = fitted.current;
     const unmoved = last != null && last.view === view;
     if (view != null && last?.key === roomKey && (last.pad === pad || !unmoved)) return;
     const next = fitRoom(box, plan, pad);
     fitted.current = { key: roomKey, pad, view: next };
     setView(next);
-  }, [box, roomKey, plan, view, pad]);
+  }, [box, captionMeasured, roomKey, plan, view, pad]);
 
   const touch = useMemo(
     () => ({

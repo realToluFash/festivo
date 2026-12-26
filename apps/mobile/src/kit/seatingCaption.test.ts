@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { tokens } from '../theme/tokens.ts';
-import { PAD_UNDER_TOOLS, fitRoom } from './seatingRoom.ts';
+import { PAD_UNDER_TOOLS, SMALLEST_SCALE, fitRoom } from './seatingRoom.ts';
 import { CAPTION_ROW, besideLeft, captionOnRow, padFor, rowPlace } from './seatingCaption.ts';
 
 const TOOLS_HEIGHT = 56;
@@ -10,6 +10,9 @@ const CAPTION = { w: 142, h: 18 };
 /** The drawing on a 2560 × 1600 tablet on its side, at density 420 and at 320. */
 const DENSE = { w: 412, h: 487, viewsEnd: 286, printStart: 313 };
 const ROOMY = { w: 717, h: 679, viewsEnd: 285, printStart: 617 };
+/** DENSE's drawing as QA measured it with the text above it, in English and in Portuguese (#211026). */
+const ENGLISH_H = 374;
+const PORTUGUESE_H = 354;
 const ROOMS = [
   { widthCm: 2000, lengthCm: 1500 },
   { widthCm: 1500, lengthCm: 1500 },
@@ -59,13 +62,47 @@ describe('the room caption and Print (sc-208108)', () => {
     },
   );
 
-  it('holds the caption on its card over the wall of a room too long to fit at the smallest scale', () => {
-    const v = fitRoom(DENSE, { widthCm: 1000, lengthCm: 3000 }, padFor(CAPTION.h));
-    const at = rowPlace(CAPTION, v, DENSE.w, null);
+  it.each([
+    { h: ENGLISH_H, widthCm: 2000, lengthCm: 1500 },
+    { h: PORTUGUESE_H, widthCm: 2000, lengthCm: 1500 },
+    { h: ENGLISH_H, widthCm: 2400, lengthCm: 1800 },
+    { h: PORTUGUESE_H, widthCm: 2400, lengthCm: 1800 },
+  ])(
+    'opens $widthCm × $lengthCm at 25% or more with the caption above the wall in a drawing $h high',
+    ({ h, ...room }) => {
+      const pad = padFor(CAPTION.h);
+      const v = fitRoom({ w: DENSE.w, h }, room, pad);
 
-    expect(at.over).toBe(true);
-    expect(at.top).toBe(CAPTION_ROW);
-    expect(at.top).toBeGreaterThan(v.oy);
+      expect(v.s).toBeGreaterThanOrEqual(SMALLEST_SCALE);
+      expect(v.oy).toBeCloseTo(pad[0]);
+      expect(v.oy + room.lengthCm * v.s).toBeLessThanOrEqual(h);
+      expect(rowPlace(CAPTION, v, DENSE.w, null).over).toBe(false);
+    },
+  );
+
+  it.each([ENGLISH_H, PORTUGUESE_H])(
+    'holds the caption on its card over the wall of a room too long for a drawing %d high',
+    (h) => {
+      const v = fitRoom({ w: DENSE.w, h }, { widthCm: 1000, lengthCm: 3000 }, padFor(CAPTION.h));
+      const at = rowPlace(CAPTION, v, DENSE.w, null);
+
+      expect(at.over).toBe(true);
+      expect(at.top).toBe(CAPTION_ROW);
+      expect(at.top).toBeGreaterThan(v.oy);
+    },
+  );
+
+  it('slides a longer room up to the centre with no jump', () => {
+    const pad = padFor(CAPTION.h);
+    const box = { w: DENSE.w, h: ENGLISH_H };
+    const at = (lengthCm: number) => fitRoom(box, { widthCm: 1000, lengthCm }, pad).oy;
+    const step = 10 * SMALLEST_SCALE;
+
+    for (let cm = 1600; cm < 3600; cm += 10) {
+      expect(at(cm) - at(cm + 10), `${cm} cm`).toBeGreaterThanOrEqual(0);
+      expect(at(cm) - at(cm + 10), `${cm} cm`).toBeLessThanOrEqual(step + 1e-9);
+    }
+    expect(at(3600)).toBeCloseTo((pad[0] + ENGLISH_H - pad[2] - 3600 * SMALLEST_SCALE) / 2);
   });
 
   it('opens a room limited by its height with no card, however the height rounds', () => {
