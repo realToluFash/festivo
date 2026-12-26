@@ -36,6 +36,7 @@ import { followReadingAgain } from '../followTopic.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import type { LayoutKind } from '../layout/classify.ts';
+import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Glyph as KitGlyph } from './Glyph.tsx';
@@ -221,6 +222,7 @@ function Loaded({
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const phone = kind === 'phone';
+  const { width } = useLayout();
 
   useReadOut(views.map((view) => trackSaid(view, erased, t)).join('. '), {
     quietAtMount: true,
@@ -295,7 +297,12 @@ function Loaded({
         <PhoneTrack views={views} trackKey={trackKey} onTrack={setTrackKey} act={act} />
       ) : (
         views.map((view) => (
-          <TabletTrack key={view.key} view={view} narrow={kind === 'tabletPortrait'} act={act} />
+          <TabletTrack
+            key={view.key}
+            view={view}
+            ownerUnder={manage && width < OWNER_BESIDE_MIN_WIDTH}
+            act={act}
+          />
         ))
       )}
     </View>
@@ -398,15 +405,23 @@ function TrackTop({ view, erased }: { view: TrackView; erased: boolean }) {
   );
 }
 
-function TabletTrack({ view, narrow, act }: { view: TrackView; narrow: boolean; act: ActProps }) {
+function TabletTrack({
+  view,
+  ownerUnder,
+  act,
+}: {
+  view: TrackView;
+  ownerUnder: boolean;
+  act: ActProps;
+}) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const columns = [
     t('runView.starts'),
     t('runView.lasts'),
     t('runView.item'),
-    t(act.erased ? 'runView.role' : 'runView.owner'),
-  ] as const;
+    ...(ownerUnder ? [] : [t(act.erased ? 'runView.role' : 'runView.owner')]),
+  ];
 
   return (
     <View style={styles.card}>
@@ -422,11 +437,7 @@ function TabletTrack({ view, narrow, act }: { view: TrackView; narrow: boolean; 
             accessible={false}
             size={12}
             weight="semibold"
-            style={[
-              styles.secondary,
-              COLUMN[index] ?? styles.grow,
-              narrow && index === 3 && styles.ownerNarrow,
-            ]}
+            style={[styles.secondary, COLUMN[index] ?? styles.grow]}
           >
             {column}
           </Text>
@@ -434,7 +445,7 @@ function TabletTrack({ view, narrow, act }: { view: TrackView; narrow: boolean; 
         {act.manage && <View style={styles.actCol} />}
       </View>
       {view.track.rows.map((row) => (
-        <TableRow key={row.item.id} row={row} narrow={narrow} act={act} />
+        <TableRow key={row.item.id} row={row} ownerUnder={ownerUnder} act={act} />
       ))}
       {(!act.erased || view.track.figure.kind === 'done') && (
         <Text size={14} style={[styles.secondary, styles.nextLine]}>
@@ -452,9 +463,19 @@ function lastsOf(item: RunItem, t: TFunction): string {
     : t('runView.minutes', { count: item.lengthMinutes });
 }
 
-function TableRow({ row, narrow, act }: { row: RunRow<RunItem>; narrow: boolean; act: ActProps }) {
+function TableRow({
+  row,
+  ownerUnder,
+  act,
+}: {
+  row: RunRow<RunItem>;
+  ownerUnder: boolean;
+  act: ActProps;
+}) {
   const { t } = useTranslation();
   const { item, phase } = row;
+  const owner = ownerOf(item, act.erased, t);
+  const unowned = !act.erased && item.ownerName == null;
 
   return (
     <View style={[styles.row, phase === 'now' && styles.rowNow]}>
@@ -477,20 +498,22 @@ function TableRow({ row, narrow, act }: { row: RunRow<RunItem>; narrow: boolean;
             {t('runView.startedBefore', { title: row.startedBefore.title })}
           </Text>
         )}
+        {ownerUnder && owner != null && (
+          <Text size={14} style={unowned ? styles.none : styles.secondary}>
+            {owner}
+          </Text>
+        )}
       </View>
-      <Text
-        size={14}
-        style={[
-          styles.ownerCol,
-          narrow && styles.ownerNarrow,
-          !act.erased && item.ownerName == null && styles.none,
-        ]}
-      >
-        {ownerOf(item, act.erased, t)}
-      </Text>
+      {!ownerUnder && (
+        <Text size={14} style={[styles.ownerCol, unowned && styles.none]}>
+          {owner}
+        </Text>
+      )}
       {act.manage && (
         <View style={styles.actCol}>
-          <Act row={row} act={act} />
+          <View>
+            <Act row={row} act={act} room={ACT_WIDTH} />
+          </View>
         </View>
       )}
     </View>
@@ -576,7 +599,7 @@ function ItemLine({ row }: { row: RunRow<RunItem> }) {
   );
 }
 
-function Act({ row, act }: { row: RunRow<RunItem>; act: ActProps }) {
+function Act({ row, act, room }: { row: RunRow<RunItem>; act: ActProps; room?: number }) {
   const { t } = useTranslation();
   const { item, phase } = row;
 
@@ -587,6 +610,7 @@ function Act({ row, act }: { row: RunRow<RunItem>; act: ActProps }) {
         label={t('runView.start')}
         accessibilityLabel={t('runView.startNamed', { title: item.title })}
         off={act.busy === item.id}
+        room={room}
         onPress={() => act.onMark(item, 'start')}
         testID={`run.start.${item.id}`}
       />
@@ -759,6 +783,12 @@ function PhoneTrack({
   );
 }
 
+/** Holds Commencer, the widest Start, whole at the largest text below the accessibility sizes. */
+const ACT_WIDTH = 148;
+
+/** An iPad mini on its side: any narrower, and the owner's column beside the buttons leaves titles too little room. */
+const OWNER_BESIDE_MIN_WIDTH = 1133;
+
 const styles = StyleSheet.create({
   body: { gap: tokens.spaceLg },
   accentText: { color: tokens.colorAccentText },
@@ -831,11 +861,10 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.colorBorder,
   },
   rowNow: { backgroundColor: tokens.colorAccentTint, borderRadius: tokens.radiusSmall },
-  startsCol: { width: 144 },
+  startsCol: { width: 160 },
   lastsCol: { width: 104 },
   ownerCol: { width: 150 },
-  ownerNarrow: { width: 112 },
-  actCol: { width: 104, alignItems: 'flex-end' },
+  actCol: { width: ACT_WIDTH, alignItems: 'flex-end' },
   itemLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   tag: {
     flexDirection: 'row',
