@@ -357,7 +357,7 @@ final class StaffRosterTest extends ApiTestCase
             self::assertCount(1, $entries, $action);
             self::assertSame($kunle['id'], $entries[0]->getSubjectId()->toRfc4122());
             self::assertSame($this->owner->getId()->toRfc4122(), $entries[0]->getActorId()?->toRfc4122());
-            self::assertSame([], $entries[0]->getChanges());
+            self::assertSame(StaffRoster::ADDED === $action ? ['source' => [null, 'typed']] : [], $entries[0]->getChanges());
         }
     }
 

@@ -49,6 +49,10 @@ export function handoffPage(pathname: string): HandoffPage | null {
   if (roster != null)
     return { kind: 'event', eventId: roster, area: 'staff', needs: PAGE_NEEDS.staff };
 
+  const pasting = matchPath('/app/events/:eventId/staff/roster/paste', pathname)?.params.eventId;
+  if (pasting != null)
+    return { kind: 'event', eventId: pasting, area: 'staff', needs: 'staff.manage' };
+
   const importing = matchPath('/app/events/:eventId/guests/import', pathname)?.params.eventId;
   if (importing != null)
     return { kind: 'event', eventId: importing, area: 'guests', needs: 'guests.manage' };

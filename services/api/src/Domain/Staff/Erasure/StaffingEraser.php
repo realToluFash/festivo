@@ -131,6 +131,7 @@ final readonly class StaffingEraser
 
         $run('DELETE FROM shift_attendances a USING staff_shifts s, staff_jobs j WHERE s.id = a.shift_id AND j.id = s.job_id AND j.event_id IN (:events)');
         $run('DELETE FROM staff_rates WHERE event_id IN (:events)');
+        $run('DELETE FROM staff_batches WHERE event_id IN (:events)');
         $run('DELETE FROM staff_members WHERE event_id IN (:events)');
         $run('DELETE FROM phone_sign_ins WHERE door_code_id IN (SELECT id FROM door_codes WHERE event_id IN (:events))');
         $run('DELETE FROM door_code_redemptions WHERE door_code_id IN (SELECT id FROM door_codes WHERE event_id IN (:events))');

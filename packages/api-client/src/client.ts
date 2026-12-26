@@ -266,6 +266,7 @@ import {
 import { type SeatingNumbers, asSeatingNumbers } from './seatingPresence.ts';
 import {
   type StaffAnswer,
+  type StaffBatchPerson,
   type StaffDetails,
   type ShiftDetails,
   type StaffAccess,
@@ -5418,6 +5419,38 @@ export class ApiClient {
   /** Refused `validation_failed` on each field, and 409 `staff_number_shared` naming `sharedWith` until `allowShared`. */
   async addStaff(eventId: string, details: StaffDetails): Promise<StaffAnswer> {
     return this.staffAnswerOf(await this.post<unknown>(this.staffPath(eventId), details));
+  }
+
+  /** Everyone or nobody (sc-209812), up to STAFF_BATCH_MAXIMUM, answering how many: `validation_failed` under `people.<n>.<field>`, n from 0, then 409 `staff_batch_changed`, whose `roster` `asStaffPlan` reads. The same `key` after a lost answer adds nobody twice. */
+  async addStaffBatch(
+    eventId: string,
+    people: readonly StaffBatchPerson[],
+    key: string,
+  ): Promise<number> {
+    const body = await this.post<{ added?: unknown }>(
+      `${this.staffPath(eventId)}/batch`,
+      { people },
+      { headers: { 'Idempotency-Key': key } },
+    );
+
+    return typeof body?.added === 'number' ? body.added : people.length;
+  }
+
+  /** The member each contact would link to if added, by name, in the order sent; null for nobody (sc-209812). Mobiles in E.164. */
+  async staffMemberMatches(
+    eventId: string,
+    people: readonly { mobile: string | null; email: string | null }[],
+  ): Promise<(string | null)[]> {
+    const body = await this.post<{ members?: unknown }>(
+      `${this.staffPath(eventId)}/member-matches`,
+      { people },
+    );
+    const members: readonly unknown[] = Array.isArray(body?.members) ? body.members : [];
+
+    return people.map((_, at) => {
+      const name = members[at];
+      return typeof name === 'string' ? name : null;
+    });
   }
 
   /** As `addStaff`, asking only when the number changed; `mobile` and `email` are ignored once erased. */

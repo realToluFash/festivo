@@ -4796,3 +4796,47 @@ describe('a phone code no text can follow (sc-201615)', () => {
     ]);
   });
 });
+
+describe('a crew list onto the roster (sc-209812)', () => {
+  function client(answer: unknown, status = 201) {
+    const sent: { url: string; body: unknown; key: string | null }[] = [];
+    const api = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      tokens: store('live', null),
+      fetch: async (url, init) => {
+        sent.push({
+          url: String(url),
+          body: JSON.parse(String(init?.body)),
+          key: new Headers(init?.headers).get('Idempotency-Key'),
+        });
+        return new Response(JSON.stringify(answer), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+
+    return { api, sent };
+  }
+
+  test('sends everyone with the press’s key, and answers how many were added', async () => {
+    const { api, sent } = client({ added: 2 });
+    const people = [{ fullName: 'Ada Obi' }, { fullName: 'Ben Carter', sharedWith: ['s1'] }];
+
+    expect(await api.addStaffBatch('e1', people, 'press-1')).toBe(2);
+    expect(sent).toEqual([
+      { url: 'http://api.test/api/events/e1/staff/batch', body: { people }, key: 'press-1' },
+    ]);
+  });
+
+  test('answers a member’s name for each contact, and null for anything else', async () => {
+    const people = [
+      { mobile: '+2348031110042', email: null },
+      { mobile: null, email: 'ada@ire.events' },
+      { mobile: null, email: 'ben@ire.events' },
+    ];
+    const { api } = client({ members: ['Amara Obi', null] }, 200);
+
+    expect(await api.staffMemberMatches('e1', people)).toEqual(['Amara Obi', null, null]);
+  });
+});

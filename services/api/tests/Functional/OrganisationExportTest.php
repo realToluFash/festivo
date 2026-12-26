@@ -269,6 +269,7 @@ final class OrganisationExportTest extends ApiTestCase
         'service_trays' => "the night's service as it ran: its working state, like the run of show's presses",
         'scheduled_notifications' => "notifications: one person's, or deliveries",
         'schema_probes' => "Soirely's own records",
+        'staff_batches' => "a list's key and how many it added, kept 24 hours so a retried list adds nobody twice; the people it added are on the roster (sc-209812)",
         'staff_link_tokens' => 'a link that opens without signing in',
         'sign_in_proofs' => "sign-in credentials (sc-611's rule)",
         'passkey_challenges' => "sign-in credentials (sc-611's rule)",

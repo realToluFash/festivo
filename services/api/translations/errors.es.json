@@ -230,6 +230,7 @@
     "item_not_run_out": "Ese elemento no está agotado.",
     "item_not_for_guest": "Una indicación registrada para este invitado descarta ese elemento.",
     "staff_shift_started": "Este turno ya ha empezado.",
+    "staff_batch_changed": "No se ha añadido a nadie: la lista del personal ha cambiado.",
     "staffing_erased": "Se eliminaron los datos del personal de este evento.",
     "billing_manage_required": "Necesita gestionar la facturación en ambas organizaciones para hacer esto.",
     "already_on_account": "Esta organización ya está en una cuenta de facturación o en proceso de unirse a una.",

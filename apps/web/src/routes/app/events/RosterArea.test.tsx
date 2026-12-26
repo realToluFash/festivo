@@ -503,9 +503,10 @@ describe('The Roster on the Staff page (sc-3906)', () => {
       const reachable = [...document.querySelectorAll<HTMLElement>('button, [tabindex="0"]')];
       expect(reachable[reachable.indexOf(frame) + 1]).toBe(first);
       if (permissions === OWNER_PERMISSIONS) {
-        expect(reachable[reachable.indexOf(frame) - 1]).toBe(
+        expect(reachable.slice(reachable.indexOf(frame) - 2, reachable.indexOf(frame))).toEqual([
           screen.getByRole('button', { name: 'Add a person' }),
-        );
+          screen.getByRole('button', { name: 'Paste a list' }),
+        ]);
       }
     },
   );

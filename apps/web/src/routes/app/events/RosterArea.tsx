@@ -27,7 +27,7 @@ import {
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { ConfirmDialog } from '../../../components/ConfirmDialog.tsx';
@@ -49,6 +49,7 @@ import { codeChoice, phoneProblemMessage } from '../../../phoneProblem.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { FieldWrong } from './GuestFields.tsx';
 import { useHubTopics } from './useHubTopics.ts';
+import { rosterArrival } from './rosterArrival.ts';
 import { useStartingCountry } from './useStartingCountry.ts';
 import { SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
@@ -228,6 +229,8 @@ export function RosterArea({
   const [attempt, setAttempt] = useState(0);
   const answeredAgain = useAnsweredAgain();
   const erased = load.kind === 'loaded' && load.plan.erased === true;
+  const location = useLocation();
+  const navigate = useNavigate();
 
   usePageTitle(pageTitle(t, [t('roster.title'), event.name]));
 
@@ -244,6 +247,12 @@ export function RosterArea({
     };
   }, [event.id, attempt, answeredAgain]);
   useKeptAsShown(keptKeys.staff(event.id), load.kind === 'loaded' ? load.plan : null);
+
+  useEffect(() => {
+    if (!erased || rosterArrival(location.state) == null) return;
+    focusWhenFree(() => document.getElementById(STAFFING_ERASED));
+    void navigate({ pathname: location.pathname }, { replace: true, state: null });
+  }, [erased, location, navigate]);
 
   /** The page behind a refused save is out of date: what stands now takes its place. */
   async function closeRefused() {
@@ -402,6 +411,26 @@ function Roster({
   const halt = useMessagesStop();
   const [stopRefused, setStopRefused] = useState<{ at: string; presses: number } | null>(null);
   const focusAfter = useRef<string | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  function say(lines: string[]) {
+    setBar(lines);
+    announce(lines.join(' '));
+  }
+
+  function announce(text: string) {
+    setLive((was) => ({ text, said: was.said + 1 }));
+  }
+
+  useEffect(() => {
+    const pasted = rosterArrival(location.state);
+    if (pasted == null) return;
+    focusAfter.current = 'rs-paste';
+    if (pasted > 0) window.setTimeout(() => say([t('rosterPaste.added', { count: pasted })]), 0);
+    void navigate({ pathname: location.pathname }, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each arrival, which its own navigation clears.
+  }, [location]);
 
   useEffect(() => {
     if (focusAfter.current == null) return;
@@ -455,13 +484,8 @@ function Roster({
   const contact = editing == null || !editing.contactsErased;
   const lit = opened?.id ?? null;
 
-  function say(lines: string[]) {
-    setBar(lines);
-    announce(lines.join(' '));
-  }
-
-  function announce(text: string) {
-    setLive((was) => ({ text, said: was.said + 1 }));
+  function pasteList() {
+    void navigate(`/app/events/${encodeURIComponent(event.id)}/staff/roster/paste`);
   }
 
   function relinked(entry: StaffEntry) {
@@ -860,6 +884,12 @@ function Roster({
                     {t('roster.add')}
                   </button>
                 )}
+                {manage && !saveRefused && staff.length > 0 && (
+                  <button id="rs-paste" type="button" className="desk-text" onClick={pasteList}>
+                    <Glyph name="clipboard" size={17} weight={2.3} />
+                    {t('rosterPaste.title')}
+                  </button>
+                )}
               </div>
               {stopRefused?.at === 'all' && stopWords != null && (
                 <StoppedRefusal
@@ -875,14 +905,24 @@ function Roster({
                   <p className="rs-empty-title">{t('roster.empty')}</p>
                   <p className="mn-sub">{t('roster.emptySub')}</p>
                   {manage && !saveRefused && (
-                    <button
-                      id="rs-add"
-                      type="button"
-                      className="gs-pill is-primary"
-                      onClick={() => open({ kind: 'add' })}
-                    >
-                      {t('roster.add')}
-                    </button>
+                    <div className="rs-empty-acts">
+                      <button
+                        id="rs-add"
+                        type="button"
+                        className="gs-pill is-primary"
+                        onClick={() => open({ kind: 'add' })}
+                      >
+                        {t('roster.add')}
+                      </button>
+                      <button
+                        id="rs-paste"
+                        type="button"
+                        className="gs-pill is-secondary"
+                        onClick={pasteList}
+                      >
+                        {t('rosterPaste.title')}
+                      </button>
+                    </div>
                   )}
                 </div>
               ) : (

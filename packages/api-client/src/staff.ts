@@ -341,6 +341,14 @@ export interface StaffDetails {
   allowShared?: boolean;
 }
 
+/** One reviewed row of a pasted list (sc-209812): `sharedWith` the roster entries, and `allowShared` the batch's other rows, confirmed as sharing the number. */
+export interface StaffBatchPerson extends StaffDetails {
+  sharedWith?: string[];
+}
+
+/** The API's StaffBatchRules::PEOPLE_MAXIMUM. */
+export const STAFF_BATCH_MAXIMUM = 200;
+
 /** Times are wall-clock in the event's zone, `2026-11-07T16:00`. */
 export interface ShiftDetails {
   startsAt: string;

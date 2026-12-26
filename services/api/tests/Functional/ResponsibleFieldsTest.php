@@ -84,6 +84,7 @@ use App\Entity\SignInProof;
 use App\Entity\SsoAttempt;
 use App\Entity\SsoHandoff;
 use App\Entity\SsoProvider;
+use App\Entity\StaffBatch;
 use App\Entity\StaffLinkText;
 use App\Entity\StaffMember;
 use App\Entity\StaffRate;
@@ -222,6 +223,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         StaffMember::class . '::account' => self::ROSTER,
         StaffMember::class . '::briefCopyBy' => self::HISTORY,
         StaffMember::class . '::linkBy' => self::HISTORY,
+        StaffBatch::class . '::addedBy' => self::HISTORY,
         StaffLinkText::class . '::beforeBy' => self::HISTORY,
         StaffLinkText::class . '::sentBy' => self::HISTORY,
         StaffMember::class . '::member' => self::ROSTER,

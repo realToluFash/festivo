@@ -230,6 +230,7 @@
     "item_not_run_out": "That item isn't run out.",
     "item_not_for_guest": "A flag recorded for this guest rules that item out.",
     "staff_shift_started": "This shift has already started.",
+    "staff_batch_changed": "Nobody was added: the roster has changed.",
     "staffing_erased": "This event’s staff details were erased.",
     "billing_manage_required": "You need to manage billing in both organisations to do this.",
     "already_on_account": "This organisation is already on or joining a billing account.",
