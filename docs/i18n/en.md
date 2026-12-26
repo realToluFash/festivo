@@ -66,6 +66,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Tablet Run view** (sc-211374). “Done and skipped” uses the item statuses.
+  For an item that never started, use “Planned {{planned}} · {{lasts}}”. A
+  Start or Finish confirmation puts the full item title first, then “started”
+  or “finished” and the time saved for the action.
+
 - **Kitchen sheet recovery** (sc-209123). Use “This copy was not saved.” only
   for a confirmed result, including when somebody gave the kitchen another copy.
   The closed-attempt API message starts with the same sentence and explains how
