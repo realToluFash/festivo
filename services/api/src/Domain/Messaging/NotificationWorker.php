@@ -89,6 +89,8 @@ final class NotificationWorker implements StopsReleasedInterface
 
     public const string NUMBER_ERASED = 'its number was erased';
 
+    public const string STAFFING_ERASED = 'the event\'s staffing was erased';
+
     /** A text or a WhatsApp message waiting for credits lapses after this, or when its event starts (sc-3946). */
     public const string CREDITS_WAIT = 'PT48H';
 
@@ -272,6 +274,12 @@ final class NotificationWorker implements StopsReleasedInterface
         $recipients = $resolver->resolve($audience, null === $after ? null : Uuid::fromString($after), self::CHUNK);
 
         $this->connection->transactional(function () use ($id, $type, $audience, $recipients, $eventId, $row, $now, $sendBy): void {
+            if ($this->staffingErased($audience, $eventId)) {
+                $this->finishScheduled($id, ScheduledNotificationStatus::Cancelled, self::STAFFING_ERASED);
+
+                return;
+            }
+
             if (!$this->lockPending($id)) {
                 return;
             }
@@ -497,7 +505,26 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
-        $this->writeDeliveries($scheduledId, $type, $audience, $resolver->resolve($audience, null, self::CHUNK), Type\nullable(Type\string())->coerce($row['event_id']), $payload, $this->clock->now(), self::sendBy($type, $row));
+        $eventId = Type\nullable(Type\string())->coerce($row['event_id']);
+        $recipients = $resolver->resolve($audience, null, self::CHUNK);
+
+        $this->connection->transactional(function () use ($scheduledId, $type, $audience, $recipients, $eventId, $payload, $row): void {
+            if (!$this->staffingErased($audience, $eventId)) {
+                $this->writeDeliveries($scheduledId, $type, $audience, $recipients, $eventId, $payload, $this->clock->now(), self::sendBy($type, $row));
+            }
+        });
+    }
+
+    /** Inside the transaction that writes deliveries, before any other lock and for every audience: the erasure locks the event and then the rows, so a fan-out that took its row first would deadlock with it (sc-210734), and a worker resolved before it is never written back after (sc-210718). */
+    private function staffingErased(Audience $audience, ?string $eventId): bool
+    {
+        if (null === $eventId) {
+            return false;
+        }
+
+        $erased = true === $this->connection->fetchOne('SELECT staffing_erased_at IS NOT NULL FROM events WHERE id = :id FOR KEY SHARE', ['id' => $eventId]);
+
+        return $erased && NotificationAudienceKind::Staff === $audience->kind;
     }
 
     private function sendNext(NotificationPriority $atMost): bool

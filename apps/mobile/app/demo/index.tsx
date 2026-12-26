@@ -122,6 +122,7 @@ import { NEXT_BOARDS, QUEUE_BOARDS } from '../../src/demo/queue/QueueBoards.ts';
 import { SERVICE_BOARDS, SERVICE_NEXT_BOARDS } from '../../src/demo/service/HowItsGoingBoards.ts';
 import { REQUEST_BOARDS } from '../../src/demo/service/RequestsBoards.ts';
 import { ROOM_BOARDS } from '../../src/demo/service/ServiceRoomBoards.ts';
+import { SERVICE_BACK_BOARDS } from '../../src/demo/service/ServiceBackBoards.ts';
 import { FIRE_BOARDS } from '../../src/demo/service/ServiceFireBoards.ts';
 import { HSW_BOARDS } from '../../src/demo/service/HowServiceWentBoards.ts';
 import { WENT_ROW_BOARDS } from '../../src/demo/service/HowServiceWentRowBoards.ts';
@@ -3969,6 +3970,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Service · How it’s going (sc-34107) · phone from 320 px',
     boards: SERVICE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Service · ‹ Aperçu above the Service title, in French at the default and the largest Font size (sc-210803) · Android phone',
+    boards: SERVICE_BACK_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'Service · the waiter’s Next, a tray the lead paused or gave (sc-34107) · phone',

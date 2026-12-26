@@ -107,6 +107,28 @@ describe('the restore (sc-30204)', () => {
     expect(log.indexOf(' up -d --wait')).toBeGreaterThan(log.indexOf(pattern));
   });
 
+  it('erases who pressed from stored cards before the API serves (sc-210734)', () => {
+    const { status, calls } = restore(['postgres', 'api']);
+    const erase = calls.indexOf(
+      'php bin/console app:erase-run-of-show-card-links --no-interaction',
+    );
+
+    expect(status).toBe(0);
+    expect(erase).toBeGreaterThan(-1);
+    expect(calls.findIndex((call) => call.includes(' up -d --wait'))).toBeGreaterThan(erase);
+  });
+
+  it.each(['app:erase-run-of-show-card-links', 'app:replay-staffing-erasures'])(
+    'keeps the API closed when %s fails (sc-210734)',
+    (failing) => {
+      const { status, stderr, calls } = restore(['postgres', 'api'], { failing });
+
+      expect(status).not.toBe(0);
+      expect(stderr).toMatch(/The API stays closed/);
+      expect(calls.some((call) => call.includes(' up -d'))).toBe(false);
+    },
+  );
+
   it('deletes expired audit entries before the API serves (sc-206776)', () => {
     const { status, calls } = restore(['postgres', 'api']);
     const prune = calls.indexOf('php bin/console app:prune-audit-entries --no-interaction');

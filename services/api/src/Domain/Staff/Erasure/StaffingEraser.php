@@ -5,15 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Erasure;
 
 use App\AI\InteractionEraser;
-use App\Domain\Staff\Absence\ShiftAbsenceNotice;
+use App\Domain\RunOfShow\Card\RunOfShowCardEraser;
 use App\Domain\Staff\Http\StaffHoursSerialiser;
 use App\Entity\Event;
 use App\Entity\Organisation;
 use App\Enum\CostBasis;
 use App\Enum\LinkPurpose;
-use App\Enum\NotificationAudienceKind;
-use App\Enum\NotificationDeliveryStatus;
-use App\Enum\ScheduledNotificationStatus;
 use App\Locale\NameNormaliser;
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
@@ -23,24 +20,22 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Vec;
-use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
-/** Erases who worked an event (sc-206777): its roster, their hours, their pay, who came in by a door code, who its schedule names and who pressed it. The jobs, shifts, stations, schedule and audit log stay. */
+/** Erases who worked an event (sc-206777): its roster, their hours, their pay, who came in by a door code, who its schedule names, who pressed it with the links its stored cards keep to them (sc-210734), and whose account its staffing notices link to. The jobs, shifts, stations, schedule and audit log stay. */
 final readonly class StaffingEraser
 {
     /** SQL true of an event `e` with any of it still held. */
-    public const string LEFT_TO_ERASE = <<<'SQL'
-        (e.staffing_erased_at IS NULL AND (
-            EXISTS (SELECT 1 FROM staff_members m WHERE m.event_id = e.id)
+    public const string LEFT_TO_ERASE = '(e.staffing_erased_at IS NULL AND (' . StaffNoticeLinkEraser::LEFT_TO_ERASE . <<<'SQL'
+            OR EXISTS (SELECT 1 FROM staff_members m WHERE m.event_id = e.id)
             OR EXISTS (SELECT 1 FROM staff_rates r WHERE r.event_id = e.id)
             OR EXISTS (SELECT 1 FROM shift_attendances a JOIN staff_shifts s ON s.id = a.shift_id JOIN staff_jobs j ON j.id = s.job_id WHERE j.event_id = e.id)
             OR EXISTS (SELECT 1 FROM door_code_redemptions d JOIN door_codes c ON c.id = d.door_code_id WHERE c.event_id = e.id)
             OR EXISTS (SELECT 1 FROM event_people p WHERE p.event_id = e.id AND p.door_code_id IS NOT NULL)
             OR EXISTS (SELECT 1 FROM schedule_items i WHERE i.event_id = e.id AND i.owner_name IS NOT NULL)
             OR EXISTS (SELECT 1 FROM schedule_presses q WHERE q.event_id = e.id AND (q.pressed_by_id IS NOT NULL OR q.pressed_by_name IS NOT NULL))
-        ))
-        SQL;
+            OR
+        SQL . ' ' . RunOfShowCardEraser::LEFT_TO_ERASE . '))';
 
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -49,7 +44,8 @@ final readonly class StaffingEraser
         private StaffingRecords $staffingRecords,
         private InteractionEraser $interactionEraser,
         private ServiceAttributionEraser $serviceAttributionEraser,
-        private ClockInterface $clock,
+        private RunOfShowCardEraser $runOfShowCardEraser,
+        private StaffNoticeLinkEraser $staffNoticeLinkEraser,
     ) {
     }
 
@@ -127,24 +123,14 @@ final readonly class StaffingEraser
         }
 
         $events = ['events' => Vec\keys($kept)];
-        $now = ['now' => $this->clock->now()];
         $run = fn (string $sql, array $parameters = []): int|string => $this->connection->executeStatement(
             $sql,
             [...$events, ...$parameters],
-            ['events' => ArrayParameterType::STRING, 'now' => Types::DATETIME_IMMUTABLE],
+            ['events' => ArrayParameterType::STRING],
         );
 
         $run('DELETE FROM shift_attendances a USING staff_shifts s, staff_jobs j WHERE s.id = a.shift_id AND j.id = s.job_id AND j.event_id IN (:events)');
         $run('DELETE FROM staff_rates WHERE event_id IN (:events)');
-        $run(
-            <<<'SQL'
-                UPDATE notification_deliveries
-                SET    address = NULL, last_error = NULL,
-                       status = CASE WHEN finished_at IS NULL THEN :cancelled ELSE status END, finished_at = COALESCE(finished_at, :now)
-                WHERE  recipient_kind = :staff AND recipient_id IN (SELECT id FROM staff_members WHERE event_id IN (:events))
-                SQL,
-            [...$now, 'cancelled' => NotificationDeliveryStatus::Cancelled->value, 'staff' => NotificationAudienceKind::Staff->value],
-        );
         $run('DELETE FROM staff_members WHERE event_id IN (:events)');
         $run('DELETE FROM phone_sign_ins WHERE door_code_id IN (SELECT id FROM door_codes WHERE event_id IN (:events))');
         $run('DELETE FROM door_code_redemptions WHERE door_code_id IN (SELECT id FROM door_codes WHERE event_id IN (:events))');
@@ -153,13 +139,14 @@ final readonly class StaffingEraser
 
         $run('UPDATE schedule_items SET owner_name = NULL, changed_by_id = NULL WHERE event_id IN (:events)');
         $run('UPDATE schedule_presses SET pressed_by_id = NULL, pressed_by_name = NULL WHERE event_id IN (:events)');
+        $this->runOfShowCardEraser->wipe(Vec\keys($kept));
         $run('DELETE FROM event_links WHERE event_id IN (:events) AND purpose = :cues', ['cues' => LinkPurpose::Cues->value]);
 
         $staffLines = ['staffTime' => CostBasis::PerStaffHour->value];
         $run('UPDATE payer_parts SET value = 0 WHERE line_id IN (SELECT id FROM budget_lines WHERE event_id IN (:events) AND basis = :staffTime)', $staffLines);
         $run('UPDATE budget_lines SET client_price_minor = NULL WHERE event_id IN (:events) AND basis = :staffTime', $staffLines);
 
-        $this->forgetAbsenceNotices($run, $now);
+        $this->staffNoticeLinkEraser->wipe(Vec\keys($kept));
 
         foreach ($kept as $id => $minutes) {
             $this->interactionEraser->eraseForEvent(Uuid::fromString($id));
@@ -169,31 +156,5 @@ final readonly class StaffingEraser
                 ['at' => Types::DATETIME_IMMUTABLE],
             );
         }
-    }
-
-    /**
-     * @param callable(string, array<string, mixed>=): (int|string) $run
-     * @param array{now: DateTimeImmutable}                         $now
-     */
-    private function forgetAbsenceNotices(callable $run, array $now): void
-    {
-        $type = ['absence' => ShiftAbsenceNotice::NAME];
-
-        $run(
-            <<<'SQL'
-                UPDATE notification_deliveries SET status = :cancelled, finished_at = :now
-                WHERE  finished_at IS NULL AND scheduled_notification_id IN (SELECT id FROM scheduled_notifications WHERE event_id IN (:events) AND type = :absence)
-                SQL,
-            [...$type, ...$now, 'cancelled' => NotificationDeliveryStatus::Cancelled->value],
-        );
-        $run(
-            <<<'SQL'
-                UPDATE scheduled_notifications
-                SET    payload = payload - 'name',
-                       status = CASE WHEN finished_at IS NULL THEN :cancelled ELSE status END, finished_at = COALESCE(finished_at, :now)
-                WHERE  event_id IN (:events) AND type = :absence
-                SQL,
-            [...$type, ...$now, 'cancelled' => ScheduledNotificationStatus::Cancelled->value],
-        );
     }
 }

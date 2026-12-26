@@ -3,6 +3,8 @@
 export const HSW_STATES = [
   'populated',
   'staffErased',
+  'guestErased',
+  'guestAndStaffErased',
   'loading',
   'failed',
   'notFired',
@@ -22,6 +24,10 @@ export const HSW_STATE_WHAT: Record<HswState, string> = {
   populated: 'Ended after three of four courses: every card with its rows',
   staffErased:
     'The same night once staff names were erased (sc-207713): times with nobody named, and each section’s totals alone',
+  guestErased:
+    'The same night once guest details were erased (sc-210687): Flagged guests says so, and staff names stay',
+  guestAndStaffErased:
+    'The same night once guest details and staff names were both erased (sc-210687): each says so in its own place',
   loading: '“Working out how service went…” as a status, Download CSV unavailable',
   failed: '“How service went did not load.” as an alert, with Try again',
   notFired: 'Ended before any course was fired: Not fired and None, every empty line',
@@ -45,6 +51,7 @@ export const NONE = 'None';
 export const NOT_FIRED = 'Not fired';
 export const NOT_AGAIN = 'Not again';
 export const STAFF_GONE = 'Staff names were permanently erased.';
+export const GUESTS_GONE = 'Guest details were erased.';
 
 export const CARD = {
   courses: 'Courses',
@@ -247,6 +254,7 @@ export interface DeclinedRow {
 export interface Summary {
   /** The noticed run cleared who acted during service (sc-207713). */
   staffErased: boolean;
+  guestsErased: boolean;
   event: string;
   date: string;
   firstDay: string;
@@ -267,6 +275,7 @@ const min = (m: number, s = 0): number => m * 60 + s;
 
 const NIGHT: Summary = {
   staffErased: false,
+  guestsErased: false,
   event: 'Adaeze & Tunde’s wedding',
   date: 'Saturday, Nov 28',
   firstDay: '2026-11-28',
@@ -508,10 +517,18 @@ export function withStaffErased(s: Summary): Summary {
   };
 }
 
+export function withGuestsErased(s: Summary): Summary {
+  return { ...s, guestsErased: true, flags: [] };
+}
+
 export function summaryOf(state: HswState): Summary {
   switch (state) {
     case 'staffErased':
       return withStaffErased(NIGHT);
+    case 'guestErased':
+      return withGuestsErased(NIGHT);
+    case 'guestAndStaffErased':
+      return withGuestsErased(withStaffErased(NIGHT));
     case 'notFired':
       return {
         ...NIGHT,
@@ -756,6 +773,15 @@ export function nobodyLine(s: Summary, section: SectionRow): string | null {
 /** The sections' note is about each person's figures, which go with the names. */
 export function sectionsNote(s: Summary): string | null {
   return s.staffErased ? null : NOTE.sections;
+}
+
+export function noFlagsLine(s: Summary): string {
+  return s.guestsErased ? GUESTS_GONE : EMPTY.flags;
+}
+
+/** The flags' note is about the counts, which go with the guest details. */
+export function flagsNote(s: Summary): string | null {
+  return s.guestsErased ? null : NOTE.flags;
 }
 
 export function zipName(s: Summary): string {

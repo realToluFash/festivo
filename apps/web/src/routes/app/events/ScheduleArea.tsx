@@ -39,6 +39,7 @@ import { TextAction } from '../../../components/SettingsParts.tsx';
 import { Skeleton } from '../../../components/Skeleton.tsx';
 import { Toast } from '../../../components/Toast.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { focusWhenFree } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
 import { landOnControl, landOnNotice, useFocusOnceShown } from '../../../stepFocus.ts';
@@ -76,6 +77,7 @@ import {
 } from './scheduleArea.ts';
 import { shareSchedule, shareScheduleBridge } from './assistantShared.ts';
 import { NightSwitch } from './NightSwitch.tsx';
+import { RefusedPanel } from './SaveRefused.tsx';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
 import { CueLinks } from './CueLinks.tsx';
 import { useHubTopics } from './useHubTopics.ts';
@@ -104,6 +106,8 @@ const FIELD_IDS: Record<Field, string> = {
   role: 'ro-role',
   note: 'ro-note',
 };
+
+const TITLE = 'ro-page-title';
 
 /** A status said in the moment focus lands is lost under what the focus reads. */
 const SAY_AFTER_MS = 100;
@@ -182,6 +186,10 @@ export function ScheduleArea({
         schedule={load.schedule}
         arrival={arrival}
         onSchedule={(schedule) => setLoad({ kind: 'loaded', schedule })}
+        onUnread={() => {
+          setLoad({ kind: 'failed' });
+          focusWhenFree(() => document.getElementById(TITLE));
+        }}
       />
     );
 
@@ -191,7 +199,9 @@ export function ScheduleArea({
         <Crumbs event={event} night={night} />
         <header className="gs-top">
           <div className="mn-head">
-            <h1 className="gs-title">{t('schedule.title')}</h1>
+            <h1 id={TITLE} className="gs-title" tabIndex={-1}>
+              {t('schedule.title')}
+            </h1>
           </div>
         </header>
         {load.kind === 'loading' && (
@@ -268,12 +278,15 @@ function ScheduleView({
   schedule,
   arrival,
   onSchedule,
+  onUnread,
 }: {
   event: OrganisationEvent;
   night: boolean;
   schedule: Schedule;
   arrival: StartArrival | null;
   onSchedule: (schedule: Schedule) => void;
+  /** The schedule could not be read again once a save was refused. */
+  onUnread: () => void;
 }) {
   const { t } = useTranslation();
   const manage = canOn(event, 'run_of_show.manage');
@@ -293,6 +306,8 @@ function ScheduleView({
   const [form, setForm] = useState<Form | null>(null);
   const [pressed, setPressed] = useState(false);
   const [refused, setRefused] = useState<Errors>({});
+  const [saveRefused, setSaveRefused] = useState(false);
+  const acts = manage && !saveRefused;
   const [limit, setLimit] = useState(false);
   const [conflict, setConflict] = useState<ScheduleItem | null>(null);
   const [asking, setAsking] = useState(false);
@@ -348,9 +363,7 @@ function ScheduleView({
 
   useEffect(() => {
     if (arrival == null) return undefined;
-    document
-      .getElementById(arrival.kind === 'added' ? 'ro-page-title' : 'ro-copy-refused')
-      ?.focus();
+    document.getElementById(arrival.kind === 'added' ? TITLE : 'ro-copy-refused')?.focus();
     if (arrival.kind !== 'added') return undefined;
     const say = window.setTimeout(
       () => setSaid(t('scheduleStart.added', { count: arrival.count })),
@@ -458,6 +471,18 @@ function ScheduleView({
     focusAfter.current = back ?? (there ? `ro-open-${was.id}` : 'ro-add');
   }
 
+  /** The page behind a refused save is out of date: what stands now takes its place. */
+  async function closeRefused() {
+    const latest = await api.schedule(event.id).catch(() => null);
+    if (latest == null) {
+      onUnread();
+      return;
+    }
+    onSchedule(latest);
+    setSaveRefused(false);
+    close(TITLE);
+  }
+
   function kept(next: Schedule, itemId: string, words: string) {
     onSchedule(next);
     const saved = next.items.find((one) => one.id === itemId);
@@ -500,6 +525,9 @@ function ScheduleView({
         }
         setRefused(found);
         wrongAt(found);
+      } else if (error instanceof ApiError && error.code === 'staffing_erased') {
+        setSaveRefused(true);
+        setForm(null);
       } else if (error instanceof ApiError && error.code === 'schedule_item_limit') {
         setLimit(true);
         focusAfter.current = 'ro-limit';
@@ -626,9 +654,7 @@ function ScheduleView({
     const step = move.step;
     move.cancel();
     if (step?.kind === 'deleted')
-      land(
-        () => (step.back == null ? null : byId(`ro-open-${step.back}`)) ?? byId('ro-page-title'),
-      );
+      land(() => (step.back == null ? null : byId(`ro-open-${step.back}`)) ?? byId(TITLE));
     else if (id != null) landOnRow(id);
   }
 
@@ -657,7 +683,7 @@ function ScheduleView({
         <Crumbs event={event} chrome night={night} />
         <header className="gs-top ro-chrome ro-top">
           <div className="mn-head">
-            <h1 id="ro-page-title" className="gs-title" tabIndex={-1}>
+            <h1 id={TITLE} className="gs-title" tabIndex={-1}>
               {t('schedule.heading', { day: dayName(day, reader) })}
             </h1>
             {line != null && <p className="mn-sub">{line}</p>}
@@ -671,7 +697,7 @@ function ScheduleView({
               {t('runView.open')}
             </Link>
           )}
-          {manage && items.length > 0 && (
+          {acts && items.length > 0 && (
             <button
               id="ro-screens"
               type="button"
@@ -682,7 +708,7 @@ function ScheduleView({
               {t('showOnScreen.open')}
             </button>
           )}
-          {manage && !ownersErased && items.some((one) => (one.ownerName ?? '').trim() !== '') && (
+          {acts && !ownersErased && items.some((one) => (one.ownerName ?? '').trim() !== '') && (
             <button
               id="ro-cues"
               type="button"
@@ -693,7 +719,7 @@ function ScheduleView({
               {t('cueLinks.open')}
             </button>
           )}
-          {manage && (
+          {acts && (
             <button
               id="ro-add"
               type="button"
@@ -817,7 +843,7 @@ function ScheduleView({
                 <Glyph name="clock" size={28} weight={2} />
                 <h2 id="ro-empty">{t('schedule.empty')}</h2>
                 <p className="mn-sub">{t('schedule.emptyLine')}</p>
-                {manage && (
+                {acts && (
                   <div className="ro-empty-acts">
                     <button type="button" className="gs-pill is-primary" onClick={openAdd}>
                       {t('schedule.addItem')}
@@ -853,7 +879,7 @@ function ScheduleView({
                     place={table.place}
                     items={table.items}
                     reader={reader}
-                    manage={manage}
+                    manage={acts}
                     ownersErased={ownersErased}
                     lit={editing?.id ?? null}
                     shown={table.place === shownPlace}
@@ -863,7 +889,7 @@ function ScheduleView({
                       manage
                         ? {
                             mark: moveMark,
-                            can: (one) => canMove(items, one.id),
+                            can: (one) => acts && canMove(items, one.id),
                             dragging,
                             dropAt,
                             dropWord:
@@ -901,6 +927,13 @@ function ScheduleView({
               </>
             )}
           </div>
+          {saveRefused && (
+            <RefusedPanel
+              className="ro-refused"
+              title={t(panel?.kind === 'add' ? 'schedule.addItem' : 'schedule.editItem')}
+              onClose={() => void closeRefused()}
+            />
+          )}
           {manage && panel != null && form != null && (
             <ItemPanel
               schedule={schedule}

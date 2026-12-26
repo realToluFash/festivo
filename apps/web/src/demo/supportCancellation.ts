@@ -1976,7 +1976,7 @@ export const CANCELLATION_WORDS = {
   noticeSource: 'Who it is from, and where it is kept',
   noticeDated: 'Date of the evidence',
   noticeSaved: (number: string) => `Notice evidence saved for invoice ${number}.`,
-  noticeReads: 'Billing reads',
+  noticeReads: 'What the evidence shows',
   correctAct: 'Correct…',
   correctName: (entry: string) => `Correct… ${entry}`,
   correctTitle: 'Correct notice evidence',

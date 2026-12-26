@@ -12839,6 +12839,7 @@
     "line": "Names, hours for each person and pay for this event were erased after it ended. They can’t come back.",
     "worked": "{{hours}} worked in all",
     "hidden": "The hours are not shown, because they could show who worked.",
+    "notSaved": "Not saved. This event’s staff details were erased.",
     "refused": "Not saved. This event’s staff details were erased, so its times can’t be corrected."
   },
   "deleteAccount": {

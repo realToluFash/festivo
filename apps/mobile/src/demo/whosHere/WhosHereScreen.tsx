@@ -13,8 +13,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field, focusChecked, TextField } from '../../components/Field.tsx';
 import { Notice } from '../../components/Notice.tsx';
-import { readOut } from '../../components/ReadOut.tsx';
+import { readOut, useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
+import { ServiceOfflineNotice } from '../../components/ServiceOffline.tsx';
 import { Sheet, SheetActions, SheetScrollView } from '../../components/Sheet.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { PageToast } from '../../components/Summary.tsx';
@@ -57,6 +58,7 @@ import {
   loseLead,
   mobileAnswer,
   moveChosen,
+  movesNow,
   moveInStations,
   notHere,
   numberProblem,
@@ -71,9 +73,11 @@ import {
   stationsTonight,
   time,
   toastWords,
+  undoMove,
+  undoable,
   whStateOf,
 } from './WhosHereModel.ts';
-import { Chip, CloseX, MarkLine, PersonRow, StationTile } from './WhosHereParts.tsx';
+import { Chip, CloseX, CoverOff, MarkLine, PersonRow, StationTile } from './WhosHereParts.tsx';
 
 const ADD_MS = 900;
 const MOBILE_MS = 700;
@@ -137,6 +141,17 @@ function WhosHere({ start }: { start: WhStateName }) {
   }
 
   const close = (): void => finish(s);
+
+  function undo(): void {
+    const { next, said } = undoMove(s);
+    setS(next);
+    if (said != null) readOut(said);
+  }
+
+  function closeToast(): void {
+    const gone = s.toast;
+    setS((x) => (x.toast === gone ? { ...x, toast: null } : x));
+  }
 
   const lead = s.role === 'station';
   const dropOne = firstCoverer(s);
@@ -274,11 +289,42 @@ function WhosHere({ start }: { start: WhStateName }) {
       {toast !== '' && (
         <PageToast
           words={toast}
-          onClose={() => setS({ ...s, toast: null })}
+          action={undoable(s) == null ? null : { label: 'Undo', onPress: undo }}
+          onClose={closeToast}
           bottom={insets.bottom + tokens.spaceXl}
         />
       )}
     </View>
+  );
+}
+
+/** The cover sheet alone, on the state it is given, for a page that offers Cover as Who’s here does. */
+export function CoverSheet({
+  s,
+  opener,
+  apply,
+  close,
+  finish,
+}: {
+  s: WhState;
+  opener: RefObject<ViewInstance | null>;
+  apply: (next: WhState) => void;
+  close: () => void;
+  finish: (after: WhState) => void;
+}) {
+  const phone = useLayout().kind === 'phone';
+
+  return (
+    <Sheet
+      open={s.sheet != null}
+      onClose={close}
+      scrimLabel="Close"
+      opener={opener}
+      docked
+      testID="wh.sheet"
+    >
+      <SheetBody s={s} phone={phone} apply={apply} close={close} finish={finish} />
+    </Sheet>
   );
 }
 
@@ -398,11 +444,13 @@ function Body({
                     <SecondaryButton
                       label={W.cover(r.p.station)}
                       onPress={() => apply(openCover(s, r.p.id))}
+                      off={!movesNow(s)}
                       stacked={phone}
                       ref={(v) => keep(refs, `cover|${r.p.id}`, v)}
                       testID={`wh.cover.${r.p.id}`}
                     />
                   )}
+                  {r.canCover && !movesNow(s) && <CoverOff phone={phone} />}
                   {r.p.phone !== '' ? (
                     <SecondaryButton
                       label={W.call}
@@ -880,6 +928,7 @@ function CoverForm({
   const people = coverCandidates(s, t.station);
   const chosen = people.find((p) => p.id === sheet.chosen) ?? null;
   const none = people.length === 0;
+  const online = movesNow(s);
 
   return (
     <View style={styles.form}>
@@ -925,9 +974,11 @@ function CoverForm({
           {sheet.failed && chosen != null && (
             <Notice tone="broken" mark="!" body={W.coverFailed(chosen.name)} announce />
           )}
+          {!online && <NoConnection />}
           <SheetActions>
             <PrimaryButton
               label={W.moveTo(t.station, chosen?.name ?? null)}
+              off={!online}
               onPress={() => {
                 const next = moveChosen(s);
                 if (next.sheet?.kind === 'cover' && next.sheet.failed) {
@@ -946,6 +997,16 @@ function CoverForm({
           </SheetActions>
         </>
       )}
+    </View>
+  );
+}
+
+function NoConnection() {
+  useReadOut(W.needsConnection);
+
+  return (
+    <View testID="wh.cover.needsConnection">
+      <ServiceOfflineNotice line={W.needsConnection} />
     </View>
   );
 }

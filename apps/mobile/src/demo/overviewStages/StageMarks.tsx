@@ -87,6 +87,7 @@ const DRAWN = {
     { d: 'M12 9v4' },
     { d: 'M12 17h.01' },
   ],
+  missed: [{ cx: 12, cy: 12, r: 10 }, { d: 'm4.9 4.9 14.2 14.2' }],
 } as const;
 
 export type StageGlyph = GlyphName | keyof typeof DRAWN;

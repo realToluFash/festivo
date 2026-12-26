@@ -151,6 +151,8 @@ between is handled as they are then.
 - **A cancel wins over a fan-out in progress.** Each chunk locks its scheduled row and is
   written only while that row is still pending; a cancel locks the row before it deletes
   the pending deliveries, so it either stops the chunk or removes what it wrote.
+  A chunk for an event locks the event before its row, the order the staffing erasure takes
+  them in, so the two never deadlock (sc-210734).
 - **A large send goes out as one row per recipient**, never as one provider call for many.
   The fan-out writes deliveries in chunks of 250 and claims again between chunks, so an
   urgent row is never stuck behind a 1,500-guest send.
@@ -324,7 +326,8 @@ takes the personal part out every night, on the same 28 days and the same clock 
 
 - **Names.** A type whose payload holds a person's name implements `NamesPeopleInterface` and lists
   the keys; they are removed and the rest stays. A new notice that stores a name must do the same.
-  Better, store the id and read the name when it goes.
+  Better, store the id and read the name when it goes. A consultation notice loses the id of who
+  acted with the name (sc-210718); list an id after the name it finds.
 - **Delivery records.** A type implementing `ForgetsRecipientsInterface` (billing status and usage
   warnings) loses its deliveries and keeps its scheduled row. What stops a second warning is
   `usage_warnings` and the subscription's status, not the deliveries. A payment reminder does read
@@ -357,6 +360,25 @@ A cue text and its correction lose the person's name with the member notices, on
 (`NamesPeopleInterface`). `CueTextRun` clears their numbers.
 
 With the history gone, the next text to that number carries its opt-out line again.
+
+## Whose account a staffing notice links to
+
+An account id identifies a worker once their name has gone, so the staffing erasure clears it too
+(sc-210718, `docs/architecture/database.md`, **Erased staffing**). `StaffNoticeLinkEraser` owns the
+rule, and finds the rows by the event, since a removed worker has no roster entry:
+
+- **Can't make this shift** loses `payload.accountId`, `audience.except` and any name left.
+- **You were taken off** loses `audience.conditions.account`.
+- **Every push to staff** has its delivery's `recipient_id`, the worker's account, replaced by the
+  delivery's own id. A text's recipient is the roster entry, which the erasure deletes.
+
+What is still to go is cancelled. The worker checks the event under a lock before it writes a
+delivery to staff, so one resolved before the erasure is not written back after it. A new notice to
+staff is covered by its `staff` audience; one that stores a worker's account anywhere else must join
+`StaffNoticeLinkEraser`, its `LEFT_TO_ERASE` included.
+
+`app:erase-staff-notice-links` runs every night for events whose staffing was erased before this,
+and a restore runs it before the API serves.
 
 ## A WhatsApp sender with no number
 

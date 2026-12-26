@@ -530,10 +530,12 @@ permit = [
 # A person's own link by text is forecast on the usage meter before the press, as a guest text is (sc-77904).
 # Somebody taken off the list is recorded, so a restore takes them off again (sc-207430).
 # Erased staffing is recorded in the object store for a restore to replay, as deletions are, and what the
-# assistant was told of it goes too (sc-206777).
+# assistant was told of it goes too (sc-206777),
+# and so do the links stored run-of-show cards keep to who pressed, through RunOfShowCardEraser (sc-210734).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Staff\\"
 permit = [
+    "App\\Domain\\RunOfShow\\Card\\RunOfShowCardEraser",
     "App\\Doctrine\\Interfaces\\ServiceAttributionInterface",
     "App\\AI\\InteractionEraser",
     "@layer:storage",

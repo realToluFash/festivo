@@ -189,9 +189,17 @@ goes once the private bucket holds the entry. `deploy/restore.sh` replays the en
 
 A year after an event ends, the fixed retention run erases who worked it with its guests
 (sc-206777): `StaffingEraser` deletes the roster, attendance and pay, blanks the schedule's
-owners and the names on its presses, and sets `events.staffing_erased_at`. The jobs, shifts
+owners and the names on its presses, clears workers' accounts from its stored staffing notices
+(sc-210718), and sets `events.staffing_erased_at`. The jobs, shifts
 and stations stay. `events.kept_worked_minutes` keeps the hours everyone worked together, and
 is null when one person worked them all.
+
+The stored **Run of show** cards name whoever pressed on a track, on the roster or not, so
+`RunOfShowCardEraser` clears them in the same transaction (sc-210734): each card's audience is
+emptied, its deliveries are deleted, and one still to go is cancelled, since an audience naming
+nobody reaches everybody with the permission. A link left on a card is enough to put an event in
+the run. `app:erase-run-of-show-card-links` does the same every night for events whose
+staffing was already erased, and a restore runs it before the API serves.
 
 Nothing named may come back. A route that would write a name, an hour or a rate carries
 `#[StaffingWrite]`, which answers 409 `staffing_erased`, and `ErasedStaffingListener` refuses

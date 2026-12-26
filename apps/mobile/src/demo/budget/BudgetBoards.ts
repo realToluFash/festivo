@@ -36,6 +36,10 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
     'categories only',
     'No whole-event ceiling; Catering and Flowers keep theirs',
   ],
+  ceiling_every_state: [
+    'every category state',
+    'Over if all come, Within, Close and Over; Venue and Transport have no ceiling',
+  ],
   ceiling_live_set: [
     'a ceiling set on the web',
     '£22,000 arrives; the tag and rows wash, no sentence',

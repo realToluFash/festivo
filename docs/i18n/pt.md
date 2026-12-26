@@ -1232,6 +1232,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Eliminação dos dados da equipa após um evento** (sc-206833).
   Use «Os dados da equipa foram eliminados» no cartão da web e da aplicação.
   No Orçamento partilhado, indique que valores ficam de fora.
+  Use «arquivo» para o ZIP nas definições, no e-mail e em Exportar todos os
+  dados. Cada JSON ou CSV dentro do arquivo é um «ficheiro».
 
 - **Relatório do serviço após o apagamento dos dados da equipa** (sc-207793).
   Nas definições e no e-mail, indique o percurso Vista geral › Como correu o

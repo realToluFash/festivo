@@ -3,6 +3,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
+import en from '../i18n/locales/en.json';
 import { routes } from '../routes/index.tsx';
 
 const tested = config();
@@ -220,6 +221,13 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     expect(cancellations().getByText('Open')).toBeDefined();
     expect(cancellations().getByText('Closed before')).toBeDefined();
     expect(cancellations().getByText(history)).toBeDefined();
+  });
+
+  it('labels what the notice evidence shows in the product’s words (sc-207349)', async () => {
+    await open('cancelReopenedNotice');
+
+    const { reads } = en.support.billing.cancellation.notice;
+    expect(card('Payments and invoices').getAllByText(reads)).not.toHaveLength(0);
   });
 
   it('asks what a refund is for, so one for something else does not stop a mistake closure', async () => {

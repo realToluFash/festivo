@@ -981,6 +981,7 @@ function SummaryCard({
   return (
     <BudgetCard event={event} label={W.budget}>
       <GlassTags tags={tags} washed={tagsWashed} />
+      <p className="bud-card-label">{W.willCost}</p>
       <Figure flash={washed}>
         {staffOnly ? STAFF_ERASED.notCounted : wholeRange(sum.settled, sum.ifAll)}
       </Figure>

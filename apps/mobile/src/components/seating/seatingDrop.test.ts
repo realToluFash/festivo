@@ -1351,6 +1351,75 @@ describe('Add a section on a tablet (sc-184323)', () => {
   });
 });
 
+describe('Edit section on a tablet (sc-209767)', () => {
+  const edit = async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.section.s1.edit', 'onPress');
+  };
+
+  it('opens under the section’s name, and Close saves what Name still holds', async () => {
+    await edit();
+    expect(shown('seating.back')).toBeNull();
+    expect(drawn.get('seating.field.section')?.value).toBe('Stage side');
+    await call('seating.field.section', 'onChangeText', 'Terrasse');
+    await call('seating.section.close', 'onPress');
+
+    expect(seen.changeSection).toHaveBeenCalledExactlyOnceWith('e1', 's1', { name: 'Terrasse' }, 1);
+    expect(shown('seating.field.section')).toBeNull();
+    expect(shown('seating.section.s1')).not.toBeNull();
+  });
+
+  it('stays once on a blank name, refused in sight, then keeps the saved one', async () => {
+    await edit();
+    await call('seating.field.section', 'onChangeText', '');
+    await call('seating.section.close', 'onPress');
+    expect(drawn.get('seating.field.section')).toMatchObject({ value: '', wrong: true });
+
+    await call('seating.section.close', 'onPress');
+    expect(shown('seating.field.section')).toBeNull();
+    expect(seen.changeSection).not.toHaveBeenCalled();
+  });
+
+  it('stays on Arrange once for a refused name on a tap on Seat', async () => {
+    await edit();
+    await call('seating.field.section', 'onChangeText', ' ');
+    await call('seating.tab', 'onPick', 'seat');
+    expect(shown('seating.field.section')).not.toBeNull();
+
+    await call('seating.tab', 'onPick', 'seat');
+    expect(shown('seating.field.section')).toBeNull();
+    expect(drawn.get('seating.tab')?.on).toBe('seat');
+  });
+
+  it.each(['tabletLandscape', 'tabletPortrait'] as const)(
+    'opens at the form’s top on %s',
+    async (kind) => {
+      seen.platform = 'android';
+      await open(kind, plan);
+      const before = shown('seating.addSection')?.closest('[data-testid="seating.sidePanel"]');
+      seen.scrollTo.mockClear();
+      await call('seating.section.s1.edit', 'onPress');
+
+      if (kind === 'tabletLandscape') expect(shown('seating.sidePanel')).not.toBe(before);
+      else expect(seen.scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
+    },
+  );
+});
+
+describe('a section’s row on a tablet (sc-209767)', () => {
+  it.each([
+    [100, true],
+    [900, false],
+  ])('puts a word %i wide with Edit in its row: %s', async (width, beside) => {
+    seen.wordWidth = width;
+    await open('tabletLandscape', plan);
+    const row = shown('seating.section.s1');
+
+    expect(shown('seating.section.s1.edit')).not.toBeNull();
+    expect(row?.contains(shown('seating.section.s1.edit'))).toBe(beside);
+  });
+});
+
 describe('a form open on a tablet as the connection drops (#154690)', () => {
   it('Add a section keeps what was typed, goes off, and is live again back online', async () => {
     await open('tabletLandscape', plan);
