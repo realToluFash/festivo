@@ -124,7 +124,7 @@
 .hsw-table td {
   padding: var(--spaceMd) var(--spaceLg);
   border-bottom: var(--borderDivider);
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
   text-align: left;
   vertical-align: top;
 }
@@ -166,6 +166,7 @@
 }
 
 .hsw-ring {
+  flex: none;
   box-sizing: border-box;
   width: 12px;
   height: 12px;
@@ -175,6 +176,15 @@
 
 .hsw-line-of {
   display: block;
+}
+
+.hsw-label {
+  display: none;
+}
+
+/* The page breaks any word in a span, so a cell a fraction of a pixel short would split its word. */
+.hsw-table span {
+  overflow-wrap: inherit;
 }
 
 .hsw-kind {
@@ -239,4 +249,118 @@
 .hsw-failed-line {
   margin: 0;
   font: var(--typeRowTitle);
+}
+
+.hsw-main {
+  container: hsw-report / inline-size;
+}
+
+/* sc-211473: 51rem is 48rem of report and its 24 px either side. The widest table, Courses in Portuguese, needs 43rem with every word whole. The report's own width decides, so a panel open beside it stacks the rows too. */
+@container hsw-report (width < 51rem) {
+  .hsw-head-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spaceLg);
+  }
+
+  .hsw-said {
+    flex-wrap: wrap;
+    gap: 0 var(--spaceLg);
+  }
+
+  .hsw-table,
+  .hsw-table :is(tbody, tfoot) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spaceSm);
+  }
+
+  .hsw-table {
+    position: relative;
+  }
+
+  .hsw-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .hsw-table :is(tbody, tfoot) tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spaceXs) var(--space3xl);
+    padding: var(--spaceLg);
+    border: var(--borderInset);
+    border-radius: var(--radiusInset);
+    background: var(--colorInset);
+  }
+
+  .hsw-table .hsw-person {
+    margin-left: var(--spaceLg);
+  }
+
+  .hsw-table :is(tbody, tfoot) :is(th, td),
+  .hsw-table .hsw-person :is(th, td:first-child) {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: break-word;
+  }
+
+  .hsw-table :is(tbody, tfoot) th,
+  .hsw-table td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  .hsw-table :is(tbody, tfoot) th {
+    font: var(--typeRowTitle);
+  }
+
+  .hsw-table :is(tbody, tfoot) td:not([colspan]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--spaceLg);
+  }
+
+  /* Hidden from sight only: taken out of the row, the figures after it would be read under the wrong headings. */
+  .hsw-table :is(tbody, tfoot) td:empty {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .hsw-label {
+    display: block;
+    min-width: 0;
+    color: var(--colorInkSecondary);
+    font: var(--typeSmall);
+  }
+
+  .hsw-figure {
+    min-width: 0;
+  }
+
+  .hsw-figure:has(.hsw-line-of + .hsw-line-of) {
+    flex-basis: 100%;
+  }
+}
+
+/* The app's tablet held upright: the figures of a stacked row two by two. */
+@container hsw-report (36rem <= width < 51rem) {
+  .hsw-table :is(tbody, tfoot) tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width <= 40rem) {
+  .hsw-card,
+  .hsw-failed {
+    padding: var(--spaceXl);
+  }
 }

@@ -52,6 +52,35 @@ describe('/demo/how-service-went (sc-4029)', () => {
     expect(within(sections).getByText(/do not add up to their section’s/)).toBeTruthy();
   });
 
+  it('pairs each figure with its column heading for a stacked row, said once to a screen reader (sc-211473)', async () => {
+    await open('populated');
+    const starter = within(card('Courses')).getByRole('row', { name: /Starter/ });
+    const cells = within(starter).getAllByRole('cell');
+    expect(cells.map((c) => c.querySelector('[aria-hidden]')?.textContent)).toEqual([
+      'Fired at',
+      'First served',
+      'Last served',
+      'Guests served',
+      'Median wait',
+      'Longest wait',
+      'Tables behind',
+    ]);
+    expect(within(starter).getByRole('cell', { name: '108 of 110' })).toBe(cells[3]);
+  });
+
+  it('keeps a person’s blank wait as a cell, so Trays stays under Trays (sc-211473)', async () => {
+    await open('populated');
+    const sections = card('Sections and waiters');
+    const mei = within(sections).getByRole('row', { name: /Mei Chen/ });
+    const cells = within(mei).getAllByRole('cell');
+    const heads = within(sections)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent);
+    expect(cells).toHaveLength(heads.length - 1);
+    expect(cells[2]?.childNodes).toHaveLength(0);
+    expect(cells[heads.indexOf('Trays') - 1]?.textContent).toBe('Trays31');
+  });
+
   it('ends with the No section row, and lists a helper under the section they helped on', async () => {
     await open('populated');
     const sections = card('Sections and waiters');
