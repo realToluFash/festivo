@@ -23,6 +23,7 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use SensitiveParameter;
 
 /** Two guests of one event at the same moment, each in its own process (sc-209144): both are answered, and the hosts' one push covers both replies. */
 final class GuestReplyRaceTest extends FunctionalTestCase
@@ -153,7 +154,7 @@ final class GuestReplyRaceTest extends FunctionalTestCase
      *
      * @return array{string, string} what the guest sent, then their page message
      */
-    private static function besideAMessage(string $eventId, #[\SensitiveParameter] string $token, string $path, array $body, bool $messageFirst): array
+    private static function besideAMessage(string $eventId, #[SensitiveParameter] string $token, string $path, array $body, bool $messageFirst): array
     {
         $holder = DriverManager::getConnection(self::em()->getConnection()->getParams());
         $holder->beginTransaction();
