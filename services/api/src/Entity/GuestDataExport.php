@@ -107,7 +107,7 @@ class GuestDataExport implements PreparedFile
 
     public function isReady(): bool
     {
-        return OrganisationExportStatus::Ready === $this->status && null === $this->endedAt;
+        return OrganisationExportStatus::Ready === $this->status;
     }
 
     public function getAttempts(): int

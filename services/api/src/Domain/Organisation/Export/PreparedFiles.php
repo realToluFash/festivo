@@ -135,6 +135,8 @@ final readonly class PreparedFiles
     public function response(iterable $chunks, string $contentType, string $name, string $fallback): StreamedResponse
     {
         $response = new StreamedResponse(static function () use ($chunks): void {
+            // The request's max_execution_time counts the wait on a slow reader, and would cut the file short under a 200 already sent.
+            \set_time_limit(0);
             $output = \fopen('php://output', 'wb') ?: throw new RuntimeException('No output for a prepared file.');
 
             foreach ($chunks as $chunk) {
