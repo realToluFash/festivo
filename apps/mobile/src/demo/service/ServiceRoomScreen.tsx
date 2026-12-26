@@ -311,7 +311,10 @@ function ServiceRoom({
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
       <View style={styles.row}>
-        <ScrollView style={shared.grow} contentContainerStyle={styles.body}>
+        <ScrollView
+          style={shared.grow}
+          contentContainerStyle={[styles.body, kind === 'phone' && styles.bodyPhone]}
+        >
           <Pressable
             onPress={goBack}
             accessibilityRole="button"
@@ -1184,6 +1187,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   row: { flex: 1, flexDirection: 'row' },
   body: { padding: tokens.spaceLg, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
+  bodyPhone: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXl },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   header: { gap: tokens.spaceXs },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 24 },
