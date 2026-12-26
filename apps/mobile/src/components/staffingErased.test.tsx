@@ -551,6 +551,28 @@ describe('the Budget once staff pay is erased', () => {
     expect(host.textContent).toContain('Ceiling £1,000 · not compared');
   });
 
+  it('starts a ceiling under a heading it does not fit beside, with no row where there is none', async () => {
+    state.figures = figures(false);
+    await show(budget());
+    const row = (heading: string) =>
+      [...host.querySelectorAll<HTMLElement>('[role="heading"]')].find(
+        (one) => one.textContent === heading,
+      )!.parentElement!;
+
+    document.body.append(host);
+    expect(getComputedStyle(row('STAFFING')).flexWrap).toBe('wrap');
+    for (const part of row('STAFFING').children) {
+      expect(getComputedStyle(part).flexShrink).toBe('0');
+      expect(getComputedStyle(part).maxWidth).toBe('100%');
+    }
+    expect([...row('STAFFING').children].map((part) => part.textContent)).toEqual([
+      'STAFFING',
+      'Ceiling £1,000 · not compared',
+    ]);
+    expect(row('VENUE').children).toHaveLength(1);
+    host.remove();
+  });
+
   it('reads Not counted, never £0, once erased staff pay is the only cost', async () => {
     state.figures = figures(true);
     await show(budget());
