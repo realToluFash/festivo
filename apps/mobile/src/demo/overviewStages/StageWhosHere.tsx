@@ -61,7 +61,6 @@ import {
 const SECONDARY = tokens.colorInkSecondary;
 const HEED = JEWELS.topaz[0];
 const NEED = JEWELS.ruby[0];
-const SLATE = '#262A40';
 
 type Go = (to: Destination) => void;
 
@@ -663,12 +662,21 @@ function PhoneStation({
   );
 }
 
-function Chip({ count, jewel }: { count: number; jewel: Jewel | 'slate' | null }) {
+function Chip({
+  count,
+  jewel,
+  filter = false,
+}: {
+  count: number;
+  jewel: Jewel | null;
+  filter?: boolean;
+}) {
   return (
     <View
       style={[
         styles.chip,
-        jewel == null ? styles.chipPlain : jewel === 'slate' ? styles.chipSlate : jewelFill(jewel),
+        filter && styles.chipFilter,
+        jewel == null ? styles.chipPlain : jewelFill(jewel),
       ]}
     >
       <Words
@@ -686,7 +694,7 @@ function Chip({ count, jewel }: { count: number; jewel: Jewel | 'slate' | null }
 
 type Filter = 'everyone' | keyof People;
 
-const FILTERS: readonly { key: Filter; words: string; jewel: Jewel | 'slate' | null }[] = [
+const FILTERS: readonly { key: Filter; words: string; jewel: Jewel | null }[] = [
   { key: 'everyone', words: WHOS_WORDS.everyone, jewel: null },
   { key: 'notHere', words: WHOS_WORDS.notHere, jewel: 'topaz' },
   { key: 'missed', words: WHOS_WORDS.didnt, jewel: 'slate' },
@@ -787,7 +795,7 @@ function Pad({
             accessibilityLabel={`${one.words}, ${sizes[one.key]}`}
             testID={`demo.whosHere.filter.${one.key}`}
           >
-            <Chip count={sizes[one.key]} jewel={one.jewel} />
+            <Chip count={sizes[one.key]} jewel={one.jewel} filter />
             <Words size={14} line={1.2} weight="semibold" numberOfLines={1} style={styles.shrinks}>
               {one.words}
             </Words>
@@ -847,7 +855,7 @@ function Pad({
             <View style={styles.columns}>
               <View style={styles.main}>{head}</View>
               <View style={[styles.aside, styles.asideHead]}>
-                <View style={styles.asideTile}>
+                <View style={[styles.asideTile, jewelFill('plum')]}>
                   <Glyph name="pin" size={16} ink={tokens.colorCard} weight={2.2} />
                 </View>
                 <Words
@@ -1243,8 +1251,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  chipFilter: { minWidth: 30, height: 24, borderRadius: 12 },
   chipPlain: { backgroundColor: tokens.colorNeutralFill },
-  chipSlate: { backgroundColor: SLATE },
   padBar: {
     minHeight: 56,
     flexDirection: 'row',
@@ -1261,11 +1269,10 @@ const styles = StyleSheet.create({
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
   main: { flex: 1, minWidth: 0, gap: 12 },
   aside: { width: 380, gap: 12 },
-  asideHead: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  asideHead: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },
   asideTile: {
-    backgroundImage: BOARD.coverMark,
-    width: 30,
-    height: 30,
+    width: 28,
+    height: 28,
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
