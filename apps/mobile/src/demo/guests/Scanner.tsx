@@ -2,7 +2,14 @@ import { formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { type Href, router } from 'expo-router';
 import { type ReactNode, useMemo, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -58,6 +65,8 @@ import {
 const SIDE_PANEL = 420;
 const UP_PANEL = 540;
 const CAMERA_TOP = 56;
+/** Over the camera the warning takes this much of the screen at most and scrolls inside, so large text leaves the viewfinder on it. */
+const WARNING_MOST = 0.36;
 /** The held code the stand-in camera shows: a code holds nothing a camera could read out, so the drawn one is a pattern. */
 const HELD = 'K7Q2-M9XR';
 
@@ -442,6 +451,7 @@ export function ScannerScreen({
   useCoverStatusBar('light', false);
   const { layout } = useShell();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const now = useMemo(() => clockOf('door'), []);
   const event = useMemo(() => {
@@ -577,7 +587,15 @@ export function ScannerScreen({
         {showChip && <CountChip {...count} />}
         {strip}
         {panel == null && warning != null && (
-          <View style={portrait ? styles.warnWide : styles.warn}>{warning}</View>
+          <ScrollView
+            style={[
+              portrait ? styles.warnWide : styles.warn,
+              { maxHeight: Math.round(height * WARNING_MOST) },
+            ]}
+            alwaysBounceVertical={false}
+          >
+            {warning}
+          </ScrollView>
         )}
       </View>
       {camera && (
@@ -671,8 +689,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   underWide: { position: 'absolute', right: tokens.spaceXxl, alignItems: 'flex-end' },
-  warn: { alignSelf: 'stretch' },
-  warnWide: { width: 380 },
+  warn: { alignSelf: 'stretch', flexGrow: 0 },
+  warnWide: { width: 380, flexGrow: 0 },
   chip: { gap: 7, paddingLeft: tokens.spaceMd, paddingRight: 14 },
   hint: { paddingHorizontal: tokens.spaceLg },
   room: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 },
