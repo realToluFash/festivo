@@ -299,6 +299,29 @@ export function finishItem(run: Run, trackId: string, itemId: string): Run {
   }));
 }
 
+/** What a press on a track did, said at the top of Now where the table's row would have stayed in place (sc-210940). */
+export interface Answer {
+  track: string;
+  words: string;
+  refused: boolean;
+}
+
+/** "First dance started 19:20", "First dance finished 19:40", or why Start was refused. */
+export function answerTo(run: Run, trackId: string, itemId: string): Answer | null {
+  if (run.refused != null) return { track: trackId, words: run.refused, refused: true };
+
+  const item = run.tracks
+    .find((track) => track.id === trackId)
+    ?.items.find((one) => one.id === itemId);
+
+  if (item?.phase === 'now' && item.started != null)
+    return { track: trackId, words: `${item.title} started ${item.started}`, refused: false };
+  if (item?.phase === 'done' && item.ended != null)
+    return { track: trackId, words: `${item.title} finished ${item.ended}`, refused: false };
+
+  return null;
+}
+
 export function later(run: Run, by: number): Run {
   return { ...run, clock: clockOf(minutesOf(run.clock) + by) };
 }
@@ -336,7 +359,13 @@ const HALL: readonly Plan[] = [
 ];
 
 const TERRACE: readonly Plan[] = [
-  ['photos', '17:30', 'Photographs on the lawn', 45, 'Sade Lawal'],
+  [
+    'photos',
+    '17:30',
+    'Family photographs with both sets of grandparents and the bridal party on the lawn',
+    45,
+    'Sade Lawal',
+  ],
   ['cocktails', '18:15', 'Cocktails at the bar', 45, 'Bola Ajayi'],
   ['sparklers', '21:50', 'Sparklers handed out', 10, 'Sade Lawal'],
 ];

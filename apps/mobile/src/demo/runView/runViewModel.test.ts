@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  answerTo,
   RUN_STATES,
   type RunItem,
   type Track,
@@ -272,5 +273,26 @@ describe('the tablet at large text sizes (sc-210940)', () => {
       'Started 18:45 · planned 18:40 · 75 min',
       'Planned 19:55 · No length set',
     ]);
+  });
+
+  it('says what a press did, as the row it was pressed on leaves for another card', () => {
+    const started = startItem(runAt('behind'), 'hall', 'dance');
+    expect(answerTo(started, 'hall', 'dance')).toEqual({
+      track: 'hall',
+      words: 'First dance started 19:20',
+      refused: false,
+    });
+    expect(answerTo(finishItem(later(started, 20), 'hall', 'dance'), 'hall', 'dance')?.words).toBe(
+      'First dance finished 19:40',
+    );
+  });
+
+  it('says why Start was refused in the same place', () => {
+    const after = startItem(runAt('ownersRefused'), 'hall', 'lastSong');
+    expect(answerTo(after, 'hall', 'lastSong')).toEqual({
+      track: 'hall',
+      words: 'This item has already started.',
+      refused: true,
+    });
   });
 });

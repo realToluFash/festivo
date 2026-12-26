@@ -1,19 +1,23 @@
 import { useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   View,
+  type ViewInstance,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { NameOrBack } from '../../components/SettingsParts.tsx';
@@ -27,6 +31,7 @@ import { NW } from '../night/nightModel.ts';
 import { RUN_NOW, RUN_SHOWN, toArea } from '../night/NightScreen.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
 import {
+  type Answer,
   type Figure,
   type Row,
   type Run,
@@ -34,6 +39,7 @@ import {
   type TrackView,
   RUN_EVENT,
   RW,
+  answerTo,
   figureSaid,
   figureWords,
   finishItem,
@@ -104,8 +110,30 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
     quietAtMount: true,
   });
 
-  const start = (track: string, item: string) => setRun(startItem(run, track, item));
-  const finish = (track: string, item: string) => setRun(finishItem(run, track, item));
+  const reduced = useReducedMotion();
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const nowCard = useRef<ViewInstance>(null);
+  const answerLine = useRef<ViewInstance>(null);
+  const act = (next: Run, track: string, item: string) => {
+    setRun(next);
+    setAnswer(answerTo(next, track, item));
+  };
+  const start = (track: string, item: string) => act(startItem(run, track, item), track, item);
+  const finish = (track: string, item: string) => act(finishItem(run, track, item), track, item);
+
+  const showAnswer = useEffectEvent(() => {
+    const content = scroll.current?.getInnerViewRef();
+    if (!large || content == null) return;
+    nowCard.current?.measureLayout(content, (_x, y) =>
+      scroll.current?.scrollTo({ y: Math.max(0, y - tokens.spaceLg), animated: !reduced }),
+    );
+    moveScreenReaderFocus(answerLine.current);
+  });
+
+  useEffect(() => {
+    if (answer != null) showAnswer();
+  }, [answer]);
 
   return (
     <EventFrame
@@ -119,6 +147,7 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
       phoneBack={{ label: NW.backToEvent, onPress: goBack, plain: true }}
     >
       <ScrollView
+        ref={scroll}
         style={styles.grow}
         contentContainerStyle={[
           styles.body,
@@ -161,7 +190,7 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
             </Text>
           </View>
         )}
-        {run.refused != null && (
+        {run.refused != null && !large && (
           <Text
             size={15}
             weight="semibold"
@@ -184,6 +213,9 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
         {phone || large ? (
           <StackedTrack
             large={large}
+            answer={large ? answer : null}
+            nowCard={nowCard}
+            answerLine={answerLine}
             views={views}
             erased={run.erased}
             trackId={trackId}
@@ -478,8 +510,36 @@ function Act({
   return null;
 }
 
+function AnswerLine({ answer, at }: { answer: Answer; at: RefObject<ViewInstance | null> }) {
+  return (
+    <View
+      ref={at}
+      style={styles.answer}
+      accessible
+      accessibilityLabel={answer.words}
+      testID="run.answer"
+    >
+      <Glyph
+        paths={answer.refused ? PATHS.warn : PATHS.tick}
+        ink={answer.refused ? tokens.colorAttentionText : tokens.colorAccentText}
+        side={16}
+      />
+      <Text
+        size={15}
+        weight="semibold"
+        style={[styles.grow, answer.refused ? styles.attention : styles.accentText]}
+      >
+        {answer.words}
+      </Text>
+    </View>
+  );
+}
+
 function StackedTrack({
   large,
+  answer,
+  nowCard,
+  answerLine,
   views,
   erased,
   trackId,
@@ -490,6 +550,9 @@ function StackedTrack({
 }: {
   /** The tablet at the large text sizes, where it stands in for the table and so keeps all the table shows (sc-210940). */
   large: boolean;
+  answer: Answer | null;
+  nowCard: RefObject<ViewInstance | null>;
+  answerLine: RefObject<ViewInstance | null>;
   views: readonly TrackView[];
   erased: boolean;
   trackId: string;
@@ -533,10 +596,11 @@ function StackedTrack({
       <View style={styles.card}>
         <TrackTop view={view} erased={erased} large={large} />
       </View>
-      <View style={styles.card}>
+      <View ref={nowCard} style={styles.card}>
         <Text size={13} weight="semibold" style={styles.secondary}>
           {RW.now.toUpperCase()}
         </Text>
+        {answer?.track === id && <AnswerLine answer={answer} at={answerLine} />}
         {view.now.length === 0 ? (
           <Text size={18} weight="semibold" style={styles.secondary}>
             {view.figure.kind === 'done' ? RW.allDone : RW.nothingNow}
@@ -840,6 +904,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: tokens.colorBorder,
   },
+  answer: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   nowItem: { gap: tokens.spaceMd },
   nowAlso: {
     paddingTop: tokens.spaceMd,
