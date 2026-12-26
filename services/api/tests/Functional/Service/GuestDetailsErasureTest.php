@@ -117,6 +117,20 @@ final class GuestDetailsErasureTest extends ServiceTestCase
     }
 
     #[Test]
+    public function aRestoredBackupNeverReadsGuestsErasedOnRequestAsTheWholeEvents(): void
+    {
+        $this->night();
+        $erasure = $this->onRequest(['Adaeze Obi']);
+        self::mockTime($erasure->getAskedAt());
+        self::assertTrue(self::service(GuestErasures::class)->run($erasure));
+
+        self::assertGreaterThanOrEqual(1, self::service(GuestErasures::class)->replayKept());
+
+        $after = $this->summary();
+        self::assertSame([false, [self::FLAGS[1]]], [$after['guestsErased'], $after['flags']]);
+    }
+
+    #[Test]
     public function theMigrationMarksWhatPastRunsFinishedAndNothingElse(): void
     {
         $ran = $this->eventId();
