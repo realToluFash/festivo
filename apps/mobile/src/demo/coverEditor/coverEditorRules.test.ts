@@ -197,11 +197,42 @@ describe('an arrow, the rail and a pinch', () => {
   });
 
   it('zooms by the fingers’ spread and moves with their middle, inside the same limits', () => {
-    expect(pinched(wide, FILLED, 2, 0, 0)).toEqual({ zoom: 2, x: 0, y: 0 });
-    expect(pinched(wide, FILLED, 2, 0.1, 0).x).toBeCloseTo(0.1);
-    expect(pinched(wide, FILLED, 9, 0, 0).zoom).toBe(ZOOM_MOST);
-    expect(pinched(wide, { zoom: 2, x: 0, y: 0 }, 0.1, 0, 0).zoom).toBe(1);
-    filledAtEveryEdge(wide, pinched(wide, FILLED, 3, 5, -5));
+    const middle = { x: 0, y: 0 };
+    const still = { x: 0, y: 0 };
+
+    expect(pinched(wide, FILLED, 2, middle, still)).toEqual({ zoom: 2, x: 0, y: 0 });
+    expect(pinched(wide, FILLED, 2, middle, { x: 0.1, y: 0 }).x).toBeCloseTo(0.1);
+    expect(pinched(wide, FILLED, 9, middle, still).zoom).toBe(ZOOM_MOST);
+    expect(pinched(wide, { zoom: 2, x: 0, y: 0 }, 0.1, middle, still).zoom).toBe(1);
+    filledAtEveryEdge(wide, pinched(wide, FILLED, 3, middle, { x: 5, y: -5 }));
+  });
+
+  it('keeps what is under the fingers there when they pinch away from the frame’s middle', () => {
+    const middle = { x: -0.25, y: 0.1 };
+    const under = (framing: Framing, at: { x: number; y: number }) => {
+      const crop = cropWindow(wide, framing);
+
+      return {
+        x: crop.left + (at.x + 0.5) * crop.across,
+        y: crop.top + (at.y + FRAME_RATIO / 2) * crop.across,
+      };
+    };
+    const start = held(wide, { zoom: 1.5, x: 0.1, y: -0.05 });
+    const before = under(start, middle);
+
+    for (const by of [
+      { x: 0, y: 0 },
+      { x: 0.08, y: -0.04 },
+    ]) {
+      const after = under(pinched(wide, start, 2, middle, by), {
+        x: middle.x + by.x,
+        y: middle.y + by.y,
+      });
+
+      expect(after.x).toBeCloseTo(before.x);
+      expect(after.y).toBeCloseTo(before.y);
+    }
+    expect(pinched(wide, FILLED, 2, { x: -0.25, y: 0 }, { x: 0, y: 0 }).x).toBeCloseTo(0.25);
   });
 
   it('puts the rail’s knob at its start for initial fill and at its end for four times', () => {

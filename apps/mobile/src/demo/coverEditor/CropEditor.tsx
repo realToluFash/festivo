@@ -58,7 +58,14 @@ const DONE_ACROSS = 72;
 
 type Gesture =
   | { kind: 'drag'; start: Framing; x: number; y: number }
-  | { kind: 'pinch'; start: Framing; spread: number; x: number; y: number };
+  | {
+      kind: 'pinch';
+      start: Framing;
+      spread: number;
+      x: number;
+      y: number;
+      middle: { x: number; y: number };
+    };
 
 function fingers(event: GestureResponderEvent) {
   const [one, two] = event.nativeEvent.touches;
@@ -436,6 +443,7 @@ function Stage({
   const [touched, setTouched] = useState(false);
   const [said, setSaid] = useState(false);
   const gesture = useRef<Gesture | null>(null);
+  const corner = useRef({ x: 0, y: 0 });
   const latest = useRef(editor.framing);
   useEffect(() => {
     latest.current = editor.framing;
@@ -459,10 +467,20 @@ function Stage({
 
   const begin = (event: GestureResponderEvent) => {
     const now = fingers(event);
-    if (now == null) return;
+    if (now == null || across === 0) return;
     gesture.current =
       now.count === 2
-        ? { kind: 'pinch', start: latest.current, spread: now.spread, x: now.x, y: now.y }
+        ? {
+            kind: 'pinch',
+            start: latest.current,
+            spread: now.spread,
+            x: now.x,
+            y: now.y,
+            middle: {
+              x: (now.x - corner.current.x - box.across / 2) / across,
+              y: (now.y - corner.current.y - box.down / 2) / across,
+            },
+          }
         : { kind: 'drag', start: latest.current, x: now.x, y: now.y };
   };
   const move = (event: GestureResponderEvent) => {
@@ -477,7 +495,13 @@ function Stage({
     const y = (now.y - held.y) / across;
     onFraming(
       held.kind === 'pinch'
-        ? pinched(photo, held.start, held.spread === 0 ? 1 : now.spread / held.spread, x, y)
+        ? pinched(
+            photo,
+            held.start,
+            held.spread === 0 ? 1 : now.spread / held.spread,
+            held.middle,
+            { x, y },
+          )
         : shifted(photo, held.start, x, y),
     );
   };
@@ -532,6 +556,8 @@ function Stage({
         onResponderGrant={(event) => {
           setDown(true);
           setTouched(true);
+          const { pageX, pageY, locationX, locationY } = event.nativeEvent;
+          corner.current = { x: pageX - locationX, y: pageY - locationY };
           begin(event);
         }}
         onResponderMove={move}

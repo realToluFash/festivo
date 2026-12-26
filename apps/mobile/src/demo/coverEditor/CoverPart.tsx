@@ -272,7 +272,7 @@ export function NewEventCover({ flow, actions }: { flow: Flow; actions: PartActi
 
 const styles = StyleSheet.create({
   shrink: { flex: 1, minWidth: 0 },
-  changeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  changeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   hint: { gap: 2, paddingTop: 8, paddingBottom: 4 },
   removeRow: { alignItems: 'flex-start', gap: 6, paddingTop: 12, paddingBottom: 8 },
   sentence: { paddingTop: 8, paddingBottom: 12 },

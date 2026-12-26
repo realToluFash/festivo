@@ -3,8 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SETTLED_MS } from '../../components/intoView.ts';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { FocusedBodyScroll, FocusedScreen } from '../../components/Summary.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { EventFrame } from '../events/EventFrame.tsx';
 import { shownEvent } from '../events/EventsModel.ts';
@@ -246,7 +249,23 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               }
             : null
         }
-        over={editing == null ? null : { layer: editing, onClose: closeEditor }}
+        over={
+          editing == null
+            ? null
+            : {
+                layer: (
+                  <View
+                    style={StyleSheet.absoluteFill}
+                    pointerEvents="box-none"
+                    accessibilityViewIsModal
+                    onAccessibilityEscape={closeEditor}
+                  >
+                    {editing}
+                  </View>
+                ),
+                onClose: closeEditor,
+              }
+        }
         toTop={flow.noticed}
         fills
         testID="demo.coverEditor.part"
@@ -420,6 +439,14 @@ function FormHost({
 
 /** Cancel after a move or a zoom, in the app's words: the way back first, then Discard. */
 function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  const heading = useRef<TextHandle>(null);
+
+  useEffect(() => {
+    const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
+
+    return () => clearTimeout(focus);
+  }, []);
+
   return (
     <View
       style={[StyleSheet.absoluteFill, styles.askScrim]}
@@ -428,7 +455,14 @@ function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () =
       testID="demo.coverEditor.ask"
     >
       <View style={styles.ask} accessibilityRole="alert">
-        <Words size={20} line={1.2} weight="bold" accessibilityRole="header" accessible>
+        <Words
+          ref={heading}
+          size={20}
+          line={1.2}
+          weight="bold"
+          accessibilityRole="header"
+          accessible
+        >
           {W.discardTitle}
         </Words>
         <Words

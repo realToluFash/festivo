@@ -98,16 +98,22 @@ export function stepped(photo: Photo, framing: Framing, by: 1 | -1): Framing {
   return zoomed(photo, framing, 1 + steps * ZOOM_STEP);
 }
 
+/** Zooms about `middle`, the fingers' middle from the frame's as the pinch began, so the photo stays under them; `by` is how far they have moved since. All in frame widths. */
 export function pinched(
   photo: Photo,
   start: Framing,
   spread: number,
-  x: number,
-  y: number,
+  middle: { x: number; y: number },
+  by: { x: number; y: number },
 ): Framing {
-  const at = zoomed(photo, start, start.zoom * spread);
+  const zoom = between(1, start.zoom * spread, ZOOM_MOST);
+  const grown = zoom / start.zoom;
 
-  return shifted(photo, at, x, y);
+  return held(photo, {
+    zoom,
+    x: middle.x + (start.x - middle.x) * grown + by.x,
+    y: middle.y + (start.y - middle.y) * grown + by.y,
+  });
 }
 
 export function room(photo: Photo, framing: Framing): Record<Way, boolean> {
