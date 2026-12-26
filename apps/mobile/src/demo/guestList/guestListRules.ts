@@ -1,0 +1,347 @@
+import { compareGuestNames, nameKey } from '@soirely/domain';
+
+export type Reply = 'coming' | 'maybe' | 'noReply' | 'notComing';
+export type GuestState = Reply | 'notYetInvited';
+export type Standing = GuestState | 'held';
+
+export interface Companion {
+  id: string;
+  name: string | null;
+  allergies: readonly string[];
+}
+
+export interface Guest {
+  id: string;
+  name: string;
+  reply: Reply;
+  invited: boolean;
+  group: string | null;
+  allergies: readonly string[];
+  needs: readonly string[];
+  companions: readonly Companion[];
+  changed: boolean;
+}
+
+export const STATES: readonly GuestState[] = [
+  'coming',
+  'maybe',
+  'noReply',
+  'notComing',
+  'notYetInvited',
+];
+export const REPLIES: readonly Reply[] = ['coming', 'maybe', 'noReply', 'notComing'];
+
+export const CHOICES = [
+  'changed',
+  'all',
+  'invited',
+  'coming',
+  'maybe',
+  'noReply',
+  'notComing',
+  'notYetInvited',
+  'held',
+] as const;
+export type Choice = (typeof CHOICES)[number];
+
+export function choiceOf(value: string | undefined): Choice {
+  return CHOICES.find((choice) => choice === value) ?? 'all';
+}
+
+/** As the API's GuestStanding: nobody owes a reply until they are invited. */
+export function stateOf(guest: Guest): GuestState {
+  return !guest.invited && guest.reply === 'noReply' ? 'notYetInvited' : guest.reply;
+}
+
+/** A companion waits with their guest, and is Held until their guest is Coming. */
+export function standingOf(guest: Guest): Standing {
+  const state = stateOf(guest);
+
+  return state === 'coming' || state === 'notYetInvited' ? state : 'held';
+}
+
+export function isHeldMatch(guest: Guest): boolean {
+  return guest.companions.length > 0 && standingOf(guest) === 'held';
+}
+
+export function byName(guests: readonly Guest[]): Guest[] {
+  return guests
+    .map((guest, at) => ({ guest, at }))
+    .sort(
+      (a, b) => compareGuestNames({ name: a.guest.name }, { name: b.guest.name }) || a.at - b.at,
+    )
+    .map(({ guest }) => guest);
+}
+
+export interface Totals {
+  guests: number;
+  people: number;
+  notYetInvited: number;
+}
+
+export function totalsOf(guests: readonly Guest[]): Totals {
+  return {
+    guests: guests.length,
+    people: guests.reduce((sum, guest) => sum + 1 + guest.companions.length, 0),
+    notYetInvited: guests.filter((guest) => stateOf(guest) === 'notYetInvited').length,
+  };
+}
+
+export function inChoice(guest: Guest, choice: Choice): boolean {
+  if (choice === 'all') return true;
+  if (choice === 'changed') return guest.changed;
+  if (choice === 'held') return isHeldMatch(guest);
+  const state = stateOf(guest);
+
+  return choice === 'invited' ? state !== 'notYetInvited' : state === choice;
+}
+
+export type Counts = Record<Choice, number>;
+
+export function countsOf(guests: readonly Guest[]): Counts {
+  const counts = Object.fromEntries(CHOICES.map((choice) => [choice, 0])) as Counts;
+  for (const guest of guests)
+    for (const choice of CHOICES) if (inChoice(guest, choice)) counts[choice] += 1;
+
+  return counts;
+}
+
+export interface MenuLine {
+  choice: Choice;
+  count: number;
+  ruled: boolean;
+}
+
+const RULED: readonly Choice[] = ['changed', 'invited', 'notYetInvited'];
+
+/** The app lists Changed since you looked only while something has changed. */
+export function menuLines(counts: Counts): MenuLine[] {
+  return CHOICES.filter((choice) => choice !== 'changed' || counts.changed > 0).map((choice) => ({
+    choice,
+    count: counts[choice],
+    ruled: RULED.includes(choice),
+  }));
+}
+
+export interface Found {
+  guest: Guest;
+  own: boolean;
+  companions: readonly string[];
+}
+
+export function found(guest: Guest, typed: string): Found | null {
+  const key = nameKey(typed);
+  if (key === '') return { guest, own: true, companions: [] };
+  const own = nameKey(guest.name).includes(key);
+  const companions = guest.companions
+    .filter((one) => one.name != null && nameKey(one.name).includes(key))
+    .map((one) => one.id);
+
+  return own || companions.length > 0 ? { guest, own, companions } : null;
+}
+
+export interface View {
+  choice: Choice;
+  typed: string;
+  rows: readonly Found[];
+  shown: number;
+  narrowed: boolean;
+}
+
+export function viewOf(sorted: readonly Guest[], choice: Choice, typed: string): View {
+  const rows = sorted
+    .filter((guest) => inChoice(guest, choice))
+    .map((guest) => found(guest, typed))
+    .filter((one) => one != null);
+
+  return {
+    choice,
+    typed,
+    rows,
+    shown: rows.length,
+    narrowed: choice !== 'all' || typed.trim() !== '',
+  };
+}
+
+export interface Section {
+  state: GuestState;
+  count: number;
+  rows: readonly Found[];
+}
+
+const SECTIONED: readonly Choice[] = ['all', 'invited', 'held'];
+
+/** A phone groups by reply while no search is typed and the filter keeps more than one reply; each heading counts the guests under it. */
+export function sectionsOf(view: View): Section[] | null {
+  if (view.typed.trim() !== '' || !SECTIONED.includes(view.choice)) return null;
+
+  return STATES.map((state) => {
+    const rows = view.rows.filter((row) => stateOf(row.guest) === state);
+
+    return { state, count: rows.length, rows };
+  }).filter((section) => section.rows.length > 0);
+}
+
+export function rowSaysReply(view: View): boolean {
+  return sectionsOf(view) == null && !STATES.some((state) => state === view.choice);
+}
+
+export function foldBase(row: Found, choice: Choice): boolean {
+  return (choice === 'held' && isHeldMatch(row.guest)) || (row.own && row.companions.length > 0);
+}
+
+/** What the member pressed wins; otherwise Held and a found companion open their guest's fold. */
+export function foldOpen(
+  row: Found,
+  choice: Choice,
+  pressed: ReadonlyMap<string, boolean>,
+): boolean {
+  return pressed.get(row.guest.id) ?? foldBase(row, choice);
+}
+
+export function pressedAfterNarrowing(pressed: ReadonlyMap<string, boolean>): Map<string, boolean> {
+  return new Map([...pressed].filter(([, open]) => open));
+}
+
+export interface Sending {
+  member: boolean;
+  event: boolean;
+}
+
+/** The reminder is for the whole No reply group, so a search hides it; nothing explains its absence. */
+export function reminderCount(view: View, counts: Counts, sending: Sending): number | null {
+  const offered =
+    view.choice === 'noReply' &&
+    view.typed.trim() === '' &&
+    counts.noReply > 0 &&
+    sending.member &&
+    sending.event;
+
+  return offered ? counts.noReply : null;
+}
+
+export function allergicCompanions(guest: Guest): number {
+  return guest.companions.filter((one) => one.allergies.length > 0).length;
+}
+
+export function companionName(guest: Guest, companion: Companion): string {
+  return companion.name ?? `Guest of ${guest.name}`;
+}
+
+export function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/u);
+  const first = words[0]?.match(/\p{L}/u)?.[0] ?? '';
+  const last = words.length > 1 ? (words[words.length - 1]?.match(/\p{L}/u)?.[0] ?? '') : '';
+
+  return (first + last).toLocaleUpperCase();
+}
+
+export type Stage = 'planning' | 'draft' | 'day';
+export type Member = 'manager' | 'noMessages' | 'viewer';
+
+export interface Capabilities {
+  adds: boolean;
+  readsNeeds: boolean;
+  sending: Sending;
+}
+
+export function capabilitiesOf(member: Member, stage: Stage): Capabilities {
+  return {
+    adds: member !== 'viewer',
+    readsNeeds: member !== 'viewer',
+    sending: { member: member === 'manager', event: stage !== 'draft' },
+  };
+}
+
+export function asDraft(guests: readonly Guest[]): Guest[] {
+  return guests.map((guest) => ({ ...guest, reply: 'noReply', invited: false, changed: false }));
+}
+
+export const STATE_KEYS = [
+  'top',
+  'scrolled',
+  'end',
+  'between',
+  'found',
+  'companion',
+  'filter',
+  'held',
+  'noReply',
+  'noReplyPlain',
+  'noReplySearch',
+  'noMatch',
+  'empty',
+  'draft',
+  'day',
+  'offline',
+  'view',
+  'large',
+  'largeLater',
+  'guest',
+  'fromCompanion',
+] as const;
+export type StateKey = (typeof STATE_KEYS)[number];
+
+export function stateKeyOf(value: string | undefined): StateKey {
+  return STATE_KEYS.find((key) => key === value) ?? 'top';
+}
+
+export function stateHref(state: StateKey): string {
+  return `/demo/guest-list?state=${state}`;
+}
+
+export interface Start {
+  stage: Stage;
+  member: Member;
+  choice: Choice;
+  typed: string;
+  empty: boolean;
+  offlineAsOf: string | null;
+  menuOpen: boolean;
+  at: string | null;
+  atEnd: boolean;
+  opened: readonly string[];
+  guest: string | null;
+  companion: string | null;
+  largerText: boolean;
+}
+
+const START: Start = {
+  stage: 'planning',
+  member: 'manager',
+  choice: 'all',
+  typed: '',
+  empty: false,
+  offlineAsOf: null,
+  menuOpen: false,
+  at: null,
+  atEnd: false,
+  opened: [],
+  guest: null,
+  companion: null,
+  largerText: false,
+};
+
+export const STARTS: Record<StateKey, Start> = {
+  top: START,
+  scrolled: { ...START, at: 'Ifeanyi Obi', opened: ['Inês Duarte', 'Jamal Idris'] },
+  end: { ...START, atEnd: true },
+  between: { ...START, at: 'Zainab Bello' },
+  found: { ...START, typed: 'nwosu' },
+  companion: { ...START, typed: 'adanna' },
+  filter: { ...START, menuOpen: true },
+  held: { ...START, choice: 'held' },
+  noReply: { ...START, choice: 'noReply' },
+  noReplyPlain: { ...START, choice: 'noReply', member: 'noMessages' },
+  noReplySearch: { ...START, choice: 'noReply', typed: 'nwosu' },
+  noMatch: { ...START, typed: 'okonkwo-smith' },
+  empty: { ...START, empty: true },
+  draft: { ...START, stage: 'draft' },
+  day: { ...START, stage: 'day' },
+  offline: { ...START, offlineAsOf: '09:36' },
+  view: { ...START, member: 'viewer' },
+  large: { ...START, largerText: true },
+  largeLater: { ...START, largerText: true, at: 'Kelechi Nwosu', opened: ['Kelechi Nwosu'] },
+  guest: { ...START, at: 'Ifeanyi Obi', guest: 'Inês Duarte', opened: ['Inês Duarte'] },
+  fromCompanion: { ...START, typed: 'adanna', guest: 'Dr Emeka Nwosu', companion: 'Adanna Nwosu' },
+};
