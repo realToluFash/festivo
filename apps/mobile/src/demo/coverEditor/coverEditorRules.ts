@@ -45,7 +45,6 @@ export function drawn(photo: Photo, zoom: number): { across: number; down: numbe
   return { across: photo.across * scale, down: photo.down * scale };
 }
 
-/** How far the photo's middle can sit from the frame's, either way, with the frame still filled. */
 export function reach(photo: Photo, zoom: number): { x: number; y: number } {
   const size = drawn(photo, zoom);
 
