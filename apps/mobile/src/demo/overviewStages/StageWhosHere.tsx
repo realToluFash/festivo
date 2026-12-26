@@ -20,7 +20,15 @@ import { tokens } from '../../theme/tokens.ts';
 import { W } from '../whosHere/WhosHereModel.ts';
 import { useCovering, useVisitEvent } from './StageCovering.tsx';
 import { StageDestination } from './StageDestination.tsx';
-import { BarWords, DottedParts, Hairline, Mark, Words, useStacked } from './StageMarks.tsx';
+import {
+  BarWords,
+  DottedParts,
+  Hairline,
+  Mark,
+  Words,
+  useMarkSize,
+  useStacked,
+} from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
 import { capUnderName, unitsKept } from './overviewStagesFit.ts';
 import {
@@ -187,17 +195,19 @@ function Status({ words, strong }: { words: string; strong: boolean }) {
 
 /** Stands in place of Live while the roster is not refreshing. The page reconnects by itself, so it offers no Try again. */
 function NotLive({ words, foot }: { words: string; foot: number }) {
+  const stacked = useStacked();
+  const mark = useMarkSize(16);
   useReadOut(words);
 
   return (
     <View
-      style={[styles.notLive, jewelFill('topaz'), { marginBottom: foot }]}
+      style={[styles.notLive, stacked && styles.column, jewelFill('topaz'), { marginBottom: foot }]}
       accessible
       accessibilityRole="text"
       accessibilityLabel={words}
       testID="demo.whosHere.notLive"
     >
-      <Glyph name="wifiOff" size={16} ink={tokens.colorCard} weight={2.6} />
+      <Glyph name="wifiOff" size={mark} ink={tokens.colorCard} weight={2.6} />
       <Words
         size={14}
         line={1.35}
