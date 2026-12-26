@@ -13263,6 +13263,7 @@
     "dueStaff": "Dados da equipa",
     "fixedSays": "Os dados dos convidados e da equipa são eliminados {{period}} após o fim do evento",
     "staffGone": "São eliminados os nomes, as horas e a remuneração de cada membro da equipa, bem como os nomes das pessoas responsáveis pelos itens do programa. O total de horas só é conservado se não permitir identificar quem trabalhou.",
+    "doorGone": "We will erase the details that identify who recorded arrivals for guests and their companions or added guests at the door. Arrival records and times will stay.",
     "staffServiceGone": "Os dados da equipa incluem os nomes dos seus membros, as horas e a remuneração de cada pessoa, os nomes das pessoas responsáveis pelos itens do programa e o registo de quem fez o quê durante o serviço. Isto inclui quem tratou dos pedidos dos convidados, dos pratos e dos tabuleiros, e quem assinalou que um item se tinha esgotado ou voltado a ficar disponível. Só conservamos o total de horas trabalhadas no evento se não permitir identificar quem trabalhou. O histórico do serviço mantém-se, com as horas e os motivos.",
     "serviceReport": "Para conservar os nomes da equipa que constam do relatório do serviço, abra o evento na web. Aceda a Vista geral › Como correu o serviço e selecione Transferir CSV antes da execução.",
     "noServiceReport": "Não há relatório do serviço para transferir. Ainda assim, apagaremos os nomes da equipa registados neste evento.",

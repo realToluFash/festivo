@@ -315,7 +315,7 @@ final class StaffNoticeLinkErasureTest extends MessagingTestCase
 
     private function erase(Event $event): void
     {
-        self::em()->wrapInTransaction(fn () => self::service(StaffingEraser::class)->erase($this->organisation, [self::id($event)], [], new DateTimeImmutable(self::NOW)));
+        self::em()->wrapInTransaction(fn () => self::service(StaffingEraser::class)->erase($this->organisation, [self::id($event)], [], [], new DateTimeImmutable(self::NOW)));
     }
 
     /** As the erasure left an event before this story: its roster and the absences' names gone, and every link kept. */

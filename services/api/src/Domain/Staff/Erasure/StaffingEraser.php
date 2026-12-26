@@ -44,6 +44,7 @@ final readonly class StaffingEraser
         private StaffingRecords $staffingRecords,
         private InteractionEraser $interactionEraser,
         private ServiceAttributionEraser $serviceAttributionEraser,
+        private DoorAttributionEraser $doorAttributionEraser,
         private RunOfShowCardEraser $runOfShowCardEraser,
         private StaffNoticeLinkEraser $staffNoticeLinkEraser,
     ) {
@@ -54,15 +55,16 @@ final readonly class StaffingEraser
      *
      * @param list<string> $staffing the events to erase who worked of
      * @param list<string> $service  the events to erase who did what during service of (sc-207713)
+     * @param list<string> $door     the events to erase who recorded arrivals at the door of (sc-210692)
      */
-    public function erase(Organisation $organisation, array $staffing, array $service, DateTimeImmutable $at): void
+    public function erase(Organisation $organisation, array $staffing, array $service, array $door, DateTimeImmutable $at): void
     {
         $kept = [];
         $events = [];
-
         $attributed = [];
+        $attended = [];
 
-        foreach (Vec\sort(Vec\unique([...$staffing, ...$service])) as $id) {
+        foreach (Vec\sort(Vec\unique([...$staffing, ...$service, ...$door])) as $id) {
             $event = $this->entityManager->find(Event::class, Uuid::fromString($id));
 
             if (null === $event) {
@@ -79,11 +81,16 @@ final readonly class StaffingEraser
             if (Iter\contains($service, $id)) {
                 $attributed[] = $id;
             }
+
+            if (Iter\contains($door, $id)) {
+                $attended[] = $id;
+            }
         }
 
         $this->wipe($kept, $at);
         $this->serviceAttributionEraser->wipe($attributed, $at);
-        $this->staffingRecords->keep($organisation->getId(), $at, $kept, $attributed);
+        $this->doorAttributionEraser->wipe($attended, $at);
+        $this->staffingRecords->keep($organisation->getId(), $at, $kept, $attributed, $attended);
 
         foreach ($events as $event) {
             $this->entityManager->refresh($event);
@@ -99,6 +106,7 @@ final readonly class StaffingEraser
             $this->entityManager->wrapInTransaction(function () use ($record): void {
                 $this->wipe($record['events'], $record['erasedAt']);
                 $this->serviceAttributionEraser->wipe($record['service'], $record['erasedAt']);
+                $this->doorAttributionEraser->wipe($record['door'], $record['erasedAt']);
             });
         }
 

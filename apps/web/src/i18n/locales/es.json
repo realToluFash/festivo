@@ -13263,6 +13263,7 @@
     "dueStaff": "Datos del personal",
     "fixedSays": "Los datos de los invitados y del personal se eliminan {{period}} después de que termine el evento",
     "staffGone": "Se eliminan los nombres, las horas y la remuneración de cada persona, así como los nombres asignados a los elementos del programa. El total de horas solo se conserva si no permite identificar a quienes trabajaron.",
+    "doorGone": "We will erase the details that identify who recorded arrivals for guests and their companions or added guests at the door. Arrival records and times will stay.",
     "staffServiceGone": "Los datos del personal incluyen sus nombres, las horas y la remuneración de cada persona, los nombres de quienes tienen asignados elementos del programa y el registro de quién hizo qué durante el servicio. Esto incluye quién gestionó las peticiones de los invitados, los platos y las bandejas, y quién marcó elementos como agotados o disponibles de nuevo. Solo conservamos el total de horas trabajadas del evento si no permite identificar a quienes trabajaron. Se conserva el historial del servicio, con sus horas y motivos.",
     "serviceReport": "Para conservar los nombres del personal que figuran en el informe del servicio, abra el evento en la web. Vaya a Resumen › Cómo fue el servicio y seleccione Descargar CSV antes de la ejecución.",
     "noServiceReport": "No hay ningún informe del servicio que pueda descargar. Aun así, eliminaremos los nombres del personal registrados para este evento.",
