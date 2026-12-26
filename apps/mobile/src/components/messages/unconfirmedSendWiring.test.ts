@@ -66,7 +66,7 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
 
   it('drops every saved message once a lookup finds access lost', () => {
     expect(page).toMatch(
-      /found\.state === 'forbidden'\) \{\s*setDraft\(null\);\s*setWaitingNews\(\[\]\);\s*setOpen\(null\);\s*setList\(\{ kind: 'forbidden' \}\);/u,
+      /found\.state === 'forbidden'\) \{\s*keepRefused\(accountId, event\.id\);\s*setDraft\(null\);\s*setWaitingNews\(\[\]\);\s*setOpen\(null\);\s*setList\(\{ kind: 'forbidden' \}\);/u,
     );
   });
 
@@ -81,6 +81,23 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
   it('keeps the refusal when the next read of the list fails', () => {
     expect(page).toMatch(
       /was\.kind === 'loaded' \|\| was\.kind === 'forbidden' \? was : \{ kind: 'failed' \}/u,
+    );
+  });
+
+  it('opens on the refusal again after another tab, until a read of the list succeeds (sc-212500)', () => {
+    const reading = between('api.guestMessages(event.id, { signal })', 'const replyBy =');
+
+    expect(page).toContain("kind: wasRefused(accountId, event.id) ? 'forbidden' : 'loading',");
+    expect(page.match(/letIn\(accountId, event\.id\)/gu)).toHaveLength(1);
+    expect(reading.indexOf('letIn(')).toBeLessThan(reading.indexOf('(error: unknown) =>'));
+    expect(reading).toMatch(
+      /error\.status === 403\) \{\s*keepRefused\(accountId, event\.id\);\s*failing\.answered\('list'\);/u,
+    );
+  });
+
+  it('says the refusal however it comes on screen, the return from another tab included (sc-212500)', () => {
+    expect(page).toMatch(
+      /useReadOut\(forbidden \? `\$\{t\('forbidden\.title'\)\}\. \$\{t\('forbidden\.body'\)\}` : null, \{\s*interrupts: true,/u,
     );
   });
 
