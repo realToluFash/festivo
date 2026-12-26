@@ -1,3 +1,4 @@
+import { phoneOutOfLength } from '@soirely/domain';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -5,6 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Session, __setSessionState } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
+import { likeCoded } from './rosterPaste.ts';
+
+vi.mock('@soirely/domain', async (original) => {
+  const real = await original<typeof import('@soirely/domain')>();
+
+  return { ...real, phoneOutOfLength: vi.fn(real.phoneOutOfLength) };
+});
+vi.mock('./rosterPaste.ts', async (original) => {
+  const real = await original<typeof import('./rosterPaste.ts')>();
+
+  return { ...real, likeCoded: vi.fn(real.likeCoded) };
+});
 
 const ROSTER = '/app/events/ev_1/staff/roster';
 const STAFF = '/api/events/ev_1/staff';
@@ -280,6 +293,21 @@ describe('the paste box', () => {
 });
 
 describe('the rows', () => {
+  it('checks only the edited row’s number again, and counts the local numbers once', async () => {
+    await open();
+    await readList(
+      Array.from({ length: 20 }, (_, at) => `Person ${at} 07400 9005${10 + at}`).join('\n'),
+    );
+    const name = group('Person 7').getByLabelText('Name');
+    vi.mocked(phoneOutOfLength).mockClear();
+    vi.mocked(likeCoded).mockClear();
+    fireEvent.change(name, { target: { value: 'Ada' } });
+
+    expect(screen.getByRole('group', { name: 'Ada' })).toBeTruthy();
+    expect(vi.mocked(phoneOutOfLength).mock.calls.length).toBeLessThan(5);
+    expect(vi.mocked(likeCoded)).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses Add while a row needs a look, focus on it, and sends nothing', async () => {
     const { posts } = await open();
     await readList('Ada Obi +447400900521\nBen Carter 07400 900522\nCara Diaz 07400 900523');

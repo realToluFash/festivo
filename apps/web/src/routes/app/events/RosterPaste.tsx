@@ -585,6 +585,7 @@ function Check({
   const { t } = useTranslation();
   const n = kept(review).length;
   const open = openRows(review, world).length;
+  const alike = likeCoded(review).length;
 
   function title(): string {
     if (n === 0) return t('rosterPaste.nothingToAdd');
@@ -634,6 +635,7 @@ function Check({
               check={checkRow(review, world, row)}
               member={members.get(contactKey(contactOf(row))) ?? null}
               review={review}
+              alike={alike}
               world={world}
               onChange={onChange}
               onSettle={onSettle}
@@ -891,6 +893,7 @@ function Row({
   check,
   member,
   review,
+  alike,
   world,
   onChange,
   onSettle,
@@ -899,6 +902,7 @@ function Row({
   check: RowCheck;
   member: string | null;
   review: Review;
+  alike: number;
   world: World;
   onChange: (next: Review) => void;
   onSettle: Settle;
@@ -985,7 +989,6 @@ function Row({
 
   const paired = check.issues.find((one) => one.part === 'lost' || one.part === 'over') ?? null;
   const contact = check.issues.filter((one) => one !== paired);
-  const alike = likeCoded(review).length;
 
   return (
     <li className="gi-row rp-row">

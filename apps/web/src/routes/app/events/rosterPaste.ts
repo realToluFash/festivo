@@ -434,7 +434,18 @@ export interface RowCheck {
   done: readonly Done[];
 }
 
-const localFits = (row: CrewRow, home: string) =>
+const FITS = new WeakMap<CrewRow, { home: string; fits: boolean }>();
+
+function localFits(row: CrewRow, home: string): boolean {
+  const known = FITS.get(row);
+  if (known?.home === home) return known.fits;
+  const fits = fitsHome(row, home);
+  FITS.set(row, { home, fits });
+
+  return fits;
+}
+
+const fitsHome = (row: CrewRow, home: string) =>
   callingCode(home) != null &&
   !row.removed &&
   (row.numbers.length === 0 || row.picked != null) &&
