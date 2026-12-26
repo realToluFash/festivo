@@ -1,0 +1,19 @@
+# sc-108230: the app demo's /demo/redeem?state=join-as, then Sign out, for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/redeem?state=join-as
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.joinAs'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: demo-joinas
+- tapOn:
+    id: 'redeem.joinAs.signOut'
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.signedOut'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: demo-joinas-signedout

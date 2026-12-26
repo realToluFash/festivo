@@ -1,0 +1,26 @@
+# sc-30692: the "Give the changes to the kitchen" row on ${EVENT_ID}'s Overview (Coming up) and All dates, with no action, for the side-by-side pair. Needs ${METRO_URL} and ${EVENT_ID}. Run with --lang en.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}
+- scrollUntilVisible:
+    element: 'Coming up.*'
+    timeout: 30000
+- extendedWaitUntil:
+    visible: 'Coming up.*'
+    timeout: 30000
+- scrollUntilVisible:
+    element: 'Give the changes to the kitchen.*'
+    timeout: 20000
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: overview-phone-changes_due-product
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/dates
+- extendedWaitUntil:
+    visible: 'Give the changes to the kitchen.*'
+    timeout: 60000
+- scrollUntilVisible:
+    element: 'Give the changes to the kitchen.*'
+    timeout: 30000
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: alldates-phone-changes_due-product

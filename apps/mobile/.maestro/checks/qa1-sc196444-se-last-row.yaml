@@ -1,0 +1,49 @@
+# sc-196444 regression: ${EV}'s Messages list at a large text size on a small phone. Scroll to the end, drag back a short way so the last row ${ROW1} is whole (shot), tap its middle once (shot of the conversation), return with Messages (shot). ${OPENED} is text only that conversation shows. Needs ${EV}, ${ROW1}, ${OPENED}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: { id: 'messages.row.automatic' }
+    timeout: 30000
+- repeat:
+    times: 25
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 20%
+          duration: 400
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 45%
+    end: 50%, 62%
+    duration: 1500
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: { id: 'messages.row.${ROW1}' }
+    timeout: 10000
+- takeScreenshot: se-last-row-whole
+- tapOn:
+    id: 'messages.row.${ROW1}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '(?s).*${OPENED}.*'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages.conversation.back'
+    direction: UP
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: { id: 'messages.conversation.back' }
+    timeout: 10000
+- takeScreenshot: se-last-row-open
+- tapOn:
+    id: 'messages.conversation.back'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: { id: 'messages.row.${ROW1}' }
+    timeout: 10000
+- takeScreenshot: se-last-row-back

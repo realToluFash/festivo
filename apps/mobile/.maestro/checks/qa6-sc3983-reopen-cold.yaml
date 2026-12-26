@@ -1,0 +1,21 @@
+# sc-3983: after a reload, with a long conversation kept, opening the sheet shows the AI line. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: reopened
+- assertVisible:
+    id: assistant.aiLine
+- assertVisible:
+    id: assistant.startAgain

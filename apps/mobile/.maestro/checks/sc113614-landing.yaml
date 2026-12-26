@@ -1,0 +1,69 @@
+# sc-113614: the event an account with no organisation lands on when opened on the signed-in session (a reopen is left to a --cold run), shows no ‹ above its Overview, and the iOS edge swipe does nothing there.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    visible:
+      id: outside.overview
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: frame.back
+- takeScreenshot: landing
+- swipe:
+    start: 1%, 50%
+    end: 85%, 50%
+    duration: 400
+- waitForAnimationToEnd
+- assertVisible:
+    id: outside.overview
+- assertNotVisible:
+    id: frame.back
+- takeScreenshot: landing-after-swipe
+- tapOn:
+    id: event.nav.more
+- extendedWaitUntil:
+    visible:
+      text: "${BNAME}\\. .*"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: your-events
+- tapOn:
+    text: "${BNAME}\\. .*"
+- extendedWaitUntil:
+    visible:
+      id: outside.overview
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    text: '${BNAME}'
+- assertNotVisible:
+    id: frame.back
+- takeScreenshot: chosen-your-events
+- swipe:
+    start: 1%, 50%
+    end: 85%, 50%
+    duration: 400
+- waitForAnimationToEnd
+- assertVisible:
+    text: '${BNAME}'
+- assertNotVisible:
+    id: frame.back
+- takeScreenshot: chosen-after-swipe
+- openLink: ${METRO_URL}/--/events/01a2321f-0000-7000-8000-000000000000
+- extendedWaitUntil:
+    visible:
+      id: outside.notFound
+    timeout: 20000
+- takeScreenshot: not-found
+- tapOn:
+    id: outside.notFound.back
+- extendedWaitUntil:
+    visible:
+      id: outside.overview
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: frame.back
+- takeScreenshot: not-found-way-back

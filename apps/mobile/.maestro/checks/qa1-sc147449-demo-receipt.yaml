@@ -1,0 +1,127 @@
+# sc-147449 (qa1): the demo receipt states (seatAccepted, seatAcceptedFr, seatAllOneRefused, seatAllOneRefusedFr), each scrolled to the message and Undo. Pass SIZE, which only names the pictures.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAccepted
+- waitForAnimationToEnd:
+    timeout: 4000
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: UP
+    centerElement: true
+    speed: 30
+    timeout: 90000
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: DOWN
+    centerElement: true
+    speed: 30
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.undo
+- takeScreenshot: demo-seatAccepted-${SIZE}
+- swipe:
+    start: 50%, 22%
+    end: 50%, 85%
+    duration: 1500
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: demo-seatAccepted-${SIZE}-up
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAcceptedFr
+- waitForAnimationToEnd:
+    timeout: 4000
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: UP
+    centerElement: true
+    speed: 30
+    timeout: 90000
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: DOWN
+    centerElement: true
+    speed: 30
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.undo
+- takeScreenshot: demo-seatAcceptedFr-${SIZE}
+- swipe:
+    start: 50%, 22%
+    end: 50%, 85%
+    duration: 1500
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: demo-seatAcceptedFr-${SIZE}-up
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAllOneRefused
+- waitForAnimationToEnd:
+    timeout: 4000
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: UP
+    centerElement: true
+    speed: 30
+    timeout: 90000
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: DOWN
+    centerElement: true
+    speed: 30
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.undo
+- takeScreenshot: demo-seatAllOneRefused-${SIZE}
+- swipe:
+    start: 50%, 22%
+    end: 50%, 85%
+    duration: 1500
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: demo-seatAllOneRefused-${SIZE}-up
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAllOneRefusedFr
+- waitForAnimationToEnd:
+    timeout: 4000
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: UP
+    centerElement: true
+    speed: 30
+    timeout: 90000
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: DOWN
+    centerElement: true
+    speed: 30
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.undo
+- takeScreenshot: demo-seatAllOneRefusedFr-${SIZE}
+- swipe:
+    start: 50%, 22%
+    end: 50%, 85%
+    duration: 1500
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: demo-seatAllOneRefusedFr-${SIZE}-up

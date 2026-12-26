@@ -1,0 +1,16 @@
+# sc-108769 regression: restoring a suspended member with every team seat in use, its own-sheet refusal's last button above the navigation bar. Needs ${METRO_URL}, ${MEMBER} suspended.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil: { visible: { id: 'members.card' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'members.row.${MEMBER}' }, centerElement: true, timeout: 20000 }
+- tapOn: { id: 'members.row.${MEMBER}' }
+- waitForAnimationToEnd
+- scrollUntilVisible: { element: { id: 'members.restore' }, timeout: 10000 }
+- tapOn: { id: 'members.restore' }
+- extendedWaitUntil: { visible: { id: 'members.restore.limit.back' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'members.restore.limit.back' }, direction: DOWN, timeout: 5000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal-end

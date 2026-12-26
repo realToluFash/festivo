@@ -1,0 +1,19 @@
+.rv-demo-only {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceLg);
+  padding: var(--spaceMd) var(--spaceLg);
+  border: var(--borderAdd);
+  border-radius: var(--radiusRow);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.rv-demo-only p {
+  flex: 1;
+  margin: 0;
+}
+
+.rv-demo-only .rv-act {
+  white-space: normal;
+}

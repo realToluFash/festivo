@@ -1,0 +1,32 @@
+# sc-22601: Confirm it's you from making another address primary, on a provider-only account: the provider's own button, no header verb; Cancel. Needs ${METRO_URL}, ${ROW} (the second address's id).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/account
+- extendedWaitUntil:
+    visible:
+      id: 'account.${ROW}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'account.${ROW}'
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- tapOn:
+    id: 'account.${ROW}'
+- tapOn:
+    id: 'account.${ROW}.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'account.promote.confirm'
+    timeout: 15000
+- takeScreenshot: ask
+- tapOn:
+    id: 'account.promote.confirm'
+- extendedWaitUntil:
+    visible:
+      id: 'account.confirm.provider'
+    timeout: 15000
+- takeScreenshot: prove
+- tapOn:
+    id: 'account.confirm.cancel'

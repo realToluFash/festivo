@@ -1,0 +1,22 @@
+# sc-187723 qa1: the Seating demo's Tables (state=tables) on iPad ${ORIENT} (${L}): pick ${PARTY}, tap ${TARGET}, the in-view choice, then Cancel. Vars: METRO_URL, ORIENT, L, PARTY, TARGET, SCROLL, K.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=tables
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${PARTY}' }, timeout: 40000 }
+- tapOn: { id: 'seating\.party\.${PARTY}' }
+- waitForAnimationToEnd
+- repeat:
+    times: ${SCROLL}
+    commands:
+      - swipe: { start: '50%, 50%', end: '50%, 32%', duration: 800 }
+      - waitForAnimationToEnd
+- tapOn: { id: '${TARGET}' }
+- extendedWaitUntil: { visible: '{{t:seating.cancel}}', timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-${K}-${L}
+- tapOn: '{{t:seating.cancel}}'
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.party\.${PARTY}' }
+- takeScreenshot: demo-${K}-cancelled-${L}
+- setOrientation: PORTRAIT

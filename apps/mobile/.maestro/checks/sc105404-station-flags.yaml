@@ -1,0 +1,21 @@
+# sc-105404: the kitchen station for ${EV}, picked from its landing when asked: each tray's flagged guests, an Other allergy as one flag. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/station
+- extendedWaitUntil: { visible: { id: 'station\.(landing|title|strip)' }, timeout: 30000 }
+- runFlow:
+    when: { visible: { id: 'station\.pick\..*' } }
+    commands:
+      - tapOn: { id: 'station\.pick\..*' }
+- extendedWaitUntil: { visible: { id: 'station\.(title|strip)' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'station\.(title|strip)' }
+- takeScreenshot: station-a-${L}
+- scroll
+- assertVisible: { id: 'station\..*' }
+- takeScreenshot: station-b-${L}
+- scroll
+- assertVisible: { id: 'station\..*' }
+- takeScreenshot: station-c-${L}

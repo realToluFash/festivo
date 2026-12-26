@@ -1,0 +1,220 @@
+/* sc-209812: Paste a list on the Roster, in Import's column and rows (guestImport.css); only what a crew's row adds is here, as src/demo/rosterPaste.css draws it. */
+.rp-check,
+.rp-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.rp-check {
+  gap: var(--spaceLg);
+}
+
+.rp-group {
+  gap: var(--spaceMd);
+}
+
+.rp-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: var(--spaceMd);
+}
+
+.rp-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--spaceMd);
+}
+
+.rp-issue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  padding: var(--spaceMd);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusField);
+  background: var(--colorAttentionTint);
+  color: var(--colorAttentionText);
+}
+
+.rp-issue:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+.rp-issue-words {
+  display: flex;
+  gap: var(--spaceSm);
+  font: 600 14px/1.45 var(--fontFamily);
+}
+
+.rp-issue-words > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.rp-issue-words h3,
+.rp-issue-words p {
+  margin: 0;
+}
+
+.rp-issue-words h3 {
+  font: 700 15px/1.45 var(--fontFamily);
+}
+
+.rp-member {
+  display: flex;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: var(--spaceSm) var(--spaceMd);
+  border-radius: var(--radiusRow);
+  background: var(--colorAccentTint);
+  color: var(--colorInk);
+  font: 500 15px/1.4 var(--fontFamily);
+}
+
+.rp-row.is-closed {
+  padding-block: var(--spaceMd);
+}
+
+.rp-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.1fr) auto;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceLg);
+}
+
+.rp-line-who,
+.rp-line-what {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+}
+
+.rp-line-what p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXxs) var(--spaceSm);
+  margin: 0;
+  font: 500 15px/1.4 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.rp-dock {
+  position: sticky;
+  z-index: 1;
+  bottom: -48px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  padding-block: var(--spaceMd);
+  border-top: 1px solid var(--colorInsetBorder);
+  background: var(--colorCard);
+}
+
+.rp {
+  scroll-padding-block: 24px 160px;
+}
+
+.rp .gi-paste-text {
+  min-height: 11lh;
+}
+
+/* The hint and the line about reading again are one description of the box, on two lines. */
+.rp .gi-paste .desk-help {
+  white-space: pre-line;
+}
+
+.rp .rp-pasted {
+  display: block;
+}
+
+.rp-told p {
+  margin: 0;
+}
+
+.rp-what {
+  margin: 0;
+  padding-inline-start: var(--spaceLg);
+  list-style: disc;
+}
+
+.rp-early {
+  margin: 0;
+  color: var(--colorBrokenText);
+  font: 600 15px/1.4 var(--fontFamily);
+  text-align: end;
+}
+
+.rp-acts {
+  display: flex;
+  gap: var(--spaceMd);
+}
+
+.rp-acts > button {
+  margin-inline: 0;
+}
+
+.rp-gone {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceMd);
+  padding-block: var(--spaceSm);
+}
+
+.rp-gone > h2 {
+  flex: 0 1 auto;
+}
+
+.rp-gone > button {
+  align-self: center;
+  margin-inline: auto 0;
+}
+
+.rp-member > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--colorAccentText);
+}
+
+@media (width <= 60rem) {
+  .rp-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width <= 40rem), (height <= 30rem) {
+  .rp-dock {
+    position: static;
+  }
+
+  .rp {
+    scroll-padding-block: 24px;
+  }
+}
+
+@media (width <= 40rem) {
+  .rp-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rp-early {
+    text-align: start;
+  }
+
+  .rp-issue .rp-fixes {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .rp-issue .rp-fixes > button {
+    align-self: stretch;
+    min-height: 48px;
+  }
+
+  .rp-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

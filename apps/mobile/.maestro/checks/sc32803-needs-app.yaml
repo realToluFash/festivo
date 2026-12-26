@@ -1,0 +1,88 @@
+# sc-32803: the Calendar's Show offers Only what needs you, last; with it chosen Month, a day's list, Agenda, Today and an empty month and day show only the You milestones the reader can act on, overdue marked. Needs ORIENT and an organisation whose owner has You rows on 26 Nov (overdue), 30 Nov, 3 Dec (two) and 15 Dec 2026, read on 29 Nov 2026.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow: ../return-home.yaml
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.view.month'
+    timeout: 30000
+- tapOn:
+    id: 'calendar.view.month'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.show'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.show.needs'
+    timeout: 10000
+- takeScreenshot: menu
+- tapOn:
+    id: 'calendar.show.needs'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.today'
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 60%
+    end: 50%, 85%
+- waitForAnimationToEnd
+- takeScreenshot: month
+- tapOn:
+    id: 'calendar.day.2026-12-03'
+- scrollUntilVisible:
+    element:
+      id: 'calendar.dayList'
+    direction: DOWN
+    timeout: 15000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'calendar.emptyDay'
+- takeScreenshot: day
+- tapOn:
+    id: 'calendar.dayList.close'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.day.2026-11-26'
+- scrollUntilVisible:
+    element:
+      id: 'calendar.dayList'
+    direction: DOWN
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: '.*Overdue.*'
+- takeScreenshot: day-overdue
+- tapOn:
+    id: 'calendar.dayList.close'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.day.2026-12-04'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.emptyDay'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: empty-day
+- tapOn:
+    id: 'calendar.dayList.close'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.view.agenda'
+- waitForAnimationToEnd
+- takeScreenshot: agenda
+- tapOn:
+    id: 'calendar.today'
+- waitForAnimationToEnd
+- takeScreenshot: agenda-today
+- tapOn:
+    id: 'calendar.next'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.next'
+- waitForAnimationToEnd
+- takeScreenshot: agenda-empty-month
+- tapOn:
+    id: 'calendar.view.month'
+- waitForAnimationToEnd
+- takeScreenshot: month-empty

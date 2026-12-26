@@ -1,0 +1,50 @@
+# sc-191235: in the open conversation, reach Write your answer, type a draft, dismiss the keyboard by dragging the transcript, scroll back up, then return to the field. Android dismisses with Back, iOS by the drag. Needs ${SHOT}.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      id: 'messages.answer'
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: 'messages.answer'
+- inputText: 'Draft kept'
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-typed
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 50%, 25%
+          end: 50%, 85%
+          duration: 500
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-dismissed
+- swipe:
+    start: 50%, 25%
+    end: 50%, 85%
+    duration: 500
+- swipe:
+    start: 50%, 25%
+    end: 50%, 85%
+    duration: 500
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-transcript
+- scrollUntilVisible:
+    element:
+      id: 'messages.answer'
+    direction: DOWN
+    timeout: 60000
+- swipe:
+    start: 50%, 75%
+    end: 50%, 30%
+    duration: 500
+- waitForAnimationToEnd
+- assertVisible: 'Draft kept'
+- takeScreenshot: ${SHOT}-returned
