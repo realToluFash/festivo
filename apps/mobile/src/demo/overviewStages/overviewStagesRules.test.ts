@@ -99,6 +99,7 @@ const WEDDING = {
   endsAt: '2026-11-07T15:00:00Z',
   zone: 'Europe/London',
 };
+const AT = '2026-11-05T18:12:00Z';
 const NOVEMBER = { startsAt: WEDDING.startsAt, endsAt: WEDDING.endsAt };
 const SEPTEMBER = { startsAt: '2026-09-24T17:00:00Z', endsAt: '2026-09-26T14:00:00Z' };
 const DEVICES = ['Pacific/Auckland', 'America/Los_Angeles', 'Asia/Tokyo', 'Europe/London'];
@@ -845,7 +846,7 @@ describe('On the day', () => {
 
   it('leaves the person named under a station out by id, so a namesake is still counted', () => {
     expect(titles('daySameName').slice(0, 2)).toEqual(['Nobody on Bar', '2 not here yet']);
-    expect(SAMPLES.daySameName.needs.rows[1]?.line).toBe('Ngozi Eze and Tariq Hassan');
+    expect(SAMPLES.daySameName.needs.rows[1]?.line).toBe('Ngozi Eze (Waiter) and Tariq Hassan');
     expect(SAMPLES.daySameName.figures[1]?.line).toBe('of 9');
   });
 
@@ -954,8 +955,8 @@ describe('On the day', () => {
 
   it('moves the one person chosen, and a lead leaves their station without one', () => {
     const { staff } = TOLD.day;
-    const moved = cover(staff, 'ifeoma', 'Bar');
-    const lead = cover(staff, 'bisi', 'Bar');
+    const moved = cover(staff, 'ifeoma', 'Bar', AT);
+    const lead = cover(staff, 'bisi', 'Bar', AT);
 
     expect(moved?.move).toEqual({ id: 'ifeoma', number: 1, from: null, to: 'Bar', led: null });
     expect(moved?.staff.filter((one, index) => one !== staff[index]).map((one) => one.id)).toEqual([
@@ -971,8 +972,8 @@ describe('On the day', () => {
       led: 'Hot kitchen',
     });
     expect(lead?.staff.find((one) => one.id === 'bisi')?.leads).toBeNull();
-    expect(cover(staff, 'ngozi', 'Bar')).toBeNull();
-    expect(cover(staff, 'nobody', 'Bar')).toBeNull();
+    expect(cover(staff, 'ngozi', 'Bar', AT)).toBeNull();
+    expect(cover(staff, 'nobody', 'Bar', AT)).toBeNull();
     expect(titles('dayCovered')).toEqual([
       '2 not here yet',
       '2 without a seat',
@@ -985,7 +986,7 @@ describe('On the day', () => {
     const bar = BARS.dayCovered;
     if (bar?.move == null) throw new Error('The covered state has lost its move.');
     const undone = undoCover(TOLD.dayCovered.staff, bar.move);
-    const fromGarden = cover(TOLD.day.staff, 'chidi', 'Bar');
+    const fromGarden = cover(TOLD.day.staff, 'chidi', 'Bar', AT);
     if (fromGarden == null) throw new Error('Chidi Okeke could not be moved.');
     const back = undoCover(fromGarden.staff, fromGarden.move);
 
@@ -1005,9 +1006,9 @@ describe('On the day', () => {
   });
 
   it('refuses the first Undo once the person was moved away and back to the same station', () => {
-    const first = cover(TOLD.day.staff, 'ifeoma', 'Bar');
-    const away = first == null ? null : cover(first.staff, 'ifeoma', 'Main hall');
-    const again = away == null ? null : cover(away.staff, 'ifeoma', 'Bar');
+    const first = cover(TOLD.day.staff, 'ifeoma', 'Bar', AT);
+    const away = first == null ? null : cover(first.staff, 'ifeoma', 'Main hall', AT);
+    const again = away == null ? null : cover(away.staff, 'ifeoma', 'Bar', AT);
     if (first == null || away == null || again == null)
       throw new Error('Ifeoma Nduka could not be moved.');
     const answer = undoCover(again.staff, first.move);
@@ -1320,7 +1321,7 @@ describe('what a row opens, and the demo’s list', () => {
     );
   });
 
-  it('links every state, and names each of the 83 boards of a state once', () => {
+  it('links every state, and names each board of a state once', () => {
     const hrefs = OVERVIEW_STAGES_BOARDS.map((board) => board.href);
     const named = OVERVIEW_STAGES_BOARDS.flatMap((board) =>
       [...board.what.matchAll(/\(boards? ([^)]*)\)/g)].flatMap((match) =>
@@ -1332,7 +1333,7 @@ describe('what a row opens, and the demo’s list', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect([...named].sort((one, other) => one - other)).toEqual([
       ...Array.from({ length: 76 }, (_, index) => index + 1),
-      ...Array.from({ length: 7 }, (_, index) => index + 81),
+      ...Array.from({ length: 20 }, (_, index) => index + 81),
     ]);
     for (const door of DOORS) {
       expect(hrefs).toContain(doorHref(door, 'planning'));

@@ -27,6 +27,10 @@ export const STAGE_STATES = [
   'dayMeal',
   'daySameName',
   'dayCoverNames',
+  'daySameAll',
+  'dayCoverLead',
+  'dayVacated',
+  'dayVacatedStale',
   'dayBeforeMidnight',
   'dayAtMidnight',
   'dayFiveKinds',
@@ -205,6 +209,7 @@ function named(names: readonly string[]): string {
 }
 
 export const WORDS = {
+  noLead: 'No lead',
   endPassed: 'This event’s end has passed, so it cannot be made live. Change its dates first.',
   endPassedReader:
     'This event’s end has passed, so it cannot be made live. Someone who can edit this event can change its dates.',
@@ -297,6 +302,9 @@ export interface NeedRow {
   mark: RowMark;
   title: string;
   line: string | null;
+  /** Who, then the fact about them, where the line is those two: they part at the dot when they no longer share a line. */
+  parts?: readonly [string, string];
+  warn?: string;
   heard: string;
   to: Destination | null;
   cover?: string;
@@ -424,6 +432,15 @@ export function planningNeeds(input: {
   };
 }
 
+export interface MovedOff {
+  station: string;
+  to: string;
+  at: string;
+  by: number;
+  led: boolean;
+  emptied: boolean;
+}
+
 export interface Staffer {
   id: string;
   name: string;
@@ -435,24 +452,70 @@ export interface Staffer {
   ends: string;
   here: boolean;
   left: boolean;
+  movedOff: readonly MovedOff[];
+}
+
+export interface Named {
+  seen: string;
+  heard: string;
+}
+
+/** How each person on a roster is named, in sight and aloud: the name alone where nobody shares it, then the job, then the station where that tells two of one name and job apart, then their number among those in roster order. */
+export function staffNames(staff: readonly Staffer[]): ReadonlyMap<string, Named> {
+  return new Map(
+    staff.map((one): [string, Named] => {
+      const named = staff.filter((other) => other.name === one.name);
+      if (named.length === 1) return [one.id, { seen: one.name, heard: one.name }];
+      const alike = named.filter((other) => other.job === one.job);
+      const { station } = one;
+      const apart =
+        alike.length === 1
+          ? []
+          : station != null && alike.filter((other) => other.station === station).length === 1
+            ? [station]
+            : [`person ${alike.indexOf(one) + 1} of ${alike.length}`];
+      const told = [one.job, ...apart];
+
+      return [
+        one.id,
+        { seen: `${one.name} (${told.join(', ')})`, heard: [one.name, ...told].join(', ') },
+      ];
+    }),
+  );
+}
+
+export function nameOf(staff: readonly Staffer[], id: string): Named {
+  return staffNames(staff).get(id) ?? { seen: '', heard: '' };
+}
+
+function asSubject(heard: string): string {
+  return heard.includes(',') ? `${heard},` : heard;
 }
 
 export interface Absent {
   id: string;
   name: string;
+  heard: string;
   late: number;
 }
 
 export interface Missed {
   id: string;
   name: string;
+  heard: string;
   job: string;
   starts: string;
   ends: string;
 }
 
+export interface Vacancy {
+  station: string;
+  due: Absent | null;
+  moved: { name: string; heard: string; to: string; at: string; noLead: boolean } | null;
+}
+
 export interface DayFacts {
-  nobodyOn: readonly { station: string; due: Absent }[];
+  nobodyOn: readonly Vacancy[];
   notHere: readonly Absent[];
   missed: readonly Missed[];
   unseated: number;
@@ -462,35 +525,85 @@ export interface DayFacts {
 
 const DUE_SOON_MS = 15 * 60_000;
 
-/** Who is missing now, by person, counted as Who’s here counts them: due and not here, a station left with nobody because of it, and a shift that ended with no clock-in. */
+function awayNow(staff: readonly Staffer[], now: string): Staffer[] {
+  const at = Date.parse(now);
+
+  return staff.filter(
+    (one) => !one.here && !one.left && Date.parse(one.starts) <= at + DUE_SOON_MS,
+  );
+}
+
+function dueNow(staff: readonly Staffer[], now: string): Absent[] {
+  const names = staffNames(staff);
+
+  return awayNow(staff, now)
+    .filter((one) => Date.parse(now) < Date.parse(one.ends))
+    .sort((one, other) => one.name.localeCompare(other.name))
+    .map((one) => ({
+      id: one.id,
+      name: names.get(one.id)?.seen ?? one.name,
+      heard: names.get(one.id)?.heard ?? one.name,
+      late: minutesSince(now, one.starts),
+    }));
+}
+
+/** The stations with nobody here, each once: one that a Cover move left with nobody, the latest such move first, until somebody here is on it again; then one that somebody due and not here leaves with nobody. A station nobody is due on, which no move emptied, is not one. */
+export function vacancies(staff: readonly Staffer[], now: string): readonly Vacancy[] {
+  const names = staffNames(staff);
+  const manned = new Set(staff.filter((one) => one.here).map((one) => one.station));
+  const led = new Set(staff.map((one) => one.leads));
+  const lost = new Set(
+    staff.flatMap((one) => one.movedOff.filter((off) => off.led).map((off) => off.station)),
+  );
+  const found = new Map<string, Vacancy>();
+  const moves = staff
+    .flatMap((one) => one.movedOff.map((off) => ({ one, off })))
+    .filter(({ off }) => off.emptied && !manned.has(off.station))
+    .sort((move, other) => other.off.by - move.off.by);
+  for (const { one, off } of moves)
+    if (!found.has(off.station))
+      found.set(off.station, {
+        station: off.station,
+        due: null,
+        moved: {
+          name: names.get(one.id)?.seen ?? one.name,
+          heard: names.get(one.id)?.heard ?? one.name,
+          to: off.to,
+          at: off.at,
+          noLead: lost.has(off.station) && !led.has(off.station),
+        },
+      });
+  for (const due of dueNow(staff, now)) {
+    const station = staff.find((one) => one.id === due.id)?.station;
+    if (station == null || manned.has(station)) continue;
+    const moved = found.get(station);
+    if (moved == null) found.set(station, { station, due, moved: null });
+    else if (moved.due == null) found.set(station, { ...moved, due });
+  }
+
+  return [...found.values()];
+}
+
+/** Who is missing now, by person, counted as Who’s here counts them: due and not here, the stations with nobody, and a shift that ended with no clock-in. */
 export function staffFacts(
   staff: readonly Staffer[],
   now: string,
 ): Pick<DayFacts, 'nobodyOn' | 'notHere' | 'missed'> {
-  const at = Date.parse(now);
-  const away = staff.filter(
-    (one) => !one.here && !one.left && Date.parse(one.starts) <= at + DUE_SOON_MS,
-  );
-  const due = away
-    .filter((one) => at < Date.parse(one.ends))
-    .sort((one, other) => one.name.localeCompare(other.name));
-  const absent = (one: Staffer): Absent => ({
-    id: one.id,
-    name: one.name,
-    late: minutesSince(now, one.starts),
-  });
-  const manned = new Set(staff.filter((one) => one.here).map((one) => one.station));
-  const empty = new Map<string, Absent>();
-  for (const one of due)
-    if (one.station != null && !manned.has(one.station) && !empty.has(one.station))
-      empty.set(one.station, absent(one));
+  const names = staffNames(staff);
 
   return {
-    nobodyOn: [...empty].map(([station, person]) => ({ station, due: person })),
-    notHere: due.map(absent),
-    missed: away
-      .filter((one) => Date.parse(one.ends) <= at)
-      .map(({ id, name, job, starts, ends }) => ({ id, name, job, starts, ends })),
+    nobodyOn: vacancies(staff, now),
+    notHere: dueNow(staff, now),
+    missed: awayNow(staff, now)
+      .filter((one) => Date.parse(one.ends) <= Date.parse(now))
+      .map(({ id, name, job, starts, ends }) => ({
+        id,
+        name: names.get(id)?.seen ?? name,
+        heard: names.get(id)?.heard ?? name,
+        job,
+        starts,
+        ends,
+      })),
   };
 }
 
@@ -510,15 +623,28 @@ export function nextMove(staff: readonly Staffer[]): number {
   return 1 + Math.max(0, ...staff.map((one) => one.placedBy ?? 0));
 }
 
+/** A move is remembered on the person by the station they left, with whether it left that station with nobody here. */
 export function cover(
   staff: readonly Staffer[],
   id: string,
   station: string,
+  at: string,
 ): { staff: readonly Staffer[]; move: Move } | null {
   const person = staff.find((one) => one.id === id);
   if (person == null || !person.here || person.station === station) return null;
   const number = nextMove(staff);
-  const placed = { station, leads: null, placedBy: number };
+  const from = person.station;
+  const emptied = !staff.some((one) => one.here && one.id !== id && one.station === from);
+  const off =
+    from == null
+      ? []
+      : [{ station: from, to: station, at, by: number, led: person.leads === from, emptied }];
+  const placed = {
+    station,
+    leads: null,
+    placedBy: number,
+    movedOff: [...person.movedOff, ...off],
+  };
 
   return {
     staff: staff.map((one) => (one.id === id ? { ...one, ...placed } : one)),
@@ -534,7 +660,12 @@ export function undoCover(
   if (person?.placedBy !== move.number) return { staff, refused: 'movedAgain' };
   if (move.led != null && staff.some((one) => one.leads === move.led))
     return { staff, refused: 'newLead' };
-  const back = { station: move.from, leads: move.led, placedBy: nextMove(staff) };
+  const back = {
+    station: move.from,
+    leads: move.led,
+    placedBy: nextMove(staff),
+    movedOff: person.movedOff.filter((off) => off.by !== move.number),
+  };
 
   return {
     staff: staff.map((one) => (one.id === move.id ? { ...one, ...back } : one)),
@@ -550,32 +681,59 @@ function lateWords(late: number): string {
   return `${durationWords(late)} late`;
 }
 
-function stationsRow(nobodyOn: DayFacts['nobodyOn'], covers: boolean): NeedRow | null {
+function stationsRow(
+  nobodyOn: DayFacts['nobodyOn'],
+  covers: boolean,
+  zone: string,
+): NeedRow | null {
   const [only] = nobodyOn;
   if (only == null) return null;
   const row = { key: 'stations', tone: 'ruby' as const, mark: 'nobody' as const };
+  const title = `Nobody on ${only.station}`;
+  const covered = covers ? { cover: only.station } : {};
+  if (nobodyOn.length > 1) {
+    const stations = named(nobodyOn.map((one) => one.station));
 
-  return nobodyOn.length === 1
-    ? {
-        ...row,
-        title: `Nobody on ${only.station}`,
-        line: `${only.due.name} · ${lateWords(only.due.late)}`,
-        heard: `Nobody on ${only.station}. ${only.due.name} is ${durationHeard(only.due.late)} late.`,
-        to: 'whosHere',
-        ...(covers ? { cover: only.station } : {}),
-      }
-    : {
-        ...row,
-        title: `Nobody on ${nobodyOn.length} stations`,
-        line: named(nobodyOn.map((one) => one.station)),
-        heard: `Nobody on ${nobodyOn.length} stations: ${named(nobodyOn.map((one) => one.station))}.`,
-        to: 'stations',
-      };
+    return {
+      ...row,
+      title: `Nobody on ${nobodyOn.length} stations`,
+      line: stations,
+      heard: `Nobody on ${nobodyOn.length} stations: ${stations}.`,
+      to: 'stations',
+    };
+  }
+  if (only.moved != null) {
+    const { name, heard, to, at, noLead } = only.moved;
+    const moved = `moved to ${to} at ${timeWords(at, zone)}`;
+
+    return {
+      ...row,
+      title,
+      line: `${name} ${moved}`,
+      ...(noLead ? { warn: WORDS.noLead } : {}),
+      heard: `${title}. ${asSubject(heard)} was ${moved}${noLead ? ', and it has no lead' : ''}.`,
+      to: 'whosHere',
+      ...covered,
+    };
+  }
+  if (only.due == null) return null;
+  const late = lateWords(only.due.late);
+
+  return {
+    ...row,
+    title,
+    line: `${only.due.name} · ${late}`,
+    parts: [only.due.name, late],
+    heard: `${title}. ${asSubject(only.due.heard)} is ${durationHeard(only.due.late)} late.`,
+    to: 'whosHere',
+    ...covered,
+  };
 }
 
 /** Somebody named under a station is left out of this row and of its count, by id: two people may share a name. */
 function notHereRow({ nobodyOn, notHere }: DayFacts): NeedRow | null {
-  const under = nobodyOn.length === 1 ? nobodyOn[0]?.due.id : undefined;
+  const [station] = nobodyOn;
+  const under = nobodyOn.length === 1 && station?.moved == null ? station?.due?.id : undefined;
   const others = notHere.filter((one) => one.id !== under);
   const row = {
     key: 'notHere',
@@ -583,20 +741,23 @@ function notHereRow({ nobodyOn, notHere }: DayFacts): NeedRow | null {
     mark: 'clock' as const,
     to: 'whosHere' as const,
   };
-  const [first] = others;
+  const [first, second] = others;
   if (first == null) return null;
 
-  if (others.length === 1)
+  if (second == null)
     return {
       ...row,
       title: `${first.name} not here yet`,
       line: lateWords(first.late),
-      heard: `${first.name} is not here yet, ${durationHeard(first.late)} late.`,
+      heard: `${asSubject(first.heard)} is not here yet, ${durationHeard(first.late)} late.`,
     };
-  if (others.length === 2) {
-    const names = named(others.map((one) => one.name));
-    return { ...row, title: '2 not here yet', line: names, heard: `2 not here yet: ${names}.` };
-  }
+  if (others.length === 2)
+    return {
+      ...row,
+      title: '2 not here yet',
+      line: named([first.name, second.name]),
+      heard: `2 not here yet: ${named([asSubject(first.heard), second.heard])}.`,
+    };
 
   const late = others.filter((one) => one.late > 0);
   const longest = Math.max(0, ...late.map((one) => one.late));
@@ -626,10 +787,16 @@ function missedRow(missed: DayFacts['missed'], zone: string): NeedRow | null {
     return { ...row, title, line: 'Their shifts have ended', heard: `${title}.` };
   }
 
-  const title = `${only.name} didn’t clock in`;
-  const line = `${only.job} · ${timeWords(only.starts, zone)} to ${timeWords(only.ends, zone)}`;
+  const shift = `${timeWords(only.starts, zone)} to ${timeWords(only.ends, zone)}`;
+  const line = `${only.job} · ${shift}`;
 
-  return { ...row, title, line, heard: `${title}. ${line}.` };
+  return {
+    ...row,
+    title: `${only.name} didn’t clock in`,
+    line,
+    parts: [only.job, shift],
+    heard: `${asSubject(only.heard)} didn’t clock in. ${line}.`,
+  };
 }
 
 export function dayNeeds(facts: DayFacts, reader: Reader, zone: string): Needs {
@@ -646,7 +813,7 @@ export function dayNeeds(facts: DayFacts, reader: Reader, zone: string): Needs {
           to: 'seating',
         };
   const rows = [
-    stationsRow(facts.nobodyOn, reader.covers),
+    stationsRow(facts.nobodyOn, reader.covers, zone),
     notHereRow(facts),
     seat,
     missedRow(facts.missed, zone),

@@ -20,6 +20,7 @@ import {
   toldFor,
 } from './overviewStagesVisit.ts';
 
+const AT = TOLD.day.now;
 const WEDDING = eventOf('day');
 const GALA = eventOf('dayLarge');
 const DINNER = eventOf('small');
@@ -31,7 +32,7 @@ function names(visit: ReturnType<typeof begun>): string[] {
 }
 
 function coveredBar() {
-  const moved = cover(TOLD.day.staff, 'ifeoma', 'Bar');
+  const moved = cover(TOLD.day.staff, 'ifeoma', 'Bar', AT);
   if (moved == null) throw new Error('Nobody was moved.');
   const told = { ...TOLD.day, staff: moved.staff };
 
@@ -118,6 +119,7 @@ describe('a visit keeps its work, by event', () => {
       TOLD.dayLarge.staff,
       TOLD.dayLarge.staff.find((one) => one.here)?.id ?? '',
       'Bar',
+      AT,
     );
     const worked = served(
       switched(

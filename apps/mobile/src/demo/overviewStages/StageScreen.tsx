@@ -45,6 +45,7 @@ import {
   WORDS,
   cover,
   coveredWords,
+  nameOf,
   doorHref,
   hrefOf,
   largerTextGrowth,
@@ -185,12 +186,17 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   const moved = () => {
     if (covering?.chosen == null || !connected) return;
     const { station } = covering.panel;
-    const move = cover(told.staff, covering.chosen, station);
-    const name = told.staff.find((one) => one.id === covering.chosen)?.name;
-    if (move == null || name == null) return;
+    const move = cover(told.staff, covering.chosen, station, told.now);
+    if (move == null) return;
+    const name = nameOf(told.staff, covering.chosen);
     closeCover();
     setTold({ ...told, staff: move.staff });
-    setBar({ words: coveredWords(name, station), move: move.move, since: null });
+    setBar({
+      words: coveredWords(name.seen, station),
+      heard: coveredWords(name.heard, station),
+      move: move.move,
+      since: null,
+    });
   };
   const closeBar = () => {
     setBar(null);
@@ -200,12 +206,18 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     const move = bar?.move;
     if (bar == null || move == null) return;
     const answer = undoCover(bar.since ?? told.staff, move);
-    const name = told.staff.find((one) => one.id === move.id)?.name ?? '';
+    const name = nameOf(answer.staff, move.id);
     setTold({ ...told, staff: answer.staff });
     if (answer.refused == null) {
       closeBar();
-      say(undoneWords(name, move.from));
-    } else setBar({ words: refusedWords(answer.refused, name), move: null, since: null });
+      say(undoneWords(name.heard, move.from));
+    } else
+      setBar({
+        words: refusedWords(answer.refused, name.seen),
+        heard: refusedWords(answer.refused, name.heard),
+        move: null,
+        since: null,
+      });
   };
 
   const barBottom = phone
@@ -230,6 +242,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
           bar != null && (
             <StageToast
               words={bar.words}
+              {...(bar.heard == null ? {} : { heard: bar.heard })}
               onUndo={bar.move == null ? null : undo}
               onClose={closeBar}
               onHeight={setBarHeight}

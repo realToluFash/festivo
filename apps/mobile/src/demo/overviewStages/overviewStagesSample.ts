@@ -231,6 +231,7 @@ function staffer(
     ends: `${DAY_ONE}T${shift[1]}:00Z`,
     here,
     left: false,
+    movedOff: [],
   };
 }
 
@@ -260,6 +261,7 @@ const NAMESAKE = staffer(
 );
 
 const SECOND_WALE = staffer('wale-garden', 'Wale Akande', 'Waiter', 'Garden room', EVENING, true);
+const THIRD_WALE = staffer('wale-hall', 'Wale Akande', 'Waiter', 'Main hall', EVENING, true);
 
 function changed(staff: readonly Staffer[], id: string, change: Partial<Staffer>): Staffer[] {
   const moved = change.station === undefined ? {} : { placedBy: nextMove(staff) };
@@ -268,7 +270,7 @@ function changed(staff: readonly Staffer[], id: string, change: Partial<Staffer>
 }
 
 function covered(id: string): { staff: readonly Staffer[]; move: Move } {
-  const moved = cover(ROSTER, id, 'Bar');
+  const moved = cover(ROSTER, id, 'Bar', `${DAY_ONE}T18:12:00Z`);
   if (moved == null) throw new Error('The sample roster no longer has this person to move.');
 
   return moved;
@@ -467,6 +469,10 @@ export const TOLD: Record<StageState, Told> = {
   dayMeal: MEAL,
   daySameName: { ...DAY, staff: [...ROSTER, NAMESAKE] },
   dayCoverNames: { ...DAY, staff: [...ROSTER, SECOND_WALE] },
+  daySameAll: { ...DAY, staff: [...ROSTER, THIRD_WALE] },
+  dayCoverLead: DAY,
+  dayVacated: { ...DAY, staff: BISI_ON_BAR.staff },
+  dayVacatedStale: { ...DAY, staff: BISI_ON_BAR.staff },
   dayBeforeMidnight: BEFORE_MIDNIGHT,
   dayAtMidnight: { ...BEFORE_MIDNIGHT, now: '2026-11-06T00:00:00Z' },
   dayFiveKinds: { ...DAY, waiting: 1 },
@@ -501,12 +507,15 @@ export function wentLive(draft: Told): Told {
 
 export interface BarStart {
   words: string;
+  /** The same sentence as it is said aloud, where a name in it is told apart by more than itself. */
+  heard?: string;
   move: Move | null;
   /** The roster as another session has left it since, which the page learns of when Undo is pressed. */
   since: readonly Staffer[] | null;
 }
 
 const IFEOMA = 'Ifeoma Nduka';
+const BISI = 'Bisi Okon';
 
 export const BARS: Partial<Record<StageState, BarStart>> = {
   dayCovered: { words: coveredWords(IFEOMA, 'Bar'), move: IFEOMA_ON_BAR.move, since: null },
@@ -517,9 +526,15 @@ export const BARS: Partial<Record<StageState, BarStart>> = {
     since: changed(IFEOMA_ON_BAR.staff, 'ifeoma', { station: 'Main hall' }),
   },
   dayUndoNewLead: {
-    words: coveredWords('Bisi Okon', 'Bar'),
+    words: coveredWords(BISI, 'Bar'),
     move: BISI_ON_BAR.move,
     since: changed(BISI_ON_BAR.staff, 'wale', { station: 'Hot kitchen', leads: 'Hot kitchen' }),
+  },
+  dayVacated: { words: coveredWords(BISI, 'Bar'), move: BISI_ON_BAR.move, since: null },
+  dayVacatedStale: {
+    words: coveredWords(BISI, 'Bar'),
+    move: BISI_ON_BAR.move,
+    since: changed(BISI_ON_BAR.staff, 'bisi', { station: 'Main hall' }),
   },
 };
 
@@ -531,6 +546,7 @@ export const LISTED: readonly StageState[] = ['day', 'dayLarge', 'small'];
 /** The states that open with Cover's sheet already open, on a station and with somebody chosen. */
 export const COVERING: Partial<Record<StageState, { station: string; chosen: string }>> = {
   dayCoverOffline: { station: 'Bar', chosen: 'ifeoma' },
+  dayCoverLead: { station: 'Bar', chosen: 'bisi' },
 };
 
 function dateOf(day: string): string {

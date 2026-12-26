@@ -82,7 +82,7 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   },
   {
     title: 'On the day',
-    what: 'Three kinds of four with Show all 4, Cover beside the station, Now and Next, Service (boards 4, 8 and 12)',
+    what: 'Three kinds of four with Show all 4, Cover beside the station, Now and Next, Service (boards 4, 8 and 12). With the device’s text at its largest size Show all 4 goes under its heading, Cover under its row, Now and Next take a line each, and Assistant is its mark alone (boards 97, 98 and 99)',
     href: stagesHref('day'),
   },
   {
@@ -107,7 +107,7 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   },
   {
     title: 'On the day, after Bar is covered',
-    what: 'The station’s row has gone and the dark bar has Undo, which puts Ifeoma Nduka back on no station (boards 13, 29 and 45)',
+    what: 'The station’s row has gone and the dark bar has Undo, which puts Ifeoma Nduka back on no station (boards 13, 29 and 45). With the device’s text at its largest size, Undo and Close take a row under the sentence (board 100)',
     href: stagesHref('dayCovered'),
   },
   {
@@ -137,13 +137,33 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   },
   {
     title: 'On the day, two people with one name',
-    what: 'Ngozi Eze is due on Bar; another Ngozi Eze, a waiter, is still counted with those not here yet',
+    what: 'Ngozi Eze (Bartender) is due on Bar; Ngozi Eze (Waiter) is still counted with those not here yet. Each mention adds the job, in brackets on screen and after a comma aloud (boards 94, 95 and 96)',
     href: stagesHref('daySameName'),
   },
   {
-    title: 'On the day, two people with one name in the Cover sheet',
-    what: 'Two waiters named Wale Akande are here; Cover lists each with their station, and moves and puts back only the one chosen',
+    title: 'On the day, two people with one name and one job in the Cover sheet',
+    what: 'Two waiters named Wale Akande are here on different stations; Cover, its button and the Undo message name each with the job and the station, and move and put back only the one chosen',
     href: stagesHref('dayCoverNames'),
+  },
+  {
+    title: 'On the day, two people with one name, job and station',
+    what: 'Two waiters named Wale Akande are both on Main hall, so each is person 1 of 2 or person 2 of 2, in roster order, wherever they are named',
+    href: stagesHref('daySameAll'),
+  },
+  {
+    title: 'On the day, Cover open with the station’s only lead chosen',
+    what: 'Bisi Okon is alone on Hot kitchen and leads it. Chosen for Bar, the panel says what the move does to both stations: Hot kitchen is left Unstaffed, no lead (boards 88, 89 and 90)',
+    href: stagesHref('dayCoverLead'),
+  },
+  {
+    title: 'On the day, after a move left a station empty',
+    what: 'Bisi Okon is on Bar. Hot kitchen is first in Needs you with who was moved off it and when, No lead, and Cover; the count stays four. Undo puts Bisi Okon back; covering Hot kitchen with somebody here clears it (boards 91, 92 and 93)',
+    href: stagesHref('dayVacated'),
+  },
+  {
+    title: 'On the day, a station left empty and an Undo that came too late',
+    what: 'It opens as after the move; somebody else has since moved Bisi Okon again, so Undo is refused, Hot kitchen stays empty and Bar is empty again: Nobody on 2 stations, still one kind',
+    href: stagesHref('dayVacatedStale'),
   },
   {
     title: 'On the day, five minutes to midnight',

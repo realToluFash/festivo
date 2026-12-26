@@ -17,6 +17,7 @@ import { COVERING, TOLD, retried } from './overviewStagesSample.ts';
 
 const { staff, now, event } = TOLD.day;
 const ZONE = event.timeZone;
+const AT = now;
 const HOT = 'Hot kitchen';
 const GARDEN = 'Garden room';
 
@@ -131,7 +132,7 @@ describe('Cover’s panel, as boards 81 to 83 draw it', () => {
   });
 
   it('counts somebody covering once with the person they stand in for', () => {
-    const moved = cover(staff, 'ifeoma', 'Bar');
+    const moved = cover(staff, 'ifeoma', 'Bar', AT);
     if (moved == null) throw new Error('Nobody was moved.');
 
     expect(stationCount(staff, 'Bar', now)).toEqual({ here: 0, due: 1 });
@@ -161,16 +162,20 @@ describe('Cover’s panel, as boards 81 to 83 draw it', () => {
 
   it('tells two people of one name apart by their station, and moves and puts back only the one chosen', () => {
     const roster = TOLD.dayCoverNames.staff;
-    const wales = coverPanelOf(roster, 'Bar', now, ZONE)?.candidates.filter(
-      (one) => one.name === 'Wale Akande',
+    const wales = coverPanelOf(roster, 'Bar', now, ZONE)?.candidates.filter((one) =>
+      one.id.startsWith('wale'),
     );
-    const moved = cover(roster, 'wale-garden', 'Bar');
+    const moved = cover(roster, 'wale-garden', 'Bar', AT);
     if (moved == null) throw new Error('Nobody was moved.');
 
-    expect(wales?.map((one) => [one.id, one.line])).toEqual([
-      ['wale', 'Main hall · 2 of 2 here'],
-      ['wale-garden', 'Garden room · 2 of 2 here'],
+    expect(wales?.map((one) => [one.id, one.name, one.line])).toEqual([
+      ['wale-garden', 'Wale Akande (Waiter, Garden room)', 'Garden room · 2 of 2 here'],
+      ['wale', 'Wale Akande (Waiter, Main hall)', 'Main hall · 2 of 2 here'],
     ]);
+    expect(wales?.[0]?.heard).toBe('Wale Akande, Waiter, Garden room, Garden room · 2 of 2 here.');
+    expect(moveWords(roster, 'Bar', 'wale-garden')).toBe(
+      'Move Wale Akande (Waiter, Garden room) to Bar',
+    );
     expect(
       moved.staff.filter((one) => one.name === 'Wale Akande').map((one) => one.station),
     ).toEqual(['Main hall', 'Bar']);
@@ -178,8 +183,8 @@ describe('Cover’s panel, as boards 81 to 83 draw it', () => {
       roster.map((one) => one.station),
     );
 
-    const other = cover(moved.staff, 'wale', GARDEN);
-    const chosen = cover(moved.staff, 'wale-garden', 'Main hall');
+    const other = cover(moved.staff, 'wale', GARDEN, AT);
+    const chosen = cover(moved.staff, 'wale-garden', 'Main hall', AT);
     if (other == null || chosen == null) throw new Error('Neither Wale Akande could be moved.');
 
     expect(undoCover(other.staff, moved.move).refused).toBeNull();

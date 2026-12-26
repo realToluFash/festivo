@@ -1,5 +1,12 @@
 import { W } from '../whosHere/WhosHereModel.ts';
-import { type Staffer, cover, staffFacts, timeWords } from './overviewStagesRules.ts';
+import {
+  type Staffer,
+  cover,
+  staffFacts,
+  staffNames,
+  timeWords,
+  vacancies,
+} from './overviewStagesRules.ts';
 
 export type Standing = 'need' | 'part' | 'full';
 
@@ -25,14 +32,17 @@ function standingOf({ here, due }: Count): Standing {
   return here === 0 ? 'need' : here < due ? 'part' : 'full';
 }
 
-/** A station's people here of those due on it. Somebody placed on it beside a person who is due and not here stands in that person's place, so the two count once. */
+/** A station's people here of those due on it. Somebody placed on it beside a person who is due and not here stands in that person's place, so the two count once; somebody moved off it is still due on it, and whoever is placed on it since stands in for them. */
 export function stationCount(staff: readonly Staffer[], station: string, now: string): Count {
   const here = staff.filter((one) => one.here && one.station === station);
   const due = staffFacts(staff, now).notHere.map((one) => one.id);
   const absent = staff.filter((one) => one.station === station && due.includes(one.id)).length;
-  const covering = Math.min(here.filter((one) => one.placedBy != null).length, absent);
+  const away = staff.filter(
+    (one) => one.station !== station && one.movedOff.some((off) => off.station === station),
+  ).length;
+  const covering = Math.min(here.filter((one) => one.placedBy != null).length, absent + away);
 
-  return { here: here.length, due: here.length - covering + absent };
+  return { here: here.length, due: here.length - covering + absent + away };
 }
 
 export interface Candidate {
@@ -54,16 +64,23 @@ function countWords({ here, due }: Count): string {
   return `${here} of ${due}`;
 }
 
-/** Cover's panel for a station with nobody on it: who it waits on, then everyone else here, the moves that cost nothing first and the ones that leave a station with nobody or without its lead last. Null where the station waits on nobody. */
+/** Cover's panel for a station with nobody on it: who it waits on or who was moved off it, then everyone else here, the moves that cost nothing first and the ones that leave a station with nobody or without its lead last. Null where the station is not one with nobody. */
 export function coverPanelOf(
   staff: readonly Staffer[],
   station: string,
   now: string,
   zone: string,
 ): CoverPanel | null {
-  const due = staffFacts(staff, now).nobodyOn.find((one) => one.station === station)?.due.id;
-  const target = staff.find((one) => one.id === due);
-  if (target == null) return null;
+  const names = staffNames(staff);
+  const empty = vacancies(staff, now).find((one) => one.station === station);
+  const target = staff.find((one) => one.id === empty?.due?.id);
+  const waits =
+    empty?.moved != null
+      ? `${empty.moved.name} moved to ${empty.moved.to} at ${timeWords(empty.moved.at, zone)}`
+      : target == null
+        ? null
+        : `${whoAndJob(target, names)} · ${timeWords(target.starts, zone)} to ${timeWords(target.ends, zone)}`;
+  if (waits == null) return null;
   const ranked = staff
     .filter((one) => one.here && one.station !== station)
     .map((one) => {
@@ -84,10 +101,10 @@ export function coverPanelOf(
         on: count?.here ?? 0,
         row: {
           id: one.id,
-          name: one.name,
+          name: names.get(one.id)?.seen ?? one.name,
           line,
           warnings,
-          heard: heardRow(one.name, line, warnings),
+          heard: heardRow(names.get(one.id)?.heard ?? one.name, line, warnings),
         },
       };
     });
@@ -95,7 +112,7 @@ export function coverPanelOf(
   return {
     station,
     title: W.cover(station),
-    line: `${target.name} · ${target.job} · ${timeWords(target.starts, zone)} to ${timeWords(target.ends, zone)}`,
+    line: waits,
     candidates: ranked
       .sort(
         (one, other) =>
@@ -106,6 +123,15 @@ export function coverPanelOf(
       )
       .map((one) => one.row),
   };
+}
+
+/** The line under the panel's title gives the job in its own place, so the name takes only what tells it apart beyond the job. */
+function whoAndJob(one: Staffer, names: ReturnType<typeof staffNames>): string {
+  const seen = names.get(one.id)?.seen ?? one.name;
+
+  return seen === one.name || seen === `${one.name} (${one.job})`
+    ? `${one.name} · ${one.job}`
+    : seen;
 }
 
 function heardRow(name: string, line: string, warnings: readonly string[]): string {
@@ -149,7 +175,7 @@ export function coverChanges(
   now: string,
 ): readonly Change[] {
   const person = staff.find((one) => one.id === id);
-  const moved = person == null ? null : cover(staff, person.id, station);
+  const moved = person == null ? null : cover(staff, person.id, station, now);
   if (person == null || moved == null) return [];
   const covered = changeOf(
     station,
@@ -158,19 +184,18 @@ export function coverChanges(
     false,
   );
   if (person.station == null) return [covered];
-  const left = stationCount(staff, person.station, now);
 
   return [
     covered,
     changeOf(
       person.station,
-      left,
-      { here: left.here - 1, due: left.due },
+      stationCount(staff, person.station, now),
+      stationCount(moved.staff, person.station, now),
       person.leads === person.station,
     ),
   ];
 }
 
 export function moveWords(staff: readonly Staffer[], station: string, id: string | null): string {
-  return W.moveTo(station, staff.find((one) => one.id === id)?.name ?? null);
+  return W.moveTo(station, id == null ? null : (staffNames(staff).get(id)?.seen ?? null));
 }
