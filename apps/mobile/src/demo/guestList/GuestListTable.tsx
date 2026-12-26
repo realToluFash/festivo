@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
-import { Words } from '../overviewStages/StageMarks.tsx';
+import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import {
   AllergyChip,
@@ -52,11 +52,16 @@ const SIDE = tokens.space5xl;
 type Column = keyof typeof COLUMNS;
 
 /** Each column's share of the table: its side, upright, and for a member who reads no needs. */
-function sharesOf(upright: boolean, caps: Capabilities): Partial<Record<Column, number>> {
+function sharesOf(
+  upright: boolean,
+  caps: Capabilities,
+  grown: boolean,
+): Partial<Record<Column, number>> {
   if (!caps.readsNeeds) return { name: 36, status: 18, group: 22, companions: 24 };
+  if (upright && grown) return { name: 26, status: 16, group: 14, needs: 17.5, companions: 26.5 };
 
   return upright
-    ? { name: 29, status: 16, group: 15, needs: 15, companions: 25 }
+    ? { name: 29.5, status: 16, group: 15, needs: 14.5, companions: 25 }
     : { name: 27, status: 16, group: 15, needs: 18, companions: 24 };
 }
 
@@ -242,7 +247,8 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   const turned = useRef(upright);
   const [tops, setTops] = useState<{ search: number; names: number } | null>(null);
   const [asked, setAsked] = useState(0);
-  const shares = useMemo(() => sharesOf(upright, caps), [upright, caps]);
+  const grown = useTextScale() >= 1.2;
+  const shares = useMemo(() => sharesOf(upright, caps, grown), [upright, caps, grown]);
   const frame = useRef<ViewInstance>(null);
   const target = useRef<ViewInstance | null>(null);
   const room = useRef(PINNED + NAMES);
@@ -336,6 +342,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
           totals={totals}
           counts={counts}
           size={17}
+          barAtMost={462}
           expanded={false}
           onPress={() => setAsked((times) => times + 1)}
         />
@@ -473,7 +480,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: tokens.opacityPressed },
   content: { paddingTop: tokens.spaceSm, paddingHorizontal: SIDE, paddingBottom: tokens.space6xl },
-  summary: { maxWidth: 462 },
+  summary: { alignSelf: 'stretch' },
   draft: { marginTop: tokens.spaceLg },
   searchRoom: { height: SEARCH, marginTop: tokens.spaceXl },
   second: {
@@ -539,7 +546,7 @@ const styles = StyleSheet.create({
   },
   under: { minHeight: 40, backgroundColor: tokens.colorInset },
   alone: { minHeight: 64 },
-  cell: { flexBasis: 0, minWidth: 0, paddingVertical: 8, paddingHorizontal: 12 },
+  cell: { flexBasis: 0, minWidth: 0, paddingVertical: 8, paddingHorizontal: 8 },
   cellFirst: { paddingLeft: tokens.spaceXl },
   who: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
   indent: { width: 36 },

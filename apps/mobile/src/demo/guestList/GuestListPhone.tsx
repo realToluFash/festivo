@@ -773,83 +773,93 @@ export function PhoneList({
   );
 
   return (
-    <View ref={frame} style={styles.grow}>
-      <FlatList
-        ref={list}
-        data={items}
-        keyExtractor={(item) => item.key}
-        renderItem={({ item }) => (
-          <Drawn section={item.section} count={drawn.count}>
-            {item.kind === 'heading' ? (
-              <View
-                ref={(node) => {
-                  if (node == null) headings.current.delete(item.section);
-                  else headings.current.set(item.section, node);
-                }}
-                style={styles.heading}
-                accessible
-                accessibilityRole="header"
-                accessibilityLabel={`${STANDING[sections?.[item.section]?.state ?? 'coming']}, ${figure(sections?.[item.section]?.count ?? 0)}`}
-                testID={`demo.guestList.heading.${sections?.[item.section]?.state}`}
-              >
-                <SectionHeading
-                  state={sections?.[item.section]?.state ?? 'coming'}
-                  count={sections?.[item.section]?.count ?? 0}
-                  pinned={false}
+    <View style={styles.grow}>
+      {beside && <View style={styles.headBeside}>{top}</View>}
+      <View ref={frame} style={styles.grow}>
+        <FlatList
+          ref={list}
+          data={items}
+          keyExtractor={(item) => item.key}
+          renderItem={({ item }) => (
+            <Drawn section={item.section} count={drawn.count}>
+              {item.kind === 'heading' ? (
+                <View
+                  ref={(node) => {
+                    if (node == null) headings.current.delete(item.section);
+                    else headings.current.set(item.section, node);
+                  }}
+                  style={styles.heading}
+                  accessible
+                  accessibilityRole="header"
+                  accessibilityLabel={`${STANDING[sections?.[item.section]?.state ?? 'coming']}, ${figure(sections?.[item.section]?.count ?? 0)}`}
+                  testID={`demo.guestList.heading.${sections?.[item.section]?.state}`}
+                >
+                  <SectionHeading
+                    state={sections?.[item.section]?.state ?? 'coming'}
+                    count={sections?.[item.section]?.count ?? 0}
+                    pinned={false}
+                  />
+                </View>
+              ) : (
+                <GuestRow
+                  row={item.row}
+                  says={says}
+                  open={foldOpen(
+                    item.row,
+                    view.choice,
+                    pressed,
+                    inHand?.guest === item.row.guest.id,
+                  )}
+                  caps={caps}
+                  lit={inHand?.guest === item.row.guest.id}
+                  marked={
+                    inHand != null && inHand.guest === item.row.guest.id ? inHand.companion : null
+                  }
+                  first={item.first}
+                  last={item.last}
+                  anchor={item.key === opensAt.key ? target : undefined}
+                  onOpen={props.onOpen}
+                  onFold={props.onFold}
                 />
-              </View>
-            ) : (
-              <GuestRow
-                row={item.row}
-                says={says}
-                open={foldOpen(item.row, view.choice, pressed, inHand?.guest === item.row.guest.id)}
-                caps={caps}
-                lit={inHand?.guest === item.row.guest.id}
-                marked={
-                  inHand != null && inHand.guest === item.row.guest.id ? inHand.companion : null
-                }
-                first={item.first}
-                last={item.last}
-                anchor={item.key === opensAt.key ? target : undefined}
-                onOpen={props.onOpen}
-                onFold={props.onFold}
-              />
-            )}
-          </Drawn>
-        )}
-        ListHeaderComponent={top}
-        ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
-        contentContainerStyle={[styles.content, { paddingBottom: foot }]}
-        onScroll={({ nativeEvent }) => {
-          offset.current = nativeEvent.contentOffset.y;
-          setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head);
-          settle();
-        }}
-        scrollEventThrottle={16}
-        onScrollBeginDrag={starts.onTouched}
-        initialScrollIndex={opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined}
-        onScrollToIndexFailed={NOTHING}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        showsVerticalScrollIndicator={false}
-        initialNumToRender={14}
-        windowSize={11}
-        testID="demo.guestList.list"
-      />
-      {past && items.length > 0 && (
-        <PinnedLine
-          bar={bar}
-          section={sections?.[current] ?? null}
-          props={props}
-          onTall={(tall) => {
-            room.current = tall;
+              )}
+            </Drawn>
+          )}
+          ListHeaderComponent={beside ? undefined : top}
+          ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
+          contentContainerStyle={[styles.content, { paddingBottom: foot }]}
+          onScroll={({ nativeEvent }) => {
+            offset.current = nativeEvent.contentOffset.y;
+            setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head);
+            settle();
           }}
-          onSearch={() => {
-            list.current?.scrollToOffset({ offset: 0, animated: true });
-            setTimeout(() => field.current?.focus(), 400);
-          }}
+          scrollEventThrottle={16}
+          onScrollBeginDrag={starts.onTouched}
+          initialScrollIndex={
+            opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined
+          }
+          onScrollToIndexFailed={NOTHING}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={14}
+          windowSize={11}
+          testID="demo.guestList.list"
         />
-      )}
+        {past && items.length > 0 && (
+          <PinnedLine
+            bar={bar}
+            section={sections?.[current] ?? null}
+            props={props}
+            onTall={(tall) => {
+              room.current = tall;
+            }}
+            onSearch={() => {
+              list.current?.scrollToOffset({ offset: 0, animated: true });
+              setTimeout(() => field.current?.focus(), 400);
+            }}
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -861,6 +871,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   content: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
   head: { paddingBottom: tokens.spaceXxs },
+  headBeside: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
   draft: { marginTop: tokens.spaceLg },
   searchRow: {
     flexDirection: 'row',

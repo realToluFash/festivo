@@ -362,7 +362,15 @@ export const STARTS: Record<StateKey, Start> = {
 
 export type Layout = 'phone' | 'portrait' | 'landscape';
 
+const FIRST_FOLD = ['Adebayo Ogunlesi'];
+
 const ON_TABLET: Partial<Record<StateKey, Start>> = {
+  top: { ...STARTS.top, opened: FIRST_FOLD },
+  filter: { ...STARTS.filter, opened: FIRST_FOLD },
+  day: { ...STARTS.day, opened: FIRST_FOLD },
+  offline: { ...STARTS.offline, opened: FIRST_FOLD },
+  view: { ...STARTS.view, opened: FIRST_FOLD },
+  large: { ...STARTS.large, opened: FIRST_FOLD },
   scrolled: { ...STARTS.scrolled, opened: ['Inês Duarte'] },
   guest: { ...STARTS.guest, opened: [] },
 };

@@ -145,7 +145,10 @@ describe('where a state opens', () => {
       guest: 'Dr Emeka Nwosu',
       companion: 'Adanna Nwosu',
     });
-    expect(startOf('top', 'landscape')).toBe(STARTS.top);
+    expect(startOf('top', 'phone')).toBe(STARTS.top);
+    expect(startOf('top', 'landscape').opened).toEqual(['Adebayo Ogunlesi']);
+    expect(startOf('view', 'portrait').opened).toEqual(['Adebayo Ogunlesi']);
+    expect(startOf('draft', 'portrait').opened).toEqual([]);
   });
 
   it('finds the row a list opens at among the rows shown', () => {

@@ -178,7 +178,9 @@ function Page({ state }: { state: StateKey }) {
         now={now}
         offlineAsOf={offlineAsOf}
         backToList={open != null && layout !== 'landscape' ? close : null}
-        onAdd={caps.adds ? () => onElse(WORDS.add) : null}
+        onAdd={
+          caps.adds && !(open != null && layout === 'portrait') ? () => onElse(WORDS.add) : null
+        }
         onRetry={() => setOfflineAsOf(null)}
         onElse={onElse}
       >

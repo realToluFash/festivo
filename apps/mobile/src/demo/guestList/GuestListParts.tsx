@@ -222,7 +222,7 @@ export function Fold({
     >
       <View style={[styles.fold, filled ? styles.foldFilled : styles.foldPlain]}>
         {filled && <Mark name="failed" size={mark} ink={ink} weight={2.4} />}
-        <Words size={13} line={1.25} weight="semibold" ink={ink} figures style={styles.shrink}>
+        <Words size={12} line={1.25} weight="semibold" ink={ink} figures style={styles.shrink}>
           {words}
         </Words>
         <Glyph name={open ? 'up' : 'down'} size={chevron} ink={ink} weight={2.4} />
@@ -318,12 +318,14 @@ export function Summary({
   totals,
   counts,
   size,
+  barAtMost,
   expanded,
   onPress,
 }: {
   totals: Totals;
   counts: Counts;
   size: number;
+  barAtMost?: number;
   expanded: boolean;
   onPress: () => void;
 }) {
@@ -358,7 +360,7 @@ export function Summary({
         )}
       </View>
       {counts.invited > 0 && (
-        <View style={styles.bar}>
+        <View style={[styles.bar, barAtMost != null && { maxWidth: barAtMost }]}>
           {REPLIES.filter((reply) => counts[reply] > 0).map((reply) => (
             <View key={reply} style={[styles.share, { flexGrow: counts[reply] }, SHARE[reply]]} />
           ))}
@@ -961,7 +963,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorNeutralFill,
     maxWidth: '100%',
   },
-  foldTarget: { justifyContent: 'center', flexShrink: 1 },
+  foldTarget: { justifyContent: 'center', flexShrink: 1, maxWidth: '100%' },
   fold: {
     minHeight: 28,
     flexDirection: 'row',
