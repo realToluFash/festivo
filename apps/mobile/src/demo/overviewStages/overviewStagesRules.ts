@@ -495,7 +495,7 @@ export function nameOf(staff: readonly Staffer[], id: string): Named {
   return staffNames(staff).get(id) ?? { seen: '', heard: '' };
 }
 
-function asSubject(heard: string): string {
+export function asSubject(heard: string): string {
   return heard.includes(',') ? `${heard},` : heard;
 }
 
@@ -684,7 +684,7 @@ export function coveredWords(name: string, station: string): string {
   return `${name} is on ${station}.`;
 }
 
-function lateWords(late: number): string {
+export function lateWords(late: number): string {
   return `${durationWords(late)} late`;
 }
 
@@ -719,7 +719,7 @@ function stationsRow(
       line: `${name} ${moved}`,
       ...(noLead ? { warn: WORDS.noLead } : {}),
       heard: `${title}. ${asSubject(heard)} ${moved}.${noLead ? ` ${WORDS.stationNoLead}` : ''}`,
-      to: 'whosHere',
+      to: 'station',
       ...covered,
     };
   }
@@ -732,7 +732,7 @@ function stationsRow(
     line: `${only.due.name} · ${late}`,
     parts: [only.due.name, late],
     heard: `${title}. ${asSubject(only.due.heard)} is ${durationHeard(only.due.late)} late.`,
-    to: 'whosHere',
+    to: 'station',
     ...covered,
   };
 }
@@ -950,6 +950,14 @@ export const DESTINATIONS = {
   reports: { title: 'Reports', opens: 'Reports' },
   checkIn: { title: 'Check-in', opens: 'Check-in' },
   whosHere: { title: 'Who’s here', opens: 'Who’s here' },
+  station: { title: 'Who’s here', opens: 'Who’s here' },
+  whosPeople: { title: 'Who’s here', opens: 'Who’s here, on People' },
+  whosHours: { title: 'Who’s here', opens: 'Who’s here, on Hours' },
+  staffSearch: { title: 'Who’s here', opens: 'Who’s here, searched' },
+  addStaff: { title: 'Add staff', opens: 'the Add staff form' },
+  door: { title: 'Someone’s at the door', opens: 'the form for somebody at the door' },
+  call: { title: 'Call', opens: 'the phone, with their number' },
+  addMobile: { title: 'Add a mobile number', opens: 'the mobile number form' },
   stations: { title: 'Who’s here', opens: 'Who’s here, by station' },
   allDates: { title: 'All dates', opens: 'All dates' },
   runOfShow: { title: 'Run of show', opens: 'the run of show' },

@@ -64,7 +64,7 @@ function countWords({ here, due }: Count): string {
   return `${here} of ${due}`;
 }
 
-/** Cover's panel for a station with nobody on it: who it waits on or who was moved off it, then everyone else here, the moves that cost nothing first and the ones that leave a station with nobody or without its lead last. Null where the station is not one with nobody. */
+/** Cover's panel for a station with nobody on it: who it waits on or who was moved off it, then everyone else here, the moves that cost nothing first and the ones that leave a station with nobody or without its lead last. Null where the station has nobody missing: a station somebody is covering for an absent person can still take another. */
 export function coverPanelOf(
   staff: readonly Staffer[],
   station: string,
@@ -73,7 +73,11 @@ export function coverPanelOf(
 ): CoverPanel | null {
   const names = staffNames(staff);
   const empty = vacancies(staff, now).find((one) => one.station === station);
-  const target = staff.find((one) => one.id === empty?.due?.id);
+  const absent = staffFacts(staff, now).notHere.map((one) => one.id);
+  const target =
+    empty == null
+      ? staff.find((one) => one.station === station && absent.includes(one.id))
+      : staff.find((one) => one.id === empty.due?.id);
   const waits =
     empty?.moved != null
       ? `${empty.moved.name} was moved to ${empty.moved.to} at ${timeWords(empty.moved.at, zone)}`

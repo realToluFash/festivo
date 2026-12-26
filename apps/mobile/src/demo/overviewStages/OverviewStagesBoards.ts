@@ -1,4 +1,5 @@
 import { type Door, doorHref, stagesHref } from './overviewStagesRules.ts';
+import { whosHereStateHref } from './overviewStagesWhosHere.ts';
 
 export interface OverviewStagesBoard {
   title: string;
@@ -159,6 +160,31 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     title: 'On the day, after a move left a station empty',
     what: 'Bisi Okon is on Bar. Hot kitchen is first in Needs you with who was moved off it and when, No lead, and Cover; the count stays four. Undo puts Bisi Okon back; covering Hot kitchen with somebody here clears it (boards 91, 92 and 93)',
     href: stagesHref('dayVacated'),
+  },
+  {
+    title: 'Who’s here, after a move left a station empty',
+    what: 'The same roster on Who’s here. A phone opens on Stations: Hot kitchen is Unstaffed, 0 of 1 here, with who was moved off it and when, No lead, and Cover. An iPad has the people beside the stations, or one of the two behind a switch when it is upright. Cover and Undo work as on the Overview, and the Overview shows the same when it is opened again (boards 101, 102 and 103)',
+    href: whosHereStateHref('dayVacated'),
+  },
+  {
+    title: 'Who’s here, before any move',
+    what: 'Bar is Unstaffed, 0 of 1 here, with Ngozi Eze and how late; Cover opens the Overview’s panel',
+    href: whosHereStateHref('day'),
+  },
+  {
+    title: 'Who’s here, two people of one name',
+    what: 'Ngozi Eze (Bartender) is due on Bar and Ngozi Eze (Waiter) on Main hall, which is Partially staffed, 2 of 3 here',
+    href: whosHereStateHref('daySameName'),
+  },
+  {
+    title: 'Who’s here, two people of one name and one job',
+    what: 'Wale Akande (Waiter, Main hall) and Wale Akande (Waiter, Garden room) under their stations',
+    href: whosHereStateHref('dayCoverNames'),
+  },
+  {
+    title: 'Who’s here, two people of one name, one job and one station',
+    what: 'Main hall opened names Wale Akande (Waiter, person 1 of 2) and Wale Akande (Waiter, person 2 of 2)',
+    href: whosHereStateHref('daySameAll'),
   },
   {
     title: 'On the day, a station left empty and an Undo that came too late',

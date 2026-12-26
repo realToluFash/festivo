@@ -137,7 +137,9 @@ describe('Cover’s panel, as boards 81 to 83 draw it', () => {
 
     expect(stationCount(staff, 'Bar', now)).toEqual({ here: 0, due: 1 });
     expect(stationCount(moved.staff, 'Bar', now)).toEqual({ here: 1, due: 1 });
-    expect(coverPanelOf(moved.staff, 'Bar', now, ZONE)).toBeNull();
+    expect(coverPanelOf(moved.staff, 'Bar', now, ZONE)?.line).toBe(
+      'Ngozi Eze · Bartender · 17:00 to 23:30',
+    );
     expect(stationCount(undoCover(moved.staff, moved.move).staff, 'Bar', now)).toEqual({
       here: 0,
       due: 1,
@@ -156,7 +158,9 @@ describe('Cover’s panel, as boards 81 to 83 draw it', () => {
     expect(source('overviewStagesRules.ts')).not.toContain('Needs a connection');
     expect(panel).toContain('disabled={!connected}');
     expect(panel).toContain('{!connected && (');
-    expect(screen).toContain('if (covering?.chosen == null || !connected) return;');
+    expect(source('StageCovering.tsx')).toContain(
+      'if (covering?.chosen == null || !connected) return;',
+    );
     expect(screen).not.toContain('WhosHereScreen');
   });
 

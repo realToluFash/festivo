@@ -1,11 +1,11 @@
 import { formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { type Href, router } from 'expo-router';
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ReadOut, useAnnounce } from '../../components/ReadOut.tsx';
+import { ReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -16,7 +16,6 @@ import { reachOf } from '../events/MakeLive.ts';
 import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
 import { replyBySaved } from '../events/ReplyBy.ts';
 import { EventsShell } from '../events/Route.tsx';
-import { refusedWords, undoneWords } from '../whosHere/WhosHereModel.ts';
 import {
   ComingUpCard,
   FiguresCard,
@@ -31,29 +30,22 @@ import {
   WentCard,
 } from './StageCards.tsx';
 import { StageCover } from './StageCover.tsx';
-import { StageCoverPanel } from './StageCoverPanel.tsx';
 import { DoorsCard, GuestsCard } from './StageDoors.tsx';
 import { StageFrame } from './StageFrame.tsx';
 import { Grown, JewelDisc, Words } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
-import { type CoverPanel, coverChanges, coverPanelOf, moveWords } from './overviewStagesPanel.ts';
 import {
   type Door,
   SECTIONS,
   type Section,
   type StageState,
   WORDS,
-  cover,
-  coveredWords,
-  nameOf,
   doorHref,
   hrefOf,
   largerTextGrowth,
-  undoCover,
 } from './overviewStagesRules.ts';
 import {
   ASKED,
-  type BarStart,
   COVERING,
   type StageSample,
   VIEWER,
@@ -63,7 +55,9 @@ import {
   staged,
   wentLive,
 } from './overviewStagesSample.ts';
+import { useCovering, useVisitEvent } from './StageCovering.tsx';
 import { BOARD } from './overviewStagesTokens.ts';
+import { whosHereHref, whosHereView } from './overviewStagesWhosHere.ts';
 import { type Seen, arrive, keepVisit, kept, visitNow } from './overviewStagesVisit.ts';
 
 export function OverviewStagesScreen({
@@ -99,34 +93,25 @@ function Arrived({
 
 const FORMS: readonly EditPart[] = ['dates', 'hosts', 'venue', 'replyBy'];
 
-interface Covering {
-  panel: CoverPanel;
-  chosen: string | null;
-  open: boolean;
-  round: number;
-}
-
 function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boolean }) {
   const { state } = seen;
   const id = seen.told.event.id;
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
-  const say = useAnnounce();
-  const coverOpener = useRef<ViewInstance | null>(null);
   const formOpener = useRef<ViewInstance | null>(null);
   const askOpener = useRef<ViewInstance | null>(null);
-  const [told, setTold] = useState(seen.told);
-  const [bar, setBar] = useState<BarStart | null>(seen.bar);
+  const { told, setTold, bar, setBar } = useVisitEvent(seen);
   const [barHeight, setBarHeight] = useState<number | null>(null);
   const [loads, setLoads] = useState(0);
   const [fromTop, setFromTop] = useState(0);
-  const [covering, setCovering] = useState<Covering | null>(() => {
-    const start = fresh ? COVERING[state] : undefined;
-    const { staff, now: at, event: about } = seen.told;
-    const panel = start == null ? null : coverPanelOf(staff, start.station, at, about.timeZone);
-
-    return panel == null ? null : { panel, chosen: start?.chosen ?? null, open: true, round: 0 };
+  const covering = useCovering({
+    told,
+    setTold,
+    bar,
+    setBar,
+    start: fresh ? (COVERING[state] ?? null) : null,
+    onBarGone: () => setBarHeight(null),
   });
   const [form, setForm] = useState<{ part: EditPart; round: number; open: boolean } | null>(null);
   const event = useMemo(() => staged(told), [told]);
@@ -143,11 +128,6 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   });
   const phone = layout === 'phone';
   const loaded = told.load === 'loaded';
-  const connected = told.offlineAsOf == null;
-
-  useEffect(() => {
-    keepVisit(kept(visitNow(), id, { told, bar }));
-  }, [id, told, bar]);
 
   const openForm = (part: EditPart) =>
     setForm((last) => ({ part, round: (last?.round ?? 0) + 1, open: true }));
@@ -160,7 +140,12 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     } else if (to === 'makeLive') {
       askOpener.current = from;
       live.open(told.event.hosts.length === 0);
-    } else router.push(hrefOf(to, told.serviceDemo, id) as Href);
+    } else {
+      const view = whosHereView(to, phone, told);
+      router.push(
+        (view == null ? hrefOf(to, told.serviceDemo, id) : whosHereHref(id, view)) as Href,
+      );
+    }
   };
   const saved = (next: SampleEvent, moved?: string) => {
     setTold((last) => ({ ...last, event: next, replyBy: moved ?? last.replyBy }));
@@ -175,49 +160,6 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   const onRetry = () => {
     setTold(retried);
     setLoads((count) => count + 1);
-  };
-
-  const onCover = (station: string) => {
-    const panel = coverPanelOf(told.staff, station, told.now, event.zone);
-    if (panel != null)
-      setCovering((last) => ({ panel, chosen: null, open: true, round: (last?.round ?? 0) + 1 }));
-  };
-  const closeCover = () => setCovering((last) => (last == null ? null : { ...last, open: false }));
-  const moved = () => {
-    if (covering?.chosen == null || !connected) return;
-    const { station } = covering.panel;
-    const move = cover(told.staff, covering.chosen, station, told.now);
-    if (move == null) return;
-    const name = nameOf(told.staff, covering.chosen);
-    closeCover();
-    setTold({ ...told, staff: move.staff });
-    setBar({
-      words: coveredWords(name.seen, station),
-      heard: coveredWords(name.heard, station),
-      move: move.move,
-      since: null,
-    });
-  };
-  const closeBar = () => {
-    setBar(null);
-    setBarHeight(null);
-  };
-  const undo = () => {
-    const move = bar?.move;
-    if (bar == null || move == null) return;
-    const answer = undoCover(bar.since ?? told.staff, move);
-    const name = nameOf(answer.staff, move.id);
-    setTold({ ...told, staff: answer.staff });
-    if (answer.refused == null) {
-      closeBar();
-      say(undoneWords(name.heard, move.from));
-    } else
-      setBar({
-        words: refusedWords(answer.refused, name.seen),
-        heard: refusedWords(answer.refused, name.heard),
-        move: null,
-        since: null,
-      });
   };
 
   const barBottom = phone
@@ -243,8 +185,8 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
             <StageToast
               words={bar.words}
               {...(bar.heard == null ? {} : { heard: bar.heard })}
-              onUndo={bar.move == null ? null : undo}
-              onClose={closeBar}
+              onUndo={bar.move == null ? null : covering.undo}
+              onClose={covering.closeBar}
               onHeight={setBarHeight}
               bottom={barBottom}
               wide={!phone}
@@ -263,9 +205,9 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
             allOpen={seen.allOpen}
             onAll={() => keepVisit(kept(visitNow(), id, { allOpen: true }))}
             open={open}
-            onCover={onCover}
+            onCover={covering.onCover}
             onRetry={onRetry}
-            coverRef={coverOpener}
+            coverRef={covering.opener}
           />
         )}
       </StageFrame>
@@ -306,25 +248,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
           openForm('dates');
         }}
       />
-      {covering != null && (
-        <StageCoverPanel
-          key={covering.round}
-          open={covering.open}
-          panel={covering.panel}
-          chosen={covering.chosen}
-          changes={
-            covering.open
-              ? coverChanges(told.staff, covering.panel.station, covering.chosen, told.now)
-              : []
-          }
-          move={moveWords(told.staff, covering.panel.station, covering.chosen)}
-          connected={connected}
-          opener={coverOpener}
-          onChoose={(chosen) => setCovering({ ...covering, chosen })}
-          onMove={moved}
-          onClose={closeCover}
-        />
-      )}
+      {covering.panel}
     </Grown.Provider>
   );
 }

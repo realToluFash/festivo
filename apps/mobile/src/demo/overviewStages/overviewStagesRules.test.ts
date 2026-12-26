@@ -1336,7 +1336,7 @@ describe('what a row opens, and the demo’s list', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect([...named].sort((one, other) => one - other)).toEqual([
       ...Array.from({ length: 76 }, (_, index) => index + 1),
-      ...Array.from({ length: 20 }, (_, index) => index + 81),
+      ...Array.from({ length: 23 }, (_, index) => index + 81),
     ]);
     for (const door of DOORS) {
       expect(hrefs).toContain(doorHref(door, 'planning'));
@@ -1486,9 +1486,10 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(frame).toContain('() => () => setKept((was) => ({ ...was, room: NO_ROOM_KEPT }))');
     expect(frame.match(/NO_ROOM_KEPT/g)).toHaveLength(4);
     expect(source('StageScreen.tsx')).toContain('setLoads((count) => count + 1);');
-    expect(source('StageScreen.tsx')).toMatch(
-      /const closeBar = \(\) => \{\s+setBar\(null\);\s+setBarHeight\(null\);/,
+    expect(source('StageCovering.tsx')).toMatch(
+      /const closeBar = \(\) => \{\s+setBar\(null\);\s+onBarGone\?\.\(\);/,
     );
+    expect(source('StageScreen.tsx')).toContain('onBarGone: () => setBarHeight(null),');
   });
 
   it('caps the page under its name from the accessibility sizes on, and not below them', () => {

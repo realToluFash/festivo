@@ -80,7 +80,7 @@ describe('a station that a Cover move leaves with nobody', () => {
       warn: 'No lead',
       heard:
         'Nobody on Hot kitchen. Bisi Okon was moved to Bar at 18:12. This station has no lead.',
-      to: 'whosHere',
+      to: 'station',
       cover: HOT,
     });
     expect(rest.map((row) => row.title)).toEqual([
@@ -210,7 +210,7 @@ describe('a station that a Cover move leaves with nobody', () => {
       line: 'Bar · 1 of 1 here',
       warnings: [W.leaves('Bar')],
     });
-    expect(coverPanelOf(lead.staff, 'Bar', NOW, ZONE)).toBeNull();
+    expect(coverPanelOf(lead.staff, 'Bar', NOW, ZONE)?.station).toBe('Bar');
     expect(coverPanelOf(ROSTER, 'Pastry', NOW, ZONE)).toBeNull();
   });
 
@@ -360,7 +360,7 @@ describe('two people on a roster with one name', () => {
   it('names the one moved in Cover’s button and in the message with Undo, and moves only them', () => {
     const roster = TOLD.daySameAll.staff;
     const answer = moved(roster, 'wale-hall', 'Bar');
-    const screen = readFileSync(join(import.meta.dirname, 'StageScreen.tsx'), 'utf8');
+    const screen = readFileSync(join(import.meta.dirname, 'StageCovering.tsx'), 'utf8');
 
     expect(moveWords(roster, 'Bar', 'wale-hall')).toBe(
       'Move Wale Akande (Waiter, person 2 of 2) to Bar',

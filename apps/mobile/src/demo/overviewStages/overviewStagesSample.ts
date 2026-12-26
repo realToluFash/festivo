@@ -211,6 +211,7 @@ const PLANNING: Told = {
 };
 
 const DAY_ONE = '2026-11-05';
+const DAY_TWO = '2026-11-06';
 
 function staffer(
   id: string,
@@ -228,14 +229,14 @@ function staffer(
     placedBy: null,
     leads: null,
     starts: `${DAY_ONE}T${shift[0]}:00Z`,
-    ends: `${DAY_ONE}T${shift[1]}:00Z`,
+    ends: `${shift[1] < shift[0] ? DAY_TWO : DAY_ONE}T${shift[1]}:00Z`,
     here,
     left: false,
     movedOff: [],
   };
 }
 
-const EVENING = ['17:30', '23:30'] as const;
+const EVENING = ['18:00', '23:00'] as const;
 
 const ROSTER: readonly Staffer[] = [
   staffer('tariq', 'Tariq Hassan', 'Kitchen porter', null, ['16:00', '21:00'], false),
@@ -243,9 +244,9 @@ const ROSTER: readonly Staffer[] = [
   staffer('chidi', 'Chidi Okeke', 'Waiter', 'Garden room', EVENING, true),
   staffer('wale', 'Wale Akande', 'Waiter', 'Main hall', EVENING, true),
   staffer('sade', 'Sade Bankole', 'Waiter', 'Main hall', EVENING, true),
-  staffer('ifeoma', 'Ifeoma Nduka', 'Floor lead', null, ['15:30', '23:30'], true),
+  staffer('ifeoma', 'Ifeoma Nduka', 'Floor lead', null, ['16:00', '01:00'], true),
   {
-    ...staffer('bisi', 'Bisi Okon', 'Cook', 'Hot kitchen', ['14:30', '23:00'], true),
+    ...staffer('bisi', 'Bisi Okon', 'Cook', 'Hot kitchen', ['15:00', '23:00'], true),
     leads: 'Hot kitchen',
   },
   staffer('kunle', 'Kunle Ajayi', 'Kitchen porter', null, ['10:00', '14:00'], false),
