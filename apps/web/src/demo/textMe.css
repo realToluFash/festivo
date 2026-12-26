@@ -172,6 +172,11 @@
   font: 700 20px/1.4 var(--fontFamily);
 }
 
+.tm-card :is(input, select).demo-input:focus {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
 .tm-said {
   position: absolute;
   width: 1px;
