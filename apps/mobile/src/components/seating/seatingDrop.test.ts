@@ -20,7 +20,7 @@ import type { ViewInstance } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { padFor } from '../../kit/seatingCaption.ts';
-import { type RoomView, fitRoom } from '../../kit/seatingRoom.ts';
+import { PAD_FRAME, type RoomView, fitRoom } from '../../kit/seatingRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { fieldFocused, fieldReshaped } from '../focusedField.ts';
 
@@ -770,7 +770,8 @@ describe('the views and Print at the accessibility text sizes on a tablet (sc-20
   it('nothing at the drawing’s top is left for the room’s name to clear', async () => {
     seen.largeText = true;
     await open('tabletLandscape', plan);
-    expect(drawn.get('room')?.caption).toMatchObject({ viewsEnd: 0, printStart: 0 });
+    expect(drawn.get('room')?.caption).toBeNull();
+    expect(drawn.get('room')?.view).toEqual(fitRoom({ w: 800, h: 600 }, plan, PAD_FRAME));
   });
 
   it('below those sizes both float over the room, which does not scroll', async () => {
@@ -840,7 +841,7 @@ describe('the room’s name and dimensions beside Print (sc-208108)', () => {
     seen.largeText = true;
     await open('tabletLandscape', plan);
     expect(shown('seating.captionSizer')).toBeNull();
-    expect(captionDrawn().row).toBeNull();
+    expect(captionDrawn()).toBeNull();
   });
 });
 
@@ -856,7 +857,7 @@ describe('the strip where the views and Print do not fit side by side (sc-204115
         await call('seating.view', 'onPick', view);
         for (const id of controls) expect(shown('seating.strip')?.contains(shown(id))).toBe(true);
       }
-      expect(drawn.get('room')?.caption).toMatchObject({ viewsEnd: 0, printStart: 0 });
+      expect(drawn.get('room')?.caption).toBeNull();
     },
   );
 
@@ -899,11 +900,13 @@ describe('the strip where the views and Print do not fit side by side (sc-204115
       for (const view of ['plan', 'tables', 'list']) {
         await call('seating.view', 'onPick', view);
         expect(drawn.get('seating.roomScroll')?.stickyHeaderIndices).toEqual([0]);
-        const [first, second, third, ...rest] = shown('seating.roomScroll')?.children ?? [];
+        const [first, ...rest] = shown('seating.roomScroll')?.children ?? [];
         expect(first?.contains(shown('seating.strip'))).toBe(true);
-        expect(second).toBe(shown('seating.shareBox'));
-        expect(third).toBe(shown('seating.drawing'));
-        expect(rest).toEqual([]);
+        expect(rest).toEqual([
+          shown('seating.shareBox'),
+          ...(view === 'plan' ? [shown('seating.roomCaption')] : []),
+          shown('seating.drawing'),
+        ]);
       }
     },
   );
@@ -913,6 +916,73 @@ describe('the strip where the views and Print do not fit side by side (sc-204115
     await open('tabletPortrait', plan);
     expect(shown('seating.pageScroll')?.contains(shown('seating.strip'))).toBe(true);
     expect(drawn.get('seating.pageScroll')?.stickyHeaderIndices).toBeUndefined();
+  });
+});
+
+describe('the caption and the message bar in the room’s column under the strip (sc-212719)', () => {
+  const place = async () => {
+    await call('seating.addTable', 'onPress');
+    await call('seating.add.cocktail', 'onPress');
+  };
+  const drawingOnwards = () => {
+    const parts = [...(shown('seating.drawing')?.parentElement?.children ?? [])];
+
+    return parts.slice(parts.findIndex((one) => one.contains(shown('seating.strip'))) + 1);
+  };
+
+  it.each([
+    ['tabletLandscape', 'large text', true, FITS],
+    ['tabletPortrait', 'large text', true, FITS],
+    ['tabletLandscape', 'controls too wide', false, TOO_WIDE],
+    ['tabletPortrait', 'controls too wide', false, TOO_WIDE],
+  ] as const)(
+    'a %s with %s goes caption, bar, drawing, before, during and after placing',
+    async (kind, _, large, widths) => {
+      seen.largeText = large;
+      seen.widths = widths;
+      await open(kind, plan);
+      const share = kind === 'tabletLandscape' ? [shown('seating.shareBox')] : [];
+      const still = [...share, shown('seating.roomCaption'), shown('seating.drawing')];
+      expect(shown('seating.roomCaption')).not.toBeNull();
+      expect(drawingOnwards()).toEqual(still);
+      await place();
+      expect(shown('seating.stripBar')?.contains(shown('seating.placing'))).toBe(true);
+      expect(drawingOnwards()).toEqual([
+        ...share,
+        shown('seating.roomCaption'),
+        shown('seating.stripBar'),
+        shown('seating.drawing'),
+      ]);
+      await call('seating.stopPlacing', 'onPress');
+      expect(shown('seating.placing')).toBeNull();
+      expect(drawingOnwards()).toEqual(still);
+    },
+  );
+
+  it('keeps the bar over the room, and the caption in the drawing, while the controls float', async () => {
+    await open('tabletLandscape', plan);
+    await place();
+    expect(shown('seating.stripBar')).toBeNull();
+    expect(shown('seating.placing')?.parentElement?.style).toMatchObject({
+      position: 'absolute',
+      top: '76px',
+    });
+    expect(shown('seating.roomCaption')).toBeNull();
+    expect(drawn.get('room')?.caption).not.toBeNull();
+  });
+
+  it.each([
+    ['the strip', true],
+    ['floating controls', false],
+  ])('starts the placing bar with an icon screen readers skip, with %s', async (_, large) => {
+    seen.largeText = large;
+    await open('tabletLandscape', plan);
+    await place();
+    expect(shown('seating.placing')?.firstElementChild).toBe(shown('seating.placing.mark'));
+    expect(drawn.get('seating.placing.mark')).toMatchObject({
+      accessibilityElementsHidden: true,
+      importantForAccessibility: 'no-hide-descendants',
+    });
   });
 });
 

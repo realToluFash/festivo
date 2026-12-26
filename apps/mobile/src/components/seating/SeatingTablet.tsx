@@ -36,6 +36,7 @@ import { fieldText, metricUnit, readField, tableSizeText } from '../../kit/seati
 import { type CaptionSize, captionOnRow, padFor } from '../../kit/seatingCaption.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import {
+  PAD_FRAME,
   type Pad,
   type RoomView,
   SMALL_MAP_FROM,
@@ -47,7 +48,7 @@ import { tabletChoiceOf } from '../../kit/seatingPresence.ts';
 import { type PanelTab, adding, building } from '../../kit/seatingTap.ts';
 import { type ControlWidths, NO_WIDTHS, stripShown, widthLaid } from '../../kit/seatingStrip.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
-import { BAR_WORDS_WRAP_WIDTH } from '../../kit/seatingWordRoom.ts';
+import { BAR_MARK, BAR_WORDS_WRAP_WIDTH } from '../../kit/seatingWordRoom.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
@@ -297,13 +298,7 @@ export function SeatingTablet({
       : Math.max(UPRIGHT_ROOM_LEAST, UPRIGHT_ROOM - shareHeight - UPRIGHT_GAP);
   const barShown = bar != null || arrange.placing != null;
   const roomTopClear = strip || plan == null ? tokens.spaceXl : VIEWS_TOP;
-  const viewsTop = strip
-    ? barShown && barBox != null
-      ? barBox.bottom + tokens.spaceMd
-      : tokens.spaceXl
-    : barShown
-      ? VIEWS_TOP_UNDER_BAR
-      : VIEWS_TOP;
+  const viewsTop = strip ? tokens.spaceXl : barShown ? VIEWS_TOP_UNDER_BAR : VIEWS_TOP;
   const formUp =
     keysTop != null &&
     roomTop > 0 &&
@@ -465,8 +460,8 @@ export function SeatingTablet({
         onTapPlace={tapPlace}
         onTapChair={tapChair}
         system={seating.measurementSystem}
-        viewsEnd={strip ? 0 : viewsEnd}
-        printStart={strip ? 0 : printStart}
+        viewsEnd={viewsEnd}
+        printStart={printStart}
         bar={barShown ? barBox : null}
         out={strip}
         onHold={setHeld}
@@ -503,6 +498,16 @@ export function SeatingTablet({
     />
   );
   const printButton = <PrintButton raised onPress={onPrint} opener={printOpener} />;
+  const barNow =
+    arrange.placing != null ? (
+      <PlacingBar
+        shape={arrange.placing.shape}
+        onCentre={arrange.placeCentre}
+        onStop={arrange.stopPlacing}
+      />
+    ) : (
+      bar
+    );
   const inRoom = (
     <>
       {room}
@@ -533,7 +538,7 @@ export function SeatingTablet({
       {peopleOpen && plan != null && presence.people.length > 0 && !presence.lost && (
         <SeatingPeopleList people={presence.people} onClose={() => setPeopleOpen(false)} />
       )}
-      {barShown && (plan != null || ((starting || picking) && offline)) && (
+      {barShown && !strip && (plan != null || ((starting || picking) && offline)) && (
         <View
           style={[styles.bars, { top: roomTopClear }]}
           onLayout={(e) => {
@@ -541,15 +546,7 @@ export function SeatingTablet({
             setBarBox({ top: y, bottom: y + height, right: x + width });
           }}
         >
-          {arrange.placing != null ? (
-            <PlacingBar
-              shape={arrange.placing.shape}
-              onCentre={arrange.placeCentre}
-              onStop={arrange.stopPlacing}
-            />
-          ) : (
-            bar
-          )}
+          {barNow}
         </View>
       )}
       {plan != null && view === 'tables' && choice != null && (
@@ -557,7 +554,10 @@ export function SeatingTablet({
           choice={choice}
           at={{
             left: tokens.spaceXl,
-            top: bar != null && barBox != null ? barBox.bottom + tokens.spaceMd : roomTopClear,
+            top:
+              !strip && bar != null && barBox != null
+                ? barBox.bottom + tokens.spaceMd
+                : roomTopClear,
             width: CHOICE_WIDTH,
             maxWidth: '90%',
           }}
@@ -582,6 +582,16 @@ export function SeatingTablet({
         </View>
       </View>
     </View>
+  );
+  const aboveDrawing = strip && (
+    <>
+      {view === 'plan' && <StripCaption plan={plan} system={seating.measurementSystem} />}
+      {barShown && (
+        <View style={styles.stripLine} testID="seating.stripBar">
+          {barNow}
+        </View>
+      )}
+    </>
   );
   const drawing = (
     <View
@@ -612,17 +622,19 @@ export function SeatingTablet({
           <View
             ref={columnFirst}
             collapsable={false}
-            style={styles.shareUnderStrip}
+            style={styles.stripLine}
             onLayout={(e) => setSharePassed(e.nativeEvent.layout.height)}
             testID="seating.shareBox"
           >
             {share('phone')}
           </View>
+          {aboveDrawing}
           {drawing}
         </ScrollView>
       ) : (
         <>
           {controls}
+          {aboveDrawing}
           {drawing}
         </>
       )}
@@ -913,6 +925,38 @@ export function SeatingTablet({
   );
 }
 
+function captionWords(t: TFunction, plan: SeatingPlan, system: MeasurementSystem) {
+  const side = (cm: number) => sideWords(t, dateLocale(), cm, system);
+  const size = { width: side(plan.widthCm), roomLength: side(plan.lengthCm) };
+  const name = plan.roomName;
+
+  return name == null
+    ? { line: t('seating.roomLineUnnamed', size), said: t('seating.roomGroupUnnamed', size) }
+    : {
+        line: t('seating.roomLine', { ...size, name }),
+        said: t('seating.roomGroup', { ...size, name }),
+      };
+}
+
+/** The caption in the room's column under the strip, where it covers nothing drawn (sc-212719). */
+function StripCaption({ plan, system }: { plan: SeatingPlan; system: MeasurementSystem }) {
+  const { t } = useTranslation();
+  const { line, said } = captionWords(t, plan, system);
+
+  return (
+    <Text
+      size={12.5}
+      weight="semibold"
+      accessibilityRole="header"
+      accessibilityLabel={said}
+      style={[styles.secondary, styles.stripLine]}
+      testID="seating.roomCaption"
+    >
+      {line}
+    </Text>
+  );
+}
+
 function RoomPlan({
   plan,
   rows,
@@ -954,22 +998,13 @@ function RoomPlan({
   onHold: (held: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const side = (cm: number) => sideWords(t, dateLocale(), cm, system);
   const choiceRow = choice == null ? null : (rows.find((row) => row.id === choice.id) ?? null);
-  const size = { width: side(plan.widthCm), roomLength: side(plan.lengthCm) };
   const [captionSize, setCaptionSize] = useState<CaptionSize | null>(null);
   const captionRow = out ? null : captionOnRow(captionSize, viewsEnd, printStart);
   const rowHeight = captionRow?.h ?? null;
-  const pad = useMemo(() => padFor(rowHeight), [rowHeight]);
+  const pad = useMemo(() => (out ? PAD_FRAME : padFor(rowHeight)), [out, rowHeight]);
   const caption: RoomCaption = {
-    line:
-      plan.roomName == null
-        ? t('seating.roomLineUnnamed', size)
-        : t('seating.roomLine', { ...size, name: plan.roomName }),
-    said:
-      plan.roomName == null
-        ? t('seating.roomGroupUnnamed', size)
-        : t('seating.roomGroup', { ...size, name: plan.roomName }),
+    ...captionWords(t, plan, system),
     viewsEnd,
     printStart,
     size: captionSize,
@@ -1111,7 +1146,7 @@ function RoomPlan({
           system={system}
           touch={touch}
           footTops={footTops}
-          caption={caption}
+          caption={out ? null : caption}
           rings={rings}
           onHold={onHold}
         />
@@ -1395,6 +1430,14 @@ function PlacingBar({
 
   return (
     <View style={[styles.bar, styles.barTint]} testID="seating.placing">
+      <View
+        style={styles.barMark}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        testID="seating.placing.mark"
+      >
+        <Glyph name="info" size={17} ink={tokens.colorAccent} weight={2.2} />
+      </View>
       <ReadOut words={words} style={styles.barWords}>
         <Text size={14.5} weight="semibold">
           {words}
@@ -1746,7 +1789,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     padding: tokens.spaceXl,
   },
-  shareUnderStrip: { paddingHorizontal: tokens.spaceXl, paddingBottom: tokens.spaceSm },
+  stripLine: { paddingHorizontal: tokens.spaceXl, paddingBottom: tokens.spaceSm },
   drawing: { height: DRAWING_HEIGHT, overflow: 'hidden' },
   uprightFrame: { marginHorizontal: tokens.space3xl, borderRadius: tokens.spaceXxl },
   uprightCard: { paddingHorizontal: tokens.space3xl },
@@ -1845,6 +1888,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.spaceXl,
   },
   barTint: { backgroundColor: tokens.colorAccentTint },
+  barMark: { width: BAR_MARK, alignItems: 'center' },
   barWords: { flex: 1, minWidth: BAR_WORDS_WRAP_WIDTH },
   barActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18 },
   saveLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
