@@ -384,6 +384,26 @@ describe('closing words', () => {
     expect(closedWords(i18n.t, done, 'en')).toBe('Done · Grace Udo · 20:23');
     expect(closedWords(i18n.t, declined, 'en')).toBe('Declined · Bisi Lawal · 20:23');
   });
+
+  it.each([
+    ['en', 'Someone', 'Not closed. Someone closed this request at 20:23.'],
+    ['es', 'Alguien', 'No ha podido cerrarla: Alguien la cerró antes (20:23).'],
+    ['fr', 'Quelqu’un', 'Non clôturée. Quelqu’un a clôturé cette demande à 20:23.'],
+    ['pt', 'Alguém', 'Não foi fechado. Alguém fechou este pedido antes (20:23).'],
+  ])(
+    'in %s says %s closed a request whose closer’s name was erased (sc-211459)',
+    async (locale, someone, notice) => {
+      await i18n.changeLanguage(locale);
+      const erased = (outcome: 'done' | 'declined') =>
+        ({ closed: { outcome, by: null, at, reason: null } }) as unknown as GuestRequestRead;
+
+      for (const outcome of ['done', 'declined'] as const)
+        expect(closedWords(i18n.t, erased(outcome), locale)).toBe(
+          `${i18n.t(`service.floor.requests.outcomes.${outcome}`)} · ${someone} · 20:23`,
+        );
+      expect(refusalWords(i18n.t, erased('done'), 'notClosed', locale)).toBe(notice);
+    },
+  );
 });
 
 describe('Change a plate words', () => {

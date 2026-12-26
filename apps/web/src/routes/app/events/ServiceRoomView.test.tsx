@@ -828,11 +828,41 @@ describe('Service room, each request action from the panel', () => {
     const closedPart = () => screen.getByRole('region', { name: 'Closed at this table' });
     expect(screen.getByRole('heading', { name: 'Requests · 0' })).toBeTruthy();
     expect(within(closedPart()).getByText(notice)).toBeTruthy();
+    expect(within(closedPart()).getByText(/^Done · Kemi Bello · \S/u)).toBeTruthy();
 
     fireEvent.click(within(panel()).getByRole('button', { name: 'Close' }));
     fireEvent.click(tiles()[1]!);
     expect(within(closedPart()).getByText(notice)).toBeTruthy();
   });
+
+  it.each([
+    ['done', 'Done', null],
+    ['declined', 'Declined', 'No high chair left.'],
+  ] as const)(
+    'says Someone in the row and the notice of a %s request whose closer’s name was erased (sc-211459)',
+    async (outcome, word, reason) => {
+      floor.finishRequest.mockImplementation(async () => {
+        floor.read = withRequest({
+          closed: { outcome, by: null, at: '2026-11-27T19:14:00Z', reason },
+          canTake: false,
+          canDone: false,
+          canDecline: false,
+        });
+        return 'notClosed';
+      });
+      const reread = openTable2();
+
+      await act(async () => {
+        fireEvent.click(within(panel()).getByRole('button', { name: 'Done' }));
+      });
+      reread();
+
+      const closed = within(screen.getByRole('region', { name: 'Closed at this table' }));
+      expect(closed.getByText(/^Not closed\. Someone closed this request at \S/u)).toBeTruthy();
+      expect(closed.getByText(new RegExp(`^${word} · Someone · \\S`, 'u'))).toBeTruthy();
+      if (reason != null) expect(closed.getByText(`Why: ${reason}`)).toBeTruthy();
+    },
+  );
 
   it.each(['Done', 'Decline'])(
     'refuses %s while offline and keeps nothing to send',

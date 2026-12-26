@@ -1208,7 +1208,7 @@ function Panel({
                     <Glyph name="warn" size={16} />
                     <span>
                       {t('service.floor.requests.notClosed', {
-                        name: request.closed.by?.name ?? '',
+                        name: request.closed.by?.name ?? t('service.unnamed'),
                         time: formatTimeOfDay(request.closed.at, dateLocale()),
                       })}
                     </span>
@@ -1220,7 +1220,7 @@ function Panel({
                   <span className="rk-meta">
                     {t('service.floor.requests.closedLine', {
                       outcome: t(`service.floor.requests.outcomes.${request.closed.outcome}`),
-                      name: request.closed.by?.name ?? '',
+                      name: request.closed.by?.name ?? t('service.unnamed'),
                       time: formatTimeOfDay(request.closed.at, dateLocale()),
                     })}
                   </span>
