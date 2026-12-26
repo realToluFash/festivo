@@ -500,7 +500,7 @@
   flex-direction: column;
   gap: var(--spaceLg);
   box-sizing: border-box;
-  max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
   padding: var(--spaceXl);
   border-radius: 20px 20px 0 0;
