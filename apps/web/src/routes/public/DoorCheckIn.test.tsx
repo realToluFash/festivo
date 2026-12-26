@@ -233,6 +233,83 @@ describe('check-in in the browser (sc-28230)', () => {
     expect(screen.queryByText('Not recorded. Try again.')).toBeNull();
   }, 10_000);
 
+  it('announces a refused arrival whose row a search has hidden (sc-212911)', async () => {
+    signedIn();
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json(list()),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+      'POST /api/events/ev_1/check-in/arrivals': () => json(REFUSED(409), 409),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Arrived: Amara Eze' }));
+    fireEvent.change(screen.getByLabelText('Search by name'), { target: { value: 'bisi' } });
+
+    expect(screen.queryByText('Amara Eze')).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe('Not recorded. Try again.'),
+    );
+  });
+
+  it('drops an arrival’s announcement once the guest is erased (sc-212911)', async () => {
+    signedIn();
+    const read = list(true);
+    const [amara, ...others] = read.guests as Record<string, unknown>[];
+    const gone = { ...amara, fullName: 'Erased guest', erased: true };
+    let answer = list();
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json(answer),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+      'POST /api/events/ev_1/check-in/arrivals': () => json((answer = read)),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Arrived: Amara Eze' }));
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toMatch(/^Amara Eze arrived at/),
+    );
+
+    answer = { ...read, guests: [gone, ...others] };
+
+    expect(await screen.findByText('Erased guest', {}, { timeout: 7_000 })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Amara Eze');
+  }, 10_000);
+
+  it('drops a walk-in’s announcement once they are erased (sc-212911)', async () => {
+    signedIn();
+    const read = list();
+    const zainab = {
+      id: 'g_new',
+      fullName: 'Zainab Bello',
+      reply: 'noReply',
+      walkIn: true,
+      arrival: { at: '2030-11-14T19:10:00+00:00', by: 'Kemi Okafor' },
+      companions: [],
+    };
+    const guests = read.guests as unknown[];
+    const added = { ...read, guests: [...guests, zainab] };
+    let answer = read;
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json(answer),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+      'POST /api/events/ev_1/check-in/walk-ins': () =>
+        json({ ...(answer = added), walkIn: { id: 'g_new' } }, 201),
+    });
+
+    const search = await screen.findByLabelText('Search by name');
+    fireEvent.change(search, { target: { value: 'Zainab Bello' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add walk-in' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add and mark arrived' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Zainab Bello'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    answer = {
+      ...read,
+      guests: [...guests, { ...zainab, fullName: 'Erased guest', erased: true }],
+    };
+
+    expect(await screen.findByText('Erased guest', {}, { timeout: 7_000 })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Zainab Bello');
+  }, 10_000);
+
   it('finds a guest by a name typed without its accents', async () => {
     signedIn();
     at('/door/ev_1', {

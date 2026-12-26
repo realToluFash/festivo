@@ -274,13 +274,15 @@ function DoorList({
   const locale = dateLocale();
   const [typed, setTyped] = useState('');
   const [failed, setFailed] = useState<string | null>(null);
-  const [said, setSaid] = useState<string | null>(null);
+  const [said, setSaid] = useState<{ id: string; words: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [walkIn, setWalkIn] = useState<WalkInStart | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const open = checkIn.state === 'open';
   const rows = doorRows(t, checkIn, typed, locale);
-  const retryable = rows.find((row) => row.id === failed && !row.erased)?.id;
+  const unerased = doorRows(t, checkIn, '', locale).filter((row) => !row.erased);
+  const retryable = unerased.find((row) => row.id === failed)?.id;
+  const announced = unerased.some((row) => row.id === said?.id) ? said?.words : null;
   const looking = typed.trim() !== '';
   const everyone = checkIn.guests.length;
   const clock = (at: string) => formatEventClock(at, checkIn.timeZone, locale);
@@ -292,9 +294,13 @@ function DoorList({
       const read = await api.arrive(eventId, row.id);
       onRead(read);
       const now = arrivalOf(read, row.id);
-      setSaid(
-        t('checkIn.arrivedAnnounced', { name: row.name, time: now == null ? '' : clock(now) }),
-      );
+      setSaid({
+        id: row.id,
+        words: t('checkIn.arrivedAnnounced', {
+          name: row.name,
+          time: now == null ? '' : clock(now),
+        }),
+      });
     } catch {
       setFailed(row.id);
       setSaid(null);
@@ -393,7 +399,7 @@ function DoorList({
           </>
         )}
         <p className="desk-unseen" role="status">
-          {said ?? (retryable != null ? t('checkIn.notRecorded') : null)}
+          {announced ?? (retryable != null ? t('checkIn.notRecorded') : null)}
         </p>
         {walkIn != null && (
           <WalkIn
@@ -415,7 +421,10 @@ function DoorList({
               setTyped(name);
               setWalkIn(null);
               const at = arrivalOf(read, id);
-              setSaid(t('checkIn.walkedIn', { name, time: at == null ? '' : clock(at) }));
+              setSaid({
+                id,
+                words: t('checkIn.walkedIn', { name, time: at == null ? '' : clock(at) }),
+              });
             }}
           />
         )}
