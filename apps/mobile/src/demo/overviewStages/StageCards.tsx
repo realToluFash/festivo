@@ -4,6 +4,7 @@ import { Pressable, type PressableProps, StyleSheet, View, type ViewInstance } f
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import {
+  AtFirstLine,
   CardHeading,
   Chevron,
   Hairline,
@@ -15,8 +16,10 @@ import {
   TintDisc,
   Words,
   useMarkSize,
+  useStacked,
   useTextScale,
 } from './StageMarks.tsx';
+import { onOneLine, unitsKept } from './overviewStagesFit.ts';
 import {
   type Destination,
   type Figure,
@@ -58,7 +61,6 @@ function Opener({
   return <Pressable {...rest} ref={self} onPress={() => onOpen(self.current)} />;
 }
 
-const COVER_GOES_UNDER = 1.6;
 const SECONDARY = tokens.colorInkSecondary;
 
 const ROW_GLYPH: Record<RowMark, StageGlyph> = {
@@ -232,7 +234,7 @@ export function NeedsCard({
               <View
                 style={[
                   styles.count,
-                  { minWidth: badge, minHeight: badge, borderRadius: badge / 2 },
+                  { minWidth: badge, minHeight: badge, borderRadius: tokens.radiusPill },
                   jewelFill(tone),
                 ]}
               >
@@ -289,6 +291,8 @@ function ShowAll({
   tone: 'topaz' | 'ruby' | 'violet' | 'emerald';
   onPress: () => void;
 }) {
+  const down = useMarkSize(14);
+
   return (
     <Pressable
       onPress={onPress}
@@ -302,7 +306,7 @@ function ShowAll({
         <Words size={13} line={1.2} weight="bold" ink={tokens.colorInkOnDark} figures>
           {showAllWords(total)}
         </Words>
-        <Glyph name="down" size={14} ink={tokens.colorInkOnDark} weight={2.6} />
+        <Glyph name="down" size={down} ink={tokens.colorInkOnDark} weight={2.6} />
       </View>
     </Pressable>
   );
@@ -321,19 +325,23 @@ function NeedLine({
   onCover: (station: string) => void;
   coverRef: RefObject<ViewInstance | null>;
 }) {
-  const under = useTextScale() >= COVER_GOES_UNDER;
+  const under = useStacked();
+  const indent = useMarkSize(28) + tokens.spaceLg;
+  const arrow = useMarkSize(15);
   const station = row.cover;
   const { to } = row;
   const inside = (
     <>
-      <JewelDisc jewel={row.tone} glyph={ROW_GLYPH[row.mark]} />
+      <AtFirstLine on={under} words={16} mark={indent - tokens.spaceLg}>
+        <JewelDisc jewel={row.tone} glyph={ROW_GLYPH[row.mark]} />
+      </AtFirstLine>
       <View style={styles.needWords}>
         <Words size={16} weight="semibold">
           {row.title}
         </Words>
         {row.line != null && (
           <Words size={14} line={1.35} ink={SECONDARY} figures>
-            {row.line}
+            {unitsKept(row.line)}
           </Words>
         )}
       </View>
@@ -350,13 +358,22 @@ function NeedLine({
   const words = (
     <Opener
       onOpen={(from) => open(to, from)}
-      style={({ pressed }) => [styles.need, styles.grow, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.need,
+        under && styles.needStacked,
+        styles.grow,
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={heardNeed(row)}
       testID={testID}
     >
       {inside}
-      {station == null && <Chevron />}
+      {station == null && (
+        <AtFirstLine on={under} words={16} mark={CHEVRON}>
+          <Chevron />
+        </AtFirstLine>
+      )}
     </Opener>
   );
   if (station == null) return <View style={styles.row}>{words}</View>;
@@ -369,7 +386,11 @@ function NeedLine({
           ref={coverRef}
           onPress={() => onCover(station)}
           disabled={offline}
-          style={({ pressed }) => [styles.coverTarget, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.coverTarget,
+            under && [styles.coverUnder, { marginLeft: indent }],
+            pressed && styles.pressed,
+          ]}
           accessibilityRole="button"
           accessibilityLabel={`Cover ${station}`}
           accessibilityState={{ disabled: offline }}
@@ -379,7 +400,7 @@ function NeedLine({
           <View style={[styles.coverPill, offline && styles.coverOff]}>
             <Glyph
               name={offline ? 'wifiOff' : 'arrow'}
-              size={15}
+              size={arrow}
               ink={offline ? SECONDARY : tokens.colorInkOnDark}
               weight={2.4}
             />
@@ -398,6 +419,7 @@ function NeedLine({
   );
 }
 
+const CHEVRON = 18;
 const STEP: Record<SetUpStep, { label: string; glyph: StageGlyph | null; opens: Destination }> = {
   makeLive: { label: WORDS.makeLive, glyph: null, opens: 'makeLive' },
   addHost: { label: WORDS.addHost, glyph: 'plus', opens: 'hosts' },
@@ -685,6 +707,9 @@ export function RunCard({
 }) {
   const left = runLeft(run, now);
   const topaz = JEWELS.topaz[0];
+  const stacked = useStacked();
+  const line = stacked ? styles.runBlock : styles.runLine;
+  const mark = useMarkSize(13);
 
   return (
     <StageCard testID="demo.overviewStages.run">
@@ -694,14 +719,14 @@ export function RunCard({
         end={
           run.behind > 0 ? (
             <View style={styles.onTime} accessible accessibilityLabel={`${run.behind} min behind`}>
-              <Glyph name="clock" size={13} ink={topaz} weight={2.6} />
+              <Glyph name="clock" size={mark} ink={topaz} weight={2.6} />
               <Words size={13} weight="semibold" ink={topaz} figures>
                 {`${run.behind} min behind`}
               </Words>
             </View>
           ) : offlineAsOf == null ? (
             <View style={styles.onTime} accessible accessibilityLabel="On time">
-              <Glyph name="tick" size={13} ink={BOARD.colorDone} weight={3} />
+              <Glyph name="tick" size={mark} ink={BOARD.colorDone} weight={3} />
               <Words size={13} weight="semibold" ink={BOARD.colorDone}>
                 On time
               </Words>
@@ -722,27 +747,27 @@ export function RunCard({
       >
         <View style={styles.grow}>
           {run.now != null && (
-            <View style={styles.runLine}>
+            <View style={line}>
               <Words size={13} weight="semibold" ink={tokens.colorAccent} style={styles.runWhen}>
                 Now
               </Words>
-              <Words size={16} weight="semibold" style={styles.grow}>
+              <Words size={16} weight="semibold" style={!stacked && styles.grow}>
                 {run.now}
               </Words>
               {left != null && (
                 <Words size={15} weight="medium" figures>
-                  {left}
+                  {onOneLine(left)}
                 </Words>
               )}
             </View>
           )}
           {run.now != null && run.next != null && <Hairline />}
           {run.next != null && (
-            <View style={styles.runLine}>
+            <View style={line}>
               <Words size={13} weight="semibold" ink={SECONDARY} style={styles.runWhen}>
                 Next
               </Words>
-              <Words size={16} weight="semibold" style={styles.grow}>
+              <Words size={16} weight="semibold" style={!stacked && styles.grow}>
                 {run.next}
               </Words>
               {run.nextAt != null && (
@@ -753,7 +778,7 @@ export function RunCard({
             </View>
           )}
         </View>
-        <Chevron />
+        {!stacked && <Chevron />}
       </Pressable>
     </StageCard>
   );
@@ -958,7 +983,9 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingVertical: tokens.spaceSm,
   },
+  needStacked: { alignItems: 'flex-start' },
   needWords: { flex: 1, minWidth: 0, gap: 1 },
+  coverUnder: { alignSelf: 'flex-start', marginVertical: 0, marginBottom: tokens.spaceXs },
   needBeside: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   needUnder: { paddingBottom: tokens.spaceSm },
   wordsBeside: { flex: 1, minWidth: 0, flexDirection: 'row' },
@@ -975,7 +1002,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceXs,
     paddingLeft: 11,
     paddingRight: tokens.spacePillEnd,
-    borderRadius: 22,
+    borderRadius: tokens.radiusPill,
     backgroundColor: tokens.colorAccent,
   },
   coverOff: { backgroundColor: BOARD.colorHairline },
@@ -993,7 +1020,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceXxs,
     paddingLeft: 11,
     paddingRight: tokens.spaceSm,
-    borderRadius: tokens.spacePillEnd,
+    borderRadius: tokens.radiusPill,
   },
   failedRow: {
     minHeight: 58,
@@ -1125,6 +1152,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingVertical: tokens.spaceXs,
   },
+  runBlock: { gap: tokens.spaceHair, paddingVertical: tokens.spaceMd },
   runWhen: { minWidth: 38, flexShrink: 0 },
   sentence: { marginBottom: tokens.spaceHair },
   thanksLine: { marginBottom: tokens.spaceLg },

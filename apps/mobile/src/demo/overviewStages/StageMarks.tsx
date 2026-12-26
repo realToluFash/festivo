@@ -12,6 +12,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { Text, type TextProps } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { capUnderName, stacks } from './overviewStagesFit.ts';
 import { LARGER_TEXT } from './overviewStagesRules.ts';
 import { BOARD, type Jewel, jewelFill, tileFill } from './overviewStagesTokens.ts';
 
@@ -23,6 +24,37 @@ export const Grown = createContext(1);
 
 export function useTextScale(): number {
   return useContext(Grown) * useWindowDimensions().fontScale;
+}
+
+export function useStacked(): boolean {
+  return stacks(useTextScale());
+}
+
+/** A mark beside words that run to several lines stands at the middle of their first line, not of them all. */
+export function AtFirstLine({
+  on,
+  words,
+  line = 1.3,
+  mark,
+  inset = 0,
+  children,
+}: {
+  on: boolean;
+  words: number;
+  line?: number;
+  mark: number;
+  inset?: number;
+  children: ReactNode;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const size = words * useContext(Grown) * fontScale;
+  const first = Math.min(size, capUnderName(fontScale) ?? size) * line;
+
+  return (
+    <View style={on && { marginTop: inset + Math.max(0, Math.round((first - mark) / 2)) }}>
+      {children}
+    </View>
+  );
 }
 
 export function useMarkSize(size: number): number {
@@ -247,9 +279,13 @@ export function CardHeading({
   title: string;
   end?: ReactNode;
 }) {
-  return (
-    <View style={styles.heading}>
-      <Tile glyph={glyph} />
+  const stacked = useStacked();
+  const tile = useMarkSize(28);
+  const line = (
+    <>
+      <AtFirstLine on={stacked} words={17} mark={tile}>
+        <Tile glyph={glyph} />
+      </AtFirstLine>
       <Words
         size={17}
         weight="bold"
@@ -260,7 +296,20 @@ export function CardHeading({
       >
         {title}
       </Words>
-      {end}
+    </>
+  );
+  if (!stacked)
+    return (
+      <View style={styles.heading}>
+        {line}
+        {end}
+      </View>
+    );
+
+  return (
+    <View style={styles.headingStacked}>
+      <View style={styles.headingLine}>{line}</View>
+      {end != null && end !== false && <View style={styles.headingUnder}>{end}</View>}
     </View>
   );
 }
@@ -284,6 +333,9 @@ const styles = StyleSheet.create({
     boxShadow: BOARD.shadowCard,
   },
   cardBody: { paddingTop: tokens.spacePillEnd, paddingHorizontal: tokens.spaceXl },
+  headingStacked: { marginBottom: tokens.spaceXs },
+  headingLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
+  headingUnder: { alignItems: 'flex-start', marginTop: tokens.spaceXs },
   heading: {
     minHeight: 28,
     flexDirection: 'row',

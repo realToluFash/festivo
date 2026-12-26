@@ -1,6 +1,7 @@
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -40,6 +41,7 @@ import {
   NAME_AS_TITLE,
   NO_ROOM_KEPT,
   capUnderName,
+  assistantKeepsWord,
   entryScroll,
   roomKept,
 } from './overviewStagesFit.ts';
@@ -275,12 +277,32 @@ const PAGE_ACTION: Record<PageAction, { glyph: GlyphName; label: string }> = {
 function TopBar({ back, reader, open }: { back: boolean; reader: Reader; open: Open }) {
   const actions = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
+  const { fontScale } = useWindowDimensions();
+  const [room, setRoom] = useState({ bar: 0, back: 0, word: 0, scale: fontScale });
+  const measured = room.scale === fontScale && room.bar > 0 && room.word > 0;
+  const worded =
+    !measured || assistantKeepsWord({ ...room, round: tokens.sizeHit, gap: tokens.spaceSm });
+  const widthOf =
+    (part: 'bar' | 'back' | 'word') =>
+    ({ nativeEvent }: LayoutChangeEvent) => {
+      const { width } = nativeEvent.layout;
+      setRoom((last) =>
+        last.scale === fontScale && last[part] === width
+          ? last
+          : {
+              ...(last.scale === fontScale ? last : { bar: 0, back: 0, word: 0 }),
+              scale: fontScale,
+              [part]: width,
+            },
+      );
+    };
 
   return (
-    <View style={styles.bar}>
+    <View style={styles.bar} onLayout={widthOf('bar')}>
       {back ? (
         <Pressable
           onPress={toEvents}
+          onLayout={widthOf('back')}
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="Back to Events"
@@ -295,18 +317,29 @@ function TopBar({ back, reader, open }: { back: boolean; reader: Reader; open: O
         <View />
       )}
       <View style={styles.ends}>
-        <Pressable
-          onPress={() => open('assistant')}
-          style={({ pressed }) => [styles.assistant, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Assistant"
-          testID="demo.overviewStages.assistant"
-        >
-          <Mark name="star" size={18} ink={tokens.colorInk} />
-          <BarWords size={14} weight="semibold">
-            Assistant
-          </BarWords>
-        </Pressable>
+        {worded ? (
+          <Pressable
+            onPress={() => open('assistant')}
+            onLayout={widthOf('word')}
+            style={({ pressed }) => [styles.assistant, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Assistant"
+            testID="demo.overviewStages.assistant"
+          >
+            <Mark name="star" size={18} ink={tokens.colorInk} />
+            <BarWords size={14} weight="semibold">
+              Assistant
+            </BarWords>
+          </Pressable>
+        ) : (
+          <RoundButton
+            label="Assistant"
+            onPress={() => open('assistant')}
+            testID="demo.overviewStages.assistant"
+          >
+            <Mark name="star" size={18} ink={tokens.colorInk} />
+          </RoundButton>
+        )}
         <RoundButton
           label="Page actions"
           expanded={at != null}

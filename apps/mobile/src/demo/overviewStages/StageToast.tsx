@@ -6,16 +6,18 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { glide } from '../../motion.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { JewelDisc, Words } from './StageMarks.tsx';
+import { AtFirstLine, JewelDisc, Words, useStacked } from './StageMarks.tsx';
 import { BOARD } from './overviewStagesTokens.ts';
 
 const TICK_MS = 250;
+const SENTENCE_INSET = 10;
 
 export const TOAST_WIDTH = 440;
 
 /** components/Toast.tsx's rules under the boards' drawing: a change to that toast's entrance, lifetime or hold belongs here too. With no Undo it says an Undo was refused, under a warning's mark. */
 export function StageToast({
   words,
+  heard,
   onUndo,
   onClose,
   onHeight,
@@ -23,6 +25,7 @@ export function StageToast({
   wide,
 }: {
   words: string;
+  heard?: string;
   onUndo: (() => void) | null;
   onClose: () => void;
   onHeight: (height: number) => void;
@@ -35,7 +38,9 @@ export function StageToast({
   const held = useRef(false);
   const close = useRef(onClose);
 
-  useReadOut(words);
+  const stacked = useStacked();
+
+  useReadOut(heard ?? words);
 
   useEffect(() => {
     close.current = onClose;
@@ -71,39 +76,8 @@ export function StageToast({
     return () => clearInterval(timer);
   }, [words]);
 
-  return (
-    <Animated.View
-      style={[
-        styles.toast,
-        wide ? styles.wide : styles.narrow,
-        { bottom, opacity: shown, transform: [{ translateY: rise }] },
-      ]}
-      onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
-      onTouchStart={() => {
-        held.current = true;
-      }}
-      onTouchEnd={() => {
-        held.current = false;
-      }}
-      testID="demo.overviewStages.toast"
-    >
-      {onUndo == null ? (
-        <JewelDisc jewel="topaz" glyph="warn" size={20} glyphSize={12} weight={2.8} />
-      ) : (
-        <View style={styles.tick}>
-          <Glyph name="tick" size={11} ink={tokens.colorInkOnDark} weight={3.2} />
-        </View>
-      )}
-      <Words
-        size={15}
-        line={1.35}
-        weight="semibold"
-        ink={tokens.colorInkOnDark}
-        accessible
-        style={styles.words}
-      >
-        {words}
-      </Words>
+  const buttons = (
+    <>
       {onUndo != null && (
         <Pressable
           onPress={onUndo}
@@ -121,13 +95,60 @@ export function StageToast({
       )}
       <Pressable
         onPress={onClose}
-        style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.close,
+          stacked && styles.closeAtEnd,
+          pressed && styles.pressed,
+        ]}
         accessibilityRole="button"
         accessibilityLabel="Close"
         testID="demo.overviewStages.toast.close"
       >
         <Glyph name="x" size={16} ink={tokens.colorInkOnDark} weight={2.4} />
       </Pressable>
+    </>
+  );
+
+  return (
+    <Animated.View
+      style={[
+        styles.toast,
+        wide ? styles.wide : styles.narrow,
+        { bottom, opacity: shown, transform: [{ translateY: rise }] },
+      ]}
+      onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
+      onTouchStart={() => {
+        held.current = true;
+      }}
+      onTouchEnd={() => {
+        held.current = false;
+      }}
+      testID="demo.overviewStages.toast"
+    >
+      <View style={[styles.said, stacked && styles.saidStacked]}>
+        <AtFirstLine on={stacked} words={15} line={1.35} mark={20} inset={SENTENCE_INSET}>
+          {onUndo == null ? (
+            <JewelDisc jewel="topaz" glyph="warn" size={20} glyphSize={12} weight={2.8} />
+          ) : (
+            <View style={styles.tick}>
+              <Glyph name="tick" size={11} ink={tokens.colorInkOnDark} weight={3.2} />
+            </View>
+          )}
+        </AtFirstLine>
+        <Words
+          size={15}
+          line={1.35}
+          weight="semibold"
+          ink={tokens.colorInkOnDark}
+          accessible
+          accessibilityLabel={heard ?? words}
+          style={styles.words}
+        >
+          {words}
+        </Words>
+        {!stacked && buttons}
+      </View>
+      {stacked && <View style={styles.under}>{buttons}</View>}
     </Animated.View>
   );
 }
@@ -137,9 +158,6 @@ const styles = StyleSheet.create({
   wide: { alignSelf: 'center', width: TOAST_WIDTH },
   toast: {
     position: 'absolute',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
     paddingVertical: 1,
     paddingLeft: tokens.spaceXl,
     paddingRight: tokens.spaceHair,
@@ -155,13 +173,23 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     backgroundColor: tokens.colorAccent,
   },
-  words: { flex: 1, minWidth: 0, paddingVertical: 10 },
+  said: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  saidStacked: { alignItems: 'flex-start', paddingRight: tokens.spaceLg },
+  under: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginLeft: -tokens.spaceXs,
+    paddingBottom: tokens.spaceXs,
+  },
+  closeAtEnd: { marginLeft: 'auto' },
+  words: { flex: 1, minWidth: 0, paddingVertical: SENTENCE_INSET },
   undoTarget: { minHeight: tokens.sizeHit, justifyContent: 'center' },
   undo: {
     minHeight: 32,
     justifyContent: 'center',
     paddingHorizontal: tokens.spaceLg,
-    borderRadius: 16,
+    borderRadius: tokens.radiusPill,
     backgroundColor: BOARD.colorToastPill,
   },
   close: {

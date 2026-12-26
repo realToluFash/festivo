@@ -17,9 +17,13 @@ import { OVERVIEW_STAGES_BOARDS } from './OverviewStagesBoards.ts';
 import {
   NAME_AS_TITLE,
   NO_ROOM_KEPT,
+  assistantKeepsWord,
   capUnderName,
   entryScroll,
+  onOneLine,
   roomKept,
+  stacks,
+  unitsKept,
 } from './overviewStagesFit.ts';
 import { pageShownOf } from './overviewStagesPages.ts';
 import {
@@ -1363,6 +1367,63 @@ describe('the page at rest, and at the accessibility sizes', () => {
       const y = entryScroll({ ...at(bottom), ...short });
       expect(bottom - y).toBe(640 - fade - 8);
     }
+  });
+
+  it('gives two things that shared a line a line each from the first accessibility size on', () => {
+    const read = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
+    const cards = read('StageCards.tsx');
+    const marks = read('StageMarks.tsx');
+    const toast = read('StageToast.tsx');
+
+    expect([1, 1.353, 1.786, 2.143, 3.571].map(stacks)).toEqual([false, false, true, true, true]);
+    expect(marks).toContain('return stacks(useTextScale());');
+    expect(marks).toContain(
+      '{end != null && end !== false && <View style={styles.headingUnder}>{end}</View>}',
+    );
+    expect(cards).toContain('const under = useStacked();');
+    expect(cards).toContain('under && [styles.coverUnder, { marginLeft: indent }],');
+    expect(cards).toContain('const line = stacked ? styles.runBlock : styles.runLine;');
+    expect(cards).not.toContain('COVER_GOES_UNDER');
+    expect(toast).toContain('{!stacked && buttons}');
+    expect(toast).toContain('{stacked && <View style={styles.under}>{buttons}</View>}');
+  });
+
+  it('keeps a time with its unit and its "at", and the time left on one line', () => {
+    const nb = '\u00a0';
+
+    expect(unitsKept('1 h 12 min late')).toBe(`1${nb}h 12${nb}min late`);
+    expect(unitsKept('2 are late, the longest by 48 min')).toBe(
+      `2 are late, the longest by 48${nb}min`,
+    );
+    expect(unitsKept('Bisi Okon moved to Bar at 18:12')).toBe(
+      `Bisi Okon moved to Bar at${nb}18:12`,
+    );
+    expect(unitsKept('Of 118 coming')).toBe('Of 118 coming');
+    expect(unitsKept('Ngozi Eze and Tariq Hassan')).toBe('Ngozi Eze and Tariq Hassan');
+    expect(onOneLine('48 min left')).toBe(`48${nb}min${nb}left`);
+  });
+
+  it('keeps Assistant’s word in the bar only while everything beside Events fits', () => {
+    const round = 44;
+    const gap = 8;
+    const sides = 40;
+    const usual = { back: 97, word: 123, round, gap };
+    const largest = { back: 107, word: 123, round, gap };
+    const fits = (screen: number, bar: typeof usual) =>
+      assistantKeepsWord({ ...bar, bar: screen - sides });
+
+    expect([393, 375].map((screen) => fits(screen, usual))).toEqual([true, true]);
+    expect(fits(360, usual)).toBe(false);
+    expect([375, 360].map((screen) => fits(screen, largest))).toEqual([false, false]);
+    expect(fits(820, largest)).toBe(true);
+    expect(assistantKeepsWord({ bar: 332, ...usual })).toBe(true);
+    expect(assistantKeepsWord({ bar: 331, ...usual })).toBe(false);
+
+    const frame = readFileSync(join(import.meta.dirname, 'StageFrame.tsx'), 'utf8');
+    const icon = frame.slice(frame.indexOf('{worded ? ('), frame.indexOf('label="Page actions"'));
+    expect(icon).toContain('label="Assistant"');
+    expect(icon.match(/testID="demo.overviewStages.assistant"/g)).toHaveLength(2);
+    expect(frame).toContain('width: tokens.sizeHit,\n    height: tokens.sizeHit,');
   });
 
   it('shows Planning from its top once Make live is confirmed, and says so; Not yet moves nothing', () => {

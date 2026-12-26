@@ -8,6 +8,37 @@ export function roomKept(kept: number, asked: number): number {
   return Math.max(kept, asked);
 }
 
+/** From the first accessibility size on, two things that shared a line each take their own: a status or a button goes under its heading, a button under its row, Undo under its message. */
+export function stacks(textScale: number): boolean {
+  return atAccessibilitySizes(textScale);
+}
+
+/** A number stays on the line of its unit, so 1 h 12 min parts only between the two, and a time on the line of its "at". */
+export function unitsKept(words: string): string {
+  return words.replace(/(\d) (h|min)\b/g, '$1\u00a0$2').replace(/\bat (\d)/g, 'at\u00a0$1');
+}
+
+export function onOneLine(words: string): string {
+  return words.replaceAll(' ', '\u00a0');
+}
+
+/** Assistant keeps its word in the bar while everything beside Events fits the bar's width; where it does not, it is its mark alone, before the bell or the menu gives up any room. */
+export function assistantKeepsWord({
+  bar,
+  back,
+  word,
+  round,
+  gap,
+}: {
+  bar: number;
+  back: number;
+  word: number;
+  round: number;
+  gap: number;
+}): boolean {
+  return back + word + 2 * round + 3 * gap <= bar;
+}
+
 const ACTION_CLEAR = 8;
 
 /** How far the page opens scrolled so that its stage's main action ends clear of the fade over the tab bar: by what it is cut, and no further. Nothing when it is clear already, or starts below the screen, where it is reached by scrolling as any card is. */
