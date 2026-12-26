@@ -9,6 +9,14 @@ import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 
 const EVENTS_DESK_CSS = stylesheet(import.meta.dirname, '../../../components/eventsDesk.css');
 const RUN_CSS = stylesheet(import.meta.dirname, 'runArea.css');
+const RUN_BLOCKS = RUN_CSS.slice(
+  RUN_CSS.indexOf('@container rv-track (width < 46rem) {'),
+  RUN_CSS.indexOf('@container rv-track (width < 24rem) {'),
+);
+const RUN_STACKED = RUN_CSS.slice(
+  RUN_CSS.indexOf('@container rv-track (width < 24rem) {'),
+  RUN_CSS.indexOf('@media (width <= 40rem) {'),
+);
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
@@ -162,17 +170,37 @@ describe('The run view (sc-1404)', () => {
     ).toBeDefined();
   });
 
-  it('makes each item a block of its own at 640 px and under, Mark beside its start, as its demo does (sc-98499)', async () => {
-    await onRun([DINNER, SPEECHES]);
+  it('measures the track, not the window, as the sidebar takes its share (sc-210545)', () => {
+    expect(cssRule('.rv-track', RUN_CSS)).toContain('container: rv-track / inline-size;');
+  });
+
+  it('makes each item a block under 46rem of track, its name beside its start and its owner under it (sc-210545)', () => {
+    expect(cssRule('.rv-table,\n  .rv-table tbody', RUN_BLOCKS)).toContain('display: block;');
+    expect(cssRule('.rv-row', RUN_BLOCKS)).toMatch(
+      /display: grid;\s+grid-template-areas:\s+'starts item act'\s+'lasts owner act';\s+grid-template-columns: 144px minmax\(0, 1fr\) auto;/u,
+    );
+    expect(cssRule('.rv-row .rv-act-col', RUN_BLOCKS)).toContain('grid-area: act;');
+  });
+
+  it('stacks a track under 24rem as it does at 640 px and under (sc-98499, sc-210545)', () => {
     const narrow = mediaBlock('(width <= 40rem)', RUN_CSS);
 
-    expect(screen.getByRole('table', { name: 'Main' }).parentElement?.tagName).toBe('SECTION');
-    expect(cssRule('.rv-table,\n  .rv-table tbody', narrow)).toContain('display: block;');
-    expect(cssRule('.rv-row', narrow)).toMatch(
-      /display: grid;\s+grid-template-areas:\s+'starts act'/u,
+    expect(cssRule('.rv-row', RUN_STACKED)).toMatch(
+      /grid-template-areas:\s+'starts act'\s+'lasts act'\s+'item item'\s+'owner owner';/u,
     );
-    expect(cssRule('.rv-row .rv-act-col', narrow)).toContain('grid-area: act;');
-    expect(cssRule('.rv-table thead', narrow)).toContain('clip-path: inset(50%);');
+    expect(cssRule('.rv-row', narrow)).toBe(cssRule('.rv-row', RUN_STACKED));
+    expect(cssRule('.rv-row .rv-item', narrow)).toBe(cssRule('.rv-row .rv-item', RUN_STACKED));
+  });
+
+  it('keeps Start and Finish on one line in every layout', () => {
+    expect(cssRule('.rv-act', RUN_CSS)).toContain('white-space: nowrap;');
+  });
+
+  it('keeps the column names for a screen reader where the rows are blocks', async () => {
+    await onRun([DINNER, SPEECHES]);
+
+    expect(screen.getByRole('table', { name: 'Main' }).parentElement?.tagName).toBe('SECTION');
+    expect(cssRule('.rv-table thead', RUN_BLOCKS)).toContain('clip-path: inset(50%);');
     expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(
       expect.arrayContaining(['Starts', 'Lasts', 'Item', 'Owner']),
     );
