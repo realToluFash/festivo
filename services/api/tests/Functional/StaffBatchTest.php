@@ -4,24 +4,44 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Audit\Auditor;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Staff\Batch\StaffBatchAdder;
+use App\Domain\Staff\Http\StaffSerialiser;
+use App\Domain\Staff\Model\BatchPerson;
+use App\Domain\Staff\Model\StaffDetails;
+use App\Domain\Staff\RosterMemberMatch;
+use App\Domain\Staff\StaffPlan;
 use App\Domain\Staff\StaffRoster;
+use App\Domain\Staff\StaffRosterPublisher;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
+use App\Entity\Event;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\PhoneNumber;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\RealtimeTopic;
 use App\Enum\SeededRole;
+use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
+use App\Repository\StaffBatchRepository;
+use App\Repository\StaffJobRepository;
+use App\Repository\StaffMemberRepository;
+use App\Repository\StaffShiftRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
+use Closure;
 use DateTimeImmutable;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\Decorator\EntityManagerDecorator;
+use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -30,9 +50,11 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Mercure\Update;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -112,6 +134,47 @@ final class StaffBatchTest extends ApiTestCase
 
         self::assertSame([['shift' => $shift['id'], 'asked' => 2, 'open' => 1]], $this->last()['places'] ?? null);
         self::assertCount(1, $this->plan()['staff']);
+    }
+
+    /** Two planners press Add at once: the other list's commit ends the wait for the event's lock. */
+    #[Test]
+    public function placesTakenWhileWaitingForTheEventsLockAreCounted(): void
+    {
+        $shift = $this->shift('Waiter', 1);
+        $this->send(self::crew(1));
+        $kunle = $this->plan()['staff'][0]['id'];
+        self::em()->clear();
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $by = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $fills = static function () use ($shift, $kunle): void {
+            self::em()->getConnection()->executeStatement('INSERT INTO staff_shift_people (shift_id, staff_member_id) VALUES (:shift, :person)', ['shift' => $shift['id'], 'person' => $kunle]);
+        };
+        $em = new class(self::em(), $fills) extends EntityManagerDecorator {
+            /** @param Closure(): void $fills */
+            public function __construct(EntityManagerInterface $wrapped, private readonly Closure $fills)
+            {
+                parent::__construct($wrapped);
+            }
+
+            public function refresh(object $object, LockMode|int|null $lockMode = null): void
+            {
+                parent::refresh($object, $lockMode);
+
+                if ($object instanceof Event && LockMode::PESSIMISTIC_WRITE === $lockMode) {
+                    ($this->fills)();
+                }
+            }
+        };
+        $adder = new StaffBatchAdder($em, self::service(StaffBatchRepository::class), self::service(StaffMemberRepository::class), self::service(StaffJobRepository::class), self::service(StaffShiftRepository::class), self::service(RosterMemberMatch::class), self::service(StaffPlan::class), self::service(StaffSerialiser::class), self::service(StaffRosterPublisher::class), self::service(Auditor::class), self::service(ClockInterface::class));
+        $person = new BatchPerson(new StaffDetails('Ben Carter', null, null), $shift['job'], $shift['id'], false, []);
+
+        try {
+            $adder->add($event, [$person], $by, IdempotencyKey::sent(Request::create('/', 'POST', server: ['HTTP_IDEMPOTENCY_KEY' => 'second']), 255, 'staff.batch_key_required'));
+            self::fail('added to a shift the other list had filled');
+        } catch (ApiException $refused) {
+            self::assertSame(ErrorCode::StaffBatchChanged, $refused->errorCode);
+            self::assertSame([['shift' => $shift['id'], 'asked' => 1, 'open' => 0]], $refused->members['places'] ?? null);
+        }
     }
 
     #[Test]
