@@ -4,6 +4,7 @@ import {
   StyleSheet,
   type TextStyle,
   View,
+  type ViewInstance,
   useWindowDimensions,
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -13,6 +14,9 @@ import { Text, type TextProps } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { LARGER_TEXT } from './overviewStagesRules.ts';
 import { BOARD, type Jewel, jewelFill, tileFill } from './overviewStagesTokens.ts';
+
+/** Where a stage's main action tells the page it is, so the page can open with it clear of its foot. */
+export const MainAction = createContext<((node: ViewInstance | null) => void) | null>(null);
 
 /** How much a state grows the page's words over the device's own text size; 1 leaves them to the device. */
 export const Grown = createContext(1);

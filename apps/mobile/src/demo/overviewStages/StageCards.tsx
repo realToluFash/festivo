@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, type RefObject, useRef, useState } from 'react';
+import { Fragment, type ReactNode, type RefObject, useContext, useRef, useState } from 'react';
 import { Pressable, type PressableProps, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -8,6 +8,7 @@ import {
   Chevron,
   Hairline,
   JewelDisc,
+  MainAction,
   Mark,
   StageCard,
   type StageGlyph,
@@ -820,19 +821,23 @@ export function JewelButton({
   glyph?: StageGlyph | null;
   onPress: (from: ViewInstance | null) => void;
 }) {
+  const place = useContext(MainAction);
+
   return (
-    <Opener
-      onOpen={onPress}
-      style={({ pressed }) => [styles.button, jewelFill('violet'), pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      testID="demo.overviewStages.main"
-    >
-      {glyph != null && <Mark name={glyph} size={18} ink={tokens.colorInkOnDark} weight={2.4} />}
-      <Words size={16} line={1.2} weight="semibold" ink={tokens.colorInkOnDark}>
-        {label}
-      </Words>
-    </Opener>
+    <View ref={place} collapsable={false}>
+      <Opener
+        onOpen={onPress}
+        style={({ pressed }) => [styles.button, jewelFill('violet'), pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        testID="demo.overviewStages.main"
+      >
+        {glyph != null && <Mark name={glyph} size={18} ink={tokens.colorInkOnDark} weight={2.4} />}
+        <Words size={16} line={1.2} weight="semibold" ink={tokens.colorInkOnDark}>
+          {label}
+        </Words>
+      </Opener>
+    </View>
   );
 }
 

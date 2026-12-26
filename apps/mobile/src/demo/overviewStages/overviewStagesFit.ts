@@ -8,6 +8,25 @@ export function roomKept(kept: number, asked: number): number {
   return Math.max(kept, asked);
 }
 
+const ACTION_CLEAR = 8;
+
+/** How far the page opens scrolled so that its stage's main action ends clear of the fade over the tab bar: by what it is cut, and no further. Nothing when it is clear already, or starts below the screen, where it is reached by scrolling as any card is. */
+export function entryScroll({
+  top,
+  bottom,
+  fade,
+  screen,
+}: {
+  top: number;
+  bottom: number;
+  fade: number;
+  screen: number;
+}): number {
+  const cut = Math.ceil(bottom + ACTION_CLEAR - (screen - fade));
+
+  return top >= screen || cut <= 0 ? 0 : cut;
+}
+
 /** The cover's name is the page's title. From the accessibility sizes on it is 24 on every layout, which the app's table of titles has no step for, so it is drawn as the app's title of 26, its size on an iPad on its side. */
 export const NAME_AS_TITLE = 26;
 

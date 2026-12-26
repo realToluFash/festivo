@@ -119,6 +119,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   const [bar, setBar] = useState<BarStart | null>(seen.bar);
   const [barHeight, setBarHeight] = useState<number | null>(null);
   const [loads, setLoads] = useState(0);
+  const [fromTop, setFromTop] = useState(0);
   const [covering, setCovering] = useState<Covering | null>(() => {
     const start = fresh ? COVERING[state] : undefined;
     const { staff, now: at, event: about } = seen.told;
@@ -136,6 +137,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     setTold((draft) =>
       wentLive(host == null ? draft : { ...draft, event: { ...draft.event, hosts: [host] } }),
     );
+    setFromTop((times) => times + 1);
     tell(WORDS.madeLive);
   });
   const phone = layout === 'phone';
@@ -223,6 +225,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
         onRetry={onRetry}
         open={open}
         barTop={bar == null || barHeight == null ? null : barBottom + barHeight}
+        fromTop={fromTop}
         bar={
           bar != null && (
             <StageToast

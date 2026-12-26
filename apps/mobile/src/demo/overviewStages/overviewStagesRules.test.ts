@@ -14,7 +14,13 @@ import { sampleOnEvent } from '../people/PeopleSample.ts';
 import { EVENT, alertsOf, isBehind, roomSeed } from '../service/ServiceRoomModel.ts';
 import { refusedWords, undoneWords } from '../whosHere/WhosHereModel.ts';
 import { OVERVIEW_STAGES_BOARDS } from './OverviewStagesBoards.ts';
-import { NAME_AS_TITLE, NO_ROOM_KEPT, capUnderName, roomKept } from './overviewStagesFit.ts';
+import {
+  NAME_AS_TITLE,
+  NO_ROOM_KEPT,
+  capUnderName,
+  entryScroll,
+  roomKept,
+} from './overviewStagesFit.ts';
 import { pageShownOf } from './overviewStagesPages.ts';
 import {
   DESTINATIONS,
@@ -1334,6 +1340,45 @@ describe('what a row opens, and the demo’s list', () => {
 });
 
 describe('the page at rest, and at the accessibility sizes', () => {
+  it('opens with the stage’s main action clear of the foot on a short screen, and no further down', () => {
+    const fade = 112;
+    const button = 48;
+    const short = { fade, screen: 640 };
+    const se = { fade, screen: 667 };
+    const tall = { fade, screen: 852 };
+    const at = (bottom: number) => ({ top: bottom - button, bottom });
+
+    expect(entryScroll({ ...at(586), ...tall })).toBe(0);
+    expect(entryScroll({ ...at(667), ...tall })).toBe(0);
+    expect(entryScroll({ ...at(547), ...se })).toBe(0);
+    expect(entryScroll({ ...at(551), ...short })).toBe(31);
+    expect(entryScroll({ ...at(571), ...short })).toBe(51);
+    expect(entryScroll({ ...at(567), ...se })).toBe(20);
+    expect(entryScroll({ ...at(632), ...short })).toBe(112);
+    expect(entryScroll({ ...at(520), ...short })).toBe(0);
+    expect(entryScroll({ ...at(521), ...short })).toBe(1);
+    expect(entryScroll({ top: 640, bottom: 688, ...short })).toBe(0);
+    expect(entryScroll({ top: 639, bottom: 687, ...short })).toBe(167);
+    for (const bottom of [551, 571, 632]) {
+      const y = entryScroll({ ...at(bottom), ...short });
+      expect(bottom - y).toBe(640 - fade - 8);
+    }
+  });
+
+  it('shows Planning from its top once Make live is confirmed, and says so; Not yet moves nothing', () => {
+    const screen = readFileSync(join(import.meta.dirname, 'StageScreen.tsx'), 'utf8');
+    const frame = readFileSync(join(import.meta.dirname, 'StageFrame.tsx'), 'utf8');
+    const made = screen.slice(screen.indexOf('useMakeLive('), screen.indexOf('const phone'));
+
+    expect(made).toContain('setFromTop((times) => times + 1);');
+    expect(made).toContain('tell(WORDS.madeLive);');
+    expect(screen.match(/setFromTop\(/g)).toHaveLength(1);
+    expect(frame).toContain(
+      'if (fromTop > 0) scroll.current?.scrollTo({ y: 0, animated: false });',
+    );
+    expect(staged(wentLive(TOLD.setup)).stage).toBe('planning');
+  });
+
   const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
 
   it('keeps the room a message asked for until the page is dragged, left or loaded again', () => {

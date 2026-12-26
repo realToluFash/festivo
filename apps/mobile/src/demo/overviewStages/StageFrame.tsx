@@ -27,8 +27,22 @@ import { AREA_WORDS } from '../events/EventsWords.ts';
 import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import type { Open } from './StageCards.tsx';
-import { BarWords, Dots, Mark, type StageGlyph, Words, useMarkSize } from './StageMarks.tsx';
-import { NAME_AS_TITLE, NO_ROOM_KEPT, capUnderName, roomKept } from './overviewStagesFit.ts';
+import {
+  BarWords,
+  Dots,
+  MainAction,
+  Mark,
+  type StageGlyph,
+  Words,
+  useMarkSize,
+} from './StageMarks.tsx';
+import {
+  NAME_AS_TITLE,
+  NO_ROOM_KEPT,
+  capUnderName,
+  entryScroll,
+  roomKept,
+} from './overviewStagesFit.ts';
 import {
   EVENTS_HREF,
   LARGER_TEXT,
@@ -68,6 +82,8 @@ export interface StageFrameProps {
   /** The dark bar, and how far up from the page's foot its top stands: the page ends above it. */
   bar: ReactNode;
   barTop: number | null;
+  /** Counts the times the page has become another stage's: each shows it from its top. */
+  fromTop: number;
   children: ReactNode;
 }
 
@@ -83,6 +99,7 @@ export function StageFrame({
   open,
   bar,
   barTop,
+  fromTop,
   children,
 }: StageFrameProps) {
   const { layout } = useShell();
@@ -99,7 +116,9 @@ export function StageFrame({
   const asked = reach == null ? room : Math.max(room, reach + BAR_CLEAR);
   const [kept, setKept] = useState({ loads, room: asked });
   const held = roomKept(kept.loads === loads ? kept.room : NO_ROOM_KEPT, asked);
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height } = useWindowDimensions();
+  const main = useRef<ViewInstance | null>(null);
+  const placed = useRef(atEnd);
   const title = useTitleCap(`overviewStages|${event.name}`, NAME_AS_TITLE);
   const cap = capUnderName(fontScale, title.cap);
 
@@ -116,6 +135,24 @@ export function StageFrame({
 
     return () => clearTimeout(later);
   }, [atEnd]);
+
+  useEffect(() => {
+    if (fromTop > 0) scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [fromTop]);
+
+  const place = () => {
+    if (!phone || placed.current) return;
+    main.current?.measureInWindow((_x, top, _width, tall) => {
+      if (tall === 0 || placed.current) return;
+      placed.current = true;
+      const y = entryScroll({ top, bottom: top + tall, fade: FOOT_FADE, screen: height });
+      if (y > 0) scroll.current?.scrollTo({ y, animated: false });
+    });
+  };
+  const onMain = (node: ViewInstance | null) => {
+    main.current = node;
+    if (node != null) place();
+  };
 
   const onArea = (area: AreaKey) => {
     if (area === 'overview') scroll.current?.scrollTo({ y: 0, animated: true });
@@ -151,11 +188,15 @@ export function StageFrame({
                 setPast(nativeEvent.contentOffset.y > LINE_SHOWS_AFTER)
               }
               onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}
+              onTouchStart={() => {
+                placed.current = true;
+              }}
+              onContentSizeChange={place}
               scrollEventThrottle={16}
               showsVerticalScrollIndicator={false}
               testID="demo.overviewStages.page"
             >
-              {children}
+              <MainAction.Provider value={onMain}>{children}</MainAction.Provider>
             </ScrollView>
             {phone && covered && past && <CoverLine event={event} />}
           </View>
