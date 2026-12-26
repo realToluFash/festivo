@@ -565,14 +565,16 @@ const MILLIONS: Book = {
   splits: { room: { kind: 'one', payerId: 'obi' } },
 };
 
-/** The same room, and Mr and Mrs Bakare's dinner at £2,000.00 a head: a share that is a range, £192,000.00 to £266,000.00 (sc-212727). */
+const CHIEF: PayerEntry = { id: 'chief', name: 'Chief Bakare', note: '', link: 'notSent' };
+
+/** The same room, and Chief Bakare's dinner at £2,000.00 a head: a share that is a range, £192,000.00 to £266,000.00, not sent yet (sc-212727). */
 const MILLIONS_RANGE: Book = {
   lines: [
     ...MILLIONS.lines,
     { id: 'dinner', name: 'Dinner', category: 'catering', basis: 'perHead', rate: 200000 },
   ],
-  payers: SAMPLE_PAYERS.filter((one) => one.id === 'obi' || one.id === 'bakare'),
-  splits: { ...MILLIONS.splits, dinner: { kind: 'one', payerId: 'bakare' } },
+  payers: [...MILLIONS.payers, CHIEF],
+  splits: { ...MILLIONS.splits, dinner: { kind: 'one', payerId: CHIEF.id } },
 };
 
 const NOT_PRICED: Book = {
@@ -802,11 +804,13 @@ export function startOf(
                 ? { id: 'obi', name: RENAMED, note: 'Adaeze’s parents', ...blank }
                 : null;
   const pane =
-    name === 'link_all_revoked' || name === 'payers_millions_range'
-      ? 'bakare'
-      : name === 'web_share'
-        ? 'couple'
-        : null;
+    name === 'payers_millions_range'
+      ? CHIEF.id
+      : name === 'link_all_revoked'
+        ? 'bakare'
+        : name === 'web_share'
+          ? 'couple'
+          : null;
   const choosing: ChooseStart | null =
     name === 'payers_stale'
       ? { ticked: ['dj'], mode: 'one', stale: removedMeanwhile(KAYODE.name) }
@@ -1004,7 +1008,7 @@ export const PAYERS_PAGES: readonly DemoGroup[] = [
       },
       {
         to: at('payers_millions_range'),
-        name: 'A share from £192,000.00 to £266,000.00: at 320 px the range sits under the name (payers_millions_range)',
+        name: 'Chief Bakare’s share from £192,000.00 to £266,000.00: at 320 px the range sits under the name (payers_millions_range)',
       },
     ],
   },
