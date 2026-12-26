@@ -362,6 +362,56 @@ describe('the token of a shared line (sc-212279)', () => {
     over.stop();
   });
 
+  it('tells no view of a replacement already connecting when it is refused, until the rest ends', async () => {
+    const only = view(counted());
+    const line = followTopic('topic', only);
+    await vi.advanceTimersByTimeAsync(0);
+    sources[0]!.listeners.get('open')!();
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(sources).toHaveLength(2);
+
+    line.refused();
+    sources[1]!.listeners.get('open')!();
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(only.read).toEqual(['t1']);
+    expect(sources).toHaveLength(2);
+
+    await vi.advanceTimersByTimeAsync(1);
+    sources[2]!.listeners.get('open')!();
+    expect(only.read).toEqual(['t1', 't3']);
+
+    line.stop();
+  });
+
+  it('opens nothing on a subscription answered after a refusal, until the rest ends', async () => {
+    const asks = counted();
+    const only = view(asks);
+    const line = followTopic('topic', only);
+    await vi.advanceTimersByTimeAsync(0);
+    sources[0]!.listeners.get('open')!();
+
+    let answer = () => {};
+    only.subscribe.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(asks());
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(only.subscribe).toHaveBeenCalledTimes(2);
+
+    line.refused();
+    answer();
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(sources).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    sources[1]!.listeners.get('open')!();
+    expect(only.read).toEqual(['t1', 't3']);
+
+    line.stop();
+  });
+
   it('is not replaced sooner when the line drops or is opened again after a refusal', async () => {
     const only = view(counted());
     const line = followTopic('topic', only);
