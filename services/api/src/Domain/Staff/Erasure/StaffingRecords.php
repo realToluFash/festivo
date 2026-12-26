@@ -18,9 +18,9 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * The record of staffing erasures (sc-206777), event ids and the minutes each kept, with the events whose service lost who did what (sc-207713), outside the database so a restore of an older backup can replay it. A run writes one entry, under its own instant, so a run tried again writes the same one.
+ * The record of staffing erasures (sc-206777), event ids and the minutes each kept, with the events whose service lost who did what (sc-207713) and whose door lost who recorded arrivals (sc-210692), outside the database so a restore of an older backup can replay it. A run writes one entry, under its own instant, so a run tried again writes the same one.
  *
- * @phpstan-type Kept array{erasedAt: DateTimeImmutable, events: array<string, ?int>, service: list<string>}
+ * @phpstan-type Kept array{erasedAt: DateTimeImmutable, events: array<string, ?int>, service: list<string>, door: list<string>}
  */
 final readonly class StaffingRecords
 {
@@ -38,13 +38,14 @@ final readonly class StaffingRecords
     /**
      * @param array<string, ?int> $events  each event's kept minutes
      * @param list<string>        $service
+     * @param list<string>        $door
      */
-    public function keep(Uuid $organisation, DateTimeImmutable $erasedAt, array $events, array $service): void
+    public function keep(Uuid $organisation, DateTimeImmutable $erasedAt, array $events, array $service, array $door): void
     {
         $at = $erasedAt->setTimezone(new DateTimeZone('UTC'));
         $this->objectStore->keep(
             self::PREFIX . $organisation->toRfc4122() . '-' . $at->format('Ymd\THis\Z') . '.json',
-            Json\encode(['erasedAt' => $at->format('Y-m-d\TH:i:s\Z'), 'events' => $events, 'service' => $service]),
+            Json\encode(['erasedAt' => $at->format('Y-m-d\TH:i:s\Z'), 'events' => $events, 'service' => $service, 'door' => $door]),
             'application/json',
         );
     }
@@ -80,8 +81,9 @@ final readonly class StaffingRecords
             'erasedAt' => Type\non_empty_string(),
             'events' => Type\dict(Type\non_empty_string(), Type\nullable(Type\int())),
             'service' => Type\optional(Type\vec(Type\non_empty_string())),
+            'door' => Type\optional(Type\vec(Type\non_empty_string())),
         ])->coerce(Json\decode($json));
 
-        return ['erasedAt' => new DateTimeImmutable($record['erasedAt']), 'events' => $record['events'], 'service' => $record['service'] ?? []];
+        return ['erasedAt' => new DateTimeImmutable($record['erasedAt']), 'events' => $record['events'], 'service' => $record['service'] ?? [], 'door' => $record['door'] ?? []];
     }
 }

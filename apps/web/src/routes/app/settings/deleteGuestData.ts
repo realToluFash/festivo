@@ -19,12 +19,17 @@ export function isFixed(page: Pick<GuestDataRetentionPage, 'plan' | 'periodDays'
 /** What the fixed run takes from an event, in the words its row in the notice uses (sc-206777). */
 export function dueWords(
   t: TFunction,
-  event: Pick<RunEvent, 'guests' | 'staffing' | 'service'>,
+  event: Pick<RunEvent, 'guests' | 'staffing' | 'service' | 'door'>,
 ): string {
-  const staff = event.staffing || event.service;
+  const staff = event.staffing || event.service || event.door;
   if (event.guests && staff) return t('guestData.dueBoth');
 
   return staff ? t('guestData.dueStaff') : t('guestData.dueGuests');
+}
+
+/** That who recorded its arrivals goes, on the event's own row, since no other event's need be due (sc-210692). */
+export function doorWords(t: TFunction, event: Pick<RunEvent, 'door'>): string[] {
+  return event.door ? [t('guestData.doorGone')] : [];
 }
 
 /** How to keep the names in an event's service report, on its own row, or that it has no report (sc-207713). */

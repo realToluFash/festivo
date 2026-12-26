@@ -101,6 +101,7 @@ type Pending = Room['pending'];
 const PENDING_WORDS: readonly { p: Pending; word: string }[] = [
   { p: null, word: 'Done goes through' },
   { p: 'closedFirst', word: 'Someone closed it first' },
+  { p: 'closedFirstUnnamed', word: 'Closed first, the closer’s name erased' },
   { p: 'plate_stage_invalid', word: 'The plate went Dishing (plate_stage_invalid)' },
   { p: 'dish_not_for_guest', word: 'A flag rules the dish out (dish_not_for_guest)' },
 ];

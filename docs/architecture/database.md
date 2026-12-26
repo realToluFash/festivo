@@ -185,6 +185,14 @@ goes once the private bucket holds the entry. `deploy/restore.sh` replays the en
 `app:replay-deletions`, one `DeletionReplayerInterface` per kind. `deploy/README.md`,
 **Restoring**, lists what the record covers.
 
+### Erased guest details
+
+A guest data run erases every guest of an event (sc-30194, sc-150569) and, in the transaction
+that finishes it, sets `events.guest_details_erased_at` (sc-210687). A run's row in
+`guest_erasures` carries `whole_events`; one on a guest's request does not, and never sets the
+mark. A null `asked_by_id` does not tell the two apart, since a removed account leaves one
+too. The restore record keeps the same flag, so a replay sets the mark again.
+
 ### Erased staffing
 
 A year after an event ends, the fixed retention run erases who worked it with its guests
@@ -226,6 +234,13 @@ and nothing fails if it does not:
 - a statement for it joins `SOURCES` in `ServiceAttributionErasureTest`;
 - a new field naming a person in a service answer joins `ACTORS` or `ROSTERED` in `ServiceTaps`.
 
+It also erases who recorded each arrival and who added each walk-in (sc-210692).
+`DoorAttributionEraser` clears `guests.arrived_by_id`, and `guests.added_by_id` on a walk-in
+alone, and sets `events.door_attribution_erased_at`. The arrival, its time and the walk-in mark
+stay, and so does who added a guest to the list. `ErasedDoorAttributionListener` keeps a late
+arrival or walk-in with nobody on it. No archive holds these names, so a run of them alone
+never mentions **Export all data**.
+
 ## Audit
 
 One call, through `Auditor::record()`. It picks up the request's correlation id and IP
@@ -253,6 +268,12 @@ never only here.
 The second is a refund Paddle refused. `PaymentRefunds` writes the entry for the request or its
 approval before it asks Paddle, removes that entry, whatever its age, if Paddle refuses, and
 records the refusal as an entry of its own.
+
+A prepared export holds exactly the entries it counted (sc-211662). One statement counts them and
+keeps their ids in `audit_export_pages`, because entries are stamped to the second and one can be
+saved after a later one, so no instant says which were counted. The ids go once the file is ready
+or the export has failed. An export makes no file when either exception has deleted an entry it
+counted: its tries fail, and the person asks again.
 
 Every state change records who, what, when and from where — **including changes made by a
 support agent**. An agent action that is not audited is indistinguishable from a breach.

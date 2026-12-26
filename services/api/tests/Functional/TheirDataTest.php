@@ -8,6 +8,7 @@ use App\Domain\Guest\Export\CsvFile;
 use App\Domain\Guest\Headcount\HeadcountCalculator;
 use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Guest\TheirData\Model\RequestStart;
+use App\Domain\Guest\TheirData\TheirDataExports;
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Organisation\OrganisationFounder;
@@ -329,6 +330,9 @@ final class TheirDataTest extends ApiTestCase
         self::assertSame(200, $this->statusCode());
         $this->download($this->owner, $id);
         self::assertSame(410, $this->statusCode());
+        self::service(TheirDataExports::class)->prepareDue();
+        $this->download($this->owner, $id);
+        self::assertSame(410, $this->statusCode(), 'and still used once its file is cleaned up');
         self::assertSame('used', $this->exportOf($this->page('guest', $adaeze))['state']);
         self::assertSame(0, $this->rows('guest_data_exports WHERE archive_key IS NOT NULL AND ended_at IS NULL AND downloaded_at IS NULL'));
 
@@ -348,6 +352,9 @@ final class TheirDataTest extends ApiTestCase
         $this->download($this->owner, $id);
 
         self::assertSame(410, $this->statusCode());
+        self::service(TheirDataExports::class)->prepareDue();
+        $this->download($this->owner, $id);
+        self::assertSame(410, $this->statusCode(), 'and still expired once its file is cleaned up');
         self::assertSame('expired', $this->exportOf($this->page('guest', $adaeze))['state']);
     }
 
@@ -579,7 +586,7 @@ final class TheirDataTest extends ApiTestCase
     public function anExportOfACoveredGuestEndsWhenTheErasureIsConfirmedBeforeItHasRun(): void
     {
         $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, null);
-        $this->ask($adaeze);
+        $id = Type\string()->coerce($this->exportOf($this->ask($adaeze))['id']);
         $shown = $this->ids($this->page('guest', $adaeze));
         $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
         $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
@@ -588,6 +595,9 @@ final class TheirDataTest extends ApiTestCase
 
         self::assertFalse($erasure->isFinished());
         self::assertSame(0, $this->rows('guest_data_exports WHERE ended_at IS NULL'));
+
+        $this->download($this->owner, $id);
+        self::assertSame(410, $this->statusCode());
     }
 
     #[Test]

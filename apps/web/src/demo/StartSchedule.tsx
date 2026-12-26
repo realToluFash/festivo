@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Chevron, RowWords, TextAction } from '../components/SettingsParts.tsx';
+import { useAboveFoot } from '../routes/app/events/aboveFoot.ts';
 import { BudgetLoading, BudgetShell, Columns, PageTitle } from './BudgetParts.tsx';
 import { type SampleEvent, sampleEvent } from './events.ts';
 import {
@@ -360,12 +361,14 @@ function Preview({
   onAdd: () => void;
   onBack: () => void;
 }) {
+  const foot = useRef<HTMLDivElement>(null);
+  const onFocus = useAboveFoot(foot);
   const left = lines.filter((line) => line.left != null);
   const nothing = left.length === lines.length;
   const count = tickedOf(lines, choice).length;
 
   return (
-    <section className="sfe-preview" aria-labelledby="sfe-preview">
+    <section className="sfe-preview" aria-labelledby="sfe-preview" onFocus={onFocus}>
       <h2 id="sfe-preview" className="tpl-preview-title" tabIndex={-1}>
         {source.name}
       </h2>
@@ -426,7 +429,7 @@ function Preview({
           </ul>
         </section>
       )}
-      <div className="sfe-foot">
+      <div ref={foot} className="sfe-foot">
         {(notice === 'notAdded' || notice === 'unconfirmed') && (
           <NoticeBox kind="broken">{W[notice]}</NoticeBox>
         )}

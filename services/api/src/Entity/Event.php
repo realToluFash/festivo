@@ -197,6 +197,15 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $serviceAttributionErasedAt = null;
 
+    /** Set by the fixed retention run (sc-210692): nobody is linked to its arrivals or walk-ins, and ErasedDoorAttributionListener keeps later ones so. */
+    // @mago-expect analysis:unused-property DoorAttributionEraser and ErasedDoorAttributionListener own this field through DBAL.
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $doorAttributionErasedAt = null;
+
+    /** Set once a guest data run has erased every guest's details (sc-210687); erasing one guest on request never sets it. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $guestDetailsErasedAt = null;
+
     /** Moved by CalendarChangeListener only when what a guest's calendar shows changes, so a pause leaves a subscribed calendar as it was (sc-3627). */
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $calendarSequence = 0;
@@ -505,6 +514,11 @@ class Event implements SoftDeletableInterface
     public function isServiceAttributionErased(): bool
     {
         return null !== $this->serviceAttributionErasedAt;
+    }
+
+    public function isGuestDetailsErased(): bool
+    {
+        return null !== $this->guestDetailsErasedAt;
     }
 
     public function getKeptWorkedMinutes(): ?int

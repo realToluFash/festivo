@@ -122,6 +122,27 @@ describe('/demo/service-room (sc-4026)', () => {
     );
   });
 
+  it('says Someone in the closed rows whose closer’s name was erased, with the reason kept', async () => {
+    await open('closedUnnamed');
+    const p = within(panel());
+    expect(p.getByText('Done · Someone · 20:09')).toBeTruthy();
+    const declined = p.getByText('Declined · Someone · 20:11').closest('li') as HTMLElement;
+    expect(within(declined).getByText('Why: The band’s level is set by the couple.')).toBeTruthy();
+  });
+
+  it('says Someone in the focused notice when the closer’s name was erased', async () => {
+    await open('reqOther');
+    fireEvent.click(button('Closed first, the closer’s name erased') as HTMLElement);
+    const card = within(panel())
+      .getAllByText('Could the blind behind them come down a little?')[0]
+      ?.closest('li') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button', { name: 'Done' }));
+    expect(document.activeElement?.textContent).toBe(
+      'Not closed. Someone closed this request at 20:23.',
+    );
+    expect(within(panel()).getByText('Done · Someone · 20:23')).toBeTruthy();
+  });
+
   it('refuses every request button offline', async () => {
     await open('offline');
     const card = within(panel())

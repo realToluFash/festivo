@@ -14,6 +14,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Async;
 use Psl\DateTime\Duration;
 use Psl\Dict;
@@ -22,6 +23,7 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use SensitiveParameter;
 
 /** Two guests of one event at the same moment, each in its own process (sc-209144): both are answered, and the hosts' one push covers both replies. */
 final class GuestReplyRaceTest extends FunctionalTestCase
@@ -103,6 +105,83 @@ final class GuestReplyRaceTest extends FunctionalTestCase
         self::assertSame(['200 notComing', '201'], [self::outcome($reply), self::outcome($message)]);
         self::assertSame('notComing', self::em()->getConnection()->fetchOne('SELECT reply FROM guests WHERE id = ?', [$replying['id']]));
         self::assertSame(1, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT count(*) FROM inbound_messages WHERE event_id = ?', [$eventId])));
+    }
+
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function aGuestsOwnReplyAndPageMessageAreBothSaved(bool $messageFirst): void
+    {
+        ['eventId' => $eventId, 'guests' => [$guest]] = $this->setUpEvents(1)['events'][0];
+
+        self::assertSame(['200 notComing', '201'], self::besideAMessage($eventId, $guest['token'], 'reply', ['answer' => 'notComing'], $messageFirst));
+        self::assertSame('notComing', self::em()->getConnection()->fetchOne('SELECT reply FROM guests WHERE id = ?', [$guest['id']]));
+        self::assertSame(['Where should I park?'], self::em()->getConnection()->fetchFirstColumn('SELECT body FROM inbound_messages WHERE guest_id = ?', [$guest['id']]));
+    }
+
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function aReplyIsSavedBesideAMessageRefusedBecauseWritingIsOff(bool $messageFirst): void
+    {
+        ['eventId' => $eventId, 'guests' => [$guest]] = $this->setUpEvents(1)['events'][0];
+        self::commit('UPDATE events SET guests_can_write = false WHERE id = ?', [$eventId]);
+
+        [$reply, $message] = self::besideAMessage($eventId, $guest['token'], 'reply', ['answer' => 'notComing'], $messageFirst);
+
+        self::assertSame('200 notComing', $reply);
+        self::assertStringStartsWith('403', $message);
+        self::assertSame('notComing', self::em()->getConnection()->fetchOne('SELECT reply FROM guests WHERE id = ?', [$guest['id']]));
+        self::assertSame(0, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT count(*) FROM inbound_messages WHERE event_id = ?', [$eventId])));
+    }
+
+    /** @param array<string, mixed> $body */
+    #[Test]
+    #[TestWith(['needs', ['needs' => ['diet' => ['vegan']]], 'coming'])]
+    #[TestWith(['ask-again', ['when' => 'never', 'on' => null], 'maybe'])]
+    public function aGuestsOtherSendsAreSavedBesideTheirPageMessage(string $path, array $body, string $reply): void
+    {
+        ['eventId' => $eventId, 'guests' => [$guest]] = $this->setUpEvents(1)['events'][0];
+        self::commit('UPDATE guests SET reply = ?, replied_at = now() WHERE id = ?', [$reply, $guest['id']]);
+
+        self::assertSame(['200 ' . $reply, '201'], self::besideAMessage($eventId, $guest['token'], $path, $body, messageFirst: true));
+    }
+
+    /**
+     * Both queue on the event's row in the order asked for: first come, first through.
+     *
+     * @param array<string, mixed> $body
+     *
+     * @return array{string, string} what the guest sent, then their page message
+     */
+    private static function besideAMessage(string $eventId, #[SensitiveParameter] string $token, string $path, array $body, bool $messageFirst): array
+    {
+        $holder = DriverManager::getConnection(self::em()->getConnection()->getParams());
+        $holder->beginTransaction();
+        $holder->executeStatement('SELECT 1 FROM events WHERE id = ? FOR UPDATE', [$eventId]);
+        $requests = ['sent' => [$path, $body], 'message' => ['messages', ['body' => 'Where should I park?']]];
+        $started = [];
+
+        try {
+            foreach ($messageFirst ? ['message', 'sent'] : ['sent', 'message'] as $name) {
+                [$to, $with] = $requests[$name];
+                $started[$name] = self::start('now', $to, Json\encode(['token' => $token, ...$with]));
+                self::waitUntilWaiting($holder, Iter\count($started));
+            }
+        } finally {
+            $holder->rollBack();
+            $holder->close();
+        }
+
+        return [self::outcome($started['sent']), self::outcome($started['message'])];
+    }
+
+    /** @param list<string> $parameters */
+    private static function commit(string $sql, array $parameters): void
+    {
+        $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
+        $elsewhere->executeStatement($sql, $parameters);
+        $elsewhere->close();
     }
 
     /** @return array{userId: string, organisationId: string, events: list<array{eventId: string, guests: list<array{id: string, token: string}>}>} */

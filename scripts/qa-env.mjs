@@ -2499,6 +2499,10 @@ function checkout(args) {
   // A scheduler left up by an earlier story stays up through a rebuild; each story turns it on itself.
   ensureShared(root);
   run('docker', SCHEDULER_OFF, { cwd: root });
+  // A store from before its files were kept holds them in memory only; copy them out before the rebuild recreates it (sc-205453).
+  if (existsSync(join(root, 'scripts/seed-storage-volume.mjs'))) {
+    run('node', ['scripts/seed-storage-volume.mjs'], { cwd: root });
+  }
   const built = composeServices(root);
   for (const args of rebuildCommands(built, Object.keys(built).filter(runStandsIn))) {
     run('docker', args, { cwd: root });

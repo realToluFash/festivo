@@ -28,6 +28,7 @@ const WEDDING: RunEvent = {
   staffing: false,
   service: false,
   serviceReport: false,
+  door: false,
 };
 const LAUNCH: RunEvent = { ...WEDDING, id: 'lumen', name: 'Lumen Studio launch' };
 
@@ -328,8 +329,8 @@ describe('the Data and control card (sc-30194)', () => {
 
 describe('what the fixed run takes from each event (sc-206777)', () => {
   it('says guest data, staff data or both, as its row in the notice does', () => {
-    const due = (guests: boolean, staffing: boolean, service = false) =>
-      dueWords(t, { guests, staffing, service });
+    const due = (guests: boolean, staffing: boolean, service = false, door = false) =>
+      dueWords(t, { guests, staffing, service, door });
 
     expect([due(true, false), due(false, true), due(true, true)]).toEqual([
       'Guest data',
@@ -337,6 +338,10 @@ describe('what the fixed run takes from each event (sc-206777)', () => {
       'Guest and staff data',
     ]);
     expect([due(false, false, true), due(true, false, true)]).toEqual([
+      'Staff data',
+      'Guest and staff data',
+    ]);
+    expect([due(false, false, false, true), due(true, false, false, true)]).toEqual([
       'Staff data',
       'Guest and staff data',
     ]);

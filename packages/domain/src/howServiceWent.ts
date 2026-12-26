@@ -7,6 +7,8 @@ export interface HowServiceWentRead {
   endedAt: string;
   /** The fixed retention run cleared who did what (sc-207713): every name is null, and no section has people. */
   staffErased: boolean;
+  /** A guest data run erased every guest's details (sc-210687), so `flags` is empty without saying nobody had one. */
+  guestsErased: boolean;
   firstDay: string;
   courses: WentCourse[];
   sentBack: WentSentBack[];
@@ -255,6 +257,13 @@ export function flagCells(flag: WentFlag, words: WentWords): WentCells {
     String(flag.served),
     flag.ruledOut == null ? words.say('none') : String(flag.ruledOut),
   ];
+}
+
+export function noFlagsLine(
+  read: Pick<HowServiceWentRead, 'guestsErased'>,
+  words: WentWords,
+): string {
+  return words.say(read.guestsErased ? 'guestsErased' : 'empty.flags');
 }
 
 /** A person has no median wait: the wait is their section's. */

@@ -603,6 +603,7 @@ function AlertsView({ d, onGo }: { d: Demo; onGo: () => void }) {
 const PENDING: readonly { word: string; pending: Refusal | null }[] = [
   { word: 'Done goes through', pending: null },
   { word: 'Someone closed it first', pending: 'closedFirst' },
+  { word: 'Closed first, the closer’s name erased', pending: 'closedFirstUnnamed' },
   { word: 'The order went Dishing', pending: 'stage' },
   { word: 'A flag was added', pending: 'flag' },
   { word: 'I’ll do it fails (a 500 or a timeout)', pending: 'takeFailed' },

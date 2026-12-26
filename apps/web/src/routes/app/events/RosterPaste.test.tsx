@@ -148,9 +148,16 @@ async function addOnceErased() {
     },
   });
   await readList('Ada Obi +447400900521');
+  const focused: (Element | null)[] = [];
+  const watch = new MutationObserver(() => {
+    if (screen.queryByRole('alert') != null) focused.push(document.activeElement);
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
   press('Add 1 person');
+  const alert = await screen.findByRole('alert');
+  watch.disconnect();
 
-  return { router, alert: await screen.findByRole('alert') };
+  return { router, alert, focusedAsDrawn: focused[0] };
 }
 
 const button = (name: string | RegExp) => screen.queryByRole('button', { name });
@@ -464,8 +471,9 @@ describe('Add', () => {
   });
 
   it('empties the page when the staff details were erased, and Close opens the erased roster', async () => {
-    const { router, alert } = await addOnceErased();
+    const { router, alert, focusedAsDrawn } = await addOnceErased();
     expect(alert.textContent).toBe(`Nobody was added${ERASED}`);
+    expect(focusedAsDrawn).toBe(alert);
     expect(document.activeElement).toBe(alert);
     expect(title()).toBe('Paste a list');
     expect(document.body.textContent).not.toMatch(/Ada Obi|7400/);

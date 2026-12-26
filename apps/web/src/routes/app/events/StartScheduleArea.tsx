@@ -15,6 +15,7 @@ import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Chevron, RowWords } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { useAboveFoot } from './aboveFoot.ts';
 import { Loading } from './BudgetArea.tsx';
 import { groupName } from './budgetTemplates.ts';
 import { scheduleViewPath } from './nightArea.ts';
@@ -410,12 +411,14 @@ function Preview({
   const { t } = useTranslation();
   const reader: Reader = { locale: dateLocale(), zone: '' };
   const { source, items } = shown;
+  const foot = useRef<HTMLDivElement>(null);
+  const onFocus = useAboveFoot(foot);
   const left = items.filter((one) => one.leftOut != null);
   const nothing = left.length === items.length;
   const count = tickedOf(items, choice).length;
 
   return (
-    <section className="sfe-preview" aria-labelledby="sfe-preview">
+    <section className="sfe-preview" aria-labelledby="sfe-preview" onFocus={onFocus}>
       <h2 id="sfe-preview" className="tpl-preview-title" tabIndex={-1}>
         {source.name}
       </h2>
@@ -478,7 +481,7 @@ function Preview({
           </ul>
         </section>
       )}
-      <div className="sfe-foot">
+      <div ref={foot} className="sfe-foot">
         {(notice === 'notAdded' || notice === 'unconfirmed') && (
           <NoticeBox kind="broken">{t(`scheduleStart.${notice}`)}</NoticeBox>
         )}

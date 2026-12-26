@@ -326,7 +326,7 @@ final class PreparedExportPruneTest extends ApiTestCase
 
     private function preparingAudit(int $attempts): AuditExport
     {
-        $export = new AuditExport($this->organisation, $this->owner, new DateTimeImmutable(self::AT), 'csv', [], AuditExports::AT_ONCE + 1, 'en', 'Africa/Lagos');
+        $export = new AuditExport($this->organisation, $this->owner, new DateTimeImmutable(self::AT), 'csv', [], 0, 'en', 'Africa/Lagos');
         self::em()->persist($export);
         self::em()->flush();
         self::em()->getConnection()->executeStatement(

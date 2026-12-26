@@ -12,7 +12,10 @@ const WAIT = { timeout: 8000 };
 const TITLE = 'Start from an earlier schedule';
 
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
-afterEach(() => __setConfig(tested));
+afterEach(() => {
+  vi.restoreAllMocks();
+  __setConfig(tested);
+});
 
 async function open(path: string, heading: string | RegExp) {
   const router = createMemoryRouter(routes, {
@@ -47,9 +50,23 @@ describe('/demo/events/evt-wed-4/schedule/start-from', () => {
     await start('list');
     fireEvent.click(screen.getByRole('button', { name: /^Rafael & Inês’s wedding/ }));
     const name = await screen.findByRole('heading', { level: 2, name: /^Rafael/ }, WAIT);
-    expect(document.activeElement).toBe(name);
+    await vi.waitFor(() => expect(document.activeElement).toBe(name), WAIT);
     expect(screen.getByRole('button', { name: 'Add 13 items' })).toBeTruthy();
     expect(tick(/^19:15\s*Speeches$/).checked).toBe(true);
+  });
+
+  it('scrolls a checkbox out from behind the Add area (AC 12)', SLOW, async () => {
+    await start('chosen');
+    const target = tick(/Speeches$/);
+    const foot = document.querySelector<HTMLElement>('.sfe-foot')!;
+    foot.style.position = 'sticky';
+    vi.spyOn(foot, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 480, 320, 160));
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 500, 24, 24));
+    vi.spyOn(target, 'matches').mockImplementation((selector) => selector === ':focus-visible');
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    target.focus();
+
+    expect(scroll).toHaveBeenCalledOnce();
   });
 
   it('counts the ticks down to none, where Add says why it is unavailable', SLOW, async () => {
@@ -96,7 +113,7 @@ describe('/demo/events/evt-wed-4/schedule/start-from', () => {
     fireEvent.click(tick(/Cake$/));
     press('Add 12 items');
     const title = await screen.findByRole('heading', { level: 1, name: /^Schedule · / }, WAIT);
-    expect(document.activeElement).toBe(title);
+    await vi.waitFor(() => expect(document.activeElement).toBe(title), WAIT);
     expect(await screen.findByText('12 items added.', {}, WAIT)).toBeTruthy();
     expect(screen.getAllByRole('tab').map((one) => one.textContent)).toEqual([
       'Thu 5 Nov · 3 items',
@@ -126,7 +143,7 @@ describe('/demo/events/evt-wed-4/schedule/start-from', () => {
     press('Add 12 items');
     const alert = await screen.findByRole('alert', {}, WAIT);
     expect(alert.textContent).toBe('Not added. Nothing was changed. Try again.');
-    expect(document.activeElement).toBe(alert);
+    await vi.waitFor(() => expect(document.activeElement).toBe(alert), WAIT);
     press('Add 12 items');
     expect(await screen.findByRole('heading', { name: /^Schedule · / }, WAIT)).toBeTruthy();
   });

@@ -123,8 +123,9 @@ vi.mock('./ReadOut.tsx', () => ({
   useReadOut: vi.fn(),
   useSendingWords: () => async () => undefined,
 }));
-vi.mock('./Screen.tsx', () => ({
+vi.mock('./Screen.tsx', async () => ({
   Screen: ({ children }: { children: ReactNode }) => children,
+  ScreenScroll: (await import('react')).createContext(null),
   SETTLED_MS: 0,
 }));
 vi.mock('./FrameOverlay.tsx', () => ({ OverTabs: () => null }));
@@ -382,15 +383,19 @@ const schedule = (staffingErased: boolean): Schedule => ({
 });
 
 describe('the run view once owner names are erased', () => {
-  const run = (kind: 'phone' | 'tabletLandscape') => (
-    <RunView
-      eventId="e1"
-      kind={kind}
-      title="Run of show"
-      titleRef={{ current: null }}
-      onEvent={vi.fn()}
-    />
-  );
+  const run = (kind: 'phone' | 'tabletLandscape') => {
+    if (kind === 'tabletLandscape') Object.assign(state, { width: 1194, height: 834 });
+
+    return (
+      <RunView
+        eventId="e1"
+        kind={kind}
+        title="Run of show"
+        titleRef={{ current: null }}
+        onEvent={vi.fn()}
+      />
+    );
+  };
 
   it('shows roles alone, each recorded mark, and nothing about how late it runs', async () => {
     state.api.schedule.mockResolvedValue(schedule(true));

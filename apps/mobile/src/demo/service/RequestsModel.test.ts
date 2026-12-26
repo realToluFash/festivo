@@ -14,6 +14,7 @@ import {
   actions,
   add,
   check,
+  closedLine,
   decline,
   dishOptions,
   done,
@@ -332,6 +333,17 @@ describe('what each action does to a request', () => {
       at: '20:23',
     });
     expect(d.notice.chair).toBe('Not closed. Grace Udo closed this request at 20:23.');
+  });
+
+  it('says Someone in both closed rows and the notice when the closer’s name was erased', () => {
+    const rows = requestSeed('closedUnnamed').list.filter(
+      (r) => r.table === 'Table 9' && r.closed != null,
+    );
+    expect(rows.map(closedLine)).toEqual(['Declined · Someone · 20:23', 'Done · Someone · 20:05']);
+    expect(rows[0]?.closed?.reason).toBe('No high chair left. Offered a booster cushion.');
+    const first = requestSeed('closedFirstUnnamed');
+    expect(first.notice.chair).toBe('Not closed. Someone closed this request at 20:23.');
+    expect(closedLine(first.list.find((r) => r.id === 'chair')!)).toBe('Done · Someone · 20:23');
   });
 
   it('leaves a request nobody’s when I’ll do it fails, says so on its card, and takes it on a second try', () => {

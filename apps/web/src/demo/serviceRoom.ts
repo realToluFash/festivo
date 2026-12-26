@@ -101,7 +101,8 @@ export interface Request {
   opened: string;
   owner: string | null;
   plate?: { now: string; next: string };
-  closed?: { outcome: 'Done' | 'Declined'; by: string; at: string; reason?: string };
+  /** `by` is null once the closer's name was erased. */
+  closed?: { outcome: 'Done' | 'Declined'; by: string | null; at: string; reason?: string };
 }
 
 export interface RoomTable {
@@ -327,8 +328,11 @@ export function ownerLine(r: Request, viewer: string, now = NOW): string {
   return `${r.owner} is on it · ${open}`;
 }
 
+/** The tray rows' word for a person whose name was erased (`service.unnamed`, sc-207793). */
+export const UNNAMED = 'Someone';
+
 export function closedLine(r: Request): string {
-  return r.closed == null ? '' : `${r.closed.outcome} · ${r.closed.by} · ${r.closed.at}`;
+  return r.closed == null ? '' : `${r.closed.outcome} · ${r.closed.by ?? UNNAMED} · ${r.closed.at}`;
 }
 
 export type Action = 'take' | 'done' | 'decline';
@@ -346,7 +350,8 @@ export function actions(r: Request, manage: boolean, viewer: string = LEAD): Act
   return ['done', 'decline'];
 }
 
-export type Refusal = 'closedFirst' | 'plate_stage_invalid' | 'dish_not_for_guest';
+export type Refusal =
+  'closedFirst' | 'closedFirstUnnamed' | 'plate_stage_invalid' | 'dish_not_for_guest';
 
 export const OFFLINE_ACTION =
   'Taking, finishing and declining a request need a connection. Nothing is kept to send later.';
@@ -359,6 +364,8 @@ export function refusalLine(r: Request, why: Refusal): string {
   switch (why) {
     case 'closedFirst':
       return `Not closed. ${r.owner ?? OTHER} closed this request at ${CLOSED_FIRST_AT}.`;
+    case 'closedFirstUnnamed':
+      return `Not closed. ${UNNAMED} closed this request at ${CLOSED_FIRST_AT}.`;
     case 'plate_stage_invalid':
       return `Not changed. Seat ${seat}’s ${COURSE} became Dishing before Done, so it can’t change now. The request is still open.`;
     case 'dish_not_for_guest':
@@ -670,6 +677,8 @@ export const ROOM_STATES = [
   'refusedStage',
   'refusedDish',
   'closedFirst',
+  'closedFirstUnnamed',
+  'closedUnnamed',
   'noManage',
   'alertBehind',
   'alertRequest',
@@ -706,6 +715,8 @@ export const ROOM_STATE_WHAT: Record<RoomStateName, string> = {
   refusedStage: 'Change a plate refused: plate_stage_invalid',
   refusedDish: 'Change a plate refused: dish_not_for_guest',
   closedFirst: 'Closed first by somebody else',
+  closedFirstUnnamed: 'Closed first, the closer’s name erased: Someone closed this request',
+  closedUnnamed: 'Closed at this table, the closers’ names erased: Done and Declined by Someone',
   noManage: 'Without service.manage: no buttons, no Alerts',
   alertBehind: 'Go to table from Section B is Behind',
   alertRequest: 'Go to table from A request open 5 min',
@@ -816,6 +827,18 @@ export function roomSeed(name: RoomStateName): Room {
       return done({ ...t9, first: 'stew', pending: 'dish_not_for_guest' }, 'stew');
     case 'closedFirst':
       return done({ ...t9, first: 'blind', pending: 'closedFirst' }, 'blind');
+    case 'closedFirstUnnamed':
+      return done({ ...t9, first: 'blind', pending: 'closedFirstUnnamed' }, 'blind');
+    case 'closedUnnamed':
+      return {
+        ...t9,
+        tables: withTable(base.tables, 9, (t) => ({
+          ...t,
+          requests: t.requests.map((q) =>
+            q.closed == null ? q : { ...q, closed: { ...q.closed, by: null } },
+          ),
+        })),
+      };
     case 'noManage':
       return { ...t9, manage: false, viewer: WAITER };
     case 'alertBehind':
@@ -900,14 +923,15 @@ export function done(r: Room, id: string): Room {
   if (r.strip === 'offline') return offline(r);
   const q = findRequest(r, id);
   if (q == null) return r;
-  if (r.pending === 'closedFirst') {
-    const line = refusalLine(q, 'closedFirst');
+  if (r.pending === 'closedFirst' || r.pending === 'closedFirstUnnamed') {
+    const line = refusalLine(q, r.pending);
+    const unnamed = r.pending === 'closedFirstUnnamed';
     return {
       ...r,
       pending: null,
       tables: withRequest(r.tables, id, (x) => ({
         ...x,
-        closed: { outcome: 'Done', by: x.owner ?? OTHER, at: CLOSED_FIRST_AT },
+        closed: { outcome: 'Done', by: unnamed ? null : (x.owner ?? OTHER), at: CLOSED_FIRST_AT },
       })),
       notice: { ...r.notice, [id]: line },
       say: line,

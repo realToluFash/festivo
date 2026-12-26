@@ -14,6 +14,8 @@ const GUESTS = 'To keep a guest list first, use Export on the event’s Guests p
 const STAFF = /^Staff data is names, hours for each person/u;
 const SERVED = /^Staff data includes staff names, .* records of who did what during service\./u;
 const REPORT = /^To keep the staff names shown in the service report, open the event on the web\./u;
+const DOOR =
+  'We will erase the details that identify who recorded arrivals for guests and their companions or added guests at the door. Arrival records and times will stay.';
 const NO_REPORT = /^There is no service report to download\./u;
 const TO_OWNER = /^To keep staff records first, export all data before the run/u;
 const TO_ADMIN = 'To keep staff records first, ask an owner to export all data before the run.';
@@ -23,6 +25,7 @@ function due(
   guests: boolean,
   staffing: boolean,
   report: 'ready' | 'none' | null = null,
+  door = false,
 ): RunEvent {
   return {
     id: name,
@@ -33,6 +36,7 @@ function due(
     staffing,
     service: report != null,
     serviceReport: report === 'ready',
+    door,
   };
 }
 
@@ -176,6 +180,58 @@ describe('Delete guest data after an event on the fixed run (sc-206777)', () => 
     expect(screen.queryByText(STAFF)).toBeNull();
     expect(screen.getByText(TO_OWNER)).toBeDefined();
     expect(exportLink()).not.toBeNull();
+  });
+
+  const saidOf = (event: string) => screen.getByText(event).closest('li')?.textContent ?? '';
+
+  it.each([
+    ['an Owner', OWNER],
+    ['an Admin', ADMIN],
+  ])(
+    'tells %s a run of door check-in alone erases that and no other staff data (sc-210692)',
+    async (_, organisation) => {
+      await onPage(organisation, [due('Open day', false, false, null, true)]);
+
+      expect(saidOf('Open day')).toContain('Staff data');
+      expect(screen.getAllByText(DOOR)).toHaveLength(1);
+      for (const absent of [STAFF, SERVED, REPORT, NO_REPORT, GUESTS, TO_OWNER, TO_ADMIN])
+        expect(screen.queryByText(absent)).toBeNull();
+      expect(exportLink()).toBeNull();
+    },
+  );
+
+  it.each([
+    ['an Owner', OWNER],
+    ['an Admin', ADMIN],
+  ])(
+    'tells %s of door check-in on the events it is due for, before their service report',
+    async (_, organisation) => {
+      await onPage(organisation, [
+        due('Service alone', false, false, 'none'),
+        due('Both', false, false, 'ready', true),
+      ]);
+
+      expect(saidOf('Service alone')).not.toContain(DOOR);
+      expect(saidOf('Both').indexOf(DOOR)).toBeGreaterThan(0);
+      expect(saidOf('Both').indexOf('Download CSV')).toBeGreaterThan(saidOf('Both').indexOf(DOOR));
+      expect(screen.getByText(SERVED)).toBeDefined();
+      for (const absent of [GUESTS, TO_OWNER, TO_ADMIN])
+        expect(screen.queryByText(absent)).toBeNull();
+      expect(exportLink()).toBeNull();
+    },
+  );
+
+  it('keeps each role’s archive guidance for the other staff data of a mixed run', async () => {
+    await onPage(ADMIN, [
+      due('Hours', false, true),
+      due('Open day', false, false, null, true),
+      due('Wedding', true, false, null, true),
+    ]);
+
+    expect(screen.getAllByText(DOOR)).toHaveLength(2);
+    expect(saidOf('Wedding')).toContain('Guest and staff data');
+    for (const said of [STAFF, GUESTS, TO_ADMIN]) expect(screen.getByText(said)).toBeDefined();
+    expect(exportLink()).toBeNull();
   });
 
   it.each([

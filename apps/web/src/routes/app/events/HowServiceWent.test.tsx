@@ -41,6 +41,7 @@ const READ: HowServiceWentRead = {
   startedAt: '2026-11-28T19:32:00+01:00',
   endedAt: '2026-11-28T22:05:00+01:00',
   staffErased: false,
+  guestsErased: false,
   firstDay: '2026-11-28',
   courses: [
     {
@@ -280,6 +281,27 @@ describe('How service went (sc-4029)', () => {
       '20:48',
     ]);
     expect(screen.queryByText('Declined by')).toBeNull();
+  });
+
+  it.each([false, true])(
+    'says guest details were erased in place of the flags, staff names erased too: %s (sc-210687)',
+    async (staffErased) => {
+      const erased: HowServiceWentRead = { ...READ, staffErased, guestsErased: true, flags: [] };
+      open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(erased) });
+      await screen.findByRole('region', { name: 'Flagged guests' });
+
+      expect(card('Flagged guests').textContent).toBe('Flagged guestsGuest details were erased.');
+      expect(screen.queryByText('Staff names were permanently erased.') != null).toBe(staffErased);
+    },
+  );
+
+  it('keeps the ordinary empty line and its note while guest details are intact', async () => {
+    open(PAGE, { [`${SERVICE}/how-it-went`]: () => json({ ...READ, flags: [] }) });
+    await screen.findByRole('region', { name: 'Flagged guests' });
+
+    expect(card('Flagged guests').textContent).toBe(
+      'Flagged guestsNo flagged guest was due an order.Counts only. A diet rules nothing out.',
+    );
   });
 
   it('totals the requests and gives the reason each was declined', async () => {

@@ -62,7 +62,8 @@ export interface GuestRequest {
   opened: string;
   owner: string | null;
   plate?: { course: CourseId; now: string; next: string };
-  closed?: { outcome: 'Done' | 'Declined'; by: string; at: string; reason?: string };
+  /** `by` is null once the closer's name was erased. */
+  closed?: { outcome: 'Done' | 'Declined'; by: string | null; at: string; reason?: string };
 }
 
 export interface Viewer {
@@ -415,9 +416,12 @@ export function kindLine(r: GuestRequest): string {
   return r.seat == null ? KIND_WORD[r.kind] : `${KIND_WORD[r.kind]} · seat ${r.seat}`;
 }
 
+/** The tray rows' word for a person whose name was erased (`service.unnamed`, sc-207793). */
+export const UNNAMED = 'Someone';
+
 export function closedLine(r: GuestRequest): string {
   if (r.closed == null) return '';
-  return `${r.closed.outcome} · ${r.closed.by} · ${r.closed.at}`;
+  return `${r.closed.outcome} · ${r.closed.by ?? UNNAMED} · ${r.closed.at}`;
 }
 
 /** A person owns an open request nobody has taken at a table on their station, or at a station with nobody on it when they lead; and one they have taken, anywhere. Never a moment. */
@@ -603,7 +607,8 @@ export function servingName(courses: readonly Course[]): string | null {
   return courses.filter((c) => c.fired).at(-1)?.name ?? null;
 }
 
-export type Refusal = 'closedFirst' | 'stage' | 'flag' | 'takeFailed' | 'closeFailed';
+export type Refusal =
+  'closedFirst' | 'closedFirstUnnamed' | 'stage' | 'flag' | 'takeFailed' | 'closeFailed';
 
 export function refusalLine(
   r: GuestRequest,
@@ -617,6 +622,8 @@ export function refusalLine(
   switch (why) {
     case 'closedFirst':
       return `Not closed. ${by} closed this request at ${at}.`;
+    case 'closedFirstUnnamed':
+      return `Not closed. ${UNNAMED} closed this request at ${at}.`;
     case 'stage':
       return `Not changed. Seat ${seat}’s ${course} became Dishing before Done, so it can’t change now. The request is still open.`;
     case 'flag':
@@ -641,6 +648,8 @@ export const REQUEST_STATES = [
   'closedDone',
   'closedDeclined',
   'closedFirst',
+  'closedUnnamed',
+  'closedFirstUnnamed',
   'moment',
   'none',
   'offline',
@@ -688,6 +697,14 @@ export const REQUEST_STATE_WHAT: Record<RequestStateName, readonly [string, stri
   closedDone: ['Closed · Done', 'Who closed it and when'],
   closedDeclined: ['Closed · Declined', 'Who, when and why'],
   closedFirst: ['Closed first by someone else', '409: who closed it and when'],
+  closedUnnamed: [
+    'Closed · the closers’ names erased',
+    'Done and Declined by Someone, when and why',
+  ],
+  closedFirstUnnamed: [
+    'Closed first · the closer’s name erased',
+    '409: Someone closed it, and when',
+  ],
   moment: ['A moment', 'The floor lead’s, with Done and Decline'],
   none: ['None open', '0 open, Add request stays'],
   offline: ['No connection', 'Every request action refused in one line'],
@@ -849,6 +866,22 @@ export function requestSeed(name: RequestStateName): Demo {
       };
     case 'closedFirst':
       return done({ ...base, list: own(ME.name), pending: 'closedFirst' }, 'chair');
+    case 'closedUnnamed':
+      return {
+        ...base,
+        list: close(
+          close(base.list, 'bread', { outcome: 'Done', by: null, at: '20:05' }),
+          'chair',
+          {
+            outcome: 'Declined',
+            by: null,
+            at: '20:23',
+            reason: 'No high chair left. Offered a booster cushion.',
+          },
+        ),
+      };
+    case 'closedFirstUnnamed':
+      return done({ ...base, list: own(ME.name), pending: 'closedFirstUnnamed' }, 'chair');
     case 'moment':
       return { ...base, viewer: THE_LEAD };
     case 'none':
@@ -938,12 +971,13 @@ export function done(d: Demo, id: string): Demo {
   const r = d.list.find((q) => q.id === id);
   if (r == null) return d;
   if (d.pending === 'closeFailed') return closeFailed(d, id);
-  if (d.pending === 'closedFirst') {
-    const line = refusalLine(r, 'closedFirst', d.table.courses);
+  if (d.pending === 'closedFirst' || d.pending === 'closedFirstUnnamed') {
+    const line = refusalLine(r, d.pending, d.table.courses);
+    const by = d.pending === 'closedFirst' ? OTHER : null;
     return {
       ...d,
       pending: null,
-      list: close(d.list, id, { outcome: 'Done', by: OTHER, at: '20:23' }),
+      list: close(d.list, id, { outcome: 'Done', by, at: '20:23' }),
       notice: { ...d.notice, [id]: line },
       say: line,
     };

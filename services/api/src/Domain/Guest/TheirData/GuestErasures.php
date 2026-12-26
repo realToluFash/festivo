@@ -96,7 +96,7 @@ final readonly class GuestErasures
             static fn (mixed $id): string => (string) $id,
         );
         [$closed, $ended] = $this->close($ids, $this->clock->now());
-        $erasure = new GuestErasure($organisation, null, $at, $ids, $eventIds);
+        $erasure = new GuestErasure($organisation, null, $at, $ids, $eventIds, true);
         $this->entityManager->persist($erasure);
 
         return [$erasure, $closed, $ended];
@@ -115,6 +115,11 @@ final readonly class GuestErasures
             $this->entityManager->wrapInTransaction(function () use ($erasure): void {
                 $erasure->attempting();
                 $this->wipe($erasure->getGuestIds(), $erasure->getEventIds());
+
+                if ($erasure->isWholeEvents()) {
+                    $this->mark($erasure->getEventIds(), $erasure->getAskedAt());
+                }
+
                 $this->erasureRecords->keep($erasure);
                 $erasure->finish($this->clock->now());
                 $this->entityManager->flush();
@@ -160,6 +165,11 @@ final readonly class GuestErasures
 
         foreach ($this->erasureRecords->kept() as $record) {
             $this->replay($record['guests'], $record['events']);
+
+            if ($record['wholeEvents']) {
+                $this->mark($record['events'], $record['erasedAt']);
+            }
+
             ++$replayed;
         }
 
@@ -256,6 +266,16 @@ final readonly class GuestErasures
             $this->kitchenChangeListener->mark($event);
             $this->interactionEraser->eraseForEvent(Uuid::fromString($eventId));
         }
+    }
+
+    /** @param list<string> $eventIds */
+    private function mark(array $eventIds, DateTimeImmutable $at): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE events SET guest_details_erased_at = COALESCE(guest_details_erased_at, :at) WHERE id IN (:events)',
+            ['at' => $at, 'events' => $eventIds],
+            ['at' => Types::DATETIME_IMMUTABLE, 'events' => ArrayParameterType::STRING],
+        );
     }
 
     /** A reference, never a query, so a deleted event inside its restore window is reached as a live one is. */

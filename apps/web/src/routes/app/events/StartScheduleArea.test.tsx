@@ -254,7 +254,7 @@ describe('Start from an earlier schedule: the list (sc-206154)', () => {
     expect(await screen.findByText(/^The earlier schedules did not load/)).toBeTruthy();
     press('Try again');
     expect(await screen.findByRole('button', { name: /^Rafael/ })).toBeTruthy();
-    expect(document.activeElement?.id).toBe('sfe-list');
+    await waitFor(() => expect(document.activeElement?.id).toBe('sfe-list'));
   });
 
   it('says when none is left and goes back to Schedule', async () => {
@@ -285,7 +285,7 @@ describe('Start from an earlier schedule: the preview (sc-206154)', () => {
   it('groups by day and place, all ticked, with focus on the event’s name', async () => {
     await chosen();
 
-    expect(document.activeElement?.textContent).toBe(RAFAEL.name);
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(RAFAEL.name));
     const day = screen.getByRole('region', { name: 'Fri, Nov 15' });
     const places = within(day).getAllByRole('heading', { level: 4 });
     expect(places.map((one) => one.textContent)).toEqual(['Main', 'Ballroom']);
@@ -331,6 +331,20 @@ describe('Start from an earlier schedule: the preview (sc-206154)', () => {
     press('Use 45 min for Speeches');
 
     expect(screen.queryByText(/^Now ends/)).toBeNull();
+  });
+
+  it('scrolls a checkbox the keyboard reaches out from behind the Add area (AC 12)', async () => {
+    await chosen();
+    const target = box(/Speeches$/);
+    const foot = document.querySelector<HTMLElement>('.sfe-foot')!;
+    foot.style.position = 'sticky';
+    vi.spyOn(foot, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 480, 320, 160));
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 500, 24, 24));
+    vi.spyOn(target, 'matches').mockImplementation((selector) => selector === ':focus-visible');
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    target.focus();
+
+    expect(scroll).toHaveBeenCalledOnce();
   });
 
   it('counts the ticks and says why Add is unavailable at none', async () => {
@@ -389,7 +403,7 @@ describe('Start from an earlier schedule: Add (sc-206154)', () => {
     press('Adding…');
 
     const title = await screen.findByRole('heading', { level: 1, name: 'Schedule · Fri, Nov 15' });
-    expect(document.activeElement).toBe(title);
+    await waitFor(() => expect(document.activeElement).toBe(title));
     expect(await screen.findByText('3 items added.')).toBeTruthy();
     expect(adds(sent).map((one) => one.body)).toEqual([
       {
@@ -416,7 +430,7 @@ describe('Start from an earlier schedule: Add (sc-206154)', () => {
     press('Add 3 items');
 
     const why = await screen.findByText(words);
-    expect(document.activeElement).toBe(why.closest('[role=alert]'));
+    await waitFor(() => expect(document.activeElement).toBe(why.closest('[role=alert]')));
     expect(box(/First dance$/).checked).toBe(false);
     expect(button('Go back to 30 min for Speeches')).toBeTruthy();
     expect(button('Add 3 items').getAttribute('aria-disabled')).toBeNull();
@@ -434,7 +448,7 @@ describe('Start from an earlier schedule: Add (sc-206154)', () => {
     press('Add 3 items');
 
     const why = await screen.findByText(/This is the new preview\.$/);
-    expect(document.activeElement).toBe(why.closest('[role=alert]'));
+    await waitFor(() => expect(document.activeElement).toBe(why.closest('[role=alert]')));
     expect(box(/First dance$/).checked).toBe(false);
     expect(box(/Group photo$/).checked).toBe(true);
     press('Add 4 items');
@@ -450,7 +464,7 @@ describe('Start from an earlier schedule: Add (sc-206154)', () => {
     press('Add 4 items');
 
     const why = await screen.findByText(/^That schedule can no longer be opened/);
-    expect(document.activeElement).toBe(why.closest('[role=alert]'));
+    await waitFor(() => expect(document.activeElement).toBe(why.closest('[role=alert]')));
     expect(screen.queryByText(RAFAEL.name)).toBeNull();
     expect(button(/^Chidi’s 30th/)).toBeTruthy();
   });
@@ -469,7 +483,7 @@ describe('Start from an earlier schedule: Add (sc-206154)', () => {
 
     await onSchedule();
     const why = screen.getByText(/^Someone else added to this schedule/);
-    expect(document.activeElement).toBe(why.closest('[role=alert]'));
+    await waitFor(() => expect(document.activeElement).toBe(why.closest('[role=alert]')));
     expect(screen.queryByText(/items added\.$/)).toBeNull();
   });
 
@@ -545,7 +559,7 @@ describe('Start from an earlier schedule: Add (sc-206154)', () => {
 
     await waitFor(() => expect(tries).toBe(2));
     const why = await screen.findByText(UNCONFIRMED);
-    expect(document.activeElement).toBe(why.closest('[role=alert]'));
+    await waitFor(() => expect(document.activeElement).toBe(why.closest('[role=alert]')));
     expect(screen.queryByText(/^Someone else added/)).toBeNull();
   });
 });

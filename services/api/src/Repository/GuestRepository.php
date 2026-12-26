@@ -370,6 +370,15 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->getResult();
     }
 
+    /** Before a guest's own row is locked, the order a page message takes them in: the event taken second deadlocks with the message (sc-211699). */
+    public function holdEventOf(Uuid $guestId): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'SELECT 1 FROM events WHERE id = (SELECT event_id FROM guests WHERE id = :guest) FOR KEY SHARE',
+            ['guest' => $guestId->toRfc4122()],
+        );
+    }
+
     /** @return list<Guest> in their places under the host */
     public function findCompanionsOf(Guest $host): array
     {

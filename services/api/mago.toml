@@ -332,6 +332,7 @@ permit = [
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Organisation\\"
 permit = [
+    "App\\Domain\\Staff\\Erasure\\DoorAttributionEraser",
     "App\\Domain\\Staff\\Erasure\\ServiceAttributionEraser",
     "App\\Domain\\Staff\\Erasure\\StaffingEraser",
     "App\\AI\\Interfaces\\AssistantSwitchInterface",

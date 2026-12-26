@@ -145,6 +145,22 @@ describe('check-in in the browser (sc-28230)', () => {
     expect(screen.getByRole('status').textContent).toContain('Amara Eze');
   });
 
+  it('gives an arrival its time alone once who recorded it was erased (sc-210692)', async () => {
+    signedIn();
+    const read = list(true);
+    const [amara, ...others] = read.guests as Record<string, unknown>[];
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () =>
+        json({
+          ...read,
+          guests: [{ ...amara, arrival: { at: '2030-11-14T19:05:00+00:00', by: null } }, ...others],
+        }),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+    });
+
+    expect((await screen.findByText(/^Arrived at/)).textContent).toMatch(/^Arrived at [\d:]+$/);
+  });
+
   it('finds a guest by a name typed without its accents', async () => {
     signedIn();
     at('/door/ev_1', {
