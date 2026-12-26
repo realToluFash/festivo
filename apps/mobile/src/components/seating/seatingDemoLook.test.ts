@@ -3,6 +3,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { SECTION_SWATCH } from '../../kit/seatingRowRoom.ts';
+
 const read = (name: string) =>
   readFileSync(join('src', 'components', 'seating', `${name}.tsx`), 'utf8');
 const tablet = read('SeatingTablet');
@@ -22,7 +24,7 @@ describe('Seating’s title and section swatches as the demo draws them (sc-2067
   });
 
   it('draws every section swatch through one circle, at 20, 16 and 12', () => {
-    expect(panel).toContain('const ROW_SWATCH = 20;');
+    expect(SECTION_SWATCH).toBe(20);
     expect(panel).toContain('const CHOICE_SWATCH = 16;');
     expect(tables).toContain('const SWATCH = 12;');
     expect(panel.match(/<SeatingSwatch\b/gu)).toHaveLength(3);

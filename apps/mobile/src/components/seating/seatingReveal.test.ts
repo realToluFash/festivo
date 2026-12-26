@@ -14,7 +14,7 @@ describe('scrolling a picked party’s Access needs into view (sc-202198)', () =
       /<RevealContext\.Provider value=\{reveal\}>\s*<ScrollView\s+ref=\{sideScroll\}[\s\S]*?onScroll=\{onScroll\}[\s\S]*?\{children\}/u,
     );
     expect(read('SeatingTablet.tsx')).toContain(
-      '<SeatingSidePanel testID="seating.sidePanel">{panel}</SeatingSidePanel>',
+      '<SeatingSidePanel key={panelKey} testID="seating.sidePanel">',
     );
   });
 
@@ -25,7 +25,9 @@ describe('scrolling a picked party’s Access needs into view (sc-202198)', () =
     expect(panel).toMatch(
       /<RevealContext\.Provider value=\{reveal\}>\s*<ScrollView\s+ref=\{scroller\}[\s\S]*?onScroll\(event\)[\s\S]*?\{children\}/u,
     );
-    expect(read('SeatingTablet.tsx')).toContain('<SeatingKeysPanel>{panel}</SeatingKeysPanel>');
+    expect(read('SeatingTablet.tsx')).toContain(
+      '<SeatingKeysPanel key={panelKey}>{panel}</SeatingKeysPanel>',
+    );
     expect(read('SeatingTray.tsx')).toContain("from './SeatingReveal.tsx'");
   });
 

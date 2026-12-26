@@ -223,6 +223,7 @@ export function SeatingTablet({
     event,
     seating,
     rows,
+    editable,
     offline,
     adopt,
     reload,
@@ -246,7 +247,18 @@ export function SeatingTablet({
   const sectionDocked = canDockSection && keys.cover > 0;
   const roomBox = useRef<ViewInstance>(null);
   const { scroller: panelScroll, onScroll: onPanelScroll, reveal: revealInPanel } = useReveal(0);
-  const { scroller: columnScroll, onScroll: onPageScroll, reveal: revealInPage } = useReveal(0);
+  const {
+    scroller: columnScroll,
+    offset: columnOffset,
+    onScroll: onPageScroll,
+    reveal: revealInPage,
+  } = useReveal(0);
+  const panelTop = useRef(0);
+  // Edit is tapped far down the panel: a scroller of its own opens the form at its Name.
+  const panelKey =
+    plan != null && tab === 'arrange' && manages && arrange.shows.kind === 'sectionEdit'
+      ? 'sectionEdit'
+      : 'panel';
   const columnFirst = useRef<ViewInstance>(null);
   const stripHeight = useRef(0);
   const pinned = kind === 'tabletLandscape';
@@ -302,6 +314,13 @@ export function SeatingTablet({
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
   }, [panelScroll, roomHeight]);
+  // Upright the scroller stays, for its place and its reveal, so the form's top is scrolled to.
+  useEffect(() => {
+    if (panelKey !== 'sectionEdit' || pinned) return;
+    panelScroll.current?.scrollTo({ y: 0, animated: false });
+    if (columnOffset.current > panelTop.current)
+      columnScroll.current?.scrollTo({ y: panelTop.current, animated: false });
+  }, [panelKey, pinned, panelScroll, columnScroll, columnOffset]);
   useEffect(() => {
     if (offline) putKeysAway();
   }, [offline]);
@@ -618,8 +637,7 @@ export function SeatingTablet({
       ]}
       on={tab}
       onPick={(next) => {
-        onTab(next);
-        arrange.choose(null);
+        if (arrange.choose(null)) onTab(next);
       }}
     />
   );
@@ -799,9 +817,11 @@ export function SeatingTablet({
               {canDockSection ? (
                 panelBody
               ) : Platform.OS === 'android' ? (
-                <SeatingKeysPanel>{panel}</SeatingKeysPanel>
+                <SeatingKeysPanel key={panelKey}>{panel}</SeatingKeysPanel>
               ) : (
-                <SeatingSidePanel testID="seating.sidePanel">{panel}</SeatingSidePanel>
+                <SeatingSidePanel key={panelKey} testID="seating.sidePanel">
+                  {panel}
+                </SeatingSidePanel>
               )}
             </View>
           )}
@@ -841,7 +861,14 @@ export function SeatingTablet({
           )}
           {roomArea(styles.uprightFrame, { height: uprightMost })}
           <RevealContext.Provider value={revealInPage}>
-            <View style={styles.uprightPanel}>{panel}</View>
+            <View
+              style={styles.uprightPanel}
+              onLayout={(e) => {
+                panelTop.current = e.nativeEvent.layout.y;
+              }}
+            >
+              {panel}
+            </View>
           </RevealContext.Provider>
         </ScrollView>
       ) : (
@@ -1022,8 +1049,7 @@ function RoomPlan({
       system={system}
       out={out}
       onPick={(shape) => {
-        setMenu(false);
-        arrange.startPlacing(shape);
+        if (arrange.startPlacing(shape)) setMenu(false);
       }}
     />
   );

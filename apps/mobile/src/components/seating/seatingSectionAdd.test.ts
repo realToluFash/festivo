@@ -33,7 +33,24 @@ describe('Add a section (sc-180559)', () => {
   });
 
   it('adds nothing on leaving the field while adding', () => {
-    expect(form).toContain('if (off || editing == null || name.trim() === editing.name) return;');
+    expect(form).toContain('if (editing != null) arrange.applySectionName();');
+  });
+});
+
+describe('Edit section beside the demo (sc-209767)', () => {
+  it('says what stays under Delete section, before the tap', () => {
+    expect(form).toMatch(
+      /label=\{t\('seating\.deleteSectionDots'\)\}[^>]*?consequence=\{t\('seating\.sectionStays'\)\}/u,
+    );
+  });
+
+  it('saves a colour apart from the name, so it never clears or shows a name refusal', () => {
+    const colour = form.slice(
+      form.indexOf('const changeColour'),
+      form.indexOf('const headAndName'),
+    );
+    expect(colour).toContain('{ colour: to }');
+    expect(colour).not.toContain('field');
   });
 });
 
@@ -56,7 +73,9 @@ describe('closing Add a section on Android (sc-202772)', () => {
   });
 
   it('reports the Android Arrange scroll height to the keyboard settle watcher', () => {
-    expect(tablet).toMatch(/Platform\.OS === 'android' \? \(\s*<SeatingKeysPanel>/u);
+    expect(tablet).toMatch(
+      /Platform\.OS === 'android' \? \(\s*<SeatingKeysPanel key=\{panelKey\}>/u,
+    );
     expect(keysPanel).toContain(
       'scrollLaidOut(scroller.current, event.nativeEvent.layout.height);',
     );
