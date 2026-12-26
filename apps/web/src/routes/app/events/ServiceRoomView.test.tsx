@@ -828,6 +828,7 @@ describe('Service room, each request action from the panel', () => {
     const closedPart = () => screen.getByRole('region', { name: 'Closed at this table' });
     expect(screen.getByRole('heading', { name: 'Requests · 0' })).toBeTruthy();
     expect(within(closedPart()).getByText(notice)).toBeTruthy();
+    expect(within(closedPart()).getByText(/^Done · Kemi Bello · \S/u)).toBeTruthy();
 
     fireEvent.click(within(panel()).getByRole('button', { name: 'Close' }));
     fireEvent.click(tiles()[1]!);
