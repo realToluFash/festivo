@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { padFor, rowPlace } from '../../kit/seatingCaption.ts';
 import { type Action, LIST_EMPTY, reduce, tight, readRoom } from './SeatingActs.ts';
 import {
   CARD_GAP,
@@ -616,6 +617,32 @@ describe('the room to scale', () => {
     expect(out.shown).toEqual(fit(786, 560, ROOM, PAD_FRAME));
     expect(out.shown?.s ?? 0).toBeGreaterThan(under.shown?.s ?? 0);
     expect(run(out, { type: 'fit' }).shown).toEqual(out.shown);
+  });
+
+  it('opens a room at 25% with its caption above the wall while the room ends inside the drawing', () => {
+    const caption = { w: 142, h: 18 };
+    const row = padFor(caption.h);
+    const opens = (h: number, l: number) => {
+      const v = fit(412, h, { ...ROOM, l }, row);
+      return { percent: pct(v.s), oy: v.oy, over: rowPlace(caption, v, 412, null).over };
+    };
+
+    for (const h of [330, 354, 374])
+      expect(opens(h, 1800), `18 m in ${h}`).toEqual({ percent: 25, oy: row[0], over: false });
+    expect(opens(354, 1500)).toEqual({ percent: 25, oy: row[0], over: false });
+    expect(opens(374, 3000)).toMatchObject({ percent: 25, over: true });
+  });
+
+  it('slides a longer room up to the centre with no jump', () => {
+    const row = padFor(18);
+    const at = (l: number) => fit(412, 374, { ...ROOM, l }, row).oy;
+    const centred = (l: number) => row[0] + (374 - row[0] - row[2] - l * 0.125) / 2;
+
+    for (let l = 1600; l < 3600; l += 10) {
+      expect(at(l) - at(l + 10), `${l} cm`).toBeGreaterThanOrEqual(0);
+      expect(at(l) - at(l + 10), `${l} cm`).toBeLessThanOrEqual(1.25 + 1e-9);
+    }
+    expect(at(3600)).toBeCloseTo(centred(3600));
   });
 
   it('draws outlines under 50% and each chair a target from 150%', () => {
