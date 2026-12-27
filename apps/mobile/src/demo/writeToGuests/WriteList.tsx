@@ -578,9 +578,8 @@ function AutomaticCard({
   const mark = useMarkSize(17);
   const heading = t('eventMessages.automatic.heading');
   const on = t('eventMessages.automatic.on');
-  const under = useShellLayout() === 'portrait' && stacked;
   const named = (
-    <Words size={17} line={1.3} weight="bold" tracking={-0.01} style={!under && styles.grow}>
+    <Words size={17} line={1.3} weight="bold" tracking={-0.01} style={!stacked && styles.grow}>
       {heading}
     </Words>
   );
@@ -610,10 +609,10 @@ function AutomaticCard({
         <View style={[styles.tile, { width: side, height: side }]}>
           <MessageGlyph name="clock" size={mark} ink={tokens.colorAccent} weight={2.1} />
         </View>
-        {under ? <View style={styles.grow} /> : named}
+        {stacked ? <View style={styles.grow} /> : named}
         <Chevron />
       </View>
-      {under && named}
+      {stacked && named}
       {rows.map((row, at) => (
         <View key={row.word}>
           {at > 0 && <Hairline />}
