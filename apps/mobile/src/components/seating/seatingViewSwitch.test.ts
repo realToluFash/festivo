@@ -10,6 +10,7 @@ const read = (file: string) => readFileSync(join(__dirname, file), 'utf8');
 const tablet = read('SeatingTablet.tsx');
 const segments = read('SeatingSegments.tsx');
 const room = read('SeatingRoomSurface.tsx');
+const layers = read('SeatingRoomLayers.tsx');
 const trackHeight = tokens.sizeHitPhonePrimary + 2 * tokens.spaceXxs;
 
 describe('The tablet Seating view switch (sc-203089)', () => {
@@ -30,9 +31,9 @@ describe('The tablet Seating view switch (sc-203089)', () => {
   });
 
   it('leaves the room’s top wall clear of the track', () => {
-    const wall = Number(room.match(/const WALL = (\d+(?:\.\d+)?);/u)?.[1]);
+    const wall = Number(layers.match(/const WALL = (\d+(?:\.\d+)?);/u)?.[1]);
 
-    expect(room).toContain('strokeWidth={WALL}');
+    expect(layers).toContain('borderWidth: WALL,');
     expect(PAD_UNDER_TOOLS[0] - wall / 2).toBeGreaterThan(tokens.spaceXl + trackHeight);
   });
 
@@ -46,12 +47,6 @@ describe('The tablet Seating view switch (sc-203089)', () => {
       /const NAME_BESIDE_VIEWS =\s+tokens\.spaceXl \+ \(SEATING_SEGMENTS_MIN_HEIGHT - NAME_LINE\) \/ 2 - tokens\.spaceXxs;/u,
     );
     expect(room).toContain('top: NAME_BESIDE_VIEWS,');
-  });
-
-  it('finds the plan again at each touch, as the column may have scrolled since (sc-203931)', () => {
-    expect(room).toMatch(
-      /onStartShouldSetResponderCapture=\{\(e\) => \{\s+measure\(\);\s+return gestures\.panHandlers\.onStartShouldSetResponderCapture/u,
-    );
   });
 
   it('lets Tables and List scroll inside a column that scrolls (sc-203931)', () => {

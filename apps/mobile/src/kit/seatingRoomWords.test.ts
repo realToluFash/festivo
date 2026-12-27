@@ -369,7 +369,7 @@ describe('the room words at 52%, about a colleague’s ring (#139839)', () => {
 
   it('have the Floor plan draw a plated name on white', () => {
     const surface = readFileSync(
-      join(__dirname, '../components/seating/SeatingRoomSurface.tsx'),
+      join(__dirname, '../components/seating/SeatingRoomDrawing.tsx'),
       'utf8',
     );
 
