@@ -17,7 +17,6 @@ import {
   floorItemName,
   itemChosen,
   refusedStepWords,
-  savingListener,
   snapper,
   tappedAt,
 } from '../../kit/seatingArrange.ts';
@@ -78,7 +77,7 @@ export function useSeatingArrange({
   seating: Seating | null;
   rows: readonly ListRow[];
   editable: boolean;
-  /** Placing stops, and a drag the drop interrupted sends nothing when it ends (sc-5034). */
+  /** Placing stops (sc-5034). A drag that ends offline is still sent, so it is saved or said not to be (sc-215610). */
   offline: boolean;
   adopt: (seating: Seating) => void;
   reload: () => void;
@@ -157,7 +156,8 @@ export function useSeatingArrange({
     () =>
       writer.listen({
         adopt,
-        saveLine: savingListener(setSave, onSaving),
+        started: onSaving,
+        saveLine: setSave,
         changed: (error, item) => {
           setSectionName((now) => ({ ...now, tried: null }));
           tell({ tone: 'amber', words: refusedStepWords(t, error.problem.changedBy, item) });
@@ -233,7 +233,7 @@ export function useSeatingArrange({
     change: Parameters<typeof arranged>[2],
     field?: string,
   ): Promise<void> | null => {
-    if (plan == null || offline) return null;
+    if (plan == null) return null;
     const placement: SeatingArrangement | null = arranged(plan, item, change);
 
     if (placement == null) {
@@ -251,7 +251,7 @@ export function useSeatingArrange({
           { ...(now ?? placement), version: newest.one.version },
         ]);
       },
-      { field, item },
+      { field, item, sets: [item.one.id, ...Object.keys(change).sort()].join('.') },
     );
   };
 
@@ -350,6 +350,7 @@ export function useSeatingArrange({
     },
     resize: (row: ListRow, size: { widthCm: number; lengthCm: number }) => step(row.item, size),
     turn: (row: ListRow, rotation: number) => step(row.item, { rotation }),
+    gone: () => tell({ tone: 'amber', words: t('seating.notSaved') }),
     step,
     name: (row: ListRow) => placeName(t, row),
   };
@@ -371,6 +372,7 @@ export type SeatingArrange = ReturnType<typeof useSeatingArrange>;
 
 const quiet: WriterHooks = {
   adopt: () => undefined,
+  started: () => undefined,
   saveLine: () => undefined,
   changed: () => undefined,
   refused: () => undefined,

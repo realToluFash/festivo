@@ -1,6 +1,6 @@
 import { ApiError, type Seating, type SeatingPlan, type SeatingTable } from '@soirely/api-client';
 import type { FloorItem } from '@soirely/domain';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type WriterHooks, seatingWriter } from './seatingWrites.ts';
 
@@ -14,6 +14,7 @@ const dropped = () => new ApiError({ type: 'about:blank', title: 'Bad gateway', 
 
 const hooks = (changed = vi.fn()): WriterHooks => ({
   adopt: vi.fn(),
+  started: vi.fn(),
   saveLine: vi.fn(),
   changed,
   refused: vi.fn(),
@@ -69,5 +70,65 @@ describe("The tablet's writes", () => {
     resolve(seatingWith(tableAt(1)));
     await written;
     expect(said.saveLine).toHaveBeenLastCalledWith('saved');
+  });
+
+  describe('with a step that could not be sent (sc-215610)', () => {
+    const lines = (said: WriterHooks) => vi.mocked(said.saveLine).mock.calls.map(([line]) => line);
+    const sent: string[] = [];
+    let down: Set<string>;
+    const step = (name: string) => () => {
+      sent.push(name);
+      return down.has(name)
+        ? Promise.reject(new TypeError('Network request failed'))
+        : Promise.resolve(seatingWith(tableAt(1)));
+    };
+
+    beforeEach(() => {
+      sent.length = 0;
+      down = new Set(['first']);
+    });
+
+    it('says Saved only once the last of several is saved', async () => {
+      down.clear();
+      const said = hooks();
+      const writer = seatingWriter(said);
+      await Promise.all([writer.write(step('first')), writer.write(step('second'))]);
+
+      expect(lines(said)).toEqual(['saving', 'saving', 'saving', 'saved']);
+      expect(said.started).toHaveBeenCalledTimes(2);
+    });
+
+    it('still says it is not saved after another is, and Try again sends it', async () => {
+      const said = hooks();
+      const writer = seatingWriter(said);
+      await Promise.all([
+        writer.write(step('first'), { sets: 't1.xCm' }),
+        writer.write(step('second'), { sets: 't2.xCm' }),
+      ]);
+      expect(sent).toEqual(['first', 'first', 'first', 'second']);
+      expect(lines(said).at(-1)).toBe('notSaved');
+
+      down.clear();
+      writer.tryAgain();
+      await vi.waitFor(() => expect(lines(said).at(-1)).toBe('saved'));
+      expect(sent.at(-1)).toBe('first');
+    });
+
+    it.each(['before', 'after'] as const)(
+      'lets it go for a newer one of the same, made %s it failed',
+      async (when) => {
+        const said = hooks();
+        const writer = seatingWriter(said);
+        const first = writer.write(step('first'), { sets: 't1.xCm' });
+        if (when === 'after') await first;
+        await writer.write(step('second'), { sets: 't1.xCm' });
+        expect(lines(said).at(-1)).toBe('saved');
+
+        sent.length = 0;
+        writer.tryAgain();
+        await writer.write(step('third'));
+        expect(sent).toEqual(['third']);
+      },
+    );
   });
 });

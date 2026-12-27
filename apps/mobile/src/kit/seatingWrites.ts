@@ -12,12 +12,20 @@ export type Send = (latest: Seating | null) => Promise<Seating>;
 export interface WriteOptions {
   field?: string | undefined;
   item?: FloorItem | null;
+  /** What the write sets: a newer write of the same takes the place of one that could not be sent. */
+  sets?: string | undefined;
   done?: (seating: Seating) => void;
   refused?: () => void;
 }
 
+interface Write {
+  send: Send;
+  options: WriteOptions;
+}
+
 export interface WriterHooks {
   adopt: (seating: Seating) => void;
+  started: () => void;
   saveLine: (line: SaveLine) => void;
   changed: (error: ApiError, item: FloorItem | null) => void;
   refused: (error: ApiError, field: string | undefined) => void;
@@ -49,52 +57,64 @@ export function seatingWriter(first: WriterHooks) {
     hooks.wait?.(ms) ?? new Promise<void>((done) => setTimeout(done, ms));
   let latest: Seating | null = null;
   let queue: Promise<void> = Promise.resolve();
-  let unsaved: (() => void) | null = null;
+  let waiting = 0;
+  let unsaved: Write[] = [];
+  const newest = new Map<string, Write>();
 
-  const attempt = async (send: Send, options: WriteOptions, tries: number): Promise<void> => {
+  const line = (): SaveLine => (unsaved.length > 0 ? 'notSaved' : waiting > 0 ? 'saving' : 'saved');
+  const ended = () => {
+    waiting -= 1;
+    hooks.saveLine(line());
+  };
+
+  const attempt = async (one: Write, tries: number): Promise<void> => {
+    const { send, options } = one;
     try {
       const now = await send(latest);
       latest = now;
       hooks.adopt(now);
-      hooks.saveLine('saved');
-      unsaved = null;
+      ended();
       hooks.accepted(options.field);
       options.done?.(now);
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
-        hooks.saveLine('saved');
+        ended();
         hooks.changed(error, options.item ?? null);
         options.refused?.();
         return;
       }
       if (error instanceof ApiError && error.status < 500) {
-        hooks.saveLine('saved');
+        ended();
         hooks.refused(error, options.field);
         options.refused?.();
         return;
       }
       if (tries >= STEP_TRIES) {
-        unsaved = () => {
-          hooks.saveLine('saving');
-          enqueue(() => attempt(send, options, 1));
-        };
-        hooks.saveLine('notSaved');
+        if (options.sets == null || newest.get(options.sets) === one) unsaved.push(one);
+        ended();
         return;
       }
       hooks.saveLine('retrying');
       await wait(STEP_RETRY_MS * tries);
-      await attempt(send, options, tries + 1);
+      await attempt(one, tries + 1);
     }
   };
 
-  const enqueue = (turn: () => Promise<void>): Promise<void> => {
-    queue = queue.then(turn);
+  const enqueue = (one: Write): Promise<void> => {
+    waiting += 1;
+    hooks.started();
+    hooks.saveLine('saving');
+    queue = queue.then(() => attempt(one, 1));
     return queue;
   };
 
   const write = (send: Send, options: WriteOptions = {}): Promise<void> => {
-    hooks.saveLine('saving');
-    return enqueue(() => attempt(send, options, 1));
+    const one = { send, options };
+    if (options.sets != null) {
+      newest.set(options.sets, one);
+      unsaved = unsaved.filter((was) => was.options.sets !== options.sets);
+    }
+    return enqueue(one);
   };
 
   return {
@@ -106,7 +126,11 @@ export function seatingWriter(first: WriterHooks) {
     seen: (seating: Seating | null) => {
       latest = seating;
     },
-    tryAgain: () => unsaved?.(),
+    tryAgain: () => {
+      const again = unsaved;
+      unsaved = [];
+      for (const one of again) void enqueue(one);
+    },
     add: (
       made: () => Promise<{ seating: Seating; id: string }>,
       done: (seating: Seating, id: string) => void,

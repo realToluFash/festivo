@@ -47,6 +47,8 @@ const seen = vi.hoisted(() => ({
   shareTables: vi.fn(),
   view: 'plan',
   stale: null as { at: Date } | null,
+  refreshing: false,
+  justBack: false,
   kind: 'phone',
   platform: 'ios',
   largeText: false,
@@ -173,7 +175,7 @@ vi.mock('../../offline.ts', () => {
   };
 
   return {
-    useOffline: () => ({ ...still, stale: seen.stale }),
+    useOffline: () => ({ ...still, stale: seen.stale, refreshing: seen.refreshing }),
     useHandOffline: () => undefined,
     usePullToRefresh: () => ({}),
   };
@@ -355,6 +357,7 @@ vi.mock('./SeatingTables.tsx', async (actual) => ({
   ...(await actual<typeof import('./SeatingTables.tsx')>()),
   WhoPill: nothing,
 }));
+vi.mock('./useJustBack.ts', () => ({ useJustBack: () => seen.justBack }));
 vi.mock('./usePlanPresence.ts', () => ({
   usePlanLive: (_id: string, following: boolean, live: typeof seen.live) => {
     if (following) seen.live = live;
@@ -490,6 +493,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   seen.read.mockImplementation(() => Promise.resolve(seen.seating));
   seen.stale = null;
+  seen.refreshing = false;
+  seen.justBack = false;
   seen.view = 'plan';
   seen.platform = 'ios';
   seen.largeText = false;
@@ -506,6 +511,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
+  seen.arrange.mockReset().mockImplementation(() => new Promise(() => undefined));
   act(() => root.unmount());
   fieldFocused(null);
   vi.unstubAllGlobals();
@@ -1749,15 +1756,36 @@ describe('a drag on the floor as the connection drops', () => {
     ['onMoved', [600, 600]],
     ['onResized', { widthCm: 200, lengthCm: 200 }],
     ['onTurned', 45],
-  ] as const)('%s sends online, and nothing once offline', async (name, to) => {
+  ] as const)('%s is sent, and said not to be saved while it cannot be', async (name, to) => {
+    vi.useFakeTimers();
+    seen.arrange.mockRejectedValue(new TypeError('Network request failed') as never);
     await open('tabletLandscape', plan);
     await drop();
-    await finish(name, to);
-    expect(seen.arrange).not.toHaveBeenCalled();
+    expect(shown('seating.save')).toBeNull();
 
-    await back();
     await finish(name, to);
-    expect(seen.arrange).toHaveBeenCalledOnce();
+    expect(shown('seating.save')?.textContent).toContain('seating.retrying');
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(shown('seating.save')?.textContent).toContain('seating.notSaved');
+
+    seen.arrange.mockResolvedValue(seatingOf(plan) as never);
+    await call('seating.tryAgain', 'onPress');
+    expect(seen.arrange).toHaveBeenCalledTimes(4);
+    expect(shown('seating.save')).toBeNull();
+  });
+
+  it.each([
+    ['cannot be dragged offline', false, false, false],
+    ['can be dragged while the plan is read again', true, false, true],
+    ['can be dragged just back in the app', false, true, true],
+  ] as const)('a table %s', async (_, refreshing, justBack, can) => {
+    await open('tabletLandscape', plan);
+    seen.refreshing = refreshing;
+    seen.justBack = justBack;
+    await drop();
+
+    expect(drawn.get('room')?.arranging).toBe(can);
+    expect(shown('seating.offline')).not.toBeNull();
   });
 });
 

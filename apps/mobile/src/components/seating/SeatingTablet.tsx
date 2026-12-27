@@ -136,6 +136,7 @@ export function SeatingTablet({
   tab,
   onTab,
   editable,
+  arrangeable,
   manages,
   filter,
   onFilter,
@@ -173,6 +174,8 @@ export function SeatingTablet({
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
   editable: boolean;
+  /** Whether a finger still builds the room: also while a plan just returned to is read again (sc-215610). */
+  arrangeable: boolean;
   manages: boolean;
   filter: TrayFilter;
   onFilter: (filter: TrayFilter) => void;
@@ -339,7 +342,7 @@ export function SeatingTablet({
   useEffect(() => setRefused(null), [setRefused, arrange.chosen, arrange.chair]);
 
   const builds = building({
-    editable,
+    editable: arrangeable,
     arrangeTab: tab === 'arrange',
     floorPlan: view === 'plan',
     picking: party != null,
@@ -738,6 +741,7 @@ export function SeatingTablet({
       {t('eventNav.seating')}
     </BodyTitle>
   );
+  const savesShown = plan != null && (editable || arrange.save !== 'saved');
   const headBeside = (
     <>
       {offlineAt != null && <OfflinePill words={offlineAt} />}
@@ -748,7 +752,7 @@ export function SeatingTablet({
           onMore={() => setPeopleOpen((was) => !was)}
         />
       )}
-      {plan != null && editable && <SaveLineView arrange={arrange} />}
+      {savesShown && <SaveLineView arrange={arrange} />}
     </>
   );
   const head = (
@@ -779,7 +783,7 @@ export function SeatingTablet({
             rowStyle={styles.headRow}
             testID="seating.titleRow"
           />
-          {plan != null && editable && <ReadOut words={saveWords(t, arrange.save)} />}
+          {savesShown && <ReadOut words={saveWords(t, arrange.save)} />}
         </>
       )}
     </View>
@@ -1049,6 +1053,7 @@ function RoomPlan({
       onMoved: arrange.move,
       onResized: arrange.resize,
       onTurned: arrange.turn,
+      onGone: arrange.gone,
     }),
     [onTapPlace, onTapChair, arrange, builds],
   );

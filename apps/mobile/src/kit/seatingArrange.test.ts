@@ -1,7 +1,7 @@
 import type { SeatingPlan, SeatingTable } from '@soirely/api-client';
 import type { FloorItem } from '@soirely/domain';
 import { type TFunction, createInstance } from 'i18next';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
 import {
@@ -10,7 +10,6 @@ import {
   chairChosen,
   fieldText,
   itemChosen,
-  savingListener,
   metricUnit,
   readField,
   readWhole,
@@ -213,22 +212,6 @@ describe('barOnSave', () => {
       words: 'Pick a place',
     });
     expect(barOnSave(null)).toBeNull();
-  });
-});
-
-describe('savingListener', () => {
-  it('clears the bar when a write starts, and only then', () => {
-    const setSave = vi.fn();
-    const onSaving = vi.fn();
-    const listen = savingListener(setSave, onSaving);
-
-    listen('saving');
-    expect(onSaving).toHaveBeenCalledTimes(1);
-    expect(setSave).toHaveBeenLastCalledWith('saving');
-
-    for (const line of ['saved', 'retrying', 'notSaved'] as const) listen(line);
-    expect(onSaving).toHaveBeenCalledTimes(1);
-    expect(setSave).toHaveBeenLastCalledWith('notSaved');
   });
 });
 
