@@ -209,6 +209,10 @@ describe('The run view (sc-1404)', () => {
     expect(cssRule('.rv-act', RUN_CSS)).toContain('white-space: nowrap;');
   });
 
+  it('centres Start and Finish in their buttons, over the desk start alignment (sc-214227)', () => {
+    expect(cssRule('.rv-act', RUN_CSS)).toContain('text-align: center;');
+  });
+
   it('keeps the column names for a screen reader where the rows are blocks', async () => {
     await onRun([DINNER, SPEECHES]);
 
