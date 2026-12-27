@@ -48,6 +48,7 @@ import { RefinedAddGuest } from '../addGuest/refinedAdd.ts';
 import { AddGuest, ChoosePeople, ReviewList } from './GuestAdd.tsx';
 import { EditGuest, MarkInvited, RecordReply } from './GuestEdit.tsx';
 import { MATCH_WORDS } from './AddMatch.ts';
+import { type Leave, areaPress } from './HeldDraft.ts';
 import { conversationRowOn } from './GuestConversation.ts';
 import { GuestPage } from './GuestPage.tsx';
 import { remindOffered } from './SendReminder.ts';
@@ -164,6 +165,7 @@ export function GuestsScreen({
   more,
   onMore,
   onArea,
+  openArea = 'guests',
   badge,
   filterFrom,
   sinceFrom = null,
@@ -174,7 +176,7 @@ export function GuestsScreen({
   onMakeLive,
   openOn = null,
   onShown,
-  seats,
+  renderSeat,
   tell = null,
 }: {
   state: GuestsState | null;
@@ -183,6 +185,8 @@ export function GuestsScreen({
   more: boolean;
   onMore: (open: boolean) => void;
   onArea: (area: AreaKey) => void;
+  /** The area its host has open: Seating's, when it draws a guest's details here. */
+  openArea?: AreaKey;
   badge: AreaBadge | null;
   /** A count on Overview opens the guests it counts; the bell's Guest replies item opens Changed since you looked (sc-4331). */
   filterFrom: ListFilter | null;
@@ -208,8 +212,8 @@ export function GuestsScreen({
   openOn?: string | null;
   /** sc-155983: the guest whose details are open, or null, each time that changes. */
   onShown?: ((open: string | null) => void) | undefined;
-  /** sc-145124: a guest's Seat card (sc-4027), drawn by Seating's demo. */
-  seats?: Readonly<Record<string, ReactNode>>;
+  /** sc-145124: a guest's Seat card (sc-4027), drawn by Seating's demo; its presses that leave this screen go through `leave`. */
+  renderSeat?: (guest: SampleGuest, leave: Leave) => ReactNode;
 }) {
   const shell = useShell();
   const layout: Layout = shell.layout;
@@ -419,8 +423,8 @@ export function GuestsScreen({
     setOverlay('add');
   };
   /** Anything that leaves Guests while a draft is held asks first, as Cancel on the form does. */
-  const leave = (go: () => void) => (held == null ? go() : setLeaving({ go }));
-  const leaveTo = (area: AreaKey) => (area === 'guests' ? onArea(area) : leave(() => onArea(area)));
+  const leave: Leave = (go) => (held == null ? go() : setLeaving({ go }));
+  const leaveTo = areaPress(openArea, onArea, leave);
   useSystemBack(held != null && overlay == null && leaving == null, backToForm);
   const show = (next: typeof overlay, opened: string) => {
     if (next === 'add' && held != null) return backToForm();
@@ -697,7 +701,7 @@ export function GuestsScreen({
         flagged={guest != null && flagged.includes(guest.key)}
         copyFailed={copyFailed ? notCopiedLine(state) : null}
         unmarked={unmarked}
-        seat={guest == null ? null : seats?.[guest.key]}
+        seat={guest == null ? null : renderSeat?.(guest, leave)}
         remind={guest != null && remindOffered(guest.kind, owner, closedOf(event, now))}
         conversation={conversationRowOn(state, guest?.key ?? null)}
         status={status}

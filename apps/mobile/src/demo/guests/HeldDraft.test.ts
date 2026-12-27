@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { AreaKey } from '../events/EventsSample.ts';
+import { areaPress } from './HeldDraft.ts';
 
 const screen = readFileSync(join('src', 'demo', 'guests', 'GuestsScreen.tsx'), 'utf8');
 
@@ -14,8 +17,20 @@ describe('Add guest’s draft while the matched guest’s details are open (sc-2
     expect(screen).not.toMatch(/onArea=\{onArea\}/u);
   });
 
-  it('does not ask when Guests itself is pressed, which goes nowhere', () => {
-    expect(screen).toMatch(/area === 'guests' \? onArea\(area\) : leave\(/u);
+  it('asks at every area but Guests itself, which goes nowhere while Guests is open', () => {
+    const asked = (openArea: AreaKey, area: AreaKey) => {
+      const onArea = vi.fn();
+      const leave = vi.fn();
+      areaPress(openArea, onArea, leave)(area);
+      expect(onArea).toHaveBeenCalledTimes(leave.mock.calls.length === 0 ? 1 : 0);
+      return leave.mock.calls.length === 1;
+    };
+    expect(asked('guests', 'guests')).toBe(false);
+    expect(asked('guests', 'seating')).toBe(true);
+    expect(asked('seating', 'guests')).toBe(true);
+    expect(asked('seating', 'seating')).toBe(true);
+    expect(screen).toContain('areaPress(openArea, onArea, leave)');
+    expect(screen).toContain('renderSeat?.(guest, leave)');
   });
 
   it('draws the form beside the frame both ways round, so a turn keeps what was typed', () => {
