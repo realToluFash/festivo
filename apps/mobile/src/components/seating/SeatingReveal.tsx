@@ -17,7 +17,8 @@ import {
 } from 'react-native';
 import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { refusalBy, revealBy, revealInColumn } from '../../kit/seatingListOpen.ts';
+import { offsetShowingFoot } from '../../kit/keyboard.ts';
+import { revealBy, revealInColumn } from '../../kit/seatingListOpen.ts';
 import { keyboardTopNow } from '../keyboardWatch.ts';
 import { useWindowOrigin } from '../Screen.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
@@ -110,12 +111,18 @@ export function useReveal(top: number, column: ListColumn | null = null) {
             });
             const at = { top, opened: { y, height: h }, gap: tokens.spaceMd, tapped: lineY };
             const scrollPane = (by: number) => {
-              if (by !== 0)
-                pane.scrollTo({ y: Math.max(0, offset.current + by), animated: !reduced });
+              if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
             };
             if (refused) {
               const sight = aboveFoot(paneY + top, paneH - top);
-              scrollPane(refusalBy({ sight, field: at.opened, gap: at.gap }));
+              const to = offsetShowingFoot({
+                contentY: offset.current + y - sight.y,
+                height: h,
+                offset: offset.current,
+                shown: sight.height,
+                margin: tokens.spaceLg,
+              });
+              if (to != null) pane.scrollTo({ y: to, animated: !reduced });
               return;
             }
             const around = column?.scroller.current;

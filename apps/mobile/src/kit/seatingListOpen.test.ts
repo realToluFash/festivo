@@ -13,7 +13,6 @@ import {
   listShapeWords,
   openAfterView,
   pickBar,
-  refusalBy,
   revealBy,
   revealInColumn,
   stillOpen,
@@ -359,35 +358,6 @@ describe('showing what a tap opens under a row', () => {
 
   it('measures from the top of the line tapped, however tall it is', () => {
     expect(at(400, 500, 300)).toBe(300 - 240);
-  });
-});
-
-describe('showing a refused field and its error (sc-214522)', () => {
-  const sight = { y: 100, height: 400 };
-  const at = (y: number, height = 120) => refusalBy({ sight, field: { y, height }, gap: 12 });
-
-  it('does not scroll when both show already, up to either edge', () => {
-    expect(at(100)).toBe(0);
-    expect(at(380)).toBe(0);
-  });
-
-  it('scrolls up to a field above what is showing, or cut by its top', () => {
-    expect(at(-300)).toBe(-412);
-    expect(at(90)).toBe(-22);
-  });
-
-  it('scrolls down to an error below what is showing', () => {
-    expect(at(450)).toBe(450 + 120 + 12 - 500);
-  });
-
-  it('keeps both in where little is spare', () => {
-    expect(at(150, 390)).toBe(150 + 390 + 5 - 500);
-    expect(at(50, 390)).toBe(50 - 5 - 100);
-  });
-
-  it('shows the error’s end where both are taller than the room', () => {
-    expect(at(120, 450)).toBe(120 + 450 - 500);
-    expect(at(-200, 450)).toBe(-250);
   });
 });
 
