@@ -1,0 +1,76 @@
+# Needs ${ORIENT}, ${L}, ${LAND}, ${HELPER_URL}, ${METRO_URL}, ${EV}, ${NAME}, ${GUESTS}, ${OWNER_EMAIL}, ${OWNER_PASSWORD}, ${W1_EMAIL}, ${W1_PASSWORD}, ${W2_EMAIL}, ${W2_PASSWORD}, ${MGR_EMAIL}, ${MGR_PASSWORD}, ${MGR_NAME}; the harness supplies ${API_URL}.
+# sc-105569, sc-109776: as a service.work member (W1), a fresh table ${NAME} on Floor for ${EV}: the buttons per card, Decline with a blank reason refused, Keep it, a decline with its reason, Done on their own, then a close on another device arriving. L names the layout.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- runScript: { file: ../scripts/sc105569-prep.js }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.floor }, timeout: 30000 }
+- tapOn: { id: service.tab.floor }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- repeat:
+    while: { notVisible: { id: 'floor.row.${output.tbl}' } }
+    times: 20
+    commands:
+      - swipe: { start: '15%, 85%', end: '15%, 35%', duration: 400 }
+- scrollUntilVisible:
+    { element: { id: 'floor.row.${output.tbl}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${output.tbl}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: work-${L}-top
+- scrollUntilVisible: { element: { text: 'Speech at table' }, timeout: 15000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: work-${L}-cards
+- scrollUntilVisible:
+    { element: { text: 'A high chair' }, direction: UP, timeout: 15000, centerElement: true }
+- tapOn: { id: 'floor\.request\.decline\..*', below: { text: 'A high chair' }, index: 0 }
+- extendedWaitUntil: { visible: { id: 'floor\.request\.reason\..*' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: work-${L}-declining
+- tapOn: { id: 'floor\.request\.declineSend\..*' }
+- extendedWaitUntil: { visible: { text: '{{t:service.floor.requests.sayWhy}}' }, timeout: 10000 }
+- takeScreenshot: work-${L}-blank
+- tapOn: { id: 'floor\.request\.keep\..*' }
+- extendedWaitUntil: { notVisible: { id: 'floor\.request\.reason\..*' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: work-${L}-kept
+- scrollUntilVisible:
+    { element: { text: 'A high chair' }, direction: UP, timeout: 15000, centerElement: true }
+- tapOn: { id: 'floor\.request\.decline\..*', below: { text: 'A high chair' }, index: 0 }
+- tapOn: { id: 'floor\.request\.reason\..*' }
+- inputText: No high chair left anywhere in the hall tonight, so we offered a booster cushion and a spare seat beside the parents.
+- assertVisible: { id: floor.requests }
+- takeScreenshot: work-${L}-typed
+- tapOn: { id: 'floor\.request\.declineSend\..*' }
+- scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests }
+- assertVisible: { text: '.*No high chair left.*', below: { id: floor.requests.closed } }
+- takeScreenshot: work-${L}-afterDecline
+- scrollUntilVisible:
+    { element: { text: 'More napkins' }, direction: UP, timeout: 15000, centerElement: true }
+- tapOn: { id: 'floor\.request\.done\..*', below: { text: 'More napkins' }, index: 0 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
+- scrollUntilVisible: { element: { text: 'More napkins' }, timeout: 15000 }
+- assertVisible: { text: 'More napkins', below: { id: floor.requests.closed } }
+- takeScreenshot: work-${L}-afterDone
+- runScript:
+    file: ../scripts/sc105569-act.js
+    env:
+      WHO_EMAIL: '${MGR_EMAIL}'
+      WHO_PASSWORD: '${MGR_PASSWORD}'
+      WORDS: 'Extra bread'
+      ACT: done
+- scrollUntilVisible: { element: { text: '.*${MGR_NAME}.*' }, timeout: 15000 }
+- assertVisible: { text: '.*${MGR_NAME}.*' }
+- takeScreenshot: work-${L}-liveClosed
+- scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
+- scroll
+- assertVisible: { text: 'Extra bread', below: { id: floor.requests.closed } }
+- takeScreenshot: work-${L}-closedList

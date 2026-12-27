@@ -1,0 +1,20 @@
+# sc-72241: the app demo's data-and-control/audit-log?state=admin_sent_several&as=julien, for the pair beside the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=admin_sent_several&as=julien
+- extendedWaitUntil:
+    visible:
+      id: 'audit.enterprise.sent'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'audit.enterprise.sent'
+    direction: DOWN
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'audit.enterprise.sent'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: sc72241-demo-audit-sent_several

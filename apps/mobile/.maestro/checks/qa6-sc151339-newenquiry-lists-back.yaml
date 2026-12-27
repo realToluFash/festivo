@@ -1,0 +1,25 @@
+# sc-151339 (qa6), Android regression: New enquiry's Event type and Assigned to lists still close on Back, keeping the form.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: { id: 'enquiries.new' }
+- extendedWaitUntil: { visible: 'New enquiry', timeout: 15000 }
+- scrollUntilVisible: { element: { id: 'enquiry.form.type' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'enquiry.form.type' }
+- extendedWaitUntil: { visible: { id: 'enquiry.form.sheet.close' }, timeout: 10000 }
+- takeScreenshot: newenq-type-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'enquiry.form.sheet.close' }
+- assertVisible: { id: 'enquiry.form.type' }
+- takeScreenshot: newenq-type-after-back
+- scrollUntilVisible: { element: { id: 'enquiry.form.assigned' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'enquiry.form.assigned' }
+- extendedWaitUntil: { visible: { id: 'enquiry.form.sheet.close' }, timeout: 10000 }
+- takeScreenshot: newenq-assigned-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'enquiry.form.sheet.close' }
+- assertVisible: { id: 'enquiry.form.assigned' }
+- takeScreenshot: newenq-assigned-after-back

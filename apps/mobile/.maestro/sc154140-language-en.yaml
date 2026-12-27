@@ -1,0 +1,10 @@
+# sc-154140: with the language sheet open, choose English (tap at its row) and close the sheet. Screenshot: english.
+appId: host.exp.Exponent
+---
+- tapOn: '^English$'
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn: '(Done|Listo|OK|Concluído|Terminé|Feito|Concluir)'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: english

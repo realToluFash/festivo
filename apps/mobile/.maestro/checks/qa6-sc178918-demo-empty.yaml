@@ -1,0 +1,9 @@
+# sc-178918 (qa6): the design demo's assistant sheet before a question (state empty), for the pre pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant?state=empty
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: assistant.startAgain }
+- takeScreenshot: empty-demo

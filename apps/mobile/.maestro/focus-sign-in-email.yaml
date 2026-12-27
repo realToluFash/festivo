@@ -1,0 +1,20 @@
+# Focuses the sign-in email field without relaunching Expo Go, so the keyboard a
+# simulator shows can be read as it is now (keys off / keys on, sc-100501).
+appId: host.exp.Exponent
+---
+- runFlow: expo-go-menu.yaml
+- runFlow:
+    when:
+      visible:
+        id: 'welcome.email'
+    commands:
+      - tapOn:
+          id: 'welcome.email'
+- extendedWaitUntil:
+    visible:
+      id: 'signIn.email'
+    timeout: 60000
+- tapOn:
+    id: 'signIn.email'
+- waitForAnimationToEnd
+- takeScreenshot: focused-email

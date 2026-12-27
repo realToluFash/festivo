@@ -1,0 +1,52 @@
+# sc-3913: in ${ORIENT}, the event's Menu after a change asked guests again (top, then scrolled to the course rows and Who hasn't picked) beside the demo's menuChanged state, each scrolled the same way.
+# Pass METRO_URL, EVENT_ID (an event where a menu change asked guests again), ORIENT, ROT (the harness path `/portrait` or `/landscape`, agreeing with ORIENT; a landscape-native tablet needs it, sc-23471).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: ${ROT}
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=menu
+- extendedWaitUntil:
+    visible:
+      id: 'menu.changed'
+    timeout: 30000
+- assertVisible: 'Menu changed.*'
+- takeScreenshot: menuChanged-top-product
+- scroll
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: menuChanged-2-product
+- scroll
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: menuChanged-3-product
+- scroll
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: menuChanged-4-product
+- scrollUntilVisible:
+    element:
+      id: 'menu.whoHasnt'
+    centerElement: true
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: menuChanged-who-product
+- openLink: ${METRO_URL}/--/demo/menu-picks?state=menuChanged
+- extendedWaitUntil: { visible: { id: 'menu.changed' }, timeout: 30000 }
+- takeScreenshot: menuChanged-top-demo
+- scroll
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: menuChanged-2-demo
+- scroll
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: menuChanged-3-demo
+- scroll
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: menuChanged-4-demo
+- scrollUntilVisible:
+    element:
+      id: 'menu.whoHasnt'
+    centerElement: true
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: menuChanged-who-demo
+- setOrientation: PORTRAIT

@@ -1,0 +1,18 @@
+# sc-124562: the demo's previewFailed (band up, 74a-offline) and previewFailedNoBand (74a) in ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewFailed
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*We could not fill it in for.*'
+    timeout: 15000
+- takeScreenshot: messages-${LAYOUT}-previewFailed-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewFailedNoBand
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '.*We could not fill it in for.*'
+    timeout: 15000
+- takeScreenshot: messages-${LAYOUT}-previewFailedNoBand-demo

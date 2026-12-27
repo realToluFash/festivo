@@ -1,0 +1,24 @@
+# sc-198028: the phone Staff fixed controls at events/${EVENT}?area=staff: Assistant opens its sheet, the bell opens notifications, Back opens the same event's Overview.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil: { visible: { id: 'events.area.staff' }, timeout: 30000 }
+- tapOn: { id: 'assistant.button' }
+- extendedWaitUntil: { visible: { id: 'assistant.sheet' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: sc198028-assistant
+- tapOn: { id: 'assistant.close' }
+- extendedWaitUntil: { notVisible: { id: 'assistant.sheet' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'frame.bell' }, timeout: 15000 }
+- tapOn: { id: 'frame.bell' }
+- extendedWaitUntil: { visible: { id: 'notifications' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: sc198028-bell
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil: { visible: { id: 'events.area.staff' }, timeout: 30000 }
+- tapOn: { id: 'frame.back' }
+- extendedWaitUntil: { notVisible: { id: 'events.area.staff' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'assistant.button' }
+- takeScreenshot: sc198028-back-overview

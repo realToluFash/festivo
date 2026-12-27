@@ -1,0 +1,46 @@
+# sc-136424: on Account › Phone numbers, adds an unverified number and sends its code, then presses Paste code once with 'Your Soirely code is 482-913' already on the simulator's clipboard (put it there with pbcopy on the Mac, then xcrun simctl pbsync host <device>). The field holds 482913, no Nothing to paste line, nothing verified. Leaves the Verify sheet open. Shots: verify-open, found.
+appId: host.exp.Exponent
+---
+- evalScript: '${output.tail = String(Date.now()).slice(-6)}'
+- evalScript: "${output.row = '.*' + output.tail.split('').join(' ?') + '.*'}"
+- openLink: ${METRO_URL}/--/settings/account
+- extendedWaitUntil:
+    visible: '{{t:account.title}}'
+    timeout: 30000
+- runFlow:
+    file: ../scroll-tap.yaml
+    env:
+      ID: 'account.phone.add'
+- extendedWaitUntil:
+    visible:
+      id: 'account.phone.add.number'
+    timeout: 15000
+- tapOn:
+    id: 'account.phone.add.number'
+- inputText: '7400${output.tail}'
+- tapOn:
+    id: 'account.phone.add.submit'
+- scrollUntilVisible:
+    element:
+      text: ${output.row}
+    timeout: 15000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    text: ${output.row}
+- runFlow:
+    file: ../scroll-tap.yaml
+    env:
+      ID: 'account\..+\.send'
+- extendedWaitUntil:
+    visible:
+      id: 'account.verify.code'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: verify-open
+- tapOn: { id: 'pasteCode' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 3000, optional: true }
+- takeScreenshot: found
+- assertNotVisible: { id: 'pasteCode.nothing' }
+- assertVisible: { text: '.*4 ?8 ?2 ?9 ?1 ?3.*' }

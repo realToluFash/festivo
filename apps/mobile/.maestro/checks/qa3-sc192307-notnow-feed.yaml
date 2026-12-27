@@ -1,0 +1,18 @@
+# Not now closes the bell's push card with no system alert (sc-192307 regression). Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk.notNow
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: b307-feed-with-card
+- tapOn:
+    id: notifications.pushAsk.notNow
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: b307-feed-after-not-now
+- assertNotVisible: 'Allow'
+- assertNotVisible:
+    id: notifications.pushAsk

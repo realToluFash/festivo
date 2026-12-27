@@ -1,0 +1,24 @@
+# sc-163056: an event's Automatic messages in French, then Before you come's turn-off question with its count of coming guests. ${EV} is a live event, ${ORIENT} the orientation.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.beforeYouCome'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: card
+- tapOn:
+    id: 'auto.switch.beforeYouCome'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Désactiver.*'
+    timeout: 10000
+- takeScreenshot: turn-off

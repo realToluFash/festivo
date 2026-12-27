@@ -1,0 +1,14 @@
+# Release build: signs in as EMAIL with PASSWORD, then relaunches with notifications unset and waits for Home, so only the app's own asked-once mark decides what the bell shows. sc-110164.
+# A plain launchApp grants every permission on Android, so the relaunch names `unset`.
+# Confirm on Android: adb shell dumpsys package com.soirely.app | grep POST_NOTIFICATIONS shows granted=false.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- launchApp:
+    appId: com.soirely.app
+    permissions:
+      notifications: unset
+- extendedWaitUntil:
+    visible:
+      id: 'home.openSettings'
+    timeout: 60000

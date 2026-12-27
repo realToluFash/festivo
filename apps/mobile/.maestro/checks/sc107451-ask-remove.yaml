@@ -1,0 +1,48 @@
+# sc-107451: Remove asks first, or is refused while Required sign-on is on.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      text: '{{t:sso.title}}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sso.remove
+    direction: DOWN
+- tapOn:
+    id: sso.remove
+- runFlow:
+    when:
+      visible:
+        id: sso.remove.confirm
+    commands:
+      - assertVisible:
+          id: sso.remove.keep
+- runFlow:
+    when:
+      notVisible:
+        id: sso.remove.confirm
+    commands:
+      - assertVisible:
+          id: sso.refused.removeRequired
+- waitForAnimationToEnd
+- takeScreenshot: ask-remove
+- swipe:
+    start: 50%, 70%
+    end: 50%, 35%
+- runFlow:
+    when:
+      visible:
+        id: sso.remove.confirm
+    commands:
+      - assertVisible:
+          id: sso.remove.keep
+- runFlow:
+    when:
+      notVisible:
+        id: sso.remove.confirm
+    commands:
+      - assertVisible:
+          id: sso.refused.removeRequired
+- takeScreenshot: ask-remove-scrolled

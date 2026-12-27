@@ -1,0 +1,18 @@
+# sc-59384: on ${EVENT_ID}, open the run-out panel from the alert's Choose, wait for the connection to go (the tester stops the stack), then tap Serve ${WITH}: refused on the device, nothing kept. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${WITH}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'going.choose.*' }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: going-${L}-runOutOffline-before-product
+- extendedWaitUntil: { visible: { text: 'No connection.*' }, timeout: 240000 }
+- extendedWaitUntil: { visible: { id: 'runOut.bulk.${WITH}' }, timeout: 5000 }
+- tapOn: { id: 'runOut.bulk.${WITH}', waitToSettleTimeoutMs: 3000 }
+- extendedWaitUntil: { visible: { text: 'Needs a connection.*' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: going-${L}-runOutOffline-product

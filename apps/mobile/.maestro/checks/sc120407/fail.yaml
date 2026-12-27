@@ -1,0 +1,78 @@
+# sc-120407: the API paused, tap ${OPENER}, then the API killed: the failed Ask with Try again; Try again with the API paused closes it and the opener checks; the API back, the Ask lands whole. Then the failed Ask's way back closes it with no check.
+appId: host.exp.Exponent
+---
+- runFlow: nav.yaml
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=paused'
+- tapOn: { id: '${OPENER}' }
+- evalScript: ${(function(){var t=Date.now()+600;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=checking'
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=stopped'
+- extendedWaitUntil: { visible: { id: '${TRY}' }, timeout: 30000 }
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=failed-first'
+- evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=failed-settled'
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=up'
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=paused'
+- tapOn: { id: '${TRY}' }
+- evalScript: ${(function(){var t=Date.now()+500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=retry-checking'
+- assertNotVisible: { id: '${TRY}' }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=up'
+- extendedWaitUntil: { visible: { id: '${KEEP}' }, timeout: 20000 }
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=retry-ask-first'
+- evalScript: ${(function(){var t=Date.now()+1200;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=retry-ask-settled'
+- tapOn: { id: '${KEEP}' }
+- evalScript: ${(function(){var t=Date.now()+800;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=stopped'
+- tapOn: { id: '${OPENER}' }
+- extendedWaitUntil: { visible: { id: '${TRY}' }, timeout: 30000 }
+- tapOn: { id: '${KEEP}' }
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=up'
+- evalScript: ${(function(){var t=Date.now()+3000;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=way-back'
+- assertNotVisible: { id: '${TRY}' }
+- assertNotVisible: { id: '${KEEP}' }

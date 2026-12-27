@@ -1,0 +1,35 @@
+# sc-110934: event ${B} opened by a link over floor-table on ${A}; ‹ reads that screen's title (.*Table 1) and goes back to it as left.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${A}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'floor.list'
+    timeout: 30000
+- tapOn:
+    id: 'floor.row.Table 1'
+- extendedWaitUntil:
+    visible:
+      id: floor.table
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: floor-table-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: floor-table-over
+- assertVisible:
+    id: frame.back
+    text: '.*Table 1'
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: 'floor.table'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: floor-table-back

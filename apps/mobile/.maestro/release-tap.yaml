@@ -1,0 +1,6 @@
+# Taps ${ID} in the release build without relaunching it.
+appId: com.soirely.app
+---
+- tapOn:
+    id: '${ID}'
+- takeScreenshot: tapped

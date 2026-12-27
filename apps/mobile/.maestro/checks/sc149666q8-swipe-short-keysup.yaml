@@ -1,0 +1,69 @@
+# sc-149666 retest: step 2 from the switcher, keys up, a short swipe up that stays inside the card on the country list must not ask Discard this organisation?.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- tapOn:
+    id: 'tab-today|frame.home'
+    optional: true
+- tapOn:
+    id: 'frame.organisation|home.switchOrganisation'
+- extendedWaitUntil:
+    visible:
+      id: 'switcher.heading'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: 'switcher.tile.create'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'switcher.tile.create'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.name'
+- inputText: Swiped
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.search'
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: 'createWalk.search'
+- inputText: N
+- waitForAnimationToEnd:
+    timeout: 3000
+- eraseText: 5
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: 'createWalk.countries'
+- takeScreenshot: before-swipe
+- swipe:
+    start: '65%, 52%'
+    end: '65%, 42%'
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: 'createWalk.countries'
+- takeScreenshot: after-up
+- assertNotVisible:
+    id: 'createWalk.discard'
+- swipe:
+    from:
+      id: 'createWalk.countries'
+    direction: DOWN
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: 'createWalk.countries'
+- takeScreenshot: after-down
+- assertNotVisible:
+    id: 'createWalk.discard'

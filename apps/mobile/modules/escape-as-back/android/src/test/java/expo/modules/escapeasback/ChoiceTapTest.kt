@@ -1,0 +1,76 @@
+package expo.modules.escapeasback
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ChoiceTapTest {
+  private val tap = ChoiceTap(slop = 8f)
+
+  private fun press(
+    onChoice: Boolean = true,
+    asks: Boolean = true,
+    path: List<Pair<Float, Float>> = emptyList(),
+    lift: Pair<Float, Float> = 100f to 200f,
+    liftOnChoice: Boolean = onChoice,
+  ): Boolean {
+    tap.down(100f, 200f, onChoice, asks)
+    path.forEach { (x, y) -> tap.moved(x, y) }
+    return tap.up(lift.first, lift.second, liftOnChoice, asks)
+  }
+
+  @Test
+  fun `knows a tap on a choice where the screen asks`() {
+    assertTrue(press())
+  }
+
+  @Test
+  fun `knows a tap that wobbles within the slop`() {
+    assertTrue(press(path = listOf(104f to 203f), lift = 103f to 205f))
+  }
+
+  @Test
+  fun `is no tap on anything that carries no choice mark`() {
+    assertFalse(press(onChoice = false))
+  }
+
+  @Test
+  fun `is no tap for a drag across the choices`() {
+    assertFalse(press(path = listOf(100f to 230f, 100f to 280f), lift = 100f to 300f))
+  }
+
+  @Test
+  fun `is no tap for a drag that comes back to where it went down`() {
+    assertFalse(press(path = listOf(100f to 260f), lift = 100f to 201f))
+  }
+
+  @Test
+  fun `is no tap for a drag, nor the edge swipe after it`() {
+    assertFalse(press(path = listOf(100f to 260f), lift = 100f to 300f))
+    tap.drop()
+    assertFalse(tap.up(0f, 400f, onChoice = false, asks = true))
+  }
+
+  @Test
+  fun `is no tap when the touch is cancelled or a second pointer comes down`() {
+    tap.down(100f, 200f, onChoice = true, asks = true)
+    tap.drop()
+    assertFalse(tap.up(100f, 200f, onChoice = true, asks = true))
+  }
+
+  @Test
+  fun `is no tap when the lift lands off the choice`() {
+    assertFalse(press(liftOnChoice = false))
+  }
+
+  @Test
+  fun `does nothing where the screen does not ask`() {
+    assertFalse(press(asks = false))
+  }
+
+  @Test
+  fun `forgets a choice once the tap is done`() {
+    assertTrue(press())
+    assertFalse(tap.up(100f, 200f, onChoice = true, asks = true))
+  }
+}

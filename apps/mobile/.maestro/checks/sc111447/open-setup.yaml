@@ -1,0 +1,43 @@
+# sc-111447 (from sc-20208, the field left where a scroll first shows it): Settings > Security > Two-factor authentication > Turn on, through Confirm it's you when asked, to the setup step's code field.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/security
+- extendedWaitUntil:
+    visible:
+      id: 'security.password'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'security.authenticator'
+    direction: DOWN
+    timeout: 30000
+- scroll
+- tapOn:
+    id: 'security.authenticator'
+- runFlow:
+    when:
+      visible:
+        id: 'security.step'
+    commands:
+      - tapOn:
+          id: 'security.step'
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: 'security.confirm.password'
+    commands:
+      - tapOn:
+          id: 'security.confirm.password'
+      - inputText: ${PASSWORD}
+      - tapOn:
+          id: 'security.confirm.continue'
+- extendedWaitUntil:
+    visible:
+      id: 'security.setup.key'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'security.setup.code'
+    direction: DOWN
+    timeout: 15000

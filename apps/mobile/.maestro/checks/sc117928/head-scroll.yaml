@@ -1,0 +1,27 @@
+# sc-117928: one message of ${EV} (${MSG}) opened from the list, scrolled into view; its head must read ${HEAD} (a whole-text regex). Screenshot head-${LAYOUT}-${NAME}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${MSG}'
+    direction: DOWN
+    visibilityPercentage: 100
+    centerElement: true
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      text: '${HEAD}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: head-${LAYOUT}-${NAME}

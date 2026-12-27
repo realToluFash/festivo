@@ -1,0 +1,24 @@
+{
+    "markets": [
+        {
+            "name": "North America",
+            "utility": 0.0034,
+            "marketing": 0.025,
+            "countries": ["US", "CA"]
+        },
+        { "name": "Germany", "utility": 0.07, "marketing": 0.1365, "countries": ["DE"] },
+        {
+            "name": "Rest of Western Europe",
+            "utility": 0.03,
+            "marketing": 0.0592,
+            "countries": ["IE", "IT", "NL"]
+        },
+        {
+            "name": "Rest of Asia Pacific",
+            "utility": 0.0113,
+            "marketing": 0.0842,
+            "countries": ["AU", "JP"]
+        },
+        { "name": "Other", "utility": 0.01, "marketing": 0.06 }
+    ]
+}

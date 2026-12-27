@@ -1,0 +1,183 @@
+{
+    "organisation": {
+        "organisation": {
+            "id": "019a0f3e-7c2b-7d41-9a55-2f8e6b1c4d70",
+            "name": "Ìrè Events"
+        },
+        "staff": "Ana Lima"
+    },
+    "subscription": {
+        "plan": "enterprise",
+        "status": "active",
+        "plansVersion": {
+            "name": "2026-10-19",
+            "effectiveFrom": "2026-10-19T00:00:00+00:00"
+        },
+        "interval": "month",
+        "periodStart": "2026-11-14T00:00:00+00:00",
+        "periodEnd": "2026-12-14T00:00:00+00:00",
+        "source": "paddle",
+        "timeZone": "Africa/Lagos",
+        "history": [
+            {
+                "id": "019ad8a1-0b6e-7f22-8c11-5e4b3a2d1c09",
+                "at": "2026-12-01T10:42:00+00:00",
+                "kind": "catalogue_version",
+                "from": "2026-09-01",
+                "to": "2026-10-19",
+                "agent": {
+                    "name": "Ada Okafor",
+                    "reason": "Customer asked for the new email allowance, ticket 4127"
+                }
+            }
+        ],
+        "trial": {
+            "state": "paid",
+            "endsAt": null,
+            "extendedDays": 0,
+            "canExtend": false,
+            "days": 30,
+            "extensionDays": 30
+        }
+    },
+    "account": {
+        "currency": "USD",
+        "contactEmail": "finance@ire.events",
+        "organisations": [
+            {
+                "id": "019a0f3e-7c2b-7d41-9a55-2f8e6b1c4d70",
+                "name": "Ìrè Events"
+            }
+        ]
+    },
+    "rail": {
+        "source": "paddle",
+        "customerRef": "ctm_01jd8w2q4m7c9x1fz6tb3k5n8r",
+        "subscriptionRef": "sub_01jd8w5t0a2e4g6j8m1p3r5t7v",
+        "paddleUrl": "https://sandbox-vendors.paddle.com/subscriptions-v2/sub_01jd8w5t0a2e4g6j8m1p3r5t7v"
+    },
+    "invoices": {
+        "timeZone": "Africa/Lagos",
+        "invoices": [
+            {
+                "id": "019a4c2e-1d3f-7a80-b6c4-8e2f0a9d7b31",
+                "number": "2026-10-0291",
+                "issuedAt": "2026-10-14T00:00:00+00:00",
+                "total": {
+                    "amount": 24900,
+                    "currency": "USD"
+                },
+                "status": "paid",
+                "refunded": 0,
+                "refund": null,
+                "cancellationId": null,
+                "notice": null
+            },
+            {
+                "id": "019a4c2e-1d3f-7a80-b6c4-8e2f0a9d7b32",
+                "number": "2026-11-0318",
+                "issuedAt": "2026-11-14T00:00:00+00:00",
+                "total": {
+                    "amount": 6000,
+                    "currency": "USD"
+                },
+                "status": "paid",
+                "refunded": 2500,
+                "refund": {
+                    "id": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5a17",
+                    "status": "requested",
+                    "amount": 3500
+                },
+                "cancellationId": null,
+                "notice": null
+            }
+        ],
+        "refundAtOnceUpTo": [{ "currency": "USD", "amount": 10000 }],
+        "refundApprovalAboveUsd": 10000,
+        "refundRateDay": "2026-12-11",
+        "awaitingRefunds": [
+            {
+                "id": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5a18",
+                "invoiceId": "019a4c2e-1d3f-7a80-b6c4-8e2f0a9d7b31",
+                "number": "2026-10-0291",
+                "amount": 24900,
+                "currency": "USD",
+                "usdCents": null,
+                "rateDay": null,
+                "askedBy": "Ana Lima",
+                "askedAt": "2026-12-11T10:00:00+00:00",
+                "reason": "October billed after they asked to pause, ticket 4255",
+                "mine": true
+            }
+        ]
+    },
+    "usage": {
+        "timeZone": "Africa/Lagos",
+        "current": {
+            "start": "2026-11-14T00:00:00+00:00",
+            "end": "2026-12-14T00:00:00+00:00"
+        },
+        "last": {
+            "start": "2026-10-14T00:00:00+00:00",
+            "end": "2026-11-14T00:00:00+00:00"
+        },
+        "kinds": [
+            {
+                "kind": "storage_bytes",
+                "now": 18400000000,
+                "nowLimit": 100000000000,
+                "last": 17100000000,
+                "lastLimit": 100000000000
+            }
+        ]
+    },
+    "credits": {
+        "balance": 96,
+        "timeZone": "Africa/Lagos",
+        "approvalAbove": 10000,
+        "lines": [
+            {
+                "key": "used:whatsapp:2026-12-09",
+                "kind": "used",
+                "credits": -624,
+                "at": "2026-12-09T17:02:00+00:00",
+                "channel": "whatsapp",
+                "units": 312,
+                "creditBack": { "used": 624, "returned": 100, "left": 524 },
+                "corrects": null
+            },
+            {
+                "key": "0193b3f2-8c1e-7a10-9d2e-5f7a8b9c0d1e",
+                "kind": "refunded",
+                "credits": 100,
+                "at": "2026-12-10T08:15:00+00:00",
+                "channel": null,
+                "units": null,
+                "creditBack": null,
+                "corrects": { "channel": "whatsapp", "date": "2026-12-09", "units": 312 }
+            }
+        ],
+        "awaiting": [
+            {
+                "id": "0193b3f2-8c1e-7a10-9d2e-5f7a8b9c0d2f",
+                "kind": "credit_back",
+                "credits": 15000,
+                "line": { "channel": "whatsapp", "date": "2026-12-09", "units": 312 },
+                "askedBy": "Ada Okafor",
+                "askedAt": "2026-12-11T09:14:00+00:00",
+                "reason": "200 messages failed with WhatsApp error 131026 on 9 Dec, ticket 4260",
+                "mine": false
+            }
+        ]
+    },
+    "held": {
+        "held": [
+            {
+                "eventId": "019b1e2f-3a4b-7c5d-8e6f-7a8b9c0d1e2f",
+                "event": "Ìrè Events end of year party",
+                "channel": "whatsapp",
+                "count": 14
+            }
+        ]
+    }
+}

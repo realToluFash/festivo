@@ -1,0 +1,34 @@
+# sc-4329: the Automatic messages card while its query is unanswered (run with QA_API_URL on qa-slow-proxy delaying automatic-messages), then the demo's loading state, at ${ORIENT}; shots tagged ${LAYOUT}. ${EV} is a live event.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- takeScreenshot: messages-${LAYOUT}-loading-product
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.loading'
+    timeout: 15000
+- takeScreenshot: card-${LAYOUT}-loading-product
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=loading
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'auto.loading'
+    timeout: 15000
+- takeScreenshot: card-${LAYOUT}-loading-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=bycEmailOnly
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'auto.card'
+    timeout: 15000
+- takeScreenshot: card-${LAYOUT}-loaded-demo

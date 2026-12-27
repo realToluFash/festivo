@@ -1,0 +1,68 @@
+# sc-138190 (qa3, r6): read the briefing card and every roster row, sending nothing
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: staff.roster
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: briefing.card
+    direction: UP
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: briefing.card
+    timeout: 10000
+- takeScreenshot: r6-${TAG}-card
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'staff\.(row|briefing)\..+'
+    timeout: 10000
+- takeScreenshot: r6-${TAG}-rows1
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'staff\.(row|briefing)\..+'
+    timeout: 10000
+- takeScreenshot: r6-${TAG}-rows2
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'staff\.(row|briefing)\..+'
+    timeout: 10000
+- takeScreenshot: r6-${TAG}-rows3
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'staff\.(row|briefing)\..+'
+    timeout: 10000
+- takeScreenshot: r6-${TAG}-rows4
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'staff\.(row|briefing)\..+'
+    timeout: 10000
+- takeScreenshot: r6-${TAG}-rows5
