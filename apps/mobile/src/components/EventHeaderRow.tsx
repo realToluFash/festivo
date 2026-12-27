@@ -80,6 +80,7 @@ export function EventHeaderRow({
               back={shortBack}
               cap={cap}
               besideShown={false}
+              focusable={false}
               testID="frame.back.measure"
               fullSize
             />
@@ -123,12 +124,14 @@ export function FrameBack({
   besideShown,
   testID = 'frame.back',
   fullSize = false,
+  focusable,
 }: {
   back: FrameBackProps;
   cap: number | null;
   besideShown: boolean;
   testID?: string;
   fullSize?: boolean;
+  focusable?: boolean;
 }) {
   return (
     <TitleCap.Provider value={cap}>
@@ -140,6 +143,7 @@ export function FrameBack({
           fullSize={fullSize}
           onPress={back.onPress}
           besideShown={besideShown}
+          focusable={focusable}
           testID={testID}
         />
       ) : (
@@ -148,6 +152,7 @@ export function FrameBack({
           onPress={back.onPress}
           off={back.off}
           besideShown={besideShown}
+          focusable={focusable}
           testID={testID}
         />
       )}
