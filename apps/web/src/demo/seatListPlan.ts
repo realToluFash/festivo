@@ -311,7 +311,6 @@ export function seatedFromList(
   return { plan: next, tray: trayAfter(tray, plan, next), moves };
 }
 
-/** The marks of an open Auto-seat proposal, back on the chairs that are free again. */
 function proposedAgain(plan: Plan, was: Plan): Plan {
   return withChairs(
     plan,
@@ -391,7 +390,6 @@ export function listUndone(
   return { plan, tray: trayAfter(saved.tray, saved.plan, plan), back: back.length, stays };
 }
 
-/** The notes and needs the result would break, in Seating's own words, only where this list moved someone. */
 export function brokenByList(
   after: Plan,
   check: Check,
@@ -460,7 +458,6 @@ export function choicesKept(choices: Choices, before: ListWorld, after: ListWorl
   };
 }
 
-/** What changed since the review that this list touches; nothing here means the save still fits. */
 export function planChanges(
   read: ListRead,
   before: Check,
