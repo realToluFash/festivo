@@ -164,7 +164,7 @@ export function Pill({
   /** The padding at its left and right, instead of its shape's own. */
   sides?: number;
   /** False for one drawn unseen, which a keyboard's Tab must pass by (sc-213938). */
-  focusable?: boolean;
+  focusable?: boolean | undefined;
   accessibilityLabel?: string;
   testID?: string;
   ref?: Ref<ViewInstance> | undefined;
@@ -415,6 +415,7 @@ export function Back({
   onPress,
   off = false,
   besideShown = false,
+  focusable,
   nativeID,
   testID,
 }: {
@@ -422,6 +423,7 @@ export function Back({
   onPress: () => void;
   off?: boolean | undefined;
   besideShown?: boolean;
+  focusable?: boolean | undefined;
   nativeID?: string | undefined;
   testID?: string;
 }) {
@@ -443,6 +445,7 @@ export function Back({
         onLayout={word.onLayout}
         off={off}
         nativeID={nativeID}
+        focusable={focusable}
         testID={testID}
       />
     </>
@@ -457,6 +460,7 @@ export function NameOrBack({
   off,
   fullSize = false,
   besideShown = false,
+  focusable,
   testID,
 }: {
   place: string | null;
@@ -465,6 +469,7 @@ export function NameOrBack({
   off?: boolean | undefined;
   fullSize?: boolean;
   besideShown?: boolean;
+  focusable?: boolean | undefined;
   testID?: string;
 }) {
   const { t } = useTranslation();
@@ -488,6 +493,7 @@ export function NameOrBack({
         size={shown || fullSize ? back.full : short.size}
         onPress={onPress}
         onLayout={shown ? name.onLayout : fullSize ? undefined : short.onLayout}
+        focusable={focusable}
         testID={testID}
       />
     </>
@@ -503,6 +509,7 @@ export function BackPill({
   onPress,
   onLayout,
   off = false,
+  focusable = true,
   nativeID,
   testID,
 }: {
@@ -513,6 +520,8 @@ export function BackPill({
   onPress: () => void;
   onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
   off?: boolean | undefined;
+  /** False for one drawn unseen, as `Pill`'s. */
+  focusable?: boolean | undefined;
   nativeID?: string | undefined;
   testID?: string | undefined;
 }) {
@@ -525,6 +534,8 @@ export function BackPill({
       onLayout={onLayout}
       disabled={off}
       style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityLabel={heard ?? t('frame.backTo', { place })}
       accessibilityState={{ disabled: off }}
