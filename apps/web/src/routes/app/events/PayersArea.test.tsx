@@ -5,8 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../../../config.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 import { apportion, checkPercents, percentOf } from './payersArea.ts';
+
+const PAYERS_CSS = stylesheet(import.meta.dirname, 'payers.css');
+const DEMO_CSS = stylesheet(`${import.meta.dirname}/../../../demo`, 'payers.css');
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
@@ -290,6 +294,40 @@ describe('Who is paying (sc-91)', () => {
     const funmi = screen.getByRole('region', { name: 'Aunt Funmi' });
     expect(within(funmi).getByText('Nothing still to come')).toBeTruthy();
     expect(within(funmi).getByText('Replies do not change this.')).toBeTruthy();
+  });
+
+  it.each([
+    ['.bt-row', 'flex-wrap: wrap;'],
+    ['.bt-row > .desk-row-words', 'flex: 1 1 6rem;'],
+    ['.bt-row > .bt-amount', 'white-space: normal;'],
+    ['.ev-left .bt-row > .bt-amount', 'padding-inline-end: calc(17px + var(--spaceLg));'],
+    [
+      '.ev-left .bt-row > .bt-amount + .desk-chevron',
+      'margin-inline-start: calc(-17px - var(--spaceLg));',
+    ],
+  ])('%s gives a wide amount its own line, as the demo does (sc-212727)', (selector, line) => {
+    const product = cssRule(`.py-columns ${selector}`, PAYERS_CSS).trim();
+    const drawn = selector.startsWith('.ev-left')
+      ? `.bud ${selector}`
+      : `.bud :is(.ev-left, .py-pane) ${selector}`;
+
+    expect(product).toContain(line);
+    expect(product).toBe(cssRule(drawn, DEMO_CSS).trim());
+  });
+
+  it('holds every row and the pane inside the columns whose amounts wrap (sc-212727)', async () => {
+    signedIn();
+    serve({});
+
+    const row = await screen.findByRole('button', { name: /Mr and Mrs Obi/u });
+    expect(row.matches('.py-columns .ev-left .bt-row')).toBe(true);
+    expect(row.querySelector(':scope > .bt-amount + .desk-chevron')).not.toBeNull();
+    const pane = screen.getByRole('region', { name: 'Mr and Mrs Obi' });
+    const amounts = [...pane.querySelectorAll('.bt-amount')];
+    expect(amounts).toHaveLength(5);
+    for (const amount of amounts) {
+      expect(amount.matches('.py-columns .bt-row > .desk-row-words + .bt-amount')).toBe(true);
+    }
   });
 
   it('shows the share alone where nothing can be paid', async () => {
