@@ -7,7 +7,7 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Helper } from '../coverEditor/CoverEditorKit.tsx';
-import { Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { Words, useMarkSize, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import {
   Box,
   Card,
@@ -182,10 +182,10 @@ function useSaid({ one, count, source }: RowProps): string {
     .join('. ');
 }
 
-function PlacesPill({ places }: { places: number }) {
+function PlacesPill({ places, under = false }: { places: number; under?: boolean }) {
   return (
     <View
-      style={styles.placesPill}
+      style={[styles.placesPill, under && styles.placesUnder]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -201,6 +201,7 @@ function ShutRow({ heading, ...props }: RowProps & { heading: RefObject<TextHand
   const { row } = one;
   const said = useSaid(props);
   const chevron = useMarkSize(18);
+  const stacked = useStacked();
 
   return (
     <Pressable
@@ -214,8 +215,9 @@ function ShutRow({ heading, ...props }: RowProps & { heading: RefObject<TextHand
     >
       <View style={styles.grow}>
         <Contact row={row} source={source} />
+        {stacked && row.places > 0 && <PlacesPill places={row.places} under />}
       </View>
-      {row.places > 0 && <PlacesPill places={row.places} />}
+      {!stacked && row.places > 0 && <PlacesPill places={row.places} />}
       <Glyph name="down" size={chevron} ink={tokens.colorInkTertiary} weight={2.2} />
     </Pressable>
   );
@@ -305,6 +307,8 @@ function FrozenRow(props: RowProps) {
   const { one, source } = props;
   const { row, match } = one;
   const said = useSaid(props);
+  const stacked = useStacked();
+  const pilled = match == null && row.places > 0;
 
   return (
     <View style={match == null ? styles.shut : styles.frozenMatch}>
@@ -315,8 +319,9 @@ function FrozenRow(props: RowProps) {
       )}
       <View style={match == null && styles.grow} accessible accessibilityLabel={said}>
         <Contact row={row} source={source} />
+        {stacked && pilled && <PlacesPill places={row.places} under />}
       </View>
-      {match == null && row.places > 0 && <PlacesPill places={row.places} />}
+      {!stacked && pilled && <PlacesPill places={row.places} />}
       {match != null && (
         <View style={styles.frozenEntries}>
           <OnTheList match={match} />
@@ -513,6 +518,7 @@ const styles = StyleSheet.create({
     borderColor: QUIET,
     borderRadius: 12,
   },
+  placesUnder: { alignSelf: 'flex-start', marginTop: 6 },
   open: { paddingHorizontal: 15, paddingTop: 2, paddingBottom: 15 },
   heading: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
   headingWords: {
