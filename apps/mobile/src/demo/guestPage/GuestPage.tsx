@@ -16,9 +16,10 @@ import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { PillWords, WideButton } from '../addingGuests/AddingGuestsParts.tsx';
+import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
 import type { OpenGuest } from '../guestList/GuestListScreen.tsx';
 import { AllergyChip, Avatar, ReplyMark } from '../guestList/GuestListParts.tsx';
+import { PillWords } from '../overviewStages/StageMarks.tsx';
 import { PageCard, markOf } from './GuestPageCards.tsx';
 import { PaneBar } from './GuestPageMenu.tsx';
 import {

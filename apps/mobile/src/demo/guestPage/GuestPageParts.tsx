@@ -14,11 +14,11 @@ import { CappedWholeWords } from '../../components/Title.tsx';
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { atAccessibilitySizes, dotKept, titleSize } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { PillWords } from '../addingGuests/AddingGuestsParts.tsx';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import {
   Chevron,
   Mark,
+  PillWords,
   type StageGlyph,
   Tile,
   Words,

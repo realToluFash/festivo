@@ -12,10 +12,9 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { PillWords } from '../addingGuests/AddingGuestsParts.tsx';
 import { AllergyChip, LOOK, ReplyMark } from '../guestList/GuestListParts.tsx';
 import type { Standing as Mark } from '../guestList/guestListRules.ts';
-import { Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { PillWords, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
 import {
   CARD_SIDE,
   Card,
