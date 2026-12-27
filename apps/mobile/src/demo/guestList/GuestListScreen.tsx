@@ -126,10 +126,11 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
   });
   const [read, setRead] = useState(start.read);
   const [refreshing, setRefreshing] = useState(start.refreshing);
-  const [changedFailed, setChangedFailed] = useState(start.changedFails);
+  const [changed, setChanged] = useState({ fails: start.changedFails, reading: false });
   const [returned, setReturned] = useState<Returned | null>(null);
   const title = useRef<TextHandle>(null);
   const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const changedAnswer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ask = useCallback((then?: () => void) => {
     if (answer.current != null) clearTimeout(answer.current);
     answer.current = setTimeout(() => {
@@ -148,9 +149,18 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
     else setRead('loading');
     ask(() => moveScreenReaderFocus(title.current));
   };
+  const askChangedAgain = () => {
+    const fails = changed.fails - 1;
+    setChanged({ ...changed, reading: true });
+    changedAnswer.current = setTimeout(() => {
+      setChanged({ fails, reading: false });
+      if (fails === 0) moveScreenReaderFocus(title.current);
+    }, ANSWERS_MS);
+  };
   useEffect(
     () => () => {
       if (answer.current != null) clearTimeout(answer.current);
+      if (changedAnswer.current != null) clearTimeout(changedAnswer.current);
     },
     [],
   );
@@ -206,7 +216,8 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
     return () => back.remove();
   }, [inHand, close]);
   const choose = (next: Choice) => {
-    setChangedFailed(false);
+    if (changedAnswer.current != null) clearTimeout(changedAnswer.current);
+    setChanged({ fails: 0, reading: false });
     setChoice(next);
     narrow();
   };
@@ -231,7 +242,7 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
     pull,
     titleRef: title,
     returned,
-    onChangedAgain: changedFailed ? () => choose('changed') : null,
+    onChangedAgain: changed.fails > 0 && !changed.reading ? askChangedAgain : null,
     onTyped: (next: string) => {
       setTyped(next);
       narrow();

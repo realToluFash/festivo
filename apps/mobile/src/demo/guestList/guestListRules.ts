@@ -296,6 +296,7 @@ export const STATE_KEYS = [
   'refreshing',
   'readFailed',
   'changedFailed',
+  'changedFailedTwice',
   'view',
   'large',
   'largeLater',
@@ -326,7 +327,8 @@ export interface Start {
   allInvited: boolean;
   read: Read;
   refreshing: boolean;
-  changedFails: boolean;
+  /** How many reads of what changed fail, the one already made included. */
+  changedFails: number;
   offlineAsOf: string | null;
   menuOpen: boolean;
   at: string | null;
@@ -346,7 +348,7 @@ const START: Start = {
   allInvited: false,
   read: 'read',
   refreshing: false,
-  changedFails: false,
+  changedFails: 0,
   offlineAsOf: null,
   menuOpen: false,
   at: null,
@@ -381,7 +383,8 @@ export const STARTS: Record<StateKey, Start> = {
   loading: { ...START, read: 'loading' },
   refreshing: { ...START, refreshing: true },
   readFailed: { ...START, read: 'failed' },
-  changedFailed: { ...START, changedFails: true },
+  changedFailed: { ...START, changedFails: 1 },
+  changedFailedTwice: { ...START, changedFails: 2 },
   view: { ...START, member: 'viewer' },
   large: { ...START, largerText: true },
   largeLater: { ...START, largerText: true, at: 'Kelechi Nwosu', opened: ['Kelechi Nwosu'] },

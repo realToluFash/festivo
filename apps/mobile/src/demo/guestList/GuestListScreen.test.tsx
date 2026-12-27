@@ -149,3 +149,55 @@ describe('Make live on the guest list (sc-190518)', () => {
     expect([after.list.stage, after.list.totals]).toEqual(['draft', before.list.totals]);
   });
 });
+
+describe('Try again on what changed (sc-190518)', () => {
+  const look = ({ view, resets }: ListProps) => ({
+    choice: view.choice,
+    typed: view.typed,
+    found: view.rows.map((row) => row.guest.name),
+    resets,
+  });
+  const searched = (state: StateKey, layout: Layout) => {
+    draw(state, layout);
+    act(() => seen().list.onTyped('adanna'));
+
+    return look(seen().list);
+  };
+  const again = () => act(() => seen().list.onChangedAgain?.());
+  const answers = () => act(() => vi.runAllTimers());
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'keeps the search, the filter and the guest found, %s',
+    (layout) => {
+      const before = searched('changedFailed', layout);
+
+      expect(before).toMatchObject({ choice: 'all', typed: 'adanna', found: ['Dr Emeka Nwosu'] });
+      expect(seen().list.onChangedAgain).not.toBeNull();
+      again();
+      expect([look(seen().list), seen().list.onChangedAgain]).toEqual([before, null]);
+      answers();
+      expect([look(seen().list), seen().list.onChangedAgain]).toEqual([before, null]);
+    },
+  );
+
+  it('keeps them when it fails a second time, and can be pressed again', () => {
+    const before = searched('changedFailedTwice', 'landscape');
+
+    again();
+    answers();
+    expect(look(seen().list)).toEqual(before);
+    expect(seen().list.onChangedAgain).not.toBeNull();
+    again();
+    answers();
+    expect([look(seen().list), seen().list.onChangedAgain]).toEqual([before, null]);
+  });
+
+  it('says nothing over a filter chosen while it was still reading', () => {
+    draw('changedFailedTwice', 'phone');
+    again();
+    act(() => seen().list.onChoice('coming'));
+    answers();
+
+    expect([look(seen().list).choice, seen().list.onChangedAgain]).toEqual(['coming', null]);
+  });
+});
