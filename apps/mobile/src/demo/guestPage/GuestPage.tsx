@@ -19,10 +19,15 @@ import { tokens } from '../../theme/tokens.ts';
 import { PillWords, WideButton } from '../addingGuests/AddingGuestsParts.tsx';
 import type { OpenGuest } from '../guestList/GuestListScreen.tsx';
 import { AllergyChip, Avatar, ReplyMark } from '../guestList/GuestListParts.tsx';
-import { Words } from '../overviewStages/StageMarks.tsx';
 import { PageCard, markOf } from './GuestPageCards.tsx';
 import { PaneBar } from './GuestPageMenu.tsx';
-import { NoticeCard, type NoticeLook, said as sentences, useRoom } from './GuestPageParts.tsx';
+import {
+  FittedWords,
+  NoticeCard,
+  type NoticeLook,
+  said as sentences,
+  useRoom,
+} from './GuestPageParts.tsx';
 import { LoadingGuest, NoGuest } from './GuestPageRead.tsx';
 import {
   type Action,
@@ -92,7 +97,7 @@ export function GuestPage({
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const marked = useRef<ViewInstance>(null);
-  const [startsFurther] = useState(further);
+  const [startsFurther] = useState(further && !upright);
   const read = visit.read === 'read';
   const page = usePlaceOnPage(scroll, marked, {
     further: startsFurther && read,
@@ -120,11 +125,15 @@ export function GuestPage({
 
     return () => clearTimeout(move);
   }, [covered, name, visit.read]);
-  const saidWas = useRef(said);
+  const notices = noticesOf(guest, stands, reported)
+    .map(({ kind }) => kind)
+    .join(' ');
+  const was = useRef({ said, notices });
   useEffect(() => {
-    if (said != null && said !== saidWas.current) toTop();
-    saidWas.current = said;
-  }, [said, toTop]);
+    const { current } = was;
+    if ((said != null && said !== current.said) || notices !== current.notices) toTop();
+    was.current = { said, notices };
+  }, [said, notices, toTop]);
 
   return (
     <View style={styles.grow}>
@@ -191,7 +200,11 @@ export function GuestPage({
               {columnsOf(sections).map((column, at) => (
                 <View
                   key={at}
-                  style={[{ gap }, upright && styles.columnAcross]}
+                  style={[
+                    { gap },
+                    upright && styles.columnAcross,
+                    upright && (at === 0 ? styles.first : styles.last),
+                  ]}
                   onLayout={page.onColumn(at)}
                 >
                   {column
@@ -240,7 +253,7 @@ function Who({
     <View style={[styles.who, { gap: room(14) }]}>
       <Avatar name={guest.fullName} size={avatar} />
       <View style={[styles.whoWords, { minHeight: avatar }]}>
-        <Words
+        <FittedWords
           ref={heading}
           size={upright ? 28 : 24}
           line={1.15}
@@ -251,7 +264,7 @@ function Who({
           testID="demo.guestPage.name"
         >
           {guest.fullName}
-        </Words>
+        </FittedWords>
         <View
           style={styles.status}
           accessible
@@ -426,6 +439,9 @@ const styles = StyleSheet.create({
   },
   notices: { gap: 16, marginBottom: -3 },
   step: { alignSelf: 'flex-start', minWidth: 220, maxWidth: '100%' },
-  columnsAcross: { flexDirection: 'row', alignItems: 'flex-start', gap: 25 },
-  columnAcross: { flex: 1, minWidth: 0 },
+  columnsAcross: { flexDirection: 'row', alignItems: 'flex-start', gap: 0 },
+  // A width, not flex: after a turn, React Native keeps the size a flexed column had before it.
+  columnAcross: { width: '50%' },
+  first: { paddingRight: 12.5 },
+  last: { paddingLeft: 12.5 },
 });

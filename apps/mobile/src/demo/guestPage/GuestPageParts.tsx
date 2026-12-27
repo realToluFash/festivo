@@ -1,7 +1,18 @@
-import { type ReactNode, useRef } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { type ComponentProps, type ReactNode, useRef } from 'react';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { TitleCap } from '../../components/Text.tsx';
+import { CappedWholeWords } from '../../components/Title.tsx';
+import { titleWithInkRoom } from '../../components/titleWidth.ts';
+import { atAccessibilitySizes, dotKept, titleSize } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PillWords } from '../addingGuests/AddingGuestsParts.tsx';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
@@ -29,6 +40,8 @@ export function useRoom(): (points: number) => number {
 
 export const CARD_SIDE = 16;
 export const MARK_COLUMN = 36;
+/** The app's table of titles has no step for a card's heading, so it takes the one for its smallest. */
+const HEADING_AS_TITLE = 20;
 
 /** Called with what was pressed, for the focus to come back to. */
 export type Press = (from: ViewInstance | null) => void;
@@ -68,6 +81,8 @@ export function Heading({
   end?: ReactNode;
 }) {
   const room = useRoom();
+  const { fontScale } = useWindowDimensions();
+  const cap = atAccessibilitySizes(fontScale) ? titleSize(HEADING_AS_TITLE, fontScale) : null;
 
   return (
     <View style={[styles.heading, { marginBottom: room(6) }]}>
@@ -75,16 +90,18 @@ export function Heading({
         <View style={styles.headingTile}>
           <Tile glyph={glyph} colour={BOARD.colorGuests} />
         </View>
-        <PillWords
-          size={17}
-          weight="bold"
-          tracking={-0.01}
-          accessible
-          accessibilityRole="header"
-          style={styles.shrink}
-        >
-          {title}
-        </PillWords>
+        <TitleCap.Provider value={cap}>
+          <PillWords
+            size={17}
+            weight="bold"
+            tracking={-0.01}
+            accessible
+            accessibilityRole="header"
+            style={styles.shrink}
+          >
+            {title}
+          </PillWords>
+        </TitleCap.Provider>
       </View>
       {end}
     </View>
@@ -107,6 +124,24 @@ function wholeValue(value: string): string {
   return value.includes('@') ? value.replace('@', '@\u200b') : value.replaceAll(' ', '\u00a0');
 }
 
+/** From the accessibility sizes on, a word wider than its line is drawn smaller and never broken. */
+export function FittedWords(props: Omit<ComponentProps<typeof PillWords>, 'figures'>) {
+  const { fontScale } = useWindowDimensions();
+  if (!atAccessibilitySizes(fontScale)) return <PillWords {...props} />;
+  const { children, ink = tokens.colorInk, tracking = 0, style, ...rest } = props;
+
+  return (
+    <CappedWholeWords
+      accessible={false}
+      breakAfterHyphens
+      {...rest}
+      style={[{ color: ink }, tracking !== 0 && { letterSpacing: props.size * tracking }, style]}
+    >
+      {titleWithInkRoom(children, Platform.OS)}
+    </CappedWholeWords>
+  );
+}
+
 export function Pair({
   label,
   value,
@@ -122,13 +157,13 @@ export function Pair({
 }) {
   return (
     <View style={styles.pair}>
-      <PillWords size={17} ink={quiet ? SECONDARY : tokens.colorInk} style={styles.label}>
+      <FittedWords size={17} ink={quiet ? SECONDARY : tokens.colorInk} style={styles.label}>
         {label}
-      </PillWords>
+      </FittedWords>
       {children ??
         (value != null && value !== '' && (
           <PillWords size={17} ink={SECONDARY} figures style={styles.value}>
-            {whole ? wholeValue(value) : value}
+            {whole ? wholeValue(value) : dotKept(value)}
           </PillWords>
         ))}
     </View>
@@ -138,7 +173,7 @@ export function Pair({
 export function Help({ children }: { children: string }) {
   return (
     <Words size={13} line={1.4} ink={SECONDARY}>
-      {children}
+      {dotKept(children)}
     </Words>
   );
 }
