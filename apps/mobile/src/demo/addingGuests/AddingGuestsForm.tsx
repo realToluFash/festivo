@@ -1,6 +1,8 @@
-import { type ReactNode, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type ReactNode, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { NoteBox } from '../../components/EventEdits.tsx';
+import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { useShell, useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FIRST_ALLERGENS } from '../addGuest/addGuestRules.ts';
@@ -77,6 +79,7 @@ export function AddGuestForm({
   const [email, setEmail] = useState('');
   const [number, setNumber] = useState('');
   const [country, setCountry] = useState(ORG_COUNTRY);
+  const [note, setNote] = useState('');
   const elsewhere = (what: string) => tell(`${what} is not part of this demo.`);
 
   const who = (
@@ -207,8 +210,19 @@ export function AddGuestForm({
             {ways}
             {contact}
           </View>
-          <View style={beside ? styles.half : styles.whole}>
+          <View style={[styles.cards, beside ? styles.half : styles.whole]}>
             <NeedsCard />
+            <Card style={styles.formCard}>
+              <FormHeading glyph="users" title={t('guestList.companionsTitle')} />
+              <LinkButton
+                label={t('guestList.addCompanion')}
+                glyph="plus"
+                style={styles.addCompanion}
+                onPress={() => elsewhere(t('guestList.addCompanion'))}
+                testID="demo.addingGuests.form.companions.add"
+              />
+            </Card>
+            <PrivateNote note={note} onNote={setNote} />
           </View>
         </View>
       </LayerBody>
@@ -403,6 +417,29 @@ function NeedsCard() {
   );
 }
 
+function PrivateNote({ note, onNote }: { note: string; onNote: (typed: string) => void }) {
+  const { t } = useSpeech();
+  const box = useRef<ViewInstance>(null);
+  const watch = useFocusedFieldWatch(box);
+
+  return (
+    <Card style={styles.formCard}>
+      <FormHeading glyph="lock" title={t('guestNeeds.privateNote')} />
+      <View style={styles.note}>
+        <Helper>{t('guestNeeds.noteHint')}</Helper>
+        <View ref={box} {...watch}>
+          <NoteBox
+            value={note}
+            onChangeText={onNote}
+            accessibilityLabel={t('guestNeeds.privateNote')}
+            testID="demo.addingGuests.form.note"
+          />
+        </View>
+      </View>
+    </Card>
+  );
+}
+
 function Chip({
   words,
   on,
@@ -501,6 +538,8 @@ const styles = StyleSheet.create({
   needs: { gap: 3, paddingTop: 7, paddingBottom: 10 },
   needsFirst: { paddingTop: 14, paddingBottom: 6 },
   allOf: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  addCompanion: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, marginTop: 6 },
+  note: { gap: 8, paddingTop: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 5 },
   chip: {
     minHeight: 36,
