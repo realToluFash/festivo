@@ -1,0 +1,49 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Arrange: Add table, round, Place at the centre; Across typed and applied, by Return on iOS and on Android by tapping Down and hiding the keyboard it brings back (Enter can type into the field there, sc-18648; the field applies on blur); then row ${ROW} chosen shows its seat strip. Vars: METRO_URL, EV, ORIENT, ROW, SAVED.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape # setOrientation alone leaves the Android QA tablet upright (qa7, #142491)
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- tapOn: { id: 'seating\.addTable' }
+- extendedWaitUntil: { visible: { id: 'seating\.add\.round' }, timeout: 10000 }
+- tapOn: { id: 'seating\.add\.round' }
+- extendedWaitUntil: { visible: { id: 'seating\.placeCentre' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: placing
+- tapOn: { id: 'seating\.placeCentre' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: placed
+- tapOn: { id: 'seating\.field\.across' }
+- eraseText: 20
+- inputText: '3'
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+      - tapOn: { id: 'seating\.field\.down' }
+      - hideKeyboard
+- extendedWaitUntil: { visible: '${SAVED}', timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: across-applied
+- tapOn: { id: 'seating\.item\.${ROW}' }
+- extendedWaitUntil: { visible: { id: 'seating\.strip\.1' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: row-strip

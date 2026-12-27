@@ -1,0 +1,8 @@
+# sc-77904 (qa4): the Staff list's check, short of credits, product
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc77904-q3-bulkcheck.yaml
+    env:
+      E: 01a25fe1-17bf-723a-96e2-96df94eefe6e
+      PFX: app-list-phone-${STATE}-product

@@ -1,0 +1,8 @@
+# sc-125903: the demo's Organisation General Time zone list in state zonePt, for the pair beside the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=zonePt
+- extendedWaitUntil: { visible: { id: 'organisation.zone.search' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'organisation.zone.search' }
+- takeScreenshot: zonePt-demo

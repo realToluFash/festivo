@@ -1,0 +1,32 @@
+# sc-163997 (qa3): guests with no email address get the missed-reminders sentence. Needs ${NOEMAIL} (a fresh Draft, setting off, Reminders to answer on, some guests without an email address), ${ORIENT}, ${LAYOUT}, ${METRO_URL}. Makes the event live, so the Draft is used up.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${NOEMAIL}
+- extendedWaitUntil:
+    visible: '{{t:eventLive.makeLive}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: '{{t:eventLive.makeLive}}'
+- extendedWaitUntil:
+    visible:
+      id: 'events.makeLive.confirm'
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'events.makeLive.confirm'
+- extendedWaitUntil:
+    visible:
+      id: 'events.makeLive.keep'
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'events.makeLive.keep'
+    timeout: 10000
+- assertVisible:
+    text: '.*(?:no email address will miss these reminders|sin correo electrónico no recibir(?:á|án) estos recordatorios|sans adresse e-mail ne recevr(?:a|ont) pas ces rappels|sem endereço de e-mail não receber(?:á|ão) estes lembretes).*'
+- takeScreenshot: makeliveoffer-${LAYOUT}-noemail-product
+- tapOn:
+    id: 'events.makeLive.keep'
+- waitForAnimationToEnd

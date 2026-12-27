@@ -1,0 +1,6 @@
+# sc-125903: sc125903-demo-org-zoneFr.yaml with the tablet turned by ${ORIENT} (PORTRAIT on this landscape-natural tablet), for the landscape pair.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- runFlow: sc125903-demo-org-zoneFr.yaml

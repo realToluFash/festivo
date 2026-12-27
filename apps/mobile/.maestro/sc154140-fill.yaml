@@ -1,0 +1,13 @@
+# sc-154140: on the door code's event step, type Your name, Return to Mobile number, type ${NUMBER}. Screenshot: filled.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: 'redeem.name.field'
+- eraseText: 60
+- inputText: 'Adebayo Ola'
+- pressKey: Enter
+- eraseText: 30
+- inputText: '${NUMBER}'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: filled

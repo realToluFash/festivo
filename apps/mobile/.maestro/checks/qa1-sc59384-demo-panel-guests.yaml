@@ -1,0 +1,10 @@
+# sc-59384: the app demo's how-its-going at runOutPanel, scrolled to the end of its guest rows (Choose for and Ask, then Mark available again). L names the layout. Needs ${METRO_URL}, ${L}.
+appId: host.exp.Exponent
+---
+- stopApp
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutPanel
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 60000 }
+- scrollUntilVisible: { element: { id: 'runOut\.available' }, timeout: 30000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.available' }, timeout: 10000 }
+- takeScreenshot: how-its-going-${L}-runOutPanel-guests-demo

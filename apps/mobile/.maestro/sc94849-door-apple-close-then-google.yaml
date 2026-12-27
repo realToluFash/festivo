@@ -1,0 +1,29 @@
+# sc-94849: from the door code refusal on iPhone (sc94849-door-provider-only), tap Apple, close its sheet, then Google as USERNAME in the local sandbox; lands back on the door code and Join as admits.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: 'signIn.apple'
+- waitForAnimationToEnd
+- takeScreenshot: 03-apple-sheet
+- extendedWaitUntil:
+    visible: '.*Cancel.*|.*Close.*'
+    timeout: 20000
+- tapOn: '(Cancel|Close)'
+- extendedWaitUntil:
+    visible:
+      id: 'signIn.google'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 04-after-apple-closed
+- runFlow:
+    file: sc94849-door-provider-continue.yaml
+    env:
+      PROVIDER_ID: signIn.google
+- tapOn:
+    id: 'redeem.joinAs'
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.in.open'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 06-joined

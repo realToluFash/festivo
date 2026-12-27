@@ -1,0 +1,14 @@
+# sc-31228 (qa7): notification settings scrolled to the Enquiries row, beside the demo's notifications.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/notifications
+- extendedWaitUntil:
+    visible: '{{t:notificationSettings.category.enquiries}}.*'
+    timeout: 30000
+- scrollUntilVisible:
+    element: '{{t:notificationSettings.category.enquiries}}.*'
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible: '{{t:notificationSettings.category.enquiries}}.*'
+- takeScreenshot: notif

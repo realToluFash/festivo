@@ -1,0 +1,8 @@
+# sc-87600: the Today demo at ?${Q}, for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/today?${Q}
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil:
+    { visible: '{{t:eventsScreen.failedLoad}}|{{t:pending.loading}}', timeout: 15000 }
+- takeScreenshot: demo

@@ -1,0 +1,20 @@
+# sc-72241: the app demo's data-and-control/email-domains?state=admin_asked_one&as=julien, for the pair beside the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/email-domains?state=admin_asked_one&as=julien
+- extendedWaitUntil:
+    visible:
+      id: 'domains.enterprise.asked'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'domains.enterprise.asked'
+    direction: DOWN
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'domains.enterprise.asked'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: sc72241-demo-domains-asked_one

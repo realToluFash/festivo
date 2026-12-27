@@ -1,0 +1,20 @@
+# sc-72241: the app demo's data-and-control?state=admin_sent_one&as=julien, for the pair beside the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control?state=admin_sent_one&as=julien
+- extendedWaitUntil:
+    visible:
+      id: 'data.enterprise.sent'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'data.enterprise.sent'
+    direction: DOWN
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'data.enterprise.sent'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: sc72241-demo-dc-sent_one

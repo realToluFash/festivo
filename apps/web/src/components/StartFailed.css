@@ -1,0 +1,58 @@
+/* The web's start-up failure (sc-162066): one line and Try again, centred. */
+
+.stf {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--colorPage);
+  color: var(--colorInk);
+}
+
+.stf-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space3xl);
+  padding: var(--space5xl) var(--spaceXl);
+  text-align: center;
+}
+
+.stf-line {
+  max-width: 30rem;
+  margin: 0;
+  font: var(--typeBodyGuest);
+  letter-spacing: var(--typeBodyGuestTracking);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.stf-try {
+  gap: var(--spaceSm);
+}
+
+/* Busy: the product's turning ring beside the words, in the label's own colour. */
+.stf-turn {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentcolor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: stf-turn 900ms linear infinite;
+}
+
+@keyframes stf-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* With less motion asked for, the ring stands still and the words say it is trying. */
+@media (prefers-reduced-motion: reduce) {
+  .stf-turn {
+    animation: none;
+  }
+}

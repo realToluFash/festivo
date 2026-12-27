@@ -1,0 +1,11 @@
+# sc-178918 (qa6): the design demo's assistant sheet in state ${STATE}, for the side-by-side pair. Vars: STATE.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant?state=${STATE}
+- runFlow: ../../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 30000 }
+- waitForAnimationToEnd
+- scrollUntilVisible: { element: { id: assistant.startAgain }, direction: UP, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: assistant.startAgain }
+- takeScreenshot: ${SHOT}-demo

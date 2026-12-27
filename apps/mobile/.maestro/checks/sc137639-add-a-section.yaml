@@ -1,0 +1,19 @@
+# sc-137639: on ${EV}'s Seating, Arrange, on an Android tablet upright (PORT=1) or on its side (LAND=1): the Sections head's "Add a section" action, then the form it opens titled the same. Signed in as someone who can change ${EV}'s seating; ${EV} has a floor plan below the section limit. Vars: METRO_URL, EV, PORT or LAND, and HELPER_URL from the harness.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : (typeof PORT !== 'undefined' && PORT ? http.get(HELPER_URL + '/portrait').body : '')}"
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- scrollUntilVisible:
+    element: { id: 'seating\.addSection' }
+    direction: DOWN
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.addSection' }
+- takeScreenshot: list
+- tapOn: { id: 'seating\.addSection' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.section' }, timeout: 10000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.field\.section' }
+- takeScreenshot: form

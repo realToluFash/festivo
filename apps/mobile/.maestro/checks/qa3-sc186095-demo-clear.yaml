@@ -1,0 +1,23 @@
+# sc-186095: the Design demo at ?create=country-not-available-search on the iPad (Cuba picked, "cub", keyboard up), then iOS's own Clear at ${CLEAR}. Then "cub" again and Clear again. Needs ${METRO_URL}, ${ORIENT}, ${CLEAR} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/today?create=country-not-available-search
+- extendedWaitUntil: { visible: '{{t:createOrganisation.whereTitle}}', timeout: 30000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'createWalk.countries' }, timeout: 10000 }
+- takeScreenshot: clear-${LAYOUT}-before-demo
+- tapOn: { point: '${CLEAR}' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:createOrganisation.whereTitle}}', timeout: 10000 }
+- takeScreenshot: clear-${LAYOUT}-after-demo
+- inputText: 'cub'
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'createWalk.country.CU' }, timeout: 10000 }
+- takeScreenshot: clear-${LAYOUT}-again-typed-demo
+- tapOn: { point: '${CLEAR}' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:createOrganisation.allCountries}}', timeout: 10000 }
+- takeScreenshot: clear-${LAYOUT}-again-demo
+- setOrientation: PORTRAIT

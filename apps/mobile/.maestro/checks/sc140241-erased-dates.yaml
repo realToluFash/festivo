@@ -1,0 +1,17 @@
+# sc-140241: an erased enquiry's Dates part, in the account's language.
+# Needs: signed in as the owner of an Enterprise organisation holding the erased enquiry ${ERASED}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries/${ERASED}
+- extendedWaitUntil:
+    visible:
+      id: 'enquiry.dates'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'enquiry.dates'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'enquiry.dates'
+- takeScreenshot: erased-dates

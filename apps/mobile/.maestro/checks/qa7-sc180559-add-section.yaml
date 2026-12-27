@@ -1,0 +1,42 @@
+# sc-180559: on ${EV}'s Floor plan, Arrange, Add a section in ${ORIENT}, with the software keyboard up after typing ${NAME}, submitted by MODE: tap (one tap on Add section), double (two quick taps), return (the keyboard's Return). The name in the list and the count are read from the screenshot and the API. Never taps a second time to rescue a lost first tap: the field must be gone and ${NAME} listed after the one submission. Vars: METRO_URL, EV, ORIENT, NAME, MODE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- repeat:
+    while:
+      notVisible: { id: 'seating\.addSection' }
+    times: 6
+    commands:
+      - swipe: { start: '50%,90%', end: '50%,65%', duration: 400 }
+- tapOn: { id: 'seating\.addSection' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.section' }, timeout: 10000 }
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: '${NAME}'
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.add' }
+- takeScreenshot: keyboard-up
+- runFlow:
+    when:
+      true: ${MODE == 'tap'}
+    commands:
+      - tapOn: { id: 'seating\.section\.add', retryTapIfNoChange: false }
+- runFlow:
+    when:
+      true: ${MODE == 'double'}
+    commands:
+      - tapOn: { id: 'seating\.section\.add', retryTapIfNoChange: false, repeat: 2, delay: 80 }
+- runFlow:
+    when:
+      true: ${MODE == 'return'}
+    commands:
+      - pressKey: Enter
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil: { visible: { id: 'seating\.addSection' }, timeout: 8000 }
+- assertNotVisible: { id: 'seating\.field\.section' }
+- takeScreenshot: after-one-submission

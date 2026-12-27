@@ -1,0 +1,14 @@
+# sc-173978: allow notifications in Expo Go from the bell's push ask, so a payload sent with `xcrun simctl push` shows as a banner. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: 'Notifica(tions|ciones|ções).*'
+- extendedWaitUntil: { visible: { id: 'notifications.pushAsk.turnOn' }, timeout: 15000 }
+- tapOn: { id: 'notifications.pushAsk.turnOn' }
+- extendedWaitUntil: { visible: 'Allow', timeout: 10000, optional: true }
+- tapOn: { text: 'Allow', optional: true }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: allowed
