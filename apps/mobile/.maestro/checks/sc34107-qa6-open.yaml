@@ -1,0 +1,28 @@
+# sc-34107 (qa6): opens ${ROUTE} (a path after /--/) and takes a screenshot at the top and after each of four scrolls. Needs ${METRO_URL}, ${ROUTE}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/${ROUTE}
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    notVisible:
+      text: 'Loading.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: s0
+- scroll
+- waitForAnimationToEnd
+- assertNotVisible: 'Loading.*'
+- takeScreenshot: s1
+- scroll
+- waitForAnimationToEnd
+- assertNotVisible: 'Loading.*'
+- takeScreenshot: s2
+- scroll
+- waitForAnimationToEnd
+- assertNotVisible: 'Loading.*'
+- takeScreenshot: s3
+- scroll
+- waitForAnimationToEnd
+- assertNotVisible: 'Loading.*'
+- takeScreenshot: s4

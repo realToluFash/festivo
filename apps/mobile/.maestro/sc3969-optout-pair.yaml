@@ -1,0 +1,41 @@
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.search'
+    timeout: 30000
+- tapOn:
+    id: 'guests.search'
+- inputText: '${NAME}'
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${GUEST_ID}'
+    timeout: 20000
+- hideKeyboard
+- tapOn:
+    id: 'guests.row.${GUEST_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.${GUEST_ID}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${STATE}-${LAYOUT}-product
+- swipe:
+    start: 50%, 70%
+    end: 50%, 35%
+- waitForAnimationToEnd
+- assertVisible:
+    text: '${LAST_LINE}'
+- takeScreenshot: ${STATE}-${LAYOUT}-product-lines
+- openLink: ${METRO_URL}/--/demo/guests?state=${STATE}
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ${STATE}-${LAYOUT}-demo
+- swipe:
+    start: 50%, 70%
+    end: 50%, 35%
+- waitForAnimationToEnd
+- assertVisible:
+    text: '${LAST_LINE}'
+- takeScreenshot: ${STATE}-${LAYOUT}-demo-lines

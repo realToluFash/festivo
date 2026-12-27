@@ -1,0 +1,17 @@
+.cp-lookup {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+}
+
+.cp-lookup.is-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.cp-retry {
+  min-height: 44px;
+}

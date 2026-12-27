@@ -1,0 +1,5 @@
+# sc-126575, landscape: the portrait check, rotated. Needs the same variables as sc126575-app-guests.yaml.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runFlow: sc126575-app-guests.yaml

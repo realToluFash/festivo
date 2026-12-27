@@ -1,0 +1,45 @@
+# sc-160678: Stop on a streaming answer leaves Stopped and Ask back; OUT names the screenshots; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- tapOn:
+    id: assistant.button
+- runFlow:
+    when:
+      visible:
+        id: assistant.startAgain
+    commands:
+      - tapOn:
+          id: assistant.startAgain
+- tapOn:
+    id: assistant.input
+- inputText: '!long'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.writing
+    timeout: 10000
+- takeScreenshot: ${OUT}-writing1
+- assertVisible:
+    id: assistant.stop
+- assertNotVisible:
+    id: assistant.working
+- assertNotVisible:
+    id: assistant.ask
+- takeScreenshot: ${OUT}-writing2
+- tapOn:
+    id: assistant.stop
+- extendedWaitUntil:
+    visible:
+      id: assistant.stopped
+    timeout: 5000
+- assertVisible:
+    id: assistant.ask
+- assertNotVisible:
+    id: assistant.lookedAt
+- takeScreenshot: ${OUT}-stopped

@@ -1,0 +1,9 @@
+{
+  "closedAt": "Closed, {{zone}} time",
+  "closedAt_elided": "Closed, {{zone}} time",
+  "closedAt_le": "Closed, {{zone}} time",
+  "closedAt_la": "Closed, {{zone}} time",
+  "closedAt_l": "Closed, {{zone}} time",
+  "closedAt_los": "Closed, {{zone}} time",
+  "closedAt_las": "Closed, {{zone}} time"
+}

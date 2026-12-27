@@ -1,0 +1,36 @@
+.signup-closed-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.signup-closed-heading h1 {
+  margin: 0;
+  font: var(--typeTitlePage);
+  letter-spacing: var(--typeTitlePageTracking);
+}
+
+.signup-closed-heading p,
+.signup-closed-support {
+  margin: 0;
+  font: var(--typeBody);
+  color: var(--colorInkSecondary);
+}
+
+.signup-closed-pricing {
+  width: 100%;
+}
+
+.signup-closed-support a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space3xl);
+  color: var(--colorAccentText);
+  text-decoration: underline;
+}
+
+@media (width <= 40rem) {
+  .signup-closed-support a {
+    min-height: var(--sizeHit);
+  }
+}

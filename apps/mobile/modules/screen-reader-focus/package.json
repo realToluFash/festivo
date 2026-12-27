@@ -1,0 +1,6 @@
+{
+  "name": "screen-reader-focus",
+  "version": "0.0.0",
+  "private": true,
+  "main": "index.ts"
+}

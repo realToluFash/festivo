@@ -1,0 +1,8 @@
+# sc-154140: the Design demo's door code at ${STATE} in ${ORIENT}. Screenshot: demo.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/redeem?state=${STATE}
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: demo

@@ -1,0 +1,31 @@
+# sc-4019: with an Auto-seat proposal on ${EV}, the app's Seating keeps ${GUEST}'s party under Without a seat and ${TABLE}'s proposed chairs read as free.
+# TABLE has no seated guests, only proposed chairs: its row label ends "0 of n", so the check goes red if proposed chairs count as taken (a seated guest would read "1 of n").
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.without'
+    timeout: 40000
+- takeScreenshot: seating-top
+- tapOn:
+    id: 'seating.without'
+- scrollUntilVisible:
+    element:
+      id: 'seating\.party\.${GUEST}'
+    direction: DOWN
+- assertVisible:
+    id: 'seating\.party\.${GUEST}'
+- takeScreenshot: without-a-seat
+- tapOn:
+    id: 'seating\.party\.${GUEST}'
+- scrollUntilVisible:
+    element:
+      id: 'seating\.act\.${TABLE}'
+    direction: DOWN
+- assertVisible:
+    id: 'seating\.act\.${TABLE}'
+- assertVisible:
+    id: 'seating\.row\.${TABLE}'
+    text: '(?s).*\. 0 of \d+'
+- takeScreenshot: table-offered

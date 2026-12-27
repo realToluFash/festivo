@@ -1,0 +1,11 @@
+case,dp per ms,samples (ms:dp)
+co-timed move and lift,3.75,0:100,80:397,80:400
+long flick across a sample gap,3.5,0:100,80:380,200:800
+fast approach and slow lift,0.25,0:100,100:400,200:425,300:450
+repeated lift position keeps sparse flick speed,1.33,0:0,100:133,200:266,225:266,235:266
+a 40 ms pause before lift clears flick speed,0,0:0,80:120,100:120,120:120
+pause before lift,0,0:100,80:400,280:400
+lift above the dismissal speed,1.01,0:0,100:100,150:195,225:248.5
+lift at the dismissal speed,1,0:0,100:100,150:195,225:247.5
+lift below the dismissal speed,0.99,0:0,100:100,150:195,225:246.5
+no elapsed time,0,0:5,0:10

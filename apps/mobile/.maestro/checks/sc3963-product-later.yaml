@@ -1,0 +1,44 @@
+# sc-3963: Later… from New message's check in the app opens the When it goes sheet (PR #4978's fix for the tablet), at ${ORIENT}, screenshots named later-${LAYOUT}-product. Needs EV1, a live event with guests.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(mini|new|body)'
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: messages.mini
+    commands:
+      - tapOn:
+          id: messages.mini
+- runFlow:
+    when:
+      visible: '{{t:eventMessages.writeToGuests}}'
+    commands:
+      - tapOn: '{{t:eventMessages.writeToGuests}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'The gates open at six'
+- hideKeyboard
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.later
+    timeout: 15000
+- takeScreenshot: later-check-${LAYOUT}-product
+- tapOn:
+    id: messages.check.later
+- extendedWaitUntil:
+    visible:
+      id: messages.when
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: later-${LAYOUT}-product

@@ -1,0 +1,45 @@
+# sc-74249 (qa3), iPad at ${ORIENT}: the demo's Settings scrolled to Terms · Privacy, for the pair; then Terms and Privacy each open the demo's note.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/settings
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- repeat:
+    while: { notVisible: { id: 'demo.legal.privacy' } }
+    times: 12
+    commands:
+      - swipe:
+          start: 31%, 80%
+          end: 31%, 30%
+          duration: 800
+- swipe:
+    start: 31%, 80%
+    end: 31%, 30%
+    duration: 800
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'demo.legal.terms' }, timeout: 5000 }
+- takeScreenshot: demo
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'demo.legal.terms' }
+- extendedWaitUntil: { visible: { text: 'Demo: Terms opens.*' }, timeout: 8000 }
+- takeScreenshot: demo-terms-note
+- openLink: ${METRO_URL}/--/demo/settings
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- repeat:
+    while: { notVisible: { id: 'demo.legal.privacy' } }
+    times: 12
+    commands:
+      - swipe:
+          start: 31%, 80%
+          end: 31%, 30%
+          duration: 800
+- swipe:
+    start: 31%, 80%
+    end: 31%, 30%
+    duration: 800
+- extendedWaitUntil: { visible: { id: 'demo.legal.privacy' }, timeout: 5000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'demo.legal.privacy' }
+- extendedWaitUntil: { visible: { text: 'Demo: Privacy opens.*' }, timeout: 8000 }
+- takeScreenshot: demo-privacy-note

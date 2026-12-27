@@ -1,0 +1,66 @@
+# sc-107455: saving a SAML form whose metadata URL can't be read (phone)
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.protocol.saml
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: sso.protocol.saml
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: sso.field.name
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: sso.field.metadata
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: sso.field.metadata
+- inputText: https://ire-events.okta.com/app/bad/sso/saml/metadata
+- scrollUntilVisible:
+    element:
+      id: sso.field.name
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: sso.field.name
+- inputText: Okta
+- assertVisible:
+    id: sso.field.name
+- takeScreenshot: typed
+- scrollUntilVisible:
+    element:
+      id: sso.save
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: sso.save
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: sso.save
+    timeout: 30000
+- takeScreenshot: saml_bad_metadata-product-after
+- scrollUntilVisible:
+    element:
+      id: sso.protocol.saml
+    direction: UP
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: sso.protocol.saml
+- takeScreenshot: saml_bad_metadata-product
+- scrollUntilVisible:
+    element:
+      id: sso.save
+    direction: DOWN
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: sso.save
+- takeScreenshot: saml_bad_metadata-product-foot

@@ -1,0 +1,41 @@
+# sc-188890 (qa3): the Reminders to answer SMS row with a zero estimate, at ${ORIENT}. ${EVZ} is a live event whose guests have email only.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVZ}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: 'auto.remindersSms'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'auto.paid.credits'
+- assertNotVisible:
+    id: 'auto.remindersSms.credits'
+- takeScreenshot: zero-off
+- tapOn:
+    id: 'auto.switch.remindersSms'
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'auto.remindersSms.credits'
+- takeScreenshot: zero-on
+- tapOn:
+    id: 'auto.switch.remindersSms'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersSms'
+    timeout: 10000
+- takeScreenshot: zero-off-again

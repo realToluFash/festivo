@@ -1,0 +1,13 @@
+# sc-97 qa2: the app demo's Budget, top and scrolled, beside the product's.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '.*', timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ${LAYOUT}-demo-top
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*'
+- takeScreenshot: ${LAYOUT}-demo-foot

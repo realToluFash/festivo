@@ -1,0 +1,14 @@
+# sc-167966: the same Settings foot, on its side.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runFlow: ../open-settings.yaml
+- scrollUntilVisible:
+    element:
+      id: 'legal.privacy'
+    direction: DOWN
+    timeout: 30000
+- swipe:
+    direction: UP
+- assertVisible:
+    id: 'legal.terms'
