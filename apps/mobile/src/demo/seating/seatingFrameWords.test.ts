@@ -223,6 +223,19 @@ describe('each section’s row follows the frame’s locale (sc-209767)', () => 
     expect([words.edit, words.editNamed('Garden side')]).toEqual([edit, said]);
   });
 
+  it.each([
+    ['en', 'You can view and print this plan, but not change it.'],
+    ['es', 'Puede ver e imprimir este plano, pero no modificarlo.'],
+    ['fr', 'Vous pouvez consulter et imprimer ce plan, mais pas le modifier.'],
+    ['pt', 'Pode ver e imprimir este plano, mas não alterá-lo.'],
+  ] as const)('says view only under the title in the %s frame, not in the panel', (lang, line) => {
+    const read = (file: string) => readFileSync(join(__dirname, file), 'utf8');
+
+    expect(seatingFrameWordsOf(lang, i18n.getFixedT(lang)).readOnly).toBe(line);
+    expect(read('SeatingTablet.tsx').match(/<ViewOnlyLine m=\{m\}/gu)).toHaveLength(2);
+    expect(read('SeatingPanel.tsx')).not.toContain('W.readOnly');
+  });
+
   it('opens on the names the story checks, each within what the product saves', () => {
     const { sections, readOnly } = startOf('sectionNames', 'landscape');
 

@@ -30,6 +30,7 @@ export interface SeatingFrameWords {
   sectionLine: (colour: ColourName, holds: SectionContents) => string;
   noSectionLine: (holds: SectionContents) => string;
   noSections: string;
+  readOnly: string;
   edit: string;
   editNamed: (name: string) => string;
   /** The List's headings: Name, Section, Seats and Seated. */
@@ -138,6 +139,7 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
       noSectionLine: ({ tables, rows, singleSeats, seats }) =>
         say.noSectionLine(tables, rows, singleSeats, seats),
       noSections: W.noSections,
+      readOnly: W.readOnly,
       edit: W.edit,
       editNamed: (name) => `${W.edit} ${name}`,
       columns: [W.name, W.section, W.seats, W.seated],
@@ -206,6 +208,7 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
       ].join(' · '),
     noSectionLine: (holds) => noSectionLine(t, holds),
     noSections: t('seating.noSections'),
+    readOnly: t('seating.readOnly'),
     edit: t('seating.edit'),
     editNamed: (name) => t('seating.editNamed', { name }),
     columns: [t('seating.name'), t('seating.section'), t('seating.seats'), t('seating.listSeated')],

@@ -880,6 +880,18 @@ function addingSection(m: Seating): boolean {
   return panelShows(m) === 'arrange' && arrangeShows(m) === 'sectionAdd';
 }
 
+function ViewOnlyLine({ m, style }: { m: Seating; style?: StyleProp<ViewStyle> }) {
+  const { readOnly } = useSeatingFrameWords();
+  if (!m.readOnly || m.load !== 'ready') return null;
+  return (
+    <View style={style}>
+      <Text size={14} weight="medium" style={styles.secondary}>
+        {readOnly}
+      </Text>
+    </View>
+  );
+}
+
 function PanelBody({
   m,
   go,
@@ -1142,7 +1154,8 @@ export function SeatingTablet({
   const keys = useKeysCover(panelBox, useWindowOrigin(), { on: docks });
   const docked = docks && keys.cover > 0;
   const seatingFrame = useRef<ViewInstance>(null);
-  const seatingKeyboard = useSeatingKeyboard(seatingFrame, adds && Platform.OS === 'android');
+  const names = adds || (layout === 'landscape' && panelKey === 'sectionEdit');
+  const seatingKeyboard = useSeatingKeyboard(seatingFrame, names && Platform.OS === 'android');
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const roomBox = useRef<ViewInstance>(null);
   const { scroller: panelScroll, onScroll: panelScrolled, reveal } = useReveal(0);
@@ -1240,6 +1253,7 @@ export function SeatingTablet({
               </>
             )}
           </View>
+          <ViewOnlyLine m={m} style={styles.viewOnlySide} />
           {!strip.shown && (
             <View style={seatingKeyboard.cover > 0 && styles.away}>
               <ShareCard m={m} place="side" />
@@ -1296,6 +1310,7 @@ export function SeatingTablet({
         </Title>
         <HeadParts m={m} go={go} />
       </View>
+      <ViewOnlyLine m={m} />
       <ShareCard m={m} place="upright" onHeight={setShareHeight} />
       {m.load === 'noPlan' ? (
         <NoPlanCard m={m} go={go} event={event} />
@@ -1430,6 +1445,7 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.colorBorder,
   },
   away: { display: 'none' },
+  viewOnlySide: { paddingHorizontal: tokens.space3xl },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   titleGrow: { flexGrow: 1 },
   title24: { letterSpacing: 24 * -0.02 },
