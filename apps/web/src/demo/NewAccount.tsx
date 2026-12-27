@@ -9,6 +9,7 @@ import { NEW_ORG } from './createOrg.ts';
 import { NO_TEXT, US_NUMBER, closedCountry, codeCase, isCodeCase } from './numberNoText.ts';
 import { useWhatsAppFails } from './useWhatsAppFails.ts';
 import './numberNoText.css';
+import { FormPrivacyLink } from './PrivacyLink.tsx';
 import { ManagedBanner } from './managed.tsx';
 import { CUBAN_BROWSER, notAvailableLine, startingCountry } from './notAvailable.ts';
 import { NotAvailableLine } from '../components/NotAvailableLine.tsx';
@@ -272,6 +273,8 @@ function CreateAccount({ state, flow }: { state: string; flow: Flow }) {
             }}
           />
         </div>
+
+        <FormPrivacyLink />
 
         <button
           className="button button-primary demo-wide"
