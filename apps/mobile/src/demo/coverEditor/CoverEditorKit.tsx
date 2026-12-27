@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useRef } from 'react';
+import { type ReactNode, type Ref, type RefObject, useRef } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -13,8 +13,10 @@ import Svg, { Path } from 'react-native-svg';
 import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
-import { ReadOut } from '../../components/ReadOut.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
+import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AtFirstLine, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
@@ -31,6 +33,11 @@ export const LOOK = {
   radiusCard: 18,
   radiusLayer: 24,
 } as const;
+
+export const FADE = 24;
+const NOTICE_TEXT = 15;
+const NOTICE_LINE = 1.4;
+export const NOTICE_ROW = NOTICE_TEXT * NOTICE_LINE;
 
 const DRAWN = {
   bin: [
@@ -182,21 +189,28 @@ export function Notice({
   words,
   title,
   actions,
+  wordsRef,
+  answer,
   testID,
 }: {
   kind: NoticeKind;
   words: string;
   title?: string;
   actions?: readonly { label: string; onPress: () => void; testID: string }[];
+  wordsRef?: Ref<ViewInstance> | undefined;
+  /** What a press set for this notice to answer: a screen reader's focus goes to the words, which focus reads, in place of reading them out. */
+  answer?: unknown;
   testID: string;
 }) {
   const { jewel, glyph } = NOTICE[kind];
   const [deep] = JEWELS[jewel];
+  const said = title == null ? words : `${title}. ${words}`;
+  useReadOut(answer === undefined ? said : null, { interrupts: kind === 'fail' });
+  const { shown, read } = useFocusOnAnswer<TextHandle>(answer);
 
   return (
-    <ReadOut
-      words={title == null ? words : `${title}. ${words}`}
-      interrupts={kind === 'fail'}
+    <View
+      ref={shown}
       style={[styles.notice, jewelled(jewel, 24, 0.22), styles.noticeGlow(deep)]}
       accessibilityRole={kind === 'fail' ? 'alert' : undefined}
       testID={testID}
@@ -204,15 +218,16 @@ export function Notice({
       <View style={styles.noticeMark}>
         <KitMark name={glyph} size={20} ink={tokens.colorInkOnDark} weight={2.4} />
       </View>
-      <View style={styles.noticeWords}>
+      <View ref={wordsRef} style={styles.noticeWords}>
         {title != null && (
           <Words size={15} line={1.35} weight="bold" ink={tokens.colorInkOnDark} accessible>
             {title}
           </Words>
         )}
         <Words
-          size={15}
-          line={1.4}
+          ref={read}
+          size={NOTICE_TEXT}
+          line={NOTICE_LINE}
           weight={title == null ? 'semibold' : 'medium'}
           ink={tokens.colorInkOnDark}
           accessible
@@ -239,7 +254,7 @@ export function Notice({
           </View>
         )}
       </View>
-    </ReadOut>
+    </View>
   );
 }
 
@@ -293,6 +308,11 @@ export function StageLine({
   );
 }
 
+/** Over a scroller's lower edge while more follows. */
+export function FootFade({ testID }: { testID?: string }) {
+  return <View style={styles.footFade} pointerEvents="none" testID={testID} />;
+}
+
 export function Card({ children, testID }: { children: ReactNode; testID?: string }) {
   return (
     <View style={styles.card} testID={testID}>
@@ -314,7 +334,17 @@ export function Helper({ children }: { children: string }) {
 }
 
 /** Under a frame that holds something not yet saved. */
-export function UnsavedMark({ preview, unsaved }: { preview: string; unsaved: string }) {
+export function UnsavedMark({
+  preview,
+  unsaved,
+  previewRef,
+  markRef,
+}: {
+  preview: string;
+  unsaved: string;
+  previewRef?: Ref<ViewInstance>;
+  markRef?: Ref<ViewInstance>;
+}) {
   return (
     <View
       style={styles.unsaved}
@@ -322,10 +352,12 @@ export function UnsavedMark({ preview, unsaved }: { preview: string; unsaved: st
       accessibilityLabel={`${preview}. ${unsaved}.`}
       testID="demo.coverEditor.part.unsaved"
     >
-      <Words size={13} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
-        {preview}
-      </Words>
-      <View style={[styles.unsavedPill, jewelled('topaz', 4)]}>
+      <View ref={previewRef}>
+        <Words size={13} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
+          {preview}
+        </Words>
+      </View>
+      <View ref={markRef} style={[styles.unsavedPill, jewelled('topaz', 4)]}>
         <Words size={12} line={1.2} weight="bold" ink={tokens.colorInkOnDark}>
           {unsaved}
         </Words>
@@ -518,6 +550,14 @@ const styles = {
       boxShadow: LOOK.raised,
     },
     hair: { height: 1, backgroundColor: LOOK.hair },
+    footFade: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: FADE,
+      backgroundImage: LOOK.foot,
+    },
     unsaved: {
       flexDirection: 'row',
       flexWrap: 'wrap',

@@ -39,6 +39,7 @@ import {
   flowOf,
   frameAcross,
   framed,
+  guestWarning,
   guestsMayOpen,
   handsOf,
   hasMoved,
@@ -72,6 +73,7 @@ import {
   stepped,
   uploadAnswer,
   uploadAnswered,
+  warningRest,
   zoomAtShare,
   zoomValue,
   zoomed,
@@ -876,6 +878,63 @@ describe('the bar over Crop photo', () => {
 
   it('stays one row on an iPad at every size', () => {
     for (const scale of [1, 1.786, 2.643, 3.571]) expect(at(720, scale).form).toBe('row');
+  });
+});
+
+describe('the sentence about what guests lose, in sight', () => {
+  const small = { room: 260, most: 900 };
+  const twoRows = {
+    preview: { top: 220, foot: 276 },
+    mark: { top: 284, foot: 343 },
+    lines: { top: 370, foot: 520 },
+  };
+  const oneRow = {
+    preview: { top: 222, foot: 238 },
+    mark: { top: 218, foot: 242 },
+    lines: { top: 270, foot: 312 },
+  };
+
+  it('names each arrival once', () => {
+    const card = flowOf(sharedCard);
+    const replaced = sent(picked(card, 'card'));
+
+    expect(guestWarning(card)).toBeNull();
+    expect(guestWarning(removed(card))).toBe('removed');
+    expect(guestWarning(replaced)).toBe('pending 1');
+    expect(guestWarning(describedAs(replaced, 'Our names'))).toBe('pending 1');
+    expect(guestWarning(sent(framed(adjusting(replaced), MOVED)))).toBe('pending 2');
+    expect(guestWarning(removed(flowOf(crop)))).toBeNull();
+  });
+
+  it('brings the page up to Not saved yet when it rests below', () => {
+    expect(warningRest(twoRows, { offset: 880, ...small })).toBe(272);
+    expect(warningRest(oneRow, { offset: 880, ...small })).toBe(206);
+  });
+
+  it('brings it down just far enough from above, and never part-way through Preview', () => {
+    expect(warningRest(oneRow, { offset: 0, ...small })).toBe(52);
+    expect(warningRest(twoRows, { offset: 0, ...small })).toBe(272);
+  });
+
+  it('stays when both are in sight already', () => {
+    expect(warningRest(oneRow, { offset: 52, ...small })).toBeNull();
+    expect(warningRest(oneRow, { offset: 120, ...small })).toBeNull();
+    expect(warningRest(oneRow, { offset: 0, room: 700, most: 0 })).toBeNull();
+    expect(warningRest(twoRows, { offset: 272, ...small })).toBeNull();
+  });
+
+  it('keeps the two lines whole where the mark cannot stand with them', () => {
+    const tall = { ...twoRows, lines: { top: 370, foot: 570 } };
+
+    expect(warningRest(tall, { offset: 0, ...small })).toBe(310);
+    expect(warningRest(tall, { offset: 0, room: 150, most: 900 })).toBe(358);
+  });
+
+  it('never goes past either end', () => {
+    expect(warningRest(oneRow, { offset: 0, room: 260, most: 40 })).toBe(40);
+    expect(warningRest({ ...oneRow, mark: { top: 4, foot: 30 } }, { offset: 90, ...small })).toBe(
+      52,
+    );
   });
 });
 

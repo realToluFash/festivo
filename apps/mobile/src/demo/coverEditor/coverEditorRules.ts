@@ -590,6 +590,47 @@ export function saysWhatGuestsLose(flow: Flow): boolean {
   return isDraft(flow) && sharedWhole(flow);
 }
 
+/** Names one arrival of the sentence, so the page is brought to it once for each: a removal, or a new crop. */
+export function guestWarning(flow: Flow): string | null {
+  if (!saysWhatGuestsLose(flow)) return null;
+
+  return flow.shown === 'removed' ? 'removed' : `pending ${flow.pending?.upload ?? 0}`;
+}
+
+export interface Span {
+  top: number;
+  foot: number;
+}
+
+export interface WarningAt {
+  /** The word Preview, then Not saved yet: on one row, or the mark on the row below. */
+  preview: Span;
+  mark: Span;
+  /** The sentence's first two lines. */
+  lines: Span;
+}
+
+export const WARNING_GAP = 12;
+
+/** Where the page has to go for Not saved yet and the sentence's first two lines to be in sight, from above or below; null when they are. `room` ends where the lower edge starts to fade. */
+export function warningRest(
+  at: WarningAt,
+  { offset, room, most }: { offset: number; room: number; most: number },
+): number | null {
+  const highest = at.mark.top - WARNING_GAP;
+  const least = at.lines.foot - room;
+  const held = (to: number) => {
+    const rest = Math.round(Math.min(Math.max(to, 0), Math.max(most, 0)));
+
+    return Math.abs(rest - offset) < 1 ? null : rest;
+  };
+  if (least > highest) return held(Math.min(least, at.lines.top - WARNING_GAP));
+  if (offset > highest) return held(highest);
+  if (offset >= least) return null;
+
+  return held(least > at.preview.top - WARNING_GAP ? highest : least);
+}
+
 export function partChanged(flow: Flow): boolean {
   return (
     isDraft(flow) ||
