@@ -317,6 +317,13 @@ export function guestMatchFields(value: unknown): GuestMatchField[] {
   return Array.isArray(value) ? fields.filter((field) => value.includes(field)) : [];
 }
 
+/** The guest a name-only match can open: one id, and none for several matches or a contact's (sc-202199). */
+export function guestToOpen(value: unknown): string | null {
+  if (typeof value !== 'object' || value == null || !('id' in value)) return null;
+
+  return typeof value.id === 'string' ? value.id : null;
+}
+
 export interface NewGuest {
   fullName: string;
   email?: string | null;

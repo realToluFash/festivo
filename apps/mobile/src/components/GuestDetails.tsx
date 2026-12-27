@@ -110,6 +110,7 @@ export function GuestDetails({
   conversation,
   onAgree,
   onBack,
+  backWord,
   onRetry,
   seat,
 }: {
@@ -150,6 +151,8 @@ export function GuestDetails({
   conversation: { eventId: string; guestId: string; onOpen: () => void } | null;
   onAgree: () => void;
   onBack: () => void;
+  /** What the way back from a guest no longer there says, when it is not to Guests. */
+  backWord?: string | undefined;
   onRetry: () => void;
   /** The Seat card, over Details; null where Seating isn't offered. */
   seat?: ReactNode;
@@ -174,7 +177,7 @@ export function GuestDetails({
         />
       </View>
     );
-  if (pane.kind === 'notFound') return <NotFound onBack={onBack} />;
+  if (pane.kind === 'notFound') return <NotFound onBack={onBack} word={backWord} />;
 
   const { guest } = pane;
   const locale = dateLocale();
@@ -780,7 +783,7 @@ function ValueRow({
   );
 }
 
-function NotFound({ onBack }: { onBack: () => void }) {
+function NotFound({ onBack, word }: { onBack: () => void; word: string | undefined }) {
   const { t } = useTranslation();
   useReadOut(t('guestList.notFound'));
 
@@ -793,7 +796,7 @@ function NotFound({ onBack }: { onBack: () => void }) {
         {t('guestList.notFoundLine')}
       </Text>
       <TextAction
-        label={t('guestList.backToGuests')}
+        label={word ?? t('guestList.backToGuests')}
         onPress={onBack}
         testID="guest.notFound.back"
       />
