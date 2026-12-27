@@ -428,15 +428,13 @@ function PrivateNote({ note, onNote }: { note: string; onNote: (typed: string) =
   return (
     <Card style={styles.formCard}>
       <FormHeading glyph="lock" title={t('guestNeeds.privateNote')} />
-      <View style={styles.note}>
-        <View ref={box} {...watch}>
-          <NoteBox
-            value={note}
-            onChangeText={onNote}
-            accessibilityLabel={t('guestNeeds.privateNote')}
-            testID="demo.addingGuests.form.note"
-          />
-        </View>
+      <View ref={box} {...watch} style={styles.note}>
+        <NoteBox
+          value={note}
+          onChangeText={onNote}
+          accessibilityLabel={t('guestNeeds.privateNote')}
+          testID="demo.addingGuests.form.note"
+        />
         <Helper>{t('guestNeeds.noteHint')}</Helper>
       </View>
     </Card>

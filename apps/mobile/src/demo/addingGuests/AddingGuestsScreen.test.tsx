@@ -3,11 +3,13 @@ import { act, type ReactNode, type Ref } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { focusedField } from '../../components/focusedField.ts';
 import type { Layout } from '../guestList/guestListRules.ts';
 import { WORDS } from '../guestList/guestListWords.ts';
 import { AddingGuestsScreen } from './AddingGuestsScreen.tsx';
 import type { Judged } from './addingGuestsRules.ts';
 import type { StateKey } from './addingGuestsStates.ts';
+import { speechIn } from './addingGuestsWords.ts';
 
 const shell = vi.hoisted(() => ({
   layout: 'phone' as Layout,
@@ -362,5 +364,16 @@ describe('a review opened from the list', () => {
     press(DISCARD);
 
     expect([find('review'), formInSight()]).toEqual([null, false]);
+  });
+});
+
+describe('the private note above the keys', () => {
+  it('is one field with the line under it, so a lift shows both', () => {
+    draw('form');
+    act(() => get(NOTE).focus());
+    const field = focusedField() as unknown as HTMLElement | null;
+
+    expect(field?.contains(get(NOTE))).toBe(true);
+    expect(field?.textContent).toBe(speechIn('en').t('guestNeeds.noteHint'));
   });
 });
