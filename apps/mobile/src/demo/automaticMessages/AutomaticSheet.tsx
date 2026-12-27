@@ -7,6 +7,7 @@ import { useArrival } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { type BodyHandle, LayerBody, Over } from '../writeToGuests/WriteLayer.tsx';
 import { SheetBar } from '../writeToGuests/WriteParts.tsx';
+import { MoreFade } from './AutomaticParts.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
 
 const SIDE = 20;
@@ -69,19 +70,11 @@ export function AutomaticSheet({
       >
         <View style={styles.inside}>{children}</View>
       </LayerBody>
-      {more && <View style={styles.fade} pointerEvents="none" />}
+      {more && <MoreFade on="page" />}
     </Over>
   );
 }
 
 const styles = StyleSheet.create({
   inside: { paddingTop: 4, paddingHorizontal: SIDE },
-  fade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 64,
-    backgroundImage: 'linear-gradient(180deg, rgba(244,244,247,0) 0px, #F4F4F7 30px)',
-  },
 });

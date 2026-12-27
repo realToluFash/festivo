@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import { type RefObject, useState } from 'react';
 import { Animated, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,7 +11,7 @@ import { useGutter } from '../writeToGuests/WriteFrame.tsx';
 import { LayerBody, useSpot, useWholeWindow } from '../writeToGuests/WriteLayer.tsx';
 import type { Act } from './automaticFlow.ts';
 import { nameOf, rulesWords } from './automaticLines.ts';
-import { Prose } from './AutomaticParts.tsx';
+import { MoreFade, Prose } from './AutomaticParts.tsx';
 import { MESSAGES } from './automaticRules.ts';
 import { AutomaticSheet } from './AutomaticSheet.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
@@ -63,6 +63,7 @@ function RulesPopover({
   const rise = useRise(tokens.motionRise);
   const { width, height } = useWholeWindow();
   const { bottom } = useSafeAreaInsets();
+  const [more, setMore] = useState(false);
   if (spot == null) return null;
   const top = spot.y + spot.height + UNDER;
   const right = Math.min(width - spot.x - spot.width, width - PAD_WIDTH - EDGE);
@@ -88,7 +89,7 @@ function RulesPopover({
         accessibilityViewIsModal
         onAccessibilityEscape={onClose}
       >
-        <LayerBody hugs foot={16}>
+        <LayerBody hugs foot={16} onMore={setMore}>
           <View style={styles.inside}>
             <Words ref={heading} size={17} weight="bold" accessible accessibilityRole="header">
               {title}
@@ -96,6 +97,7 @@ function RulesPopover({
             <RulesText />
           </View>
         </LayerBody>
+        {more && <MoreFade on="card" />}
       </Animated.View>
     </View>
   );

@@ -1,4 +1,5 @@
-import { Animated, ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Animated, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
@@ -13,7 +14,7 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { useWholeWindow } from '../writeToGuests/WriteLayer.tsx';
+import { LayerBody, useWholeWindow } from '../writeToGuests/WriteLayer.tsx';
 import { WideButton } from '../writeToGuests/WriteParts.tsx';
 import type { Act } from './automaticFlow.ts';
 import {
@@ -24,7 +25,7 @@ import {
   staysWords,
   timingWords,
 } from './automaticLines.ts';
-import { INK2, Prose } from './AutomaticParts.tsx';
+import { INK2, MoreFade, Prose } from './AutomaticParts.tsx';
 import type { Cancelled, OffQuestion } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
@@ -42,6 +43,7 @@ export function OffDialog({ question, act }: { question: OffQuestion; act: (one:
   const title = useArrival(false);
   const rise = useRise(tokens.motionRise);
   const mark = useMarkSize(14);
+  const [more, setMore] = useState(false);
   const { message, sends, stays, saved } = question;
   const keep = () => act({ do: 'answer', off: false });
 
@@ -60,60 +62,58 @@ export function OffDialog({ question, act }: { question: OffQuestion; act: (one:
         onAccessibilityEscape={keep}
         role="alertdialog"
       >
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.inside}
-          bounces={false}
-          testID="demo.automatic.off.body"
-        >
-          <Words
-            ref={title}
-            size={20}
-            line={1.25}
-            weight="bold"
-            tracking={-0.01}
-            accessible
-            accessibilityRole="header"
-          >
-            {questionTitle(t, message)}
-          </Words>
-          <Prose soft>{story(t, 'offLead')}</Prose>
-          <View style={styles.list}>
-            {sends.map((send, at) => (
-              <View key={send.day}>
-                {at > 0 && <Hairline />}
-                <CancelledRow send={send} reasons={message === 'reminders'} />
+        <LayerBody hugs foot={16} onMore={setMore} testID="demo.automatic.off.body">
+          <View style={styles.inside}>
+            <Words
+              ref={title}
+              size={20}
+              line={1.25}
+              weight="bold"
+              tracking={-0.01}
+              accessible
+              accessibilityRole="header"
+            >
+              {questionTitle(t, message)}
+            </Words>
+            <Prose soft>{story(t, 'offLead')}</Prose>
+            <View style={styles.list}>
+              {sends.map((send, at) => (
+                <View key={send.day}>
+                  {at > 0 && <Hairline />}
+                  <CancelledRow send={send} reasons={message === 'reminders'} />
+                </View>
+              ))}
+            </View>
+            {stays != null && <Prose>{staysWords(t, stays)}</Prose>}
+            {saved.map((ask) => (
+              <View key={ask.day} style={styles.saved}>
+                <AtFirstLine on words={13} line={1.45} mark={mark}>
+                  <MessageGlyph name="clock" size={mark} ink={INK2} weight={2.2} />
+                </AtFirstLine>
+                <Words size={13} line={1.45} ink={INK2} figures accessible style={styles.grow}>
+                  {savedWords(speech, ask)}
+                </Words>
               </View>
             ))}
-          </View>
-          {stays != null && <Prose>{staysWords(t, stays)}</Prose>}
-          {saved.map((ask) => (
-            <View key={ask.day} style={styles.saved}>
-              <AtFirstLine on words={13} line={1.45} mark={mark}>
-                <MessageGlyph name="clock" size={mark} ink={INK2} weight={2.2} />
-              </AtFirstLine>
-              <Words size={13} line={1.45} ink={INK2} figures accessible style={styles.grow}>
-                {savedWords(speech, ask)}
-              </Words>
+            <View style={[styles.answers, stacked && styles.answersStacked]}>
+              <WideButton
+                label={story(t, 'keepOn')}
+                kind="tint"
+                shares={!stacked}
+                onPress={keep}
+                testID="demo.automatic.off.keep"
+              />
+              <WideButton
+                label={t('eventMessages.automatic.turnOff')}
+                kind="main"
+                shares={!stacked}
+                onPress={() => act({ do: 'answer', off: true })}
+                testID="demo.automatic.off.confirm"
+              />
             </View>
-          ))}
-          <View style={[styles.answers, stacked && styles.answersStacked]}>
-            <WideButton
-              label={story(t, 'keepOn')}
-              kind="tint"
-              shares={!stacked}
-              onPress={keep}
-              testID="demo.automatic.off.keep"
-            />
-            <WideButton
-              label={t('eventMessages.automatic.turnOff')}
-              kind="main"
-              shares={!stacked}
-              onPress={() => act({ do: 'answer', off: true })}
-              testID="demo.automatic.off.confirm"
-            />
           </View>
-        </ScrollView>
+        </LayerBody>
+        {more && <MoreFade on="card" />}
       </Animated.View>
     </View>
   );
@@ -169,8 +169,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: LOOK.layer,
   },
-  scroll: { flexGrow: 0, flexShrink: 1 },
-  inside: { gap: 10, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 16 },
+  inside: { gap: 10, paddingTop: 20, paddingHorizontal: 20 },
   list: {
     paddingVertical: 2,
     paddingHorizontal: 14,

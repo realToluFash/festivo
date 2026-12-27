@@ -220,7 +220,23 @@ export function Prose({
   );
 }
 
+const FADES = {
+  page: 'linear-gradient(180deg, rgba(244,244,247,0) 0px, #F4F4F7 30px)',
+  card: 'linear-gradient(180deg, rgba(255,255,255,0) 0px, #FFFFFF 40px)',
+};
+
+/** Over the foot of a body for as long as more of it follows. */
+export function MoreFade({ on }: { on: keyof typeof FADES }) {
+  return (
+    <View
+      style={[styles.fade, { height: on === 'page' ? 64 : 48, backgroundImage: FADES[on] }]}
+      pointerEvents="none"
+    />
+  );
+}
+
 const styles = StyleSheet.create({
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1, minWidth: 0 },
   pressed: { opacity: tokens.opacityPressed },
