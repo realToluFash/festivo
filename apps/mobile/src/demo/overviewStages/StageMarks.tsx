@@ -1,5 +1,6 @@
-import { type ReactNode, createContext, useContext } from 'react';
+import { type ComponentProps, type ReactNode, createContext, useContext } from 'react';
 import {
+  Platform,
   type StyleProp,
   StyleSheet,
   type TextStyle,
@@ -11,6 +12,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { Text, type TextProps } from '../../components/Text.tsx';
+import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { capUnderName, stacks, unitsKept } from './overviewStagesFit.ts';
 import { LARGER_TEXT } from './overviewStagesRules.ts';
@@ -130,6 +132,14 @@ export function Words({
       {...rest}
     />
   );
+}
+
+/** Words that give their pill or button its width, with the room Android needs for its last letter. */
+export function PillWords({
+  children,
+  ...rest
+}: Omit<ComponentProps<typeof Words>, 'children'> & { children: string }) {
+  return <Words {...rest}>{titleWithInkRoom(children, Platform.OS)}</Words>;
 }
 
 /** The bar's own words, capped as the app's bars are so its row keeps its height. */

@@ -1,7 +1,6 @@
 import { callingCode, countryChoices } from '@soirely/domain';
-import { type ComponentProps, type ReactNode, type RefObject, useMemo, useRef } from 'react';
+import { type ReactNode, type RefObject, useMemo, useRef } from 'react';
 import {
-  Platform,
   Pressable,
   type StyleProp,
   StyleSheet,
@@ -16,10 +15,15 @@ import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { TextField } from '../../components/Field.tsx';
 import { ListPicker } from '../../components/ListPicker.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Helper, KitMark, type KitGlyph, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
-import { Mark, type StageGlyph, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import {
+  Mark,
+  PillWords,
+  type StageGlyph,
+  Words,
+  useMarkSize,
+} from '../overviewStages/StageMarks.tsx';
 import type { Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
@@ -41,14 +45,6 @@ export function Card({
       {children}
     </View>
   );
-}
-
-/** Words that give their pill or button its width. */
-export function PillWords({
-  children,
-  ...rest
-}: Omit<ComponentProps<typeof Words>, 'children'> & { children: string }) {
-  return <Words {...rest}>{titleWithInkRoom(children, Platform.OS)}</Words>;
 }
 
 const BUTTON = {

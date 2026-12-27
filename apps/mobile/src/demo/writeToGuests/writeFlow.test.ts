@@ -1,0 +1,346 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  type Act,
+  type Flow,
+  type Written,
+  FRESH,
+  checkFor,
+  heldNotices,
+  maySend,
+  nextSavedId,
+  problemOf,
+  reduce,
+  startFlow,
+  writtenTo,
+} from './writeFlow.ts';
+import { ADDED, BALANCE, CHOSEN, SAVED, TITLE, WIRE, byName } from './writeSample.ts';
+import { GOES_AT } from './writeStates.ts';
+
+const START = startFlow({
+  people: byName(ADDED),
+  added: ADDED,
+  saved: SAVED,
+  balance: BALANCE,
+});
+const SHUTTLES: Written = {
+  to: { kind: 'preset', preset: 'coming' },
+  title: TITLE,
+  wire: WIRE,
+  channels: ['email', 'sms'],
+};
+const AT = '2026-10-24T08:41:00Z';
+const run = (flow: Flow, ...acts: readonly Act[]) => acts.reduce(reduce, flow);
+const seconds = (count: number): Act[] =>
+  Array.from({ length: count }, () => ({ do: 'tick' }) as const);
+const wrote = (part: Partial<Written> = SHUTTLES, flow = START) =>
+  run(flow, { do: 'new' }, { do: 'write', part });
+const CONFIRM: Act = { do: 'confirm', at: AT, without: null };
+const sending = (part: Partial<Written> = SHUTTLES, flow = START) =>
+  run(wrote(part, flow), { do: 'send' }, CONFIRM);
+const first = (flow: Flow) => {
+  const [message] = flow.messages;
+  if (message == null) throw new Error('no message');
+
+  return message;
+};
+const row = (flow: Flow) => {
+  const [draft] = flow.drafts;
+  if (draft == null) throw new Error('no draft');
+
+  return draft;
+};
+
+describe('a new message', () => {
+  it('starts with All guests and Email', () => {
+    const flow = run(START, { do: 'new' });
+
+    expect(flow.written).toEqual(FRESH);
+    expect(writtenTo(flow)).toHaveLength(105);
+  });
+
+  it('cannot be sent with a title alone', () => {
+    const flow = run(wrote({ title: TITLE }), { do: 'send' });
+
+    expect(maySend(flow.written)).toBe(false);
+    expect(flow.sheet).toBeNull();
+  });
+
+  it('keeps what was typed over a limit, and says which', () => {
+    const long = 'a'.repeat(151);
+    const flow = run(wrote({ ...SHUTTLES, title: long }), { do: 'send' });
+
+    expect([flow.problem, flow.sheet, flow.written.title]).toEqual(['title', null, long]);
+    expect(run(flow, { do: 'write', part: { title: TITLE } }).problem).toBeNull();
+    expect(problemOf(wrote({ ...SHUTTLES, wire: 'a'.repeat(10_001) }))).toBe('message');
+  });
+
+  it('is refused with nobody ticked or nobody matching', () => {
+    expect(problemOf(wrote({ ...SHUTTLES, to: { kind: 'chosen', ids: [] } }))).toBe('choose');
+    expect(problemOf(wrote({ ...SHUTTLES, to: { kind: 'filter', conditions: [] } }))).toBe(
+      'nobody',
+    );
+  });
+});
+
+describe('the draft that is kept', () => {
+  it('is none for a blank message, and one row for a message with words', () => {
+    expect(run(START, { do: 'new' }, { do: 'new' }).drafts).toEqual([]);
+    expect(run(wrote({ title: '  ', wire: '\n' }), { do: 'close' }).drafts).toEqual([]);
+
+    const kept = run(wrote(), { do: 'new' });
+
+    expect(kept.drafts).toHaveLength(1);
+    expect(kept.written).toEqual(FRESH);
+    expect(kept.page).toEqual({ kind: 'compose' });
+  });
+
+  it('comes back whole, and is saved to its own row again', () => {
+    const kept = run(wrote(), { do: 'new' });
+    const back = run(kept, { do: 'openDraft', id: row(kept).id });
+
+    expect(back.written).toEqual(SHUTTLES);
+    expect(back.drafts).toHaveLength(1);
+
+    const changed = run(back, { do: 'write', part: { title: 'Buses' } }, { do: 'close' });
+
+    expect(changed.drafts.map((one) => one.written.title)).toEqual(['Buses']);
+    expect(changed.messages).toEqual([]);
+  });
+
+  it('saves the message in hand before another opens', () => {
+    const one = run(wrote(), { do: 'new' }, { do: 'write', part: { wire: 'Second' } });
+    const both = run(one, { do: 'openDraft', id: row(one).id });
+
+    expect(both.drafts.map((draft) => draft.written.wire).sort()).toEqual(['Second', WIRE].sort());
+    expect(both.written.wire).toBe(WIRE);
+  });
+
+  it('goes when its words are cleared, or when it is sent', () => {
+    const kept = run(wrote(), { do: 'close' });
+    const id = row(kept).id;
+
+    expect(
+      run(
+        kept,
+        { do: 'openDraft', id },
+        { do: 'write', part: { title: '', wire: '' } },
+        { do: 'close' },
+      ).drafts,
+    ).toEqual([]);
+    expect(run(kept, { do: 'openDraft', id }, { do: 'send' }, CONFIRM).drafts).toEqual([]);
+  });
+});
+
+describe('the ten seconds', () => {
+  it('sends nothing until they end, then takes the credits', () => {
+    const nine = run(sending(), ...seconds(9));
+
+    expect([first(nine).state, first(nine).left, nine.balance]).toEqual(['counting', 1, 6]);
+
+    const ten = run(nine, ...seconds(1));
+
+    expect(first(ten)).toMatchObject({ state: 'sent', people: 64, reached: 63 });
+    expect(first(ten).told).toEqual(['email', 'sms']);
+    expect(ten.balance).toBe(0);
+    expect(heldNotices(ten)).toHaveLength(52);
+  });
+
+  it('goes on while another page is open', () => {
+    const away = run(sending(), { do: 'list' }, ...seconds(10));
+
+    expect(away.page).toEqual({ kind: 'list' });
+    expect(first(away).state).toBe('sent');
+  });
+
+  it('puts the whole message back on Cancel, with its row and without a send', () => {
+    const kept = run(wrote(), { do: 'close' });
+    const id = row(kept).id;
+    const counting = run(kept, { do: 'openDraft', id }, { do: 'send' }, CONFIRM, ...seconds(4));
+    const back = run(counting, { do: 'cancel', id: first(counting).id });
+
+    expect(back).toMatchObject({
+      page: { kind: 'compose' },
+      written: SHUTTLES,
+      draft: id,
+      messages: [],
+      balance: 6,
+      cancelled: 1,
+    });
+    expect(back.drafts).toHaveLength(1);
+    expect(run(back, { do: 'cancel', id: first(counting).id })).toBe(back);
+  });
+
+  it('puts every channel back after a send without SMS', () => {
+    const counting = run(wrote(), { do: 'send' }, { do: 'confirm', at: AT, without: ['sms'] });
+
+    expect(first(counting).written.channels).toEqual(['email']);
+    expect(run(counting, { do: 'cancel', id: first(counting).id }).written.channels).toEqual([
+      'email',
+      'sms',
+    ]);
+    const gone = run(counting, ...seconds(10));
+
+    expect([gone.balance, heldNotices(gone).length]).toEqual([6, 0]);
+  });
+
+  it('holds every text at no credits and reaches nobody', () => {
+    const flow = run(
+      sending({ ...SHUTTLES, channels: ['sms'] }, { ...START, balance: 0 }),
+      ...seconds(10),
+    );
+
+    expect(first(flow)).toMatchObject({ people: 64, reached: 0, told: [] });
+    expect(
+      heldNotices(flow)
+        .slice(0, 15)
+        .map(({ person }) => person.name),
+    ).toEqual([
+      'Amara Okafor',
+      'Kwame Mensah',
+      'Abena Owusu',
+      'Ifeoma Nwosu',
+      'Adebayo Ogunlesi',
+      'João Almeida',
+      'Laila Rahman',
+      'Imani Njoroge',
+      'Abiodun Salako',
+      'Anjali Mehta',
+      'André Moreau',
+      'Ayodele Fashola',
+      'Amaka Eze',
+      'Ifeanyi Obi',
+      'Adaora Nnamdi',
+    ]);
+  });
+});
+
+describe('a send that is refused', () => {
+  it('keeps the check open with everything in it, and the same button tries again', () => {
+    const refused = run(wrote(SHUTTLES, { ...START, refusals: 1 }), { do: 'send' }, CONFIRM);
+
+    expect(refused).toMatchObject({
+      sheet: 'check',
+      refused: true,
+      written: SHUTTLES,
+      messages: [],
+      balance: 6,
+    });
+
+    const again = run(refused, CONFIRM);
+
+    expect([again.refused, first(again).state]).toEqual([false, 'counting']);
+  });
+
+  it('is said no more once the check is left', () => {
+    const refused = run(wrote(SHUTTLES, { ...START, refusals: 1 }), { do: 'send' }, CONFIRM);
+
+    expect(run(refused, { do: 'edit' }, { do: 'send' }).refused).toBe(false);
+  });
+});
+
+describe('a scheduled message', () => {
+  const planned = run(wrote(), { do: 'send' }, { do: 'schedule', goesAt: GOES_AT });
+  const { id } = first(planned);
+
+  it('waits, uses no credits and leaves no draft', () => {
+    const later = run(planned, ...seconds(12));
+
+    expect(first(later)).toMatchObject({ state: 'scheduled', goesAt: GOES_AT });
+    expect([later.balance, later.drafts.length]).toEqual([6, 0]);
+  });
+
+  it('goes now after the check, and Cancel leaves it scheduled', () => {
+    const now = run(planned, { do: 'sendNow', id });
+
+    expect([now.sheet, checkFor(now).people]).toEqual(['check', 64]);
+    expect(run(now, { do: 'edit' })).toMatchObject({ sheet: null, scheduled: null });
+
+    const counting = run(now, CONFIRM);
+
+    expect(first(counting)).toMatchObject({ id, state: 'counting' });
+    expect(first(run(counting, { do: 'cancel', id }))).toMatchObject({
+      state: 'scheduled',
+      goesAt: GOES_AT,
+    });
+    expect(run(counting, ...seconds(10)).messages).toHaveLength(1);
+  });
+
+  it('keeps its time through a change, and makes no draft of it', () => {
+    const changed = run(
+      planned,
+      { do: 'change', id },
+      { do: 'write', part: { title: 'Buses' } },
+      { do: 'keep' },
+    );
+
+    expect(first(changed)).toMatchObject({ state: 'scheduled', goesAt: GOES_AT });
+    expect(first(changed).written.title).toBe('Buses');
+    const left = run(planned, { do: 'change', id }, { do: 'close' });
+
+    expect([left.drafts.length, left.page]).toEqual([0, { kind: 'message', id }]);
+  });
+
+  it('works out who matches again when it goes', () => {
+    const fewer = { ...planned, people: planned.people.filter((one) => one.id !== CHOSEN[0]) };
+    const gone = run(fewer, { do: 'sendNow', id }, CONFIRM, ...seconds(10));
+
+    expect(first(gone).people).toBe(63);
+  });
+});
+
+describe('saving an audience', () => {
+  const save = (flow: Flow, name: string, type: 'coming' | 'notComing') =>
+    run(flow, { do: 'save', id: nextSavedId(flow), name, conditions: [{ type }] });
+
+  it('gives each its own id, after one is deleted too', () => {
+    const one = save(START, 'A', 'coming');
+    const both = save(run(one, { do: 'forget', id: 'evening' }), 'B', 'notComing');
+
+    expect(both.saved.map(({ name }) => name)).toEqual(['A', 'B']);
+    expect(new Set(both.saved.map(({ id }) => id)).size).toBe(2);
+  });
+
+  it('leaves who the message is to for the picker to say', () => {
+    const flow = save(wrote(), 'A', 'coming');
+
+    expect(flow.written.to).toEqual(SHUTTLES.to);
+  });
+});
+
+it('goes back to the box from the check, where Send was pressed in Preview', () => {
+  const back = run(wrote(), { do: 'preview', on: true }, { do: 'send' }, { do: 'edit' });
+
+  expect(back).toMatchObject({ sheet: null, previewing: false, written: SHUTTLES });
+});
+
+it('keeps a deleted audience’s conditions on the messages that used it', () => {
+  const flow = run(wrote({ ...SHUTTLES, to: { kind: 'saved', id: 'evening' } }), {
+    do: 'forget',
+    id: 'evening',
+  });
+
+  expect(flow.saved).toEqual([]);
+  expect(flow.written.to).toEqual({
+    kind: 'filter',
+    conditions: [{ type: 'inGroup', groupId: 'evening' }],
+  });
+});
+
+it('cancels to the conditions of an audience deleted in the ten seconds', () => {
+  const flow = sending({ to: { kind: 'saved', id: 'evening' } });
+  const back = run(
+    flow,
+    { do: 'new' },
+    { do: 'forget', id: 'evening' },
+    { do: 'cancel', id: first(flow).id },
+  );
+
+  expect(back.written.to).toEqual({
+    kind: 'filter',
+    conditions: [{ type: 'inGroup', groupId: 'evening' }],
+  });
+  expect(writtenTo(back)).toHaveLength(
+    writtenTo(wrote({ to: { kind: 'saved', id: 'evening' } })).length,
+  );
+});
