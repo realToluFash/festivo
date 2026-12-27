@@ -4,7 +4,6 @@ import { useCallback, useMemo, useState } from 'react';
 import { useShell } from '../../components/settingsShell.ts';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { EventsShell } from '../events/Route.tsx';
-import { GuestListPage } from '../guestList/GuestListScreen.tsx';
 import { type GuestDraft, type Sent, joined, newSubmission } from '../addGuest/guestFormRules.ts';
 import { type FormStart, startOf as blank } from '../addGuest/guestFormStates.ts';
 import { addedLine } from '../addGuest/guestFormWords.ts';
@@ -12,6 +11,8 @@ import { type Guest, type ListPlace, startOf } from '../guestList/guestListRules
 import { SORTED } from '../guestList/guestListSample.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import { longListAt } from '../guestList/longList.ts';
+import { Guests } from '../guestPage/GuestPageScreen.tsx';
+import { SpeechProvider as GuestSpeech } from '../guestPage/GuestPageSpeech.tsx';
 import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
@@ -232,19 +233,19 @@ function AddingPage({ start: startsAs, form, before }: Omit<AddingProps, 'langua
   return (
     <View style={styles.fill}>
       <View style={styles.fill} {...hiddenBehind(at !== 'list' || picking)}>
-        <GuestListPage
-          key={list.id}
-          seen={first.seen}
-          within={{
-            start: list.start,
-            language,
-            ways: {
+        <GuestSpeech language={language}>
+          <Guests
+            key={list.id}
+            seen={first.seen}
+            list={list.start}
+            filter={null}
+            ways={{
               [WORDS.add]: write,
               [WORDS.fromContacts]: pick,
               [WORDS.paste]: paste,
-            },
-          }}
-        />
+            }}
+          />
+        </GuestSpeech>
       </View>
       {writing != null && (
         <AddGuestForm

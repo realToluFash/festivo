@@ -36,9 +36,9 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
 vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
 vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PARTS);
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
-vi.mock('../guestList/GuestListScreen.tsx', () => ({
-  GuestListPage: ({ within }: { within: { ways: Readonly<Record<string, () => void>> } }) =>
-    Object.entries(within.ways).map(([way, open]) => (
+vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
+  Guests: ({ ways }: { ways: Readonly<Record<string, () => void>> }) =>
+    Object.entries(ways).map(([way, open]) => (
       <button key={way} data-testid={way} onClick={open} />
     )),
 }));

@@ -139,16 +139,20 @@ export function Guests({
   seen,
   list,
   filter,
+  ways: added,
   page = null,
 }: {
   seen: Seen;
   list: Start;
   filter: Choice | null;
+  /** A demo's own ways to add to the list, beside the event's. */
+  ways?: Within['ways'];
   page?: { start: PageStart; first: Guest; gone: Guest | null } | null;
 }) {
   const { layout, tell } = useShell();
   const { t, language } = useSpeech();
-  const ways = useEventWays(seen, language);
+  const areas = useEventWays(seen, language);
+  const ways = useMemo(() => (added == null ? areas : { ...areas, ...added }), [areas, added]);
   const opensOver = useOpensOver();
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
