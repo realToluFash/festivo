@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Account } from '@soirely/api-client';
+import { connection, serverClock } from '@soirely/domain';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { followAccount } from '../../../accountLanguage.ts';
@@ -154,6 +155,7 @@ const BRUNCH = item('it_brunch', 'Brunch', '2030-11-16T11:00:00+00:00', '2030-11
 async function onSchedule(
   answers: Record<string, Answer>,
   permissions: string[] = OWNER_PERMISSIONS,
+  search = '',
 ): Promise<{ line: string; body: unknown; ifMatch: string | null }[]> {
   const sent: { line: string; body: unknown; ifMatch: string | null }[] = [];
   signedIn();
@@ -172,7 +174,9 @@ async function onSchedule(
   });
   render(
     <RouterProvider
-      router={createMemoryRouter(routes, { initialEntries: ['/app/events/ev_1/schedule'] })}
+      router={createMemoryRouter(routes, {
+        initialEntries: [`/app/events/ev_1/schedule${search}`],
+      })}
     />,
   );
 
@@ -1170,6 +1174,238 @@ describe('Schedule links (sc-212706, sc-3896)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('while a colleague changes the event (sc-215890)', () => {
+    const MINUTE = 60_000;
+    const FIRST_END = Date.parse(EVENT.endsAt);
+    const LATER_END = '2030-11-16T18:00:00+00:00';
+    let now = 0;
+    let told: () => Response = () => json({});
+
+    const tagged = (more: Record<string, unknown>, version: number) => () =>
+      new Response(JSON.stringify({ event: { ...EVENT, ...more } }), {
+        headers: {
+          ETag: `"${version}"`,
+          'Content-Type': 'application/json',
+          Date: new Date(now).toUTCString(),
+        },
+      });
+    const HAPPENING = { phase: 'happening_now' };
+    const OVER = { status: 'ended', phase: 'finished', concludedAt: '2030-11-16T14:00:00+00:00' };
+    const CALLED_OFF = { ...OVER, concludedAt: '2030-11-01T09:00:00+00:00' };
+    const later = async (ms: number) => {
+      for (let passed = 0; passed < ms; passed += 5_000) {
+        now += 5_000;
+        await act(() => vi.advanceTimersByTimeAsync(5_000));
+      }
+    };
+    const button = () => screen.queryByRole('button', { name: 'Schedule links' });
+    const heading = () => screen.getByRole('heading', { level: 1 });
+    const seen = (state: 'visible' | 'hidden') => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+
+    async function opened(
+      first: () => Response,
+      at: number,
+      { permissions, view = '' }: { permissions?: string[]; view?: string } = {},
+    ) {
+      now = at;
+      told = first;
+      vi.useFakeTimers({ now });
+      const answers = withLinks({ 'GET /api/events/ev_1': () => told() });
+      const sent = await onSchedule(answers, permissions, view);
+      await later(5_000);
+
+      return sent;
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+      serverClock.observe(new Date().toUTCString());
+    });
+
+    it.each([
+      ['calls it off', tagged({}, 1), Date.parse('2030-11-01T08:00:00Z'), CALLED_OFF],
+      ['ends it', tagged(HAPPENING, 1), FIRST_END - 60 * MINUTE, OVER],
+    ])('closes the dialog within a minute when a colleague %s', async (_, first, at, ended) => {
+      await opened(first, at, { view: '?view=schedule' });
+      fireEvent.click(button() as HTMLElement);
+      await later(5_000);
+      expect(screen.getByRole('button', { name: 'Copy crew link' })).toBeDefined();
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+      told = tagged(ended, 2);
+      await later(MINUTE);
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(button()).toBeNull();
+      expect(document.activeElement).toBe(heading());
+      expect(focus.mock.calls.at(-1)).toEqual([{ preventScroll: true }]);
+      expect(screen.queryByRole('navigation', { name: 'Schedule or run of show' })).toBeNull();
+    });
+
+    it('moves focus from Schedule links to the heading when the button goes', async () => {
+      await opened(tagged(HAPPENING, 1), FIRST_END - 60 * MINUTE, { view: '?view=schedule' });
+      act(() => button()?.focus());
+
+      told = tagged(OVER, 2);
+      await later(MINUTE);
+
+      expect(button()).toBeNull();
+      expect(document.activeElement).toBe(heading());
+    });
+
+    it('keeps the dialog open past the old end once the end has moved later', async () => {
+      await opened(tagged(HAPPENING, 1), FIRST_END - 2 * MINUTE, { view: '?view=schedule' });
+      fireEvent.click(button() as HTMLElement);
+
+      told = tagged({ ...HAPPENING, endsAt: LATER_END }, 2);
+      await later(5 * MINUTE);
+
+      expect(now).toBeGreaterThan(FIRST_END);
+      expect(screen.getByRole('dialog', { name: 'Schedule links' })).toBeDefined();
+      expect(button()).not.toBeNull();
+    });
+
+    it.each([
+      ['at the address the switch opens', '?view=schedule'],
+      ['from Run of show', ''],
+    ])(
+      'offers the links again when the old end passed first, %s, with the form kept and the dialog shut',
+      async (_, view) => {
+        await opened(tagged(HAPPENING, 1), FIRST_END - MINUTE, { view });
+        if (view !== '') fireEvent.click(button() as HTMLElement);
+        await later(MINUTE + 15_000);
+        expect(button()).toBeNull();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Add item' })[0] as HTMLElement);
+        fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Fireworks' } });
+
+        told = tagged({ ...HAPPENING, endsAt: LATER_END }, 2);
+        await later(MINUTE);
+
+        expect(button()).not.toBeNull();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.getByLabelText<HTMLInputElement>('Title').value).toBe('Fireworks');
+      },
+    );
+
+    it.each([
+      ['resumes a paused event', { status: 'paused', phase: 'paused' }],
+      ['makes a draft live', { status: 'draft', phase: 'draft' }],
+    ])('keeps the open form when a colleague %s during its hours', async (_, before) => {
+      await opened(tagged(before, 1), FIRST_END - 60 * MINUTE);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Add item' })[0] as HTMLElement);
+      const title = screen.getByLabelText<HTMLInputElement>('Title');
+      fireEvent.change(title, { target: { value: 'Fireworks' } });
+
+      told = tagged(HAPPENING, 2);
+      await later(MINUTE);
+
+      expect(screen.getByRole('navigation', { name: 'Schedule or run of show' })).toBeDefined();
+      expect(heading().textContent).toContain('Schedule');
+      expect(screen.getByLabelText('Title')).toBe(title);
+      expect(title.value).toBe('Fireworks');
+    });
+
+    it.each([
+      ['on this page’s clock', false],
+      ['and a read brings it before this page’s clock ticks', true],
+    ])('still opens Run of show when the start passes %s', async (_, readFirst) => {
+      const start = Date.parse(EVENT.startsAt);
+      await opened(tagged({}, 1), start - 20_000);
+      await later(20_000);
+      expect(now).toBeGreaterThan(start);
+      expect(heading().textContent).toContain('Schedule');
+
+      if (readFirst) {
+        told = tagged(HAPPENING, 1);
+        act(() => void window.dispatchEvent(new Event('online')));
+      }
+      await later(15_000);
+
+      expect(heading().textContent).toContain('Run of show');
+    });
+
+    it('takes a phase the server has moved on to at the same version', async () => {
+      await opened(tagged({}, 1), Date.parse('2030-11-01T08:00:00Z'));
+      expect(button()).not.toBeNull();
+
+      told = tagged({ phase: 'finished' }, 1);
+      await later(MINUTE);
+      expect(button()).toBeNull();
+    });
+
+    it('asks nothing in the background, and at once when it is back in view or online', async () => {
+      const sent = await opened(tagged({}, 1), Date.parse('2030-11-01T08:00:00Z'));
+      const reads = () => sent.filter(({ line }) => line === 'GET /api/events/ev_1').length;
+
+      act(() => seen('hidden'));
+      const before = reads();
+      await later(5 * MINUTE);
+      expect(reads()).toBe(before);
+
+      act(() => seen('visible'));
+      await later(5_000);
+      expect(reads()).toBe(before + 1);
+      act(() => void window.dispatchEvent(new Event('online')));
+      await later(5_000);
+      expect(reads()).toBe(before + 2);
+
+      told = tagged(CALLED_OFF, 2);
+      act(() => seen('hidden'));
+      act(() => seen('visible'));
+      await later(5_000);
+      expect(button()).toBeNull();
+    });
+
+    it('keeps the page and the open form when the event cannot be read, and catches up later', async () => {
+      await opened(tagged({}, 1), Date.parse('2030-11-01T08:00:00Z'));
+      fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Fireworks' } });
+      const title = screen.getByLabelText('Title');
+
+      told = () => problem('server_error', 500);
+      await later(2 * MINUTE);
+      expect(button()).not.toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+
+      told = tagged(CALLED_OFF, 2);
+      await later(MINUTE);
+      expect(button()).toBeNull();
+      expect(screen.getByLabelText('Title')).toBe(title);
+      expect((title as HTMLInputElement).value).toBe('Fireworks');
+    });
+
+    it('keeps the page when the read after coming back online is refused', async () => {
+      await opened(tagged({}, 1), Date.parse('2030-11-01T08:00:00Z'));
+
+      told = () => problem('server_error', 500);
+      act(() => connection.deviceOffline());
+      act(() => connection.deviceOnline());
+      await later(5_000);
+
+      expect(button()).not.toBeNull();
+      expect(screen.queryByText('Could not load this event.')).toBeNull();
+    });
+
+    it('never offers the links to a member who does not manage the run of show', async () => {
+      const permissions = OWNER_PERMISSIONS.filter((one) => one !== 'run_of_show.manage');
+      await opened(tagged({ ...HAPPENING, permissions }, 1), FIRST_END - MINUTE, {
+        view: '?view=schedule',
+      });
+      expect(button()).toBeNull();
+
+      await later(2 * MINUTE);
+      expect(button()).toBeNull();
+      told = tagged({ ...HAPPENING, permissions, endsAt: LATER_END }, 2);
+      await later(MINUTE);
+      expect(button()).toBeNull();
+      expect(heading()).toBeDefined();
+    });
   });
 
   it('puts the crew link first, warned about before Copy, with Preview and Replace link', async () => {
