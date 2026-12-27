@@ -133,8 +133,7 @@ function guest(
 export const GUESTS: readonly SampleGuest[] = [
   guest('musa', 'Alhaji Musa Bello', 'coming', {
     when: '2026-10-14',
-    email: 'musa.bello@gmail.com',
-    phone: '+234 803 412 7730',
+    email: 'musa.bello@example.com',
     companions: [{ name: 'Guest of Alhaji Musa Bello', kind: 'coming' }],
     group: 'Bride’s side',
     needs: needsOf({ diet: ['halal'] }),
