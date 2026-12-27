@@ -7,7 +7,7 @@ import { SETTLED_MS } from '../../components/intoView.ts';
 import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
-import { FocusedScreen } from '../../components/Summary.tsx';
+import { useSendingWords } from '../../components/ReadOut.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -23,6 +23,7 @@ import { AboutPage, NewEventForm } from './CoverBehind.tsx';
 import { LOOK, PillButton } from './CoverEditorKit.tsx';
 import { CoverPartBody, type PartActions } from './CoverPart.tsx';
 import { CropEditor } from './CropEditor.tsx';
+import { EditorBar } from './EditorBar.tsx';
 import {
   type CoverState,
   type Device,
@@ -54,6 +55,7 @@ import {
   reopened,
   save,
   saveAnswered,
+  PART_BAR,
   saveFails,
   startOf,
   uploadAnswer,
@@ -61,6 +63,7 @@ import {
 } from './coverEditorRules.ts';
 import { W } from './coverEditorWords.ts';
 import { PartScroll, partSight } from './PartScroll.tsx';
+import { PartWindow } from './PartWindow.tsx';
 
 const NOW = '2026-10-24T09:41:00Z';
 const TO_EVENT = '/demo/overview-stages?state=planning';
@@ -108,6 +111,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const slow = useRef(true);
   const coverRow = useRef<ViewInstance>(null);
+  const heading = useRef<TextHandle>(null);
   const change = (next: (flow: Flow) => Flow) =>
     setShown((was) => {
       const flow = next(was.flow);
@@ -151,6 +155,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   }, [sending, start.slow]);
 
   const saving = flow.saving;
+  useSendingWords(saving == null ? undefined : W.saving);
   useEffect(() => {
     if (saving == null) return;
     later(
@@ -237,24 +242,34 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
         onCover={() => setShown((was) => ({ flow: reopened(was.flow), toast: false }))}
         onElse={tellElse}
       />
-      <FocusedScreen
+      <PartWindow
         open={flow.closed == null}
         title={W.title}
-        verb={{
-          label: partVerb(flow) === 'use' ? W.use : W.save,
-          on: changed && flow.saving == null,
-          onPress: () => {
-            putKeysAway();
-            change(save);
-          },
-          busy: flow.saving != null,
-          busyLabel: W.saving,
-          testID: 'demo.coverEditor.part.save',
-        }}
+        opener={coverRow}
         waits={flow.saving != null}
         onCancel={cancelPart}
-        cancelTestID="demo.coverEditor.part.cancel"
-        opener={coverRow}
+        heading={heading}
+        bar={
+          <EditorBar
+            title={W.title}
+            titleRef={heading}
+            verb={{
+              label: partVerb(flow) === 'use' ? W.use : W.save,
+              on: changed,
+              busy: flow.saving == null ? null : W.saving,
+              hint: guestWarning(flow) == null ? undefined : W.noViewer,
+              onPress: () => {
+                putKeysAway();
+                change(save);
+              },
+              testID: 'demo.coverEditor.part.save',
+            }}
+            waits={flow.saving != null}
+            least={PART_BAR}
+            onCancel={cancelPart}
+            testID="demo.coverEditor.part"
+          />
+        }
         ask={
           leaving && editor == null
             ? {
@@ -288,30 +303,32 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               }
         }
         toTop={flow.noticed}
-        fills
         testID="demo.coverEditor.part"
       >
-        {hidesBody ? (
-          <View />
-        ) : (
-          <PartScroll
-            phone={device === 'phone'}
-            atEnd={atEnd && flow === asLinked}
-            warning={guestWarning(flow)}
-            broughtRef={brought}
-            failed={notSaved(flow)}
-            noticed={flow.noticed}
-            sight={sight}
-          >
-            <CoverPartBody
-              flow={flow}
-              actions={actions}
+        {(body) =>
+          hidesBody ? (
+            <View />
+          ) : (
+            <PartScroll
+              body={body}
+              phone={device === 'phone'}
+              atEnd={atEnd && flow === asLinked}
+              warning={guestWarning(flow)}
+              broughtRef={brought}
+              failed={notSaved(flow)}
+              noticed={flow.noticed}
               sight={sight}
-              answer={flow.noticed === asLinked.noticed ? undefined : flow.noticed}
-            />
-          </PartScroll>
-        )}
-      </FocusedScreen>
+            >
+              <CoverPartBody
+                flow={flow}
+                actions={actions}
+                sight={sight}
+                answer={flow.noticed === asLinked.noticed ? undefined : flow.noticed}
+              />
+            </PartScroll>
+          )
+        }
+      </PartWindow>
     </>
   );
 }

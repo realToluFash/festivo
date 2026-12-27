@@ -1,4 +1,12 @@
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   BackHandler,
   Keyboard,
@@ -94,11 +102,33 @@ function guestsOf(start: Start): readonly Guest[] {
   return start.allInvited ? SORTED_ALL_INVITED : SORTED;
 }
 
+export interface OpenGuest {
+  guest: Guest;
+  companion: string | null;
+  /** New at every press of a row, the same row's too. */
+  press: object;
+  /** Beside the list, on an iPad on its side. */
+  pane: boolean;
+  side: number;
+  foot: number;
+  onClose: () => void;
+}
+
 /** What a demo that adds to this list gives it: who is on it, how it opens, and where its ways in go. */
 export interface Within {
   start: Start;
   guests: readonly Guest[];
   ways: Readonly<Record<string, () => void>>;
+  /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
+  page?: {
+    draw: (open: OpenGuest) => ReactNode;
+    dots: (open: Guest | null) => ReactNode;
+    /** The companion whose row the page starts open from. */
+    from: string | null;
+    /** A guest whose page stays open once they are off the list. */
+    gone: Guest | null;
+    onOffline: (offline: boolean) => void;
+  };
 }
 
 export function GuestListPage({ state, within }: { state: StateKey; within?: Within }) {
@@ -118,8 +148,10 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
     () => new Map(start.opened.map((name) => [named(name, guests)?.id ?? '', true])),
   );
   const [inHand, setInHand] = useState<InHand | null>(() => {
-    const guest = start.guest == null ? null : named(start.guest, guests);
+    const guest =
+      start.guest == null ? null : (named(start.guest, guests) ?? within?.page?.gone ?? null);
     if (guest == null) return null;
+    if (within?.page != null) return { guest: guest.id, companion: within.page.from };
     const companion = guest.companions.find((one) => one.name === start.companion);
 
     return { guest: guest.id, companion: companion?.id ?? null };
@@ -200,7 +232,12 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
     setPressed(pressedAfterNarrowing);
     setResets((times) => times + 1);
   };
-  const open = guests.find((guest) => guest.id === inHand?.guest) ?? null;
+  const ownPage = within?.page ?? null;
+  const onOffline = ownPage?.onOffline;
+  useEffect(() => onOffline?.(offlineAsOf != null), [onOffline, offlineAsOf]);
+  const open =
+    guests.find((guest) => guest.id === inHand?.guest) ??
+    (inHand != null && ownPage?.gone?.id === inHand.guest ? ownPage.gone : null);
   const close = useCallback(() => {
     if (inHand != null) setReturned({ guest: inHand.guest });
     setInHand(null);
@@ -232,7 +269,8 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
     stage,
     empty: start.empty,
     pressed,
-    inHand,
+    // The guest's own page marks the companion; the list beside it does not say it twice.
+    inHand: inHand == null || ownPage == null ? inHand : { ...inHand, companion: null },
     reminder,
     resets,
     menuStartsOpen: start.menuOpen,
@@ -294,6 +332,7 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
         addSunk={read === 'loading' && layout === 'landscape'}
         onRetry={askAgain}
         onElse={onElse}
+        dots={ownPage?.dots(layout === 'landscape' ? null : open)}
       >
         <View
           style={open == null ? styles.grow : styles.behind}
@@ -337,17 +376,29 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
                 />
               </View>
             )}
-            <GuestStandIn
-              key={open.id}
-              guest={open}
-              marked={inHand?.companion ?? null}
-              caps={caps}
-              pane={beside}
-              side={sideOf(layout)}
-              foot={foot}
-              onClose={close}
-              onElse={onElse}
-            />
+            {ownPage == null ? (
+              <GuestStandIn
+                key={open.id}
+                guest={open}
+                marked={inHand?.companion ?? null}
+                caps={caps}
+                pane={beside}
+                side={sideOf(layout)}
+                foot={foot}
+                onClose={close}
+                onElse={onElse}
+              />
+            ) : (
+              ownPage.draw({
+                guest: open,
+                companion: inHand?.companion ?? null,
+                press: inHand ?? open,
+                pane: beside,
+                side: sideOf(layout),
+                foot,
+                onClose: close,
+              })
+            )}
           </View>
         )}
       </GuestListFrame>

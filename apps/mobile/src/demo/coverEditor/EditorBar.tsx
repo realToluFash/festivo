@@ -1,7 +1,8 @@
-import { type ReactNode, useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { type ReactNode, type RefObject, useState } from 'react';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { TurningMark } from '../../components/Summary.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { MeasuredWords } from '../../components/Title.tsx';
 import {
   HEADER_TEXT,
@@ -10,60 +11,86 @@ import {
   type HeaderForm,
   titleOnItsRow,
 } from '../../layout/focusedHeader.ts';
+import { sendingName } from '../../kit/readOut.ts';
 import { useBoldText } from '../../theme/boldText.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { LOOK, jewelled } from './CoverEditorKit.tsx';
-import { DONE_LEAST, DONE_SIDE, LAYER_BAR, doneAcross, editorBar } from './coverEditorRules.ts';
+import { PILL_SIDE, editorBar, pillAcross } from './coverEditorRules.ts';
 import { W } from './coverEditorWords.ts';
 
 const SIDE = 20;
 const BESIDE = 16;
+const PILL_LEAST = 36;
+const PILL_OVER = 8;
+const PILL_LINE = 1.2;
 const ROW_LEAST = NAV_LEAST - 1;
-const TITLE_WORDS = W.editor.split(' ');
 
-/** Crop photo's bar, in the first of the app's three header forms that keeps every word whole. */
+export interface PillVerb {
+  label: string;
+  /** The least the pill is across, where its word needs less. */
+  least?: number;
+  on: boolean;
+  /** Its name while its request is out, when the pill turns and waits. */
+  busy: string | null;
+  hint?: string | undefined;
+  onPress: () => void;
+  testID: string;
+}
+
+/** The bar over Cover photo and Crop photo, its verb a filled pill, in the first of the app's three header forms that keeps every word whole. */
 export function EditorBar({
-  live,
-  sending,
-  onDone,
+  title: name,
+  titleRef,
+  verb,
+  waits = false,
+  least,
   onCancel,
-  hidden,
+  hidden = false,
+  testID,
 }: {
-  live: boolean;
-  sending: boolean;
-  onDone: () => void;
+  title: string;
+  titleRef?: RefObject<TextHandle | null>;
+  verb: PillVerb;
+  /** Cancel waits too, until a save that is out has its answer. */
+  waits?: boolean;
+  least: number;
   onCancel: () => void;
-  hidden: boolean;
+  hidden?: boolean;
+  testID: string;
 }) {
   const { fontScale } = useWindowDimensions();
   const scale = useTextScale();
   const bold = useBoldText();
   const [width, setWidth] = useState(0);
+  const titleWords = name.split(' ');
   const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
   const groups = [
     { weight: 'regular', size: HEADER_TEXT, texts: [W.cancel] },
-    { weight: 'semibold', size: PILL_TEXT, texts: [W.done] },
-    { weight: 'bold', size: HEADER_TEXT, texts: [...TITLE_WORDS, W.editor] },
+    { weight: 'semibold', size: PILL_TEXT, texts: [verb.label] },
+    { weight: 'bold', size: HEADER_TEXT, texts: [...titleWords, name] },
   ] as const;
   const keyOf = (text: string) => `${scale}|${bold}|${text}`;
   const widthOf = (text: string) => measured[keyOf(text)] ?? 0;
   const known =
     width > 0 && groups.every(({ texts }) => texts.every((text) => measured[keyOf(text)] != null));
-  const words = TITLE_WORDS.map(widthOf);
+  const words = titleWords.map(widthOf);
   const cancel = widthOf(W.cancel);
-  const done = doneAcross(widthOf(W.done));
+  const pill = pillAcross(widthOf(verb.label), verb.least);
+  const turns = verb.busy != null;
   const { form, even } = known
     ? editorBar({
         width,
         cancel,
-        done,
+        pill,
         words,
-        space: widthOf(W.editor) - words.reduce((sum, word) => sum + word, 0),
+        space: widthOf(name) - words.reduce((sum, word) => sum + word, 0),
       })
     : { form: 'row' as const, even: true };
-  const side = even && { minWidth: Math.max(cancel, done) };
+  const side = even && { minWidth: Math.max(cancel, pill) };
   const grown = scale / fontScale;
+  // A pill whose words take a second line keeps the corner of one, clear of its first letters.
+  const corner = Math.max(PILL_LEAST, PILL_TEXT * PILL_LINE * scale + 2 * PILL_OVER) / 2;
   const titleSize =
     form === 'row'
       ? HEADER_TEXT * fontScale
@@ -71,6 +98,7 @@ export function EditorBar({
 
   const title = (
     <Words
+      ref={titleRef}
       size={titleSize}
       weight="bold"
       allowFontScaling={false}
@@ -78,44 +106,57 @@ export function EditorBar({
       accessibilityRole="header"
       style={form === 'row' && styles.centred}
     >
-      {W.editor}
+      {name}
     </Words>
   );
   const cancels = (
     <Pressable
       onPress={onCancel}
+      disabled={waits}
       style={({ pressed }) => [styles.cancel, side, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={W.cancel}
-      testID="demo.coverEditor.editor.cancel"
+      accessibilityState={waits ? { disabled: true } : undefined}
+      testID={`${testID}.cancel`}
     >
-      <Words size={HEADER_TEXT * fontScale} allowFontScaling={false} ink={tokens.colorAccent}>
+      <Words
+        size={HEADER_TEXT * fontScale}
+        allowFontScaling={false}
+        ink={waits ? tokens.colorInkTertiary : tokens.colorAccent}
+      >
         {W.cancel}
       </Words>
     </Pressable>
   );
   const finishes = (
     <Pressable
-      onPress={onDone}
-      disabled={!live || sending}
-      style={({ pressed }) => [styles.doneTarget, side, pressed && styles.pressed]}
+      onPress={verb.onPress}
+      disabled={!verb.on || turns}
+      style={({ pressed }) => [styles.pillTarget, side, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={sending ? W.uploading : W.done}
-      accessibilityState={{ disabled: !live || sending, busy: sending }}
-      testID="demo.coverEditor.editor.done"
+      accessibilityLabel={sendingName(Platform.OS, verb.label, verb.busy ?? undefined)}
+      accessibilityHint={verb.hint}
+      accessibilityState={{ disabled: !verb.on || turns, busy: turns }}
+      testID={verb.testID}
     >
-      <View style={[styles.done, live && !sending ? jewelled('violet', 12) : styles.doneOff]}>
+      <View
+        style={[
+          styles.pill,
+          { minWidth: verb.least, borderRadius: corner },
+          verb.on && !turns ? jewelled('violet', 12) : styles.pillOff,
+        ]}
+      >
         <Words
           size={PILL_TEXT * fontScale}
-          line={1.2}
+          line={PILL_LINE}
           weight="semibold"
           allowFontScaling={false}
-          ink={live ? tokens.colorInkOnDark : tokens.colorInkSecondary}
-          style={sending && styles.unseen}
+          ink={verb.on ? tokens.colorInkOnDark : tokens.colorInkSecondary}
+          style={[styles.centred, turns && styles.unseen]}
         >
-          {W.done}
+          {verb.label}
         </Words>
-        {sending && (
+        {turns && (
           <View style={styles.turning}>
             <TurningMark side={16} />
           </View>
@@ -125,7 +166,7 @@ export function EditorBar({
   );
   const forms: Record<HeaderForm, ReactNode> = {
     row: (
-      <View style={[styles.row, styles.only]}>
+      <View style={[styles.row, { minHeight: least }]}>
         {cancels}
         <View style={styles.slot} pointerEvents="none">
           {title}
@@ -161,7 +202,7 @@ export function EditorBar({
       accessibilityElementsHidden={hidden}
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      testID={`demo.coverEditor.editor.bar.${form}`}
+      testID={`${testID}.bar.${form}`}
     >
       {groups.map(({ weight, size, texts }) => (
         <MeasuredWords
@@ -190,7 +231,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIDE,
     paddingVertical: (ROW_LEAST - tokens.sizeHit) / 2,
   },
-  only: { minHeight: LAYER_BAR },
   apart: { justifyContent: 'space-between' },
   end: { justifyContent: 'flex-end' },
   slot: { flex: 1, minWidth: 0, marginHorizontal: BESIDE, alignItems: 'center' },
@@ -198,17 +238,15 @@ const styles = StyleSheet.create({
   titleUnder: { paddingHorizontal: SIDE, paddingBottom: tokens.spaceLg },
   titleBetween: { paddingHorizontal: SIDE, paddingBottom: tokens.spaceXxs },
   cancel: { minHeight: tokens.sizeHit, justifyContent: 'center', alignItems: 'flex-start' },
-  doneTarget: { minHeight: tokens.sizeHit, justifyContent: 'center', alignItems: 'flex-end' },
-  done: {
-    minWidth: DONE_LEAST,
-    minHeight: 36,
+  pillTarget: { minHeight: tokens.sizeHit, justifyContent: 'center', alignItems: 'flex-end' },
+  pill: {
+    minHeight: PILL_LEAST,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: DONE_SIDE,
-    paddingVertical: 8,
-    borderRadius: tokens.radiusPill,
+    paddingHorizontal: PILL_SIDE,
+    paddingVertical: PILL_OVER,
   },
-  doneOff: { backgroundColor: LOOK.soft },
+  pillOff: { backgroundColor: LOOK.soft },
   unseen: { opacity: 0 },
   turning: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: tokens.opacityPressed },

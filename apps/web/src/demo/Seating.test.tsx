@@ -6,6 +6,7 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
 import { SEATING_STATES } from './seating.ts';
+import { LIST_STATES } from './seatListStates.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -166,9 +167,9 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
     const page = toggle.closest('section') as HTMLElement;
     const links = within(page).getAllByRole('link');
 
-    expect(links).toHaveLength(SEATING_STATES.length);
+    expect(links).toHaveLength(SEATING_STATES.length + LIST_STATES.length);
     expect(links[0]?.getAttribute('href')).toBe(AT);
-    expect(links.at(-1)?.getAttribute('href')).toBe(`${AT}?state=crumbFocus`);
+    expect(links[SEATING_STATES.length - 1]?.getAttribute('href')).toBe(`${AT}?state=crumbFocus`);
   });
 
   it('is the event’s own Seating entry, lit while it is open', SLOW, async () => {
