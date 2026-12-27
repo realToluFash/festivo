@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { createElement, Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -108,5 +111,18 @@ describe('a tablet header’s keyboard focus (sc-213938)', () => {
 
     expect(stops(button(true))).toEqual([{ name: 'guestExport.export', stop: false }]);
     expect(stops(button(false))).toEqual([{ name: 'guestExport.export', stop: true }]);
+  });
+
+  it('draws a page’s top, Back first, in the row Shift-Tab leaves, as Enquiries has it', () => {
+    const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
+    const tops = frame.slice(
+      frame.indexOf('const TopControlsRow ='),
+      frame.indexOf('function FrameHeader('),
+    );
+
+    expect(tops.match(/return \(\s*<HeaderRow style=\{\[staysStyle, style\]\}>/gu)).toHaveLength(2);
+    expect(tops).toMatch(
+      /<HeaderRow [^>]*>(?:(?!<\/HeaderRow>).)*\{backView\}(?:(?!<\/HeaderRow>).)*\{!untitled && titleRow\}/su,
+    );
   });
 });

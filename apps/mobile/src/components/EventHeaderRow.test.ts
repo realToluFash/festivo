@@ -125,6 +125,7 @@ vi.mock('./Screen.tsx', () => ({
 }));
 vi.mock('./TopPrimary.tsx', () => ({}));
 vi.mock('./ListTop.tsx', () => ({}));
+vi.mock('./HeaderRow.tsx', () => ({}));
 vi.mock('./AccessPaused.tsx', () => ({}));
 vi.mock('./TwoFactorOverdue.tsx', () => ({}));
 vi.mock('./FrameOverlay.tsx', () => ({
