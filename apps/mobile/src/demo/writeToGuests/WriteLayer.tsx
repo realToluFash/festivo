@@ -29,6 +29,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { hiddenBehind, TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { keptPlace } from './keptPlace.ts';
 
 export const SHEET_TOP = 6;
 
@@ -105,6 +106,8 @@ export interface BodyHandle {
   show: (view: ViewInstance | null) => void;
   /** Scrolls until `view` ends just over the body's end, whatever is in sight already. */
   endAt: (view: ViewInstance | null, glides: boolean) => void;
+  keepPlace: () => void;
+  backToPlace: () => void;
 }
 
 /** iOS's own scroll bar goes a second after it shows, and here the way on may be out of sight with nothing cut off above it. */
@@ -163,6 +166,7 @@ export function LayerBody({
   const seen = useRef({ content: 0, room: 0, more: false });
   const [bar, setBar] = useState({ top: 0, room: 0, content: 0 });
   const [down] = useState(() => new Animated.Value(0));
+  const [place] = useState(keptPlace);
   const look = () => {
     const { content, room, more } = seen.current;
     const now = room > 0 && content - body.offset.current - room > blank;
@@ -173,6 +177,7 @@ export function LayerBody({
   const body = useLayerScroll(scroll, {
     onTouched: () => {
       toEnd.current = false;
+      place.touched();
     },
     onScrolled: (y) => {
       down.setValue(y);
@@ -182,6 +187,8 @@ export function LayerBody({
 
   useImperativeHandle(handle, () => ({
     toEnd: () => scroll.current?.scrollToEnd({ animated: true }),
+    keepPlace: () => place.keep(body.offset.current),
+    backToPlace: () => place.goBack((y) => scroll.current?.scrollTo({ y, animated: false })),
     endAt: (view, glides) => {
       toEnd.current = false;
       const all = scroll.current as unknown as ViewInstance | null;
@@ -225,6 +232,7 @@ export function LayerBody({
           if (shows) setBar((was) => ({ ...was, content }));
           body.laidOut();
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
+          place.laidOut();
           look();
           onSized?.(seen.current.room, content);
         }}
@@ -234,6 +242,7 @@ export function LayerBody({
           if (shows) setBar((was) => ({ ...was, top: y, room }));
           body.laidOut();
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
+          place.laidOut();
           body.resized();
           look();
           onSized?.(room, seen.current.content);

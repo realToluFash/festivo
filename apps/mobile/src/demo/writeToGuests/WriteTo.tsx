@@ -6,7 +6,7 @@ import {
   conditionKey,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -63,6 +63,7 @@ const CHOOSE_DROP = 26;
 const CHOOSE_TALL = 566;
 /** The names behind See who, where the foot stays in place. */
 const WHO_MOST = 180;
+const FOOT_GAP = 9;
 
 /** What the foot of a filter has open. */
 interface FootOpen {
@@ -111,11 +112,24 @@ export function ToPicker({
   const to = phone ? picked : flow.written.to;
   const footed = to.kind === 'filter' && !hasNoConditionYet(to);
   const typing = keys > 0 || open.name != null;
-  const fit = useOneColumn(typing ? null : open.seeing ? 0 : WHO_MOST);
+  const fit = useOneColumn(WHO_MOST + FOOT_GAP, typing);
+  const who = useRef<ViewInstance>(null);
+  const sized = (room: number, content: number) => {
+    if (who.current == null) fit.onSized(room, content, 0);
+    else
+      who.current.measureInWindow((_x, _y, _wide, high) =>
+        fit.onSized(room, content, high + FOOT_GAP),
+      );
+  };
   const column = footed && fit.column;
   const footScrolls = column || (footed && stacked && open.name != null);
   const counts = presetCounts(people);
   const close = () => act({ do: 'sheet', sheet: null });
+  const openFoot = (next: FootOpen) => {
+    if (open.name == null && next.name != null) body.current?.keepPlace();
+    if (open.name != null && next.name == null) body.current?.backToPlace();
+    setOpen(next);
+  };
   const keep = (next: To) => {
     if (next.kind !== 'filter') setOpen(SHUT);
     setPicked(next);
@@ -165,7 +179,8 @@ export function ToPicker({
       count={count}
       onSaved={keep}
       open={open}
-      setOpen={setOpen}
+      setOpen={openFoot}
+      whoRef={who}
       column={footScrolls}
       bottom={phone ? bottom : 0}
     />
@@ -250,7 +265,7 @@ export function ToPicker({
             hugs
             foot={footScrolls ? 0 : footed ? 16 : phone ? bottom + 10 : 12}
             startsAtEnd={startsAtEnd}
-            onSized={fit.onSized}
+            onSized={sized}
             testID="demo.write.audience.body"
           >
             <View style={[styles.cards, phone ? styles.cardsPhone : styles.cardsPad]}>
@@ -684,6 +699,7 @@ function FilterFoot({
   onSaved,
   open,
   setOpen,
+  whoRef,
   column,
   bottom,
 }: {
@@ -695,6 +711,7 @@ function FilterFoot({
   onSaved: (to: To) => void;
   open: FootOpen;
   setOpen: (open: FootOpen) => void;
+  whoRef: RefObject<ViewInstance | null>;
   /** It ends what scrolls, and does not stand under it. The name's hint goes over its field there: under it, both are too tall to stay over the keys. */
   column: boolean;
   bottom: number;
@@ -765,7 +782,7 @@ function FilterFoot({
   return (
     <View style={place}>
       {seeing && !column && (
-        <View style={styles.who}>
+        <View ref={whoRef} style={styles.who} collapsable={false}>
           <LayerBody hugs foot={4} testID="demo.write.audience.who">
             {names}
           </LayerBody>
@@ -863,7 +880,7 @@ const styles = StyleSheet.create({
   adds: { alignSelf: 'stretch', paddingTop: 4 },
   choice: { minHeight: 48, justifyContent: 'center', paddingVertical: 7 },
   foot: {
-    gap: 9,
+    gap: FOOT_GAP,
     paddingTop: 12,
     paddingHorizontal: 20,
     borderTopWidth: 1,
