@@ -37,7 +37,7 @@ import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
 import { erasedAtDoor, erasedPeople } from './DoorErased.ts';
 import { navSide, titleBeside } from './DoorNav.ts';
-import { RefusedArrivals } from './RefusedArrivals.tsx';
+import { ShownRefusedArrivals } from './RefusedArrivals.tsx';
 import { type DoorFrom, scanHref, wayOnOf } from './ScanModel.ts';
 import type { WayBack } from '../outsideEvents/OutsideModel.ts';
 import { MN } from '../myNight/myNightModel.ts';
@@ -414,7 +414,7 @@ export function CheckInScreen({
   const noOne = looking && shown.length === 0 && phase !== 'ended';
   const body = (
     <>
-      <RefusedArrivals />
+      <ShownRefusedArrivals />
       {!looking || layout !== 'phone' ? (
         <GuestsCard
           event={event}

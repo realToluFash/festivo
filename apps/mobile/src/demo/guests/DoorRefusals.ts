@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from 'react';
 
-import { say } from './GuestsWords.ts';
-
 /** How many offline arrivals the API refused with guest_erased (sc-213108): none unless &refused= asks. */
 const REFUSED = [0, 1, 2] as const;
 
@@ -11,10 +9,6 @@ export const KEPT = 'kept';
 export function refusedOf(asked: string | undefined): number | null {
   if (asked === KEPT) return null;
   return REFUSED.find((count) => String(count) === asked) ?? 0;
-}
-
-export function refusedArrivalsSaid(count: number): string {
-  return `${say.refusedArrivals(count)}. ${say.refusedWhy(count)}`;
 }
 
 const store = { count: 0, listeners: new Set<() => void>() };

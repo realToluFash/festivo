@@ -1,0 +1,25 @@
+import { tokens } from '../theme/tokens.ts';
+
+export const CAMERA_TOP = 56;
+export const UPRIGHT_FINDER = 340;
+export const FINDER_GAP = 18;
+export const HINT = 36;
+export const UPRIGHT_HEAD_TOP = 10;
+const WARNING_MOST = 0.36;
+
+/** Where the viewfinder starts on an upright iPad, centred with its hint in the room under the top bar. */
+export function uprightFinderTop(height: number, insetTop: number): number {
+  const top = insetTop + CAMERA_TOP;
+
+  return top + (height - top - UPRIGHT_FINDER - FINDER_GAP - HINT) / 2;
+}
+
+/** How tall the count, the offline strip and the warning may stand together before they reach the viewfinder on an upright iPad. */
+export function uprightHeadMost(height: number, insetTop: number): number {
+  return uprightFinderTop(height, insetTop) - insetTop - UPRIGHT_HEAD_TOP - tokens.spaceMd;
+}
+
+/** How tall the warning may stand on a phone before it scrolls inside, so large text leaves the viewfinder on screen. */
+export function phoneWarningMost(height: number): number {
+  return Math.round(height * WARNING_MOST);
+}
