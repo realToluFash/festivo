@@ -1,0 +1,32 @@
+async_aws:
+    clients:
+        s3:
+            type: s3
+            config:
+                endpoint: '%env(STORAGE_ENDPOINT)%'
+                region: '%env(STORAGE_REGION)%'
+                accessKeyId: '%env(STORAGE_KEY)%'
+                accessKeySecret: '%env(STORAGE_SECRET)%'
+                # Path style, because a bucket-as-subdomain URL needs DNS entries that
+                # do not exist for a container called "storage". Production on real S3
+                # can use either; this keeps one code path.
+                pathStyleEndpoint: true
+        # For a read a page can do without: a store that hangs would otherwise hold the
+        # page with it (sc-203585). Its client is not retried, which would multiply the wait.
+        s3_brief:
+            type: s3
+            http_client: storage.brief_client
+            config:
+                endpoint: '%env(STORAGE_ENDPOINT)%'
+                region: '%env(STORAGE_REGION)%'
+                accessKeyId: '%env(STORAGE_KEY)%'
+                accessKeySecret: '%env(STORAGE_SECRET)%'
+                pathStyleEndpoint: true
+
+framework:
+    http_client:
+        scoped_clients:
+            storage.brief_client:
+                base_uri: '%env(STORAGE_ENDPOINT)%'
+                timeout: 2
+                max_duration: 2

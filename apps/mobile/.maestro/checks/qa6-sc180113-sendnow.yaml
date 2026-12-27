@@ -1,0 +1,37 @@
+# sc-180113 part 2: Send from the composer as it is left, keys as the shell left them. Needs KEYS (off|dismiss|up), REFUSED (yes|no).
+appId: host.exp.Exponent
+---
+- assertVisible: { id: messages.send }
+- takeScreenshot: before-send
+- tapOn: { id: messages.send, retryTapIfNoChange: false }
+- runFlow:
+    when:
+      true: ${REFUSED == 'no'}
+    commands:
+      - extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 15000 }
+      - takeScreenshot: check-open
+      - assertVisible: { id: messages.check.change }
+      - assertNotVisible: { id: messages.countdown }
+      - tapOn: { id: messages.check.change }
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: messages.to
+          text: '.*(All guests|Tous les invités|Todos los invitados|Todos os convidados).*'
+      - takeScreenshot: after-change
+- runFlow:
+    when:
+      true: ${REFUSED == 'yes'}
+    commands:
+      - extendedWaitUntil: { visible: '{{t:eventMessages.failRole}}', timeout: 15000 }
+      - takeScreenshot: refused
+      - runFlow:
+          when:
+            true: ${KEYS == 'up'}
+          commands:
+            - tapOn: 'Hide keyboard'
+            - waitForAnimationToEnd
+            - assertVisible: '{{t:eventMessages.failRole}}'
+            - takeScreenshot: refused-after-dismiss
+- assertNotVisible: { id: messages.check }
+- assertVisible: { id: messages.send, enabled: true }
+- assertVisible: 'Doors open at six.'

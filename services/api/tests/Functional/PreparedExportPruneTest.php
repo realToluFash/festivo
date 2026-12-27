@@ -1,0 +1,376 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Deletion\DeletionReplay;
+use App\Domain\Organisation\AuditLog\AuditExports;
+use App\Domain\Organisation\Export\Model\PrunedFiles;
+use App\Domain\Organisation\Export\OrganisationExports;
+use App\Domain\Organisation\Export\PreparedExportPruner;
+use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\Plan\PlanChanger;
+use App\Domain\User\UserRegistrar;
+use App\Entity\AuditExport;
+use App\Entity\Organisation;
+use App\Entity\OrganisationExport;
+use App\Entity\User;
+use App\Enum\AuditExportStatus;
+use App\Enum\ErrorCode;
+use App\Enum\OrganisationExportStatus;
+use App\Enum\Plan;
+use App\Repository\AuditExportRepository;
+use App\Repository\OrganisationExportRepository;
+use App\Storage\ObjectStore;
+use App\Tests\ApiTestCase;
+use App\Tests\Double\S3ClientRefusingDeletes;
+use App\Tests\Traits\OnboardsAccounts;
+use AsyncAws\Core\Configuration;
+use DateTimeImmutable;
+use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\Test;
+use Psl\Json;
+use Psl\Str;
+use Psl\Type;
+use Psl\Vec;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Uid\Uuid;
+
+/** Its own versioned bucket: a prune deletes whatever no row in its database names, which in the shared one is every other test's files. */
+final class PreparedExportPruneTest extends ApiTestCase
+{
+    use ClockSensitiveTrait;
+    use OnboardsAccounts;
+
+    private const string AT = '2026-10-17T13:20:00+00:00';
+
+    private const string DAY_LATER = '2026-10-18T13:20:00+00:00';
+
+    private string $bucket;
+
+    private S3ClientRefusingDeletes $s3;
+
+    private ObjectStore $store;
+
+    private User $owner;
+
+    private Organisation $organisation;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->client->disableReboot();
+        $env = static fn (string $name): string => Type\string()->coerce($_SERVER[$name]);
+        $this->bucket = 'prune-test-' . Uuid::v4()->toRfc4122();
+        $this->s3 = new S3ClientRefusingDeletes(Configuration::create([
+            'endpoint' => $env('STORAGE_ENDPOINT'),
+            'region' => $env('STORAGE_REGION'),
+            'accessKeyId' => $env('STORAGE_KEY'),
+            'accessKeySecret' => $env('STORAGE_SECRET'),
+            'pathStyleEndpoint' => 'true',
+        ]));
+        $this->s3->createBucket(['Bucket' => $this->bucket])->resolve();
+        $this->s3->putBucketVersioning(['Bucket' => $this->bucket, 'VersioningConfiguration' => ['Status' => 'Enabled']])->resolve();
+        $this->store = new ObjectStore($this->s3, $this->bucket, $env('STORAGE_BUCKET_PUBLIC'), $env('STORAGE_PUBLIC_ENDPOINT'));
+        self::getContainer()->set(ObjectStore::class, $this->store);
+
+        self::mockTime(new DateTimeImmutable(self::AT));
+        $this->owner = self::service(UserRegistrar::class)->register('folake@ire.events', 'Folake Adeyemi', 'a decent passphrase')->user;
+        self::onboard($this->owner, withOrganisation: false);
+        $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        self::service(PlanChanger::class)->change($this->organisation, Plan::Enterprise, 'Ada at Soirely', 'A test needs it.');
+        self::em()->flush();
+    }
+
+    protected function tearDown(): void
+    {
+        $stored = $this->s3->listObjectVersions(['Bucket' => $this->bucket]);
+
+        foreach ($stored->getVersions() as $version) {
+            $this->s3->deleteObject(['Bucket' => $this->bucket, 'Key' => (string) $version->getKey(), 'VersionId' => $version->getVersionId()])->resolve();
+        }
+
+        foreach ($stored->getDeleteMarkers() as $marker) {
+            $this->s3->deleteObject(['Bucket' => $this->bucket, 'Key' => (string) $marker->getKey(), 'VersionId' => $marker->getVersionId()])->resolve();
+        }
+
+        $this->s3->deleteBucket(['Bucket' => $this->bucket])->resolve();
+        parent::tearDown();
+    }
+
+    #[Test]
+    public function anAuditExportStaysThroughItsDownloadsForADayAndGoesAtTheFirstPruneAfter(): void
+    {
+        $export = $this->readyAudit();
+
+        $this->downloadAudit($export);
+        self::assertResponseStatusCodeSame(200);
+        self::mockTime(new DateTimeImmutable('2026-10-18T13:19:59+00:00'));
+        self::assertEquals(new PrunedFiles(kept: 1), $this->pruner()->auditExports());
+        $this->downloadAudit($export);
+        self::assertResponseStatusCodeSame(200);
+
+        self::mockTime(new DateTimeImmutable(self::DAY_LATER));
+        self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->auditExports());
+        self::assertSame([], $this->store->keptUnder(AuditExports::PREFIX));
+        $this->downloadAudit($export);
+        $this->assertRefused(ErrorCode::ExportExpired);
+    }
+
+    #[Test]
+    public function anArchiveDownloadsWholeAndIsGoneOnceItHas(): void
+    {
+        $export = $this->readyArchive();
+        $kept = $this->store->readKept((string) $export->getFileKey());
+
+        $this->downloadArchive($export);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame($kept, $this->client->getInternalResponse()->getContent());
+        self::assertSame([], $this->store->keptUnder(OrganisationExports::PREFIX));
+        $this->downloadArchive($export);
+        $this->assertRefused(ErrorCode::ExportUsed);
+    }
+
+    #[Test]
+    public function anUnusedArchiveGoesAtTheFirstPruneADayAfterItWasReady(): void
+    {
+        $export = $this->readyArchive();
+
+        self::mockTime(new DateTimeImmutable('2026-10-18T13:19:59+00:00'));
+        self::assertEquals(new PrunedFiles(kept: 1), $this->pruner()->organisationExports());
+        self::mockTime(new DateTimeImmutable(self::DAY_LATER));
+        self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->organisationExports());
+
+        self::assertSame([], $this->store->keptUnder(OrganisationExports::PREFIX));
+        $this->downloadArchive($export);
+        $this->assertRefused(ErrorCode::ExportExpired);
+    }
+
+    #[Test]
+    public function aRefusedDeletionIsTriedAgainByEachPruneWhileTheLinkStaysRefused(): void
+    {
+        $export = $this->readyArchive();
+        $audit = $this->readyAudit();
+        $this->s3->refusing = true;
+
+        $this->downloadArchive($export);
+        self::assertResponseStatusCodeSame(200);
+        self::assertEquals(new PrunedFiles(refused: 1), $this->pruner()->organisationExports());
+        $this->downloadArchive($export);
+        $this->assertRefused(ErrorCode::ExportUsed);
+
+        self::mockTime(new DateTimeImmutable(self::DAY_LATER));
+        self::assertEquals(new PrunedFiles(refused: 1), $this->pruner()->auditExports());
+        $this->downloadAudit($audit);
+        $this->assertRefused(ErrorCode::ExportExpired);
+
+        $this->s3->refusing = false;
+        self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->organisationExports());
+        self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->auditExports());
+        $this->store->discardKept((string) $export->getFileKey());
+        self::assertEquals([new PrunedFiles(), new PrunedFiles()], [$this->pruner()->organisationExports(), $this->pruner()->auditExports()]);
+    }
+
+    #[Test]
+    public function aFileWrittenByATryThatStoppedGoesOnceALaterTryTakesOverAndTheRetrysStays(): void
+    {
+        $archive = new OrganisationExport($this->organisation, $this->owner, new DateTimeImmutable(self::AT));
+        $archive->attempting(new DateTimeImmutable(self::AT));
+        self::em()->persist($archive);
+        self::em()->flush();
+        $audit = $this->preparingAudit(1);
+        $this->store->keep($this->archiveKey($archive, 1), 'a stopped try', 'application/zip');
+        $this->store->keep($this->auditKey($audit, 1), 'a stopped try', 'text/csv');
+        self::assertEquals([new PrunedFiles(kept: 1), new PrunedFiles(kept: 1)], [$this->pruner()->organisationExports(), $this->pruner()->auditExports()], 'a try not yet given up may still finish');
+
+        self::mockTime(new DateTimeImmutable('2026-10-17T13:25:00+00:00'));
+        self::service(OrganisationExports::class)->prepareDue();
+        self::service(AuditExports::class)->prepareDue();
+
+        self::assertEquals([new PrunedFiles(deleted: 1, kept: 1), new PrunedFiles(deleted: 1, kept: 1)], [$this->pruner()->organisationExports(), $this->pruner()->auditExports()]);
+        self::assertSame([$this->archiveKey($archive, 2)], $this->store->keptUnder(OrganisationExports::PREFIX));
+        self::assertSame([$this->auditKey($audit, 2)], $this->store->keptUnder(AuditExports::PREFIX));
+        $this->downloadArchive($archive);
+        self::assertResponseStatusCodeSame(200);
+    }
+
+    #[Test]
+    public function aTryALaterOneTookOverFromCannotTurnReadyOnAFileThePruneMayHaveDeleted(): void
+    {
+        $archive = new OrganisationExport($this->organisation, $this->owner, new DateTimeImmutable(self::AT));
+        $archive->attempting(new DateTimeImmutable(self::AT));
+        $archive->attempting(new DateTimeImmutable(self::AT));
+        self::em()->persist($archive);
+        self::em()->flush();
+        $audit = $this->preparingAudit(2);
+        $now = new DateTimeImmutable(self::AT);
+
+        self::assertFalse(self::service(OrganisationExportRepository::class)->claimReady($archive, 1, $this->archiveKey($archive, 1), $now));
+        self::assertFalse(self::service(AuditExportRepository::class)->claimReady($audit, 1, $this->auditKey($audit, 1), $now));
+        self::assertSame([OrganisationExportStatus::Preparing, AuditExportStatus::Preparing], [$archive->getStatus(), $audit->getStatus()]);
+        self::assertTrue(self::service(OrganisationExportRepository::class)->claimReady($archive, 2, $this->archiveKey($archive, 2), $now));
+        self::assertTrue(self::service(AuditExportRepository::class)->claimReady($audit, 2, $this->auditKey($audit, 2), $now));
+    }
+
+    #[Test]
+    public function aFileOfAFailedExportOrOfNoExportGoes(): void
+    {
+        $audit = $this->preparingAudit(AuditExport::MOST_ATTEMPTS);
+        self::service(AuditExportRepository::class)->claimFailed($audit, new DateTimeImmutable(self::AT));
+        $this->store->keep($this->auditKey($audit, AuditExport::MOST_ATTEMPTS), 'its last try', 'text/csv');
+        $this->store->keep(Str\format('%s%s/%s-1.zip', OrganisationExports::PREFIX, Uuid::v7()->toRfc4122(), Uuid::v7()->toRfc4122()), 'made after the backup', 'application/zip');
+
+        self::assertEquals([new PrunedFiles(deleted: 1), new PrunedFiles(deleted: 1)], [$this->pruner()->organisationExports(), $this->pruner()->auditExports()]);
+    }
+
+    #[Test]
+    public function aDownloadUnderWayFinishesWholeThoughAPruneDeletesItsFile(): void
+    {
+        $export = $this->preparingAudit(1);
+        $key = $this->auditKey($export, 1);
+        $size = 64 * 1024 * 1024;
+        $this->store->keep($key, Str\repeat('x', $size), 'text/csv');
+        self::service(AuditExportRepository::class)->claimReady($export, 1, $key, new DateTimeImmutable(self::AT));
+        $read = 0;
+
+        foreach ($this->store->streamKept($key) as $chunk) {
+            if (0 === $read) {
+                self::mockTime(new DateTimeImmutable(self::DAY_LATER));
+                self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->auditExports());
+            }
+
+            $read += Str\Byte\length($chunk);
+        }
+
+        self::assertSame($size, $read);
+    }
+
+    #[Test]
+    public function anArchiveUsedAfterTheBackupIsUsedAgainInTheRestoredDatabaseAndItsLeftoverFileGoes(): void
+    {
+        $export = $this->readyArchive();
+        $this->s3->refusing = true;
+        $this->downloadArchive($export);
+        self::assertResponseStatusCodeSame(200);
+        $this->s3->refusing = false;
+        self::em()->getConnection()->executeStatement('UPDATE organisation_exports SET downloaded_at = NULL');
+        self::em()->clear();
+
+        self::service(DeletionReplay::class)->run();
+
+        self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->organisationExports());
+        $this->downloadArchive($export);
+        $this->assertRefused(ErrorCode::ExportUsed);
+    }
+
+    #[Test]
+    public function aLiveLinkWhoseFileIsGoneIsRefusedAsExpiredThoughAnOldVersionIsStillStored(): void
+    {
+        $archive = $this->readyArchive();
+        $audit = $this->readyAudit();
+
+        foreach ([$archive->getFileKey(), $audit->getFileKey()] as $key) {
+            $this->store->discardKept((string) $key);
+            self::assertCount(1, Vec\values($this->s3->listObjectVersions(['Bucket' => $this->bucket, 'Prefix' => (string) $key])->getVersions()));
+        }
+
+        $this->downloadArchive($archive);
+        $this->assertRefused(ErrorCode::ExportExpired);
+        $this->downloadAudit($audit);
+        $this->assertRefused(ErrorCode::ExportExpired);
+    }
+
+    #[Test]
+    public function aRunSaysWhatItDidForEachKindAndAnEmptyOneSucceeds(): void
+    {
+        $command = new CommandTester(new Application(self::$kernel ?? self::fail('no kernel'))->find('app:prune-prepared-exports'));
+
+        self::assertSame(0, $command->execute([]));
+        self::assertSame("Audit log exports: deleted 0 files, kept 0, refused 0.\nOrganisation exports: deleted 0 files, kept 0, refused 0.\n", $command->getDisplay(true));
+
+        $this->readyArchive();
+        $this->store->keep(AuditExports::PREFIX . 'stray', 'x', 'text/csv');
+        self::assertSame(0, $command->execute([]));
+        self::assertSame("Audit log exports: deleted 1 files, kept 0, refused 0.\nOrganisation exports: deleted 0 files, kept 1, refused 0.\n", $command->getDisplay(true));
+    }
+
+    private function pruner(): PreparedExportPruner
+    {
+        return self::service(PreparedExportPruner::class);
+    }
+
+    private function readyArchive(): OrganisationExport
+    {
+        $export = new OrganisationExport($this->organisation, $this->owner, new DateTimeImmutable(self::AT));
+        self::em()->persist($export);
+        self::em()->flush();
+        self::service(OrganisationExports::class)->prepare($export);
+        self::assertSame(OrganisationExportStatus::Ready, $export->getStatus());
+
+        return $export;
+    }
+
+    private function readyAudit(): AuditExport
+    {
+        $export = $this->preparingAudit(0);
+        self::service(AuditExports::class)->prepare($export);
+        self::assertSame(AuditExportStatus::Ready, $export->getStatus());
+
+        return $export;
+    }
+
+    private function preparingAudit(int $attempts): AuditExport
+    {
+        $export = new AuditExport($this->organisation, $this->owner, new DateTimeImmutable(self::AT), 'csv', [], 0, 'en', 'Africa/Lagos');
+        self::em()->persist($export);
+        self::em()->flush();
+        self::em()->getConnection()->executeStatement(
+            'UPDATE audit_exports SET attempts = :attempts, worked_at = :at WHERE id = :id',
+            ['attempts' => $attempts, 'at' => 0 === $attempts ? null : '2026-10-17 13:20:00', 'id' => $export->getId()->toRfc4122()],
+        );
+        self::em()->refresh($export);
+
+        return $export;
+    }
+
+    private function archiveKey(OrganisationExport $export, int $attempt): string
+    {
+        return Str\format('%s%s/%s-%d.zip', OrganisationExports::PREFIX, $this->organisation->getId()->toRfc4122(), $export->getId()->toRfc4122(), $attempt);
+    }
+
+    private function auditKey(AuditExport $export, int $attempt): string
+    {
+        return Str\format('%s%s/%s-%d.csv', AuditExports::PREFIX, $this->organisation->getId()->toRfc4122(), $export->getId()->toRfc4122(), $attempt);
+    }
+
+    private function downloadArchive(OrganisationExport $export): void
+    {
+        $this->download('/export/' . $export->getId()->toRfc4122());
+    }
+
+    private function downloadAudit(AuditExport $export): void
+    {
+        $this->download('/audit-log/exports/' . $export->getId()->toRfc4122());
+    }
+
+    private function download(string $path): void
+    {
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $this->client->request('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . $path . '/download', server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($owner),
+        ]);
+    }
+
+    private function assertRefused(ErrorCode $code): void
+    {
+        self::assertResponseStatusCodeSame(410);
+        $body = Type\shape(['type' => Type\string()], true)->coerce(Json\decode((string) $this->client->getResponse()->getContent()));
+        self::assertSame($code->type(), $body['type']);
+    }
+}

@@ -1,0 +1,120 @@
+# sc-174700: API paused with the invitation's card loading: Invitation alone within 10 s; a late answer changes nothing; reopening fills it.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.invitation.card'
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: 'messages.row.automatic'
+    commands:
+      - tapOn:
+          id: 'messages.row.automatic'
+- runFlow:
+    when:
+      notVisible:
+        id: 'messages.row.automatic'
+    commands:
+      - tapOn:
+          point: '9%,4%'
+- extendedWaitUntil:
+    notVisible:
+      id: 'messages.invitation.card'
+    timeout: 10000
+- runFlow:
+    when:
+      notVisible:
+        id: 'messages.row.${MSG}'
+    commands:
+      - tapOn:
+          point: '9%,4%'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 10000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.invitation.loading'
+    timeout: 5000
+- takeScreenshot: ${NAME}-1-loading
+- extendedWaitUntil:
+    visible:
+      id: 'messages.invitation.card'
+    timeout: 11000
+- assertVisible:
+    text: '{{t:eventMessages.invite.title}}'
+    childOf:
+      id: 'messages.invitation.card'
+- takeScreenshot: ${NAME}-3-settled
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    visible: 'never-on-screen-sc174700'
+    timeout: 8000
+    optional: true
+- assertVisible:
+    text: '{{t:eventMessages.invite.title}}'
+    childOf:
+      id: 'messages.invitation.card'
+- takeScreenshot: ${NAME}-4-after-unpause
+- runFlow:
+    when:
+      visible:
+        id: 'messages.row.automatic'
+    commands:
+      - tapOn:
+          id: 'messages.row.automatic'
+- runFlow:
+    when:
+      notVisible:
+        id: 'messages.row.automatic'
+    commands:
+      - tapOn:
+          point: '9%,4%'
+- extendedWaitUntil:
+    notVisible:
+      id: 'messages.invitation.card'
+    timeout: 10000
+- runFlow:
+    when:
+      notVisible:
+        id: 'messages.row.${MSG}'
+    commands:
+      - tapOn:
+          point: '9%,4%'
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.invitation.card'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible:
+    text: '{{t:eventMessages.invite.title}}'
+    childOf:
+      id: 'messages.invitation.card'
+- takeScreenshot: ${NAME}-5-reopened

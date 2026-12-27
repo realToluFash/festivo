@@ -1,0 +1,63 @@
+# sc-5034 qa6: Seating on ${ORIENT}; the API stops: band, actions off, Print's sheet with its line and documents off, Paper size still chooses; the API returns and goes again with the sheet open; closed, back online the band goes. The app goes to the background and back to notice. Holds the API offline through batch/helper.js and brings it back up when it ends. Vars: METRO_URL, EV, ORIENT, T1.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: online
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- pressKey: home
+- extendedWaitUntil: { visible: 'qa6-never-there', timeout: 3000, optional: true }
+- launchApp: { appId: host.exp.Exponent, stopApp: false }
+- extendedWaitUntil: { visible: 'Offline · as of.*', timeout: 90000 }
+- waitForAnimationToEnd
+- takeScreenshot: offline
+- scrollUntilVisible:
+    { element: { id: 'seating\.act\.${T1}' }, direction: DOWN, timeout: 10000, optional: true }
+- tapOn: { id: 'seating\.act\.${T1}', optional: true }
+- extendedWaitUntil: { visible: { id: 'seating\.sheet\.close' }, timeout: 3000, optional: true }
+- takeScreenshot: offline-seats-tapped
+- scrollUntilVisible: { element: { id: 'seating\.print\.open' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'seating\.print\.open' }
+- extendedWaitUntil: { visible: { id: 'seating\.print\.offline' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: print-offline
+- tapOn: { id: 'seating\.paper\.letter' }
+- tapOn: { id: 'seating\.print\.table-lists\.pdf' }
+- extendedWaitUntil: { visible: '.*Preparing.*', timeout: 3000, optional: true }
+- assertVisible: { id: 'seating\.paper\.usual' }
+- takeScreenshot: print-offline-letter-tapped
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil: { notVisible: { id: 'seating\.print\.offline' }, timeout: 150000 }
+- assertVisible: { id: 'seating\.paper\.usual' }
+- waitForAnimationToEnd
+- takeScreenshot: print-back-online
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- extendedWaitUntil: { visible: { id: 'seating\.print\.offline' }, timeout: 150000 }
+- assertVisible: { id: 'seating\.paper\.usual' }
+- waitForAnimationToEnd
+- takeScreenshot: print-dropped-open
+- tapOn: { id: 'seating\.sheet\.close' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.paper\.usual' }, timeout: 10000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil: { notVisible: 'Offline · as of.*', timeout: 150000 }
+- waitForAnimationToEnd
+- takeScreenshot: back-online

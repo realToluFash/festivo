@@ -1,0 +1,54 @@
+# sc-124562: a person chosen in Preview as while offline gets the alert with their name and no button; the band's Try again fills in for them.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: sc124562/compose.yaml
+- tapOn:
+    id: 'messages.preview'
+- extendedWaitUntil:
+    visible: '.*Hello Ada Obi, a few things.*'
+    timeout: 30000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- tapOn:
+    id: 'messages.previewAs'
+- extendedWaitUntil:
+    visible: '.*Bayo Lawal.*'
+    timeout: 10000
+- tapOn: '.*Bayo Lawal.*'
+- extendedWaitUntil:
+    visible: '.*We could not fill it in for Bayo Lawal.*'
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: 'offline.band'
+    timeout: 60000
+- waitForAnimationToEnd
+- assertVisible: 'As Bayo Lawal will see it'
+- assertNotVisible:
+    id: 'messages.preview.tryAgain'
+- takeScreenshot: messages-${LAYOUT}-previewFailed-chosen-product
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- tapOn:
+    id: 'offline.retry'
+- extendedWaitUntil:
+    visible: '.*Bayo Lawal.*'
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: '.*We could not fill it in for Bayo Lawal.*'
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible:
+      id: 'offline.band'
+    timeout: 15000
+- assertVisible: 'As Bayo Lawal will see it'
+- takeScreenshot: messages-${LAYOUT}-previewFailed-chosenBack-product
