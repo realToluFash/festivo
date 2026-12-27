@@ -30,11 +30,12 @@ import {
   type Seat,
   type Standing,
   type Stands,
+  partyOf,
   seatHelp,
   unmarkFailure,
 } from './guestPageRules.ts';
 
-/** sc-202234's Guest details copy, with byHow, byMessage and whenReplied cut from the app's own sentences. Everything else is read from the app's catalogue. */
+/** sc-202234's Guest details copy, with byHow, byMessage and whenReplied cut from the app's own sentences and newLink from the API's. Everything else is read from the app's catalogue. */
 const STORY = {
   en: {
     guestReplied: 'Guest replied',
@@ -68,6 +69,7 @@ const STORY = {
     byHow: 'by {{name}}, {{how}}',
     byMessage: 'by Soirely’s message',
     whenReplied: 'when they replied',
+    newLink: 'Your hosts have sent you a new link for {{event}}. Your old link no longer works.',
   },
   es: {
     guestReplied: 'Respondió',
@@ -101,6 +103,8 @@ const STORY = {
     byHow: 'por {{name}}, {{how}}',
     byMessage: 'por mensaje de Soirely',
     whenReplied: 'al responder',
+    newLink:
+      'Sus anfitriones le han enviado un nuevo enlace para {{event}}. El anterior ya no funciona.',
   },
   fr: {
     guestReplied: 'A répondu',
@@ -135,6 +139,8 @@ const STORY = {
     byHow: 'par {{name}}, {{how}}',
     byMessage: 'avec le message de Soirely',
     whenReplied: 'lors de la réponse',
+    newLink:
+      'Vos hôtes vous ont envoyé un nouveau lien pour {{event}}. L’ancien lien ne fonctionne plus.',
   },
   pt: {
     guestReplied: 'Respondeu',
@@ -168,6 +174,8 @@ const STORY = {
     byHow: 'por {{name}}, {{how}}',
     byMessage: 'na mensagem da Soirely',
     whenReplied: 'com a resposta',
+    newLink:
+      'Os seus anfitriões enviaram-lhe uma nova ligação para {{event}}. A anterior já não funciona.',
   },
 } as const;
 
@@ -477,6 +485,9 @@ export function replyRows(
 
   return [
     first,
+    ...(partyOf(guest) === 'household'
+      ? [{ key: 'household', label: t('guestList.answeredAsHousehold'), value: '' }]
+      : []),
     ...receipts.map((receipt) => {
       const state = t(`eventMessages.${receiptRowOf(receipt).stateKey}`);
 

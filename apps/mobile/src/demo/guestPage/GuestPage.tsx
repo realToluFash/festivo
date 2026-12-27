@@ -1,0 +1,426 @@
+import type { GuestDetails } from '@soirely/api-client';
+import { REPLY_KEY, shownReply } from '@soirely/domain';
+import { type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
+
+import { useReadOut } from '../../components/ReadOut.tsx';
+import { SETTLED_MS } from '../../components/Screen.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import type { TextHandle } from '../../components/Text.tsx';
+import { tokens } from '../../theme/tokens.ts';
+import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
+import type { OpenGuest } from '../guestList/GuestListScreen.tsx';
+import { AllergyChip, Avatar, ReplyMark } from '../guestList/GuestListParts.tsx';
+import { Words } from '../overviewStages/StageMarks.tsx';
+import { PageCard, markOf } from './GuestPageCards.tsx';
+import { PaneBar } from './GuestPageMenu.tsx';
+import { NoticeCard, type NoticeLook, said as sentences } from './GuestPageParts.tsx';
+import { LoadingGuest, NoGuest } from './GuestPageRead.tsx';
+import {
+  type Action,
+  type Menu,
+  type Stands,
+  type Standing,
+  columnsOf,
+  menuOf,
+  noticesOf,
+  sectionsOf,
+  shortcutOf,
+} from './guestPageRules.ts';
+import { CONVERSATIONS, SEATS, ZONE } from './guestPageSample.ts';
+import { useSpeech } from './GuestPageSpeech.tsx';
+import type { Over, Read, Said } from './guestPageStates.ts';
+import {
+  actionWords,
+  needsRows,
+  type Speech,
+  standingWords,
+  unmarkFailureWords,
+} from './guestPageWords.ts';
+import { usePlaceOnPage } from './usePlaceOnPage.ts';
+
+const SECONDARY = tokens.colorInkSecondary;
+
+export interface Visit {
+  guest: string;
+  read: Read;
+  over: Over | null;
+  said: Said | null;
+}
+
+export type Act = (action: Action, from: ViewInstance | null) => void;
+
+export interface PageRefs {
+  dots: RefObject<ViewInstance | null>;
+  name: RefObject<TextHandle | null>;
+}
+
+export function GuestPage({
+  open,
+  upright,
+  guest,
+  stands,
+  reported,
+  visit,
+  further,
+  refs,
+  onAction,
+  onOver,
+  onRetry,
+  onLeft,
+}: {
+  open: OpenGuest;
+  upright: boolean;
+  guest: GuestDetails;
+  stands: Stands;
+  reported: boolean;
+  visit: Visit;
+  further: boolean;
+  refs: PageRefs;
+  onAction: Act;
+  onOver: (over: Over, from: ViewInstance | null) => void;
+  onRetry: () => void;
+  onLeft: (guest: string) => void;
+}) {
+  const scroll = useRef<ScrollViewInstance>(null);
+  const marked = useRef<ViewInstance>(null);
+  const [startsFurther] = useState(further);
+  const read = visit.read === 'read';
+  const page = usePlaceOnPage(scroll, marked, {
+    further: startsFurther && read,
+    brings: open.companion != null && read,
+    upright,
+    foot: open.foot,
+  });
+  const conversation = CONVERSATIONS[guest.fullName] ?? null;
+  const sections = sectionsOf(guest, stands, { conversation: conversation != null });
+  const menu = menuOf(guest, stands);
+  const [passed, setPassed] = useState(false);
+  const header = useRef(0);
+  const { toTop, forgets, scrolling } = page;
+  const { said } = visit;
+
+  useEffect(() => () => onLeft(guest.id), [onLeft, guest.id]);
+  useEffect(() => forgets(sections));
+  const [covered] = useState(visit.over != null);
+  const { name } = refs;
+  useEffect(() => {
+    if (covered || visit.read === 'loading') return undefined;
+    const move = setTimeout(() => moveScreenReaderFocus(name.current), SETTLED_MS);
+
+    return () => clearTimeout(move);
+  }, [covered, name, visit.read]);
+  const saidWas = useRef(said);
+  useEffect(() => {
+    if (said != null && said !== saidWas.current) toTop();
+    saidWas.current = said;
+  }, [said, toTop]);
+
+  return (
+    <View style={styles.grow}>
+      {open.pane && (
+        <PaneBar
+          name={read && passed ? guest.fullName : null}
+          side={open.side}
+          opener={refs.dots}
+          open={visit.over === 'menu'}
+          onClose={open.onClose}
+          onActions={read && menu.length > 0 ? () => onOver('menu', refs.dots.current) : null}
+        />
+      )}
+      <ScrollView
+        ref={scroll}
+        style={styles.grow}
+        contentContainerStyle={[
+          styles.page,
+          open.pane && styles.pagePane,
+          { paddingHorizontal: open.side, paddingBottom: open.foot },
+        ]}
+        showsVerticalScrollIndicator={false}
+        testID="demo.guestPage"
+        {...scrolling}
+        onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+          scrolling.onScroll(event);
+          setPassed(event.nativeEvent.contentOffset.y > header.current);
+        }}
+      >
+        {visit.read === 'loading' && <LoadingGuest upright={upright} />}
+        {(visit.read === 'failed' || visit.read === 'gone') && (
+          <NoGuest
+            gone={visit.read === 'gone'}
+            heading={refs.name}
+            onPress={visit.read === 'gone' ? open.onClose : onRetry}
+          />
+        )}
+        {read && (
+          <>
+            <SaidDone said={said} />
+            <View
+              onLayout={(event) => {
+                const { y, height } = event.nativeEvent.layout;
+                header.current = y + height * 0.6;
+              }}
+            >
+              <Who guest={guest} upright={upright} heading={refs.name} />
+            </View>
+            <Chips guest={guest} stands={stands} />
+            <Notices
+              guest={guest}
+              stands={stands}
+              reported={reported}
+              menu={menu}
+              said={said}
+              fills={!open.pane && !upright}
+              upright={upright}
+              onAction={onAction}
+            />
+            <View style={[styles.columns, upright && styles.columnsAcross]} onLayout={page.onCards}>
+              {columnsOf(sections).map((column, at) => (
+                <View
+                  key={at}
+                  style={[styles.column, upright && styles.columnAcross]}
+                  onLayout={page.onColumn(at)}
+                >
+                  {column
+                    .filter((section) => section !== 'conversation' || !sections.includes('seat'))
+                    .map((section) => (
+                      <View key={section} onLayout={page.onSection(section, at)}>
+                        <PageCard
+                          section={section}
+                          guest={guest}
+                          stands={stands}
+                          seat={SEATS[guest.fullName] ?? null}
+                          conversation={conversation}
+                          from={open.companion}
+                          marked={marked}
+                          onSeat={(from) => onOver('seat', from)}
+                          onConversation={(from) => onOver('conversation', from)}
+                        />
+                      </View>
+                    ))}
+                </View>
+              ))}
+            </View>
+          </>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+function Who({
+  guest,
+  upright,
+  heading,
+}: {
+  guest: GuestDetails;
+  upright: boolean;
+  heading: RefObject<TextHandle | null>;
+}) {
+  const { t } = useSpeech();
+  const reply = shownReply(guest);
+  const word = t(REPLY_KEY[reply]);
+
+  return (
+    <View style={styles.who}>
+      <Avatar name={guest.fullName} size={upright ? 64 : 56} />
+      <View style={styles.whoWords}>
+        <Words
+          ref={heading}
+          size={upright ? 28 : 24}
+          line={1.2}
+          weight="bold"
+          tracking={-0.02}
+          accessible
+          accessibilityRole="header"
+          testID="demo.guestPage.name"
+        >
+          {guest.fullName}
+        </Words>
+        <View
+          style={styles.status}
+          accessible
+          accessibilityLabel={word}
+          testID="demo.guestPage.status"
+        >
+          <ReplyMark standing={markOf(reply)} size={18} />
+          <Words size={17} line={1.25} weight="semibold" style={styles.shrink}>
+            {word}
+          </Words>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function Chips({ guest, stands }: { guest: GuestDetails; stands: Stands }) {
+  const { t } = useSpeech();
+  const allergies = stands.manages ? needsRows(t, guest).allergies : [];
+  const group = guest.group?.name ?? null;
+  if (allergies.length === 0 && group == null) return null;
+
+  return (
+    <View
+      style={styles.chips}
+      accessible
+      accessibilityLabel={sentences([allergies.join(', '), group])}
+      testID="demo.guestPage.chips"
+    >
+      {allergies.map((word) => (
+        <AllergyChip key={word} word={word} large />
+      ))}
+      {group != null && (
+        <View style={styles.group}>
+          <Words size={14} line={1.25} weight="semibold" ink={SECONDARY}>
+            {group}
+          </Words>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const DONE: Readonly<Partial<Record<Said, string>>> = {
+  saved: 'guestList.saved',
+  recorded: 'guestList.replyRecorded',
+  unmarked: 'guestList.unmarked',
+};
+
+function SaidDone({ said }: { said: Said | null }) {
+  const { t } = useSpeech();
+  const key = said == null ? undefined : DONE[said];
+  const words = key == null ? null : t(key);
+  useReadOut(words);
+  if (words == null) return null;
+
+  return (
+    <View style={styles.saidDone}>
+      <NoticeCard look="emerald" title={words} testID="demo.guestPage.said" />
+    </View>
+  );
+}
+
+function failureOf(speech: Speech, said: Said | null, menu: Menu): string | null {
+  if (said === 'unmarkFailed') return unmarkFailureWords(speech.t, menu);
+
+  return said === 'notReplaced' ? speech.t('guestList.notReplaced') : null;
+}
+
+const LOOKS: Record<Standing['kind'], NoticeLook> = {
+  reported: 'topaz',
+  closed: 'sapphire',
+  reopened: 'sapphire',
+};
+
+function Notices({
+  guest,
+  stands,
+  reported,
+  menu,
+  said,
+  fills,
+  upright,
+  onAction,
+}: {
+  guest: GuestDetails;
+  stands: Stands;
+  reported: boolean;
+  menu: Menu;
+  said: Said | null;
+  fills: boolean;
+  upright: boolean;
+  onAction: Act;
+}) {
+  const speech = useSpeech();
+  const { t } = speech;
+  const own = useRef<ViewInstance>(null);
+  const step = shortcutOf(guest, stands);
+  const failure = failureOf(speech, said, menu);
+  const standing = noticesOf(guest, stands, reported);
+  useReadOut(failure);
+  if (step == null && failure == null && standing.length === 0) return null;
+
+  return (
+    <View style={styles.notices}>
+      {step != null && (
+        <View style={!fills && styles.step}>
+          <WideButton
+            label={actionWords(t, step)}
+            kind="main"
+            glyph={step === 'record' ? 'inbox' : 'tick'}
+            ref={own}
+            onPress={() => onAction(step, own.current)}
+            testID="demo.guestPage.step"
+          />
+        </View>
+      )}
+      {failure != null && (
+        <NoticeCard look="ruby" title={failure} testID="demo.guestPage.notDone" />
+      )}
+      {standing.map((one) => {
+        const fix = one.kind === 'reported' ? 'replace' : one.kind === 'closed' ? one.fix : null;
+
+        return (
+          <NoticeCard
+            key={one.kind}
+            look={LOOKS[one.kind]}
+            {...standingWords(speech, one, guest.fullName, ZONE)}
+            fix={
+              fix == null
+                ? null
+                : {
+                    label: actionWords(t, fix),
+                    onPress: (from) => onAction(fix, from),
+                    testID: `demo.guestPage.notice.${one.kind}.fix`,
+                  }
+            }
+            beside={upright && one.kind === 'closed'}
+            testID={`demo.guestPage.notice.${one.kind}`}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  page: { paddingTop: 8 },
+  pagePane: { paddingTop: 4 },
+  saidDone: { marginBottom: 14 },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  whoWords: { flex: 1, minWidth: 0, gap: 3 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 12,
+  },
+  group: {
+    minHeight: 28,
+    justifyContent: 'center',
+    paddingVertical: 3,
+    paddingHorizontal: 11,
+    borderWidth: 1,
+    borderColor: tokens.colorControlBorder,
+    borderRadius: 14,
+    backgroundColor: tokens.colorCard,
+  },
+  notices: { gap: 16, marginTop: 20 },
+  step: { alignSelf: 'flex-start', minWidth: 220, maxWidth: '100%' },
+  columns: { gap: 17, marginTop: 20 },
+  columnsAcross: { flexDirection: 'row', alignItems: 'flex-start', gap: 25 },
+  column: { gap: 17 },
+  columnAcross: { flex: 1, minWidth: 0 },
+});

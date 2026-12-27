@@ -70,8 +70,18 @@ export function stateHref(state: StateKey): string {
 
 export type Member = 'manager' | 'messages' | 'viewer';
 export type Read = 'read' | 'loading' | 'failed' | 'gone';
-export type Over = 'menu' | 'replace' | 'record' | 'mark' | 'agree' | 'tell';
-export type Said = 'saved' | 'unmarkFailed' | 'notReplaced';
+export type Over =
+  | 'menu'
+  | 'replace'
+  | 'record'
+  | 'mark'
+  | 'agree'
+  | 'tell'
+  | 'edit'
+  | 'message'
+  | 'seat'
+  | 'conversation';
+export type Said = 'saved' | 'recorded' | 'unmarked' | 'unmarkFailed' | 'notReplaced';
 
 export interface PageStart {
   guest: string;
@@ -86,7 +96,6 @@ export interface PageStart {
   offlineAsOf: string | null;
   over: Over | null;
   said: Said | null;
-  /** Opened as far down as the page goes. */
   further: boolean;
   largerText: boolean;
   told: (guest: GuestDetails) => GuestDetails;
@@ -192,6 +201,7 @@ export function listStartOf(start: PageStart, plain: Start): Start {
   return {
     ...plain,
     at: start.at,
+    guest: start.guest,
     member: start.member === 'manager' ? 'manager' : 'viewer',
     stage: start.phase === 'draft' ? 'draft' : 'planning',
     offlineAsOf: start.offlineAsOf,

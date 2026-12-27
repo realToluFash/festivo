@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import type { GuestDetails } from '@soirely/api-client';
 import { formatWallDay } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
@@ -77,6 +79,24 @@ describe('the words of the guest’s page', () => {
       expect(t('guestList.invitedWhenReplied', { date: '-' })).toContain(own.whenReplied);
       expect(t('guestList.addedBy', { date: '-', name: '{{name}}' })).toContain(
         own.byHow.split(',')[0],
+      );
+    }
+  });
+
+  it('has the API’s own line for the message that sends a new link', () => {
+    for (const language of LANGUAGES) {
+      const api = JSON.parse(
+        readFileSync(
+          new URL(
+            `../../../../../services/api/translations/messages+intl-icu.${language}.json`,
+            import.meta.url,
+          ),
+          'utf8',
+        ),
+      ) as Record<string, string>;
+
+      expect(STORY_WORDS[language].newLink).toBe(
+        api['change_notice.line.link']?.replace('{event}', '{{event}}'),
       );
     }
   });
@@ -176,6 +196,13 @@ describe('the words of the guest’s page', () => {
     ]);
     expect(first(guest(CAMILLE))).toEqual(['Guest replied', '11 Oct · from the WhatsApp button']);
     expect(first(guest(EMEKA))).toBeUndefined();
+  });
+
+  it('says a household answered as one, after the reply', () => {
+    expect(read(replyRows(EN, guest(SOPHIE), LIVE, ZONE))).toEqual([
+      ['Guest replied', '13 Oct · from the email link'],
+      ['Answered as a household', ''],
+    ]);
   });
 
   it('says a link was replaced and that the old one no longer works', () => {
