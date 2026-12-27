@@ -14,7 +14,7 @@ import { type Act, type Flow, writtenTo } from './writeFlow.ts';
 import { laterDate, laterTime, noticeWords, reasonWord } from './writeLines.ts';
 import { greetingOf, paragraphsFor } from './writePreviewed.ts';
 import { type Person, type Previewed, isBlank, previewOf } from './writeRules.ts';
-import { EVENT, ORGANISATION } from './writeSample.ts';
+import { ORGANISATION } from './writeSample.ts';
 import { type Say, speechIn, story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -131,9 +131,14 @@ function Heading({ children }: { children: string }) {
 }
 
 function GuestPage({ flow, person, across }: { flow: Flow; person: Person; across: boolean }) {
-  const theirs = speechIn(person.language);
+  const { event } = useSpeech();
+  const theirs = speechIn(person.language, event);
   const { title, wire } = flow.written;
-  const when = [laterDate(theirs, EVENT.startsAt), laterTime(theirs, EVENT.startsAt), EVENT.venue];
+  const when = [
+    laterDate(theirs, event.startsAt),
+    laterTime(theirs, event.startsAt),
+    ...(event.venue == null ? [] : [event.venue]),
+  ];
 
   return (
     <Card style={styles.clipped} testID="demo.write.previewed.page">
@@ -146,7 +151,7 @@ function GuestPage({ flow, person, across }: { flow: Flow; person: Person; acros
           ink={tokens.colorInkOnDark}
           accessible
         >
-          {EVENT.name}
+          {event.name}
         </Words>
         <Words
           size={13}
@@ -165,7 +170,7 @@ function GuestPage({ flow, person, across }: { flow: Flow; person: Person; acros
             {title}
           </Words>
         )}
-        {paragraphsFor(person, wire).map((paragraph, at) => (
+        {paragraphsFor(person, wire, event).map((paragraph, at) => (
           <Words key={at} size={16} line={1.45} accessible>
             {paragraph.map((run, index) =>
               run.hosts ? (
@@ -190,10 +195,10 @@ function WhatGoes({
   person: Person;
   what: Exclude<Previewed, { kind: 'none' }>;
 }) {
-  const { t } = useSpeech();
+  const { t, event } = useSpeech();
   const mark = useMarkSize(17);
   if (what.kind === 'email') {
-    const notice = noticeWords(person.language, greetingOf(person), ORGANISATION);
+    const notice = noticeWords(speechIn(person.language, event), greetingOf(person), ORGANISATION);
 
     return (
       <Card style={styles.email} testID="demo.write.previewed.email">

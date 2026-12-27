@@ -263,78 +263,6 @@ export function StandInSheet({
   );
 }
 
-export function MessageSheet({
-  open,
-  name,
-  opener,
-  onClose,
-}: {
-  open: boolean;
-  name: string;
-  opener: Opener;
-  onClose: () => void;
-}) {
-  const { t } = useSpeech();
-  const [subject, setSubject] = useState('');
-  const [message, setMessage] = useState('');
-  const tick = useMarkSize(16);
-
-  return (
-    <Sheet open={open} onClose={onClose} opener={opener} testID="demo.guestPage.message">
-      <SheetScrollView contentContainerStyle={styles.sheet}>
-        <Words size={22} line={1.2} weight="bold" accessible accessibilityRole="header">
-          {t('eventMessages.newMessage')}
-        </Words>
-        <View style={styles.block}>
-          <Words size={14} weight="semibold">
-            {t('eventMessages.to')}
-          </Words>
-          <View
-            style={[styles.pill, styles.pillOn]}
-            accessible
-            accessibilityLabel={name}
-            accessibilityState={{ selected: true }}
-            testID="demo.guestPage.message.to"
-          >
-            <Glyph name="tick" size={tick} ink={tokens.colorAccent} weight={2.6} />
-            <PillWords size={15} weight="semibold" ink={tokens.colorAccent} style={styles.shrink}>
-              {name}
-            </PillWords>
-          </View>
-        </View>
-        {(
-          [
-            ['subject', subject, setSubject],
-            ['message', message, setMessage],
-          ] as const
-        ).map(([key, value, onChange]) => (
-          <FieldBox key={key}>
-            <View style={styles.block}>
-              <Words size={14} weight="semibold">
-                {t(`eventMessages.${key}`)}
-              </Words>
-              <TextField
-                value={value}
-                onChangeText={onChange}
-                multiline={key === 'message'}
-                style={key === 'message' ? styles.tall : styles.box}
-                accessibilityLabel={t(`eventMessages.${key}`)}
-                testID={`demo.guestPage.message.${key}`}
-              />
-            </View>
-          </FieldBox>
-        ))}
-        <WideButton
-          label={t('switcher.close')}
-          kind="tint"
-          onPress={onClose}
-          testID="demo.guestPage.message.close"
-        />
-      </SheetScrollView>
-    </Sheet>
-  );
-}
-
 const styles = StyleSheet.create({
   shrink: { flexShrink: 1, minWidth: 0 },
   scrim: {
@@ -372,9 +300,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: tokens.colorInset,
   },
-  pillOn: { minHeight: 36, borderRadius: 18, backgroundColor: tokens.colorAccentTint },
   message: { padding: 14, borderRadius: 14, backgroundColor: tokens.colorInset },
   note: { minHeight: 52, maxHeight: 120 },
-  box: { minHeight: 48 },
-  tall: { minHeight: 112, textAlignVertical: 'top' },
 });

@@ -27,6 +27,7 @@ const drawn = vi.hoisted(() => ({
   frame: null as FrameProps | null,
   list: null as ListProps | null,
   saw: null as ((list: ListProps) => void) | null,
+  href: null as string | null,
   page: null as ComponentProps<typeof GuestPage> | null,
   record: null as ComponentProps<typeof RecordSheet> | null,
 }));
@@ -38,7 +39,12 @@ vi.mock('react-native', () => ({
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   useWindowDimensions: () => ({ fontScale: 1 }),
 }));
-vi.mock('expo-router', () => ({ router: {}, useNavigation: () => ({}) }));
+vi.mock('expo-router', () => ({
+  router: { push: (href: string) => (drawn.href = href) },
+  useFocusEffect: () => undefined,
+  useNavigation: () => ({}),
+}));
+vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -99,7 +105,6 @@ vi.mock('../guestPage/GuestPageRecord.tsx', () => ({
   },
 }));
 vi.mock('../guestPage/GuestPageSheets.tsx', () => ({
-  MessageSheet: () => null,
   ReplaceAsk: () => null,
   StandInSheet: () => null,
   TellSheet: () => null,
@@ -113,7 +118,7 @@ vi.mock('./GuestListFrame.tsx', () => ({
     return props.children;
   },
 }));
-vi.mock('./GuestListGuest.tsx', () => ({ GuestStandIn: () => null, MessageStandIn: () => null }));
+vi.mock('./GuestListGuest.tsx', () => ({ GuestStandIn: () => null }));
 vi.mock('./GuestListRead.tsx', () => ({ NotRead: () => null }));
 vi.mock('./GuestListPhone.tsx', () => ({
   PhoneList: ({ props }: { props: ListProps }) => {
@@ -421,6 +426,18 @@ describe('a guest’s page, opened from the list (sc-190519)', () => {
     opens((one) => one.name === 'Dr Emeka Nwosu');
 
     expect(page().guest).toMatchObject({ greetAs: 'Dr Nwosu', email: 'emeka.nwosu@example.com' });
+  });
+
+  it('sends a reminder in the event’s own message box: to everybody owed, or to the guest it is sent from', () => {
+    drawn.layout = 'phone';
+    keepVisit(begun('planning'));
+    link(WEDDING);
+    act(() => seen().list.onReminder({ current: null }));
+    expect(drawn.href).toBe(`/demo/write-to-guests?event=${WEDDING}&to=noReply&words=en`);
+
+    const guest = opens((one) => one.reply === 'noReply');
+    act(() => page().onAction('remind', null));
+    expect(drawn.href).toBe(`/demo/write-to-guests?event=${WEDDING}&to=${guest.id}&words=en`);
   });
 });
 

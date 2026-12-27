@@ -36,7 +36,7 @@ import {
 } from './addingGuestsSample.ts';
 import { STARTS, type StateKey } from './addingGuestsStates.ts';
 import type { Language } from './addingGuestsWords.ts';
-import { SpeechProvider } from './AddingGuestsSpeech.tsx';
+import { SpeechProvider, useSpeech } from './AddingGuestsSpeech.tsx';
 import { useReview } from './useReview.ts';
 
 export function AddingGuestsScreen({ state, language }: { state: StateKey; language: Language }) {
@@ -66,6 +66,7 @@ function savedBefore(added: boolean): Ledger {
 
 function Adding({ state }: { state: StateKey }) {
   const { layout } = useShell();
+  const { language } = useSpeech();
   const [start] = useState(() => STARTS[state]);
   const [list, setList] = useState(() => ({
     id: 0,
@@ -160,6 +161,7 @@ function Adding({ state }: { state: StateKey }) {
           key={list.id}
           within={{
             start: list.start,
+            language,
             guests,
             ways: {
               [WORDS.add]: write,

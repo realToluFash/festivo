@@ -5,6 +5,7 @@ import type { Guests } from '../events/GuestCounts.ts';
 import { guestsAlone, guestsFrom, peopleOf, seatsFrom } from '../guestList/eventGuests.ts';
 import { type Guest, type ListPlace, stateOf } from '../guestList/guestListRules.ts';
 import type { Room, RoomTable } from '../service/ServiceRoomModel.ts';
+import type { shut } from '../writeToGuests/writeFlow.ts';
 import type { Reader, StageState } from './overviewStagesRules.ts';
 import {
   BARS,
@@ -31,6 +32,8 @@ export interface Switches {
   muted: readonly string[];
 }
 
+type Letters = ReturnType<typeof shut>;
+
 /** What was done while the demo is open, by event. It stands at one minute, the one the state that began it is seen at. */
 export interface Visit {
   now: string | null;
@@ -39,9 +42,9 @@ export interface Visit {
   service: Readonly<Record<string, readonly RoomTable[]>>;
   /** Only the lists somebody has changed: any other is made from its event's counts. */
   lists: Readonly<Record<string, readonly Guest[]>>;
-  /** Of each event's guests, those changed on their own page. */
   pages: Readonly<Record<string, Readonly<Record<string, GuestDetails>>>>;
   places: Readonly<Record<string, ListPlace>>;
+  letters: Readonly<Record<string, Letters>>;
 }
 
 export const NO_VISIT: Visit = {
@@ -52,6 +55,7 @@ export const NO_VISIT: Visit = {
   lists: {},
   pages: {},
   places: {},
+  letters: {},
 };
 
 const AS_SET: Switches = { guestsWrite: true, muted: [] };
@@ -242,6 +246,10 @@ export function keepVisit(next: Visit): void {
 /** Where a list stands is read only as the list opens, so nobody is told of it at every row that passes. */
 export function keepPlace(id: string, place: ListPlace): void {
   visit = placed(visit, id, place);
+}
+
+export function keepLetters(id: string, letters: Letters): void {
+  visit = { ...visit, letters: { ...visit.letters, [id]: letters } };
 }
 
 export function visitOr(state: StageState): Visit {

@@ -538,11 +538,12 @@ function AddList({
   onAdd: (condition: Condition) => void;
   onGroup: () => void;
 }) {
-  const { t, locale } = useSpeech();
+  const { t, locale, event } = useSpeech();
   const taken = new Set(conditions.map(conditionKey));
   const sorted = new Intl.Collator(locale, { sensitivity: 'base' });
   const groups = [
     ...Object.entries(GROUPS)
+      .filter(([groupId]) => event.groups.includes(groupId))
       .sort(([, a], [, b]) => sorted.compare(a, b))
       .map(([groupId, name]) => ({ groupId, name })),
     { groupId: null, name: t('eventMessages.noGroup') },

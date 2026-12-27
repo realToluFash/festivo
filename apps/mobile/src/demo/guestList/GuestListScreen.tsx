@@ -25,6 +25,7 @@ import { useShell } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
+import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import type { Reach } from '../events/MakeLive.ts';
 import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
 import { Grown } from '../overviewStages/StageMarks.tsx';
@@ -42,8 +43,10 @@ import {
   useVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
+import { useOpensOver } from '../overviewStages/useEventWays.ts';
+import { NOT_REPLIED, writeHref } from '../writeToGuests/writeForEvent.ts';
 import { GuestListFrame, phoneFoot, sideOf } from './GuestListFrame.tsx';
-import { GuestStandIn, MessageStandIn } from './GuestListGuest.tsx';
+import { GuestStandIn } from './GuestListGuest.tsx';
 import { type InHand, type ListProps, PhoneList } from './GuestListPhone.tsx';
 import { NotRead } from './GuestListRead.tsx';
 import { GuestTable } from './GuestListTable.tsx';
@@ -103,6 +106,8 @@ export interface Within {
   /** Left out, the visit's own list of the event's guests. */
   guests?: readonly Guest[];
   ways: Readonly<Record<string, () => void>>;
+  /** The words of the pages that open from here; the list itself is in English alone. */
+  language: Language;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
   page?: {
     draw: (open: OpenGuest) => ReactNode;
@@ -205,8 +210,7 @@ export function GuestListPage({
     [],
   );
   const pull = usePullToRefresh(refreshing, refresh);
-  const [message, setMessage] = useState(false);
-  const messageOpener = useRef<ViewInstance | null>(null);
+  const opensOver = useOpensOver();
   const askOpener = useRef<ViewInstance | null>(null);
 
   const caps = useMemo(() => capabilitiesOf(start.member, stage), [start.member, stage]);
@@ -314,10 +318,8 @@ export function GuestListPage({
       if (inHand == null) setBesideStart(null);
       setInHand({ guest: guest.id, companion: companion?.id ?? null });
     },
-    onReminder: (opener: RefObject<ViewInstance | null>) => {
-      messageOpener.current = opener.current;
-      setMessage(true);
-    },
+    onReminder: (opener: RefObject<ViewInstance | null>) =>
+      opensOver(writeHref(id, NOT_REPLIED, within.language), opener.current),
     onMakeLive: (opener: RefObject<ViewInstance | null>) => {
       askOpener.current = opener.current;
       live.open(false);
@@ -420,12 +422,6 @@ export function GuestListPage({
           </View>
         )}
       </GuestListFrame>
-      <MessageStandIn
-        open={message}
-        count={reminder ?? counts.noReply}
-        opener={messageOpener}
-        onClose={() => setMessage(false)}
-      />
       <MakeLiveAsk
         live={live.s}
         reach={SENDS_NOTHING}

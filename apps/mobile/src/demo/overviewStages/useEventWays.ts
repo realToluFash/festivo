@@ -1,6 +1,11 @@
-import { type Href, router, useNavigation } from 'expo-router';
-import { useMemo } from 'react';
+import { type Href, router, useFocusEffect, useNavigation } from 'expo-router';
+import { useCallback, useMemo, useRef } from 'react';
 
+import { SETTLED_MS } from '../../components/Screen.tsx';
+import {
+  type ScreenReaderTarget,
+  moveScreenReaderFocus,
+} from '../../components/screenReaderFocus.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { type Route, pagesBack } from './overviewStagesLinks.ts';
 import { eventHref } from './overviewStagesRules.ts';
@@ -24,4 +29,25 @@ export function useEventWays({ told, listOnly }: Seen): Readonly<Record<string, 
           },
     [navigation, id, listOnly],
   );
+}
+
+/** Opens a page over this one. Back from it, the screen reader is where it left from. */
+export function useOpensOver(): (href: string, from: ScreenReaderTarget | null) => void {
+  const left = useRef<ScreenReaderTarget | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      const from = left.current;
+      left.current = null;
+      if (from == null) return undefined;
+      const wait = setTimeout(() => moveScreenReaderFocus(from), SETTLED_MS);
+
+      return () => clearTimeout(wait);
+    }, []),
+  );
+
+  return useCallback((href, from) => {
+    left.current = from;
+    router.push(href as Href);
+  }, []);
 }

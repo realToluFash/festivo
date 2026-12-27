@@ -42,6 +42,8 @@ import {
   useVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
+import { useOpensOver } from '../overviewStages/useEventWays.ts';
+import { writeHref } from '../writeToGuests/writeForEvent.ts';
 import { type Act, GuestPage, type Visit } from './GuestPage.tsx';
 import { BarDots, GuestMenu } from './GuestPageMenu.tsx';
 import { AgreeSheet, RecordSheet } from './GuestPageRecord.tsx';
@@ -57,7 +59,7 @@ import {
   reopened,
 } from './guestPageRules.ts';
 import { AFTER_CLOSE, HOST, LISTED, TODAY } from './guestPageSample.ts';
-import { MessageSheet, ReplaceAsk, StandInSheet, TellSheet } from './GuestPageSheets.tsx';
+import { ReplaceAsk, StandInSheet, TellSheet } from './GuestPageSheets.tsx';
 import { SpeechProvider, useSpeech } from './GuestPageSpeech.tsx';
 import {
   type Over,
@@ -124,7 +126,6 @@ const OPENS = {
   edit: 'edit',
   markInvited: 'mark',
   record: 'record',
-  remind: 'message',
   replace: 'replace',
   agree: 'agree',
 } as const satisfies Partial<Record<Action, Over>>;
@@ -150,7 +151,8 @@ export function Guests({
   ways: Within['ways'];
 }) {
   const { layout, tell } = useShell();
-  const { t } = useSpeech();
+  const { t, language } = useSpeech();
+  const opensOver = useOpensOver();
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { id: event } = seen.told.event;
@@ -251,7 +253,8 @@ export function Guests({
       if (sending) return;
       put(id, { said: null, over: null });
       setToast(null);
-      if (action in OPENS) show(id, OPENS[action as keyof typeof OPENS], from);
+      if (action === 'remind') opensOver(writeHref(event, id, language), name.current);
+      else if (action in OPENS) show(id, OPENS[action as keyof typeof OPENS], from);
       else if (action === 'copy' && offline) later(() => landed(id, { said: 'notCopied' }));
       else if (action === 'copy') {
         const guest = detailsFor(id);
@@ -349,6 +352,7 @@ export function Guests({
           within={{
             start: list,
             ways,
+            language,
             page: {
               from:
                 start?.companion == null
@@ -441,13 +445,6 @@ export function Guests({
                   () => landed(at, { over: null, said: 'offline' }),
                 )
               }
-              onClose={close}
-            />
-            <MessageSheet
-              key={`message.${at}.${round}`}
-              open={showing('message')}
-              name={guest.fullName}
-              opener={opener}
               onClose={close}
             />
             <StandInSheet

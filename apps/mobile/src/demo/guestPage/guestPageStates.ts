@@ -76,16 +76,7 @@ export function stateHref(state: StateKey): string {
 export type Member = 'manager' | 'messages' | 'viewer';
 export type Read = 'read' | 'loading' | 'failed' | 'gone';
 export type Over =
-  | 'menu'
-  | 'replace'
-  | 'record'
-  | 'mark'
-  | 'agree'
-  | 'tell'
-  | 'edit'
-  | 'message'
-  | 'seat'
-  | 'conversation';
+  'menu' | 'replace' | 'record' | 'mark' | 'agree' | 'tell' | 'edit' | 'seat' | 'conversation';
 export type Said =
   | 'saved'
   | 'recorded'

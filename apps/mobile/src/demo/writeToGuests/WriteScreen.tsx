@@ -35,7 +35,12 @@ import { useSideListWidth } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import {
+  TOLD,
+  type Told,
+  VIEWER_LOOKING,
+  shownSample,
+} from '../overviewStages/overviewStagesSample.ts';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
 import { hiddenBehind } from '../layerHooks.ts';
 import { CheckSheet } from './WriteCheck.tsx';
@@ -56,8 +61,8 @@ import { ToPicker } from './WriteTo.tsx';
 import { WhenSheet } from './WriteWhen.tsx';
 import { type Act, type Flow, type Sheet, reduce } from './writeFlow.ts';
 import { laterDate, laterTime } from './writeLines.ts';
-import { EVENT, NOW } from './writeSample.ts';
-import { type StateKey, STARTS } from './writeStates.ts';
+import type { EventFacts } from './writeSample.ts';
+import { type Start, type StateKey, STARTS } from './writeStates.ts';
 import type { Language } from './writeWords.ts';
 
 const SECOND = 1000;
@@ -77,17 +82,41 @@ const TITLE = 28;
 /** An upright iPad's list is narrow, so its larger words stop short of the page's title. */
 const NARROW = 0.72;
 
+/** One event's own guests in the box, in place of the sample's: what is written goes back to whoever opened it. */
+export interface About {
+  told: Told;
+  facts: EventFacts;
+  ways: Readonly<Record<string, () => void>>;
+  leave: () => void;
+  onFlow: (flow: Flow) => void;
+}
+
+const NO_WAYS = {};
+
 export function WriteScreen({ state, language }: { state: StateKey; language: Language }) {
+  return <WriteShell begin={STARTS[state]} language={language} about={null} />;
+}
+
+export function WriteShell({
+  begin,
+  language,
+  about,
+}: {
+  begin: () => Start;
+  language: Language;
+  about: About | null;
+}) {
   const { fontScale } = useWindowDimensions();
+  const [start] = useState(begin);
   const page = (
     <TitleCap.Provider value={titleSize(TITLE, fontScale)}>
-      <Page state={state} />
+      <Page start={start} about={about} />
     </TitleCap.Provider>
   );
 
   return (
-    <SpeechProvider language={language}>
-      {state === 'cannot-send' ? (
+    <SpeechProvider language={language} event={about?.facts}>
+      {!start.sends ? (
         <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
       ) : (
         <EventsShell>{page}</EventsShell>
@@ -96,16 +125,15 @@ export function WriteScreen({ state, language }: { state: StateKey; language: La
   );
 }
 
-function Page({ state }: { state: StateKey }) {
+function Page({ start, about }: { start: Start; about: About | null }) {
   const speech = useSpeech();
-  const { t } = speech;
+  const { t, event } = speech;
   const { layout, tell } = useShell();
-  const [start] = useState(() => STARTS[state]());
   const [flow, act] = useReducer(reduce, start.flow);
   const [area, setArea] = useState<Area>(start.area);
   const [toldOf, setToldOf] = useState(0);
   const [opensAt] = useState(() =>
-    start.flow.sheet === 'when' ? start.goesAt : laterFirst(EVENT.endsAt, Date.parse(NOW)),
+    start.flow.sheet === 'when' ? start.goesAt : laterFirst(event.endsAt, Date.parse(event.now)),
   );
   const root = useRef<ViewInstance>(null);
   const chipRef = useRef<ViewInstance>(null);
@@ -130,7 +158,9 @@ function Page({ state }: { state: StateKey }) {
   const { page, sheet } = flow;
   const composing = page.kind === 'compose';
   const counting = flow.messages.some((one) => one.state === 'counting');
-  const told = TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
+  const told = about?.told ?? TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
+  const onFlow = about?.onFlow;
+  useEffect(() => onFlow?.(flow), [flow, onFlow]);
   const shown = useMemo(() => shownSample(told), [told]);
   const now = useMemo(() => new Date(told.now), [told]);
   const onElse = useCallback((what: string) => tell(`${what} is not part of this demo.`), [tell]);
@@ -194,7 +224,8 @@ function Page({ state }: { state: StateKey }) {
     onMakeLive: () => onElse(t('eventLive.makeLive')),
   };
   const begun = start.conversations || flow.messages.length > 0;
-  const atRest = begun ? 'automatic' : null;
+  const last = about == null ? null : (flow.messages[0] ?? null);
+  const atRest = last?.id ?? (begun ? 'automatic' : null);
   const selected =
     page.kind === 'message' ? page.id : page.kind === 'waiting' ? 'waiting' : flow.draft;
   const message =
@@ -202,7 +233,9 @@ function Page({ state }: { state: StateKey }) {
       ? (flow.messages.find((one) => one.id === page.id) ?? null)
       : phone && composing
         ? flow.scheduled
-        : null;
+        : !phone && page.kind === 'list'
+          ? last
+          : null;
   const detail =
     message != null ? (
       <MessagePage
@@ -247,9 +280,12 @@ function Page({ state }: { state: StateKey }) {
           backToList={
             phone && area === 'messages' && detail != null ? () => go({ do: 'list' }) : null
           }
+          leave={about?.leave ?? null}
+          ways={about?.ways ?? NO_WAYS}
           onArea={(next) => {
             if (composing) go({ do: 'close' });
-            setArea(next);
+            if (about != null && next === 'guests') about.leave();
+            else setArea(next);
           }}
           onElse={onElse}
         >
@@ -271,6 +307,7 @@ function Page({ state }: { state: StateKey }) {
                     flow={flow}
                     stage={start.stage}
                     conversations={start.conversations}
+                    automatic={about == null}
                     sends={start.sends}
                     scrolled={start.scrolled}
                     longer={start.scrolled}
@@ -356,7 +393,13 @@ function Page({ state }: { state: StateKey }) {
         </Anchored>
       )}
       {sheet === 'check' && (
-        <CheckSheet flow={flow} act={go} billing={start.billing} covered={false} sentAt={NOW} />
+        <CheckSheet
+          flow={flow}
+          act={go}
+          billing={start.billing}
+          covered={false}
+          sentAt={event.now}
+        />
       )}
       {sheet === 'when' && <WhenSheet flow={flow} act={go} opensAt={opensAt} />}
     </View>

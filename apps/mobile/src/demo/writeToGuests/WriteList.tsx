@@ -32,7 +32,7 @@ import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Flow, type Message, heldNotices, writtenTo } from './writeFlow.ts';
 import { draftLine, laterTime, rowTo, titleOr, totalsLine } from './writeLines.ts';
-import { EVENT, MISSED_INVITATION } from './writeSample.ts';
+import { MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
 import { invitationReach, totalsOf } from './writeRules.ts';
 import { AUTOMATIC } from './writeTimeline.ts';
@@ -100,6 +100,7 @@ export function MessagesList({
   flow,
   stage,
   conversations,
+  automatic,
   sends,
   scrolled,
   longer,
@@ -111,6 +112,8 @@ export function MessagesList({
   flow: Flow;
   stage: 'planning' | 'draft';
   conversations: boolean;
+  /** Automatic messages have the sample event's own dates and counts, so another event goes without them. */
+  automatic: boolean;
   sends: boolean;
   scrolled: boolean;
   /** Every conversation of the event, for the boards that scroll. */
@@ -222,11 +225,13 @@ export function MessagesList({
             <HelpLine glyph="info" size={14} words={t('eventMessages.onlySend')} />
           </View>
         )}
-        <AutomaticCard
-          live={live}
-          open={!phone && selected === 'automatic'}
-          onPress={acts.onAutomatic}
-        />
+        {automatic && (
+          <AutomaticCard
+            live={live}
+            open={!phone && selected === 'automatic'}
+            onPress={acts.onAutomatic}
+          />
+        )}
         {flow.drafts.map((draft) => {
           const title = titleOr(t, draft.written.title);
           const line = draftLine(
@@ -414,7 +419,7 @@ function MessageRow({
       ? new Intl.DateTimeFormat(locale, {
           day: 'numeric',
           month: 'short',
-          timeZone: EVENT.zone,
+          timeZone: speech.event.zone,
         }).format(new Date(message.goesAt ?? ''))
       : state === 'sent' && message.sentAt != null
         ? laterTime(speech, message.sentAt)

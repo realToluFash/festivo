@@ -15,7 +15,6 @@ import { ErrorLine, HelpLine, SheetBar, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import type { Act, Flow } from './writeFlow.ts';
 import { againLine, cityTimeLine, laterDate, laterTime } from './writeLines.ts';
-import { EVENT, NOW } from './writeSample.ts';
 
 const INK2 = tokens.colorInkSecondary;
 
@@ -30,26 +29,26 @@ export function WhenSheet({
   opensAt: string;
 }) {
   const speech = useSpeech();
-  const { t, locale } = speech;
+  const { t, locale, event } = speech;
   const layout = useShellLayout();
   const phone = layout === 'phone';
   const stacked = useStacked();
   const { bottom } = useSafeAreaInsets();
   const title = useArrival(false);
-  const [when, setWhen] = useState(() => wallIn(opensAt, EVENT.zone));
+  const [when, setWhen] = useState(() => wallIn(opensAt, event.zone));
   const [wrong, setWrong] = useState(false);
   const [picking, setPicking] = useState<Picking | null>(null);
   const dateBox = useRef<ViewInstance>(null);
   const timeBox = useRef<ViewInstance>(null);
-  const instant = resolvedInstant(when.date, when.time, EVENT.zone);
+  const instant = resolvedInstant(when.date, when.time, event.zone);
   const at = instant == null ? null : new Date(instant).toISOString();
   const back = () => act({ do: 'sheet', sheet: 'check' });
   const rule = t('eventMessages.laterRule', {
-    date: laterDate(speech, EVENT.endsAt),
-    time: laterTime(speech, EVENT.endsAt),
+    date: laterDate(speech, event.endsAt),
+    time: laterTime(speech, event.endsAt),
   });
   const schedule = () => {
-    if (at == null || !laterAllowed(instant, EVENT.endsAt, Date.parse(NOW))) {
+    if (at == null || !laterAllowed(instant, event.endsAt, Date.parse(event.now))) {
       setWrong(true);
       return;
     }

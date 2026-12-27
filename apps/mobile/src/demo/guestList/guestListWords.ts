@@ -39,11 +39,6 @@ export const WORDS = {
   needs: 'Needs',
   allergies: 'Allergies',
   companions: 'Companions',
-  newMessage: 'New message',
-  to: 'To',
-  hasntReplied: 'Hasn’t replied',
-  messageTitle: 'Title',
-  message: 'Message',
 } as const;
 
 export const COLUMNS = {

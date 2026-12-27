@@ -176,6 +176,13 @@ function put(flow: Flow): Flow {
   };
 }
 
+/** The event's messages with the box shut: what was written in it is a draft, however the page is left. */
+export function shut(flow: Flow): Pick<Flow, 'drafts' | 'messages' | 'made' | 'balance'> {
+  const { drafts, messages, made, balance } = put(flow);
+
+  return { drafts, messages, made, balance };
+}
+
 function withMessage(flow: Flow, message: Message): readonly Message[] {
   return flow.messages.some((one) => one.id === message.id)
     ? flow.messages.map((one) => (one.id === message.id ? message : one))
