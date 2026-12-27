@@ -12,6 +12,7 @@ import {
 import {
   ScrollView,
   StyleSheet,
+  TextInput,
   type TextInputInstance,
   View,
   type ViewInstance,
@@ -177,7 +178,8 @@ function Page({ state }: { state: StateKey }) {
   }, [flow.cancelled]);
 
   useEffect(() => {
-    if (toldOf > 0 && waits && composing && sheet == null && !flow.previewing)
+    const free = TextInput.State.currentlyFocusedInput() == null;
+    if (toldOf > 0 && waits && composing && sheet == null && !flow.previewing && free)
       body.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toldOf]);
