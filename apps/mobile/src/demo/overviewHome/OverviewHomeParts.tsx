@@ -123,12 +123,7 @@ export function ManageRow({
         <Text size={CONTROL.size} weight="semibold" wholeLines={CONTROL.lineHeight}>
           {label}
         </Text>
-        <Text
-          size={tokens.typeSmall.size}
-          muted
-          wholeLines={tokens.typeSmall.lineHeight}
-          numberOfLines={1}
-        >
+        <Text size={tokens.typeSmall.size} muted wholeLines={tokens.typeSmall.lineHeight}>
           {line}
         </Text>
       </View>

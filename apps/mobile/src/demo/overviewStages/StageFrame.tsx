@@ -39,8 +39,10 @@ import {
 import {
   NAME_AS_TITLE,
   NO_ROOM_KEPT,
+  PAGE_TOP,
   capUnderName,
   entryScroll,
+  nameLeaves,
   pinnedGrowth,
   roomKept,
 } from './overviewStagesFit.ts';
@@ -56,7 +58,6 @@ import { BOARD, JEWELS } from './overviewStagesTokens.ts';
 import { placeKept } from './placeKept.ts';
 import { useAssistantWord } from './useAssistantWord.ts';
 
-const LINE_SHOWS_AFTER = 96;
 const END_SETTLES_MS = 400;
 const FOOT_FADE = 112;
 
@@ -135,6 +136,7 @@ export function StageFrame({
   const placed = useRef(atEnd);
   const [spot] = useState(placeKept);
   const line = useLine();
+  const leaves = nameLeaves(useTextScale());
   const title = useTitleCap(`overviewStages|${event.name}`, NAME_AS_TITLE);
   const cap = capUnderName(fontScale, title.cap);
 
@@ -172,7 +174,7 @@ export function StageFrame({
           heading: head.top,
           fade: footFade.top,
           ceiling: room.top,
-          line: covered ? { after: LINE_SHOWS_AFTER, tall: line.tall } : null,
+          line: covered ? { ...leaves, tall: line.tall } : null,
         });
         if (y > 0) page.scrollTo({ y, animated: false });
       },
@@ -221,13 +223,13 @@ export function StageFrame({
               ref={scroll}
               style={styles.grow}
               contentContainerStyle={{
-                paddingTop: tokens.spaceSm,
+                paddingTop: PAGE_TOP,
                 paddingHorizontal: side,
                 paddingBottom: held,
               }}
               onScroll={({ nativeEvent }) => {
                 spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width);
-                setPast(nativeEvent.contentOffset.y > LINE_SHOWS_AFTER);
+                setPast(nativeEvent.contentOffset.y > leaves.after);
               }}
               onLayout={({ nativeEvent }) =>
                 spot.laidOut(nativeEvent.layout.width, nativeEvent.layout.height)
