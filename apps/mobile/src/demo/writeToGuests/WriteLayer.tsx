@@ -192,6 +192,8 @@ export function useKeysAtFoot(short = 0): number {
 
 const CLEAR = 48;
 const BAR_ENDS = 6;
+/** A body ends on at least this much blank, and nobody misses that. */
+const BLANK_FOOT = 14;
 
 export interface BodyHandle {
   toEnd: () => void;
@@ -208,7 +210,7 @@ function StayingBar({
   down: Animated.Value;
 }) {
   const hidden = content - room;
-  if (room <= 0 || hidden <= 1) return null;
+  if (room <= 0 || hidden <= BLANK_FOOT) return null;
   const track = room - 2 * BAR_ENDS;
   const long = Math.max(36, (track * room) / content);
   const translateY = down.interpolate({
@@ -261,7 +263,7 @@ export function LayerBody({
   const [down] = useState(() => new Animated.Value(0));
   const look = () => {
     const { content, room, more } = seen.current;
-    const now = room > 0 && content - offset.current - room > 1;
+    const now = room > 0 && content - offset.current - room > BLANK_FOOT;
     if (now === more) return;
     seen.current.more = now;
     onMore?.(now);
