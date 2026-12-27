@@ -7,8 +7,7 @@ import {
 } from './ServiceFireModel.ts';
 import { type Room, type RoomTable, SECTIONS } from './ServiceRoomModel.ts';
 
-export const ELSEWHERE =
-  'Firing and moving the room on are sc-4009’s, in their own demo (/demo/service-fire).';
+export const NO_FIRING = 'Firing a course is not part of this demo.';
 
 const COURSES = ['Starter', 'Main course', 'Dessert'];
 const STARTER_AT = '20:31';
@@ -30,7 +29,7 @@ function fireTable(t: RoomTable, current: number, since: string): FireTable {
   };
 }
 
-/** The wedding's dinner as sc-4009's Fire sheet reads it. Every other room of this demo keeps the note that names that demo, so it has no sheet. */
+/** The wedding's dinner as sc-4009's Fire sheet reads it. Every other room of this demo says that firing is not part of it, so it has no sheet. */
 export function roomFire(r: Room): FireState | null {
   if (r.name !== 'weddingDinner') return null;
   const current = r.sitting.number - 1;
@@ -57,7 +56,12 @@ export function roomFire(r: Room): FireState | null {
     refusing: false,
     refusal: null,
     say: '',
-    meal: { courses: COURSES, sections: SECTIONS.map((section) => section.id), now: r.sitting.now },
+    meal: {
+      courses: COURSES,
+      sections: SECTIONS.map((section) => section.id),
+      now: r.sitting.now,
+      stays: true,
+    },
   };
 }
 
@@ -80,11 +84,10 @@ function firedNow(t: RoomTable, at: string): RoomTable {
   };
 }
 
-/** What the sheet did, taken back into the room: its choice as it stands, each table it fired now waiting on the kitchen, and what it said. A later course moves the room on, which this room leaves to sc-4009's demo as Next course does. */
+/** What the sheet did, taken back into the room: its choice as it stands, each table it fired now waiting on the kitchen, and what it said. */
 export function fireApplied(r: Room, next: FireState): Room {
   const was = roomFire(r);
   if (was == null) return r;
-  if (next.current !== was.current) return { ...r, fire: null, fired: [ELSEWHERE], say: ELSEWHERE };
   const before = new Set(was.tables.filter((t) => isFired(t, was.current)).map((t) => t.name));
   const now = new Set(
     next.tables.filter((t) => isFired(t, was.current) && !before.has(t.name)).map((t) => t.name),
