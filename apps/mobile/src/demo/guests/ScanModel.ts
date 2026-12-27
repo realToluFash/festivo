@@ -68,7 +68,7 @@ export const UPRIGHT_FINDER = 340;
 export const FINDER_GAP = 18;
 export const HINT = 36;
 
-/** The viewfinder under a stacked top: whole on an iPad mini, and smaller in a shorter window, so the strip above it never reaches it. */
+/** The viewfinder under a stacked top: its full size, or 30% of the window's height where that is less. */
 export function stackedFinder(height: number): number {
   return Math.min(UPRIGHT_FINDER, Math.round(height * 0.3));
 }

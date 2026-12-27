@@ -449,7 +449,6 @@ function CameraTop({ landscape, onBack }: { landscape: boolean; onBack: (() => v
   );
 }
 
-/** The upright iPad's top at the accessibility text sizes (sc-213264): the back, the title and the count wrap onto lines of their own, the strip takes the full width under them, and the warning scrolls in the height the viewfinder leaves. */
 function StackedTop({
   onBack,
   count,
@@ -471,7 +470,12 @@ function StackedTop({
     >
       <View style={styles.stackedRow}>
         {onBack != null && <GlassBack onBack={onBack} grows />}
-        <Text size={17} weight="bold" accessibilityRole="header" style={styles.white}>
+        <Text
+          size={17}
+          weight="bold"
+          accessibilityRole="header"
+          style={[styles.white, styles.stackedTitle]}
+        >
           {W.scanCode}
         </Text>
         {count}
@@ -786,9 +790,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: tokens.spaceMd,
   },
+  stackedTitle: { flexGrow: 1, flexShrink: 0 },
   stackedWarn: { flexGrow: 0, flexShrink: 1 },
   stackedRoom: { flex: 0, flexGrow: 1, paddingVertical: tokens.spaceMd },
   chip: { gap: 7, paddingLeft: tokens.spaceMd, paddingRight: 14 },
