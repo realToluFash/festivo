@@ -179,12 +179,13 @@ async function landingOf(
   tops: readonly (ViewInstance | null)[],
   whole: ViewInstance | null,
   toFoot: boolean,
+  homeIndicatorTop: number,
 ): Promise<number | null> {
   const content = scroll?.getInnerViewRef();
   const host = scroll?.getNativeScrollRef();
   if (content == null || host == null) return null;
   const room = await new Promise<number>((found) => {
-    host.measureInWindow((_x, _y, _width, height) => found(height));
+    host.measureInWindow((_x, y, _width, height) => found(Math.min(height, homeIndicatorTop - y)));
   });
   const end = await spanIn(content, whole);
   const spans = await Promise.all(tops.map((view) => spanIn(content, view)));
@@ -219,6 +220,12 @@ export function LayerBody({
   const scroll = useRef<ScrollViewInstance>(null);
   const phone = useShellLayout() === 'phone';
   const gutter = useGutter();
+  const { bottom } = useSafeAreaInsets();
+  const { height: tall } = useWindowDimensions();
+  const homeTop = useRef(0);
+  useEffect(() => {
+    homeTop.current = tall - bottom;
+  }, [tall, bottom]);
   const going = useRef<{ go: () => void; settles: ReturnType<typeof setTimeout> } | null>(null);
   const stop = () => {
     if (going.current != null) clearTimeout(going.current.settles);
@@ -263,7 +270,7 @@ export function LayerBody({
       },
       land: (tops, whole, toFoot = false) =>
         goAndStay(() => {
-          void landingOf(scroll.current, tops, whole, toFoot).then((y) => {
+          void landingOf(scroll.current, tops, whole, toFoot, homeTop.current).then((y) => {
             if (y != null)
               scroll.current?.scrollTo({ y: Math.max(0, y - ABOVE_ROW), animated: false });
           });
