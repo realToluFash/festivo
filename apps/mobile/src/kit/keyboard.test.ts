@@ -52,6 +52,12 @@ describe('offsetShowingFoot', () => {
     expect(offsetShowingFoot({ ...sight, contentY: 100, height: 120 })).toBeNull();
   });
 
+  it('scrolls back up to a field above the sight, or cut by its top edge (sc-214522)', () => {
+    expect(offsetShowingFoot({ ...sight, offset: 500, contentY: 100, height: 120 })).toBe(84);
+    expect(offsetShowingFoot({ ...sight, offset: 500, contentY: 490, height: 120 })).toBe(474);
+    expect(offsetShowingFoot({ ...sight, offset: 500, contentY: 490, height: 290 })).toBe(485);
+  });
+
   it('keeps the top of a field that fits only without its margins in sight, sc-111447', () => {
     expect(offsetShowingFoot({ ...sight, contentY: 400, height: 290 })).toBe(395);
     expect(offsetShowingFoot({ ...sight, contentY: 400, height: 300 })).toBe(400);

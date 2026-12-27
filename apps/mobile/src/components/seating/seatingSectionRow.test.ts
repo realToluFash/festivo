@@ -35,7 +35,16 @@ describe('a section’s row at large text (sc-209767)', () => {
 
   it('brings the edited row, and a refused name, into sight', () => {
     expect(panel).toContain('section.id === arrange.backToSection ? (');
-    expect(panel).toContain('<Revealed line={edited}>{row}</Revealed>');
+    expect(panel).toMatch(
+      /<Revealed line=\{edited\} words=\{section\.name\}>\s*\{row\}\s*<\/Revealed>/u,
+    );
     expect(panel).toContain('<RefusalInSight refusal={editing == null ? null : refusal}>');
+  });
+
+  it('makes room above the keys for a name edited as for one added, on an Android tablet on its side', () => {
+    expect(tablet).toMatch(
+      /const fitSectionAboveKeys =\s*Platform\.OS === 'android' &&\s*\(addingSection \|\| \(kind === 'tabletLandscape' && panelKey === 'sectionEdit'\)\);/u,
+    );
+    expect(tablet).toContain('useSeatingKeyboard(seatingFrame, fitSectionAboveKeys)');
   });
 });

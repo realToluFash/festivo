@@ -39,13 +39,16 @@ describe('scrolling a picked party’s Access needs into view (sc-202198)', () =
     expect(read('SeatingTray.tsx')).toContain('useContext(RevealContext)');
   });
 
-  it('stops above the keys while a search has them up', () => {
+  it('stops above the keys while a search has them up, and above the system’s bar', () => {
     const reveal = read('SeatingReveal.tsx');
 
-    expect(reveal).toContain('const keysTop = keyboardTopNow(origin) ?? Infinity;');
-    expect(reveal).toContain('height: Math.min(boxY + boxH, keysTop) - boxY,');
-    expect(reveal).toContain('pane: aboveKeys(paneY, paneH)');
-    expect(reveal).toContain('column: aboveKeys(columnTop, columnH - pinned)');
+    expect(reveal).toContain(
+      'const foot = Math.min(keyboardTopNow(origin) ?? Infinity, barTop.current);',
+    );
+    expect(reveal).toContain('barTop.current = origin + windowHeight - systemBar;');
+    expect(reveal).toContain('height: Math.min(boxY + boxH, foot) - boxY,');
+    expect(reveal).toContain('pane: aboveFoot(paneY, paneH)');
+    expect(reveal).toContain('column: aboveFoot(columnTop, columnH - pinned)');
   });
 
   it('scrolls the column the List sits in while the strip is up', () => {
