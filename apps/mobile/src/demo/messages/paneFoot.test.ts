@@ -13,9 +13,9 @@ describe("a tablet's message box rests where the product's does (sc-203546, qa2'
   });
 
   it('matches the product, whose upright screen clears the bar and whose panel does on its side', () => {
-    expect(read('components', 'messages', 'EventMessages.tsx')).toMatch(
-      /\bpane: \{[^}]*paddingBottom: 22 \}/u,
-    );
+    const product = read('components', 'messages', 'EventMessages.tsx');
+    expect(product).toContain('const PANE_FOOT = 22;');
+    expect(product).toMatch(/\bpane: \{[^}]*paddingBottom: PANE_FOOT \}/u);
     expect(read('components', 'bodyEdges.ts')).toContain(
       "kind === 'tabletPortrait' ? ['left', 'right', 'bottom'] : ['right']",
     );
