@@ -1,4 +1,4 @@
-import { accessNames, allergyNames, dietNames } from '@soirely/domain';
+import { accessNames, allergyNames, companionShown, dietNames } from '@soirely/domain';
 
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { needsOf } from '../guestPage/guestPageSample.ts';
@@ -176,7 +176,12 @@ function wordsIn(language: Language) {
   const guestOf = (host: string) => t('guestList.guestOf', { host });
   const opensGuest = (guest: Guest) => (language === 'en' ? ` Opens ${guest.name}` : '');
   const companionName = (guest: Guest, companion: Companion) =>
-    companion.name ?? guestOf(guest.name);
+    companionShown(
+      t,
+      guest.name,
+      guest.companions.map((one) => one.name),
+      guest.companions.findIndex((one) => one.id === companion.id),
+    );
 
   const allergicOf = (guest: Guest, readsNeeds: boolean) => {
     const count = readsNeeds ? allergicCompanions(guest) : 0;

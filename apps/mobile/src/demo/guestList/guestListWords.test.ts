@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { LANGUAGES } from '../addingGuests/addingGuestsWords.ts';
 import {
   type Guest,
   STARTS,
@@ -134,6 +135,39 @@ describe('a fold’s words', () => {
     expect(aloneSaidOf('Jamal Idris', 'Layla Idris', false)).toBe(
       'Layla Idris. Coming. Guest of Jamal Idris. Opens Jamal Idris',
     );
+  });
+});
+
+describe('companions with no name', () => {
+  const bola = guest('Alhaji Musa Bello');
+  const [blank] = bola.companions;
+  if (blank == null) throw new Error('nobody is with Alhaji Musa Bello');
+  const [first, layla, second] = [
+    { ...blank, id: 'c1' },
+    { ...blank, id: 'c2', name: 'Layla Bello' },
+    { ...blank, id: 'c3', allergies: ['Milk'] },
+  ];
+  const host = { ...bola, companions: [first, layla, second] };
+
+  it('are told apart from the second, as the app numbers them', () => {
+    const { companionName } = listWords('en');
+
+    expect(host.companions.map((one) => companionName(host, one))).toEqual([
+      'Guest of Alhaji Musa Bello',
+      'Layla Bello',
+      'Guest of Alhaji Musa Bello · 2',
+    ]);
+  });
+
+  it('are told apart aloud too, under their guest and alone, in every language', () => {
+    for (const language of LANGUAGES) {
+      const words = listWords(language);
+      const name = words.companionName(host, second);
+
+      expect(name).toBe(`${words.guestOf(host.name)} · 2`);
+      expect(words.companionSaid(host, second, true).startsWith(name)).toBe(true);
+      expect(words.aloneSaid(host, second, true).startsWith(`${name}.`)).toBe(true);
+    }
   });
 });
 
