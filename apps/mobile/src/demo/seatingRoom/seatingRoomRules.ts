@@ -46,6 +46,7 @@ export type Refusal =
   | { kind: 'outside'; ids: readonly string[] }
   | { kind: 'inUse'; guestId: string }
   | { kind: 'belowSeated'; seated: number; keep: number }
+  | { kind: 'pastEnd'; guestId: string; seat: number }
   | { kind: 'nameTaken' };
 
 export type Answer = Done | Refusal;

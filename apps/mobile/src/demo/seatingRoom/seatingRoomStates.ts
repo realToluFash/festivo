@@ -90,7 +90,7 @@ export function elsewhere(floor: Floor, change: (plan: SeatingPlan) => SeatingPl
   return server == null ? floor : { ...floor, server: { ...server, plan: change(server.plan) } };
 }
 
-function putIn(name: string, chair: readonly [table: string, seat: number]) {
+export function putIn(name: string, chair: readonly [table: string, seat: number]) {
   const placement: Placement = {
     guestId: guestId(name),
     placeId: chair[0],
@@ -106,7 +106,7 @@ function putIn(name: string, chair: readonly [table: string, seat: number]) {
   };
 }
 
-function leaves(name: string) {
+export function leaves(name: string) {
   return (plan: SeatingPlan): SeatingPlan => ({
     ...plan,
     guests: plan.guests.map((guest) =>

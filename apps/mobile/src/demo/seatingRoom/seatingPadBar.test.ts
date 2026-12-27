@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+
+import { padBarOf } from './seatingPadBar.ts';
+import {
+  type Box,
+  besideCard,
+  besideChair,
+  besideTable,
+  boundsOf,
+  underChair,
+  underRow,
+} from './seatingPadBeside.ts';
+import { type PadKey, padStartOf } from './seatingPadStates.ts';
+import { PANEL } from './seatingRoomSight.ts';
+import { speechIn } from './seatingRoomWords.ts';
+
+const BOX = { w: 942, h: 754 };
+const [BESIDE, ALONE] = [630 - 32, 942 - 32];
+const barIn = (key: PadKey, room = BESIDE, scale = 1) =>
+  padBarOf(speechIn('en'), padStartOf(key, 'en').pad, { room, scale });
+
+describe('the bar', () => {
+  it('stands over the room for a line that fits beside its one press', () => {
+    expect(barIn('picked')).toMatchObject({
+      at: 'top',
+      stays: true,
+      words: 'Now pick a table for Amaka Eze.',
+      presses: [{ press: 'cancel' }],
+    });
+    expect(barIn('party-seated')).toMatchObject({
+      at: 'top',
+      words: 'Adebayo Ogunlesi and 1 guest are at Table 5, seats 9 and 10.',
+      presses: [{ press: 'undo' }],
+    });
+    for (const key of ['swapped', 'undone', 'undo-refused'] as const)
+      expect(barIn(key, ALONE)?.at).toBe('top');
+  });
+
+  it('goes to the foot for a line that is longer, or was begun from a chair', () => {
+    for (const key of [
+      'needs',
+      'apart',
+      'party-short',
+      'last-chair',
+      'chair-picked',
+      'chair-seated',
+      'taken-first',
+      'seat-failed',
+      'pick-cleared',
+      'deleted',
+    ] as const)
+      expect(barIn(key)?.at, key).toBe('foot');
+    expect(barIn('picked', BESIDE, 2)?.at).toBe('foot');
+  });
+
+  it('says the board’s words', () => {
+    expect(barIn('party-short')).toMatchObject({
+      words: 'Table 3 has 1 free seat. Adebayo Ogunlesi’s party is 2.',
+      presses: [{ label: 'Seat just Adebayo Ogunlesi' }, { label: 'Cancel' }],
+    });
+    expect(barIn('last-chair')?.words).toBe(
+      'Choose a guest for Table 3, seat 10. This is the last free seat here.',
+    );
+    expect(barIn('deleted')).toMatchObject({
+      words: 'Table 3 deleted. 8 guests are back in Without a seat.',
+      presses: [],
+    });
+    expect(barIn('seat-failed')).toMatchObject({
+      words: 'This change was not saved.',
+      detail: 'Amaka Eze · Table 3, seat 9',
+      presses: [{ press: 'retry' }, { press: 'cancel' }],
+    });
+    expect(barIn('undone', ALONE)?.words).toBe('Undone. Everything is back as it was.');
+    expect(barIn('room')).toBeNull();
+  });
+});
+
+const bounds = boundsOf(BOX, 0, 0);
+const box = (left: number, top: number, width: number, height: number): Box => ({
+  left,
+  top,
+  width,
+  height,
+});
+
+describe('where a popover stands', () => {
+  it('is right of its table, left of it by the right wall, and over it where neither fits', () => {
+    const menu = { w: 300, h: 460 };
+    expect(besideTable(box(360, 176, 190, 31), menu, bounds)).toMatchObject({ left: 581, top: 84 });
+    expect(besideTable(box(700, 400, 60, 60), menu, bounds)).toMatchObject({ left: 369 });
+    expect(besideTable(box(300, 300, 300, 300), menu, bounds).left).toBe(630);
+    expect(besideTable(box(320, 300, 300, 300), menu, bounds).left).toBe(630);
+    expect(besideTable(box(200, 300, 560, 300), menu, bounds).left).toBe(630);
+  });
+
+  it('is on the outer side of a chair, or the other where that is past the edge', () => {
+    const small = { w: 264, h: 200 };
+    const chair = { x: 395, y: 270, r: 22 };
+    expect(besideChair(chair, 'left', small, bounds)).toMatchObject({ left: 91, top: 212 });
+    expect(besideChair({ ...chair, x: 200 }, 'left', small, bounds).left).toBe(240);
+    expect(underChair(chair, { w: 200, h: 70 }, bounds)).toMatchObject({ left: 203, top: 304 });
+  });
+
+  it('is under a row, over a low one, and beside a card', () => {
+    const menu = { w: 300, h: 460 };
+    expect(underRow(box(32, 124, 878, 56), 296, menu, bounds)).toMatchObject({
+      left: 296,
+      top: 188,
+    });
+    expect(underRow(box(32, 640, 878, 56), 296, menu, bounds).top).toBe(172);
+    expect(besideCard(box(32, 80, 282, 113), menu, bounds)).toMatchObject({ left: 326, top: 92 });
+  });
+
+  it('keeps clear of the guests and of the keyboard', () => {
+    const tight = boundsOf(BOX, PANEL + 12, 300);
+    const at = besideTable(box(280, 380, 60, 60), { w: 300, h: 460 }, tight);
+    expect(at.left + 300).toBeLessThanOrEqual(BOX.w - PANEL - 24);
+    expect(at).toMatchObject({ top: 84, most: 358 });
+  });
+});

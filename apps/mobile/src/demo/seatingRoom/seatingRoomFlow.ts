@@ -63,7 +63,10 @@ export type Said =
   | { kind: 'seatGone' }
   | { kind: 'undone' }
   | { kind: 'undoRefused' }
-  | { kind: 'notSaved' };
+  | { kind: 'notSaved' }
+  | { kind: 'cleared'; moves: readonly SeatingMove[] }
+  | { kind: 'deleted'; name: string; guests: number }
+  | { kind: 'outside'; placeId: string };
 
 export type Side = 'width' | 'length';
 

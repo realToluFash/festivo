@@ -110,6 +110,14 @@ export function saidWords(speech: Speech, plan: SeatingPlan, said: Said): string
       return t('seating.undoRefused');
     case 'notSaved':
       return t('seating.notSaved');
+    case 'cleared':
+      return story(t, 'backInTray', { count: said.moves.length });
+    case 'deleted':
+      return said.guests === 0
+        ? story(t, 'deletedAlone', { table: said.name })
+        : story(t, 'tableDeleted', { table: said.name, count: said.guests });
+    case 'outside':
+      return t('seating.outside', { name: placeCalled(speech.t, plan, said.placeId) });
   }
 }
 
