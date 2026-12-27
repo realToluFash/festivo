@@ -189,6 +189,11 @@ an answer lands. The new refresh token is derived from the spent one and that ke
 - A retry passes the same checks as any refresh, so an ended, expired or idle session stays over.
 - The key is no credential. It opens nothing without the cookie, which the page cannot read.
 
+**A browser that holds no session is told so** (sc-213237). A refresh asked for in a cookie the
+browser does not have is `unauthenticated`; a cookie that no longer opens a session is
+`invalid_refresh_token`. On a page load the web says "You were signed out" only for the second,
+so a first visit to a protected link, or one after **Sign out**, opens plain **Sign in**.
+
 ## Lifetimes
 
 Both are configuration in `services/api/.env`, in seconds:
