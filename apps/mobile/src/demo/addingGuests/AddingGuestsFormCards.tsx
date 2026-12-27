@@ -28,7 +28,15 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { Choice, FormCard, FormHeading, PlainCard } from './AddingGuestsFormParts.tsx';
-import { Box, Card, Counter, ErrorLine, Labelled, NumberFields } from './AddingGuestsParts.tsx';
+import {
+  Box,
+  Card,
+  Counter,
+  ErrorLine,
+  Labelled,
+  NumberFields,
+  UNWATCHED,
+} from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 import { NameTip } from './AddingGuestsTip.tsx';
 
@@ -270,7 +278,7 @@ export function PrivateNote({
   return (
     <PlainCard>
       <FormHeading glyph="lock" title={t('guestNeeds.privateNote')} />
-      <View ref={box} {...(stacked ? {} : watch)} style={styles.note}>
+      <View ref={box} {...watch} {...(stacked && UNWATCHED)} style={styles.note}>
         <View ref={blockRef} style={styles.noteBlock}>
           <Box
             multiline

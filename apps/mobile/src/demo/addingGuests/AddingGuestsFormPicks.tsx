@@ -21,7 +21,7 @@ import { Hairline, Mark, useMarkSize, useStacked } from '../overviewStages/Stage
 import { Wording } from '../WholeLine.tsx';
 import { FormPage } from './AddingGuestsFormPage.tsx';
 import { type BodyHandle, DockedSheet, SmallSheet } from './AddingGuestsLayer.tsx';
-import { Card, ErrorLine } from './AddingGuestsParts.tsx';
+import { Card, ErrorLine, UNWATCHED } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 import type { Say } from './addingGuestsWords.ts';
 
@@ -43,7 +43,8 @@ export function GroupPicks({ form }: { form: GuestForm }) {
   const block = useRef<ViewInstance>(null);
   const body = useRef<BodyHandle>(null);
   const stacked = useStacked();
-  const watch = useFocusedFieldWatch(stacked ? box : block);
+  const watch = useFocusedFieldWatch(block);
+  const boxWatch = useFocusedFieldWatch(box);
   const options = groupOptions<CountedGroup>(groups, typed);
   const create = typedProblem(groups, typed) == null ? options.create : null;
   const problem = shownProblem(groups, typed, returned);
@@ -87,8 +88,8 @@ export function GroupPicks({ form }: { form: GuestForm }) {
               {t('guestGroups.chooseOrType')}
             </Wording>
           )}
-          <View ref={block} {...(stacked ? {} : watch)} style={styles.typed}>
-            <View ref={box} {...(stacked ? watch : {})}>
+          <View ref={block} {...watch} {...(stacked && UNWATCHED)} style={styles.typed}>
+            <View ref={box} {...boxWatch} {...(!stacked && UNWATCHED)}>
               <TextField
                 value={typed}
                 wrong={wrong}

@@ -38,7 +38,7 @@ export function WholeLine({
   centred?: boolean;
   accessible?: boolean;
   heading?: boolean;
-  /** Told where the line hugs its words, whose own width would leave them less each time they step down. */
+  /** The width it has, where its own box is only as wide as its words. */
   room?: number;
   style?: StyleProp<ViewStyle>;
   ref?: Ref<TextHandle>;
@@ -65,7 +65,6 @@ export function WholeLine({
           size={least}
           start={start}
           room={given ?? wide}
-          titleStart
           line={line}
           weight={weight}
           {...said}
