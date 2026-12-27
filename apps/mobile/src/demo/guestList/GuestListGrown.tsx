@@ -332,8 +332,10 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   const [asked, setAsked] = useState(0);
   const [wide, setWide] = useState({ page: 0, names: 0, find: 0 });
   const [searchFoot, setSearchFoot] = useState(0);
+  const [countFoot, setCountFoot] = useState(0);
   const [filterUnder, setFilterUnder] = useState(false);
   const [past, setPast] = useState(false);
+  const [countPast, setCountPast] = useState(false);
   const [unfolded, setUnfolded] = useState<{ guest: string } | null>(null);
   const names: Names = {
     column: wide.names,
@@ -348,12 +350,14 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
     };
 
   useEffect(() => {
-    const heard = y.addListener(({ value }) =>
-      setPast(searchFoot > 0 && value >= LIST_TOP + searchFoot - room.current),
-    );
+    const heard = y.addListener(({ value }) => {
+      const under = value + room.current - LIST_TOP;
+      setPast(searchFoot > 0 && under >= searchFoot);
+      setCountPast(countFoot > 0 && under >= countFoot);
+    });
 
     return () => y.removeListener(heard);
-  }, [y, searchFoot]);
+  }, [y, searchFoot, countFoot]);
   useEffect(() => {
     if (unfolded == null) return undefined;
     const wait = setTimeout(
@@ -446,7 +450,12 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         </View>
       </View>
       {(props.reminder != null || stage === 'day' || view.narrowed) && (
-        <View style={styles.second}>
+        <View
+          style={styles.second}
+          onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) =>
+            setCountFoot(layout.y + layout.height)
+          }
+        >
           {props.reminder != null && (
             <ReminderButton
               count={props.reminder}
@@ -546,9 +555,17 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
           <View style={styles.shares}>{filter('start', true)}</View>
         </View>
         {view.typed.trim() !== '' && (
-          <Words size={15} ink={SECONDARY} figures accessible testID="demo.guestList.pinned.shown">
-            {shownWords(view.shown, totals.guests)}
-          </Words>
+          <View style={!countPast && styles.unseen} {...hiddenBehind(!countPast)}>
+            <Words
+              size={15}
+              ink={SECONDARY}
+              figures
+              accessible
+              testID="demo.guestList.pinned.shown"
+            >
+              {shownWords(view.shown, totals.guests)}
+            </Words>
+          </View>
         )}
       </View>
       <View style={styles.measured} pointerEvents="none" {...hiddenBehind(true)}>
