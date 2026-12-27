@@ -1,0 +1,60 @@
+# sc-160678: leave the sheet, the event and the list mid-answer and come back to it still written; EV2 is a second event whose Guests has the assistant; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
+appId: host.exp.Exponent
+---
+- runFlow: _sc160678-fresh.yaml
+- tapOn:
+    id: assistant.input
+- inputText: '!long'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.writing
+    timeout: 8000
+- takeScreenshot: away-before-close
+- tapOn:
+    id: assistant.close
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.writing
+    timeout: 5000
+- takeScreenshot: away-reopened
+- tapOn:
+    id: assistant.close
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.sheet
+    timeout: 10000
+- takeScreenshot: away-events-list
+- openLink: ${METRO_URL}/--/events/${EV2}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 20000
+- takeScreenshot: away-other-event
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 10000
+- takeScreenshot: away-back
+- extendedWaitUntil:
+    visible:
+      id: assistant.lookedAt
+    timeout: 40000
+- assertNotVisible:
+    id: assistant.writing
+- assertVisible:
+    id: assistant.ask
+- takeScreenshot: away-finished

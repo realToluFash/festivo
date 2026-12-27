@@ -1,0 +1,28 @@
+# sc-20208: Settings > Security > Sign out everywhere else, through its ask, to Confirm it's you with Your password focused.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/security
+- extendedWaitUntil:
+    visible:
+      id: 'security.password'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'security.everywhere'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'security.everywhere'
+- runFlow:
+    when:
+      visible:
+        id: 'security.everywhere.confirm'
+    commands:
+      - tapOn:
+          id: 'security.everywhere.confirm'
+- extendedWaitUntil:
+    visible:
+      id: 'security.confirm.password'
+    timeout: 15000
+- waitForAnimationToEnd

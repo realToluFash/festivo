@@ -1,0 +1,31 @@
+# sc-168701: ${EV}'s Seating on a tablet through a hub restart: the people row before, the reconnecting line, and the row once back and 20 seconds after.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating.people'
+    timeout: 45000
+- takeScreenshot: before
+- extendedWaitUntil:
+    visible:
+      id: 'seating.reconnecting'
+    timeout: 120000
+- takeScreenshot: lost
+- extendedWaitUntil:
+    notVisible:
+      id: 'seating.reconnecting'
+    timeout: 180000
+- takeScreenshot: back-0s
+- extendedWaitUntil:
+    visible:
+      id: 'never.there'
+    timeout: 3000
+    optional: true
+- takeScreenshot: back-3s
+- extendedWaitUntil:
+    visible:
+      id: 'never.there'
+    timeout: 20000
+    optional: true
+- takeScreenshot: back-20s

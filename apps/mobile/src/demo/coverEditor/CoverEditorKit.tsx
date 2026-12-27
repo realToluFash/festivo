@@ -1,0 +1,517 @@
+import type { ReactNode, RefObject } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  Switch,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+} from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+
+import { TextField } from '../../components/Field.tsx';
+import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { ReadOut } from '../../components/ReadOut.tsx';
+import { TurningMark } from '../../components/Summary.tsx';
+import { tokens } from '../../theme/tokens.ts';
+import { Words } from '../overviewStages/StageMarks.tsx';
+import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
+
+export const LOOK = {
+  page: '#F4F4F7',
+  soft: '#E9E9EF',
+  hair: '#EFEFF4',
+  veil: 'rgba(13,13,18,0.62)',
+  thirds: 'rgba(255,255,255,0.55)',
+  raised: '0 1px 2px rgba(20,22,28,0.04), 0 8px 24px rgba(20,22,28,0.05)',
+  layer: '0 24px 64px rgba(13,13,18,0.28)',
+  radiusCard: 18,
+  radiusLayer: 24,
+} as const;
+
+const DRAWN = {
+  bin: [
+    'M3 6h18',
+    'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6',
+    'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
+    'M10 11v6',
+    'M14 11v6',
+  ],
+  fit: [
+    'M4 9V5a1 1 0 0 1 1-1h4',
+    'M15 4h4a1 1 0 0 1 1 1v4',
+    'M20 15v4a1 1 0 0 1-1 1h-4',
+    'M9 20H5a1 1 0 0 1-1-1v-4',
+  ],
+  out: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
+  calendar: [
+    'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+    'M16 2v4',
+    'M8 2v4',
+    'M3 10h18',
+  ],
+  grip: ['M4 9h16', 'M4 15h16'],
+  minusRound: ['M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z', 'M8 12h8'],
+} as const;
+
+export type KitGlyph = GlyphName | keyof typeof DRAWN;
+
+export function KitMark({
+  name,
+  size,
+  ink,
+  weight = 2.2,
+}: {
+  name: KitGlyph;
+  size: number;
+  ink: string;
+  weight?: number;
+}) {
+  if (!(name in DRAWN))
+    return <Glyph name={name as GlyphName} size={size} ink={ink} weight={weight} />;
+
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={ink}
+      strokeWidth={weight}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {DRAWN[name as keyof typeof DRAWN].map((d) => (
+        <Path key={d} d={d} />
+      ))}
+    </Svg>
+  );
+}
+
+function rgba(hex: string, alpha: number): string {
+  const part = (at: number) => parseInt(hex.slice(at, at + 2), 16);
+
+  return `rgba(${part(1)},${part(3)},${part(5)},${alpha})`;
+}
+
+/** A part filled with a jewel colour: deep to bright, a light from its top left, a glow of its own colour under it. */
+export function jewelled(jewel: Jewel, glow: number, light = 0.24): ViewStyle {
+  const [deep, bright] = JEWELS[jewel];
+
+  return {
+    backgroundColor: deep,
+    backgroundImage: `radial-gradient(ellipse 80% 130% at 0% 0%, rgba(255,255,255,${light}) 0%, rgba(255,255,255,0) 60%), linear-gradient(120deg, ${deep} 0%, ${bright} 100%)`,
+    boxShadow: `0 ${Math.floor(glow / 2)}px ${glow}px -${Math.floor(glow / 2)}px ${rgba(deep, 0.6)}`,
+  };
+}
+
+export function PillButton({
+  label,
+  kind = 'secondary',
+  glyph,
+  tight = false,
+  off = false,
+  wide = false,
+  tall = false,
+  onPress,
+  ref,
+  testID,
+}: {
+  label: string;
+  kind?: 'primary' | 'secondary';
+  glyph?: KitGlyph;
+  tight?: boolean;
+  off?: boolean;
+  wide?: boolean;
+  /** As tall as the main button it sits under. */
+  tall?: boolean;
+  onPress: () => void;
+  ref?: RefObject<ViewInstance | null>;
+  testID: string;
+}) {
+  const primary = kind === 'primary';
+  const ink = primary ? tokens.colorInkOnDark : tokens.colorAccent;
+
+  return (
+    <Pressable
+      ref={ref}
+      onPress={onPress}
+      disabled={off}
+      style={({ pressed }) => [
+        styles.pill,
+        primary ? [styles.pillPrimary, jewelled('violet', 18)] : styles.pillSecondary,
+        tight && styles.pillTight,
+        wide && styles.pillWide,
+        tall && styles.pillPrimary,
+        (pressed || off) && styles.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={off ? { disabled: true } : undefined}
+      testID={testID}
+    >
+      {glyph != null && <KitMark name={glyph} size={18} ink={ink} weight={primary ? 2.4 : 2.2} />}
+      <Words size={primary ? 16 : 15} line={1.2} weight="semibold" ink={ink} numberOfLines={1}>
+        {label}
+      </Words>
+    </Pressable>
+  );
+}
+
+const NOTICE = {
+  fail: { jewel: 'ruby', glyph: 'x' },
+  heed: { jewel: 'topaz', glyph: 'warn' },
+} as const;
+
+export type NoticeKind = keyof typeof NOTICE;
+
+/** A notice filled with its jewel: its mark, the sentence under a title where it has one, and its own ways out. */
+export function Notice({
+  kind,
+  words,
+  title,
+  actions,
+  testID,
+}: {
+  kind: NoticeKind;
+  words: string;
+  title?: string;
+  actions?: readonly { label: string; onPress: () => void; testID: string }[];
+  testID: string;
+}) {
+  const { jewel, glyph } = NOTICE[kind];
+  const [deep] = JEWELS[jewel];
+
+  return (
+    <ReadOut
+      words={title == null ? words : `${title}. ${words}`}
+      interrupts={kind === 'fail'}
+      style={[styles.notice, jewelled(jewel, 24, 0.22), styles.noticeGlow(deep)]}
+      accessibilityRole={kind === 'fail' ? 'alert' : undefined}
+      testID={testID}
+    >
+      <View style={styles.noticeMark}>
+        <KitMark name={glyph} size={20} ink={tokens.colorInkOnDark} weight={2.4} />
+      </View>
+      <View style={styles.noticeWords}>
+        {title != null && (
+          <Words size={15} line={1.35} weight="bold" ink={tokens.colorInkOnDark} accessible>
+            {title}
+          </Words>
+        )}
+        <Words
+          size={15}
+          line={1.4}
+          weight={title == null ? 'semibold' : 'medium'}
+          ink={tokens.colorInkOnDark}
+          accessible
+          style={title != null && styles.underTitle}
+        >
+          {words}
+        </Words>
+        {actions != null && (
+          <View style={styles.noticeActions}>
+            {actions.map((action) => (
+              <Pressable
+                key={action.label}
+                onPress={action.onPress}
+                style={({ pressed }) => [styles.noticeAction, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel={action.label}
+                testID={action.testID}
+              >
+                <Words size={14} line={1.2} weight="semibold" ink={deep}>
+                  {action.label}
+                </Words>
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </View>
+    </ReadOut>
+  );
+}
+
+/** The one line the editor's dark surface carries under its bar: filled, so it reads over any photo. */
+export function StageLine({
+  kind,
+  words,
+  most,
+}: {
+  kind: NoticeKind | 'busy';
+  words: string;
+  most: number;
+}) {
+  if (kind === 'busy')
+    return (
+      <View
+        style={styles.busyLine}
+        accessible
+        accessibilityLabel={words}
+        testID="demo.coverEditor.editor.line"
+      >
+        <TurningMark side={14} />
+        <Words size={13} line={1.2} weight="semibold">
+          {words}
+        </Words>
+      </View>
+    );
+  const { jewel, glyph } = NOTICE[kind];
+
+  return (
+    <View
+      style={[styles.stageLine, jewelled(jewel, 24, 0.22), { maxWidth: most }]}
+      accessible
+      accessibilityRole={kind === 'fail' ? 'alert' : undefined}
+      accessibilityLabel={words}
+      testID="demo.coverEditor.editor.line"
+    >
+      <View style={styles.stageLineMark}>
+        <KitMark name={glyph} size={16} ink={tokens.colorInkOnDark} weight={2.6} />
+      </View>
+      <Words size={13} line={1.35} weight="semibold" ink={tokens.colorInkOnDark} style={styles.hug}>
+        {words}
+      </Words>
+    </View>
+  );
+}
+
+export function Card({ children, testID }: { children: ReactNode; testID?: string }) {
+  return (
+    <View style={styles.card} testID={testID}>
+      {children}
+    </View>
+  );
+}
+
+export function Hair() {
+  return <View style={styles.hair} />;
+}
+
+export function Helper({ children }: { children: string }) {
+  return (
+    <Words size={13} line={1.4} ink={tokens.colorInkSecondary} accessible>
+      {children}
+    </Words>
+  );
+}
+
+/** Under a frame that holds something not yet saved. */
+export function UnsavedMark({ preview, unsaved }: { preview: string; unsaved: string }) {
+  return (
+    <View
+      style={styles.unsaved}
+      accessible
+      accessibilityLabel={`${preview}. ${unsaved}.`}
+      testID="demo.coverEditor.part.unsaved"
+    >
+      <Words size={13} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
+        {preview}
+      </Words>
+      <View style={[styles.unsavedPill, jewelled('topaz', 4)]}>
+        <Words size={12} line={1.2} weight="bold" ink={tokens.colorInkOnDark}>
+          {unsaved}
+        </Words>
+      </View>
+    </View>
+  );
+}
+
+/** The shared field as the boards draw it: its label, a box that grows with its lines, its help and its count. */
+export function DescribeField({
+  label,
+  value,
+  help,
+  counter,
+  off = false,
+  onChange,
+  fieldRef,
+  testID,
+}: {
+  label: string;
+  value: string;
+  help: string;
+  counter: string;
+  off?: boolean;
+  onChange: (typed: string) => void;
+  fieldRef?: RefObject<TextInputInstance | null>;
+  testID: string;
+}) {
+  return (
+    <View style={styles.field}>
+      <Words size={15} line={1.3} weight="semibold">
+        {label}
+      </Words>
+      <TextField
+        ref={fieldRef}
+        value={value}
+        onChangeText={onChange}
+        submitting={off}
+        multiline
+        scrollEnabled={false}
+        accessibilityLabel={label}
+        accessibilityHint={help}
+        style={styles.box}
+        testID={testID}
+      />
+      <View style={styles.fieldFoot}>
+        <View style={styles.shrink}>
+          <Helper>{help}</Helper>
+        </View>
+        <Words size={13} line={1.4} ink={tokens.colorInkSecondary} figures accessible>
+          {counter}
+        </Words>
+      </View>
+    </View>
+  );
+}
+
+export function SwitchRow({
+  label,
+  help,
+  on,
+  off = false,
+  onChange,
+  testID,
+}: {
+  label: string;
+  help: string;
+  on: boolean;
+  off?: boolean;
+  onChange: (on: boolean) => void;
+  testID: string;
+}) {
+  return (
+    <View style={styles.switchRow}>
+      <View style={styles.switchWords}>
+        <Words size={17} line={1.3}>
+          {label}
+        </Words>
+        <Helper>{help}</Helper>
+      </View>
+      <Switch
+        value={on}
+        disabled={off}
+        onValueChange={onChange}
+        trackColor={{ true: tokens.colorAccent, false: tokens.colorBorder }}
+        accessibilityLabel={label}
+        accessibilityHint={help}
+        testID={testID}
+      />
+    </View>
+  );
+}
+
+const styles = {
+  ...StyleSheet.create({
+    pressed: { opacity: 0.6 },
+    shrink: { flex: 1, minWidth: 0 },
+    hug: { flexShrink: 1, minWidth: 0 },
+    pill: {
+      height: 44,
+      flexShrink: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingHorizontal: 20,
+      borderRadius: 22,
+    },
+    pillPrimary: { height: 48, borderRadius: 24 },
+    pillSecondary: { backgroundColor: tokens.colorAccentTint },
+    pillTight: { paddingHorizontal: 16 },
+    pillWide: { alignSelf: 'stretch' },
+    notice: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 12,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+      borderRadius: 18,
+    },
+    noticeMark: {
+      width: 36,
+      height: 36,
+      flexShrink: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 11,
+      backgroundColor: 'rgba(255,255,255,0.2)',
+    },
+    noticeWords: { flex: 1, minWidth: 0, minHeight: 36, justifyContent: 'center' },
+    underTitle: { marginTop: 2 },
+    noticeActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+    noticeAction: {
+      height: 44,
+      justifyContent: 'center',
+      paddingHorizontal: 16,
+      borderRadius: 22,
+      backgroundColor: tokens.colorCard,
+    },
+    busyLine: {
+      height: 36,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingLeft: 12,
+      paddingRight: 14,
+      borderRadius: 18,
+      backgroundColor: tokens.colorCard,
+    },
+    stageLine: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 8,
+      paddingVertical: 9,
+      paddingHorizontal: 12,
+      borderRadius: 14,
+    },
+    stageLineMark: { paddingTop: 1 },
+    card: {
+      paddingTop: 8,
+      paddingHorizontal: 16,
+      paddingBottom: 6,
+      borderWidth: 1,
+      borderColor: LOOK.hair,
+      borderRadius: LOOK.radiusCard,
+      backgroundColor: tokens.colorCard,
+      boxShadow: LOOK.raised,
+    },
+    hair: { height: 1, backgroundColor: LOOK.hair },
+    unsaved: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+    unsavedPill: {
+      height: 24,
+      justifyContent: 'center',
+      paddingHorizontal: 10,
+      borderRadius: 12,
+    },
+    field: { gap: 6, paddingTop: 8, paddingBottom: 12 },
+    box: {
+      minHeight: 48,
+      paddingTop: 12,
+      paddingBottom: 12,
+      paddingHorizontal: 12,
+      borderWidth: 1,
+      borderColor: tokens.colorFieldBorder,
+      borderRadius: 8,
+      backgroundColor: tokens.colorCard,
+      fontSize: 17,
+      lineHeight: 22,
+    },
+    fieldFoot: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+    switchRow: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingVertical: 10,
+    },
+    switchWords: { flex: 1, minWidth: 0, gap: 2 },
+  }),
+  noticeGlow: (deep: string): ViewStyle => ({
+    boxShadow: `0 10px 24px -10px ${rgba(deep, 0.6)}`,
+  }),
+};

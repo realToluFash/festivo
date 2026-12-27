@@ -1,0 +1,8 @@
+# sc-59384: the app demo's service-room, every run-out state, one screenshot each (tagged ${L}), for the side-by-side pairs. Needs ${METRO_URL}, ${L}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/service-room?state=runOutPlan
+- extendedWaitUntil: { visible: { id: 'room\.back' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: service-room-${L}-runOutPlan-demo

@@ -1,0 +1,17 @@
+# sc-169463: on an iPhone SE, the bare Overview held from outside opened over the Audit log (the longest name ‹ can carry): ‹ and Assistant share one row, neither cut. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil: { visible: { text: '{{t:auditLog.title}}' }, timeout: 40000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible: { text: '{{t:auditLog.title}}' }
+- takeScreenshot: a-audit
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { id: frame.back }, timeout: 40000 }
+- waitForAnimationToEnd
+- assertVisible: { id: assistant.button }
+- takeScreenshot: b-held-over-audit
+- tapOn: { id: frame.back }
+- extendedWaitUntil: { visible: { text: '{{t:auditLog.title}}' }, timeout: 20000 }
+- takeScreenshot: c-back

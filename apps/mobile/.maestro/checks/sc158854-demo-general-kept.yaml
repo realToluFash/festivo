@@ -1,0 +1,7 @@
+# sc-158854: the app demo's General for an organisation already in Cuba (countryKept), opened on its own so no earlier state's discard dialog covers it. Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=countryKept
+- extendedWaitUntil: { visible: '{{t:orgGeneral.editTitle}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: general-${LAYOUT}-kept-demo
