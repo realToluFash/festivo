@@ -1190,7 +1190,10 @@ final class OrganisationExportTest extends ApiTestCase
         try {
             $file = \fopen($path, 'wb') ?: self::fail('no file');
 
-            foreach ($exports->download($this->fresh(), $export->getId()->toRfc4122(), $this->freshUser($this->owner))->chunks as $chunk) {
+            $archive = Type\resource()->coerce($exports->download($this->fresh(), $export->getId()->toRfc4122(), $this->freshUser($this->owner))->file);
+
+            while (!\feof($archive)) {
+                $chunk = (string) \fread($archive, 16 * 1024);
                 $bytes += Str\Byte\length($chunk);
                 \fwrite($file, $chunk);
             }

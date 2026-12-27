@@ -150,7 +150,7 @@ final readonly class OrganisationExports
         }
 
         $this->preparedFiles->unexpired($export, 'organisation.export_expired');
-        $chunks = $this->preparedFiles->chunks($export, 'organisation.export_expired');
+        $file = $this->preparedFiles->fetched($export, 'organisation.export_expired');
 
         $claimed = $this->entityManager->wrapInTransaction(function () use ($organisation, $export, $by): bool {
             $now = $this->clock->now();
@@ -171,20 +171,12 @@ final readonly class OrganisationExports
             throw new ApiException(ErrorCode::ExportUsed, 'organisation.export_used');
         }
 
-        return new DownloadedArchive(Str\format('%s %s.zip', $organisation->getName(), $export->getAskedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d')), $this->thenDiscarded($chunks, $export));
+        return new DownloadedArchive(Str\format('%s %s.zip', $organisation->getName(), $export->getAskedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d')), $file, fn () => $this->discardSent($export));
     }
 
-    /**
-     * A download broken off before its end leaves the archive to app:prune-prepared-exports.
-     *
-     * @param iterable<string> $chunks
-     *
-     * @return iterable<string>
-     */
-    private function thenDiscarded(iterable $chunks, OrganisationExport $export): iterable
+    /** Only once the archive is sent whole: a download broken off before its end leaves it to app:prune-prepared-exports. */
+    private function discardSent(OrganisationExport $export): void
     {
-        yield from $chunks;
-
         $key = $export->getFileKey();
 
         if (null !== $key) {
