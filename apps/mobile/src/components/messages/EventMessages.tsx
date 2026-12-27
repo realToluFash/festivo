@@ -3667,7 +3667,7 @@ export function EventMessages({
       >
         <View style={[styles.fill, kind === 'tabletPortrait' && styles.panesUp]}>
           {notice != null && <View style={styles.across}>{notice}</View>}
-          <View style={[styles.refusalRoom, { flexBasis: footRoom }]} />
+          <View style={[styles.refusalRoom, { height: footRoom }]} />
           <View style={styles.refusal} testID="messages.forbidden">
             <Text size={22} weight="bold" accessibilityRole="header" style={styles.refusalTitle}>
               {t('forbidden.title')}
@@ -3676,7 +3676,7 @@ export function EventMessages({
               {t('forbidden.body')}
             </Text>
           </View>
-          <View style={[styles.refusalRoom, { flexBasis: footRoom, minHeight: footRoom }]} />
+          <View style={[styles.refusalRoom, { height: footRoom, minHeight: footRoom }]} />
         </View>
       </Screen>
     );
@@ -6130,6 +6130,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space3xl,
   },
   // Both sides start as tall as what covers the foot: centred on the whole page, clear of the tabs on a short one.
+  // Its height, never a flexBasis: leaving New brings the tabs back, and React Native keeps the basis from before.
   refusalRoom: { flexGrow: 1, flexShrink: 1 },
   refusalTitle: { textAlign: 'center', lineHeight: 22 * 1.25 },
   refusalBody: { textAlign: 'center', lineHeight: 15 * 1.45, maxWidth: 420 },
