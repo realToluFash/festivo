@@ -40,13 +40,6 @@ describe('Seating’s title and section swatches as the demo draws them (sc-2067
     expect(tablet).toContain("  side: { flex: 1, flexDirection: 'row' },");
   });
 
-  it('draws a line under the view-only sentence only when no sharing band is under it (sc-209795)', () => {
-    expect(tablet).toContain('const bandShows = !strip && seatingKeyboard.cover <= 0;');
-    expect(tablet).toContain('style={[styles.sideSummary, !bandShows && styles.sideSummaryLast]}');
-    expect(tablet).toContain('  sideSummary: { paddingVertical: tokens.spaceSm },');
-    expect(tablet).toMatch(/sideSummaryLast: \{ borderBottomWidth: 1,/u);
-  });
-
   it('draws every section swatch through one circle, at 20, 16 and 12', () => {
     expect(SECTION_SWATCH).toBe(20);
     expect(panel).toContain('const CHOICE_SWATCH = 16;');

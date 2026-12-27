@@ -809,8 +809,6 @@ export function SeatingTablet({
     </Sheet>
   );
 
-  const bandShows = !strip && seatingKeyboard.cover <= 0;
-
   if (kind === 'tabletLandscape')
     return (
       <View
@@ -819,9 +817,7 @@ export function SeatingTablet({
         style={[styles.grow, seatingKeyboard.cover > 0 && { paddingBottom: seatingKeyboard.cover }]}
       >
         {head}
-        {summary != null && (
-          <View style={[styles.sideSummary, !bandShows && styles.sideSummaryLast]}>{summary}</View>
-        )}
+        {summary != null && <View style={styles.sideSummary}>{summary}</View>}
         {!strip && <View style={seatingKeyboard.cover > 0 && styles.hidden}>{share('side')}</View>}
         <View onLayout={seatingKeyboard.measureBanner}>
           <SeatBanner />
@@ -1778,8 +1774,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: tokens.colorBorder,
   },
-  sideSummary: { paddingVertical: tokens.spaceSm },
-  sideSummaryLast: { borderBottomWidth: 1, borderBottomColor: tokens.colorBorder },
+  sideSummary: {
+    paddingVertical: tokens.spaceSm,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
   uprightHead: { minHeight: 52, gap: tokens.spaceLg, paddingVertical: 0 },
   hidden: { display: 'none' },
   side: { flex: 1, flexDirection: 'row' },
