@@ -6,6 +6,8 @@ import pt from '../i18n/locales/pt.json';
 import { mw } from './menuServed.ts';
 import { LINK_WORDS, ORGANISATION, RW, type LinkState } from './roster.ts';
 import { SW } from './stations.ts';
+import { HW } from './hours.ts';
+import { STAFF_ERASED } from './staffingErased.ts';
 import { type Delivered, type Trail, LW, trailLine } from './staffLink.ts';
 
 /** The Roster's words in one language: the product's own where it has them, [bracketed] samples where l10n has not written them. */
@@ -18,6 +20,8 @@ export interface RosterWords {
   crumb: string;
   close: string;
   cancel: string;
+  /** The staffing erased (sc-206777), and what it did to a draft (sc-213640). */
+  gone: { title: string; line: string; notSaved: string; hours: string };
   trail: (link: Delivered, trail: Trail | null) => string | null;
 }
 
@@ -30,10 +34,13 @@ const EN: RosterWords = {
   crumb: 'Breadcrumb',
   close: SW.close,
   cancel: SW.cancel,
+  gone: { ...STAFF_ERASED, hours: HW.tab },
   trail: trailLine,
 };
 
 type Locale = typeof fr;
+
+const goneIn = (L: Locale): RosterWords['gone'] => ({ ...L.staffErased, hours: L.hours.tab });
 
 /** The Roster's words the product already has in a locale; what l10n has not written stays [bracketed]. */
 function productWords(L: Locale) {
@@ -143,6 +150,7 @@ const FR: RosterWords = {
   crumb: R.crumb,
   close: R.close,
   cancel: R.cancel,
+  gone: goneIn(fr),
   trail: (link, trail) => {
     if (trail == null || link === 'none') return null;
     if (link === 'copied') return `[Copié par ${trail.by} · ${trail.at} · pas marqué comme envoyé]`;
@@ -290,6 +298,7 @@ function productRoster(L: Locale, lang: 'es' | 'pt', s: Samples): RosterWords {
     crumb: L.roster.crumb,
     close: L.roster.close,
     cancel: L.roster.cancel,
+    gone: goneIn(L),
     trail: (link, trail) => {
       if (trail == null || link === 'none') return null;
 

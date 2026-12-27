@@ -1,29 +1,17 @@
 import i18next from 'i18next';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
-import { Glyph } from '../components/Glyph.tsx';
-import {
-  CREW_WORDS,
-  type CrewAnswer,
-  type CrewRow,
-  crewDayName,
-  crewPage,
-  crewStart,
-  crewTime,
-  lastsWord,
-  stateWord,
-  underTitle,
-} from './crewLinks.ts';
+import { CrewOrder } from '../routes/crew/CrewPage.tsx';
+import { type CrewAnswer, crewPage, crewStart } from './crewLinks.ts';
 import { AsOf, GonePage, PreviewShell } from './CuePage.tsx';
-import { type CueLang, type CueWorld, cueTime, langOf } from './cueLinks.ts';
+import { type CueLang, type CueWorld, LOCALES, cueTime, langOf } from './cueLinks.ts';
 import { laterBy } from './guestProgramme.ts';
 import { dayOf, sampleItems } from './schedule.ts';
 import { useLoad } from './useDataControl.ts';
 import '../routes/app/events/runArea.css';
 import './runView.css';
 import './cuePage.css';
-import './crewPage.css';
 
 /** /demo/crew (sc-212706): the crew link's page, phone first, by ?state=. */
 export function CrewPageRoute() {
@@ -41,7 +29,12 @@ export function CrewPreviewRoute() {
   const [load, retry] = useLoad(params.get('load') === 'failed' ? 'failed' : 'loaded');
 
   return (
-    <PreviewShell lang={lang} line={CREW_WORDS[lang].previewLine} load={load} retry={retry}>
+    <PreviewShell
+      lang={lang}
+      line={i18next.getFixedT(lang)('crewLink.previewLine')}
+      load={load}
+      retry={retry}
+    >
       <CrewView shown={crewPage(crewStart(params.get('state')))} lang={lang} asOf={null} />
     </PreviewShell>
   );
@@ -54,7 +47,9 @@ function CrewLive({ raw, locale }: { raw: string | null; locale: string | null }
   const lang = locale == null ? start.lang : langOf(locale);
   const live = crewPage(world);
   const today =
-    live.kind === 'order' ? (live.days.find((one) => one.day === dayOf(world.at))?.rows ?? []) : [];
+    live.kind === 'order'
+      ? (live.days.find((one) => one.day === dayOf(world.at))?.items ?? [])
+      : [];
   const running = today.filter((one) => one.state === 'now');
   const next = today.find((one) => one.state === 'ahead');
 
@@ -123,79 +118,17 @@ function CrewView({
   lang: CueLang;
   asOf: string | null;
 }) {
-  const w = CREW_WORDS[lang];
-  const opensAt = useRef(shown.kind === 'order' ? shown.opensAt : null);
-
-  /** Only as the page opens: a refresh or a reconnect leaves the reader where they are. */
-  useLayoutEffect(() => {
-    if (opensAt.current != null)
-      document.getElementById(`crew-${opensAt.current}`)?.scrollIntoView({ block: 'start' });
-  }, []);
+  const t = i18next.getFixedT(lang);
 
   if (shown.kind === 'gone') return <GonePage lang={lang} />;
 
   return (
-    <main className="cue-page" lang={lang}>
-      <header className="cue-head">
-        <h1 className="cue-title">{w.title}</h1>
-      </header>
-      {shown.days.length === 0 && <p className="crew-title">{w.empty}</p>}
-      {shown.days.map(({ day, rows }) => (
-        <section
-          key={day}
-          className={day === shown.opensAt ? 'crew-day is-today' : 'crew-day'}
-          aria-labelledby={`crew-${day}`}
-        >
-          <h2 id={`crew-${day}`} className="crew-day-name">
-            {crewDayName(day, lang)}
-          </h2>
-          <ol className="cue-list">
-            {rows.map((row) => (
-              <CrewItem key={row.id} row={row} day={day} lang={lang} />
-            ))}
-          </ol>
-        </section>
-      ))}
-      {asOf != null && (
-        <div className="crew-asof">
-          <AsOf said={i18next.getFixedT(lang)('cuePage.asOf', { time: cueTime(asOf, lang) })} />
-        </div>
-      )}
-    </main>
-  );
-}
-
-function CrewItem({ row, day, lang }: { row: CrewRow; day: string; lang: CueLang }) {
-  const under = underTitle(row);
-
-  return (
-    <li className={row.state === 'now' ? 'crew-row is-now' : 'crew-row'}>
-      <p className="crew-when">
-        <time className="crew-time" dateTime={row.startsAt}>
-          {crewTime(row, day, lang)}
-        </time>
-        {row.lasts != null && <span>{lastsWord(row.lasts, lang)}</span>}
-      </p>
-      {row.state !== 'ahead' && (
-        <p className={row.state === 'now' ? 'crew-state is-now' : 'crew-state'}>
-          {row.state === 'now' ? (
-            <span className="crew-now-dot" aria-hidden="true" />
-          ) : (
-            <Glyph name={row.state === 'done' ? 'tick' : 'slash'} size={20} weight={2.6} />
-          )}
-          {stateWord(row.state, lang)}
-        </p>
-      )}
-      <div className="crew-what">
-        <p className="crew-title" dir="auto">
-          {row.title}
-        </p>
-        {under !== '' && (
-          <p className="crew-under" dir="auto">
-            {under}
-          </p>
-        )}
-      </div>
-    </li>
+    <CrewOrder
+      page={shown}
+      t={t}
+      locale={LOCALES[lang]}
+      lang={lang}
+      asOf={asOf == null ? null : <AsOf said={t('cuePage.asOf', { time: cueTime(asOf, lang) })} />}
+    />
   );
 }

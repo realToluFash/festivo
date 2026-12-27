@@ -67,8 +67,10 @@ import { MealPreview } from './guest/MealPreview.tsx';
 import { StaffContract } from './support/StaffContract.tsx';
 import { SupportBilling } from './support/SupportBilling.tsx';
 import { RoomScreenPage } from './screen/RoomScreen.tsx';
+import { CrewPageRoute } from './crew/CrewPage.tsx';
 import { CuePageRoute } from './cue/CuePage.tsx';
 import { SharedBudgetPage } from './share/SharedBudgetPage.tsx';
+import { CrewPreview } from './app/events/CrewPreview.tsx';
 import { CuePreview } from './app/events/CuePreview.tsx';
 import { DoorCheckInPage } from './public/DoorCheckIn.tsx';
 import { RedeemPage } from './public/Redeem.tsx';
@@ -224,6 +226,11 @@ export const routes = [
         children: [{ index: true, element: <CuePreview /> }],
       },
       {
+        path: '/app/events/:eventId/schedule/crew',
+        element: <AppLayout bare />,
+        children: [{ index: true, element: <CrewPreview /> }],
+      },
+      {
         path: '/preview',
         element: <AppLayout bare />,
         children: [{ path: 'events/:eventId/meals', element: <MealPreview /> }],
@@ -257,6 +264,7 @@ export const routes = [
       { path: '/s/:token', element: <RoomScreenPage /> },
       { path: '/b/:token', element: <SharedBudgetPage /> },
       { path: '/c/:token', element: <CuePageRoute /> },
+      { path: '/crew/:token', element: <CrewPageRoute /> },
       { path: '/w/:token', element: <StaffLinkPage /> },
       { path: '/floor/:eventId', element: <FloorPage /> },
       { path: '/d', element: <RedeemPage /> },

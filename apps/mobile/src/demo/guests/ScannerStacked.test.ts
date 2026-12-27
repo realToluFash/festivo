@@ -4,29 +4,32 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const scanner = readFileSync(join('src', 'demo', 'guests', 'Scanner.tsx'), 'utf8');
+const top = readFileSync(join('src', 'components', 'ScannerTop.tsx'), 'utf8');
 
 describe('the demo scanner’s top at the accessibility text sizes (sc-213264, sc-213380)', () => {
   it('stacks at those sizes on every layout', () => {
     expect(scanner).toMatch(/const stacked = useAccessibilitySizes\(\);/u);
     expect(scanner).toMatch(/\) : stacked \? \(\s*<StackedTop\s/u);
     expect(scanner).toMatch(
-      /\{stacked \? \(\s*<StackedTop onBack=\{back\} count=[\s\S]*?\) : \(\s*<CameraTop landscape /u,
+      /\{stacked \? \(\s*<StackedTop \{\.\.\.names\} count=[\s\S]*?\) : \(\s*<CameraTop \{\.\.\.names\} landscape /u,
     );
     expect(scanner).toMatch(/const phoneStacked = stacked && !portrait;/u);
     expect(scanner).toMatch(/\{phoneStacked \? \(\s*<PhoneStackedTop\s/u);
   });
 
   it('lets the back, the count and the hint grow with their words', () => {
-    expect(scanner).toMatch(/<GlassBack onBack=\{onBack\} grows \/>/u);
-    expect(scanner.match(/<CountChip \{\.\.\.count\} grows \/>/gu)).toHaveLength(3);
-    expect(scanner.match(/<Hint grows=\{stacked\} \/>/gu)).toHaveLength(2);
-    expect(scanner).toMatch(/hint=\{camera && result == null \? <Hint grows \/> : null\}/u);
-    expect(scanner.match(/<Glass height=\{(?:36|44|HINT)\} grows=\{grows\}/gu)).toHaveLength(3);
+    expect(top).toMatch(/<GlassBack label=\{back\} onBack=\{onBack\} grows \/>/u);
+    expect(scanner).toMatch(/<CountChip words=\{[^}]*\} grows=\{stacked\} \/>/u);
+    expect(scanner.match(/<Hint words=\{W\.pointAtCode\} grows=\{stacked\} \/>/gu)).toHaveLength(2);
+    expect(scanner).toMatch(
+      /hint=\{camera && result == null \? <Hint words=\{W\.pointAtCode\} grows \/> : null\}/u,
+    );
+    expect(top.match(/<Glass height=\{(?:36|44|HINT)\} grows=\{grows\}/gu)).toHaveLength(3);
   });
 
   it('keeps the title whole beside the back, so the count is what wraps', () => {
-    expect(scanner).toMatch(/style=\{\[styles\.white, styles\.stackedTitle\]\}/u);
-    expect(scanner).toMatch(/stackedTitle: \{ flexGrow: 1, flexShrink: 0 \},/u);
+    expect(top).toMatch(/style=\{\[styles\.white, styles\.stackedTitle\]\}/u);
+    expect(top).toMatch(/stackedTitle: \{ flexGrow: 1, flexShrink: 0 \},/u);
   });
 
   it('puts the event’s card last on an iPad on its side, so the strip and the result lead', () => {
@@ -42,9 +45,9 @@ describe('the demo scanner’s top at the accessibility text sizes (sc-213264, s
   it('scrolls the strip, the warning and the hint on a phone, above the viewfinder', () => {
     const under =
       /<ScrollView(?:(?!<\/ScrollView>)[\s\S])*?testID="scan\.stackedUnder"\s*>([\s\S]*?)<\/ScrollView>/u;
-    const scrolled = under.exec(scanner)?.[1] ?? '';
+    const scrolled = under.exec(top)?.[1] ?? '';
     expect(scrolled).toMatch(/\{strip\}\s*\{warning\}\s*\{hint != null && [\s\S]*?\{hint\}/u);
-    expect(scanner).toMatch(/phoneUnder: \{ flexGrow: 0, flexShrink: 1, /u);
+    expect(top).toMatch(/phoneUnder: \{ flexGrow: 0, flexShrink: 1, /u);
   });
 
   it('keeps a phone’s viewfinder at its least height, clear of the bottom inset', () => {
