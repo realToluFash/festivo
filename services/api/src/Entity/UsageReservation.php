@@ -78,6 +78,10 @@ class UsageReservation
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $releasedAt = null;
 
+    /** Released because the credits it held were taken back, so its message waits for others (sc-201663). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $unfundedAt = null;
+
     /** When its 24 hours start: when it is reserved, or for a cue text when it falls due, and null until then (sc-127811). */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $dueAt;
@@ -211,6 +215,16 @@ class UsageReservation
     public function getReservedAt(): DateTimeImmutable
     {
         return $this->reservedAt;
+    }
+
+    public function getUnfundedAt(): ?DateTimeImmutable
+    {
+        return $this->unfundedAt;
+    }
+
+    public function setUnfundedAt(DateTimeImmutable $unfundedAt): void
+    {
+        $this->unfundedAt = $unfundedAt;
     }
 
     public function getReleasedAt(): ?DateTimeImmutable

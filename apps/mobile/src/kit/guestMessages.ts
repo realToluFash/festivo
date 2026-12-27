@@ -11,6 +11,7 @@ import {
   type GuestMessageInput,
   type GuestMessageRow,
   type GuestMessageSummary,
+  type HeldMessage,
   type NotSentReason,
   type ShownCondition,
 } from '@soirely/api-client';
@@ -394,6 +395,26 @@ export function messageTitle(
   const subject = plainWords(t, message.subject?.trim() ?? '');
 
   return subject === '' ? shortTitle(plainWords(t, message.firstLine)) : subject;
+}
+
+/** What a row of Waiting for credits is about: the cue a text goes before, the automatic send, or the host's message. */
+export function heldTitle(
+  t: TFunction,
+  one: HeldMessage,
+  messages: readonly GuestMessageSummary[],
+  automaticName: (name: 'reminders' | 'beforeYouCome') => string,
+): string {
+  if (one.cue != null) return one.cue;
+  if (one.automatic != null)
+    return t('eventMessages.held.fromAutomatic', {
+      name:
+        one.automatic === 'reminders' || one.automatic === 'beforeYouCome'
+          ? automaticName(one.automatic)
+          : one.automatic,
+    });
+  const message = messages.find((row) => row.id === one.messageId);
+
+  return message == null ? '' : messageTitle(t, message);
 }
 
 export function conversationMessage(

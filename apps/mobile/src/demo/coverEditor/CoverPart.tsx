@@ -19,6 +19,7 @@ import {
   type Flow,
   hasPhoto,
   isDraft,
+  lineHeard,
   saysWebsiteUnderChange,
   saysWhatGuestsLose,
   sharedWhole,
@@ -27,6 +28,7 @@ import {
   shownCover,
 } from './coverEditorRules.ts';
 import { PART_LINE, W, describeCount } from './coverEditorWords.ts';
+import type { PartSight } from './PartScroll.tsx';
 
 export interface PartActions {
   onUpload: () => void;
@@ -126,7 +128,18 @@ function PhotoControls({ flow, top, actions }: { flow: Flow; top: number; action
 }
 
 /** Cover photo's column: what is said at its top, the frame, what is said about the pick, then one card of controls. */
-export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActions }) {
+export function CoverPartBody({
+  flow,
+  actions,
+  sight,
+  answer,
+}: {
+  flow: Flow;
+  actions: PartActions;
+  sight: PartSight;
+  /** The save the line at its top answers, once one was made here. */
+  answer: number | undefined;
+}) {
   const notSaved = flow.line === 'notSaved' || flow.line === 'notSavedFirst';
   const notOpened = flow.line === 'notOpened';
   const loses = saysWhatGuestsLose(flow);
@@ -134,7 +147,13 @@ export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActi
   return (
     <>
       {notSaved && flow.line != null && (
-        <Notice kind="fail" words={PART_LINE[flow.line]} testID="demo.coverEditor.part.line" />
+        <Notice
+          kind="fail"
+          words={PART_LINE[flow.line]}
+          answer={answer}
+          quiet={lineHeard(flow)}
+          testID="demo.coverEditor.part.line"
+        />
       )}
       {showsStale(flow) && (
         <Notice
@@ -165,7 +184,14 @@ export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActi
               label={frameLabel(flow)}
               testID="demo.coverEditor.part.frame"
             />
-            {isDraft(flow) && <UnsavedMark preview={W.preview} unsaved={W.unsaved} />}
+            {isDraft(flow) && (
+              <UnsavedMark
+                preview={W.preview}
+                unsaved={W.unsaved}
+                previewRef={sight.preview}
+                markRef={sight.mark}
+              />
+            )}
           </View>
         )}
       </Measured>
@@ -176,6 +202,7 @@ export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActi
         <Notice
           kind="heed"
           words={flow.shown === 'removed' ? W.noViewer : `${W.noViewer} ${W.onWeb}`}
+          wordsRef={sight.sentence}
           testID="demo.coverEditor.part.loses"
         />
       )}

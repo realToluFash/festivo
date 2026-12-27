@@ -38,7 +38,7 @@ final readonly class GuestMessageCounts
             'nextGoesAt' => null === ($goes[0] ?? null) ? null : new DateTimeImmutable($goes[0])->setTimezone(new DateTimeZone($event->getTimeZone()))->format(\DATE_ATOM),
             'bounced' => $states[GuestMessageSerialiser::BOUNCED] ?? 0,
             'notSent' => $states[GuestMessageSerialiser::NOT_SENT] ?? 0,
-            'heldForCredits' => $this->waitingForCredits->toGuestsOn($event),
+            'heldForCredits' => $this->waitingForCredits->countOn($event),
         ];
     }
 }

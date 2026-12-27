@@ -432,7 +432,7 @@ describe('a line with nothing left reads Credited back in full (sc-169426)', () 
     const amount = within(dialog).getByRole('textbox', { name: 'Amount, in credits' });
     expect(within(dialog).getByText('No credits are left on this line.')).toBeDefined();
     expect(amount.getAttribute('aria-invalid')).toBe('true');
-    expect(document.activeElement).toBe(amount);
+    await waitFor(() => expect(document.activeElement).toBe(amount));
     expect(credits().getByText('96 credits')).toBeDefined();
     expect(credits().getByRole('button', { name: WHATSAPP })).toBeDefined();
 

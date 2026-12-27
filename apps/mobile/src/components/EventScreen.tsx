@@ -102,6 +102,7 @@ import { StepScreen } from '../steps/StepScreen.tsx';
 import { LoadingBlock, PageToast, TextAction, type ToastAt } from './Summary.tsx';
 import type { ToastAction } from './Toast.tsx';
 import { phoneTabBarClearance } from './TodayCover.tsx';
+import { UnofferedFocus } from './UnofferedFocus.tsx';
 import { Arrived } from './Skeleton.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text, type TextHandle } from './Text.tsx';
@@ -881,52 +882,54 @@ export function EventScreen({
           }
         />
       ) : (
-        <Screen
-          edges={bodyEdges(kind)}
-          contentStyle={{
-            ...(phone
-              ? cardNamed
-                ? styles.phoneUntitled
-                : styles.phone
-              : kind === 'tabletPortrait'
-                ? styles.tabletPortrait
-                : cardNamed
-                  ? styles.landscapeUntitled
-                  : styles.tabletLandscape),
-            ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
-            ...(underAreaTitle ? AREA_UNDER_TITLE[kind] : null),
-            ...(phoneStaffTitle ? styles.phoneStaff : null),
-            ...(phone && !top.inEvent ? LIST_EDGES.phone : null),
-          }}
-        >
-          {kind === 'tabletLandscape' && cardNamed && refreshing}
-          {cardNamed && event == null && !bare && <BellRow />}
-          {phoneStaffTitle ? (
-            <PhoneAreaTitle label={t('eventNav.staff')} ref={title} />
-          ) : (
-            areaTitled && (
-              <View style={styles.areaTop}>
-                <View style={styles.titleRow}>
-                  <View style={styles.fill}>
-                    <BodyTitle
-                      size={PAGE_TITLE}
-                      accessibilityRole="header"
-                      ref={title}
-                      style={pageTitle}
-                    >
-                      {t(`eventNav.${area}`)}
-                    </BodyTitle>
+        <UnofferedFocus style={styles.fill}>
+          <Screen
+            edges={bodyEdges(kind)}
+            contentStyle={{
+              ...(phone
+                ? cardNamed
+                  ? styles.phoneUntitled
+                  : styles.phone
+                : kind === 'tabletPortrait'
+                  ? styles.tabletPortrait
+                  : cardNamed
+                    ? styles.landscapeUntitled
+                    : styles.tabletLandscape),
+              ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
+              ...(underAreaTitle ? AREA_UNDER_TITLE[kind] : null),
+              ...(phoneStaffTitle ? styles.phoneStaff : null),
+              ...(phone && !top.inEvent ? LIST_EDGES.phone : null),
+            }}
+          >
+            {kind === 'tabletLandscape' && cardNamed && refreshing}
+            {cardNamed && event == null && !bare && <BellRow />}
+            {phoneStaffTitle ? (
+              <PhoneAreaTitle label={t('eventNav.staff')} ref={title} />
+            ) : (
+              areaTitled && (
+                <View style={styles.areaTop}>
+                  <View style={styles.titleRow}>
+                    <View style={styles.fill}>
+                      <BodyTitle
+                        size={PAGE_TITLE}
+                        accessibilityRole="header"
+                        ref={title}
+                        style={pageTitle}
+                      >
+                        {t(`eventNav.${area}`)}
+                      </BodyTitle>
+                    </View>
+                    {refreshing}
                   </View>
-                  {refreshing}
+                  {underTitle}
                 </View>
-                {underTitle}
-              </View>
-            )
-          )}
-          {ownLine}
-          {area !== 'overview' && switched}
-          {body}
-        </Screen>
+              )
+            )}
+            {ownLine}
+            {area !== 'overview' && switched}
+            {body}
+          </Screen>
+        </UnofferedFocus>
       )}
       {event != null && duplicating != null && (
         <DuplicateEvent

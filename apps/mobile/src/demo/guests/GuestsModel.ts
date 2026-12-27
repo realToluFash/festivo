@@ -49,7 +49,7 @@ import { REPLY_WORD, type ReplyKind, SAY_ES, W, say } from './GuestsWords.ts';
 import { hasAllergy, needsOf } from './GuestNeeds.ts';
 import { EXPORT_STATES } from './GuestExportModel.ts';
 import { ADD_CHECK_STATES, ADD_CONFIRMED_STATES } from './AddCheckStates.ts';
-import { ADD_MATCH_STATES } from './AddMatch.ts';
+import { ADD_MATCH_STATES, ADD_NAME_STATES } from './AddMatch.ts';
 import { withOptOuts } from './OptOuts.ts';
 import type { Receipt } from './ReplyReceipt.ts';
 import { type HowAgreed, hostAgreed } from './WhatsAppConsent.ts';
@@ -278,6 +278,7 @@ export const ADD_STATES = [
   'pasteListNothing',
   ...ADD_CHECK_STATES,
   ...ADD_MATCH_STATES,
+  ...ADD_NAME_STATES,
 ] as const;
 
 /** sc-171839: Pasted list, sc-7579's review list opened from Paste a list on Add guest. */

@@ -25,6 +25,7 @@ use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
 use App\Domain\Messaging\Interfaces\ReleasesDueInterface;
 use App\Domain\Messaging\Interfaces\RendersForDeliveryInterface;
+use App\Domain\Messaging\Interfaces\SetAsideBeforeInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Interfaces\WhatsAppTemplateAtHandOverInterface;
 use App\Domain\Messaging\Model\Audience;
@@ -769,7 +770,23 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
-        if (!$subsidised && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && ($type->isGuestMessage() || $type instanceof PaidTextInterface) && null !== $organisation) {
+        $setAside = \is_string($row['usage_reservation_id'] ?? null) ? Uuid::fromString($row['usage_reservation_id']) : null;
+
+        if (null !== $setAside && $type instanceof SetAsideBeforeInterface && $this->usageMeter->isUnfunded($setAside)) {
+            $this->unfunded($id);
+            $setAside = null;
+        }
+
+        if (null === $setAside && $type instanceof SetAsideBeforeInterface && $type->isTooLate(self::dict($row['payload']), $now)) {
+            $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::WaitedForCredits);
+
+            return;
+        }
+
+        $waits = !$type instanceof PaidTextInterface || $type->waitsForCredits();
+        $needsCredits = $type->isGuestMessage() || $type instanceof PaidTextInterface || ($type instanceof SetAsideBeforeInterface && null === $setAside);
+
+        if (!$subsidised && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && $needsCredits && null !== $organisation) {
             if (NotificationHold::Credits->value === $row['held'] && $this->creditsWaitExpired($row, $now)) {
                 $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::WaitedForCredits);
 
@@ -791,11 +808,9 @@ final class NotificationWorker implements StopsReleasedInterface
             $morning = match (true) {
                 null === $recipient->emailAddress => null,
                 $type instanceof PaidTextInterface => $type->releaseAt(self::dict($row['payload']), $recipient->emailAddress, $now),
-                null === $eventId => null,
+                null === $eventId || $type instanceof SetAsideBeforeInterface => null,
                 default => $this->guestReach->releaseAt(Uuid::fromString($eventId), $recipient->emailAddress, $type instanceof GuestMessageNotice && $type->goesAtOnce(self::dict($row['payload']), $recipient->id, $now)),
             };
-
-            $waits = !$type instanceof PaidTextInterface || $type->waitsForCredits();
 
             if (null !== $morning) {
                 $forecast = $this->usageMeter->forecast($organisation, [$use]);
@@ -817,13 +832,7 @@ final class NotificationWorker implements StopsReleasedInterface
                     && $this->whatsAppSubsidy->reserve($id, $organisation, $use->country, $now);
 
                 if (!$subsidised) {
-                    if ($type instanceof WhatsAppTapNotice) {
-                        $type->markTapRead(self::dict($row['payload']));
-                    }
-
-                    $waits
-                        ? $this->waitForCredits($id, $row, $now)
-                        : $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits);
+                    $this->withoutCredits($id, $type, $row, $waits, $now);
 
                     return;
                 }
@@ -835,13 +844,21 @@ final class NotificationWorker implements StopsReleasedInterface
         }
 
         // Set aside before it was queued (sc-14611): it goes on that hold whatever the credits do now.
-        $heldBefore = null === $reservation && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && \is_string($row['usage_reservation_id'] ?? null)
-            ? Uuid::fromString($row['usage_reservation_id'])
+        $heldBefore = null === $reservation && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel)
+            ? $setAside
             : null;
         $hold = $reservation?->reservationId ?? $heldBefore;
 
         // A paid message goes only on credits still set aside for it (sc-127811).
         if (null !== $hold && !$this->usageMeter->handOff($hold)) {
+            if ($this->usageMeter->isUnfunded($hold)) {
+                $this->unfunded($id);
+                $this->withoutCredits($id, $type, $row, $waits, $now);
+                $this->release($collapsed);
+
+                return;
+            }
+
             $this->stopUncovered($id);
             $this->release($collapsed);
 
@@ -1038,6 +1055,18 @@ final class NotificationWorker implements StopsReleasedInterface
         }
     }
 
+    /** @param array<string, mixed> $row */
+    private function withoutCredits(string $id, NotificationTypeInterface $type, array $row, bool $waits, DateTimeImmutable $now): void
+    {
+        if ($type instanceof WhatsAppTapNotice) {
+            $type->markTapRead(self::dict($row['payload']));
+        }
+
+        $waits
+            ? $this->waitForCredits($id, $row, $now)
+            : $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits);
+    }
+
     /**
      * The credits do not cover it now: it waits and is tried again at the next whole minute, with everything else waiting for credits, in the order it was added, until 48 hours after it was added or, if it was added before its event, until that event starts, when it is recorded Not sent: too late (sc-3946).
      *
@@ -1059,12 +1088,32 @@ final class NotificationWorker implements StopsReleasedInterface
 
         if (NotificationHold::Credits->value !== $row['held']) {
             $this->guestMessagesChanged->afterDelivery($id);
+            $this->waitingChanged(Type\string()->coerce($row['type']), Type\nullable(Type\string())->coerce($row['event_id']));
         }
+    }
+
+    /** One set aside before is on the event's Messages only while it waits for credits, so its coming and going are told there. */
+    private function waitingChanged(string $type, ?string $eventId): void
+    {
+        if (null !== $eventId && $this->notificationRegistry->has($type) && $this->notificationRegistry->type($type) instanceof SetAsideBeforeInterface) {
+            $this->guestMessagesChanged->onEvent($eventId);
+        }
+    }
+
+    /** A refund or a reversal took back the credits set aside for it (sc-201663): it needs others. */
+    private function unfunded(string $id): void
+    {
+        $this->connection->executeStatement('UPDATE notification_deliveries SET usage_reservation_id = NULL, waited_for_credits = TRUE WHERE id = :id', ['id' => $id]);
     }
 
     /** @param array<string, mixed> $row */
     private function creditsWaitExpired(array $row, DateTimeImmutable $now): bool
     {
+        // It has its own end to the wait, which can be after its event starts.
+        if ($this->notificationRegistry->type(Type\string()->coerce($row['type'])) instanceof SetAsideBeforeInterface) {
+            return false;
+        }
+
         $eventId = Type\nullable(Type\string())->coerce($row['event_id']);
         $event = null === $eventId ? null : $this->eventState($eventId);
         $added = self::moment($row['created_at']) ?? $now;
@@ -1573,7 +1622,9 @@ final class NotificationWorker implements StopsReleasedInterface
 
         if (false !== $finished) {
             $typeName = Type\string()->coerce($finished['type']);
-            $this->guestMessagesChanged->afterFinished($typeName, Type\nullable(Type\string())->coerce($finished['event_id']));
+            $eventId = Type\nullable(Type\string())->coerce($finished['event_id']);
+            $this->guestMessagesChanged->afterFinished($typeName, $eventId);
+            $this->waitingChanged($typeName, $eventId);
             $type = $this->notificationRegistry->has($typeName) ? $this->notificationRegistry->type($typeName) : null;
 
             if ($type instanceof FollowsDeliveryInterface) {
