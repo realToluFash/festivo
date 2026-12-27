@@ -5,14 +5,7 @@ import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { Stack } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { Linking, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -57,25 +50,28 @@ import { type Person, peopleOf, saidOf } from '../kit/scanPeople.ts';
 import {
   CAMERA_TOP,
   FINDER_GAP,
-  HINT,
+  PHONE_FINDER,
+  PHONE_FINDER_LEAST,
   UPRIGHT_FINDER,
   UPRIGHT_HEAD_TOP,
+  phoneStackedFinder,
   phoneWarningMost,
   uprightHeadMost,
 } from '../kit/scanLayout.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import type { LayoutKind } from '../layout/classify.ts';
+import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { ArrivedButton } from './CheckInView.tsx';
 import { UnsyncedWarning, refusalSaid, useDoorWayOn } from './DoorUnavailable.tsx';
 import { usePhaseOf } from './Events.tsx';
-import { Glass } from './Glass.tsx';
 import { Glyph } from './Glyph.tsx';
 import { GuestsCard } from './GuestsCard.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { RefusedArrivals, useRefusedArrivals } from './RefusedArrivals.tsx';
-import { DoorGlyph, MarkSlot } from './ReplyMark.tsx';
+import { MarkSlot } from './ReplyMark.tsx';
+import { CameraTop, CountChip, Hint, PhoneStackedTop, StackedTop } from './ScannerTop.tsx';
 import { Pill } from './SettingsParts.tsx';
 import { RowList, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
@@ -399,12 +395,14 @@ function Result({
   onSearch: () => void;
 }) {
   const { t } = useTranslation();
+  const grown = useAccessibilitySizes();
   const buttonHeight = big ? tokens.sizeHitPhoneHero : 48;
   const next = (
     <Pill
       label={t('checkIn.scan.next')}
       kind="secondary"
       height={buttonHeight}
+      grows={grown}
       onPress={onNext}
       testID="scan.next"
     />
@@ -428,6 +426,7 @@ function Result({
           label={t('checkIn.searchByName')}
           glyph="search"
           height={buttonHeight}
+          grows={grown}
           onPress={onSearch}
           testID="scan.searchByName"
         />
@@ -438,16 +437,27 @@ function Result({
   const trailOf = (p: Person): ReactNode => {
     if (p.erased) return null;
     if (!p.arrived)
-      return <ArrivedButton name={p.name} id={p.id} big={big} onPress={() => onArrive(p)} />;
+      return (
+        <ArrivedButton
+          name={p.name}
+          id={p.id}
+          big={big}
+          under={grown}
+          onPress={() => onArrive(p)}
+        />
+      );
     if (!undoable.has(p.id)) return null;
     return (
-      <TextAction
-        label={t('checkIn.undo')}
-        plain
-        onPress={() => onUndo(p)}
-        accessibilityLabel={t('checkIn.undoFor', { name: p.name })}
-        testID={`scan.undo.${p.id}`}
-      />
+      <View style={grown && styles.undoUnder}>
+        <TextAction
+          label={t('checkIn.undo')}
+          plain
+          wraps={grown}
+          onPress={() => onUndo(p)}
+          accessibilityLabel={t('checkIn.undoFor', { name: p.name })}
+          testID={`scan.undo.${p.id}`}
+        />
+      </View>
     );
   };
 
@@ -458,7 +468,7 @@ function Result({
           key: p.id,
           inset: p.companion ? 80 : 40,
           row: p.companion ? (
-            <View style={[styles.indent, styles.row]}>
+            <View style={[styles.indent, styles.row, grown && styles.compRowGrown]}>
               <MarkSlot kind={p.mark} side={22} />
               <View style={styles.grow}>
                 <Text
@@ -482,8 +492,9 @@ function Result({
                 <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
                   {p.line}
                 </Text>
+                {grown && trailOf(p)}
               </View>
-              {trailOf(p)}
+              {!grown && trailOf(p)}
             </View>
           ) : (
             <View style={styles.row}>
@@ -513,8 +524,9 @@ function Result({
                 <Text size={15} weight="medium" style={[styles.secondary, styles.figures]}>
                   {p.line}
                 </Text>
+                {grown && trailOf(p)}
               </View>
-              {trailOf(p)}
+              {!grown && trailOf(p)}
             </View>
           ),
         }))}
@@ -542,6 +554,7 @@ function Closed({
   onSearch: () => void;
 }) {
   const { t } = useTranslation();
+  const grown = useAccessibilitySizes();
   const buttonHeight = big ? tokens.sizeHitPhoneHero : 48;
 
   return (
@@ -568,6 +581,7 @@ function Closed({
           <Pill
             label={t('checkIn.scan.openSettings')}
             height={buttonHeight}
+            grows={grown}
             onPress={() => void Linking.openSettings()}
             testID="scan.openSettings"
           />
@@ -576,6 +590,7 @@ function Closed({
             kind="secondary"
             glyph="search"
             height={buttonHeight}
+            grows={grown}
             onPress={onSearch}
             testID="scan.searchByName"
           />
@@ -638,19 +653,6 @@ function OfflineStrip({ words, fits }: { words: string; fits: boolean }) {
   );
 }
 
-function CountChip({ words }: { words: string }) {
-  return (
-    <View accessible accessibilityLabel={words} testID="scan.count">
-      <Glass height={36} style={styles.chip}>
-        <DoorGlyph side={16} ink={tokens.colorInkOnDark} />
-        <Text size={15} weight="semibold" accessible={false} style={[styles.white, styles.figures]}>
-          {words}
-        </Text>
-      </Glass>
-    </View>
-  );
-}
-
 function Viewfinder({ side }: { side: number }) {
   return (
     <View style={[styles.finder, { width: side, height: side }]} pointerEvents="none">
@@ -689,6 +691,9 @@ export function ScannerView({
   );
   const warning = refused.count > 0 && !door.unavailable ? <RefusedArrivals {...refused} /> : null;
   const { height } = useWindowDimensions();
+  const stacked = useAccessibilitySizes() && kind !== 'tabletPortrait';
+  const [stackedBottom, setStackedBottom] = useState(0);
+  const [phoneRoom, setPhoneRoom] = useState(0);
   const [permission, requestPermission] = useCameraPermissions();
   const [shownScan, setShownScan] = useState<Shown | null>(null);
   const [undoable, setUndoable] = useState<ReadonlySet<string>>(new Set());
@@ -847,41 +852,32 @@ export function ScannerView({
         {paused && <View style={styles.dim} pointerEvents="none" />}
       </>
     ) : null;
-  const hint = (
-    <Glass height={HINT} style={styles.hint}>
-      <Text size={15} weight="semibold" accessible={false} style={styles.white}>
-        {t('checkIn.scan.pointAtCode')}
-      </Text>
-    </Glass>
-  );
-  const top = (
-    <View style={[styles.top, kind === 'tabletLandscape' && styles.topWide]}>
-      {!door.unavailable && (
-        <Pressable
-          onPress={onBack}
-          style={({ pressed }) => [styles.glassBack, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={t('frame.backTo', { place: t('checkIn.title') })}
-          testID="scan.back"
-        >
-          <Glass height={44} style={styles.backGlass}>
-            <Glyph name="back" size={18} ink={tokens.colorInkOnDark} weight={2.4} />
-            <Text size={15} weight="semibold" accessible={false} style={styles.white}>
-              {t('checkIn.title')}
-            </Text>
-          </Glass>
-        </Pressable>
-      )}
-      <View style={styles.title} pointerEvents="none">
-        <Text size={17} weight="bold" accessibilityRole="header" style={styles.white}>
-          {t('checkIn.scan.title')}
-        </Text>
-      </View>
-    </View>
-  );
+  const pointAtCode = t('checkIn.scan.pointAtCode');
+  const names = {
+    title: t('checkIn.scan.title'),
+    back: t('checkIn.title'),
+    onBack: door.unavailable ? null : onBack,
+  };
+  const count =
+    countWords == null || noList ? null : <CountChip words={countWords} grows={stacked} />;
 
   if (kind === 'tabletLandscape') {
     const shownEvent = event == null ? null : sidebarCardOf(event, phase);
+    const card = !noList && checkIn != null && (
+      <GuestsCard
+        kind={kind}
+        event={shownEvent}
+        tags={shownEvent == null ? [] : cardTags(shownEvent, now, t)}
+        says={countWords ?? ''}
+        arrived={
+          checkIn.count.attended > 0 && checkIn.count.expected > 0
+            ? { attended: checkIn.count.attended, expected: checkIn.count.expected }
+            : null
+        }
+        line={t('checkIn.openedAt', { time: clockOf(checkIn.opensAt) })}
+        step={null}
+      />
+    );
     return (
       <View style={styles.side} testID="scan.screen">
         {door.unavailable && <Stack.Screen options={{ gestureEnabled: false }} />}
@@ -894,11 +890,11 @@ export function ScannerView({
           ]}
         >
           {camera}
-          {top}
+          {stacked ? <StackedTop {...names} count={count} /> : <CameraTop {...names} landscape />}
           {cameraOpen && (
             <View style={styles.room} pointerEvents="none">
               <Viewfinder side={360} />
-              {!paused && hint}
+              {!paused && <Hint words={pointAtCode} grows={stacked} />}
             </View>
           )}
         </View>
@@ -906,34 +902,22 @@ export function ScannerView({
           style={styles.sidePanel}
           contentContainerStyle={[styles.sideBody, { paddingTop: insets.top + 22 }]}
         >
-          {!noList && checkIn != null && (
-            <GuestsCard
-              kind={kind}
-              event={shownEvent}
-              tags={shownEvent == null ? [] : cardTags(shownEvent, now, t)}
-              says={countWords ?? ''}
-              arrived={
-                checkIn.count.attended > 0 && checkIn.count.expected > 0
-                  ? { attended: checkIn.count.attended, expected: checkIn.count.expected }
-                  : null
-              }
-              line={t('checkIn.openedAt', { time: clockOf(checkIn.opensAt) })}
-              step={null}
-            />
-          )}
+          {!stacked && card}
           {strip}
           {warning}
           {panel ?? (
             <Text size={20} weight="bold" style={styles.head}>
-              {t('checkIn.scan.pointAtCode')}
+              {pointAtCode}
             </Text>
           )}
+          {stacked && card}
         </ScrollView>
       </View>
     );
   }
 
   const portrait = kind === 'tabletPortrait';
+  const phoneFoot = Math.max(insets.bottom, tokens.spaceMd);
   return (
     <View
       style={[styles.camera, camera == null && styles.closed, { paddingTop: insets.top }]}
@@ -941,36 +925,72 @@ export function ScannerView({
     >
       {door.unavailable && <Stack.Screen options={{ gestureEnabled: false }} />}
       {camera}
-      {top}
-      <View
-        style={[
-          styles.under,
-          portrait && [
-            styles.underWide,
-            {
-              top: insets.top + UPRIGHT_HEAD_TOP,
-              maxHeight: uprightHeadMost(height, insets.top),
-            },
-          ],
-        ]}
-      >
-        {countWords != null && !noList && <CountChip words={countWords} />}
-        {strip}
-        {panel == null && warning != null && (
-          <ScrollView
-            style={
-              portrait ? styles.warnWide : [styles.warn, { maxHeight: phoneWarningMost(height) }]
-            }
-            alwaysBounceVertical={false}
+      {stacked ? (
+        <PhoneStackedTop
+          {...names}
+          count={count}
+          strip={strip}
+          warning={panel == null ? warning : null}
+          hint={cameraOpen && !paused ? <Hint words={pointAtCode} grows /> : null}
+          onNamesBottom={setStackedBottom}
+        />
+      ) : (
+        <>
+          <CameraTop {...names} landscape={false} />
+          <View
+            style={[
+              styles.under,
+              portrait && [
+                styles.underWide,
+                {
+                  top: insets.top + UPRIGHT_HEAD_TOP,
+                  maxHeight: uprightHeadMost(height, insets.top),
+                },
+              ],
+            ]}
           >
-            {warning}
-          </ScrollView>
-        )}
-      </View>
+            {count}
+            {strip}
+            {panel == null && warning != null && (
+              <ScrollView
+                style={
+                  portrait
+                    ? styles.warnWide
+                    : [styles.warn, { maxHeight: phoneWarningMost(height) }]
+                }
+                alwaysBounceVertical={false}
+              >
+                {warning}
+              </ScrollView>
+            )}
+          </View>
+        </>
+      )}
       {cameraOpen && (
-        <View style={styles.room} pointerEvents="none">
-          <Viewfinder side={portrait ? UPRIGHT_FINDER : 248} />
-          {!paused && hint}
+        <View
+          style={[
+            styles.room,
+            stacked && [
+              styles.stackedRoom,
+              {
+                minHeight: PHONE_FINDER_LEAST + tokens.spaceMd + phoneFoot,
+                paddingBottom: phoneFoot,
+              },
+            ],
+          ]}
+          onLayout={({ nativeEvent }) => setPhoneRoom(nativeEvent.layout.height)}
+          pointerEvents="none"
+        >
+          <Viewfinder
+            side={
+              stacked
+                ? phoneStackedFinder(phoneRoom - tokens.spaceMd - phoneFoot)
+                : portrait
+                  ? UPRIGHT_FINDER
+                  : PHONE_FINDER
+            }
+          />
+          {!paused && !stacked && <Hint words={pointAtCode} />}
         </View>
       )}
       {panel != null && (
@@ -978,7 +998,7 @@ export function ScannerView({
           style={[
             styles.panelRoom,
             {
-              top: insets.top + CAMERA_TOP + tokens.spaceMd,
+              top: (stacked ? stackedBottom : insets.top + CAMERA_TOP) + tokens.spaceMd,
               paddingBottom: portrait ? Math.max(insets.bottom, 36) : 0,
             },
           ]}
@@ -1022,7 +1042,6 @@ const CORNER = {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   stripFits: { flexShrink: 1 },
-  white: { color: tokens.colorInkOnDark },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
   body: { lineHeight: 15 * 1.45 },
@@ -1030,25 +1049,6 @@ const styles = StyleSheet.create({
   camera: { flex: 1, backgroundColor: tokens.colorDark },
   closed: { backgroundColor: tokens.colorDarkInset },
   side: { flex: 1, flexDirection: 'row', backgroundColor: tokens.colorDark },
-  top: {
-    height: CAMERA_TOP,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: tokens.spaceLg,
-  },
-  topWide: { height: 64, paddingHorizontal: tokens.spaceXxl },
-  glassBack: { zIndex: 2 },
-  backGlass: { gap: tokens.spaceXxs, paddingLeft: tokens.spaceMd, paddingRight: tokens.spaceXl },
-  pressed: { opacity: tokens.opacityPressed },
-  title: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   under: {
     gap: tokens.spaceMd,
     paddingTop: tokens.spaceXs,
@@ -1058,8 +1058,8 @@ const styles = StyleSheet.create({
   underWide: { position: 'absolute', right: tokens.spaceXxl, alignItems: 'flex-end' },
   warn: { alignSelf: 'stretch', flexGrow: 0 },
   warnWide: { width: 380, flexGrow: 0, flexShrink: 1 },
-  chip: { gap: 7, paddingLeft: tokens.spaceMd, paddingRight: 14 },
-  hint: { paddingHorizontal: tokens.spaceLg },
+  undoUnder: { alignSelf: 'flex-start' },
+  stackedRoom: { flex: 0, flexGrow: 1, flexBasis: 0, paddingVertical: tokens.spaceMd },
   room: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: FINDER_GAP },
   finder: { alignItems: 'center', justifyContent: 'center' },
   corner: { position: 'absolute', width: 42, height: 42, borderColor: tokens.colorInkOnDark },
@@ -1144,6 +1144,7 @@ const styles = StyleSheet.create({
   },
   hostLead: { width: 28, alignItems: 'center', alignSelf: 'flex-start', paddingTop: 2 },
   name: { lineHeight: 25, letterSpacing: 20 * -0.01, marginBottom: 4 },
+  compRowGrown: { alignItems: 'flex-start' },
   compName: { lineHeight: 16 * 1.3, marginBottom: 3 },
   seat: { lineHeight: 15 * 1.35, marginBottom: 2 },
   indent: { paddingLeft: 40 },
