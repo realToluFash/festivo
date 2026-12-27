@@ -464,7 +464,7 @@ const styles = StyleSheet.create({
   ways: { gap: 8 },
   waysCard: { paddingHorizontal: 15, paddingVertical: 1 },
   way: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
-  wayPaste: { minHeight: 50, flexWrap: 'wrap', paddingVertical: 3 },
+  wayPaste: { minHeight: 48, flexWrap: 'wrap', paddingTop: 0 },
   wayGlyph: { width: 28, alignItems: 'center' },
   wayWords: { flexGrow: 1, flexShrink: 1 },
   hint: { paddingHorizontal: 4 },
