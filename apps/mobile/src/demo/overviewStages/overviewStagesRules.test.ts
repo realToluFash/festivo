@@ -20,6 +20,7 @@ import {
   assistantKeepsWord,
   capUnderName,
   entryScroll,
+  nameLeaves,
   onOneLine,
   pinnedGrowth,
   roomKept,
@@ -1350,35 +1351,60 @@ describe('what a row opens, and the demo’s list', () => {
 const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
 
 describe('the page at rest, and at the accessibility sizes', () => {
-  it('opens with the stage’s main action clear of the foot where its heading stays in view, and no further down', () => {
-    const line = { after: 96, tall: 44 };
+  it('opens with the stage’s main action clear of the foot and its heading in view, and no further down while the name is whole', () => {
+    const line = { ...nameLeaves(1), tall: 44 };
     const short = { fade: 504, ceiling: 56, line };
     const se = { fade: 555, ceiling: 76, line };
     const card = (heading: number, bottom: number) => ({ heading, bottom });
 
     expect(entryScroll({ ...card(245, 496), ...short })).toBe(0);
     expect(entryScroll({ ...card(245, 497), ...short })).toBe(1);
-    expect(entryScroll({ ...card(245, 554), ...short })).toBe(58);
+    expect(entryScroll({ ...card(245, 520), ...short })).toBe(24);
     expect(entryScroll({ ...card(265, 567), ...se })).toBe(20);
     expect(entryScroll({ ...card(300, 620), ...short })).toBe(124);
-    expect(entryScroll({ ...card(265, 644), ...short, line: { after: 96, tall: 59 } })).toBe(148);
-    for (const bottom of [497, 554, 620]) {
+    expect(entryScroll({ ...card(265, 644), ...short, line: { ...line, tall: 59 } })).toBe(148);
+    for (const bottom of [497, 520, 554, 620]) {
       const y = entryScroll({ ...card(300, bottom), ...short });
       expect(bottom - y).toBe(504 - 8);
     }
   });
 
+  it('never opens with the name cut and no short title in its place (OV-37)', () => {
+    const whole = nameLeaves(1);
+    const short = { fade: 504, ceiling: 56, line: { ...whole, tall: 44 } };
+
+    expect(whole).toEqual({ from: 24, after: 52 });
+    expect(entryScroll({ heading: 245, bottom: 521, ...short })).toBe(53);
+    expect(entryScroll({ heading: 245, bottom: 554, ...short })).toBe(58);
+    for (let bottom = 480; bottom < 700; bottom += 1) {
+      const y = entryScroll({ heading: 245, bottom, ...short });
+      expect(y <= whole.from || y > whole.after).toBe(true);
+    }
+  });
+
+  it('shows the short title once the name’s first line has gone, at the reader’s size', () => {
+    expect([1, 1.15, 1.353, 1.5].map((scale) => nameLeaves(scale).after)).toEqual([52, 56, 62, 66]);
+    expect([1.786, 3.571].map((scale) => nameLeaves(scale).after)).toEqual([96, 96]);
+    expect(source('StageFrame.tsx')).toContain('paddingTop: PAGE_TOP,');
+    expect(source('StageCover.tsx')).toContain('phone: { paddingVertical: COVER_TOP,');
+    expect(source('StageCover.tsx')).toMatch(
+      /size=\{across \? 26 : COVER_NAME\.size\}\s+line=\{COVER_NAME\.line\}/,
+    );
+    expect(source('StageFrame.tsx')).toContain(
+      'setPast(nativeEvent.contentOffset.y > leaves.after);',
+    );
+  });
+
   it('opens unscrolled where the main action and its heading do not fit at one position', () => {
-    const line = { after: 96, tall: 59 };
+    const line = { ...nameLeaves(1), tall: 59 };
     const short = { fade: 504, ceiling: 56, line };
 
     expect(entryScroll({ heading: 265, bottom: 648, ...short })).toBe(0);
     expect(entryScroll({ heading: 320, bottom: 900, ...short })).toBe(0);
     expect(entryScroll({ heading: 130, bottom: 580, ...short })).toBe(0);
-    expect(entryScroll({ heading: 140, bottom: 580, ...short })).toBe(84);
-    expect(entryScroll({ heading: 196, bottom: 596, ...short })).toBe(0);
+    expect(entryScroll({ heading: 199, bottom: 580, ...short })).toBe(84);
+    expect(entryScroll({ heading: 198, bottom: 580, ...short })).toBe(0);
     expect(entryScroll({ heading: 196, bottom: 596, ...short, line: null })).toBe(100);
-    expect(entryScroll({ heading: 211, bottom: 592, ...short })).toBe(96);
     expect(entryScroll({ heading: 215, bottom: 596, ...short })).toBe(100);
   });
 

@@ -10,6 +10,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type Anchor, anchorUnder } from '../../components/Summary.tsx';
+import { TitleCap } from '../../components/Text.tsx';
+import { PageTitleDrawn, useTitleCap } from '../../components/Title.tsx';
 
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -74,6 +76,8 @@ export function PatternPage({
   const tablet = useLayout().kind !== 'phone';
   const side = pageSide(tablet);
   const scroll = useRef<ScrollViewInstance>(null);
+  const { size } = tablet ? tokens.typeTitleFrame : tokens.typeTitlePage;
+  const title = useTitleCap(`pagePattern|${tablet}`, size);
 
   useEffect(() => {
     if (scrollTo != null && scrollTo > 0)
@@ -98,7 +102,9 @@ export function PatternPage({
           { paddingHorizontal: side, paddingBottom: insets.bottom + tokens.space6xl },
         ]}
       >
-        {children(side, tablet)}
+        <PageTitleDrawn.Provider value={title.onDrawn}>
+          <TitleCap.Provider value={title.cap}>{children(side, tablet)}</TitleCap.Provider>
+        </PageTitleDrawn.Provider>
       </ScrollView>
       {menu}
     </View>
