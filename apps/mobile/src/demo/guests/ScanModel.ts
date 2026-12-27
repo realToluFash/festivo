@@ -68,6 +68,11 @@ export const UPRIGHT_FINDER = 340;
 export const FINDER_GAP = 18;
 export const HINT = 36;
 
+/** The viewfinder under a stacked top: its full size, or 30% of the window's height where that is less. */
+export function stackedFinder(height: number): number {
+  return Math.min(UPRIGHT_FINDER, Math.round(height * 0.3));
+}
+
 /** Where the viewfinder starts on an upright iPad, centred with its hint in the room under the top bar. */
 export function uprightFinderTop(height: number, insetTop: number): number {
   const top = insetTop + CAMERA_TOP;
