@@ -27,7 +27,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
-import { ButtonWords, NameWords } from './WholeNames.tsx';
+import { FittedWords, NameWords } from './WholeNames.tsx';
 import {
   type Choice,
   type Companion,
@@ -537,7 +537,7 @@ export function FilterPill({
       accessibilityState={{ expanded: open }}
       testID={testID}
     >
-      <ButtonWords size={15}>{words}</ButtonWords>
+      <FittedWords size={15}>{words}</FittedWords>
       <Glyph name="down" size={chevron} ink={tokens.colorInk} weight={2.2} />
     </Pressable>
   );

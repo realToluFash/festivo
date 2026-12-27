@@ -54,14 +54,24 @@ export function NameWords({
   );
 }
 
-/** The words of a button that is as wide as they are: its room is read from where they first wrap, as a room of their own width would only shrink. */
-export function ButtonWords({ size, children }: { size: number; children: string }) {
+/** Words in a button or a heading as wide as they are: its room is read from where they first wrap, as a room of their own width would only shrink. */
+export function FittedWords({
+  size,
+  weight = 'semibold',
+  tracking = 0,
+  children,
+}: {
+  size: number;
+  weight?: 'semibold' | 'bold';
+  tracking?: number;
+  children: string;
+}) {
   const { fontScale } = useWindowDimensions();
   const style = { flexShrink: 1, minWidth: 0 };
 
   if (!atAccessibilitySizes(fontScale))
     return (
-      <Words size={size} line={1.25} weight="semibold" figures style={style}>
+      <Words size={size} line={1.25} weight={weight} tracking={tracking} figures style={style}>
         {children}
       </Words>
     );
@@ -69,11 +79,14 @@ export function ButtonWords({ size, children }: { size: number; children: string
   return (
     <CappedWholeWords
       size={size}
-      weight="semibold"
+      weight={weight}
       line={1.25}
       breakAfterHyphens
       accessible={false}
-      style={[{ color: tokens.colorInk, fontVariant: ['tabular-nums'] }, style]}
+      style={[
+        { color: tokens.colorInk, fontVariant: ['tabular-nums'], letterSpacing: size * tracking },
+        style,
+      ]}
     >
       {children}
     </CappedWholeWords>

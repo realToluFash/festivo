@@ -5,7 +5,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { wordsIn } from '../../layout/textSize.ts';
-import { ButtonWords, NameWords, PinnedWords } from './WholeNames.tsx';
+import { FittedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { headingRoom } from './wholeNamesRules.ts';
 
 const LARGEST = 3.12;
@@ -100,13 +100,21 @@ describe('a name in the guest list (sc-190518)', () => {
   });
 });
 
-it('fits a button’s words to where they wrap, never to a width they give the button themselves', () => {
-  draw(<ButtonWords size={15}>Sin respuesta</ButtonWords>);
+it('fits a button’s or a heading’s words to where they wrap, never to a width they give it themselves', () => {
+  draw(<FittedWords size={15}>Sin respuesta</FittedWords>);
   expect(drawn.plain.at(-1)).toMatchObject({ size: 15, children: 'Sin respuesta' });
 
   drawn.fontScale = LARGEST;
-  draw(<ButtonWords size={15}>Sin respuesta</ButtonWords>);
+  draw(<FittedWords size={15}>Sin respuesta</FittedWords>);
   expect(drawn.whole).toMatchObject({ size: 15, children: 'Sin respuesta' });
+  expect(drawn.whole).not.toHaveProperty('room');
+
+  draw(
+    <FittedWords size={20} weight="bold">
+      Sin respuesta
+    </FittedWords>,
+  );
+  expect(drawn.whole).toMatchObject({ size: 20, weight: 'bold' });
   expect(drawn.whole).not.toHaveProperty('room');
 });
 

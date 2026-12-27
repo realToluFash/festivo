@@ -90,7 +90,7 @@ import {
   pillWords,
   shownWords,
 } from './guestListWords.ts';
-import { NameWords, PinnedWords } from './WholeNames.tsx';
+import { FittedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
@@ -326,9 +326,9 @@ export function SectionHeading({
       <View style={styles.headingCount}>
         {pinnedIn == null ? (
           <>
-            <Words size={20} line={1.25} weight="bold" tracking={-0.01}>
+            <FittedWords size={20} weight="bold" tracking={-0.01}>
               {STANDING[state]}
-            </Words>
+            </FittedWords>
             <Words size={17} line={1.25} ink={SECONDARY} figures>
               {` · ${figure(count)}`}
             </Words>
