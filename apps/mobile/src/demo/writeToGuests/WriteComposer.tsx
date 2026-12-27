@@ -6,7 +6,6 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,6 +13,7 @@ import { TextField } from '../../components/Field.tsx';
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { putKeysAway } from '../../components/keyboardWatch.ts';
+import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FieldBox, KitMark } from '../coverEditor/CoverEditorKit.tsx';
@@ -25,7 +25,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { MessageField } from './WriteField.tsx';
-import { LayerBody, useKeysAtFoot } from './WriteLayer.tsx';
+import { LayerBody, useKeysAtFoot, useWholeWindow } from './WriteLayer.tsx';
 import {
   BarPill,
   ErrorLine,
@@ -99,7 +99,8 @@ export function Composer({
   const stacked = useStacked();
   const size = useFieldSize();
   const { bottom } = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height } = useWholeWindow();
+  const origin = useWindowOrigin();
   const [short, setShort] = useState(0);
   const box = useRef<ViewInstance>(null);
   const phone = useShellLayout() === 'phone';
@@ -128,7 +129,9 @@ export function Composer({
     <View
       ref={box}
       onLayout={() =>
-        box.current?.measureInWindow((_x, y, _width, tall) => setShort(height - y - tall))
+        box.current?.measureInWindow((_x, y, _width, tall) =>
+          setShort(height - (y - origin) - tall),
+        )
       }
       style={[styles.box, { paddingBottom: keys }]}
       testID="demo.write.composer"

@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   Animated,
+  Dimensions,
   Keyboard,
   PanResponder,
   Platform,
@@ -26,6 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
 import { useKeysUp, useWindowKeysCover } from '../../components/keyboardWatch.ts';
+import { fullWindow } from '../../components/messages/conversationScrollRules.ts';
 import {
   SETTLED_MS,
   ScreenScroll,
@@ -184,8 +186,15 @@ function usePlaceByLayout(
   };
 }
 
+/** Android's window stops short of the system bars this page is drawn under. */
+export function useWholeWindow(): { width: number; height: number } {
+  const { width, height } = useWindowDimensions();
+
+  return fullWindow(Platform.OS, { width, height }, Dimensions.get('screen'));
+}
+
 export function useKeysAtFoot(short = 0): number {
-  return Math.max(0, useWindowKeysCover(useWindowDimensions().height, useKeysUp()) - short);
+  return Math.max(0, useWindowKeysCover(useWholeWindow().height, useKeysUp()) - short);
 }
 
 const CLEAR = 48;
@@ -364,7 +373,7 @@ function useStand(
 ): (ViewStyle | false)[] {
   const layout = useShellLayout();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useWholeWindow();
   const large = useStacked();
   const top = insets.top + SHEET_TOP + drop;
   if (form === 'page') return [styles.sheet, styles.fill, { marginTop: top }];
@@ -442,7 +451,7 @@ export function Over({
 }) {
   const layout = useShellLayout();
   const phone = layout === 'phone';
-  const { height } = useWindowDimensions();
+  const { height } = useWholeWindow();
   const keys = useKeysAtFoot();
   const box = useStand(form, at, drop, keys, most, tall);
   const rise = useRise(phone ? height / 2 : tokens.motionRise);
