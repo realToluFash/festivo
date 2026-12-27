@@ -91,7 +91,7 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     const ask = await screen.findByRole('alertdialog', { name: 'Downgrade to Solo?' });
     expect(within(ask).getByText(/^You have 12 live events; this plan allows 10\./u)).toBeDefined();
     expect(within(ask).getByText(/^You have 5 team seats; this plan allows 3\./u)).toBeDefined();
-    expect(within(ask).getByText(/Branding\.$/u)).toBeDefined();
+    expect(within(ask).queryByText(/Branding|switch off/u)).toBeNull();
 
     fireEvent.click(within(ask).getByRole('button', { name: 'Downgrade' }));
     expect(within(yourPlan()).getByText(/^Moving to Solo on .*13.*2026\.$/u)).toBeDefined();
