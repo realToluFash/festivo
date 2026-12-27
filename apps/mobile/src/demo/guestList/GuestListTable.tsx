@@ -259,7 +259,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
     return {
       offset,
       onScroll: Animated.event([{ nativeEvent: { contentOffset: { y } } }], {
-        useNativeDriver: true,
+        useNativeDriver: false,
         listener: ({ nativeEvent }: { nativeEvent: { contentOffset: { y: number } } }) => {
           offset.current = nativeEvent.contentOffset.y;
         },
@@ -277,6 +277,12 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   });
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
   const watched = useRef(false);
+  const narrowedAt = useRef(props.resets);
+  useEffect(() => {
+    if (narrowedAt.current === props.resets) return;
+    narrowedAt.current = props.resets;
+    y.setValue(0);
+  }, [y, props.resets]);
   const second = props.reminder != null || stage === 'day' || view.narrowed;
   const some = view.rows.length > 0;
 
@@ -389,6 +395,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   return (
     <View ref={frame} style={styles.grow}>
       <Animated.FlatList
+        key={props.resets}
         ref={list as never}
         data={view.rows as Found[]}
         keyExtractor={(row: Found) => row.guest.id}
@@ -411,7 +418,11 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
         scrollEventThrottle={16}
         onScrollBeginDrag={starts.onTouched}
         onViewableItemsChanged={onViewable}
-        initialScrollIndex={opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined}
+        initialScrollIndex={
+          props.resets === 0 && opensAt.index != null && opensAt.index > 0
+            ? opensAt.index
+            : undefined
+        }
         onScrollToIndexFailed={NOTHING}
         viewabilityConfig={VIEWABLE}
         keyboardShouldPersistTaps="handled"
@@ -422,7 +433,6 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
       />
       {some && (
         <Animated.View
-          key={namesAt}
           style={[
             styles.pinnedNames,
             tops == null && styles.unplaced,
@@ -444,7 +454,6 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
         </Animated.View>
       )}
       <Animated.View
-        key={searchAt}
         style={[
           styles.pinnedSearch,
           tops == null && styles.unplaced,
