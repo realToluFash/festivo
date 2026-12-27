@@ -276,6 +276,8 @@ function Reached({
     sms > 0 ? t('eventMessages.held.smsAlone', { count: sms }) : null,
   ].filter((part) => part != null);
   const who = t('eventMessages.whoItReached');
+  const stacked = useStacked();
+  const wide = useShellLayout() !== 'phone' && !stacked;
 
   return (
     <View>
@@ -312,13 +314,12 @@ function Reached({
         />
       </View>
       {held.length > 0 && (
-        <View style={styles.held}>
-          <HeldNotice words={held.join(' ')} />
-          <WideButton
+        <View style={[styles.held, wide && styles.heldWide]}>
+          <HeldNotice words={held.join(' ')} fills={wide} />
+          <LinkButton
             label={t('eventMessages.held.waitingForCredits')}
-            kind="tint"
-            glyph="coin"
-            hugs
+            size={16}
+            chevron
             onPress={() => act({ do: 'waiting' })}
             testID="demo.write.toWaiting"
           />
@@ -329,9 +330,12 @@ function Reached({
 }
 
 /** The kit's heed notice with the clock of what waits, not the mark of what may go wrong. */
-function HeldNotice({ words }: { words: string }) {
+function HeldNotice({ words, fills }: { words: string; fills: boolean }) {
   return (
-    <ReadOut words={words} style={[styles.notice, jewelled('topaz', 24, 0.22)]}>
+    <ReadOut
+      words={words}
+      style={[styles.notice, fills && styles.grow, jewelled('topaz', 24, 0.22)]}
+    >
       <View style={styles.noticeMark}>
         <KitMark name="clock" size={20} ink={tokens.colorInkOnDark} weight={2.4} />
       </View>
@@ -401,7 +405,8 @@ const styles = StyleSheet.create({
   },
   barDone: { height: 8, borderRadius: 4, backgroundColor: tokens.colorAccent },
   who: { alignSelf: 'flex-end' },
-  held: { gap: 14, marginTop: 14 },
+  held: { gap: 6, marginTop: 14 },
+  heldWide: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   notice: {
     minHeight: 64,
     flexDirection: 'row',
