@@ -360,6 +360,7 @@ import {
   asKitchenStationsRead,
   asServiceRead,
 } from './serviceRead.ts';
+import { type CrewLink, type CrewPage, asCrewLink, asCrewPage } from './crew.ts';
 import { type CueLink, type CuePage, asCueLinks, asCuePage } from './cues.ts';
 import { type RoomScreen, type ScreenLink, asRoomScreen, asScreenLinks } from './screens.ts';
 import { type AgainstPlan, asAgainstPlan } from './againstPlan.ts';
@@ -7728,6 +7729,52 @@ export class ApiClient {
     };
   }
 
+  /** The event's one crew link; refused 403 without run_of_show.manage (sc-212706). */
+  async crewLink(eventId: string): Promise<CrewLink> {
+    return this.crewLinkOf(
+      await this.get<unknown>(`/api/events/${encodeURIComponent(eventId)}/crew-link`),
+    );
+  }
+
+  /** The old crew link says nothing of the event from now on; the owners' cue links stay. */
+  async replaceCrewLink(eventId: string): Promise<CrewLink> {
+    return this.crewLinkOf(
+      await this.post<unknown>(`/api/events/${encodeURIComponent(eventId)}/crew-link/replace`, {}),
+    );
+  }
+
+  /** Exactly what the crew link shows. */
+  async previewCrewLink(eventId: string): Promise<CrewPage> {
+    return this.crewPageOf(
+      await this.get<unknown>(`/api/events/${encodeURIComponent(eventId)}/crew-link/preview`),
+    );
+  }
+
+  /** The token is a credential, so it travels in the body. Refused `not_found` for a token never issued or a deleted event's. */
+  async crewPage(token: string, { signal }: { signal?: AbortSignal } = {}): Promise<CrewPage> {
+    return this.crewPageOf(
+      await this.post<unknown>(
+        '/api/crew-links/page',
+        { token },
+        signal == null ? { anonymous: true } : { anonymous: true, signal },
+      ),
+    );
+  }
+
+  /** A hub token for the event's bare signal to ask again; refused `not_found` once the link is replaced. */
+  async crewPageSubscription(token: string): Promise<RealtimeSubscription> {
+    const body = await this.post<{ token?: unknown; expiresAt?: unknown }>(
+      '/api/crew-links/subscriptions',
+      { token },
+      { anonymous: true },
+    );
+
+    return {
+      token: typeof body.token === 'string' ? body.token : '',
+      expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
+    };
+  }
+
   /** The token is a credential, so it travels in the body. Refused `not_found` for a token never issued or a deleted event's. */
   async roomScreen(token: string, { signal }: { signal?: AbortSignal } = {}): Promise<RoomScreen> {
     const screen = asRoomScreen(
@@ -8018,6 +8065,28 @@ export class ApiClient {
       token: typeof body.token === 'string' ? body.token : '',
       expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
     };
+  }
+
+  private crewLinkOf(body: unknown): CrewLink {
+    return (
+      asCrewLink(body) ??
+      (() => {
+        throw new Error(
+          'The API answered the crew link in a shape this client does not know. Check CrewLinkController in services/api.',
+        );
+      })()
+    );
+  }
+
+  private crewPageOf(body: unknown): CrewPage {
+    return (
+      asCrewPage(body) ??
+      (() => {
+        throw new Error(
+          'The API answered the crew page in a shape this client does not know. Check CrewPage in services/api.',
+        );
+      })()
+    );
   }
 
   private cueLinksOf(body: unknown): CueLink[] {

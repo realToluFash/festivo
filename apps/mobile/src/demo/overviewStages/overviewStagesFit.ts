@@ -46,21 +46,25 @@ export function assistantKeepsWord({
 
 const ACTION_CLEAR = 8;
 
-/** How far the page opens scrolled so that its stage's main action ends clear of the fade over the tab bar: by what it is cut, and no further. Nothing when it is clear already, or starts below the screen, where it is reached by scrolling as any card is. */
+/** How far the page opens scrolled so that its stage's main action ends clear of the fade over the tab bar: by what it is cut, and no further. Nothing when it is clear already, or when its card's heading would then go under the top of the page, where the line that takes the cover's place counts once the page has scrolled far enough to show it: the two do not fit at one position, and the action is reached by scrolling as any card is. Every edge is read from the same origin with the page unscrolled. */
 export function entryScroll({
-  top,
   bottom,
+  heading,
   fade,
-  screen,
+  ceiling,
+  line,
 }: {
-  top: number;
   bottom: number;
+  heading: number;
   fade: number;
-  screen: number;
+  ceiling: number;
+  line: { after: number; tall: number } | null;
 }): number {
-  const cut = Math.ceil(bottom + ACTION_CLEAR - (screen - fade));
+  const cut = Math.ceil(bottom + ACTION_CLEAR - fade);
+  if (cut <= 0) return 0;
+  const top = ceiling + (line != null && cut > line.after ? line.tall : 0);
 
-  return top >= screen || cut <= 0 ? 0 : cut;
+  return heading - cut >= top ? cut : 0;
 }
 
 /** The cover's name is the page's title. From the accessibility sizes on it is 24 on every layout, which the app's table of titles has no step for, so it is drawn as the app's title of 26, its size on an iPad on its side. */

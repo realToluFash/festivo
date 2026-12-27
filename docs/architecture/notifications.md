@@ -335,6 +335,14 @@ takes the personal part out every night, on the same 28 days and the same clock 
 
 A bell item has no foreign key to its delivery, and stays for the bell's 90 days.
 
+Event updates and guest replies go whole, on a longer clock (sc-207432). Every type extending
+`EventChangeType` or `GuestRepliesType` implements `ForgetsSendsInterface`, and
+`app:erase-member-deliveries` erases each delivery 88 days after its own outcome, two days inside
+the 90-day limit. The scheduled row goes once none of its deliveries is left, because its key and
+audience can name the member too. A delivery still waiting or being retried is kept, and still goes.
+The morning summary finds where it left off from its own last delivery, so with none left it
+reaches back those 88 days and no further.
+
 ## What a text to an event's staff keeps
 
 A worker's number is on the delivery, never in a link text's audience, and it leaves the stored

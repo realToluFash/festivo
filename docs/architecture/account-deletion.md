@@ -89,3 +89,8 @@ Both moments are recorded outside the backups, as ids and times only (sc-30204).
 not move, or erases it again, and its cue texts stop or lose its number with it. It sends
 nothing. A replayed closing has no Apple token, so an Apple-linked account is treated as one to
 be disconnected by hand.
+
+`pg_restore` adds foreign keys in another order than the migrations did, and Postgres acts on
+a deleted row's in the order they were added. A replayed removal closes and erases in one
+transaction, so `AccountRemover::erase()` deletes the memberships before the account rather
+than leave them to its cascade. `AccountRemovalTest` replays with the keys in a restore's order.

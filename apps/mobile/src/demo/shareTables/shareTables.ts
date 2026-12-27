@@ -169,10 +169,13 @@ interface ShareStart {
   reader?: 'reads' | 'noSeating' | 'noMessages';
   nobodyToTell?: boolean;
   telling?: boolean;
+  lng?: 'es' | 'pt';
 }
 
 const DUE = { by: SHARE_DUE };
 const SHARED = { by: SHARE_DUE, sharedOn: SHARED_ON, serverShared: true };
+const UNSURE = { ...DUE, stage: 'unsure', serverShared: true, seated: 84 } as const;
+const CHECKING = { ...UNSURE, stage: 'checking', held: true } as const;
 const ALL_SEATED = 'everyoneSeated';
 
 export const SHARE_STATES = {
@@ -269,7 +272,7 @@ export const SHARE_STATES = {
     title: 'Sharing not confirmed',
     what: 'Check status finds them shared; the notice waits on Overview',
     on: 'seating',
-    share: { ...DUE, stage: 'unsure', serverShared: true, seated: 84 },
+    share: UNSURE,
   },
   shareUnsureNot: {
     title: 'Sharing not confirmed, and it was not made',
@@ -282,6 +285,40 @@ export const SHARE_STATES = {
     what: 'The check failed; the second finds them shared',
     on: 'seating',
     share: { ...DUE, stage: 'unsure', missed: 1, serverShared: true, seated: 84 },
+  },
+  shareChecking: {
+    title: 'Checking status',
+    what: 'The button says so and nothing moves; it stays here',
+    on: 'seating',
+    share: CHECKING,
+  },
+  shareUnsureEs: {
+    title: 'Sharing not confirmed, in Spanish',
+    what: 'On an upright tablet the actions go under the words; Check status moves nothing',
+    on: 'seating',
+    share: UNSURE,
+    lng: 'es',
+  },
+  shareCheckingEs: {
+    title: 'Checking status, in Spanish',
+    what: 'The same arrangement as before the press; it stays here',
+    on: 'seating',
+    share: CHECKING,
+    lng: 'es',
+  },
+  shareUnsurePt: {
+    title: 'Sharing not confirmed, in Portuguese',
+    what: 'On an upright tablet the actions go under the words; Check status moves nothing',
+    on: 'seating',
+    share: UNSURE,
+    lng: 'pt',
+  },
+  shareCheckingPt: {
+    title: 'Checking status, in Portuguese',
+    what: 'The same arrangement as before the press; it stays here',
+    on: 'seating',
+    share: CHECKING,
+    lng: 'pt',
   },
   shareLost: {
     title: 'The connection is lost while sharing',

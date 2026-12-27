@@ -11248,8 +11248,29 @@
       }
     }
   },
+  "scheduleLinks": {
+    "open": "Schedule links",
+    "loading": "Loading the schedule links…",
+    "failed": "The schedule links did not load."
+  },
+  "crewLink": {
+    "title": "Crew link",
+    "warning": "Anyone with this link can see the full schedule, including items hidden from guests. Titles, places and roles appear as entered and may contain people’s names.",
+    "copy": "Copy crew link",
+    "preview": "Preview",
+    "copied": "Crew link copied.",
+    "copyRefused": "Could not copy here. The crew link is selected. Press Ctrl+C or Command+C.",
+    "replaceTitle": "Replace the crew link?",
+    "replaceBody": "The old crew link will stop working. Copy and share the new link with the crew.",
+    "replacedSaid": "Crew link replaced.",
+    "replaceFailed": "Could not replace the crew link. The old link still works. Try again.",
+    "previewLine": "This is what the crew sees, in your language."
+  },
+  "crewPage": {
+    "title": "Event schedule",
+    "empty": "Nothing is on the schedule yet."
+  },
   "cueLinks": {
-    "open": "Cue links",
     "title": "Cue links",
     "line": "One link for each owner. They open it on their own phone, with no sign-in, and see only their own cues, at the times the event is running to.",
     "copy": "Copy cue link",
@@ -11263,8 +11284,6 @@
     "keep": "Keep this link",
     "replacedAt": "Replaced at {{time}}. The old link shows nothing.",
     "replacedSaid": "Cue link for {{name}} replaced.",
-    "loading": "Loading the cue links…",
-    "failed": "The cue links did not load.",
     "tryAgain": "Try again",
     "replaceFailed": "The link for {{name}} was not replaced, so the old link still works. Try again.",
     "previewBadge": "Preview",

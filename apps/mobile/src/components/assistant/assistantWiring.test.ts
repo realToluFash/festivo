@@ -26,6 +26,7 @@ describe('opening the assistant (sc-3983)', () => {
       /\? t\('seatAssist\.withProposal'\)\s*: t\('assistant\.title'\);[\s\S]*?label=\{label\}/u,
     );
     expect(block(parts, 'AssistantButton')).toMatch(/glyph="sparkle"/u);
+    expect(block(parts, 'AssistantButton')).toMatch(/focusable=\{!measure\}/u);
   });
 
   it('lets the header pill grow with its label at larger text sizes', () => {

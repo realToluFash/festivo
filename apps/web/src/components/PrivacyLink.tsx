@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { currentLocale } from '../i18n/index.ts';
+import { ExternalMark } from './ExternalMark.tsx';
 import './privacyLink.css';
 
 type Place = 'is-column' | 'is-card';
@@ -39,6 +40,42 @@ export function PrivacyAnchor({
       aria-label={name}
     >
       {words}
+    </a>
+  );
+}
+
+/** Privacy above a form's submit button (sc-23907), in a new tab so what was typed stays. */
+export function FormPrivacyLink() {
+  const { t } = useTranslation();
+
+  return (
+    <FormPrivacyAnchor
+      href={`/privacy?lang=${currentLocale()}`}
+      words={t('legal.privacy')}
+      name={t('legal.privacyNewTab')}
+    />
+  );
+}
+
+export function FormPrivacyAnchor({
+  href,
+  words,
+  name,
+}: {
+  href: string;
+  words: string;
+  name: string;
+}) {
+  return (
+    <a
+      className="link-button form-privacy"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={name}
+    >
+      {words}
+      <ExternalMark />
     </a>
   );
 }

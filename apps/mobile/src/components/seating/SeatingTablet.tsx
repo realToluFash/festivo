@@ -242,7 +242,14 @@ export function SeatingTablet({
     manages &&
     arrange.shows.kind === 'sectionAdd';
   const canDockSection = Platform.OS === 'ios' && addingSection;
-  const fitSectionAboveKeys = Platform.OS === 'android' && addingSection;
+  // Edit is tapped far down the panel: a scroller of its own opens the form at its Name.
+  const panelKey =
+    plan != null && tab === 'arrange' && manages && arrange.shows.kind === 'sectionEdit'
+      ? 'sectionEdit'
+      : 'panel';
+  const fitSectionAboveKeys =
+    Platform.OS === 'android' &&
+    (addingSection || (kind === 'tabletLandscape' && panelKey === 'sectionEdit'));
   const seatingKeyboard = useSeatingKeyboard(seatingFrame, fitSectionAboveKeys);
   const keys = useKeysCover(panelBox, useWindowOrigin(), { on: canDockSection });
   const sectionDocked = canDockSection && keys.cover > 0;
@@ -255,11 +262,6 @@ export function SeatingTablet({
     reveal: revealInPage,
   } = useReveal(0);
   const panelTop = useRef(0);
-  // Edit is tapped far down the panel: a scroller of its own opens the form at its Name.
-  const panelKey =
-    plan != null && tab === 'arrange' && manages && arrange.shows.kind === 'sectionEdit'
-      ? 'sectionEdit'
-      : 'panel';
   const columnFirst = useRef<ViewInstance>(null);
   const stripHeight = useRef(0);
   const pinned = kind === 'tabletLandscape';
@@ -724,9 +726,10 @@ export function SeatingTablet({
   );
 
   const titleLook = kind === 'tabletLandscape' ? SIDE_TITLE : UPRIGHT_TITLE;
+  const titleDraws = atAccessibilitySizes(fontScale) ? titleLook.steps : titleLook.size;
   const headTitle = (
     <BodyTitle
-      size={titleLook.size}
+      size={titleDraws}
       line={titleLook.line}
       accessibilityRole="header"
       ref={titleRef}
@@ -752,7 +755,7 @@ export function SeatingTablet({
     <View
       style={[
         styles.head,
-        kind !== 'tabletLandscape' && styles.uprightHead,
+        kind === 'tabletLandscape' ? styles.sideHead : styles.uprightHead,
         seatingKeyboard.hideHeader && styles.hidden,
       ]}
       onLayout={kind === 'tabletLandscape' ? seatingKeyboard.measureHeader : undefined}
@@ -768,7 +771,7 @@ export function SeatingTablet({
           <PaneTitleRow
             title={headTitle}
             words={t('eventNav.seating')}
-            size={titleLook.size}
+            size={titleDraws}
             titleStyle={titleLook.style}
             beside={headBeside}
             gap={14}
@@ -817,7 +820,7 @@ export function SeatingTablet({
         style={[styles.grow, seatingKeyboard.cover > 0 && { paddingBottom: seatingKeyboard.cover }]}
       >
         {head}
-        {summary}
+        {summary != null && <View style={styles.sideSummary}>{summary}</View>}
         {!strip && <View style={seatingKeyboard.cover > 0 && styles.hidden}>{share('side')}</View>}
         <View onLayout={seatingKeyboard.measureBanner}>
           <SeatBanner />
@@ -1438,7 +1441,13 @@ function PlacingBar({
       >
         <Glyph name="info" size={17} ink={tokens.colorAccent} weight={2.2} />
       </View>
-      <ReadOut words={words} style={styles.barWords}>
+      <ReadOut
+        words={words}
+        accessible
+        accessibilityLabel={words}
+        style={styles.barWords}
+        testID="seating.placing.words"
+      >
         <Text size={14.5} weight="semibold">
           {words}
         </Text>
@@ -1746,8 +1755,8 @@ function OfflinePill({ words }: { words: string }) {
   );
 }
 
-const SIDE_TITLE = { size: 24, line: undefined, style: { letterSpacing: 24 * -0.02 } };
-const UPRIGHT_TITLE = { size: 30, line: 34 / 30, style: { letterSpacing: 30 * -0.02 } };
+const SIDE_TITLE = { size: 24, steps: 30, line: undefined, style: { letterSpacing: 24 * -0.02 } };
+const UPRIGHT_TITLE = { size: 30, steps: 30, line: 34 / 30, style: { letterSpacing: 30 * -0.02 } };
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
@@ -1768,9 +1777,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space3xl,
     paddingVertical: tokens.spaceSm,
   },
+  sideHead: {
+    rowGap: tokens.spaceSm,
+    paddingRight: tokens.spaceXl,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
+  sideSummary: {
+    paddingVertical: tokens.spaceSm,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
   uprightHead: { minHeight: 52, gap: tokens.spaceLg, paddingVertical: 0 },
   hidden: { display: 'none' },
-  side: { flex: 1, flexDirection: 'row', borderTopWidth: 1, borderTopColor: tokens.colorBorder },
+  side: { flex: 1, flexDirection: 'row' },
   room: { backgroundColor: tokens.colorInset, overflow: 'hidden' },
   panel: {
     width: PANEL_WIDTH,

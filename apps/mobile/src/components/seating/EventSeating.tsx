@@ -225,16 +225,42 @@ export function EventSeating({
   const barInPage = kind === 'phone' && grown;
   const seatBar = useSeatBarRoom();
 
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  /** Check status shows its progress on its own button, so its reload alone brings no Refreshing… (sc-213753). */
+  const [onlyChecking, setOnlyChecking] = useState(false);
+  const reload = useCallback(() => {
+    setOnlyChecking(false);
+    setAttempt((n) => n + 1);
+  }, []);
   const { standing, step: stepShare } = sharing;
   const today = wallDay(useServerNow(), event.timeZone);
-  const { watch, freshen, keep, stale, refreshing } = useOffline({
+  const {
+    watch,
+    freshen,
+    keep,
+    stale: unreached,
+    refreshing,
+  } = useOffline({
     loaded: load.kind === 'loaded',
     reload,
     focusTitle: () => undefined,
   });
-  const pull = usePullToRefresh(refreshing, stale?.retry ?? freshen);
-  useHandOffline(onOffline, { stale, refreshing });
+  // A pull or Try again joins a check already out and starts no reload of its own, so each says it is refreshing here.
+  const stale = useMemo(
+    () =>
+      unreached && {
+        ...unreached,
+        retry: () => {
+          setOnlyChecking(false);
+          unreached.retry();
+        },
+      },
+    [unreached],
+  );
+  const pull = usePullToRefresh(refreshing, () => {
+    setOnlyChecking(false);
+    (stale?.retry ?? freshen)();
+  });
+  useHandOffline(onOffline, { stale, refreshing: refreshing && !onlyChecking });
   const offline = stale != null;
   const editable = manages && !offline;
   const asOf = useOfflineAsOf(stale?.at ?? null);
@@ -270,7 +296,8 @@ export function EventSeating({
         if (!isCurrent()) return;
         if (heardPlans.current !== heardBefore) {
           setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'loaded', seating, numbers }));
-          reload();
+          // Not `reload`: this second read finishes the same check, so Refreshing… stays as it was.
+          setAttempt((n) => n + 1);
           return;
         }
         keepPlan(event.id, { seating, numbers });
@@ -296,7 +323,7 @@ export function EventSeating({
     return () => {
       live = false;
     };
-  }, [event.id, attempt, watch, keep, reload, stepShare]);
+  }, [event.id, attempt, watch, keep, stepShare]);
 
   // Any read of the plan checks an answer that was lost: a pull, a return to the app, or Check status.
   useEffect(() => {
@@ -822,6 +849,7 @@ export function EventSeating({
         onCheck={() => {
           stepShare({ type: 'check' });
           reload();
+          setOnlyChecking(!refreshing);
         }}
         onHeight={onHeight}
       />
@@ -964,7 +992,13 @@ export function EventSeating({
             />
           )}
         </View>
-        <ReadOut words={bar.words} style={styles.barWords}>
+        <ReadOut
+          words={bar.words}
+          accessible
+          accessibilityLabel={bar.words}
+          style={styles.barWords}
+          testID="seating.bar.words"
+        >
           <Text size={14.5} weight="semibold">
             {bar.words}
           </Text>

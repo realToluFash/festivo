@@ -2,6 +2,7 @@ package expo.modules.escapeasback
 
 import android.content.Context
 import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -63,6 +64,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     set(value) {
       field = value
       if (!value) finishPickerKeysBack()
+      hearBackOverKeys()
     }
 
   private val onKeysBack by EventDispatcher()
@@ -159,6 +161,26 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
         if (fieldLeft()) backAgain()
       }
 
+  private val backOverKeys =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+          context.resources.getBoolean(expo.modules.escapeasback.R.bool.soirely_predictive_back)) {
+        BackOverKeys(::takeBackOverKeys)
+      } else {
+        null
+      }
+
+  private fun hearBackOverKeys() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    backOverKeys?.hearOn(if (asksOnKeys && isAttachedToWindow) dialog?.window else null)
+  }
+
+  private fun takeBackOverKeys() {
+    if (!isAttachedToWindow) return passBack()
+    // The picker can close during the swipe, and the Back is then the form's, whatever its keys do.
+    keysAway.isEnabled = asksOnKeys && keysUp()
+    dialog?.onBackPressedDispatcher?.onBackPressed()
+  }
+
   private var keysBack = false
 
   private var passingBack = false
@@ -236,8 +258,9 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       it.removeOnGlobalLayoutListener(keysWatch)
       it.addOnGlobalLayoutListener(keysWatch)
     }
-    if (dialog === owner) return
+    if (dialog === owner) return hearBackOverKeys()
     dialog = owner
+    hearBackOverKeys()
     // Added after React Native's own, so it is asked first.
     owner.onBackPressedDispatcher.addCallback(owner, passing)
     owner.onBackPressedDispatcher.addCallback(owner, keysAway)
@@ -299,6 +322,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     swipe.ended()
     pickerKeysBackAt = NEVER
     forgetTap()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) backOverKeys?.hearOn(null)
     super.onDetachedFromWindow()
   }
 
