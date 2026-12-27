@@ -26,8 +26,9 @@ import { story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const WORDS_AT = 48;
-/** The check may reach a little higher than the box under it, as its boards do. */
+/** The check may reach a little higher than the box under it, as its boards do, where that leaves the clock clear. */
 const HIGHER = -14;
+const CLOCK = 40;
 
 /** What sending does, before it is done: who gets what, what it uses, and what will wait. */
 export function CheckSheet({
@@ -48,7 +49,7 @@ export function CheckSheet({
   const speech = useSpeech();
   const { t } = speech;
   const { layout, tell } = useShell();
-  const { bottom } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const heading = useArrival(covered);
   const body = useRef<BodyHandle>(null);
   const send = useRef<ViewInstance>(null);
@@ -74,7 +75,13 @@ export function CheckSheet({
   }, [flow.refused]);
 
   return (
-    <Over form="panel" drop={HIGHER} covered={covered} onClose={close} testID="demo.write.check">
+    <Over
+      form="panel"
+      drop={top > CLOCK ? HIGHER : 0}
+      covered={covered}
+      onClose={close}
+      testID="demo.write.check"
+    >
       <LayerBody
         handle={body}
         hugs

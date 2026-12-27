@@ -12,6 +12,7 @@ import {
   Animated,
   Keyboard,
   PanResponder,
+  Platform,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -190,11 +191,39 @@ export function useKeysAtFoot(short = 0): number {
 }
 
 const CLEAR = 48;
+const BAR_ENDS = 6;
 
 export interface BodyHandle {
   toEnd: () => void;
   /** Scrolls no further than it takes to have all of `view` in sight, clear of the fade. */
   show: (view: ViewInstance | null) => void;
+}
+
+/** iOS's own scroll bar goes a second after it shows, and here the way on may be out of sight with nothing cut off above it. */
+function StayingBar({
+  at: { top, room, content },
+  down,
+}: {
+  at: { top: number; room: number; content: number };
+  down: Animated.Value;
+}) {
+  const hidden = content - room;
+  if (room <= 0 || hidden <= 1) return null;
+  const track = room - 2 * BAR_ENDS;
+  const long = Math.max(36, (track * room) / content);
+  const translateY = down.interpolate({
+    inputRange: [0, hidden],
+    outputRange: [0, track - long],
+    extrapolate: 'clamp',
+  });
+
+  return (
+    <Animated.View
+      style={[styles.bar, { top: top + BAR_ENDS, height: long, transform: [{ translateY }] }]}
+      pointerEvents="none"
+      accessibilityElementsHidden
+    />
+  );
 }
 
 /** A body that keeps the field being typed in above the keys, as the app's own forms do. */
@@ -213,7 +242,7 @@ export function LayerBody({
   /** As tall as what it holds, up to its sheet's most. */
   hugs?: boolean;
   startsAtEnd?: boolean;
-  /** Says that it scrolls, by its bar, as soon as something is out of sight. */
+  /** Its scroll bar stays for as long as something is out of sight. */
   shows?: boolean;
   onMore?: (more: boolean) => void;
   children: ReactNode;
@@ -228,13 +257,14 @@ export function LayerBody({
   const place = usePlaceByLayout(scroll, offset);
   const toEnd = useRef(startsAtEnd);
   const seen = useRef({ content: 0, room: 0, more: false });
+  const [bar, setBar] = useState({ top: 0, room: 0, content: 0 });
+  const [down] = useState(() => new Animated.Value(0));
   const look = () => {
     const { content, room, more } = seen.current;
     const now = room > 0 && content - offset.current - room > 1;
     if (now === more) return;
     seen.current.more = now;
     onMore?.(now);
-    if (shows && now) scroll.current?.flashScrollIndicators();
   };
 
   useEffect(() => {
@@ -258,50 +288,57 @@ export function LayerBody({
   }));
 
   return (
-    <ScrollView
-      ref={scroll}
-      style={hugs ? styles.shrink : styles.fill}
-      contentContainerStyle={{ paddingBottom: foot }}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={shows}
-      persistentScrollbar={shows}
-      scrollEventThrottle={16}
-      bounces={!hugs}
-      onContentSizeChange={(_, content) => {
-        seen.current.content = content;
-        place.laidOut();
-        if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
-        look();
-      }}
-      onLayout={(event) => {
-        seen.current.room = event.nativeEvent.layout.height;
-        place.laidOut();
-        if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
-        sight.resized();
-        screenScroll.resized.forEach((follow) => follow());
-        look();
-      }}
-      onScroll={(event) => {
-        offset.current = event.nativeEvent.contentOffset.y;
-        sight.scrolled();
-        screenScroll.scrolled.forEach((landed) => landed(offset.current));
-        look();
-      }}
-      onTouchStart={() => {
-        toEnd.current = false;
-        place.touched();
-        sight.touched(true);
-      }}
-      onTouchEnd={() => sight.touched(false)}
-      onTouchCancel={() => sight.touched(false)}
-      onScrollBeginDrag={() => sight.dragged(true)}
-      onScrollEndDrag={() => sight.dragged(false)}
-      onMomentumScrollBegin={() => sight.glided(true)}
-      onMomentumScrollEnd={() => sight.glided(false)}
-      testID={testID}
-    >
-      <ScreenScroll.Provider value={screenScroll}>{children}</ScreenScroll.Provider>
-    </ScrollView>
+    <>
+      <ScrollView
+        ref={scroll}
+        style={hugs ? styles.shrink : styles.fill}
+        contentContainerStyle={{ paddingBottom: foot }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={shows && Platform.OS === 'android'}
+        persistentScrollbar={shows}
+        scrollEventThrottle={16}
+        bounces={!hugs}
+        onContentSizeChange={(_, content) => {
+          seen.current.content = content;
+          if (shows) setBar((was) => ({ ...was, content }));
+          place.laidOut();
+          if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
+          look();
+        }}
+        onLayout={(event) => {
+          const { y, height: room } = event.nativeEvent.layout;
+          seen.current.room = room;
+          if (shows) setBar((was) => ({ ...was, top: y, room }));
+          place.laidOut();
+          if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
+          sight.resized();
+          screenScroll.resized.forEach((follow) => follow());
+          look();
+        }}
+        onScroll={(event) => {
+          offset.current = event.nativeEvent.contentOffset.y;
+          down.setValue(offset.current);
+          sight.scrolled();
+          screenScroll.scrolled.forEach((landed) => landed(offset.current));
+          look();
+        }}
+        onTouchStart={() => {
+          toEnd.current = false;
+          place.touched();
+          sight.touched(true);
+        }}
+        onTouchEnd={() => sight.touched(false)}
+        onTouchCancel={() => sight.touched(false)}
+        onScrollBeginDrag={() => sight.dragged(true)}
+        onScrollEndDrag={() => sight.dragged(false)}
+        onMomentumScrollBegin={() => sight.glided(true)}
+        onMomentumScrollEnd={() => sight.glided(false)}
+        testID={testID}
+      >
+        <ScreenScroll.Provider value={screenScroll}>{children}</ScreenScroll.Provider>
+      </ScrollView>
+      {shows && Platform.OS !== 'android' && <StayingBar at={bar} down={down} />}
+    </>
   );
 }
 
@@ -484,6 +521,13 @@ const styles = StyleSheet.create({
     borderColor: LOOK.hair,
     borderRadius: 16,
     boxShadow: LOOK.layer,
+  },
+  bar: {
+    position: 'absolute',
+    right: 4,
+    width: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(60, 60, 67, 0.45)',
   },
   handle: {
     alignSelf: 'center',
