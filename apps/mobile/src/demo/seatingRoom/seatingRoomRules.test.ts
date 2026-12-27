@@ -1,27 +1,19 @@
-import { type SeatingPlan, type SingleSeat, TABLE_SHAPES } from '@soirely/api-client';
-import { guestOf, pickedParty, seatedAt } from '@soirely/domain';
+import type { SeatingPlan } from '@soirely/api-client';
+import { pickedParty, seatedAt } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import { fieldText } from '../../kit/seatingArrange.ts';
 import { fitting } from '../../kit/seatingActs.ts';
 import { listRows, tabRows } from '../../kit/seatingList.ts';
 import {
-  type Answer,
   type Done,
   PRESETS,
-  type Placement,
   accessCues,
-  addTable,
-  changeTable,
-  clearSeats,
   countsOf,
-  deleteTable,
   deskOf,
-  duplicateTable,
   findGuests,
   firstWithRoom,
   lastFreeChair,
-  nearestFree,
   placementStands,
   readRoom,
   received,
@@ -29,7 +21,6 @@ import {
   scrollForPick,
   seatGuest,
   seatsNeeded,
-  startedPlan,
   swapGuests,
   undoMoves,
   unseatGuest,
@@ -38,10 +29,8 @@ import {
 import {
   ALL_RIGHTS,
   EVERYONE_SEATED,
-  FULL_ROOM,
   NEEDS_LEAD,
   SAVED_NEEDS,
-  SMALL_ROOM,
   TOP,
   WEDDING,
   companionId,
@@ -51,26 +40,9 @@ import {
   phonePlan,
   table,
 } from './seatingRoomSample.ts';
+import { addTable, changeTable, deleteTable } from './seatingRoomTables.ts';
+import { ok, placing, seat, seatOf } from './seatingRoomTesting.ts';
 
-function ok(answer: Answer): Done {
-  if (answer.kind !== 'done') throw new Error(`refused: ${answer.kind}`);
-
-  return answer;
-}
-
-const placing = (name: string, placeId: string, chair: number | null = null): Placement => ({
-  guestId: guestId(name),
-  placeId,
-  chair,
-  alone: false,
-});
-const seat = (plan: SeatingPlan, name: string, placeId: string, chair: number | null = null) =>
-  ok(seatGuest(plan, placing(name, placeId, chair))).plan;
-const seatOf = (plan: SeatingPlan, name: string) => {
-  const at = guestOf(plan, guestId(name))?.seat;
-
-  return at == null ? null : `${at.id} ${at.seat}`;
-};
 const seatsOfMoves = (answer: Done) => answer.moves.map((move) => move.to?.seat);
 const party = (plan: SeatingPlan, name: string) => pickedParty(plan, guestId(name))!;
 
@@ -381,132 +353,6 @@ describe('a save sent again', () => {
 
     expect(ok(two.answer).tableId).not.toBe(ok(one.answer).tableId);
     expect(two.desk.plan.tables[0]?.name).toBe('Table 1');
-  });
-});
-
-describe('tables', () => {
-  it('lands in the middle, then below, above and to the right', () => {
-    const at = phonePlan(4).tables.map((one) => [one.xCm, one.yCm]);
-
-    expect(at).toEqual([
-      [500, 750],
-      [500, 1080],
-      [500, 420],
-      [830, 750],
-    ]);
-  });
-
-  it('refuses a table with nowhere to go on a phone, and centres it on an iPad', () => {
-    const snug = phonePlan(1, SMALL_ROOM);
-    for (const shape of TABLE_SHAPES)
-      expect(addTable(snug, shape, onPhone('a'))).toEqual({ kind: 'noFit' });
-
-    expect(addTable(FULL_ROOM, 'round', onPhone('a'))).toEqual({ kind: 'noFit' });
-    expect(addTable(FULL_ROOM, 'head', onPhone('a')).kind).toBe('done');
-    const forced = ok(addTable(FULL_ROOM, 'round', { ...onPhone('a'), mustFit: false }));
-    expect(forced.plan.tables.at(-1)).toMatchObject({ xCm: 300, yCm: 400 });
-  });
-
-  it('takes one round table in the smallest preset, since the first stands in the middle', () => {
-    const { widthCm, lengthCm } = PRESETS[0];
-    const plan = phonePlan(1, { roomName: null, widthCm, lengthCm });
-
-    expect(addTable(plan, 'round', onPhone('a'))).toEqual({ kind: 'noFit' });
-  });
-
-  it('gives the lowest free number, whatever its case', () => {
-    const renamed = ok(changeTable(phonePlan(3), table(2), { name: 'Family' })).plan;
-    const next = ok(addTable(renamed, 'cocktail', onPhone('x'))).plan;
-
-    expect(next.tables.at(-1)?.name).toBe('Table 2');
-    expect(changeTable(next, table(1), { name: 'family' })).toEqual({ kind: 'nameTaken' });
-  });
-
-  it('copies a table with nobody at it', () => {
-    const { plan } = ok(duplicateTable(WEDDING, table(10), onPhone('copy')));
-    const copy = plan.tables.at(-1)!;
-
-    expect(copy).toMatchObject({
-      name: 'Table 11',
-      sectionId: 'garden',
-      unusableSeats: [10],
-      seated: [],
-    });
-    expect(countsOf(plan).seated).toBe(56);
-  });
-
-  it('sends everyone at a deleted table back, held companions too', () => {
-    expect(ok(deleteTable(WEDDING, table(3))).moves).toHaveLength(8);
-    expect(countsOf(ok(deleteTable(WEDDING, table(3))).plan).withoutSeat).toBe(48);
-    const five = ok(deleteTable(WEDDING, table(5)));
-    expect(five.moves).toHaveLength(8);
-    expect(countsOf(five.plan)).toMatchObject({ withoutSeat: 48, held: 1 });
-    expect(clearSeats(WEDDING, table(5)).moves).toHaveLength(8);
-  });
-
-  it('moves whoever sat past the last chair, and keeps a table as large as its guests', () => {
-    const { plan, moves } = ok(changeTable(WEDDING, table(5), { seats: 8 }));
-    expect(moves).toEqual([]);
-    const late = seat(plan, 'Marta Silva', table(7), 10);
-    const fewer = ok(changeTable(late, table(7), { seats: 6 }));
-
-    expect(seatOf(fewer.plan, 'Marta Silva')).toBe(`${table(7)} 1`);
-    expect(changeTable(WEDDING, table(3), { seats: 7 })).toEqual({
-      kind: 'belowSeated',
-      seated: 8,
-      keep: 8,
-    });
-    expect(changeTable(WEDDING, table(3), { unusableSeats: [4] })).toEqual({
-      kind: 'inUse',
-      guestId: guestId('Marta Silva'),
-    });
-  });
-
-  it('starts a new shape from its own size and no turn', () => {
-    const turned = ok(changeTable(WEDDING, TOP, { rotation: 45 })).plan;
-    const round = ok(changeTable(turned, TOP, { shape: 'round', seats: 10 })).plan;
-
-    expect(round.tables[0]).toMatchObject({ widthCm: 180, lengthCm: 180, rotation: 0, seats: 10 });
-  });
-});
-
-describe('where the API’s own tests put things', () => {
-  const room = (widthCm: number, lengthCm: number) =>
-    startedPlan('p', { roomName: null, widthCm, lengthCm }, []);
-  const single = (id: string, xCm: number, yCm: number): SingleSeat => ({
-    id,
-    name: id,
-    sectionId: null,
-    xCm,
-    yCm,
-    unusable: false,
-    version: 1,
-    changedBy: null,
-    seated: [],
-  });
-  const beside = (widthCm: number, at: number) => {
-    const plan = { ...room(widthCm, 100), singleSeats: [single('there', at, 50)] };
-
-    return nearestFree(plan, { kind: 'seat', one: single('new', 0, 0) }, [at, 50]);
-  };
-  const withStage = {
-    ...room(2400, 1800),
-    features: [{ ...WEDDING.features[0]!, xCm: 1200, yCm: 900, widthCm: 600, lengthCm: 300 }],
-  };
-
-  it('keeps a single seat’s name clear, then settles for no overlap, then has no spot', () => {
-    expect(beside(1000, 500)).toEqual([750, 50]);
-    expect(beside(500, 250)).toEqual([300, 50]);
-    expect(beside(60, 30)).toBeNull();
-  });
-
-  it('keeps a table and its copy thirty centimetres off a stage', () => {
-    const added = ok(addTable(withStage, 'round', onPhone('a'))).plan;
-    expect(added.tables[0]).toMatchObject({ xCm: 1200, yCm: 1220 });
-
-    const moved = { ...added, tables: [{ ...added.tables[0]!, xCm: 1200, yCm: 300 }] };
-    const copied = ok(duplicateTable(moved, 'a', onPhone('b'))).plan;
-    expect(copied.tables[1]).toMatchObject({ xCm: 1530, yCm: 580 });
   });
 });
 

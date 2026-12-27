@@ -1,28 +1,19 @@
 import {
   type MeasurementSystem,
-  type RoomFeature,
   type SeatedGuest,
   type SeatingChair,
   type SeatingGuest,
   type SeatingMove,
   type SeatingPlan,
-  type SeatingTable,
-  type SeatingTableChanges,
   type SectionContents,
-  TABLE_DEFAULTS,
-  type TableShape,
 } from '@soirely/api-client';
 import {
-  type FloorBox,
   type FloorItem,
   type RoomSideReading,
   type WaitingParty,
-  boxOf,
   chairStateOf,
   floorItems,
   guestOf,
-  isRoundShape,
-  nameKey,
   peopleInParties,
   peopleInParty,
   pickedParty,
@@ -33,6 +24,7 @@ import {
 } from '@soirely/domain';
 
 import { type ListRow, withoutSeat } from '../../kit/seatingList.ts';
+import { cutByWalls } from './seatingRoomFloor.ts';
 
 export interface Done {
   kind: 'done';
@@ -57,7 +49,7 @@ export type Refusal =
 
 export type Answer = Done | Refusal;
 
-function done(plan: SeatingPlan, more: Partial<Omit<Done, 'kind' | 'plan'>> = {}): Done {
+export function done(plan: SeatingPlan, more: Partial<Omit<Done, 'kind' | 'plan'>> = {}): Done {
   return { kind: 'done', plan, moves: [], apart: false, tableId: null, atCentre: false, ...more };
 }
 
@@ -73,7 +65,7 @@ function chairNumbers(count: number): number[] {
   return Array.from({ length: count }, (_, index) => index + 1);
 }
 
-function usableChairs(item: FloorItem): number[] {
+export function usableChairs(item: FloorItem): number[] {
   if (item.kind === 'seat') return item.one.unusable ? [] : [1];
   const { unusableSeats } = item.one;
 
@@ -271,7 +263,7 @@ function chairsFor(
   return { kind: 'chairs', seats: firstRun(place, free, count) };
 }
 
-function firstRun(place: FloorItem, free: readonly number[], count: number): number[] {
+export function firstRun(place: FloorItem, free: readonly number[], count: number): number[] {
   const all = chairCount(place);
   const next = (start: number, step: number) =>
     place.kind === 'table' ? ((start - 1 + step) % all) + 1 : start + step;
@@ -292,7 +284,7 @@ function sideBySide(place: FloorItem, seats: readonly number[]): boolean {
   });
 }
 
-function withMoves(plan: SeatingPlan, moves: readonly SeatingMove[]): SeatingPlan {
+export function withMoves(plan: SeatingPlan, moves: readonly SeatingMove[]): SeatingPlan {
   const to = new Map(moves.map((move) => [move.guestId, move.to]));
 
   return settled({
@@ -435,268 +427,6 @@ export function received(
   return { desk: { plan, made, kept: { ...desk.kept, [key]: kept } }, answer };
 }
 
-const STEP_CM = 10;
-const ITEM_CLEAR_CM = 46;
-const FEATURE_CLEAR_CM = 30;
-const SEAT_NAME_CM = 160;
-const CLEAR_REACH_RINGS = 21;
-const COPY_OFFSET_CM = [60, 420] as const;
-type Spot = readonly [number, number];
-
-export function featureBox(feature: RoomFeature): FloorBox {
-  const angle = (feature.rotation * Math.PI) / 180;
-  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
-  const [a, b] = [feature.widthCm / 2, feature.lengthCm / 2];
-  const oval = feature.shape === 'oval';
-  const x = oval ? Math.hypot(a * cos, b * sin) : Math.abs(a * cos) + Math.abs(b * sin);
-  const y = oval ? Math.hypot(a * sin, b * cos) : Math.abs(a * sin) + Math.abs(b * cos);
-
-  return {
-    x0: feature.xCm - x,
-    y0: feature.yCm - y,
-    x1: feature.xCm + x,
-    y1: feature.yCm + y,
-  };
-}
-
-function withNameRoom(item: FloorItem, box: FloorBox): FloorBox {
-  return item.kind === 'seat' ? { ...box, x1: box.x1 + SEAT_NAME_CM } : box;
-}
-
-function placedAt(item: FloorItem, [xCm, yCm]: Spot): FloorItem {
-  return { ...item, one: { ...item.one, xCm, yCm } } as FloorItem;
-}
-
-function near(box: FloorBox, other: FloorBox, clear: number): boolean {
-  return (
-    box.x0 < other.x1 + clear &&
-    other.x0 < box.x1 + clear &&
-    box.y0 < other.y1 + clear &&
-    other.y0 < box.y1 + clear
-  );
-}
-
-function shifted(box: FloorBox, x: number, y: number): FloorBox {
-  return { x0: box.x0 + x, y0: box.y0 + y, x1: box.x1 + x, y1: box.y1 + y };
-}
-
-/** One ring of steps, nearest first; as near, below, then above, right and left. */
-function ringOf(ring: number): Spot[] {
-  const across = Array.from({ length: 2 * ring + 1 }, (_, index) => index - ring);
-  const spots = across.flatMap((dx): Spot[] =>
-    Math.abs(dx) === ring
-      ? across.map((dy) => [dx, dy])
-      : [
-          [dx, -ring],
-          [dx, ring],
-        ],
-  );
-  const side = ([dx, dy]: Spot) => {
-    if (Math.abs(dy) > Math.abs(dx)) return dy > 0 ? 0 : 1;
-
-    return dx > 0 ? 2 : 3;
-  };
-  const rank = (spot: Spot) => (spot[0] ** 2 + spot[1] ** 2) * 4 + side(spot);
-
-  return spots.sort((a, b) => rank(a) - rank(b));
-}
-
-/** The API's FloorGeometry::nearestFree: the nearest spot clear of everything, or one that only overlaps nothing when no clear one is close behind it; null when the room has neither. */
-export function nearestFree(plan: SeatingPlan, item: FloorItem, from: Spot): Spot | null {
-  const start = from.map((cm) => Math.round(cm / STEP_CM) * STEP_CM) as [number, number];
-  const body = boxOf(placedAt(item, start));
-  const placing = withNameRoom(item, body);
-  const others = floorItems(plan).filter((other) => other.one.id !== item.one.id);
-  const bodies = others.map(boxOf);
-  const placings = others.map((other, index) => withNameRoom(other, bodies[index]!));
-  const features = plan.features.map(featureBox);
-  const last = Math.max(plan.widthCm, plan.lengthCm) / STEP_CM;
-  let free: { spot: Spot; ring: number } | null = null;
-
-  for (let ring = 0; ring <= last; ring += 1) {
-    if (free != null && ring - free.ring > CLEAR_REACH_RINGS) return free.spot;
-    for (const [i, j] of ringOf(ring)) {
-      const [x, y] = [i * STEP_CM, j * STEP_CM];
-      const box = shifted(body, x, y);
-      if (!inRoom(box, plan)) continue;
-      const wanted = shifted(placing, x, y);
-      const spot: Spot = [start[0] + x, start[1] + y];
-      const clear =
-        !placings.some((other) => near(wanted, other, ITEM_CLEAR_CM)) &&
-        !features.some((other) => near(wanted, other, FEATURE_CLEAR_CM));
-      if (clear) return spot;
-      if (free == null && ![...bodies, ...features].some((other) => near(box, other, 0)))
-        free = { spot, ring };
-    }
-  }
-
-  return free?.spot ?? null;
-}
-
-type Room = Pick<SeatingPlan, 'widthCm' | 'lengthCm'>;
-
-function inRoom(box: FloorBox, { widthCm, lengthCm }: Room): boolean {
-  return box.x0 >= -0.5 && box.y0 >= -0.5 && box.x1 <= widthCm + 0.5 && box.y1 <= lengthCm + 0.5;
-}
-
-function pulledIn(plan: SeatingPlan, item: FloorItem, [x, y]: Spot): Spot {
-  const box = boxOf(placedAt(item, [x, y]));
-  const [halfX, halfY] = [(box.x1 - box.x0) / 2, (box.y1 - box.y0) / 2];
-
-  return [
-    Math.round(Math.min(Math.max(x, halfX), plan.widthCm - halfX)),
-    Math.round(Math.min(Math.max(y, halfY), plan.lengthCm - halfY)),
-  ];
-}
-
-export interface Adding {
-  id: string;
-  named: (n: number) => string;
-  mustFit: boolean;
-}
-
-function laid(
-  plan: SeatingPlan,
-  { id, named, mustFit }: Adding,
-  like: Omit<SeatingTable, 'id' | 'name' | 'version' | 'changedBy' | 'seated'>,
-): Answer {
-  const names = new Set(plan.tables.map((table) => nameKey(table.name)));
-  let n = 1;
-  while (names.has(nameKey(named(n)))) n += 1;
-  const table = { ...like, id, name: named(n), version: 1, changedBy: null, seated: [] };
-  const item: FloorItem = { kind: 'table', one: table };
-  const from: Spot = [like.xCm, like.yCm];
-  const free = nearestFree(plan, item, from);
-  if (free == null && mustFit) return { kind: 'noFit' };
-  const [xCm, yCm] = free ?? pulledIn(plan, item, from);
-
-  return done(settled({ ...plan, tables: [...plan.tables, { ...table, xCm, yCm }] }), {
-    tableId: id,
-    atCentre: xCm === from[0] && yCm === from[1],
-  });
-}
-
-export function addTable(plan: SeatingPlan, shape: TableShape, adding: Adding): Answer {
-  return laid(plan, adding, {
-    ...TABLE_DEFAULTS[shape],
-    shape,
-    sectionId: null,
-    endSeats: 0,
-    rotation: 0,
-    xCm: Math.floor(plan.widthCm / 2),
-    yCm: Math.floor(plan.lengthCm / 2),
-    unusableSeats: [],
-    wheelchairSpaces: [],
-  });
-}
-
-export function duplicateTable(plan: SeatingPlan, tableId: string, adding: Adding): Answer {
-  const table = plan.tables.find((one) => one.id === tableId);
-  if (table == null) return { kind: 'gone' };
-  const { name: _name, seated: _seated, version: _version, changedBy: _by, ...like } = table;
-
-  return laid(plan, adding, {
-    ...like,
-    xCm: table.xCm + COPY_OFFSET_CM[0],
-    yCm: table.yCm + COPY_OFFSET_CM[1],
-  });
-}
-
-export function deleteTable(plan: SeatingPlan, tableId: string): Answer {
-  if (!plan.tables.some((table) => table.id === tableId)) return { kind: 'gone' };
-  const cleared = clearSeats(plan, tableId);
-
-  return done(
-    settled({ ...cleared.plan, tables: plan.tables.filter((table) => table.id !== tableId) }),
-    { moves: cleared.moves, tableId },
-  );
-}
-
-/** As the API's changeTable: a new shape starts from its own size, ends and turn, and fewer seats move whoever sat past the last one. */
-export function changeTable(
-  plan: SeatingPlan,
-  tableId: string,
-  changes: SeatingTableChanges,
-): Answer {
-  const table = plan.tables.find((one) => one.id === tableId);
-  if (table == null) return { kind: 'gone' };
-  const { name } = changes;
-  if (
-    name != null &&
-    plan.tables.some((one) => one.id !== tableId && nameKey(one.name) === nameKey(name))
-  )
-    return { kind: 'nameTaken' };
-
-  const shape = changes.shape ?? table.shape;
-  const fresh = shape !== table.shape;
-  const base = fresh
-    ? { ...TABLE_DEFAULTS[shape], endSeats: 0, rotation: 0 }
-    : { widthCm: table.widthCm, lengthCm: table.lengthCm, rotation: table.rotation };
-  const seats = changes.seats ?? table.seats;
-  const widthCm = changes.widthCm ?? base.widthCm;
-  const unusable = changes.unusableSeats ?? table.unusableSeats.filter((seat) => seat <= seats);
-  const spaces =
-    changes.wheelchairSpaces ??
-    (shape === 'cocktail' ? [] : table.wheelchairSpaces).filter(
-      (seat) => seat <= seats && !unusable.includes(seat),
-    );
-  const next: SeatingTable = {
-    ...table,
-    name: name?.trim() ?? table.name,
-    sectionId: changes.sectionId === undefined ? table.sectionId : changes.sectionId,
-    shape,
-    seats,
-    widthCm,
-    lengthCm: isRoundShape(shape) ? widthCm : (changes.lengthCm ?? base.lengthCm),
-    endSeats: changes.endSeats ?? (fresh ? 0 : Math.min(table.endSeats, seats)),
-    rotation: changes.rotation ?? base.rotation,
-    unusableSeats: [...unusable].sort((a, b) => a - b),
-    wheelchairSpaces: [...spaces].sort((a, b) => a - b),
-    version: table.version + 1,
-  };
-  const kept = keptSeats(plan, { kind: 'table', one: next });
-  if (kept.kind !== 'kept') return kept;
-  const changed = {
-    ...plan,
-    tables: plan.tables.map((one) => (one.id === tableId ? next : one)),
-  };
-
-  return done(withMoves(changed, kept.moves), { moves: kept.moves, tableId });
-}
-
-function keptSeats(
-  plan: SeatingPlan,
-  place: FloorItem & { kind: 'table' },
-): { kind: 'kept'; moves: SeatingMove[] } | Refusal {
-  const { id, seats, unusableSeats } = place.one;
-  const there = plan.guests
-    .flatMap((guest) => (guest.seat?.id === id ? [{ guest, chair: guest.seat }] : []))
-    .sort((a, b) => a.chair.seat - b.chair.seat);
-  const blocked = there.find(({ chair }) => unusableSeats.includes(chair.seat));
-  if (blocked != null) return { kind: 'inUse', guestId: blocked.guest.id };
-  const past = there.filter(({ chair }) => chair.seat > seats);
-  if (past.length === 0) return { kind: 'kept', moves: [] };
-
-  const usable = usableChairs(place);
-  if (there.length > usable.length) {
-    const keep = there.length + unusableSeats.length;
-
-    return { kind: 'belowSeated', seated: there.length, keep };
-  }
-  const taken = new Set(there.map(({ chair }) => chair.seat));
-  const free = usable.filter((seat) => !taken.has(seat));
-  const chairs = firstRun(place, free, past.length);
-
-  return {
-    kind: 'kept',
-    moves: past.map(({ guest, chair }, index) => ({
-      guestId: guest.id,
-      from: chair,
-      to: { ...chair, seat: chairs[index]! },
-    })),
-  };
-}
-
 export type SavedNeed = 'near_exit' | 'wheelchair_space';
 export type SavedNeeds = Readonly<Record<string, readonly SavedNeed[]>>;
 
@@ -763,15 +493,8 @@ export function readRoom(draft: RoomDraft, system: MeasurementSystem, locale: st
   };
 }
 
-/** Only a wall that moves in can refuse: what already stood past it stays (sc-4000). */
 export function resizeRoom(plan: SeatingPlan, room: NonNullable<RoomRead['room']>): Answer {
-  const cut = (box: FloorBox) =>
-    (room.widthCm < plan.widthCm && box.x1 > room.widthCm + 0.5) ||
-    (room.lengthCm < plan.lengthCm && box.y1 > room.lengthCm + 0.5);
-  const ids = [
-    ...floorItems(plan).flatMap((item) => (cut(boxOf(item)) ? [item.one.id] : [])),
-    ...plan.features.flatMap((feature) => (cut(featureBox(feature)) ? [feature.id] : [])),
-  ];
+  const ids = cutByWalls(plan, room);
 
   return ids.length > 0 ? { kind: 'outside', ids } : done({ ...plan, ...room });
 }

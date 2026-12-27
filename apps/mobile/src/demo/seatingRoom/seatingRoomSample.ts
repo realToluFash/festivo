@@ -9,14 +9,8 @@ import { compareGuestNames } from '@soirely/domain';
 
 import { GROUPS } from '../guestList/guestListSample.ts';
 import { crowdName } from '../sampleNames.ts';
-import {
-  type Adding,
-  type Rights,
-  type SavedNeeds,
-  addTable,
-  settled,
-  startedPlan,
-} from './seatingRoomRules.ts';
+import { type Rights, type SavedNeeds, settled, startedPlan } from './seatingRoomRules.ts';
+import { type Adding, addTable } from './seatingRoomTables.ts';
 
 const { bride: BS, groom: GS, work: WK, school: OS } = GROUPS;
 
