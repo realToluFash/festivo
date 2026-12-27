@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { type Reply } from '../addingGuests/addingGuestsRules.ts';
 import { speechIn } from '../addingGuests/addingGuestsWords.ts';
 import {
+  FORM_ORDER,
   type Save,
   checkedAgain,
   errorsOf,
@@ -62,12 +63,12 @@ describe('the states', () => {
     expect(drawn).toEqual(all.filter((board) => board !== 31 && board !== 19));
   });
 
-  it('opens a refused form on something that is refused, and no other', () => {
+  it('opens a refused form in the first field that is refused, and no other on one', () => {
     for (const key of STATE_KEYS) {
-      const { refused, draft } = startOf(key);
+      const { refused, draft, cursor } = startOf(key);
       const wrong = Object.keys(errorsOf(t, () => 'United Kingdom', draft));
-      if (refused) expect(wrong, key).not.toEqual([]);
-      else if (!['blank', 'tip', 'otherTicked', 'otherBlank'].includes(key))
+      if (refused) expect(cursor, key).toBe(FORM_ORDER.find((field) => wrong.includes(field)));
+      else if (!['blank', 'otherTicked', 'otherBlank'].includes(key))
         expect(wrong, key).toEqual([]);
     }
   });

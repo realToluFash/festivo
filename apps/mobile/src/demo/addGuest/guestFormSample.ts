@@ -34,13 +34,15 @@ export const KELECHI: GuestDraft = {
   companions: companions(OBINNA, {}),
 };
 
-/** Two allergies and an Other allergy with no words yet: Needs says 2 noted. */
+export const TWO_ALLERGIES: GuestDraft = {
+  ...KELECHI,
+  needs: { ...KELECHI.needs, access: [], otherAccess: '' },
+};
+
+/** Those two and an Other allergy with no words yet: Needs says 2 noted. */
 export const OTHER_ALLERGY: GuestDraft = {
   ...KELECHI,
-  needs: needs({
-    allergies: ['peanuts', 'tree_nuts', 'other'],
-    note: 'Hard of hearing in the left ear.',
-  }),
+  needs: { ...TWO_ALLERGIES.needs, allergies: ['peanuts', 'tree_nuts', 'other'] },
 };
 
 export const BLANK_ACCESS: GuestDraft = {

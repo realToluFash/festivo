@@ -7,6 +7,7 @@ import {
   type ScrollViewInstance,
   StyleSheet,
   View,
+  type ViewInstance,
   type ViewStyle,
   useWindowDimensions,
 } from 'react-native';
@@ -41,6 +42,12 @@ export type SheetSize = keyof typeof SHEET;
 
 export interface BodyHandle {
   toRow: (y: number, animated: boolean) => void;
+  toCard: (card: ViewInstance | null) => void;
+}
+
+/** What a form ends on: a phone's last card stands clear of the home indicator. */
+export function useFormFoot(): number {
+  return useShellLayout() === 'phone' ? tokens.space6xl : tokens.space5xl;
 }
 
 export function useGutter(): { paddingHorizontal: number } {
@@ -152,7 +159,9 @@ export function LayerBody({
   const scroll = useRef<ScrollViewInstance>(null);
   const phone = useShellLayout() === 'phone';
   const gutter = useGutter();
-  const { hold, laidOut, resized, screenScroll, handlers } = useLayerScroll(scroll, { onTouched });
+  const { offset, hold, laidOut, resized, screenScroll, handlers } = useLayerScroll(scroll, {
+    onTouched,
+  });
 
   useImperativeHandle(
     handle,
@@ -161,8 +170,17 @@ export function LayerBody({
         hold();
         scroll.current?.scrollTo({ y: Math.max(0, y - ABOVE_ROW), animated });
       },
+      toCard: (card) => {
+        const body = scroll.current as unknown as ViewInstance | null;
+        body?.measureInWindow((_left, top) => {
+          card?.measureInWindow((_x, y) => {
+            const down = offset.current + y - top - ABOVE_ROW;
+            scroll.current?.scrollTo({ y: Math.max(0, down), animated: false });
+          });
+        });
+      },
     }),
-    [hold],
+    [hold, offset],
   );
 
   return (
@@ -214,6 +232,7 @@ export function Layer({
   away = false,
   arrives,
   onEscape,
+  ask = null,
   children,
   testID,
 }: {
@@ -224,6 +243,8 @@ export function Layer({
   /** Opened by a press, and not what the link opened. */
   arrives: boolean;
   onEscape: () => void;
+  /** A question about this sheet, over all of it and nothing beside it. */
+  ask?: ReactNode;
   children: ReactNode;
   testID: string;
 }) {
@@ -263,7 +284,7 @@ export function Layer({
             onAccessibilityEscape={onEscape}
             testID={testID}
           >
-            {children}
+            <Asked ask={ask}>{children}</Asked>
           </Animated.View>
         </View>
       </KeyboardAvoidingView>
@@ -271,46 +292,65 @@ export function Layer({
   );
 }
 
+function Asked({ ask, children }: { ask: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <View style={styles.fill} {...hiddenBehind(ask != null)}>
+        {children}
+      </View>
+      {ask}
+    </>
+  );
+}
+
 const EDGE = 37;
 const DOCKED_FROM = 49;
 
-/** A sheet of its own over the form, with fields in it: up from a phone's lower edge, and centred on a tablet. */
+/** A sheet of its own over the form, with fields in it: up from a phone's lower edge, down the right of a tablet on its side, and centred on one held upright. */
 export function DockedSheet({
-  covered = false,
   onEscape,
+  ask = null,
   children,
   testID,
 }: {
-  covered?: boolean;
   onEscape: () => void;
+  ask?: ReactNode;
   children: ReactNode;
   testID: string;
 }) {
-  const phone = useShellLayout() === 'phone';
+  const layout = useShellLayout();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const rise = useRise(phone ? height / 2 : tokens.motionRise);
+  const keysUp = useKeysUp();
+  const rise = useRise(layout === 'phone' ? height / 2 : tokens.motionRise);
+  const { scrim, room, sheet } = {
+    phone: {
+      scrim: styles.scrimSheet,
+      room: null,
+      sheet: [styles.fill, styles.small, { marginTop: insets.top + DOCKED_FROM }],
+    },
+    landscape: {
+      scrim: styles.scrimBeside,
+      room: null,
+      sheet: [styles.fill, styles.panel, { paddingTop: insets.top }],
+    },
+    portrait: {
+      scrim: styles.scrimOver,
+      room: [styles.centred, { paddingTop: keysUp ? insets.top + tokens.spaceSm : 0 }],
+      sheet: [styles.sheet, styles.over],
+    },
+  }[layout];
 
   return (
-    <View
-      style={[StyleSheet.absoluteFill, styles.scrimSheet]}
-      {...hiddenBehind(covered)}
-      testID={testID}
-    >
+    <View style={[StyleSheet.absoluteFill, scrim]} testID={testID}>
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
-        <View style={[styles.fill, !phone && styles.centred]}>
+        <View style={[styles.fill, room]}>
           <Animated.View
-            style={[
-              styles.page,
-              phone
-                ? [styles.fill, styles.small, { marginTop: insets.top + DOCKED_FROM }]
-                : [styles.sheet, styles.docked520],
-              { transform: [{ translateY: rise }] },
-            ]}
+            style={[styles.page, sheet, { transform: [{ translateY: rise }] }]}
             accessibilityViewIsModal
             onAccessibilityEscape={onEscape}
           >
-            {children}
+            <Asked ask={ask}>{children}</Asked>
           </Animated.View>
         </View>
       </KeyboardAvoidingView>
@@ -382,6 +422,8 @@ const styles = StyleSheet.create({
   page: { backgroundColor: LOOK.page },
   scrim: { backgroundColor: tokens.scrimDialog },
   scrimSheet: { backgroundColor: tokens.scrimSheet },
+  scrimBeside: { backgroundColor: 'rgba(21,23,28,0.2)' },
+  scrimOver: { backgroundColor: 'rgba(21,23,28,0.3)' },
   away: { opacity: 0 },
   centred: { alignItems: 'center', justifyContent: 'center' },
   docked: { justifyContent: 'flex-end' },
@@ -394,7 +436,14 @@ const styles = StyleSheet.create({
   },
   small: { overflow: 'hidden', borderTopLeftRadius: 30, borderTopRightRadius: 30 },
   smallWide: { width: 440, maxHeight: '86%' },
-  docked520: { width: 520, height: '86%' },
+  over: { width: 520, height: 900 },
+  panel: {
+    alignSelf: 'flex-end',
+    width: 420,
+    borderLeftWidth: 1,
+    borderLeftColor: tokens.colorBorder,
+    boxShadow: '-16px 0 48px rgba(13,13,18,0.22)',
+  },
   handle: {
     alignSelf: 'center',
     width: 36,

@@ -15,6 +15,7 @@ import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { TextField } from '../../components/Field.tsx';
 import { ListPicker } from '../../components/ListPicker.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { NOTE_SHORTEST, NOTE_TALLEST } from '../../kit/noteBox.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Helper, KitMark, type KitGlyph, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import {
@@ -335,6 +336,7 @@ export function Box({
   | 'keyboardType'
   | 'autoCapitalize'
   | 'autoCorrect'
+  | 'multiline'
 > & {
   label: string;
   required?: boolean;
@@ -351,10 +353,10 @@ export function Box({
       ref={fieldRef}
       wrong={error != null}
       placeholderTextColor={tokens.colorInkSecondary}
-      returnKeyType="done"
+      {...(rest.multiline ? {} : { returnKeyType: 'done' })}
       accessibilityLabel={label}
       {...(hint.length === 0 ? {} : { accessibilityHint: hint.join('. ') })}
-      style={[styles.box, error != null && styles.boxWrong]}
+      style={[styles.box, rest.multiline && styles.boxNote, error != null && styles.boxWrong]}
       testID={testID}
     />
   );
@@ -553,6 +555,13 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   box: { minHeight: 48 },
+  boxNote: {
+    minHeight: NOTE_SHORTEST,
+    maxHeight: NOTE_TALLEST,
+    paddingVertical: 12,
+    lineHeight: 22,
+    textAlignVertical: 'top',
+  },
   boxWrong: { borderWidth: 1.5, borderColor: tokens.colorBroken },
   numberRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   number: { flexGrow: 1, flexShrink: 1, flexBasis: 150 },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
@@ -118,62 +118,72 @@ function Turning() {
 /** The details of the save that is out, read only: nothing typed here could turn a retry into another guest. */
 export function WhatYouSent({ save }: { save: Unanswered }) {
   const { t } = useSpeech();
+  const beside = useShellLayout() === 'landscape';
   const { rows, needs, note, companions } = whatYouSent(t, save.sent.draft);
+  const side = beside ? styles.half : styles.whole;
 
   return (
     <PlainCard rows>
       <FormHeading glyph="clipboard" title={formSays(t, 'whatYouSent')} />
-      <View style={styles.facts}>
-        {rows.map((row, at) => (
-          <View key={row.label}>
-            {at > 0 && <Hairline />}
-            <Fact {...row} />
-          </View>
-        ))}
-        {needs != null && (
-          <View>
-            <Hairline />
-            <View
-              style={[styles.fact, styles.needs]}
-              accessible
-              accessibilityLabel={chipsSaid(needs.label, needs.chips)}
-            >
-              <Label words={needs.label} />
-              <NeedChips chips={needs.chips} />
-            </View>
-          </View>
-        )}
-        {note != null && (
-          <View>
-            <Hairline />
-            <Fact label={t('guestNeeds.privateNote')} value={note} />
-          </View>
-        )}
-        {companions.length > 0 && (
-          <View>
-            <Hairline />
-            <View style={styles.companions}>
-              <Label words={t('guestList.companionsTitle')} heard />
-            </View>
-            {companions.map(({ words, named, chips }, at) => (
-              <View key={at}>
-                {at > 0 && <Hairline />}
-                <View
-                  style={[styles.fact, styles.companion]}
-                  accessible
-                  accessibilityLabel={chipsSaid(words, chips)}
-                >
-                  <Words size={17} ink={named ? tokens.colorInk : tokens.colorInkSecondary}>
-                    {words}
-                  </Words>
-                  <NeedChips chips={chips} />
-                </View>
+      <View style={[styles.facts, beside && styles.columns]}>
+        <View style={side}>
+          {rows.map((row, at) => (
+            <Ruled key={row.label} rule={at > 0}>
+              <Fact {...row} />
+            </Ruled>
+          ))}
+        </View>
+        <View style={side}>
+          {needs != null && (
+            <Ruled rule={!beside}>
+              <View
+                style={[styles.fact, styles.needs]}
+                accessible
+                accessibilityLabel={chipsSaid(needs.label, needs.chips)}
+              >
+                <Label words={needs.label} />
+                <NeedChips chips={needs.chips} />
               </View>
-            ))}
-          </View>
-        )}
+            </Ruled>
+          )}
+          {note != null && (
+            <Ruled rule={!beside || needs != null}>
+              <Fact label={t('guestNeeds.privateNote')} value={note} />
+            </Ruled>
+          )}
+          {companions.length > 0 && (
+            <Ruled rule={!beside || needs != null || note != null}>
+              <View style={styles.companions}>
+                <Label words={t('guestList.companionsTitle')} heard />
+              </View>
+              {companions.map(({ words, named, chips }, at) => (
+                <Ruled key={at} rule={at > 0}>
+                  <View
+                    style={[styles.fact, styles.companion]}
+                    accessible
+                    accessibilityLabel={chipsSaid(words, chips)}
+                  >
+                    <Words size={17} ink={named ? tokens.colorInk : tokens.colorInkSecondary}>
+                      {words}
+                    </Words>
+                    <NeedChips chips={chips} />
+                  </View>
+                </Ruled>
+              ))}
+            </Ruled>
+          )}
+        </View>
       </View>
     </PlainCard>
+  );
+}
+
+function Ruled({ rule, children }: { rule: boolean; children: ReactNode }) {
+  return (
+    <View>
+      {rule && <Hairline />}
+      {children}
+    </View>
   );
 }
 
@@ -214,6 +224,9 @@ const styles = StyleSheet.create({
     borderTopColor: tokens.colorAccent,
   },
   facts: { paddingTop: 6 },
+  columns: { flexDirection: 'row', alignItems: 'flex-start', columnGap: 32 },
+  half: { flex: 1, minWidth: 0 },
+  whole: { width: '100%' },
   fact: { gap: 2, paddingVertical: 9 },
   needs: { gap: 6 },
   companions: { paddingTop: 9 },

@@ -1,5 +1,5 @@
-import { type RefObject, useCallback, useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked } from '../../components/Field.tsx';
@@ -11,7 +11,6 @@ import {
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
-import { tokens } from '../../theme/tokens.ts';
 import { type Sent, waits } from '../addGuest/guestFormRules.ts';
 import type { FormStart } from '../addGuest/guestFormStates.ts';
 import { type GuestForm, useGuestForm } from '../addGuest/useGuestForm.ts';
@@ -22,7 +21,7 @@ import { FormAsk } from './AddingGuestsFormAsk.tsx';
 import { ContactCard, PrivateNote, WaysCard, WhoCard } from './AddingGuestsFormCards.tsx';
 import { BarVerb } from './AddingGuestsFormParts.tsx';
 import { GroupPicks, LanguagePicks } from './AddingGuestsFormPicks.tsx';
-import { Bar, type BodyHandle, Layer, LayerBody } from './AddingGuestsLayer.tsx';
+import { Bar, type BodyHandle, Layer, LayerBody, useFormFoot } from './AddingGuestsLayer.tsx';
 import { NeedsCard } from './AddingGuestsNeeds.tsx';
 import { NotSaved, RefusedNotice } from './AddingGuestsNotices.tsx';
 import { PhoneEdge, Standing, WhatYouSent } from './AddingGuestsSent.tsx';
@@ -51,17 +50,24 @@ export function AddGuestForm(props: FormProps) {
   const { covered, away } = props;
   const form = useGuestForm(props);
   const { over, companion } = form;
-  const under = covered || over != null || companion != null;
-  const { title, onFrom } = useReturns(under || away);
+  const picking = over === 'group' || over === 'language';
+  const { title, onFrom } = useReturns(covered || away || over != null || companion != null);
   useSystemBack(!covered && !away, form.back);
+  const ask = over == null || picking ? null : <FormAsk form={form} over={over} onFrom={onFrom} />;
 
   return (
     <>
-      <FormSheet {...props} form={form} covered={under} title={title} onFrom={onFrom} />
-      {companion != null && <CompanionSheet form={form} edit={companion.edit} />}
+      <FormSheet
+        {...props}
+        form={form}
+        covered={covered || picking || companion != null}
+        ask={companion == null ? ask : null}
+        title={title}
+        onFrom={onFrom}
+      />
+      {companion != null && <CompanionSheet form={form} edit={companion.edit} ask={ask} />}
       {over === 'group' && <GroupPicks form={form} />}
       {over === 'language' && <LanguagePicks form={form} />}
-      <FormAsk form={form} onFrom={onFrom} />
     </>
   );
 }
@@ -70,6 +76,7 @@ function FormSheet({
   form,
   title,
   onFrom,
+  ask,
   refused,
   covered,
   away,
@@ -78,6 +85,7 @@ function FormSheet({
   onPaste,
 }: FormProps & {
   form: GuestForm;
+  ask: ReactNode;
   title: RefObject<TextHandle | null>;
   onFrom: (from: ScreenReaderTarget | null) => void;
 }) {
@@ -85,6 +93,7 @@ function FormSheet({
   const layout = useShellLayout();
   const beside = layout === 'landscape';
   const insets = useSafeAreaInsets();
+  const foot = useFormFoot();
   const { draft, marked, save, start } = form;
   const unanswered =
     save.at === 'checking' || save.at === 'retrying' || save.at === 'unknown' ? save : null;
@@ -113,6 +122,7 @@ function FormSheet({
       away={away}
       arrives={arrives}
       onEscape={form.cancel}
+      ask={ask}
       testID={FORM}
     >
       <Bar
@@ -135,7 +145,7 @@ function FormSheet({
       <RefusedNotice marked={marked} pinned testID={FORM} />
       <LayerBody
         handle={body}
-        foot={unanswered == null ? tokens.space5xl : EDGE + Math.max(insets.bottom, 16)}
+        foot={unanswered == null ? foot : EDGE + Math.max(insets.bottom, 16)}
         testID={`${FORM}.body`}
       >
         <View style={styles.cards}>
@@ -155,17 +165,21 @@ function FormSheet({
                 <ContactCard form={form} onFrom={onFrom} />
               </View>
               <View style={[styles.cards, beside ? styles.half : styles.whole]}>
-                <NeedsCard
-                  title={t('guestNeeds.needs')}
-                  needs={draft.needs}
-                  marked={marked}
-                  startsAll={start.open === 'allergens'}
-                  onPressed={(needs) => form.pressed({ needs })}
-                  onTyped={(needs) => form.typed({ needs })}
-                  onLeft={form.left}
-                  testID={FORM}
-                />
-                <CompanionsCard form={form} onFrom={onFrom} />
+                <OpensAt on={start.card === 'needs'} body={body}>
+                  <NeedsCard
+                    title={t('guestNeeds.needs')}
+                    needs={draft.needs}
+                    marked={marked}
+                    startsAll={start.open === 'allergens'}
+                    onPressed={(needs) => form.pressed({ needs })}
+                    onTyped={(needs) => form.typed({ needs })}
+                    onLeft={form.left}
+                    testID={FORM}
+                  />
+                </OpensAt>
+                <OpensAt on={start.card === 'companions'} body={body}>
+                  <CompanionsCard form={form} onFrom={onFrom} />
+                </OpensAt>
                 <PrivateNote
                   note={draft.needs.note}
                   error={marked.lineOf('note')}
@@ -181,6 +195,32 @@ function FormSheet({
       </LayerBody>
       {unanswered != null && <PhoneEdge tall={EDGE} />}
     </Layer>
+  );
+}
+
+/** The card the link opens on, brought under the bar the first time it is laid out. */
+function OpensAt({
+  on,
+  body,
+  children,
+}: {
+  on: boolean;
+  body: RefObject<BodyHandle | null>;
+  children: ReactNode;
+}) {
+  const card = useRef<ViewInstance>(null);
+  const waits = useRef(on);
+
+  return (
+    <View
+      ref={card}
+      onLayout={() => {
+        if (waits.current) body.current?.toCard(card.current);
+        waits.current = false;
+      }}
+    >
+      {children}
+    </View>
   );
 }
 

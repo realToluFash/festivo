@@ -15,6 +15,7 @@ import {
   OTHER_ALLERGY,
   TEN,
   THREE_UNNAMED,
+  TWO_ALLERGIES,
   WRONG,
 } from './guestFormSample.ts';
 
@@ -28,6 +29,8 @@ export interface FormStart {
   refused: boolean;
   open: 'tip' | 'allergens' | 'duplicate' | 'discard' | 'leaving' | { companion: number } | null;
   cursor: FormField | null;
+  /** The card further down the page that the link opens on. */
+  card: 'needs' | 'companions' | null;
   save: 'offline' | 'refused' | 'checking' | 'retrying' | 'unknown' | 'unknownNoRetry' | null;
   /** The guest is on the list already, with the message still up or gone. */
   added: 'told' | 'listed' | null;
@@ -41,6 +44,7 @@ const START = {
   refused: false,
   open: null,
   cursor: null,
+  card: null,
   save: null,
   added: null,
   replies: [],
@@ -70,7 +74,6 @@ export const STARTS = {
     title: 'The tip at Full name',
     what: 'Open over the line it belongs to; it closes when Greet as takes the cursor. An iPad upright has both sentences on one line and no tip',
     boards: [22],
-    draft: EMPTY_DRAFT,
     open: 'tip',
   },
   filled: {
@@ -84,7 +87,9 @@ export const STARTS = {
     title: 'Needs · all fourteen allergens',
     what: 'Show fewer folds them again, and one that is ticked stays in sight',
     boards: [6],
+    draft: TWO_ALLERGIES,
     open: 'allergens',
+    card: 'needs',
   },
   otherTicked: {
     ...START,
@@ -101,12 +106,14 @@ export const STARTS = {
     boards: [8],
     draft: OTHER_ALLERGY,
     refused: true,
+    cursor: 'otherAllergy',
   },
   otherBlank: {
     ...START,
     title: 'Needs count · Other left blank',
     what: 'Access Other ticked with only spaces in its box: Needs says 2 noted',
     draft: BLANK_ACCESS,
+    card: 'needs',
   },
   otherRefused: {
     ...START,
@@ -114,6 +121,7 @@ export const STARTS = {
     what: 'Add pressed on that blank Other: the notice names Access › Other',
     draft: BLANK_ACCESS,
     refused: true,
+    cursor: 'otherAccess',
   },
   companion: {
     ...START,
@@ -134,6 +142,7 @@ export const STARTS = {
     what: 'Numbered from the second, the same in the row, in its Remove and in What you sent',
     boards: [10],
     draft: THREE_UNNAMED,
+    card: 'companions',
   },
   ten: {
     ...START,
@@ -141,6 +150,7 @@ export const STARTS = {
     what: 'The add row gives way to the reason; remove one, then cancel a replacement and Undo is still there, or finish it and Undo goes',
     boards: [11],
     draft: TEN,
+    card: 'companions',
   },
   removedNamed: {
     ...START,
@@ -148,6 +158,7 @@ export const STARTS = {
     what: 'The strip under the card names Obinna Eze, and Undo puts him back first with his needs',
     boards: [23],
     draft: without(0),
+    card: 'companions',
   },
   removedUnnamed: {
     ...START,
@@ -155,13 +166,14 @@ export const STARTS = {
     what: 'Companion removed, and Undo puts the place back',
     boards: [24],
     draft: without(1),
+    card: 'companions',
   },
   noName: {
     ...START,
     title: 'Refused · no name',
     what: 'Add pressed with no name: the notice, the line under Full name, and the cursor in it',
     boards: [12],
-    draft: { ...KELECHI, fullName: '' },
+    draft: EMPTY_DRAFT,
     refused: true,
     cursor: 'fullName',
   },
@@ -172,6 +184,7 @@ export const STARTS = {
     boards: [13],
     draft: WRONG,
     refused: true,
+    cursor: 'email',
   },
   duplicate: {
     ...START,

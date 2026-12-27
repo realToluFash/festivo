@@ -18,7 +18,6 @@ vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA)
 vi.mock('expo-router', async () => (await drawn()).ROUTER);
 vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => {}, stop: () => {} }) }));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
-vi.mock('../../components/EventEdits.tsx', async () => ({ NoteBox: (await drawn()).Typed }));
 vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
@@ -346,6 +345,58 @@ describe('companions', () => {
 
     expect(find(row(10))).not.toBeNull();
     expect(find(`${FORM}.companions.undo`)).toBeNull();
+  });
+});
+
+describe('on an iPad', () => {
+  const turn = (layout: 'landscape' | 'portrait') => {
+    shell.layout = layout;
+    draw('filled');
+  };
+
+  it('keeps what is typed and the companion that is open as it is turned', () => {
+    turn('landscape');
+    type(`${FORM}.greet`, 'Auntie K');
+    press(`${FORM}.companion.1`);
+    type(`${SHEET}.name`, 'Obinna Example');
+    const sheet = get(SHEET);
+    turn('portrait');
+
+    expect(get(SHEET)).toBe(sheet);
+    expect(valueOf(`${SHEET}.name`)).toBe('Obinna Example');
+    turn('landscape');
+    press(`${SHEET}.done`);
+    expect(valueOf(`${FORM}.greet`)).toBe('Auntie K');
+    expect(host.textContent).toContain('Obinna Example');
+  });
+
+  it('asks over the sheet it asks about, and what is under the question is not read', () => {
+    for (const layout of ['landscape', 'portrait'] as const) {
+      turn(layout);
+      press(`${FORM}.cancel`);
+      expect(get(FORM).contains(get(ASK))).toBe(true);
+      expect(get(`${FORM}.body`).closest('[data-unheard="true"]')).not.toBeNull();
+      expect(get(ASK).closest('[data-unheard="true"]')).toBeNull();
+      press(`${ASK}.keep`);
+
+      press(`${FORM}.companion.1`);
+      type(`${SHEET}.name`, layout);
+      press(`${SHEET}.cancel`);
+      expect(get(SHEET).contains(get(ASK))).toBe(true);
+      expect(get(ASK).closest('[data-unheard="true"]')).toBeNull();
+      press(`${ASK}.discard`);
+      expect(find(SHEET)).toBeNull();
+    }
+  });
+
+  it('says both sentences under Full name upright, and one with a tip on its side', () => {
+    const line = 'A full name is enough. Adding a guest sends no message or invitation.';
+    turn('portrait');
+    expect(host.textContent).toContain(line);
+    expect(find(`${FORM}.tip`)).toBeNull();
+    turn('landscape');
+    expect(host.textContent).not.toContain(line);
+    expect(find(`${FORM}.tip`)).not.toBeNull();
   });
 });
 

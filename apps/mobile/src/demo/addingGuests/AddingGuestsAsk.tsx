@@ -30,12 +30,14 @@ export function Ask({
   line,
   keep,
   other,
+  width = 320,
   testID,
 }: {
   title: string;
   line: string;
   keep: Way;
   other: Way;
+  width?: number;
   testID: string;
 }) {
   const heading = useArrival(false);
@@ -43,7 +45,7 @@ export function Ask({
   return (
     <View style={[StyleSheet.absoluteFill, styles.scrim]}>
       <View
-        style={styles.dialog}
+        style={[styles.dialog, { width }]}
         accessibilityViewIsModal
         onAccessibilityEscape={keep.onPress}
         testID={testID}
@@ -56,6 +58,7 @@ export function Ask({
             weight="bold"
             accessible
             accessibilityRole="header"
+            tracking={-0.01}
           >
             {title}
           </Words>
@@ -167,7 +170,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.scrimDialog,
   },
   dialog: {
-    width: 320,
     maxWidth: '100%',
     maxHeight: '90%',
     overflow: 'hidden',

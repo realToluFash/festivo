@@ -21,7 +21,6 @@ vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA)
 vi.mock('expo-router', async () => (await drawn()).ROUTER);
 vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => {}, stop: () => {} }) }));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
-vi.mock('../../components/EventEdits.tsx', async () => ({ NoteBox: (await drawn()).Typed }));
 vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));

@@ -9,7 +9,6 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { NoteBox } from '../../components/EventEdits.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
@@ -264,12 +263,13 @@ export function PrivateNote({
         }}
         style={styles.note}
       >
-        <NoteBox
-          ref={fieldRef}
+        <Box
+          multiline
+          label={t('guestNeeds.privateNote')}
           value={note}
-          wrong={error != null}
+          error={error}
+          fieldRef={fieldRef}
           onChangeText={onNote}
-          accessibilityLabel={t('guestNeeds.privateNote')}
           testID={`${testID}.note`}
         />
         {error != null && <ErrorLine words={error} />}
@@ -320,5 +320,5 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorNeutralFill,
   },
-  note: { gap: 8, paddingTop: 10 },
+  note: { gap: 6, paddingTop: 14 },
 });

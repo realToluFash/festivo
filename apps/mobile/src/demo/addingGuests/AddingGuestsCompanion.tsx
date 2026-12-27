@@ -1,9 +1,8 @@
-import { useEffect } from 'react';
+import { type ReactNode, useEffect } from 'react';
 
 import { focusNewField } from '../../components/Field.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
-import { tokens } from '../../theme/tokens.ts';
 import {
   type CompanionEdit,
   companionErrors,
@@ -16,7 +15,7 @@ import { useShownErrors } from '../addGuest/useShownErrors.ts';
 import { useArrival } from '../layerHooks.ts';
 import { PrivateNote } from './AddingGuestsFormCards.tsx';
 import { BarVerb, FormCard } from './AddingGuestsFormParts.tsx';
-import { Bar, DockedSheet, LayerBody } from './AddingGuestsLayer.tsx';
+import { Bar, DockedSheet, LayerBody, useFormFoot } from './AddingGuestsLayer.tsx';
 import { NeedsCard } from './AddingGuestsNeeds.tsx';
 import { Box, Labelled } from './AddingGuestsParts.tsx';
 import { Cards, RefusedNotice } from './AddingGuestsNotices.tsx';
@@ -25,12 +24,19 @@ import { useSpeech } from './AddingGuestsSpeech.tsx';
 const SHEET = 'demo.addingGuests.companion';
 
 /** One companion's own sheet over the form, which holds nothing of it until Done. */
-export function CompanionSheet({ form, edit }: { form: GuestForm; edit: CompanionEdit }) {
+export function CompanionSheet({
+  form,
+  edit,
+  ask,
+}: {
+  form: GuestForm;
+  edit: CompanionEdit;
+  ask: ReactNode;
+}) {
   const { t } = useSpeech();
   const tablet = useShellLayout() !== 'phone';
-  const covered = form.over != null;
   const isNew = edit.key == null;
-  const title = useArrival(covered || isNew);
+  const title = useArrival(ask != null || isNew);
   const marked = useShownErrors({});
   const name = marked.refs.fullName;
   const { fullName, companions } = form.draft;
@@ -58,7 +64,7 @@ export function CompanionSheet({ form, edit }: { form: GuestForm; edit: Companio
   }, [isNew, name]);
 
   return (
-    <DockedSheet covered={covered} onEscape={form.cancelCompanion} testID={SHEET}>
+    <DockedSheet onEscape={form.cancelCompanion} ask={ask} testID={SHEET}>
       <Bar
         title={formSays(t, 'companion')}
         titleRef={title}
@@ -76,7 +82,7 @@ export function CompanionSheet({ form, edit }: { form: GuestForm; edit: Companio
         testID={SHEET}
       />
       <RefusedNotice marked={marked} pinned testID={SHEET} />
-      <LayerBody foot={tokens.space5xl} testID={`${SHEET}.body`}>
+      <LayerBody foot={useFormFoot()} testID={`${SHEET}.body`}>
         <Cards>
           <RefusedNotice marked={marked} testID={SHEET} />
           <FormCard glyph="person" title={formSays(t, 'who')}>

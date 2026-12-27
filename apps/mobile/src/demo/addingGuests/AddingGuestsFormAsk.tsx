@@ -1,5 +1,6 @@
 import { backToField } from '../../components/backToField.ts';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { discardLine, formSays } from '../addGuest/guestFormWords.ts';
 import type { GuestForm } from '../addGuest/useGuestForm.ts';
 import { Ask } from './AddingGuestsAsk.tsx';
@@ -10,13 +11,16 @@ const ASK = 'demo.addingGuests.form.ask';
 /** What the form asks before it adds a name already on the list, loses what is typed, or leaves a save nobody has confirmed. */
 export function FormAsk({
   form,
+  over,
   onFrom,
 }: {
   form: GuestForm;
+  over: 'duplicate' | 'discard' | 'leaving' | 'companionDiscard';
   onFrom: (from: ScreenReaderTarget | null) => void;
 }) {
   const { t } = useSpeech();
-  const { over, draft, companion } = form;
+  const width = useShellLayout() === 'phone' ? 313 : 360;
+  const { draft, companion } = form;
   const name = draft.fullName.trim();
 
   if (over === 'duplicate')
@@ -38,6 +42,7 @@ export function FormAsk({
           onPress: form.addAnyway,
           testID: `${ASK}.anyway`,
         }}
+        width={width}
         testID={ASK}
       />
     );
@@ -48,23 +53,23 @@ export function FormAsk({
         line={formSays(t, 'leaveLine', { name })}
         keep={{ label: formSays(t, 'stay'), onPress: form.close, testID: `${ASK}.stay` }}
         other={{ label: formSays(t, 'leave'), onPress: form.leave, testID: `${ASK}.leave` }}
-        testID={ASK}
-      />
-    );
-  if (over === 'discard' || over === 'companionDiscard')
-    return (
-      <Ask
-        title={t('guestList.discardTitle')}
-        line={discardLine(t, over === 'discard' ? name : (companion?.first.name ?? ''))}
-        keep={{ label: t('guestList.keepEditing'), onPress: form.close, testID: `${ASK}.keep` }}
-        other={{
-          label: t('guestList.discard'),
-          onPress: over === 'discard' ? form.leave : form.dropCompanion,
-          testID: `${ASK}.discard`,
-        }}
+        width={width}
         testID={ASK}
       />
     );
 
-  return null;
+  return (
+    <Ask
+      title={t('guestList.discardTitle')}
+      line={discardLine(t, over === 'discard' ? name : (companion?.first.name ?? ''))}
+      keep={{ label: t('guestList.keepEditing'), onPress: form.close, testID: `${ASK}.keep` }}
+      other={{
+        label: t('guestList.discard'),
+        onPress: over === 'discard' ? form.leave : form.dropCompanion,
+        testID: `${ASK}.discard`,
+      }}
+      width={width}
+      testID={ASK}
+    />
+  );
 }
