@@ -33,3 +33,14 @@
   color: var(--colorInk);
   font: 500 20px/1.4 var(--fontFamily);
 }
+
+/* Privacy above a submit button (sc-23907): 44 high over the signed-out column's 24, its words the form's own gap from the fields and the button. */
+form > .link-button.form-privacy {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--spaceXs);
+  min-width: var(--sizeHit);
+  min-height: var(--sizeHit);
+  margin-block: calc(-1 * var(--spaceLg));
+}

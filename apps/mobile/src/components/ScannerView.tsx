@@ -56,6 +56,7 @@ import {
   UPRIGHT_HEAD_TOP,
   phoneStackedFinder,
   phoneWarningMost,
+  stackedFinder,
   uprightHeadMost,
 } from '../kit/scanLayout.ts';
 import { useServerNow } from '../kit/serverNow.ts';
@@ -645,7 +646,7 @@ function OfflineStrip({ words, fits }: { words: string; fits: boolean }) {
       <Text
         size={14.5}
         weight="semibold"
-        style={[fits ? styles.stripFits : styles.grow, styles.figures, styles.stripWords]}
+        style={[fits ? styles.fits : styles.grow, styles.figures, styles.stripWords]}
       >
         {words}
       </Text>
@@ -691,7 +692,9 @@ export function ScannerView({
   );
   const warning = refused.count > 0 && !door.unavailable ? <RefusedArrivals {...refused} /> : null;
   const { height } = useWindowDimensions();
-  const stacked = useAccessibilitySizes() && kind !== 'tabletPortrait';
+  const portrait = kind === 'tabletPortrait';
+  const stacked = useAccessibilitySizes();
+  const phoneStacked = stacked && kind === 'phone';
   const [stackedBottom, setStackedBottom] = useState(0);
   const [phoneRoom, setPhoneRoom] = useState(0);
   const [permission, requestPermission] = useCameraPermissions();
@@ -834,10 +837,10 @@ export function ScannerView({
       onSearch={onSearch}
     />
   );
+  const count =
+    countWords == null || noList ? null : <CountChip words={countWords} grows={stacked} />;
   const strip =
-    offlineWords == null ? null : (
-      <OfflineStrip words={offlineWords} fits={kind === 'tabletPortrait'} />
-    );
+    offlineWords == null ? null : <OfflineStrip words={offlineWords} fits={portrait && !stacked} />;
   const paused = panel != null;
   const camera =
     cameraOpen && !cameraOff ? (
@@ -858,8 +861,6 @@ export function ScannerView({
     back: t('checkIn.title'),
     onBack: door.unavailable ? null : onBack,
   };
-  const count =
-    countWords == null || noList ? null : <CountChip words={countWords} grows={stacked} />;
 
   if (kind === 'tabletLandscape') {
     const shownEvent = event == null ? null : sidebarCardOf(event, phase);
@@ -916,7 +917,6 @@ export function ScannerView({
     );
   }
 
-  const portrait = kind === 'tabletPortrait';
   const phoneFoot = Math.max(insets.bottom, tokens.spaceMd);
   return (
     <View
@@ -925,7 +925,7 @@ export function ScannerView({
     >
       {door.unavailable && <Stack.Screen options={{ gestureEnabled: false }} />}
       {camera}
-      {stacked ? (
+      {phoneStacked ? (
         <PhoneStackedTop
           {...names}
           count={count}
@@ -933,6 +933,14 @@ export function ScannerView({
           warning={panel == null ? warning : null}
           hint={cameraOpen && !paused ? <Hint words={pointAtCode} grows /> : null}
           onNamesBottom={setStackedBottom}
+        />
+      ) : stacked ? (
+        <StackedTop
+          {...names}
+          count={count}
+          strip={strip}
+          warning={panel == null ? warning : null}
+          onBottom={setStackedBottom}
         />
       ) : (
         <>
@@ -970,27 +978,28 @@ export function ScannerView({
         <View
           style={[
             styles.room,
-            stacked && [
-              styles.stackedRoom,
-              {
-                minHeight: PHONE_FINDER_LEAST + tokens.spaceMd + phoneFoot,
-                paddingBottom: phoneFoot,
-              },
-            ],
+            stacked && styles.stackedRoom,
+            phoneStacked && {
+              flexBasis: 0,
+              minHeight: PHONE_FINDER_LEAST + tokens.spaceMd + phoneFoot,
+              paddingBottom: phoneFoot,
+            },
           ]}
           onLayout={({ nativeEvent }) => setPhoneRoom(nativeEvent.layout.height)}
           pointerEvents="none"
         >
           <Viewfinder
             side={
-              stacked
+              phoneStacked
                 ? phoneStackedFinder(phoneRoom - tokens.spaceMd - phoneFoot)
-                : portrait
-                  ? UPRIGHT_FINDER
-                  : PHONE_FINDER
+                : stacked
+                  ? stackedFinder(height)
+                  : portrait
+                    ? UPRIGHT_FINDER
+                    : PHONE_FINDER
             }
           />
-          {!paused && !stacked && <Hint words={pointAtCode} />}
+          {!paused && !phoneStacked && <Hint words={pointAtCode} grows={stacked} />}
         </View>
       )}
       {panel != null && (
@@ -1041,7 +1050,7 @@ const CORNER = {
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
-  stripFits: { flexShrink: 1 },
+  fits: { flexShrink: 1 },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
   body: { lineHeight: 15 * 1.45 },
@@ -1059,7 +1068,7 @@ const styles = StyleSheet.create({
   warn: { alignSelf: 'stretch', flexGrow: 0 },
   warnWide: { width: 380, flexGrow: 0, flexShrink: 1 },
   undoUnder: { alignSelf: 'flex-start' },
-  stackedRoom: { flex: 0, flexGrow: 1, flexBasis: 0, paddingVertical: tokens.spaceMd },
+  stackedRoom: { flex: 0, flexGrow: 1, paddingVertical: tokens.spaceMd },
   room: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: FINDER_GAP },
   finder: { alignItems: 'center', justifyContent: 'center' },
   corner: { position: 'absolute', width: 42, height: 42, borderColor: tokens.colorInkOnDark },
