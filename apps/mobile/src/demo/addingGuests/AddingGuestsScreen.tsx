@@ -16,10 +16,12 @@ import { ChoosePeople, NumberSheet, PickerStandIn } from './AddingGuestsPicks.ts
 import { Review } from './AddingGuestsReview.tsx';
 import {
   type Batch,
+  type From,
   type Ledger,
   batchOf,
   judged,
   leaving,
+  leftFor,
   listedOf,
   readContacts,
   received,
@@ -71,6 +73,8 @@ function Adding({ state }: { state: StateKey }) {
   }));
   const [ledger, setLedger] = useState<Ledger>(() => savedBefore(start.added));
   const [at, setAt] = useState(start.at);
+  const [writing, setWriting] = useState(start.at === 'form');
+  const [from, setFrom] = useState<From>('list');
   const [picking, setPicking] = useState(start.picking || start.review?.over === 'picker');
   const [asking, setAsking] = useState(start.review?.over === 'leave');
   const [added, setAdded] = useState(() => ledger.get('before')?.length ?? null);
@@ -105,28 +109,39 @@ function Adding({ state }: { state: StateKey }) {
     setAdded(null);
     setPicking(true);
   };
+  const toReview = () => {
+    if (at !== 'review') setFrom(at === 'form' ? 'form' : 'list');
+    go('review');
+  };
   const picked = () => {
     setPicking(false);
     reviewing.openPicked(start.refused ? ONE_AT_A_TIME : SIX);
-    go('review');
+    toReview();
   };
   const paste = () => {
     reviewing.openPasted(PASTED_SIX);
-    go('review');
+    toReview();
   };
+  const write = () => {
+    setWriting(true);
+    go('form');
+  };
+  const toList = () => {
+    setWriting(false);
+    go('list');
+  };
+  const how = leaving(saving, all.length);
   const leave = () => {
     setAsking(false);
     reviewing.close();
-    go('list');
+    go(leftFor(how, from));
   };
   const askToLeave = () => {
-    const how = leaving(saving, all.length);
     if (how === 'wait') return;
     Keyboard.dismiss();
     if (how === 'close') leave();
     else setAsking(true);
   };
-  const how = leaving(saving, all.length);
   const numbers = all.find((one) => one.row.key === review?.numbersOf)?.row ?? null;
   const covered = picking || asking || numbers != null;
   const back = () => {
@@ -134,7 +149,7 @@ function Adding({ state }: { state: StateKey }) {
     else if (asking) setAsking(false);
     else if (numbers != null) reviewing.onNumbers(null);
     else if (at === 'review') askToLeave();
-    else go('list');
+    else toList();
   };
   useSystemBack(at !== 'list' || picking, back);
 
@@ -148,19 +163,20 @@ function Adding({ state }: { state: StateKey }) {
             start: list.start,
             guests,
             ways: {
-              [WORDS.add]: () => go('form'),
+              [WORDS.add]: write,
               [WORDS.fromContacts]: pick,
               [WORDS.paste]: paste,
             },
           }}
         />
       </View>
-      {at === 'form' && (
+      {writing && (
         <AddGuestForm
           refused={start.refused}
           covered={covered}
+          away={at !== 'form'}
           arrives={moved}
-          onCancel={() => go('list')}
+          onCancel={toList}
           onContacts={pick}
           onPaste={paste}
         />
@@ -169,10 +185,10 @@ function Adding({ state }: { state: StateKey }) {
         <ChoosePeople
           covered={covered}
           arrives={moved}
-          onCancel={() => go('list')}
+          onCancel={toList}
           onReview={(people) => {
             reviewing.openPicked(people);
-            go('review');
+            toReview();
           }}
         />
       )}

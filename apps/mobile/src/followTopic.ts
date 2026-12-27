@@ -45,7 +45,7 @@ function tellOpen(follower: TopicFollower, token: string): void {
 
 const lines = new Map<string, Line>();
 
-/** One Mercure topic, or several on one line, shared by every view following the same topics: Android holds 5 requests to a host at once, and a sixth line waits unsent, open to nobody (sc-106642). The subscriber token goes in a header, renewed before it lapses; a refusal or a dropped line connects again with a fresh one. False with no hub to follow. */
+/** One Mercure topic, or several on one line, shared by every view following the same topics (sc-106642). The subscriber token goes in a header, renewed before it lapses; a refusal or a dropped line connects again with a fresh one. False with no hub to follow. */
 export function followTopic(
   topic: string | readonly string[],
   follower: TopicFollower,

@@ -326,6 +326,14 @@ export function leaving(saving: Saving, rows: number): Leaving {
   return saving.at === 'review' && rows > 0 ? 'discard' : 'close';
 }
 
+/** Where a review was opened. */
+export type From = 'form' | 'list';
+
+/** Return to Guests, on a save nobody has confirmed, means the list; a discarded review goes back to where it was opened. */
+export function leftFor(leaving: Leaving, from: From): From {
+  return leaving === 'unconfirmed' ? 'list' : from;
+}
+
 export function madeFrom({ key, rows }: Batch): Guest[] {
   return rows.map((row, at) => ({
     id: `${key}.${at + 1}`,
