@@ -84,17 +84,31 @@ export function ScheduleOrNight({
 }) {
   const [params] = useSearchParams();
   const { key: visit } = useLocation();
-  const [finishedOn, setFinishedOn] = useState<string | null>(null);
+  const [keptOn, setKeptOn] = useState<string | null>(null);
   const now = useServerNow();
   const loadedAt = useLoadedAt(event);
   const phase = shownPhase(event, loadedAt, now);
 
-  // A Finished page whose event turns out to end later stays the Schedule, or a form open on it would be lost (sc-215890).
-  if (phase === 'finished' && finishedOn !== visit) setFinishedOn(visit);
+  const [was, setWas] = useState({ event, loadedAt, phase });
+
+  if (was.event !== event || was.phase !== phase) {
+    setWas({ event, loadedAt, phase });
+
+    // A colleague's change that sets the event happening keeps an open Schedule, or a form open on it would be lost (sc-215890). The start passing still opens Run of show, even when a read brings it before this page's clock ticks.
+    const startPassed = shownPhase(was.event, was.loadedAt, loadedAt) === 'happening_now';
+    if (
+      was.event !== event &&
+      was.event.id === event.id &&
+      was.phase !== 'happening_now' &&
+      phase === 'happening_now' &&
+      !startPassed
+    )
+      setKeptOn(visit);
+  }
 
   if (phase !== 'happening_now')
     return <ScheduleArea event={event} loadedAt={loadedAt} onReread={onReread} />;
-  if (params.get('view') === 'schedule' || finishedOn === visit)
+  if (params.get('view') === 'schedule' || keptOn === visit)
     return <ScheduleArea event={event} loadedAt={loadedAt} onReread={onReread} night />;
 
   return <NightArea event={event} />;

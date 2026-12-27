@@ -1293,6 +1293,43 @@ describe('Schedule links (sc-212706, sc-3896)', () => {
       },
     );
 
+    it.each([
+      ['resumes a paused event', { status: 'paused', phase: 'paused' }],
+      ['makes a draft live', { status: 'draft', phase: 'draft' }],
+    ])('keeps the open form when a colleague %s during its hours', async (_, before) => {
+      await opened(tagged(before, 1), FIRST_END - 60 * MINUTE);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Add item' })[0] as HTMLElement);
+      const title = screen.getByLabelText<HTMLInputElement>('Title');
+      fireEvent.change(title, { target: { value: 'Fireworks' } });
+
+      told = tagged(HAPPENING, 2);
+      await later(MINUTE);
+
+      expect(screen.getByRole('navigation', { name: 'Schedule or run of show' })).toBeDefined();
+      expect(heading().textContent).toContain('Schedule');
+      expect(screen.getByLabelText('Title')).toBe(title);
+      expect(title.value).toBe('Fireworks');
+    });
+
+    it.each([
+      ['on this page’s clock', false],
+      ['and a read brings it before this page’s clock ticks', true],
+    ])('still opens Run of show when the start passes %s', async (_, readFirst) => {
+      const start = Date.parse(EVENT.startsAt);
+      await opened(tagged({}, 1), start - 20_000);
+      await later(20_000);
+      expect(now).toBeGreaterThan(start);
+      expect(heading().textContent).toContain('Schedule');
+
+      if (readFirst) {
+        told = tagged(HAPPENING, 1);
+        act(() => void window.dispatchEvent(new Event('online')));
+      }
+      await later(15_000);
+
+      expect(heading().textContent).toContain('Run of show');
+    });
+
     it('takes a phase the server has moved on to at the same version', async () => {
       await opened(tagged({}, 1), Date.parse('2030-11-01T08:00:00Z'));
       expect(button()).not.toBeNull();
