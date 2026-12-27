@@ -233,14 +233,17 @@ export interface Speech {
 
 const made = new Map<Language, Speech>();
 
-/** An instance of its own, so that the demo can be read in a language the device is not in. */
+/** An instance of its own, so that the demo can be read in a language the device is not in. It holds English too: the sidebar beside the page asks it for its words in English. */
 export function speechIn(language: Language): Speech {
   const known = made.get(language);
   if (known != null) return known;
   const i18n = createInstance();
   void i18n.init({
     lng: language,
-    resources: { [language]: { translation: { ...APP[language], adding: STORY[language] } } },
+    resources: {
+      en: { translation: { ...en, adding: STORY.en } },
+      [language]: { translation: { ...APP[language], adding: STORY[language] } },
+    },
     interpolation: { escapeValue: false },
     initAsync: false,
   });

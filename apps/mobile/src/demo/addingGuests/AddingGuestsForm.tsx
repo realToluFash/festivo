@@ -426,7 +426,6 @@ function PrivateNote({ note, onNote }: { note: string; onNote: (typed: string) =
     <Card style={styles.formCard}>
       <FormHeading glyph="lock" title={t('guestNeeds.privateNote')} />
       <View style={styles.note}>
-        <Helper>{t('guestNeeds.noteHint')}</Helper>
         <View ref={box} {...watch}>
           <NoteBox
             value={note}
@@ -435,6 +434,7 @@ function PrivateNote({ note, onNote }: { note: string; onNote: (typed: string) =
             testID="demo.addingGuests.form.note"
           />
         </View>
+        <Helper>{t('guestNeeds.noteHint')}</Helper>
       </View>
     </Card>
   );

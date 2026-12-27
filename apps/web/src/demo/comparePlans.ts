@@ -145,6 +145,16 @@ export const LIMIT_ORDER: readonly LimitKey[] = [
 ];
 export { PLAN_FEATURE_ORDER as FEATURE_ORDER };
 
+/** In the catalogue and not built yet, so no buyer is shown them; each comes off this list with the story that ships it (sc-215001). */
+const NOT_BUILT: readonly Feature[] = ['branding', 'api'];
+
+function isShown(feature: Feature): boolean {
+  return !NOT_BUILT.includes(feature);
+}
+
+/** The features Pricing and Compare plans list. Support's overrides keep FEATURE_ORDER. */
+export const SHOWN_FEATURES: readonly Feature[] = PLAN_FEATURE_ORDER.filter(isShown);
+
 export type Catalogue = Readonly<Record<PlanKey, PlanTerms>>;
 
 export function catalogueOf(selfServe: boolean, fromLine = true): Catalogue {
@@ -221,7 +231,7 @@ export const ENTERPRISE_METER: Meter = {
 /** On Solo (sc-181851): four live events and one over Free's 100 people, so Downgrade has something to say. */
 export const SOLO_METER: Meter = { liveEvents: 4, overPeople: 1, seats: 3, settings: [] };
 
-/** On Agency (sc-181853): over Solo's 10 live events and 3 seats, with Branding set, so the move down to Solo has something to say. */
+/** On Agency (sc-181853): over Solo's 10 live events and 3 seats, so the move down to Solo has something to say. Branding is set too, and no line names it (sc-215001). */
 export const AGENCY_METER: Meter = {
   liveEvents: 12,
   overPeople: 1,
@@ -592,6 +602,7 @@ export function changesFor(
   const events = limitOf(target, 'liveEvents');
   const people = limitOf(target, 'peoplePerEvent');
   const seats = limitOf(target, 'seats');
+  const settings = meter.settings.filter(isShown);
   const lines: string[] = [];
 
   if (down) {
@@ -631,14 +642,16 @@ export function changesFor(
   lines.push(w.monthly(monthly(target), list(monthly(current), locale)));
 
   if (down) {
-    const off = meter.settings.filter((one) => includes(current, one) && !includes(target, one));
+    const off = settings.filter((one) => includes(current, one) && !includes(target, one));
     if (off.length > 0) {
       lines.push(w.settingsOff(w.names[current.key], off.map((one) => w.features[one]).join(', ')));
     }
   } else {
-    const back = meter.settings.filter((one) => includes(target, one) && !includes(current, one));
+    const back = settings.filter((one) => includes(target, one) && !includes(current, one));
     if (back.length > 0) lines.push(w.settingsBack(back.map((one) => w.features[one]).join(', ')));
-    const gained = target.features.filter((one) => !includes(current, one) && !back.includes(one));
+    const gained = target.features.filter(
+      (one) => isShown(one) && !includes(current, one) && !back.includes(one),
+    );
     if (gained.length > 0)
       lines.push(
         w.adds(
