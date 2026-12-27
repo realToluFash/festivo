@@ -169,7 +169,14 @@ vi.mock('./useEdgeSwipeBack.ts', () => ({
   useEdgeSwipeBack: () => ({ dragging: false, taking: false, shift: 0 }),
 }));
 vi.mock('./useSystemBack.ts', () => none('useSystemBack'));
-vi.mock('./GuestExport.tsx', () => none('ExportPanel', 'ExportSheet'));
+vi.mock('./GuestExport.tsx', () => ({
+  ...none('ExportPanel', 'ExportSheet'),
+  ExportButton: ({ measured = false, focusable = !measured }: Record<string, boolean>) =>
+    createElement('button', {
+      'data-testid': measured ? undefined : 'guests.export',
+      tabIndex: focusable ? 0 : -1,
+    }),
+}));
 vi.mock('./Glyph.tsx', () => none('Glyph'));
 vi.mock('./GuestDetails.tsx', () => none('GuestDetails'));
 vi.mock('./GuestRecord.tsx', () => none('GuestRecord'));
@@ -251,9 +258,7 @@ function Guests() {
         kind: shown.width > shown.height ? 'tabletLandscape' : 'tabletPortrait',
         titleRef: ref,
         refreshing: null,
-        exports:
-          top?.exports == null ? null : createElement('button', { 'data-testid': 'guests.export' }),
-        exportsWidest: null,
+        exports: top?.exports == null ? null : { onPress: top.exports, offline: false },
         onAdd: top?.add ?? null,
         held: top?.held ?? null,
         addRef: null,
@@ -403,14 +408,21 @@ describe('Assistant in Guests’ column on a tablet on its side (sc-200735)', ()
     },
   );
 
-  it('leaves the + out of the keyboard’s order until it is drawn (sc-213938)', async () => {
-    await open();
-    measured();
-    expect(at('guests.add').getAttribute('tabindex')).toBe('-1');
+  it('leaves Export and the + out of the keyboard’s order while they are held (sc-213938)', async () => {
+    const stops = () =>
+      ['guests.export', 'guests.add'].map((action) => at(action).getAttribute('tabindex'));
+    for (const { ends, says } of RESULTS) {
+      await open();
+      measured();
+      expect(stops()).toEqual(['-1', '-1']);
 
-    await act(async () => answer.arrives([guest]));
+      await act(async () => ends());
 
-    expect(at('guests.add').getAttribute('tabindex')).toBe('0');
+      expect(stops()).toEqual(says === 'guests.search' ? ['0', '0'] : ['-1', '-1']);
+
+      act(() => root.unmount());
+      root = createRoot(container);
+    }
   });
 
   it('holds the card, the search field and two-line rows ruled apart while loading, in the order the list brings them', async () => {

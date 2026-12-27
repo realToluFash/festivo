@@ -79,7 +79,6 @@ import { OutsideOverview } from './OutsideOverview.tsx';
 import { EDIT_PARTS } from './EventEdits.tsx';
 import { EventEditScreen } from './EventPartEdits.tsx';
 import { EventGuests, type GuestsTop } from './EventGuests.tsx';
-import { ExportButton } from './GuestExport.tsx';
 import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
@@ -647,25 +646,6 @@ export function EventScreen({
         {event.name}
       </Text>
     ) : undefined;
-  const exportGuests =
-    guests && guestsTop.exports != null ? (
-      <ExportButton
-        ref={guestsExport}
-        focusable={guestsTop.held == null}
-        kind={kind}
-        offline={guestsOffline.stale != null}
-        onPress={guestsTop.exports}
-      />
-    ) : null;
-  const exportWidest =
-    guests && guestsTop.exports != null ? (
-      <ExportButton
-        kind={kind}
-        offline={guestsOffline.stale != null}
-        onPress={guestsTop.exports}
-        measured
-      />
-    ) : null;
   const guestBack = guests ? guestsTop.back : null;
   const overviewBack = area === 'overview' && backs && top.frameBack != null && !bare;
   const besideBackRow = backRow({
@@ -814,8 +794,15 @@ export function EventScreen({
                     ? null
                     : refreshing
                 }
-                exports={exportGuests}
-                exportsWidest={exportWidest}
+                exports={
+                  guestsTop.exports == null
+                    ? null
+                    : {
+                        onPress: guestsTop.exports,
+                        offline: guestsOffline.stale != null,
+                        ref: guestsExport,
+                      }
+                }
                 onAdd={guestsTop.add ?? null}
                 held={guestsTop.held}
                 addRef={guestsAdd}
