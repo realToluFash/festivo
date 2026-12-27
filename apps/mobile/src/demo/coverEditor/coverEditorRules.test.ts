@@ -47,6 +47,7 @@ import {
   held,
   isDraft,
   keyed,
+  lineHeard,
   moved,
   opened,
   opensAtEnd,
@@ -702,6 +703,19 @@ describe('Use this photo and Save', () => {
     expect(went.saves).toBe(2);
     expect(went.saved.described).toBe(DESCRIBED);
     expect(went.line).toBeNull();
+  });
+
+  it('answers each failed save once, however often Crop photo opens after it', () => {
+    const failed = savedOnce(sent(picked(flowOf(sharedCard, { save: 2 }), 'card')));
+
+    expect(lineHeard(failed)).toBe(false);
+    expect(lineHeard(editorCancelled(adjusting(failed)))).toBe(true);
+    const again = sent(picked(failed, 'card'));
+
+    expect(again.line).toBe('notSaved');
+    expect(lineHeard(again)).toBe(true);
+    expect(lineHeard(savedOnce(again))).toBe(false);
+    expect(lineHeard(sent(picked(flowOf(sharedCard), 'card')))).toBe(false);
   });
 
   it('keeps the saved cover’s line for a replacement whose save fails', () => {

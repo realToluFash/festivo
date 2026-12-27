@@ -191,6 +191,7 @@ export function Notice({
   actions,
   wordsRef,
   answer,
+  quiet = false,
   testID,
 }: {
   kind: NoticeKind;
@@ -200,13 +201,15 @@ export function Notice({
   wordsRef?: Ref<ViewInstance> | undefined;
   /** What a press set for this notice to answer: a screen reader's focus goes to the words, which focus reads, in place of reading them out. */
   answer?: unknown;
+  /** Already heard, and only drawn again: it is not read out and takes no focus. */
+  quiet?: boolean;
   testID: string;
 }) {
   const { jewel, glyph } = NOTICE[kind];
   const [deep] = JEWELS[jewel];
   const said = title == null ? words : `${title}. ${words}`;
-  useReadOut(answer === undefined ? said : null, { interrupts: kind === 'fail' });
-  const { shown, read } = useFocusOnAnswer<TextHandle>(answer);
+  useReadOut(answer === undefined && !quiet ? said : null, { interrupts: kind === 'fail' });
+  const { shown, read } = useFocusOnAnswer<TextHandle>(quiet ? undefined : answer);
 
   return (
     <View

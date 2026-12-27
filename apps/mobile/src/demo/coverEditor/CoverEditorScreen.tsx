@@ -300,6 +300,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
             warning={guestWarning(flow)}
             broughtRef={brought}
             failed={notSaved(flow)}
+            noticed={flow.noticed}
             sight={sight}
           >
             <CoverPartBody

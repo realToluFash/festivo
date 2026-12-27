@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -47,6 +48,10 @@ function spanOf(place: ViewInstance | null, content: HostInstance): Promise<Span
   });
 }
 
+function startsAtTop(offset: RefObject<number>) {
+  offset.current = 0;
+}
+
 /** The part's own scroller on the boards' page colour. While `atEnd` it rests at its end, as boards 13, 22 and 27 are drawn. Each new `warning` brings it to Not saved yet and the sentence's first two lines, and `broughtRef` keeps the last one that did. */
 export function PartScroll({
   phone,
@@ -54,6 +59,7 @@ export function PartScroll({
   warning,
   broughtRef,
   failed,
+  noticed,
   sight,
   children,
 }: {
@@ -62,6 +68,8 @@ export function PartScroll({
   warning: string | null;
   broughtRef: RefObject<string | null>;
   failed: boolean;
+  /** Counts the saves that failed: each takes the page to its top, and ends any move to the sentence. */
+  noticed: number;
   sight: PartSight;
   children: ReactNode;
 }) {
@@ -70,12 +78,27 @@ export function PartScroll({
   const reduced = useReducedMotion();
   const scale = useTextScale();
   const foot = phone ? insets.bottom : 0;
+  // Reduce Motion is known only a moment after the page mounts, so a move under way reads these here: as dependencies they would cut it short.
+  const latest = useRef({ reduced, scale, foot, failed, atEnd });
   const sizes = useRef({ box: 0, content: 0 });
   const owed = useRef<{ glides: boolean; to: number | null } | null>(null);
   const open = useRef(false);
   const flashing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [end, setEnd] = useState(0);
   const [more, setMore] = useState(false);
+
+  useLayoutEffect(() => {
+    latest.current = { reduced, scale, foot, failed, atEnd };
+  });
+
+  useLayoutEffect(() => {
+    owed.current = null;
+  }, [noticed]);
+
+  // The focused screen's offset outlives this scroller, which a tablet rebuilds at its top as Crop photo closes.
+  useLayoutEffect(() => {
+    if (screen != null) startsAtTop(screen.offset);
+  }, [screen]);
 
   const look = useCallback(() => {
     const { box, content } = sizes.current;
@@ -102,6 +125,7 @@ export function PartScroll({
         spanOf(sight.sentence.current, within),
       ]);
       const { box, content } = sizes.current;
+      const { reduced, scale, foot } = latest.current;
       const owes = owed.current;
       if (owes == null || preview == null || mark == null || words == null || box === 0) return;
       const most = Math.max(0, content - box);
@@ -118,7 +142,7 @@ export function PartScroll({
       owes.to = to;
       view.scrollTo({ y: to, animated: owes.glides && !reduced && !screen.jumps.current });
     },
-    [screen, sight, scale, foot, reduced],
+    [screen, sight],
   );
 
   useEffect(() => {
@@ -133,6 +157,7 @@ export function PartScroll({
   useEffect(() => () => clearTimeout(flashing.current), []);
 
   useEffect(() => {
+    const { failed, atEnd } = latest.current;
     const glides = open.current;
     open.current = true;
     const brings = bringsWarning(warning, { brought: broughtRef.current, opens: !glides, failed });
@@ -145,7 +170,7 @@ export function PartScroll({
     const settles = setTimeout(() => void bring(true), SETTLED_MS);
 
     return () => clearTimeout(settles);
-  }, [warning, broughtRef, failed, atEnd, bring, flash]);
+  }, [warning, broughtRef, bring, flash]);
 
   const measured = (part: Partial<{ box: number; content: number }>) => {
     const before = sizes.current;

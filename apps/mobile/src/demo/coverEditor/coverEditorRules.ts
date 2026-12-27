@@ -378,6 +378,8 @@ export interface Flow {
   line: PartLine | null;
   saving: number | null;
   noticed: number;
+  /** The failed save last answered before Crop photo opened. */
+  heard: number;
   attempts: number;
   uploads: number;
   saves: number;
@@ -398,6 +400,7 @@ export function flowOf(saved: SavedCover, fails: Partial<Record<Step, number>> =
     line: null,
     saving: null,
     noticed: 0,
+    heard: 0,
     attempts: 0,
     uploads: 0,
     saves: 0,
@@ -423,6 +426,7 @@ export function picked(flow: Flow, photo: PhotoKey, opening = false): Flow {
   return {
     ...flow,
     line: flow.line === 'notOpened' ? null : flow.line,
+    heard: flow.noticed,
     editor: {
       photo,
       framing: FILLED,
@@ -446,6 +450,7 @@ export function adjusting(flow: Flow): Flow {
 
   return {
     ...flow,
+    heard: flow.noticed,
     editor: {
       photo: flow.pending.photo,
       framing,
@@ -607,6 +612,11 @@ export function bringsWarning(
 
 export function notSaved(flow: Flow): boolean {
   return flow.line === 'notSaved' || flow.line === 'notSavedFirst';
+}
+
+/** The red line answers its save once: a tablet draws it again as Crop photo closes, and there it leaves the page and a screen reader's focus alone. */
+export function lineHeard(flow: Flow): boolean {
+  return notSaved(flow) && flow.heard === flow.noticed;
 }
 
 export interface Span {

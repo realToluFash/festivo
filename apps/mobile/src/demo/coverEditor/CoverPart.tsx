@@ -19,6 +19,7 @@ import {
   type Flow,
   hasPhoto,
   isDraft,
+  lineHeard,
   saysWebsiteUnderChange,
   saysWhatGuestsLose,
   sharedWhole,
@@ -150,6 +151,7 @@ export function CoverPartBody({
           kind="fail"
           words={PART_LINE[flow.line]}
           answer={answer}
+          quiet={lineHeard(flow)}
           testID="demo.coverEditor.part.line"
         />
       )}
