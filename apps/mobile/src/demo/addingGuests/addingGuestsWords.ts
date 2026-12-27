@@ -199,6 +199,17 @@ const STORY = {
 
 export const STORY_WORDS = STORY;
 
+/** The single form's own words, which are sc-190516's: neither the story nor the catalogue has them in another language. */
+export const FORM_WORDS = {
+  who: 'Who',
+  contact: 'Contact',
+  add: 'Add',
+  paste: 'Paste',
+  nameHelp: 'A full name is enough. Adding a guest sends them nothing.',
+  allergiesFirst: 'Allergies show first on every list.',
+  showAll: (count: number) => `Show all ${count}`,
+} as const;
+
 const APP = { en, es, fr, pt } as const;
 
 export type Say = (key: string, values?: Record<string, unknown>) => string;

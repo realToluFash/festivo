@@ -201,13 +201,29 @@ export type RemoveSaid =
   | { kind: 'nameAndRow'; name: string; row: number }
   | { kind: 'row'; row: number };
 
-export function removeSaid(rows: readonly Row[], at: number): RemoveSaid {
+/** The names more than one row has, as they are compared. */
+export function sharedNames(rows: readonly Row[]): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const row of rows) {
+    const key = nameKey(row.name);
+    if (seen.has(key)) shared.add(key);
+    seen.add(key);
+  }
+
+  return shared;
+}
+
+export function removeSaid(
+  rows: readonly Row[],
+  at: number,
+  shared: ReadonlySet<string> = sharedNames(rows),
+): RemoveSaid {
   const name = rows[at]?.name.trim() ?? '';
   const key = nameKey(name);
   if (key === '') return { kind: 'row', row: at + 1 };
-  const shared = rows.some((row, other) => other !== at && nameKey(row.name) === key);
 
-  return shared ? { kind: 'nameAndRow', name, row: at + 1 } : { kind: 'name', name };
+  return shared.has(key) ? { kind: 'nameAndRow', name, row: at + 1 } : { kind: 'name', name };
 }
 
 export interface Visited {

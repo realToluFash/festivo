@@ -1,0 +1,525 @@
+import { callingCode, countryChoices } from '@soirely/domain';
+import { type ReactNode, type RefObject, useMemo, useRef } from 'react';
+import {
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  type TextInputInstance,
+  type TextInputProps,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+} from 'react-native';
+
+import { useFocusedFieldWatch } from '../../components/focusedField.ts';
+import { TextField } from '../../components/Field.tsx';
+import { ListPicker } from '../../components/ListPicker.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
+import { tokens } from '../../theme/tokens.ts';
+import { Helper, KitMark, type KitGlyph, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
+import { Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import type { Jewel } from '../overviewStages/overviewStagesTokens.ts';
+import { useSpeech } from './AddingGuestsSpeech.tsx';
+
+export const QUIET = '#D7D7DF';
+
+export function Card({
+  children,
+  wrong = false,
+  style,
+  testID,
+}: {
+  children: ReactNode;
+  wrong?: boolean;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}) {
+  return (
+    <View style={[styles.card, wrong && styles.cardWrong, style]} testID={testID}>
+      {children}
+    </View>
+  );
+}
+
+const BUTTON = {
+  main: { ink: tokens.colorInkOnDark },
+  tint: { ink: tokens.colorAccent },
+  off: { ink: tokens.colorInkSecondary },
+} as const;
+
+/** Grows and wraps with its words, where the kit's own button keeps one line. */
+export function WideButton({
+  label,
+  kind,
+  sending = false,
+  disabled = false,
+  glyph,
+  hugs = false,
+  onPress,
+  spoken = label,
+  testID,
+}: {
+  label: string;
+  kind: keyof typeof BUTTON;
+  sending?: boolean;
+  disabled?: boolean;
+  glyph?: KitGlyph;
+  hugs?: boolean;
+  onPress: () => void;
+  spoken?: string;
+  testID: string;
+}) {
+  const { ink } = BUTTON[kind];
+  const off = disabled || kind === 'off' || sending;
+  const mark = useMarkSize(18);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={off}
+      style={({ pressed }) => [
+        styles.button,
+        hugs && styles.buttonHugs,
+        kind === 'main' && jewelled('violet', 18),
+        kind === 'tint' && styles.buttonTint,
+        kind === 'off' && styles.buttonOff,
+        (sending || pressed) && styles.sending,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={spoken}
+      accessibilityState={{ disabled: off, busy: sending }}
+      testID={testID}
+    >
+      {glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.2} />}
+      <Words size={16} line={1.25} weight="semibold" ink={ink} style={styles.buttonWords}>
+        {label}
+      </Words>
+    </Pressable>
+  );
+}
+
+export function LinkButton({
+  label,
+  spoken = label,
+  onPress,
+  style,
+  testID,
+}: {
+  label: string;
+  spoken?: string;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [styles.link, style, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={spoken}
+      testID={testID}
+    >
+      <Words size={15} weight="semibold" ink={tokens.colorAccent}>
+        {label}
+      </Words>
+    </Pressable>
+  );
+}
+
+/** Drawn only: the row's heading says it. */
+export function StatePill({ jewel, words }: { jewel: Jewel; words: string }) {
+  const mark = useMarkSize(14);
+
+  return (
+    <View
+      style={[styles.statePill, jewelled(jewel, 4)]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Mark name="warn" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
+      <Words
+        size={13}
+        line={1.25}
+        weight="semibold"
+        ink={tokens.colorInkOnDark}
+        style={styles.shrink}
+      >
+        {words}
+      </Words>
+    </View>
+  );
+}
+
+export function Checkbox({
+  on,
+  label,
+  spoken,
+  locked = false,
+  onPress,
+  testID,
+}: {
+  on: boolean;
+  label: string;
+  spoken: string;
+  locked?: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={locked}
+      style={({ pressed }) => [styles.check, pressed && styles.pressed]}
+      accessibilityRole="checkbox"
+      accessibilityLabel={spoken}
+      accessibilityState={{ checked: on, disabled: locked }}
+      testID={testID}
+    >
+      <TickBox on={on} locked={locked} />
+      <Words
+        size={16}
+        weight="semibold"
+        ink={locked ? tokens.colorInkSecondary : tokens.colorInk}
+        style={styles.shrink}
+      >
+        {label}
+      </Words>
+    </Pressable>
+  );
+}
+
+export function TickBox({ on, locked = false }: { on: boolean; locked?: boolean }) {
+  const side = useMarkSize(22);
+
+  return (
+    <View
+      style={[
+        styles.tick,
+        { width: side, height: side },
+        on ? styles.tickOn : locked && styles.tickLocked,
+      ]}
+    >
+      {on && (
+        <KitMark
+          name="tick"
+          size={Math.round(side * 0.6)}
+          ink={tokens.colorInkOnDark}
+          weight={3.2}
+        />
+      )}
+    </View>
+  );
+}
+
+export function ErrorLine({ words }: { words: string }) {
+  const mark = useMarkSize(15);
+
+  return (
+    <View style={styles.error}>
+      <View style={styles.errorMark}>
+        <Mark name="warn" size={mark} ink={tokens.colorBrokenText} weight={2.4} />
+      </View>
+      <Words
+        size={13}
+        weight="semibold"
+        ink={tokens.colorBrokenText}
+        accessible
+        style={styles.shrink}
+      >
+        {words}
+      </Words>
+    </View>
+  );
+}
+
+export function Labelled({
+  label,
+  required = false,
+  error = null,
+  typed,
+  help,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  error?: string | null;
+  /** What the field holds: its line is read out once the typing stops. */
+  typed?: string;
+  help?: string | null;
+  children: ReactNode;
+}) {
+  const { t } = useSpeech();
+  const field = useRef<ViewInstance>(null);
+  const watch = useFocusedFieldWatch(field);
+  useReadOut(error, { quietAtMount: true, afterTyping: typed });
+
+  return (
+    <View ref={field} {...watch} style={styles.labelled}>
+      <View style={styles.labelRow}>
+        <Words size={15} weight="semibold" style={styles.shrink}>
+          {label}
+        </Words>
+        {required && (
+          <View style={styles.required}>
+            <Words size={12.5} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
+              {t('sso.requiredWord')}
+            </Words>
+          </View>
+        )}
+      </View>
+      {children}
+      {error != null && <ErrorLine words={error} />}
+      {help != null && <Helper>{help}</Helper>}
+    </View>
+  );
+}
+
+export function Box({
+  label,
+  required = false,
+  error = null,
+  fieldRef,
+  testID,
+  ...rest
+}: Pick<
+  TextInputProps,
+  'value' | 'onChangeText' | 'keyboardType' | 'autoCapitalize' | 'autoCorrect'
+> & {
+  label: string;
+  required?: boolean;
+  error?: string | null;
+  fieldRef?: RefObject<TextInputInstance | null>;
+  testID: string;
+}) {
+  const { t } = useSpeech();
+  const hint = [required ? t('sso.requiredWord') : null, error].filter((part) => part != null);
+
+  return (
+    <TextField
+      {...rest}
+      ref={fieldRef}
+      wrong={error != null}
+      returnKeyType="done"
+      accessibilityLabel={label}
+      {...(hint.length === 0 ? {} : { accessibilityHint: hint.join('. ') })}
+      style={[styles.box, error != null && styles.boxWrong]}
+      testID={testID}
+    />
+  );
+}
+
+/** The country's code beside the number, over it once the two no longer fit on one line. */
+export function NumberFields({
+  label,
+  country,
+  number,
+  error = null,
+  fieldRef,
+  onCountry,
+  onNumber,
+  testID,
+}: {
+  label: string;
+  country: string;
+  number: string;
+  error?: string | null;
+  fieldRef?: RefObject<TextInputInstance | null>;
+  onCountry: (code: string) => void;
+  onNumber: (typed: string) => void;
+  testID: string;
+}) {
+  const { t, language } = useSpeech();
+  const chevron = useMarkSize(17);
+  const choices = useMemo(() => dialled(language), [language]);
+
+  return (
+    <View style={styles.numberRow}>
+      <View style={[styles.country, error != null && styles.boxWrong]}>
+        <View
+          style={styles.countryDrawn}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Words size={17} line={1.2}>
+            {callingCode(country) ?? country}
+          </Words>
+          <Mark name="down" size={chevron} ink={tokens.colorInkSecondary} weight={2.2} />
+        </View>
+        {/* The app's own country list under the board's box; at no opacity iOS would neither press nor read it. */}
+        <View style={styles.countryPress}>
+          <ListPicker
+            label={t('verifyPhone.countryLabel')}
+            searchLabel={t('countryPicker.search')}
+            choices={choices}
+            value={country}
+            onChange={onCountry}
+            shown={callingCode(country) ?? country}
+            wrong={error != null}
+            line={error}
+            testID={`${testID}.country`}
+          />
+        </View>
+      </View>
+      <View style={styles.number}>
+        <Box
+          label={label}
+          value={number}
+          onChangeText={onNumber}
+          keyboardType="phone-pad"
+          error={error}
+          {...(fieldRef == null ? {} : { fieldRef })}
+          testID={`${testID}.number`}
+        />
+      </View>
+    </View>
+  );
+}
+
+function dialled(language: string) {
+  return countryChoices(language).flatMap(({ code, name }) => {
+    const dial = callingCode(code);
+
+    return dial == null ? [] : [{ code, name: `${dial} ${name}` }];
+  });
+}
+
+export function Round({
+  glyph,
+  label,
+  off,
+  onPress,
+  testID,
+}: {
+  glyph: 'plus' | 'minus';
+  label: string;
+  off: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={off}
+      style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: off }}
+      testID={testID}
+    >
+      <Mark
+        name={glyph}
+        size={19}
+        ink={off ? tokens.colorInkTertiary : tokens.colorAccent}
+        weight={2.2}
+      />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  pressed: { opacity: tokens.opacityPressed },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  card: {
+    borderWidth: 1,
+    borderColor: LOOK.hair,
+    borderRadius: LOOK.radiusCard,
+    backgroundColor: tokens.colorCard,
+    boxShadow: LOOK.raised,
+  },
+  cardWrong: { borderWidth: 1.5, borderColor: tokens.colorBroken },
+  button: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 20,
+    borderRadius: 24,
+  },
+  buttonHugs: { alignSelf: 'flex-start' },
+  buttonTint: { backgroundColor: tokens.colorAccentTint },
+  buttonOff: { backgroundColor: LOOK.soft },
+  sending: { opacity: 0.72 },
+  buttonWords: { flexShrink: 1, textAlign: 'center' },
+  link: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  statePill: {
+    minHeight: 24,
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingLeft: 7,
+    paddingRight: 9,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  check: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  tick: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: tokens.colorFieldBorder,
+    borderRadius: 6,
+    backgroundColor: tokens.colorCard,
+  },
+  tickOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccent },
+  tickLocked: { borderColor: '#C6C6D0' },
+  error: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, paddingTop: 1 },
+  errorMark: { paddingTop: 1 },
+  labelled: { gap: 6 },
+  labelRow: {
+    minHeight: 20,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: 8,
+    rowGap: 4,
+  },
+  required: {
+    minHeight: 22,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    borderRadius: 11,
+    backgroundColor: tokens.colorInset,
+  },
+  box: { minHeight: 48 },
+  boxWrong: { borderWidth: 1.5, borderColor: tokens.colorBroken },
+  numberRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  number: { flexGrow: 1, flexShrink: 1, flexBasis: 150 },
+  country: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingLeft: 12,
+    paddingRight: 8,
+    borderWidth: 1,
+    borderColor: tokens.colorFieldBorder,
+    borderRadius: tokens.radiusField,
+    backgroundColor: tokens.colorCard,
+  },
+  countryDrawn: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  countryPress: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    overflow: 'hidden',
+    opacity: 0.02,
+  },
+  round: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 22,
+    backgroundColor: tokens.colorAccentTint,
+  },
+});

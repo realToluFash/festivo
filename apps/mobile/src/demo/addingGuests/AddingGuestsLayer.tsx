@@ -1,0 +1,427 @@
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Animated,
+  KeyboardAvoidingView,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewStyle,
+  useWindowDimensions,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
+import { useKeysUp } from '../../components/keyboardWatch.ts';
+import {
+  SETTLED_MS,
+  ScreenScroll,
+  useBodyScreenScroll,
+  useWindowOrigin,
+} from '../../components/Screen.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { useShellLayout } from '../../components/settingsShell.ts';
+import type { TextHandle } from '../../components/Text.tsx';
+import { glide } from '../../motion.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { useSpeech } from './AddingGuestsSpeech.tsx';
+
+const ABOVE_ROW = 8;
+const DISMISS_PULL = 90;
+
+/** The sheets of an iPad: the review's column, and the form's, which takes two columns on its side. */
+const SHEET = {
+  review: { landscape: 600, portrait: 600, tallest: 1000 },
+  form: { landscape: 920, portrait: 600, tallest: 1070 },
+  picker: { landscape: 540, portrait: 540, tallest: 743 },
+} as const;
+export type SheetSize = keyof typeof SHEET;
+
+export interface BodyHandle {
+  toRow: (y: number, animated: boolean) => void;
+}
+
+/** To the title as a layer arrives, and back to it as what covered it goes. */
+export function useArrival(covered: boolean): RefObject<TextHandle | null> {
+  const title = useRef<TextHandle>(null);
+
+  useEffect(() => {
+    if (covered) return undefined;
+    const move = setTimeout(() => moveScreenReaderFocus(title.current), SETTLED_MS);
+
+    return () => clearTimeout(move);
+  }, [covered]);
+
+  return title;
+}
+
+function useRise(from: number): Animated.Value {
+  const reduced = useReducedMotion();
+  const [rise] = useState(() => new Animated.Value(reduced ? 0 : from));
+
+  useEffect(() => {
+    const run = glide(rise, 0, tokens.motionBase);
+    run.start();
+
+    return () => run.stop();
+  }, [rise]);
+
+  return rise;
+}
+
+export function hiddenBehind(covered: boolean) {
+  return {
+    accessibilityElementsHidden: covered,
+    importantForAccessibility: covered ? 'no-hide-descendants' : 'auto',
+  } as const;
+}
+
+interface BarProps {
+  title: string;
+  titleRef: RefObject<TextHandle | null>;
+  onCancel: () => void;
+  end?: ReactNode;
+  ruled?: boolean;
+  testID: string;
+}
+
+/** Both ends take the wider one's width, measured again when the text size changes. */
+export function Bar(props: BarProps) {
+  return <BarAtSize key={useTextScale()} {...props} />;
+}
+
+function BarAtSize({ title, titleRef, onCancel, end, ruled = false, testID }: BarProps) {
+  const { t } = useSpeech();
+  const stacked = useStacked();
+  const [side, setSide] = useState(0);
+  const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
+  const heading = (
+    <Words
+      ref={titleRef}
+      size={17}
+      weight="bold"
+      accessible
+      accessibilityRole="header"
+      style={styles.title}
+    >
+      {title}
+    </Words>
+  );
+
+  return (
+    <View style={[styles.bar, ruled && styles.barRuled]}>
+      <View style={styles.barRow}>
+        <View style={[styles.side, side > 0 && [styles.sideEven, { minWidth: side }]]}>
+          <Pressable
+            onPress={onCancel}
+            onLayout={(event) => wider(event.nativeEvent.layout.width)}
+            style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('guestList.cancel')}
+            testID={`${testID}.cancel`}
+          >
+            <Words size={17} ink={tokens.colorAccent}>
+              {t('guestList.cancel')}
+            </Words>
+          </Pressable>
+        </View>
+        {!stacked && heading}
+        <View
+          style={[styles.side, styles.sideEnd, side > 0 && [styles.sideEven, { minWidth: side }]]}
+        >
+          <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>{end}</View>
+        </View>
+      </View>
+      {stacked && heading}
+    </View>
+  );
+}
+
+/** A body that keeps the field being typed in above the keys, as the app's own forms do. */
+export function LayerBody({
+  handle,
+  foot,
+  onTouched,
+  children,
+  testID,
+}: {
+  handle?: RefObject<BodyHandle | null>;
+  foot: number;
+  onTouched?: () => void;
+  children: ReactNode;
+  testID?: string;
+}) {
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const windowOrigin = useWindowOrigin();
+  const origin = useRef(windowOrigin);
+  const screenScroll = useBodyScreenScroll(scroll, offset, origin);
+  const sight = useFocusedFieldInSight(scroll, offset, origin, screenScroll.answeringNow);
+  const { hold } = sight;
+
+  useEffect(() => {
+    origin.current = windowOrigin;
+  }, [windowOrigin]);
+
+  useImperativeHandle(
+    handle,
+    () => ({
+      toRow: (y, animated) => {
+        hold();
+        scroll.current?.scrollTo({ y: Math.max(0, y - ABOVE_ROW), animated });
+      },
+    }),
+    [hold],
+  );
+
+  return (
+    <ScrollView
+      ref={scroll}
+      style={styles.fill}
+      contentContainerStyle={[styles.body, { paddingBottom: foot }]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      scrollEventThrottle={16}
+      onLayout={() => {
+        sight.resized();
+        screenScroll.resized.forEach((follow) => follow());
+      }}
+      onScroll={(event) => {
+        offset.current = event.nativeEvent.contentOffset.y;
+        sight.scrolled();
+        screenScroll.scrolled.forEach((landed) => landed(offset.current));
+      }}
+      onTouchStart={() => {
+        onTouched?.();
+        sight.touched(true);
+      }}
+      onTouchEnd={() => sight.touched(false)}
+      onTouchCancel={() => sight.touched(false)}
+      onScrollBeginDrag={() => sight.dragged(true)}
+      onScrollEndDrag={() => sight.dragged(false)}
+      onMomentumScrollBegin={() => sight.glided(true)}
+      onMomentumScrollEnd={() => sight.glided(false)}
+      testID={testID}
+    >
+      <ScreenScroll.Provider value={screenScroll}>{children}</ScreenScroll.Provider>
+    </ScrollView>
+  );
+}
+
+/** What stays under the body and rises with the keys, which leave no room for the body's end to fade over a field's own error. */
+export function Foot({ children }: { children: ReactNode }) {
+  const phone = useShellLayout() === 'phone';
+  const insets = useSafeAreaInsets();
+  const keysUp = useKeysUp();
+  const under = keysUp
+    ? tokens.spaceLg
+    : phone
+      ? Math.max(insets.bottom - tokens.spaceXs, tokens.spaceXl)
+      : tokens.spaceXxl;
+
+  return (
+    <View style={[styles.foot, { paddingBottom: under }]}>
+      {!keysUp && <View style={styles.fade} pointerEvents="none" />}
+      {children}
+    </View>
+  );
+}
+
+/** A whole screen on a phone and a centred sheet on an iPad, laid over the page it was opened from. */
+export function Layer({
+  size,
+  covered,
+  arrives,
+  onEscape,
+  children,
+  testID,
+}: {
+  size: SheetSize;
+  covered: boolean;
+  /** Opened by a press, and not what the link opened. */
+  arrives: boolean;
+  onEscape: () => void;
+  children: ReactNode;
+  testID: string;
+}) {
+  const layout = useShellLayout();
+  const phone = layout === 'phone';
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const keysUp = useKeysUp();
+  const { landscape, portrait, tallest } = SHEET[size];
+  const room = height - 2 * EDGE;
+  const rise = useRise(!arrives ? 0 : phone ? height : tokens.motionRise);
+  const sheet: ViewStyle = {
+    width: layout === 'landscape' ? landscape : portrait,
+    height: Math.min(tallest, room),
+  };
+
+  return (
+    <View style={[StyleSheet.absoluteFill, !phone && styles.scrim]} {...hiddenBehind(covered)}>
+      <KeyboardAvoidingView
+        style={[
+          styles.fill,
+          !phone && [styles.centred, { paddingTop: keysUp ? insets.top + tokens.spaceSm : 0 }],
+        ]}
+        behavior="padding"
+      >
+        <Animated.View
+          style={[
+            styles.page,
+            phone ? [styles.fill, { paddingTop: insets.top }] : [styles.sheet, sheet],
+            { transform: [{ translateY: rise }] },
+          ]}
+          accessibilityViewIsModal
+          onAccessibilityEscape={onEscape}
+          testID={testID}
+        >
+          {children}
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+const EDGE = 37;
+
+/** From the foot of a phone, over the review and closed by a swipe; centred on an iPad. */
+export function SmallSheet({
+  title,
+  onClose,
+  children,
+  testID,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  testID: string;
+}) {
+  const phone = useShellLayout() === 'phone';
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const titleRef = useArrival(false);
+  const rise = useRise(phone ? height / 2 : tokens.motionRise);
+  const pull = usePullToClose(rise, onClose);
+
+  return (
+    <View
+      style={[StyleSheet.absoluteFill, styles.scrim, phone ? styles.docked : styles.centred]}
+      testID={testID}
+    >
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={onClose}
+        accessible={false}
+        testID={`${testID}.outside`}
+      />
+      <Animated.View
+        style={[
+          styles.page,
+          phone
+            ? [styles.small, { maxHeight: height - insets.top - EDGE }]
+            : [styles.sheet, styles.smallWide],
+          { transform: [{ translateY: rise }] },
+        ]}
+        accessibilityViewIsModal
+        onAccessibilityEscape={onClose}
+      >
+        <View {...(phone ? pull : {})}>
+          {phone && <View style={styles.handle} />}
+          <Bar title={title} titleRef={titleRef} onCancel={onClose} testID={testID} />
+        </View>
+        <ScrollView
+          style={styles.shrink}
+          bounces={false}
+          contentContainerStyle={{
+            paddingBottom: phone ? insets.bottom + tokens.spaceMd : tokens.spaceXxl,
+          }}
+        >
+          {children}
+        </ScrollView>
+      </Animated.View>
+    </View>
+  );
+}
+
+function usePullToClose(rise: Animated.Value, onClose: () => void) {
+  const pull = useMemo(() => {
+    const settle = () => glide(rise, 0, tokens.motionBase).start();
+
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, { dx, dy }) => dy > ABOVE_ROW && dy > Math.abs(dx),
+      onPanResponderMove: (_, { dy }) => rise.setValue(Math.max(0, dy)),
+      onPanResponderRelease: (_, { dy, vy }) => {
+        if (dy > DISMISS_PULL || vy > 1) onClose();
+        else settle();
+      },
+      onPanResponderTerminate: settle,
+    });
+  }, [rise, onClose]);
+
+  return pull.panHandlers;
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  shrink: { flexGrow: 0, flexShrink: 1 },
+  page: { backgroundColor: LOOK.page },
+  scrim: { backgroundColor: tokens.scrimDialog },
+  centred: { alignItems: 'center', justifyContent: 'center' },
+  docked: { justifyContent: 'flex-end' },
+  sheet: {
+    maxWidth: '92%',
+    maxHeight: '100%',
+    overflow: 'hidden',
+    borderRadius: LOOK.radiusLayer,
+    boxShadow: LOOK.layer,
+  },
+  small: { overflow: 'hidden', borderTopLeftRadius: 30, borderTopRightRadius: 30 },
+  smallWide: { width: 440, maxHeight: '86%' },
+  handle: {
+    alignSelf: 'center',
+    width: 36,
+    height: 5,
+    marginTop: 8,
+    borderRadius: 3,
+    backgroundColor: '#D7D7DF',
+  },
+  bar: { paddingHorizontal: 20 },
+  barRuled: { borderBottomWidth: 1, borderBottomColor: tokens.colorNeutralFill },
+  barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  side: { flexGrow: 1, flexShrink: 0, alignItems: 'flex-start' },
+  sideEven: { flexBasis: 0 },
+  sideEnd: { alignItems: 'flex-end' },
+  title: { flexShrink: 1, textAlign: 'center' },
+  cancel: { minHeight: 44, justifyContent: 'center' },
+  pressed: { opacity: tokens.opacityPressed },
+  body: { paddingTop: 8, paddingHorizontal: 20 },
+  foot: {
+    paddingTop: 12,
+    paddingHorizontal: 20,
+    borderTopWidth: 1,
+    borderTopColor: '#E3E3EA',
+    backgroundColor: LOOK.page,
+  },
+  fade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: -25,
+    height: 24,
+    backgroundImage: 'linear-gradient(180deg, rgba(244,244,247,0) 0%, #F4F4F7 100%)',
+  },
+});
