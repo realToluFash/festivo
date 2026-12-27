@@ -67,6 +67,20 @@ describe('the heights the guest list is laid out by', () => {
     expect(heights.layout(ROWS, 4).length).toBe(82.5);
   });
 
+  it('ends on the new heights when they come before the new text size, once the drawn rows report again', () => {
+    const heights = rowHeightsOf(0);
+    const drawn = (first: number, second: number, scale: number) => {
+      heights.measured(ROWS[1]!, first, 390, scale);
+      heights.measured(ROWS[3]!, second, 390, scale);
+    };
+    drawn(65, 90, 1);
+    drawn(82, 120, 1);
+    drawn(82, 120, 1.35);
+
+    expect(topsOf(heights)).toEqual([0, 60, 142, 202, 322]);
+    expect(heights.layout(ROWS, 4).length).toBe(82);
+  });
+
   it('keeps an opened row apart from the same row closed', () => {
     const heights = rowHeightsOf(0);
     heights.measured(ROWS[2]!, 63, 390, 1);

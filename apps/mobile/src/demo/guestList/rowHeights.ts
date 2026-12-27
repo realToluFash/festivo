@@ -29,7 +29,7 @@ export interface RowHeights {
   layout: (rows: readonly Shaped[], index: number) => RowLayout;
 }
 
-/** The heights a long list is laid out by, from `top`. Left to itself, React Native guesses the rows it has not drawn from an average that moves with each row, and drawing one at the edge can move it out of reach again, without end (sc-190518). Here a row is measured once, and what is guessed for a shape does not change after its first row. */
+/** The heights a long list is laid out by, from `top`. Left to itself, React Native guesses the rows it has not drawn from an average that moves with each row, and drawing one at the edge can move it out of reach again, without end (sc-190518). Here a row is measured once, and what is guessed for a shape does not change after its first row. iOS can lay the rows out at a new text size before the list hears of it, so the lists key each measured row on the scale: it is drawn anew and reports again. */
 export function rowHeightsOf(top: number): RowHeights {
   const known = new Map<string, number>();
   const typical = new Map<string, number>();

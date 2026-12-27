@@ -933,6 +933,7 @@ export function PhoneList({
           getItemLayout={(_, index) => heights.layout(items, index)}
           renderItem={({ item }) => (
             <Drawn
+              key={scale}
               section={item.section}
               count={drawn.count}
               onLayout={({ nativeEvent: { layout } }) =>

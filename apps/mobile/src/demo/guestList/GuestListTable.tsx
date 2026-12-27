@@ -488,6 +488,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
         getItemLayout={(_: unknown, index: number) => heights.layout(shaped, index)}
         renderItem={({ item, index }: { item: Found; index: number }) => (
           <View
+            key={scale}
             onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) => {
               const row = shaped[index];
               if (row != null) heights.measured(row, layout.height, layout.width, scale);
