@@ -233,7 +233,7 @@ export function Pill({
                 grown.room(width);
                 grownBusy.room(width);
               }
-              onWidth?.(width);
+              if (!holds || full || held.width != null) onWidth?.(width);
             }
           : undefined
       }

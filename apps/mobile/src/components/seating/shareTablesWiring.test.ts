@@ -36,7 +36,10 @@ describe('Share tables with guests in Seating (sc-209020)', () => {
   });
 
   it('keeps Check status on offline, with Share and Stop off', () => {
-    const check = card.slice(card.indexOf('const check ='), card.indexOf('return (\n    <View'));
+    const check = card.slice(
+      card.indexOf('const checkStatus ='),
+      card.indexOf('return (\n    <View'),
+    );
 
     expect(check).not.toContain('offline');
     expect(card).toContain("kind={offline || !known ? 'off' : on ? 'secondary' : 'primary'}");

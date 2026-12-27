@@ -18,6 +18,7 @@ const native = vi.hoisted(() => ({
   fontScale: 1,
   faceHeight: 20,
   styles: {} as Record<string, Record<string, unknown>>,
+  cards: [] as unknown[],
 }));
 
 const CHAR = 8;
@@ -41,6 +42,7 @@ vi.mock('react-native', () => {
     View: function View(props: Drawn) {
       const card = props.testID === 'seating.share';
       if (props.testID != null) native.styles[props.testID] = flat(props.style);
+      if (card) native.cards.push(flat(props.style).flexDirection);
       useLaid(props, card ? native.card : 0, native.faceHeight);
       return <div data-testid={props.testID}>{props.children}</div>;
     },
@@ -94,7 +96,7 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(native, { card: 700, fontScale: 1, faceHeight: 20, styles: {} });
+  Object.assign(native, { card: 700, fontScale: 1, faceHeight: 20, styles: {}, cards: [] });
   root = createRoot(document.body.appendChild(document.createElement('div')));
 });
 
@@ -165,6 +167,31 @@ it('lets the measured room alone decide at the accessibility text sizes while un
   native.card = 5000;
   expect(draw('unsure', 'upright').beside).toBe(true);
   expect(draw('known', 'upright').beside).toBe(false);
+});
+
+it.each<[string, number, number, unknown]>([
+  ['below at 200%', 3, 500, undefined],
+  ['below where the title does not fit', 1, 500, undefined],
+  ['beside where it does', 1, 700, 'row'],
+])(
+  'settles %s before the answer is lost, never drawing the other first',
+  (_, scale, card, flow) => {
+    native.fontScale = scale;
+    native.card = card;
+    draw('known', 'upright');
+    native.cards = [];
+    draw('unsure', 'upright');
+
+    expect(new Set(native.cards)).toEqual(new Set([flow]));
+  },
+);
+
+it('opens unconfirmed in the confirmed arrangement until its widths are in', () => {
+  native.fontScale = 3;
+  native.card = 500;
+  draw('unsure', 'upright');
+
+  expect(new Set(native.cards)).toEqual(new Set([undefined]));
 });
 
 it('leaves a confirmed state beside its action where the unconfirmed title would not fit', () => {

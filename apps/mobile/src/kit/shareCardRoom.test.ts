@@ -12,9 +12,9 @@ it('puts the actions beside a title that keeps one line, and below once it is a 
   expect(unsureBeside({ ...wide, room: needs - 1 })).toBe(false);
 });
 
-it('waits for every width before it moves the actions', () => {
+it('says nothing until every width is measured', () => {
   for (const missing of ['room', 'title', 'act', 'check'] as const)
-    expect(unsureBeside({ ...wide, room: 10, [missing]: 0 })).toBe(true);
+    expect(unsureBeside({ ...wide, room: 10, [missing]: 0 })).toBeNull();
 });
 
 it('holds the wider face, counting the turning mark and its gap', () => {
