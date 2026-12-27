@@ -24,6 +24,10 @@ describe('an iPad turned keeps what is open, and the place in the page', () => {
     );
   });
 
+  it('gives a sheet the height of its words in an upright dialog, which has none of its own', () => {
+    expect(read('AutomaticSheet.tsx')).toContain("hugs={!tall || layout === 'portrait'}");
+  });
+
   it('draws the timeline once, over the list on a phone and beside it on an iPad', () => {
     expect(screen.match(/<Timeline\b/gu)).toHaveLength(1);
   });
