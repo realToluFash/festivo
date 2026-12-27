@@ -1,0 +1,12 @@
+# sc-89255: answers Leave them out; the question closes and the sheet stays.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: menu.override.another
+- extendedWaitUntil:
+    notVisible:
+      id: menu.override
+    timeout: 10000
+- assertVisible:
+    id: menu.who.save
+- takeScreenshot: left-out

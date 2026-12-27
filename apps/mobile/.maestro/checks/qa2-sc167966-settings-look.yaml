@@ -1,0 +1,14 @@
+# sc-167966: the app's Settings scrolled to its foot, Terms · Privacy under Sign out.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- scrollUntilVisible:
+    element:
+      id: 'legal.privacy'
+    direction: DOWN
+    timeout: 30000
+- swipe:
+    direction: UP
+- assertVisible:
+    id: 'legal.terms'
+- takeScreenshot: settings-legal

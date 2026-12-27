@@ -1,0 +1,13 @@
+# sc-107962: the app's Design demo, the iPhone bell's screen at size=ax5&lang=es (LANDSCAPE_LEFT), top and foot. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/demo/bell-size?size=ax5&lang=es
+- extendedWaitUntil: { visible: { id: 'demo.bellSize.phone' }, timeout: 20000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: demo
+- scrollUntilVisible:
+    { element: { text: 'Text size' }, direction: DOWN, timeout: 30000, optional: true }
+- takeScreenshot: foot
+- setOrientation: PORTRAIT

@@ -1,0 +1,28 @@
+# sc-124902: the waiter's Next tab of ${EV}, top then each screen further down. Needs ${METRO_URL} and ${EV} with the Next tab loaded (a tray in hand and a next tray).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.next'
+- extendedWaitUntil:
+    visible:
+      id: 'next.list'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: next-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: next-2
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: next-3
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: next-4
