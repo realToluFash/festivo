@@ -71,6 +71,7 @@ export function GuestHostMessages(props: GuestHostMessagesProps) {
 function GuestMessageHistory({ page, hosts, token }: GuestHostMessagesProps) {
   const { t } = useTranslation();
   const [sent, setSent] = useState<GuestPageSentMessage[]>([]);
+  const [holdsWords, setHoldsWords] = useState(false);
   const locale = dateLocale();
   const zone = readerZone() ?? page.event.timeZone;
   const day = new Intl.DateTimeFormat(locale, {
@@ -97,6 +98,7 @@ function GuestMessageHistory({ page, hosts, token }: GuestHostMessagesProps) {
     })),
   ]);
   const canWrite = token != null && page.canWrite !== false;
+  const showsBox = token != null && (canWrite || holdsWords);
   const shownIds = entries.flatMap((entry) => ('host' in entry ? [entry.id] : [])).join(' ');
   useEffect(() => {
     if (token == null || shownIds === '') return;
@@ -128,7 +130,7 @@ function GuestMessageHistory({ page, hosts, token }: GuestHostMessagesProps) {
       document.removeEventListener('visibilitychange', record);
     };
   }, [token, shownIds]);
-  if (entries.length === 0 && !canWrite) return null;
+  if (entries.length === 0 && !showsBox) return null;
 
   function textOf(message: GuestPageHostMessage): string {
     if (message.kind !== 'message' && message.kind !== 'answer') return message.text;
@@ -182,9 +184,11 @@ function GuestMessageHistory({ page, hosts, token }: GuestHostMessagesProps) {
           />
         );
       })}
-      {canWrite && (
+      {showsBox && (
         <WriteToHosts
           token={token}
+          canSend={canWrite}
+          onHoldsWords={setHoldsWords}
           hosts={hosts}
           zone={zone}
           onSent={({ id, text, at }) =>
@@ -198,11 +202,15 @@ function GuestMessageHistory({ page, hosts, token }: GuestHostMessagesProps) {
 
 function WriteToHosts({
   token,
+  canSend,
+  onHoldsWords,
   hosts,
   zone,
   onSent,
 }: {
   token: string;
+  canSend: boolean;
+  onHoldsWords: (holds: boolean) => void;
   hosts: string;
   zone: string;
   onSent: (message: Omit<GuestPageSentMessage, 'id'> & { id: string | undefined }) => void;
@@ -214,6 +222,8 @@ function WriteToHosts({
   const [failure, setFailure] = useState<string>();
   const [sending, setSending] = useState<string>();
   const sendingNow = useRef(false);
+  const holdsWords = draft !== '' || sending != null;
+  useEffect(() => onHoldsWords(holdsWords), [holdsWords, onHoldsWords]);
   const day = new Intl.DateTimeFormat(locale, {
     timeZone: zone,
     weekday: 'short',
@@ -223,7 +233,7 @@ function WriteToHosts({
 
   async function send() {
     const body = draft.trim();
-    if (sendingNow.current || body === '') return;
+    if (!canSend || sendingNow.current || body === '') return;
     if (codePoints(draft) > GUEST_PAGE_MESSAGE_MAXIMUM) {
       setTried(true);
       document.getElementById('gp-box')?.focus();
@@ -277,6 +287,7 @@ function WriteToHosts({
         tried={tried}
         failure={failure}
         busy={sending != null}
+        canSend={canSend}
         words={{
           writeTo: t('guest.writeToHosts', { hosts }),
           sendMessage: t('guest.sendMessage'),
