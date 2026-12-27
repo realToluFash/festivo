@@ -134,7 +134,7 @@ function Row({
     <View>
       {!first && <Hairline />}
       <View style={[styles.row, stacked && styles.rowStacked]}>
-        <View style={[styles.words, !stacked && styles.grow]}>
+        <View style={[styles.words, stacked ? styles.wide : styles.grow]}>
           <Words size={17}>{name}</Words>
           {lines.map(({ words, short }) => (
             <View key={words} style={styles.line}>
@@ -207,6 +207,7 @@ const styles = StyleSheet.create({
   },
   rowStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
   words: { gap: 1 },
+  wide: { alignSelf: 'stretch' },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
   whenLive: {
     flexDirection: 'row',
