@@ -10,6 +10,7 @@ import { dateLocale, showLanguage } from '../../i18n/index.ts';
 import { useHubTopics } from '../app/events/useHubTopics.ts';
 import { AsOf, LinkGone } from '../cue/CuePage.tsx';
 import { cueLanguage } from '../cue/cuePage.ts';
+import { useOfflineFace } from '../cue/useOfflineFace.ts';
 import { screenTime } from '../screen/roomScreen.ts';
 import { useLinkAnswer } from '../screen/useLinkAnswer.ts';
 import { crewDayName, crewTime, underTitle } from './crew.ts';
@@ -35,6 +36,7 @@ function CrewLive({ token }: { token: string }) {
   );
   const { load, ask } = useLinkAnswer(fetchPage, prepare, neverOver);
   const shown = load.kind === 'shown' && load.answer.kind === 'order' ? load.answer : null;
+  useOfflineFace();
 
   useEffect(() => () => void showLanguage(null), []);
 
