@@ -29,6 +29,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { hiddenBehind, TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { keptPlace } from './keptPlace.ts';
 
 export const SHEET_TOP = 6;
 
@@ -48,14 +49,14 @@ function sameSpot(one: Spot | null, other: Spot): boolean {
   );
 }
 
-/** Where a view stands in the page, asked again as the page is laid out anew and once a turn has settled. */
+/** Where a view stands in the page, asked again as the page is laid out anew and once a turn or another text size has settled. */
 export function useSpot(
   root: RefObject<ViewInstance | null>,
   view: RefObject<ViewInstance | null>,
   under?: RefObject<ViewInstance | null>,
 ): Spot | null {
   const [spot, setSpot] = useState<Spot | null>(null);
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
 
   useLayoutEffect(() => {
     const ask = () =>
@@ -74,7 +75,7 @@ export function useSpot(
     const settled = setTimeout(ask, TURNED_MS);
 
     return () => clearTimeout(settled);
-  }, [root, view, under, width, height]);
+  }, [root, view, under, width, height, fontScale]);
 
   return spot;
 }
@@ -103,6 +104,10 @@ export interface BodyHandle {
   toEnd: () => void;
   /** Scrolls no further than it takes to have all of `view` in sight, clear of the fade. */
   show: (view: ViewInstance | null) => void;
+  /** Scrolls until `view` ends just over the body's end, whatever is in sight already. */
+  endAt: (view: ViewInstance | null, glides: boolean) => void;
+  keepPlace: () => void;
+  backToPlace: () => void;
 }
 
 /** iOS's own scroll bar goes a second after it shows, and here the way on may be out of sight with nothing cut off above it. */
@@ -141,6 +146,7 @@ export function LayerBody({
   startsAtEnd = false,
   shows = false,
   onMore,
+  onSized,
   children,
   testID,
 }: {
@@ -150,6 +156,7 @@ export function LayerBody({
   startsAtEnd?: boolean;
   shows?: boolean;
   onMore?: (more: boolean) => void;
+  onSized?: (room: number, content: number) => void;
   children: ReactNode;
   testID?: string;
 }) {
@@ -159,6 +166,7 @@ export function LayerBody({
   const seen = useRef({ content: 0, room: 0, more: false });
   const [bar, setBar] = useState({ top: 0, room: 0, content: 0 });
   const [down] = useState(() => new Animated.Value(0));
+  const [place] = useState(keptPlace);
   const look = () => {
     const { content, room, more } = seen.current;
     const now = room > 0 && content - body.offset.current - room > blank;
@@ -169,6 +177,7 @@ export function LayerBody({
   const body = useLayerScroll(scroll, {
     onTouched: () => {
       toEnd.current = false;
+      place.touched();
     },
     onScrolled: (y) => {
       down.setValue(y);
@@ -178,6 +187,21 @@ export function LayerBody({
 
   useImperativeHandle(handle, () => ({
     toEnd: () => scroll.current?.scrollToEnd({ animated: true }),
+    keepPlace: () => place.keep(body.offset.current),
+    backToPlace: () => place.goBack((y) => scroll.current?.scrollTo({ y, animated: false })),
+    endAt: (view, glides) => {
+      toEnd.current = false;
+      const all = scroll.current as unknown as ViewInstance | null;
+      all?.measureInWindow((_x, top, _wide, room) => {
+        view?.measureInWindow((_left, y, _width, high) => {
+          const by = y + high + FOOT_KEPT - (top + room);
+          scroll.current?.scrollTo({
+            y: Math.max(0, body.offset.current + by),
+            animated: glides,
+          });
+        });
+      });
+    },
     show: (view) => {
       const all = scroll.current as unknown as ViewInstance | null;
       all?.measureInWindow((_x, top, _wide, room) => {
@@ -208,7 +232,9 @@ export function LayerBody({
           if (shows) setBar((was) => ({ ...was, content }));
           body.laidOut();
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
+          place.laidOut();
           look();
+          onSized?.(seen.current.room, content);
         }}
         onLayout={(event) => {
           const { y, height: room } = event.nativeEvent.layout;
@@ -216,8 +242,10 @@ export function LayerBody({
           if (shows) setBar((was) => ({ ...was, top: y, room }));
           body.laidOut();
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
+          place.laidOut();
           body.resized();
           look();
+          onSized?.(room, seen.current.content);
         }}
         {...body.handlers}
         testID={testID}

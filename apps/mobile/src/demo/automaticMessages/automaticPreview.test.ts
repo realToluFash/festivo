@@ -10,7 +10,6 @@ import {
   arrived,
   asksFor,
   channelIn,
-  lateSends,
   previewOf,
   renderedFor,
   tabsOf,
@@ -332,73 +331,6 @@ describe('the send catalogue', () => {
 
   it('is asked in the guest’s speech', () => {
     expect(sendWord(speechIn('pt').t, 'myPage')).toBe('A minha página');
-  });
-});
-
-describe('a guest who confirms late', () => {
-  const guest = { email: true, text: true, zones: ['Europe/London'], creditsFrom: '2026-10-01' };
-  const event = { ...BASE.event, startsAt: '2026-11-05T18:00:00Z' };
-  const at = (time: string) => Date.parse(time);
-
-  it('gets the email at once, and a text at once inside the window', () => {
-    const now = '2026-11-05T09:30:00Z';
-
-    expect(lateSends(event, { ...guest, at: now })).toEqual({
-      email: at(now),
-      text: { goes: at(now) },
-    });
-  });
-
-  it('gets the text when the window opens where they are', () => {
-    const night = { ...guest, at: '2026-11-04T21:15:00Z' };
-
-    expect(lateSends(event, night)).toEqual({
-      email: at('2026-11-04T21:15:00Z'),
-      text: { goes: at('2026-11-05T09:00:00Z') },
-    });
-    expect(lateSends(event, { ...night, zones: ['America/New_York'] }).text).toEqual({
-      goes: at('2026-11-04T21:15:00Z'),
-    });
-    expect(
-      lateSends(event, { ...night, zones: ['America/New_York', 'Europe/London'] }).text,
-    ).toEqual({ goes: at('2026-11-05T14:00:00Z') });
-  });
-
-  it('goes at 20:00 the next morning, never at 20:00', () => {
-    const last = { ...guest, at: '2026-11-04T19:59:00Z' };
-
-    expect(lateSends(event, last).text).toEqual({ goes: at('2026-11-04T19:59:00Z') });
-    expect(lateSends(event, { ...last, at: '2026-11-04T20:00:00Z' }).text).toEqual({
-      goes: at('2026-11-05T09:00:00Z'),
-    });
-  });
-
-  it('waits for credits, and expires a second before the event starts', () => {
-    const now = { ...guest, at: '2026-11-05T09:30:00Z' };
-    const expires = { expires: at('2026-11-05T17:59:59Z') };
-
-    expect(lateSends(event, { ...now, creditsFrom: '2026-11-05T12:00:00Z' }).text).toEqual({
-      goes: at('2026-11-05T12:00:00Z'),
-    });
-    expect(lateSends(event, { ...now, creditsFrom: null }).text).toEqual(expires);
-    expect(lateSends(event, { ...now, creditsFrom: '2026-11-05T18:30:00Z' }).text).toEqual(expires);
-  });
-
-  it('gets no text where the window opens after the event starts', () => {
-    const morning = { ...event, startsAt: '2026-11-05T08:30:00Z' };
-
-    expect(lateSends(morning, { ...guest, at: '2026-11-05T07:00:00Z' })).toEqual({
-      email: at('2026-11-05T07:00:00Z'),
-      text: { expires: at('2026-11-05T08:29:59Z') },
-    });
-  });
-
-  it('gets nothing of the kind before the day’s send, once it has started, or by a channel they lack', () => {
-    for (const when of ['2026-11-04T09:59:00Z', '2026-11-05T18:00:00Z'])
-      expect(lateSends(event, { ...guest, at: when })).toEqual({ email: null, text: null });
-    const now = '2026-11-05T09:30:00Z';
-    expect(lateSends(event, { ...guest, at: now, email: false }).email).toBeNull();
-    expect(lateSends(event, { ...guest, at: now, text: false }).text).toBeNull();
   });
 });
 

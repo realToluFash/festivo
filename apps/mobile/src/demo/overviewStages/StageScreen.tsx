@@ -24,6 +24,7 @@ import {
   ThanksCard,
   WentCard,
 } from './StageCards.tsx';
+import { messagesWay } from '../writeToGuests/writeForEvent.ts';
 import { StageCover } from './StageCover.tsx';
 import { DoorsCard, GuestsCard } from './StageDoors.tsx';
 import { useEventForms } from './StageForms.tsx';
@@ -155,6 +156,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
         covered={loaded}
         onRetry={onRetry}
         open={open}
+        onMessages={() => router.push(messagesWay(visitNow(), told, 'en') as Href)}
         barTop={bar == null || barHeight == null ? null : barBottom + barHeight}
         fromTop={fromTop}
         bar={
