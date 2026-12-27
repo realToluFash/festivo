@@ -27,6 +27,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { NameWords } from './WholeNames.tsx';
 import {
   type Choice,
   type Companion,
@@ -310,9 +311,9 @@ export function CompanionLines({
 
   return (
     <View style={styles.companion}>
-      <Words size={15} weight={marked ? 'semibold' : 'regular'}>
+      <NameWords size={15} weight={marked ? 'semibold' : 'regular'}>
         {companionName(guest, companion)}
-      </Words>
+      </NameWords>
       {((says && apart) || (readsNeeds && companion.allergies.length > 0)) && (
         <View style={styles.chips}>
           {says && apart && <StatusWord standing={standing} />}
@@ -612,14 +613,16 @@ export function FilterMenu({
 export function CountLine({
   shown,
   guests,
+  wraps = false,
   onClear,
 }: {
   shown: number;
   guests: number;
+  wraps?: boolean;
   onClear: () => void;
 }) {
   return (
-    <View style={styles.countLine}>
+    <View style={[styles.countLine, wraps && styles.countWraps]}>
       <Words size={15} ink={SECONDARY} figures accessible testID="demo.guestList.shown">
         {shownWords(shown, guests)}
       </Words>
@@ -1114,6 +1117,7 @@ const styles = StyleSheet.create({
   menuTick: { width: 18, alignItems: 'center' },
   menuRule: { height: 1, backgroundColor: tokens.colorBorder },
   countLine: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
+  countWraps: { flexWrap: 'wrap' },
   clear: { minHeight: 44, justifyContent: 'center' },
   filled: {
     flexDirection: 'row',

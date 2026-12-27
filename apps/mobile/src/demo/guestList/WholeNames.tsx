@@ -1,0 +1,90 @@
+import { type ComponentProps, useState } from 'react';
+import { Platform, View, useWindowDimensions } from 'react-native';
+
+import { CappedWholeWords, useWholeWords } from '../../components/Title.tsx';
+import { titleWithInkRoom } from '../../components/titleWidth.ts';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { headingRoom, oneLine } from './wholeNamesRules.ts';
+
+const HEADING = 18;
+const COUNT = 16;
+
+/** Someone's name. From the accessibility sizes on, one with a word wider than its room is drawn smaller, never broken. */
+export function NameWords({
+  size,
+  weight = 'regular',
+  beside = 0,
+  children,
+}: {
+  size: number;
+  weight?: ComponentProps<typeof Words>['weight'];
+  /** What stands in the line after the name. */
+  beside?: number;
+  children: string;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const [width, setWidth] = useState(0);
+  const past = beside > 0 ? { paddingRight: beside } : undefined;
+
+  if (!atAccessibilitySizes(fontScale))
+    return (
+      <View style={past}>
+        <Words size={size} weight={weight}>
+          {children}
+        </Words>
+      </View>
+    );
+
+  return (
+    <View style={past} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+      <CappedWholeWords
+        size={size}
+        weight={weight}
+        line={1.3}
+        room={Math.max(0, width - beside)}
+        breakAfterHyphens
+        accessible={false}
+        style={{ color: tokens.colorInk }}
+      >
+        {titleWithInkRoom(children, Platform.OS)}
+      </CappedWholeWords>
+    </View>
+  );
+}
+
+/** The bar's heading takes one line with its count (board 60), so the two step down together where they are wider than the bar. */
+export function PinnedWords({
+  word,
+  count,
+  bar,
+}: {
+  word: string;
+  count: string;
+  /** How wide the bar is, or 0 until it is laid out. */
+  bar: number;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const mark = useMarkSize(20);
+  const { measure, drawn, drawnAtStart } = useWholeWords(
+    HEADING,
+    HEADING * fontScale,
+    [oneLine(`${word} · ${count}`)],
+    { weight: 'bold', room: headingRoom(bar, mark) },
+  );
+  const at = (size: number) =>
+    drawnAtStart ? { size } : { size: (size * drawn) / HEADING, allowFontScaling: false };
+
+  return (
+    <>
+      {measure}
+      <Words {...at(HEADING)} line={1.25} weight="bold" tracking={-0.01}>
+        {word}
+      </Words>
+      <Words {...at(COUNT)} line={1.25} ink={tokens.colorInkSecondary} figures>
+        {` · ${count}`}
+      </Words>
+    </>
+  );
+}
