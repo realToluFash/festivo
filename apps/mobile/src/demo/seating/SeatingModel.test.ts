@@ -1219,6 +1219,14 @@ describe('adding, placing and deleting', () => {
     expect(run(off, { type: 'snap' }).bar).toEqual(on.bar);
   });
 
+  it('opens placingFree with Snap to grid off and no grid in the line', () => {
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const free = startOf('placingFree', layout);
+      expect(free.snap).toBe(false);
+      expect(free.bar?.words).toBe('Tap the floor to place a round table.');
+    }
+  });
+
   it('leaves the bar alone when Snap to grid turns with nothing being placed', () => {
     expect(run(pad, { type: 'snap' }).bar).toEqual(pad.bar);
   });

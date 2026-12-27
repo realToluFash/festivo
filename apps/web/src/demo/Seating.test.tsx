@@ -952,6 +952,30 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
     expect(placingWords(kind, false)).toBe(`Click the floor to place a ${shape}. Esc stops.`);
   });
 
+  it('opens placingFree with Snap to grid off and no grid in the line', SLOW, async () => {
+    await seating('placingFree');
+    expect(screen.getByRole('switch', { name: 'Snap to grid' })).toHaveProperty(
+      'ariaChecked',
+      'false',
+    );
+    expect(screen.getByText('Click the floor to place a round table. Esc stops.')).toBeDefined();
+  });
+
+  it.each([
+    ['Add row', 'row'],
+    ['Add seat', 'seat'],
+  ])('%s starts placing, its line following Snap to grid', SLOW, async (button, shape) => {
+    await seating();
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(
+      screen.getByText(`Click the floor to place a ${shape}. It snaps to the grid. Esc stops.`),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('switch', { name: 'Snap to grid' }));
+    expect(screen.getByText(`Click the floor to place a ${shape}. Esc stops.`)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop placing' }));
+    expect(screen.queryByText(/Click the floor/u)).toBeNull();
+  });
+
   it('drops the grid from the placing line while Snap to grid is off', SLOW, async () => {
     await seating('placing');
     const snap = screen.getByRole('switch', { name: 'Snap to grid' });
@@ -1199,6 +1223,7 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
   it('adds a row and a single seat in the nearest free space', SLOW, async () => {
     await seating();
     fireEvent.click(screen.getByRole('button', { name: 'Add row' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
     expect(
       await within(panel()).findByText('Row B added in the nearest free space, with 10 seats.'),
     ).toBeDefined();
@@ -1208,6 +1233,7 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
       await within(panel()).findByText('This plan already has a row labelled A.'),
     ).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add seat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
     expect(
       await within(panel()).findByText('Seat 1 added in the nearest free space.'),
     ).toBeDefined();
@@ -1243,6 +1269,7 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
 
       expect(within(menu).getAllByRole('menuitem')).toHaveLength(6);
       fireEvent.click(within(menu).getByRole('menuitem', { name: 'Row of chairs' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
       expect(
         await within(panel()).findByText('Row B added in the nearest free space, with 10 seats.'),
       ).toBeDefined();

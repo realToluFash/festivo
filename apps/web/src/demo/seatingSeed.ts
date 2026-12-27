@@ -607,6 +607,12 @@ export function placingWords(kind: Kind, snap: boolean): string {
   return say(snap ? SW.placing : SW.placingFree, { shape: shapeWords(kind) });
 }
 
+export function addedWords(item: Item): string {
+  return item.kind === 'row'
+    ? say(SW.rowAdded, { label: item.label ?? '', n: item.chairs.length })
+    : say(SW.added, { name: item.name });
+}
+
 /** Snap to grid turned over: a placing bar that is showing changes its line with it, and placing carries on. */
 export function snapTurned(ui: Ui): Ui {
   const snap = !ui.snap;
