@@ -4453,7 +4453,7 @@
         "sayWhy": "Diga por qué no se puede hacer",
         "keep": "No rechazar",
         "declineSend": "Rechazar petición",
-        "notClosed": "No ha podido cerrarla: {{name}} la cerró antes ({{time}}).",
+        "notClosed": "No ha podido cerrarla. {{name}} la cerró antes ({{time}}).",
         "closeFailed": "No se ha podido cerrar la petición. Inténtelo de nuevo.",
         "closedTitle": "Cerradas en esta mesa",
         "outcomes": {
