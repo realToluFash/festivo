@@ -14,6 +14,7 @@ import { offButton } from '../offButton.ts';
 import { focusWhereSent, offField } from '../offField.ts';
 import { askPasskey, canUsePasskeys } from '../passkey.ts';
 import { type Mode, type SecondFactorStatus, statusFrom } from '../secondFactorStatus.ts';
+import { inPreview } from '../sitePreview.ts';
 import { FieldError } from './FieldError.tsx';
 import { NoBrowser, Refused, Waiting } from './PasskeyParts.tsx';
 import { ColumnBack } from './Onboarding.tsx';
@@ -185,7 +186,7 @@ export function SecondFactorStep({
       ? t('twoFactor.lostAll')
       : t('twoFactor.lostPasskeys');
   const lost =
-    lostBoth == null ? null : (
+    lostBoth == null || inPreview() ? null : (
       <Link className="link-button" to={lostBoth.to} state={lostBoth.state}>
         {lostWords}
       </Link>
@@ -326,7 +327,7 @@ export function SecondFactorStep({
           </button>
         )}
         {lost}
-        {status.kind === 'paused' && (
+        {status.kind === 'paused' && !inPreview() && (
           <p className="auth-aside">
             <span>{t('twoFactor.notYou')}</span>
             <Link className="link-button" to="/forgot-password">

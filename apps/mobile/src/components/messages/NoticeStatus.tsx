@@ -1,9 +1,10 @@
 import type { GuestMessageDelivery } from '@soirely/api-client';
-import { channelWord, conversationNoticeNotSentKey } from '@soirely/domain';
+import { channelWord, conversationNoticeNotSentWords } from '@soirely/domain';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
+import { currentLocale } from '../../i18n/index.ts';
 import { wholeLineHeight } from '../../layout/textSize.ts';
 import { DeliveryMark } from '../MessageMarks.tsx';
 import { Text } from '../Text.tsx';
@@ -19,7 +20,11 @@ export function NoticeStatus({
   onLines,
   testID,
 }: {
-  delivery: Pick<GuestMessageDelivery, 'channel' | 'state' | 'reason' | 'held' | 'waitsForMorning'>;
+  delivery: Pick<
+    GuestMessageDelivery,
+    'channel' | 'state' | 'reason' | 'country' | 'held' | 'waitsForMorning'
+  > &
+    Partial<Pick<GuestMessageDelivery, 'code'>>;
   language?: string | undefined;
   isAnswer?: boolean;
   alignWithFirstLine?: boolean;
@@ -32,9 +37,7 @@ export function NoticeStatus({
   const wait = delivery.state === 'queued' && delivery.waitsForMorning === true;
   const off = delivery.state === 'not_sent';
   const state = off
-    ? t(`eventMessages.${conversationNoticeNotSentKey(delivery, isAnswer)}`, {
-        language: t(`languageNamesInSentence.${language ?? 'en'}`),
-      })
+    ? conversationNoticeNotSentWords(delivery, isAnswer, language, currentLocale(), t)
     : delivery.held === 'credits'
       ? t('eventMessages.held.waitingForCredits')
       : wait

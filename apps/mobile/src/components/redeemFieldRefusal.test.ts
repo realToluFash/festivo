@@ -26,8 +26,6 @@ describe('a field refusal on the door code’s event step after an offline failu
 
   it('still shows the line again after another failure that is not a field refusal', () => {
     const caught = send().slice(send().indexOf('} catch'));
-    expect(caught).toMatch(
-      /if \(said\.name == null && said\.number == null\) \{\s+refused\(error\);/,
-    );
+    expect(caught).toMatch(/if \(stop == null\) \{\s+refused\(error\);/);
   });
 });

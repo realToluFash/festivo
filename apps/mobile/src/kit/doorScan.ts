@@ -32,9 +32,14 @@ export function isCheckInCode(read: string): boolean {
 
 /** The list holds each code's SHA-256 in hex, never the code, so the scanned code's digest finds the guest. */
 export function scanned(checkIn: CheckIn, digest: string): ScanRead {
-  const guest = checkIn.guests.find((one) => one.code != null && one.code === digest);
-  if (guest == null) return { kind: 'notOnList' };
+  const guest = checkIn.guests.find(
+    (one) => one.erased !== true && one.code != null && one.code === digest,
+  );
 
+  return guest == null ? { kind: 'notOnList' } : readOf(guest);
+}
+
+function readOf(guest: CheckInGuest): ScanRead {
   return {
     kind: 'guest',
     guest,
@@ -44,14 +49,16 @@ export function scanned(checkIn: CheckIn, digest: string): ScanRead {
   };
 }
 
-/** The list as this device shows it: each waiting arrival marked arrived, counted once, so an offline door reads as an online one would. */
+/** The list as this device shows it: each waiting arrival marked arrived, counted once, so an offline door reads as an online one would. An erased guest shows only the arrival the server has (sc-213108). */
 export function withWaiting(checkIn: CheckIn, waiting: readonly WaitingArrival[]): CheckIn {
   if (waiting.length === 0) return checkIn;
   const of = new Map(waiting.map((one) => [one.guestId, one]));
   let added = 0;
-  const marked = <T extends { id: string; arrival: Arrival | null }>(person: T): T => {
+  const marked = <T extends { id: string; erased?: boolean; arrival: Arrival | null }>(
+    person: T,
+  ): T => {
     const mine = of.get(person.id);
-    if (mine == null || person.arrival != null) return person;
+    if (mine == null || person.arrival != null || person.erased === true) return person;
     added += 1;
 
     return { ...person, arrival: { at: mine.at, by: mine.by } };
@@ -81,10 +88,14 @@ export function unwait(waiting: readonly WaitingArrival[], guestId: string): Wai
   return waiting.filter((one) => one.guestId !== guestId);
 }
 
-const FOR_GOOD = new Set(['not_found', 'check_in_closed']);
+const FOR_GOOD = new Set(['not_found', 'check_in_closed', 'guest_erased']);
 
 export function refusedForGood(error: unknown): boolean {
   return error instanceof ApiError && FOR_GOOD.has(error.code);
+}
+
+export function refusedAsErased(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'guest_erased';
 }
 
 const PASSES_LATER = new Set([408, 429]);
@@ -97,18 +108,22 @@ export function passesLater(error: unknown): boolean {
   return status >= 500 || PASSES_LATER.has(status);
 }
 
-/** Sends each waiting arrival in the order recorded. One the API can never record (the guest gone, the door shut at that time) is dropped; anything else, a 5xx or 429 included, stops, keeping it and the rest. */
+/** Sends each waiting arrival in the order recorded. One the API can never record (the guest gone or erased, the door shut at that time) is dropped; anything else, a 5xx or 429 included, stops, keeping it and the rest. */
 export async function sendWaiting(
   waiting: readonly WaitingArrival[],
   send: (arrival: WaitingArrival) => Promise<CheckIn>,
+  answered: (arrival: WaitingArrival, erased: boolean) => void | Promise<void> = () => {},
 ): Promise<{ left: WaitingArrival[]; checkIn: CheckIn | null }> {
   let checkIn: CheckIn | null = null;
   for (const [at, arrival] of waiting.entries()) {
+    let erased = false;
     try {
       checkIn = await send(arrival);
     } catch (error) {
       if (!refusedForGood(error)) return { left: waiting.slice(at), checkIn };
+      erased = refusedAsErased(error);
     }
+    await answered(arrival, erased);
   }
 
   return { left: [], checkIn };
@@ -124,8 +139,11 @@ export function zonedStamp(at: Date, timeZone: string): string {
   return `${wall}${offset < 0 ? '-' : '+'}${hours}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
+/** An open result stays on its guest once they are erased, though their code is gone (sc-213108). */
 export function rescanned(checkIn: CheckIn, guestId: string): ScanRead {
   const guest = checkIn.guests.find((one) => one.id === guestId);
 
-  return guest == null || guest.code == null ? { kind: 'notOnList' } : scanned(checkIn, guest.code);
+  return guest == null || (guest.code == null && guest.erased !== true)
+    ? { kind: 'notOnList' }
+    : readOf(guest);
 }

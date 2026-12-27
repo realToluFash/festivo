@@ -72,12 +72,84 @@ function verifyButton(
     onClose: () => undefined,
     refusesFirst,
     onVerify,
-    onResend: () => Promise.resolve(true),
+    onResend: () => Promise.resolve('sent'),
     onTextInstead: null,
   }) as ReactElement<{ verb: { onPress: () => void } }>;
 
   return screen.props.verb;
 }
+
+/** Each thing drawn under the screen whose props have this testID or type. */
+function drawn(node: unknown, wanted: (one: ReactElement<Record<string, unknown>>) => boolean) {
+  const found: ReactElement<Record<string, unknown>>[] = [];
+  const visit = (each: unknown): void => {
+    if (Array.isArray(each)) return each.forEach(visit);
+    if (each == null || typeof each !== 'object' || !('props' in each)) return;
+    const one = each as ReactElement<Record<string, unknown>>;
+    if (wanted(one)) found.push(one);
+    visit(one.props.children);
+  };
+  visit(node);
+
+  return found;
+}
+
+function draw(more: Partial<Parameters<typeof VerifyScreen>[0]> = {}) {
+  hook.at = 0;
+
+  return VerifyScreen({
+    open: true,
+    title: 'Check your messages',
+    lead: 'We sent a code',
+    codeLabel: 'Code',
+    errors: {} as Record<CodeError, string>,
+    spent: null,
+    wait: 0,
+    prefill: '482',
+    opener: { current: null },
+    onClose: () => undefined,
+    onVerify: () => Promise.resolve(null),
+    onResend: () => Promise.resolve('sent'),
+    onTextInstead: null,
+    ...more,
+  });
+}
+
+const byId = (node: unknown, id: string) => drawn(node, (one) => one.props.testID === id)[0];
+
+describe('a number no text can reach (sc-201615)', () => {
+  beforeEach(() => {
+    hook.slots = [];
+    Object.assign(device, { refused: [], checked: [] });
+  });
+
+  it('keeps the code and goes to its field, raising no keys, once a text or a new code is refused', async () => {
+    const refuses = () => Promise.resolve('refused' as const);
+    const screen = draw({ onResend: refuses, onTextInstead: refuses });
+
+    for (const [id, times] of [
+      ['account.verify.text', 1],
+      ['account.verify.resend', 2],
+    ] as const) {
+      (byId(screen, id)?.props.onPress as () => void)();
+      await vi.waitFor(() => expect(device.refused).toHaveLength(times));
+    }
+    expect(device.refused).toEqual([codeField(), codeField()]);
+    expect(hook.slots[4]).toEqual({ current: '482' });
+    expect(hook.slots[0]).toMatchObject({ value: 0 });
+  });
+
+  it('says WhatsApp failed in the lead’s place, with Use a different number', () => {
+    const onUseAnother = vi.fn();
+    const failed = draw({ undelivered: 'WhatsApp failed', onUseAnother });
+
+    expect(drawn(failed, (one) => one.props.message === 'WhatsApp failed')).toHaveLength(1);
+    expect(drawn(failed, (one) => one.props.text === 'We sent a code')).toEqual([]);
+    (byId(failed, 'account.verify.another')?.props.onPress as () => void)();
+    expect(onUseAnother).toHaveBeenCalledOnce();
+    expect(byId(draw({ onUseAnother }), 'account.verify.another')).toBeUndefined();
+  });
+});
 
 describe('Verify, turning only for what it sends (sc-170868)', () => {
   beforeEach(() => {

@@ -280,7 +280,7 @@ export function PersonConversation({
         headFirst
         startTitle={titleWraps}
         wrapTitle={titleWraps}
-        action={compactMore ? writing.more : undefined}
+        action={compactMore && writing.more ? writing.more : undefined}
         detailActions={
           !compactMore && (
             <>

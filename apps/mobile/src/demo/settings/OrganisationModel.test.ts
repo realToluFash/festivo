@@ -58,6 +58,11 @@ describe('a state link', () => {
       screen: 'delete',
       deleteMistyped: true,
     });
+    expect(organisationStart('deleteOnlyOwnerUncounted', 'Owner')).toMatchObject({
+      onlyOwnerDelete: true,
+      deleteUncounted: true,
+      deleteMistyped: false,
+    });
   });
 
   it('opens each picker on a search that finds nothing (sc-200765)', () => {

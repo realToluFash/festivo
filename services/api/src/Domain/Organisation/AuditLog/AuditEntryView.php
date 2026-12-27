@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\AuditLog;
 
+use App\Domain\Billing\Cancellation\CancellationShelf;
 use App\Domain\Billing\Catalogue\Model\Allowance;
 use App\Domain\Billing\Credits\CreditCorrections;
 use App\Domain\Billing\StatusChangeEffects;
@@ -45,7 +46,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final readonly class AuditEntryView
 {
     /** Ids, coordinates, file keys and internal stamps: recorded for the trail, never a change a reader is shown (sc-611, #74875). */
-    public const array UNSHOWN_FIELDS = ['deletedAt', 'export', 'eventId', 'membershipId', 'userId', 'organisation', 'user', 'claimant', 'duplicatedFrom', 'newOwnerRoleId', 'owner', 'venueCoordinates', 'photo', 'handedTo', 'events', 'protocol', 'test', 'duringEvent', 'messagesStoppedAt', 'askedBy', 'decidedBy', 'creditLine'];
+    public const array UNSHOWN_FIELDS = ['deletedAt', 'export', 'eventId', 'membershipId', 'userId', 'organisation', 'user', 'claimant', 'duplicatedFrom', 'startedFrom', 'newOwnerRoleId', 'owner', 'venueCoordinates', 'photo', 'handedTo', 'events', 'protocol', 'test', 'duringEvent', 'messagesStoppedAt', 'askedBy', 'decidedBy', 'creditLine', CancellationShelf::CASE, CancellationShelf::RECORD];
 
     /** What an entry records beside any change, each a row of its own and in this order: an export's format, filters and count, a plan change's reason (sc-76228), the section and table a queue change was made in (sc-36033). */
     private const array RECORDED = [
@@ -60,7 +61,7 @@ final readonly class AuditEntryView
         ServiceQueues::BUILT => ['section'],
         GuestDataRetentions::HELD => ['event', 'reason'],
         GuestDataRetentions::RELEASED => ['event', 'reason'],
-        GuestDataRetentions::RAN => ['eventCount', 'guestCount'],
+        GuestDataRetentions::RAN => ['eventCount', 'guestCount', 'staffingEventCount'],
     ];
 
     /** What every support credit correction records beside its amount and balance: the asker's reason, and a decline's own (sc-169428). */
@@ -359,7 +360,7 @@ final readonly class AuditEntryView
                 'format' => \is_string($value) ? $this->format($value, $locale) : null,
                 'filters' => $this->filters(\is_array($value) ? $value : [], $locale),
                 'rows', 'guestRecords', 'eventsCovered' => \is_int($value) ? $this->translator->trans('audit.entries', ['count' => $value], 'messages', $locale) : null,
-                'eventCount', 'guestCount' => \is_int($value) ? $this->localeNumbers->decimal($value, locale: $locale) : null,
+                'eventCount', 'guestCount', 'staffingEventCount' => \is_int($value) ? $this->localeNumbers->decimal($value, locale: $locale) : null,
                 'table' => $this->servingPlaceNames->named($value, $locale),
                 'endsOn' => \is_string($value) && Regex\matches($value, self::DAY) ? $this->day($value, $locale, 'yMMMd') : null,
                 default => \is_string($value) && '' !== Str\trim($value) ? $value : null,

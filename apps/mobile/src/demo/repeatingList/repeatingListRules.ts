@@ -1,11 +1,15 @@
 export type ListKind = 'hosts' | 'companions';
-export type ListState = 'empty' | 'one' | 'many';
+export type ListState = 'empty' | 'one' | 'many' | 'full';
+
+export const HOSTS_MOST = 6;
+export const COMPANIONS_MOST = 10;
 
 export const KINDS: readonly ListKind[] = ['hosts', 'companions'];
 export const STATES: readonly { key: ListState; label: string }[] = [
   { key: 'empty', label: 'Empty' },
   { key: 'one', label: 'One item' },
   { key: 'many', label: 'Several items' },
+  { key: 'full', label: 'At the limit' },
 ];
 
 export const kindOf = (raw?: string): ListKind => KINDS.find((kind) => kind === raw) ?? 'hosts';
@@ -41,8 +45,11 @@ export function nextKey<T extends Keyed>(draft: ListDraft<T>): number {
   return Math.max(0, ...keys) + 1;
 }
 
-export function added<T extends Keyed>(draft: ListDraft<T>, item: T): ListDraft<T> {
-  return { ...draft, items: [...draft.items, item] };
+/** An item that takes the last place ends Undo, which could only bring the list back past its limit. */
+export function added<T extends Keyed>(draft: ListDraft<T>, item: T, most: number): ListDraft<T> {
+  const items = [...draft.items, item];
+
+  return { items, removed: items.length >= most ? null : draft.removed };
 }
 
 /** `name` is the item as the list called it before the removal, so Undo still says "host 3 of 3" once the list is shorter. */
@@ -68,6 +75,8 @@ export function undone<T extends Keyed>(draft: ListDraft<T>): ListDraft<T> {
     removed: null,
   };
 }
+
+export const removedLine = (name: string): string => `${name} removed. It stays until you save.`;
 
 export function movedTo<T extends Keyed>(
   draft: ListDraft<T>,
@@ -154,24 +163,43 @@ export const DIETS: readonly string[] = ['Vegetarian', 'Vegan', 'Halal', 'Kosher
 /** Sample data only: an event's hosts, and a guest with the people they bring. */
 export const SAMPLE = {
   eventName: 'Adaeze and Tunde’s wedding',
-  hosts: ['Mrs Folake Adeyemi', 'Mr Bayo Adeyemi', 'Chief Emeka Okafor'],
+  hosts: [
+    'Mrs Folake Adeyemi',
+    'Mr Bayo Adeyemi',
+    'Chief Emeka Okafor',
+    'Mrs Ngozi Okafor',
+    'Mrs Yewande Balogun',
+    'Mr Segun Balogun',
+  ],
   guest: 'Nadia Bello',
   companions: [
     { name: 'Kunle Bello', diet: ['Vegetarian'], note: '' },
     { name: 'Zara Bello', diet: [], note: 'Brings her own high chair.' },
     { name: '', diet: ['Halal'], note: '' },
+    { name: 'Amina Bello', diet: ['Halal'], note: '' },
+    { name: 'Sadiq Bello', diet: [], note: '' },
+    { name: 'Halima Bello', diet: ['Gluten free'], note: '' },
+    { name: 'Musa Bello', diet: [], note: '' },
+    { name: 'Tola Adeniyi', diet: ['Vegan'], note: '' },
+    { name: 'Femi Adeniyi', diet: [], note: '' },
+    { name: '', diet: [], note: '' },
   ],
 } as const;
 
-const COUNT: Record<ListState, number> = { empty: 0, one: 1, many: 3 };
+const COUNT = { empty: 0, one: 1, many: 3 } as const;
+
+const countOf = (state: ListState, most: number): number =>
+  state === 'full' ? most : COUNT[state];
 
 export function hostsOf(state: ListState): Host[] {
-  return SAMPLE.hosts.slice(0, COUNT[state]).map((name, at) => ({ key: at + 1, name }));
+  return SAMPLE.hosts
+    .slice(0, countOf(state, HOSTS_MOST))
+    .map((name, at) => ({ key: at + 1, name }));
 }
 
 export function companionsOf(state: ListState): Companion[] {
   return SAMPLE.companions
-    .slice(0, COUNT[state])
+    .slice(0, countOf(state, COMPANIONS_MOST))
     .map((one, at) => ({ key: at + 1, name: one.name, diet: [...one.diet], note: one.note }));
 }
 

@@ -332,6 +332,45 @@ describe('whoItReached', () => {
     expect([who.reached, who.of]).toEqual([1, 4]);
   });
 
+  it.each([
+    ['not_sent', 'cantBeTold'],
+    ['bounced', 'failed'],
+  ] as const)(
+    'counts an SMS destination outcome of %s once in %s and preserves email precedence',
+    (state, smsGroup) => {
+      const sms = (guestId: string) =>
+        ({ guestId, channel: 'sms', state, reason: 'sms_destination_unavailable' }) as const;
+      const who = whoItReached([
+        sms('sade'),
+        sms('tola'),
+        { guestId: 'tola', channel: 'email', state: 'bounced', reason: null },
+        sms('ryan'),
+        { guestId: 'ryan', channel: 'email', state: 'delivered', reason: null },
+      ]);
+
+      const groupsIn = (filter: Parameters<typeof shownGroups>[1]) =>
+        shownGroups(who, filter).map(({ group, guests }) => [
+          group,
+          guests.map(({ guestId }) => guestId),
+        ]);
+      expect(groupsIn('everyone')).toEqual([
+        ['bounced', ['tola']],
+        [smsGroup, ['sade']],
+        ['reached', ['ryan']],
+      ]);
+      expect(groupsIn(smsGroup)).toEqual([[smsGroup, ['sade']]]);
+      expect(showItems(who)).toEqual([
+        { key: 'everyone', count: 3 },
+        { key: 'notReached', count: 2 },
+        { key: 'bounced', count: 1 },
+        { key: smsGroup, count: 1 },
+        { key: 'reached', count: 1 },
+        { key: 'told', count: 0 },
+      ]);
+      expect([who.reached, who.of]).toEqual([1, 3]);
+    },
+  );
+
   it('counts a person reached when an earlier round arrived, whatever the latest one on that channel reads', () => {
     const who = whoItReached(
       [
@@ -479,6 +518,13 @@ describe('the fixes Who it reached offers on a row (sc-3966)', () => {
       'addPhone',
     ]);
     expect(addressFixesOf([email('bounced'), sms('opted_out')])).toEqual(['fixEmail']);
+  });
+
+  it('offers the applicable email fix when an SMS destination is closed', () => {
+    const skipped = sms('sms_destination_unavailable');
+
+    expect(addressFixesOf([{ ...skipped, lacksEmail: true }])).toEqual(['addEmail']);
+    expect(addressFixesOf([email('bounced'), skipped])).toEqual(['fixEmail']);
   });
 
   it('does not offer a fix again once its address is updated and not sent yet', () => {

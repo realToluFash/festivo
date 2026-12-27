@@ -174,6 +174,7 @@ const config: ExpoConfig = {
     apiUrl: process.env.EXPO_PUBLIC_API_URL,
     webUrl: process.env.EXPO_PUBLIC_WEB_URL,
     environment: process.env.EXPO_PUBLIC_ENVIRONMENT ?? 'development',
+    privacyEmail: process.env.EXPO_PUBLIC_PRIVACY_EMAIL,
     mercureUrl: process.env.EXPO_PUBLIC_MERCURE_URL,
     // Google's endpoints and the iOS client's id; absent, src/config.ts uses the local sandbox.
     googleAuthorizeUrl: process.env.EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL,

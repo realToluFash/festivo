@@ -8,6 +8,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Entity\Event;
 use App\Enum\GuestMessageKind;
 use App\Enum\InboundKind;
+use App\Locale\FormerMember;
 use App\Repository\GuestMessageRepository;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -26,6 +27,7 @@ final readonly class ConversationList
         private GuestMessageRepository $guestMessageRepository,
         private GuestMessageSerialiser $guestMessageSerialiser,
         private GuestConversationQuery $guestConversationQuery,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -66,7 +68,7 @@ final readonly class ConversationList
         $answeredAt = null === $row['answered_at'] ? null : new DateTimeImmutable($row['answered_at']);
         $doneAt = null === $row['done_at'] ? null : new DateTimeImmutable($row['done_at']);
         $sectionWithoutMark = ConversationSection::ofPerson($wroteAt, $answeredAt, null);
-        $done = self::personDone($sectionWithoutMark, $wroteAt, $doneAt, $row['done_by_name']);
+        $done = self::personDone($sectionWithoutMark, $wroteAt, $doneAt, $this->formerMember->named($row['done_by_name']));
 
         return [
             'done' => $done,
@@ -91,13 +93,13 @@ final readonly class ConversationList
             $this->connection->fetchAllAssociative('SELECT conversation, done_by_name, done_at FROM conversation_dones WHERE event_id = :event', ['event' => $eventId]),
         );
 
-        return Dict\pull($rows, static fn (array $row): array => ['by' => $row['done_by_name'], 'at' => new DateTimeImmutable($row['done_at'])], static fn (array $row): string => $row['conversation']);
+        return Dict\pull($rows, fn (array $row): array => ['by' => $this->formerMember->named($row['done_by_name']) ?? '', 'at' => new DateTimeImmutable($row['done_at'])], static fn (array $row): string => $row['conversation']);
     }
 
     /** @return list<array<string, mixed>> */
     private function guests(string $eventId, bool $addresses): array
     {
-        return Vec\map($this->guestConversationQuery->forList($eventId), static function (array $row) use ($addresses): array {
+        return Vec\map($this->guestConversationQuery->forList($eventId), function (array $row) use ($addresses): array {
             $kind = InboundKind::tryFrom($row['kind'] ?? '');
             $tap = true === $kind?->isWhatsAppAnswer();
             $key = 'guest:' . $row['guest_id'];
@@ -119,7 +121,7 @@ final readonly class ConversationList
                 'at' => self::atom(!$tap && null !== $wroteAt && ConversationSection::NeedsYou === $section ? $wroteAt : new DateTimeImmutable($row['last_at'])),
                 'section' => $section->value,
                 'tag' => null,
-                'done' => self::personDone($sectionWithoutMark, $wroteAt, $doneAt, $row['done_by_name']),
+                'done' => self::personDone($sectionWithoutMark, $wroteAt, $doneAt, $this->formerMember->named($row['done_by_name'])),
             ];
         });
     }

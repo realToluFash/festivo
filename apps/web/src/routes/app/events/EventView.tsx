@@ -50,8 +50,10 @@ import { ScheduleOrNight } from './NightArea.tsx';
 import { SeatingArea } from './SeatingArea.tsx';
 import { JobsShiftsArea } from './JobsShiftsArea.tsx';
 import { RosterArea, StaffRefused } from './RosterArea.tsx';
+import { RosterPaste } from './RosterPaste.tsx';
 import { StationsArea } from './StationsArea.tsx';
 import { HoursWorkedArea } from './HoursWorkedArea.tsx';
+import { StartScheduleArea } from './StartScheduleArea.tsx';
 import { PAGE_NEEDS, seesHowServiceWent } from './handoff.ts';
 import { HowServiceWentArea } from './HowServiceWentArea.tsx';
 import { MessagesArea } from './MessagesArea.tsx';
@@ -86,6 +88,8 @@ type Page =
   | 'dates'
   | 'people'
   | 'run'
+  | 'scheduleStart'
+  | 'staffPaste'
   | 'staffJobs'
   | 'staffStations'
   | 'staffHours'
@@ -122,8 +126,18 @@ export function EventRun() {
   return <ForEvent page="run" />;
 }
 
+/** Start from an earlier schedule (sc-206154), behind the empty Schedule's card. */
+export function EventScheduleStart() {
+  return <ForEvent page="scheduleStart" />;
+}
+
 export function EventRoster() {
   return <ForEvent page="staff" />;
+}
+
+/** Paste a list (sc-209812), for anyone with staff.manage. */
+export function EventRosterPaste() {
+  return <ForEvent page="staffPaste" />;
 }
 
 export function EventJobsShifts() {
@@ -458,6 +472,15 @@ function EventOf({
       ),
     );
 
+  if (page === 'scheduleStart' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, 'run_of_show.manage') ? (
+        <StartScheduleArea event={load.event} />
+      ) : (
+        <Withheld />
+      ),
+    );
+
   if (page === 'run' && load.kind === 'loaded')
     return shown(canOn(load.event, PAGE_NEEDS.run) ? <RunArea event={load.event} /> : <Withheld />);
 
@@ -470,6 +493,15 @@ function EventOf({
         />
       ) : (
         <StaffRefused event={load.event} />
+      ),
+    );
+
+  if (page === 'staffPaste' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, 'staff.manage') ? (
+        <RosterPaste key={load.event.id} event={load.event} />
+      ) : (
+        <Withheld />
       ),
     );
 

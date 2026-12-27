@@ -335,8 +335,13 @@ export function ScaledWords({
   return <WholeWords size={size} start={size * scale} breakAfterHyphens {...rest} />;
 }
 
-/** A text as it was below the accessibility sizes; from AX1 at its size × the text size, wrapping between words, stepping down alone while its widest word is wider than `room`, never under its size (sc-92315, sc-135108). */
-export function GrownWords({ size, room, children, ...rest }: WholeWordsProps & { room: number }) {
+/** A text as it was below the accessibility sizes; from AX1 at its size × the text size, wrapping between words, stepping down alone while its widest word is wider than `room`, never under its size (sc-92315, sc-135108). Without a `room`, as where the text sets its container's width, it reads one from its own first wrap (sc-204108). */
+export function GrownWords({
+  size,
+  room,
+  children,
+  ...rest
+}: WholeWordsProps & { room?: number | undefined }) {
   const { fontScale } = useWindowDimensions();
 
   if (!atAccessibilitySizes(fontScale)) {
@@ -348,9 +353,9 @@ export function GrownWords({ size, room, children, ...rest }: WholeWordsProps & 
   }
 
   return (
-    <ScaledWords size={size} scale={fontScale} room={room} {...rest}>
+    <CappedWholeWords size={size} room={room} breakAfterHyphens {...rest}>
       {children}
-    </ScaledWords>
+    </CappedWholeWords>
   );
 }
 

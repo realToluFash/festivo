@@ -189,12 +189,21 @@
   margin-top: var(--spaceSm);
 }
 
+.cue-demo-acts button {
+  white-space: normal;
+}
+
 .cue-preview {
+  --opensBelow: 6rem;
+
   min-height: 100vh;
   background: var(--colorPage);
 }
 
 .cue-preview-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: var(--spaceLg) var(--spaceXl);

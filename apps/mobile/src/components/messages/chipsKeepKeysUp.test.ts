@@ -39,11 +39,18 @@ describe('A chip tapped with the keys up on a phone (sc-126757, ux’s #131510)'
     expect(stream).toContain('{!toFixed && !toFolded && toHead}');
   });
 
-  it('shows or hides a reach line at once: the figures are asked per To, for SMS and WhatsApp both (qa3’s #131922)', () => {
+  it('refreshes both paid channels on a tick and keeps the last reach until To changes or an answer arrives', () => {
     const hook = between(ticks, 'export function useTextsReach(', 'const styles = ');
-    expect(hook).toContain('const key = writing ? JSON.stringify(audienceInput(to)) : null;');
+    expect(hook).toContain(
+      'const key = writing ? JSON.stringify([eventId, audienceInput(to)]) : null;',
+    );
+    expect(hook).toContain("const ticks = channels.join(',');");
+    expect(hook).toContain('}, [key, ticks]);');
+    expect(hook).toContain('return answerFor(got, key);');
+    expect(hook.match(/setGot\(null\)/g)).toHaveLength(1);
+    expect(hook).toContain('if (got != null && got.key !== key) setGot(null);');
     expect(hook).toContain('channels: [...PAID]');
     expect(ticks).toContain("const PAID: readonly GuestMessageChannel[] = ['sms', 'whatsapp'];");
-    expect(between(messages, 'useTextsReach(', ');')).not.toContain('channels');
+    expect(between(messages, 'useTextsReach(', ');')).toContain('draft?.written.channels ?? [],');
   });
 });

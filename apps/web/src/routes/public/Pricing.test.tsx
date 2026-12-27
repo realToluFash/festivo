@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
@@ -923,7 +923,7 @@ describe('Pricing (sc-131639)', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    expect(enterprise.querySelector('.pr-offer')).toBeNull();
+    await waitFor(() => expect(enterprise.querySelector('.pr-offer')).toBeNull());
     expect(enterprise.textContent).toContain('£238.80 a month');
     expect(
       within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href'),

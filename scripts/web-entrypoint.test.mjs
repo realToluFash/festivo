@@ -12,6 +12,7 @@ const run = (env) => {
       PATH: process.env.PATH,
       SOIRELY_WEB_ROOT: root,
       SOIRELY_HEADERS_FILE: join(root, 'headers.conf'),
+      SOIRELY_PREVIEW_CONF_FILE: join(root, 'preview.conf'),
       SOIRELY_API_CONF_FILE: join(root, 'api.conf'),
       SOIRELY_API_URL: 'https://api.example.test',
       ...env,
@@ -48,6 +49,67 @@ const logMap = (conf, source, target) => {
     return input;
   };
 };
+
+describe('Paddle review preview', () => {
+  it.each([
+    ['0', false, ''],
+    ['1', true, 'noindex'],
+  ])(
+    'sets registration and HTML indexing together when the switch is %s',
+    (value, closed, robots) => {
+      const root = run({ PADDLE_REVIEW_PREVIEW: value });
+
+      expect(json(root, 'config.json').paddleReviewPreview).toBe(closed);
+      expect(readFileSync(join(root, 'preview.conf'), 'utf8')).toContain(
+        `~^text/html "${robots}";`,
+      );
+    },
+  );
+
+  const conf = readFileSync('apps/web/nginx.conf', 'utf8');
+  const start = conf.indexOf('map $request_uri $soirely_robots {');
+  const rules = conf
+    .slice(start, conf.indexOf('\n}', start))
+    .split('\n')
+    .slice(1)
+    .map((rule) =>
+      rule
+        .trim()
+        .match(/^(\S+)\s+(.+);$/)
+        .slice(1),
+    );
+  const robotsFor = (uri) =>
+    rules.find(([key]) => key.startsWith('~') && new RegExp(key.slice(1)).test(uri))?.[1] ??
+    rules.find(([key]) => key === 'default')?.[1];
+
+  it.each(['/', '/pricing', '/terms', '/privacy', '/refund-policy', '/pricing?lang=fr'])(
+    'takes the indexing directive for %s from the preview switch',
+    (uri) => {
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(robotsFor(uri)).toBe('$soirely_preview_robots');
+      expect(readFileSync(join(run({}), 'headers.conf'), 'utf8')).toContain(
+        'add_header X-Robots-Tag $soirely_robots always;',
+      );
+    },
+  );
+
+  it.each([
+    '/i/token',
+    '/unsubscribe/guest',
+    '/your-messages',
+    '/b/token',
+    '/c/token',
+    '/crew/token',
+  ])('keeps %s out of indexes whatever the switch says', (uri) => {
+    expect(robotsFor(uri)).toBe('"noindex, nofollow"');
+  });
+
+  it('lets crawlers fetch every page, so they can read the directive', () => {
+    const lines = readFileSync('apps/web/public/robots.txt', 'utf8').trim().split('\n');
+
+    expect(lines.map((line) => line.trim())).toEqual(['User-agent: *', 'Disallow:']);
+  });
+});
 
 describe('the web access log', () => {
   const conf = readFileSync('apps/web/nginx.conf', 'utf8');
@@ -143,6 +205,45 @@ describe('the web access log', () => {
     expect(loggedUri(invitation)).toBe('/i/-');
     expect(loggedReferer(origin + invitation)).toBe('-');
   });
+
+  it.each(['c', 'crew'])('masks the token of a /%s/ link in both logged fields', (page) => {
+    const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
+    const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
+
+    for (const suffix of ['', query]) {
+      expect(loggedUri(`/${page}/sample-token${suffix}`)).toBe(`/${page}/-`);
+      expect(loggedReferer(`${origin}/${page}/sample-token${suffix}`)).toBe('-');
+    }
+  });
+
+  it.each([
+    '/C/sample-token',
+    '/%63/sample-token',
+    '/%43rew/sample-token',
+    '/cr%65w%2Fsample-token',
+  ])('masks the referrer when a schedule link is written as %s', (path) => {
+    const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
+
+    expect(loggedReferer(origin + path)).toBe('-');
+  });
+
+  it('logs a path that only starts like a schedule link whole', () => {
+    const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
+
+    expect(loggedUri('/crews/list')).toBe('/crews/list');
+    expect(loggedUri('/config.json')).toBe('/config.json');
+  });
+
+  it('keeps the schedule links private however nginx decodes the path', () => {
+    const start = conf.indexOf('location ~* ^/(?<soirely_schedule_page>c|crew)/ {');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const location = conf.slice(start, conf.indexOf('\n    }', start));
+
+    expect(location).toContain('set $soirely_logged_uri /$soirely_schedule_page/-;');
+    expect(location).toContain('set $soirely_referrer_policy no-referrer;');
+    expect(location).toContain('set $soirely_robots "noindex, nofollow";');
+    expect(location).toContain('try_files /index.html =404;');
+  });
 });
 
 describe('web request errors', () => {
@@ -223,6 +324,13 @@ describe('the web entrypoint', () => {
     expect(
       json(run({ SOIRELY_SUPPORT_EMAIL: 'help@example.test' }), 'config.json').supportAddress,
     ).toBe('help@example.test');
+  });
+
+  it('names the privacy mailbox the same way', () => {
+    expect(json(run({}), 'config.json').privacyAddress).toBe('support@soirely.com');
+    expect(
+      json(run({ SOIRELY_PRIVACY_EMAIL: 'privacy@example.test' }), 'config.json').privacyAddress,
+    ).toBe('privacy@example.test');
   });
 
   it('keeps every fingerprint in assetlinks.json when one holds a quote', () => {

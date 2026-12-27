@@ -1,10 +1,11 @@
 import { ApiError, type GuestMessageChannel, type ResendCheck } from '@soirely/api-client';
-import { untoldKeys } from '@soirely/domain';
+import { untoldLines } from '@soirely/domain';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { currentLocale } from '../../../i18n/index.ts';
 import { useMessagesStop } from '../../../messagesStopped.ts';
 import { offButton } from '../../../offButton.ts';
 import { LetThemKnowBy, SendCredits, SmsWait } from './MessagesChannels.tsx';
@@ -171,8 +172,8 @@ export function ResendCard({
               <li key={one.guestId} className="mg-all-row">
                 <span className="mg-all-name">{one.name}</span>
                 <span>
-                  {untoldKeys(one)
-                    .map((key) => t(`eventMessages.${key}`))
+                  {untoldLines(one, currentLocale())
+                    .map(({ key, ...values }) => t(`eventMessages.${key}`, values))
                     .join(' · ')}
                 </span>
               </li>
@@ -220,9 +221,12 @@ export function ResendCard({
               </p>
               {still.slice(0, initiallyShown).map((one) => (
                 <p key={one.guestId}>
-                  {[one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(
-                    ' · ',
-                  )}
+                  {[
+                    one.name,
+                    ...untoldLines(one, currentLocale()).map(({ key, ...values }) =>
+                      t(`eventMessages.${key}`, values),
+                    ),
+                  ].join(' · ')}
                 </p>
               ))}
               {still.length > initiallyShown && (

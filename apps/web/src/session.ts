@@ -391,6 +391,7 @@ export function forgetSession(ended = false, why?: Problem): void {
   const providerOnly = providerOnlyBy(why);
   const ssoRequired = ssoRequiredBy(why);
   const arrived = ended && state.status !== 'signedIn';
+  const heldNone = arrived && why != null && new ApiError(why).is('unauthenticated');
 
   generation += 1;
   forgetKept();
@@ -398,7 +399,7 @@ export function forgetSession(ended = false, why?: Problem): void {
   forgetConversations();
   set({
     status: 'signedOut',
-    ended,
+    ended: ended && !heldNone,
     ...(arrived ? { arrived } : {}),
     ...(timedOut == null ? {} : { timedOut }),
     ...(providerOnly == null ? {} : { providerOnly }),

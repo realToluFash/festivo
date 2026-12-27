@@ -89,7 +89,7 @@ describe('Undo on Next after a tray is given away (sc-34107)', () => {
 
   it('clears Undo when the Floor read assigns that tray to another waiter', () => {
     expect(next).toMatch(
-      /course\.trays\.some\(\(tray\) => tray\.id === trayId && tray\.waiter\.id !== read\.you\)/u,
+      /course\.trays\.some\(\(tray\) => tray\.id === trayId && tray\.waiter\?\.id !== read\.you\)/u,
     );
     expect(next).toMatch(
       /\(offeredUndo\?\.trayId != null && trayHasAnotherWaiter\(read, offeredUndo\.trayId\)\)\s*\? null\s*:\s*undoLasts\(offeredUndo, keptOn\);\s*if \(undo !== offeredUndo\) setUndo\(undo\);/u,

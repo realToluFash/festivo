@@ -4,6 +4,7 @@ export const BUDGET_WORDS = {
   budget: 'Budget',
   crumb: 'Breadcrumb',
   costs: 'Costs',
+  willCost: 'This event will cost',
   rangeLine: 'The lower figure is settled; the upper is if everybody still to answer says yes.',
   repliesDoNot: 'Replies do not change this.',
   notPricedCount: (n: number) => (n === 1 ? '1 cost not priced yet' : `${n} costs not priced yet`),

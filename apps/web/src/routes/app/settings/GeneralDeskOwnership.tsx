@@ -1,4 +1,5 @@
 import {
+  type ApiClient,
   ApiError,
   type Membership,
   type OrganisationDeletion,
@@ -36,6 +37,8 @@ import {
   startProviderSignIn,
 } from '../../../providerSignIn.ts';
 import { refreshAccount, useSession } from '../../../session.ts';
+import { inPreview } from '../../../sitePreview.ts';
+import { useRefusalInView } from '../../../stepFocus.ts';
 import { DialogAlert } from './GeneralDeskDialogs.tsx';
 import { LeaveHandover } from './LeaveHandover.tsx';
 import { ownsAndManages } from './organisationDetails.ts';
@@ -212,11 +215,23 @@ export function Ownership({
         />
       )}
       {opened?.kind === 'delete' && owner && (
-        <DeleteDialog organisation={organisation} onClose={() => setOpened(null)} />
+        <DeleteDialog
+          organisation={organisation}
+          onlyOwner={onlyOwner}
+          onClose={() => setOpened(null)}
+        />
       )}
     </section>
   );
 }
+
+type Named = Pick<Membership, 'id' | 'name'>;
+
+/** What these dialogs ask of the API, so deleting an account can ask on its own session. */
+export type OwnershipApi = Pick<
+  ApiClient,
+  'prove' | 'transferOwnership' | 'organisationDeletion' | 'deleteOrganisation'
+>;
 
 type TransferField = 'owner' | 'password' | 'code';
 type Problems = Partial<Record<TransferField | 'all', string>>;
@@ -228,22 +243,26 @@ interface Vouched {
 }
 
 /** Who becomes the owner, then the password, or Google or Apple; the code only once the server asks for it. */
-function TransferDialog({
+export function TransferDialog({
   organisation,
   via,
-  returned,
+  returned = null,
   candidates,
+  standing = null,
   onClose,
   onDone,
 }: {
-  organisation: Membership;
+  organisation: Named;
   via: 'password' | Provider | null;
-  returned: ProviderReturn | null;
+  returned?: ProviderReturn | null;
   candidates: OrganisationMember[];
+  /** From deleting the account (sc-206806): whose session it is, and the proof already given, if there is one. */
+  standing?: { api: OwnershipApi; proof: string | null; onExpired: () => void } | null;
   onClose: () => void;
   onDone: (name: string) => void;
 }) {
   const { t } = useTranslation();
+  const by = standing?.api ?? api;
   const provider = via === 'password' ? null : via;
   const [opening] = useState<string | null>(
     returned?.purpose.kind === 'transfer' ? returned.purpose.owner : null,
@@ -253,7 +272,9 @@ function TransferDialog({
   const [code, setCode] = useState('');
   const [codeAsked, setCodeAsked] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
-  const [vouched, setVouched] = useState<Vouched | null>(null);
+  const [vouched, setVouched] = useState<Vouched | null>(() =>
+    standing?.proof == null ? null : { email: null, proof: standing.proof },
+  );
   const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState(returned != null && 'signIn' in returned);
   const [problems, setProblems] = useState<Problems>(() =>
@@ -265,9 +286,10 @@ function TransferDialog({
   const group = useRef<HTMLDivElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
+  useRefusalInView(passwordRef, problems.password);
   const exchanged = useRef(false);
   const chosen = candidates.find((one) => one.id === picked) ?? null;
-  const asksPassword = provider == null && pending == null;
+  const asksPassword = provider == null && pending == null && vouched == null;
   const changes = [picked !== opening, password !== '', code !== ''].filter(Boolean).length;
 
   function land(found: Problems): void {
@@ -344,18 +366,23 @@ function TransferDialog({
       const proof =
         vouched?.proof ??
         (
-          await api.prove(
+          await by.prove(
             pending != null ? { pendingProof: pending } : { password },
             codeAsked ? code.trim() : undefined,
           )
         ).proof;
-      await api.transferOwnership(organisation.id, chosen.id, proof);
-      await refreshAccount();
+      await by.transferOwnership(organisation.id, chosen.id, proof);
+      if (standing == null) await refreshAccount();
       onDone(chosen.user.name);
     } catch (error) {
       setBusy(false);
       if (!(error instanceof ApiError))
         return setProblems({ all: t('membersScreen.actionFailed') });
+
+      if (standing?.proof != null && error.is('proof_required')) {
+        standing.onExpired();
+        return;
+      }
 
       if (vouched != null && error.is('proof_required')) {
         setVouched(null);
@@ -373,7 +400,9 @@ function TransferDialog({
         flushSync(() => setCodeAsked(true));
         codeRef.current?.focus();
       } else if (error.is('invalid_credentials')) {
-        land({ password: t('ownership.passwordWrong') });
+        land({
+          password: t(inPreview() ? 'ownership.passwordWrongPreview' : 'ownership.passwordWrong'),
+        });
       } else if (error.is('two_factor_code_invalid')) {
         land({ code: t('waysCard.codeWrong') });
       } else if (error.is('recovery_code_used')) {
@@ -512,13 +541,19 @@ function TransferDialog({
 type Preview =
   { kind: 'counting' } | { kind: 'counted'; counted: OrganisationDeletion } | { kind: 'failed' };
 
-function DeleteDialog({
+export function DeleteDialog({
   organisation,
+  onlyOwner,
+  standing = null,
   onClose,
 }: {
-  organisation: Membership;
+  organisation: Named;
+  /** With no other owner, deleting their own account afterwards ends support's restore (sc-206806). */
+  onlyOwner: boolean;
+  standing?: { api: OwnershipApi; onDeleted: () => void } | null;
   onClose: () => void;
 }) {
+  const by = standing?.api ?? api;
   const { t } = useTranslation();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
@@ -533,7 +568,7 @@ function DeleteDialog({
   useEffect(() => {
     let current = true;
 
-    api.organisationDeletion(organisation.id).then(
+    by.organisationDeletion(organisation.id).then(
       (counted) => current && setPreview({ kind: 'counted', counted }),
       () => current && setPreview({ kind: 'failed' }),
     );
@@ -541,7 +576,7 @@ function DeleteDialog({
     return () => {
       current = false;
     };
-  }, [organisation.id, attempt]);
+  }, [by, organisation.id, attempt]);
 
   async function remove(): Promise<void> {
     if (busy || !matches) return;
@@ -550,7 +585,11 @@ function DeleteDialog({
     setFailed(null);
 
     try {
-      await api.deleteOrganisation(organisation.id, typed);
+      await by.deleteOrganisation(organisation.id, typed);
+      if (standing != null) {
+        standing.onDeleted();
+        return;
+      }
       await refreshAccount();
       void navigate('/app');
     } catch (error) {
@@ -613,6 +652,11 @@ function DeleteDialog({
               }}
             />
           </div>
+        )}
+        {onlyOwner && (
+          <p className="desk-line is-ink">
+            {t('deleteAccount.restore')} <strong>{t('deleteAccount.restoreOnly')}</strong>
+          </p>
         )}
       </div>
       <div className="general-typed">

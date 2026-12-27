@@ -40,7 +40,6 @@ import {
   type Messages,
   type RowId,
   answeredOf,
-  draftLine,
   isAway,
   ownRowTime,
   draftTitle,
@@ -72,7 +71,13 @@ import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
 import { beforeSentOf } from './BeforeSent.ts';
-import { inviteRowLineOf, manyRowLineOf, manyRowMissedOf, reachViewOf } from './Reach.ts';
+import {
+  inviteRowLineOf,
+  manyRowLineOf,
+  manyRowMissedOf,
+  ownRowLineOf,
+  reachViewOf,
+} from './Reach.ts';
 
 export type { RowId };
 
@@ -192,7 +197,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
             ? own.draft.subject.trim() || W.newMessage
             : draftTitle(own.draft, own.thread),
       titleLines: 1,
-      line: own == null ? '' : draftLine(own.draft, own.thread, locale),
+      line: own == null ? '' : ownRowLineOf(m, own, locale),
       time: ownRowTime(m, id.id, draft, locale, own?.thread ?? null),
       lead: <GroupTile />,
       tag,

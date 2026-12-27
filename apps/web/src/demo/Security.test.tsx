@@ -166,6 +166,25 @@ describe('Security at a desk (sc-30223)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('changes a password with nothing leading to a reset while the site is in preview (sc-202137)', async () => {
+    await security('/demo/settings/security?state=previewChangeWrong');
+    await within(dialog()).findByText('That is not your current password. Try again.', {}, WAIT);
+    expect(document.activeElement).toBe(within(dialog()).getByLabelText('Current password'));
+    expect(within(dialog()).queryByRole('button', { name: 'Forgot it?' })).toBeNull();
+    expect(dialog().textContent).not.toMatch(/reset/iu);
+
+    type('Current password', SAMPLE.password);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+    await screen.findByText(
+      'Password changed. Your 2 other devices are signed out.',
+      undefined,
+      WAIT,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Password/ }));
+    expect(within(dialog()).queryByRole('button', { name: 'Forgot it?' })).toBeNull();
+  });
+
   it('unlinks after its Ask and a proof, then links without asking again inside 5 minutes', async () => {
     await security('/demo/settings/security');
     const google = open('Ways to sign in', /Google/);

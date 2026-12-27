@@ -1,13 +1,12 @@
 import type { EventMenu, PicksCourse, PicksRow } from '@soirely/api-client';
 import { menuCourseOf, showsDefaulted } from '@soirely/domain';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, type Ref, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Modal, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { dateLocale, useShownLanguage } from '../i18n/index.ts';
 import { allergensInSentence, closeDay, defaultLine } from '../kit/menuPicksWords.ts';
-import { sendingName } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
@@ -15,7 +14,6 @@ import { AskLayer } from './AskLayer.tsx';
 import { SecondaryButton } from './Buttons.tsx';
 import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
-import { useReadOut, useSendingWords } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
 
@@ -26,7 +24,7 @@ export function useAllergens(): (codes: readonly string[]) => string {
   return (codes) => allergensInSentence(t, language, codes);
 }
 
-function DownloadMark({ ink }: { ink: string }) {
+export function DownloadMark({ ink }: { ink: string }) {
   return (
     <Svg
       width={18}
@@ -47,56 +45,29 @@ function DownloadMark({ ink }: { ink: string }) {
   );
 }
 
+/** Menu's way to its Kitchen sheet (sc-209019). */
 export function KitchenSheetPill({
-  downloading,
+  ref,
   onPress,
 }: {
-  downloading: boolean;
-  /** `sendingSaid` is awaited before the phone's share sheet takes the screen (sc-166076). */
-  onPress: (sendingSaid: () => Promise<void>) => void;
+  ref?: Ref<ViewInstance>;
+  onPress: () => void;
 }) {
   const { t } = useTranslation();
-  const label = t('menuPicks.kitchenSheet');
-  const sending = downloading ? t('menuPicks.downloading') : undefined;
-  const sendingSaid = useSendingWords(sending);
 
   return (
     <Pressable
-      onPress={downloading ? undefined : () => onPress(sendingSaid)}
+      ref={ref}
+      onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={sendingName(Platform.OS, label, sending)}
-      accessibilityState={{ busy: downloading, disabled: downloading }}
       style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
       testID="menu.kitchenSheet"
     >
-      <DownloadMark ink={downloading ? tokens.colorInkSecondary : tokens.colorAccentText} />
-      <Text
-        size={15}
-        weight="semibold"
-        style={downloading ? styles.secondary : styles.accent}
-        numberOfLines={1}
-      >
-        {sending ?? label}
+      <Text size={15} weight="semibold" style={styles.accent} numberOfLines={1}>
+        {t('menuPicks.kitchenSheet')}
       </Text>
+      <Glyph name="chevron" size={16} ink={tokens.colorAccentText} weight={2.4} />
     </Pressable>
-  );
-}
-
-export function SheetFailed({ onRetry }: { onRetry: () => void }) {
-  const { t } = useTranslation();
-  const words = t('menuPicks.downloadFailed');
-  useReadOut(words);
-
-  return (
-    <View style={styles.failed} accessibilityRole="alert" testID="menu.sheetFailed">
-      <View style={styles.failedHead}>
-        <Glyph name="alert" size={18} ink={tokens.colorBrokenText} weight={2.2} />
-        <Text size={15} weight="medium" style={styles.flex}>
-          {words}
-        </Text>
-      </View>
-      <SecondaryButton label={t('menuPicks.tryAgain')} onPress={onRetry} testID="menu.sheetRetry" />
-    </View>
   );
 }
 
@@ -476,15 +447,6 @@ export const styles = StyleSheet.create({
     borderColor: tokens.colorAccentTintBorder,
     backgroundColor: tokens.colorAccentTint,
   },
-  failed: {
-    gap: tokens.spaceSm,
-    padding: tokens.spaceMd,
-    borderRadius: tokens.radiusCardPhone,
-    borderWidth: 1,
-    borderColor: tokens.colorBroken,
-    backgroundColor: tokens.colorCard,
-  },
-  failedHead: { flexDirection: 'row', gap: tokens.spaceSm, alignItems: 'flex-start' },
   card: {
     gap: tokens.spaceXs,
     padding: tokens.spaceLg,

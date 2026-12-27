@@ -13,7 +13,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { CardStep, OnCard, Says, TextAction } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { useAnsweredAgain } from '../../../tabKept.ts';
-import { Loading } from './BudgetArea.tsx';
+import { Loading, NotCounted } from './BudgetArea.tsx';
 import { wholeMoney } from './budgetArea.ts';
 import { Pairs } from './BudgetParts.tsx';
 import { CoverCard } from './QuoteParts.tsx';
@@ -148,7 +148,9 @@ export function ReportsCosts({ event }: { event: OrganisationEvent }) {
             </ul>
           )}
           <p className="bt-figure">{card.range.figure}</p>
-          <OnCard>{card.range.line}</OnCard>
+          {card.range.lines.map((line) => (
+            <OnCard key={line}>{line}</OnCard>
+          ))}
           <Pairs pairs={card.range.pairs} />
         </CoverCard>
       </div>
@@ -198,6 +200,7 @@ function Table({ table, name, currency }: { table: CostsTable; name: string; cur
           planned={table.event.planned}
           notPriced={table.event.notPriced}
           unpriced={false}
+          excludes={table.event.excludes}
           money={money}
         />
         <Figure label={t('againstPlan.committed')} value={money(table.event.committed)} />
@@ -217,7 +220,7 @@ function Row({ row, money }: { row: CostRow; money: (amount: string) => string }
         <span>{row.name}</span>
         {row.line != null && <span className="rc-name-line">{row.line}</span>}
       </span>
-      {row.planned == null ? (
+      {row.planned == null && !row.notCounted ? (
         <span className="rc-cell">
           <span className="visually-hidden">{t('againstPlan.planned')}</span>
           <span className="rc-quiet">{t('againstPlan.nothingPlannedShort')}</span>
@@ -249,11 +252,13 @@ function Planned({
   planned,
   notPriced,
   unpriced,
+  excludes = false,
   money,
 }: {
-  planned: string;
+  planned: string | null;
   notPriced: number;
   unpriced: boolean;
+  excludes?: boolean;
   money: (amount: string) => string;
 }) {
   const { t } = useTranslation();
@@ -267,6 +272,8 @@ function Planned({
             <span className="bt-dashed" aria-hidden="true" />
             {t('budget.notPriced')}
           </span>
+        ) : planned == null ? (
+          <NotCounted />
         ) : (
           money(planned)
         )}
@@ -274,6 +281,7 @@ function Planned({
       {notPriced > 0 && !unpriced && (
         <span className="rc-count">{t('budget.notPricedCount', { count: notPriced })}</span>
       )}
+      {excludes && <span className="rc-count">{t('budget.excludesStaffPay')}</span>}
     </span>
   );
 }

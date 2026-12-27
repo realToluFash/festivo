@@ -35,6 +35,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\UsageLine;
+use App\Locale\SupportedLocales;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
 use DateInterval;
@@ -248,7 +249,7 @@ final readonly class BeforeYouCome implements BeforeYouComeNoticeInterface, Noti
 
         $words = [
             'event' => $event->getName(),
-            'date' => $this->day($event, $locale, 'EEEEMMMd'),
+            'date' => $this->day($event, SupportedLocales::dates($locale), 'EEEEMMMd'),
             'time' => $this->day($event, $locale, 'Hm'),
             'venue' => $event->getVenueName() ?? '',
         ];
@@ -404,7 +405,7 @@ final readonly class BeforeYouCome implements BeforeYouComeNoticeInterface, Noti
         $text = $this->trans('before_you_come.sms', [
             'hosts' => PlainPunctuation::of($this->hosts($event, $locale)),
             'event' => PlainPunctuation::of($event->getName()),
-            'date' => $this->day($event, $locale, 'yMMMMd'),
+            'date' => $this->day($event, SupportedLocales::dates($locale), 'yMMMMd'),
             'time' => PlainPunctuation::of($this->day($event, $locale, 'Hm')),
             'venue' => PlainPunctuation::of($event->getVenueName() ?? ''),
             'link' => $link,
@@ -420,7 +421,7 @@ final readonly class BeforeYouCome implements BeforeYouComeNoticeInterface, Noti
         $words = [
             'hosts' => $this->hosts($event, $locale),
             'event' => $event->getName(),
-            'date' => $this->day($event, $locale, 'yMMMMd'),
+            'date' => $this->day($event, SupportedLocales::dates($locale), 'yMMMMd'),
             'time' => $this->day($event, $locale, 'Hm'),
             'venue' => $event->getVenueName() ?? '',
         ];

@@ -1,9 +1,10 @@
 # How a session is held
 
 A session is two tokens. The **access token** is a JWT, good for fifteen minutes, and
-every request carries it. The **refresh token** is a random 256-bit value stored as a
+every request carries it. The **refresh token** is a 256-bit value stored as a
 SHA-256 hash, good for thirty days, rotated on every use, and a replay of a used one
-revokes the whole chain it belongs to.
+revokes the whole chain it belongs to. It is random, and a used one is always a replay,
+except when the web names its renewal with a key ([What a reload does](#what-a-reload-does)).
 
 Where the client **keeps** those two is the decision this page records, because it is the
 one that cannot be changed quietly later.
@@ -60,6 +61,25 @@ abuse.** A script running in the page can still call the API as the signed-in pe
 as long as the page is open; what it cannot do is take the session away with it. That is
 a real difference and a smaller one than it sounds, which is why the content security
 policy below matters more than this choice does.
+
+### The one exception: a deletion that leaves for a provider
+
+Deleting an account (sc-206806) can need a trip to Apple, Google or single sign-on after the
+person has already proved who they are. The trip replaces the page and its memory, so
+`apps/web/src/accountDeletion.ts` keeps the flow in `sessionStorage` across it. That holds the
+proof and, on the public `/delete-account`, that page's access token. A script running on the
+page could use the two together to delete the account. Asking the person to prove who they are
+a second time after the trip was rejected: for an account with two-factor verification it is
+the whole sign-in again. The exception is limited to this:
+
+- The token reaches the deletion and nothing else, lasts half an hour, and has no refresh token.
+- The proof lasts five minutes. Without a live one, nothing is accepted.
+- `sessionStorage` is that tab's alone and goes when the tab closes.
+- It is written only as the page leaves for a provider. It is removed when the flow picks the
+  trip up, when the trip could not start, and when the person comes back to the flow without
+  finishing it.
+
+Nothing else may put a token in storage.
 
 ## The hostnames this depends on
 
@@ -157,6 +177,23 @@ the first request after a reload goes out unauthenticated, comes back `401`, and
 `ApiClient` renews from the cookie and retries it. One wasted request per page load and no
 sign-in screen, which is the right way round.
 
+**A page left mid-load does not end the session** (sc-211559). Leaving before the refresh
+answers loses the answer: the API has rotated the token and the browser still holds the spent
+one, so the next load would look like a replay. The web therefore names each renewal with a
+random key (`apps/web/src/renewalKeys.ts`), sent as `renewal` and kept in `localStorage` until
+an answer lands. The new refresh token is derived from the spent one and that key
+(`TokenIssuer::successorFor()`), so asking again with both gets the same new token.
+
+- Without the key, or with another, a spent token is a replay and the whole chain is revoked.
+- So is a retry whose new token has itself been used: the answer had arrived.
+- A retry passes the same checks as any refresh, so an ended, expired or idle session stays over.
+- The key is no credential. It opens nothing without the cookie, which the page cannot read.
+
+**A browser that holds no session is told so** (sc-213237). A refresh asked for in a cookie the
+browser does not have is `unauthenticated`; a cookie that no longer opens a session is
+`invalid_refresh_token`. On a page load the web says "You were signed out" only for the second,
+so a first visit to a protected link, or one after **Sign out**, opens plain **Sign in**.
+
 ## Lifetimes
 
 Both are configuration in `services/api/.env`, in seconds:
@@ -207,9 +244,10 @@ told apart from an unknown one: delete it and a replay no longer revokes the cha
 thief keeps the newest token, and the response looks exactly the same.
 
 **It runs once a day, at 03:00 UTC**, from `services/api/config/crontab`, alongside
-`app:prune-unverified-accounts` at 03:10, `app:prune-pending-registrations` at 03:20,
-`app:prune-phone-sign-ins` at 03:25 and `app:prune-sso-sign-ins` (expired single sign-on
-attempts and handles) at 03:28.
+`app:prune-unverified-accounts` at 03:10, `app:prune-pending-registrations` at 03:20 and
+`app:prune-sso-sign-ins` (expired single sign-on attempts and handles) at 03:28.
+`app:prune-phone-sign-ins` runs every five minutes instead, because its rows hold a phone
+number and an age confirmation.
 The prod image carries [supercronic](https://github.com/aptible/supercronic), pinned by
 version and checksum; every deployed environment runs one more container from that image
 with `supercronic /app/config/crontab` as its command. Each run logs its count, 0 included;

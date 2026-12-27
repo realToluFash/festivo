@@ -8,8 +8,10 @@ use App\Domain\Messaging\Audience\GuestConditions;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
 use App\Domain\Messaging\ChangeNotices\UntoldChanges;
+use App\Domain\Messaging\Sms\EventSmsDestinations;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
+use App\Entity\User;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventPhase;
 use App\Enum\MailProviderReport;
@@ -18,6 +20,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationHold;
 use App\Enum\ScheduledNotificationStatus;
 use App\Enum\SmsFailureReason;
+use App\Locale\FormerMember;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -67,15 +70,17 @@ final readonly class GuestMessageSerialiser
         private ChangeNoticeWording $changeNoticeWording,
         private UntoldChanges $untoldChanges,
         private LocaleSwitcher $locale,
+        private FormerMember $formerMember,
     ) {
     }
 
     /**
      * @param list<GuestMessage> $messages
+     * @param ?User              $viewer   told which send of theirs each of their own messages came from, as `attempt`
      *
      * @return list<array<string, mixed>>
      */
-    public function list(array $messages): array
+    public function list(array $messages, ?User $viewer = null): array
     {
         if ([] === $messages) {
             return [];
@@ -97,7 +102,7 @@ final readonly class GuestMessageSerialiser
 
         $names = $this->changeRecipientNames($messages);
 
-        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $channels, $dues, $isPresent, $names): array {
+        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $channels, $dues, $isPresent, $names, $viewer): array {
             [$message, $conditions] = $pair;
             $id = $message->getId()->toRfc4122();
 
@@ -106,9 +111,10 @@ final readonly class GuestMessageSerialiser
             $recipients = null === $wentTo ? $count['deliveries'] : Iter\count(Vec\filter($wentTo, $isPresent));
 
             return [
-                ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null, 0 < $recipients, $names),
+                ...$this->summary($message, $conditions, $channels[$id]['channels'] ?? [], $dues[$id] ?? null, 0 < $recipients, $names),
                 ...$count,
                 'deliveries' => $recipients,
+                ...null !== $viewer && true === $message->getCreatedBy()?->getId()->equals($viewer->getId()) && null !== $message->getIdempotencyKey() ? ['attempt' => $message->getIdempotencyKey()] : [],
             ];
         });
     }
@@ -123,10 +129,11 @@ final readonly class GuestMessageSerialiser
         $seen = $this->guestMessageLooks->on([$id])[$id] ?? [];
         $seen = Dict\select_keys($seen, $this->notRemoved(Vec\keys($seen)));
         $untold = $this->untold($message, $deliveries);
+        $channels = $this->channels([$message])[$id] ?? ['channels' => [], 'toldBy' => []];
         $summary = $this->summary(
             $message,
             $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []),
-            $this->channels([$message])[$id] ?? [],
+            $channels['channels'],
             $this->dues([$id])[$id] ?? null,
             [] !== $deliveries || [] !== $untold,
             $this->changeRecipientNames([$message]),
@@ -146,6 +153,7 @@ final readonly class GuestMessageSerialiser
                 self::COUNTDOWN, self::SCHEDULED => $this->guestMessageSender->people($message),
                 default => null,
             },
+            'toldBy' => [] === $channels['channels'] ? $summary['channels'] : $channels['toldBy'],
             'followUpRecipients' => $followUpRecipients,
             'message' => $message->getBody(),
             ...($message->isChange() ? ['changePreview' => $this->changeNoticeWording->preview($message, $this->locale->getLocale(), $this->changeReceiptItems($message))] : []),
@@ -262,7 +270,8 @@ final readonly class GuestMessageSerialiser
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT d.recipient_id, g.full_name, d.round, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.next_attempt_at, d.last_error, d.address, d.finished_at, d.created_at,
-                       (g.mobile IS NULL OR g.mobile_added_at > d.created_at) AS lacked_phone
+                       (g.mobile IS NULL OR g.mobile_added_at > d.created_at) AS lacked_phone,
+                       (g.email IS NULL OR g.email = '') AS lacks_email
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
                 WHERE d.type = :type AND (d.source_id = :source OR d.event_id = :event) AND d.status IN (:only)
@@ -282,6 +291,10 @@ final readonly class GuestMessageSerialiser
         return Vec\map($rows, static function (array $row) use ($addresses, $now, $sourceId, $type): array {
             [$state, $reason] = self::state($row);
             $channel = Type\string()->coerce($row['channel']);
+            $destinationRefused = NotificationChannel::Sms->value === $channel && (
+                DeliveryNotSentReason::SmsDestinationUnavailable->value === $reason
+                || (self::BOUNCED === $state && '21408' === $row['provider_code'])
+            );
             $delivery = [
                 'guestId' => Type\string()->coerce($row['recipient_id']),
                 'name' => Type\nullable(Type\string())->coerce($row['full_name']),
@@ -289,7 +302,15 @@ final readonly class GuestMessageSerialiser
                 ...$sourceId instanceof Event && Type\int()->coerce($row['round']) > 0 ? ['recovery' => true] : [],
                 'state' => $state,
                 ...GuestMessageNotice::NAME === $type && NotificationChannel::Email->value === $channel && DeliveryNotSentReason::NoAddress->value === $reason && true === $row['lacked_phone'] ? ['lackedPhone' => true] : [],
-                'reason' => self::BOUNCED === $state && NotificationChannel::Sms->value === $channel ? SmsFailureReason::fromCode(Type\nullable(Type\string())->coerce($row['provider_code']))->value : $reason,
+                'reason' => match (true) {
+                    $destinationRefused => DeliveryNotSentReason::SmsDestinationUnavailable->value,
+                    self::BOUNCED === $state && NotificationChannel::Sms->value === $channel => SmsFailureReason::fromCode(Type\nullable(Type\string())->coerce($row['provider_code']))->value,
+                    default => $reason,
+                },
+                ...$destinationRefused ? [
+                    'country' => EventSmsDestinations::country(Type\nullable(Type\string())->coerce($row['address'])),
+                    ...true === $row['lacks_email'] ? ['lacksEmail' => true] : [],
+                ] : [],
                 'held' => DeliveryNotSentReason::WaitedForCredits->value === $row['not_sent_reason'] ? NotificationHold::Credits->value : Type\nullable(Type\string())->coerce($row['held']),
                 'waitsForMorning' => self::waitsForMorning($row, $channel, $now),
                 'code' => Type\nullable(Type\string())->coerce($row['provider_code']),
@@ -506,7 +527,7 @@ final readonly class GuestMessageSerialiser
             'wentAt' => $message->getWentAt()?->format(DateTimeInterface::ATOM),
             'paused' => self::SCHEDULED === $state && EventPhase::Paused === $phase,
             'tooLateAfterHours' => GuestMessageDue::TOO_LATE_AFTER_HOURS,
-            'cancelledBy' => self::CANCELLED === $state ? $message->getCancelledByName() : null,
+            'cancelledBy' => self::CANCELLED === $state ? $this->formerMember->named($message->getCancelledByName()) : null,
             'reason' => GuestMessage::EVENT_FINISHED === $outcome || GuestMessage::MESSAGES_STOPPED === $outcome ? $outcome : null,
             'endedAt' => Iter\contains([self::CANCELLED, self::TOO_LATE, self::NOBODY_MATCHED], $state) ? $endedAt?->format(DateTimeInterface::ATOM) : null,
             'version' => $message->getVersion(),
@@ -517,29 +538,35 @@ final readonly class GuestMessageSerialiser
     /**
      * @param list<GuestMessage> $messages
      *
-     * @return array<string, list<string>> the channels each message went by, email first
+     * @return array<string, array{channels: list<string>, toldBy: list<string>}> the channels each message was sent on, email first, and of them those that told anyone: one whose notices waited for credits only once one has been handed over (sc-203693)
      */
     private function channels(array $messages): array
     {
         $changes = Dict\from_entries(Vec\map($messages, static fn (GuestMessage $message): array => [$message->getId()->toRfc4122(), $message->isChange()]));
         // Fan-out writes refusals as failed with a reason and never hands them to the worker.
-        $rows = Type\vec(Type\shape(['source_id' => Type\string(), 'channel' => Type\string(), 'accepted' => Type\bool()]))->coerce($this->connection->fetchAllAssociative(
+        $rows = Type\vec(Type\shape(['source_id' => Type\string(), 'channel' => Type\string(), 'accepted' => Type\bool(), 'told' => Type\bool()]))->coerce($this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT source_id, channel,
-                       bool_or(not_sent_reason IS NULL OR claimed_at IS NOT NULL OR status <> :failed) AS accepted
+                       bool_or(not_sent_reason IS NULL OR claimed_at IS NOT NULL OR status <> :failed) AS accepted,
+                       NOT bool_or(waited_for_credits) OR bool_or(status = :sent) AS told
                 FROM notification_deliveries
                 WHERE type = :type AND source_id IN (:ids) AND round = 0
                 GROUP BY source_id, channel
                 ORDER BY source_id, channel
                 SQL,
-            ['type' => GuestMessageNotice::NAME, 'ids' => Vec\keys($changes), 'failed' => NotificationDeliveryStatus::Failed->value],
+            ['type' => GuestMessageNotice::NAME, 'ids' => Vec\keys($changes), 'failed' => NotificationDeliveryStatus::Failed->value, 'sent' => NotificationDeliveryStatus::Sent->value],
             ['ids' => ArrayParameterType::STRING],
         ));
         $channels = [];
 
         foreach ($rows as $row) {
             if (!$changes[$row['source_id']] || $row['accepted']) {
-                $channels[$row['source_id']][] = $row['channel'];
+                $channels[$row['source_id']] ??= ['channels' => [], 'toldBy' => []];
+                $channels[$row['source_id']]['channels'][] = $row['channel'];
+
+                if ($row['told']) {
+                    $channels[$row['source_id']]['toldBy'][] = $row['channel'];
+                }
             }
         }
 
@@ -580,7 +607,7 @@ final readonly class GuestMessageSerialiser
             'channels' => [] === $channels && !$message->isChange()
                 ? Vec\values(Vec\filter($message->getChannels(), static fn (string $channel): bool => !Iter\contains($message->getDroppedChannels(), $channel)))
                 : $channels,
-            'sentBy' => $message->getCreatedByName(),
+            'sentBy' => $this->formerMember->named($message->getCreatedByName()),
             'sentAt' => $message->getCreatedAt()->format(DateTimeInterface::ATOM),
             'follows' => $message->getFollows()?->getId()->toRfc4122(),
         ];

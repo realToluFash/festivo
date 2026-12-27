@@ -27,6 +27,7 @@ use App\Enum\Plan;
 use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
+use App\Http\Access\SignupAvailability;
 use App\Integrations\Paddle\PaddleApi;
 use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
@@ -237,6 +238,18 @@ final class PaddleWebhookTest extends ApiTestCase
             ['evt_cancelled', 'period_end', '2027-03-31T09:00:00+00:00', null, '2027-03-05 09:00:00'],
             ['evt_cancelled', 'status', 'active', 'cancelled', '2027-03-05 09:00:00'],
         ], $this->history());
+    }
+
+    #[Test]
+    public function aSignedEventIsAppliedWhilePublicSignUpIsClosed(): void
+    {
+        $this->client->getKernel()->shutdown();
+        $this->client->getKernel()->boot();
+        self::getContainer()->set(SignupAvailability::class, new SignupAvailability(true));
+
+        $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z'));
+
+        self::assertSame(Plan::Enterprise, $this->subscription()->getPlan());
     }
 
     #[Test]

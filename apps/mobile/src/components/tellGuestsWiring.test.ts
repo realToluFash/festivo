@@ -66,7 +66,7 @@ describe('Tell guests? in the app (sc-4330)', () => {
 
   it('opens See who in place, its state announced', () => {
     expect(sheet).toContain('accessibilityState={{ expanded: seeing }}');
-    expect(sheet).toContain('untoldKeys(one)');
+    expect(sheet).toContain('untoldLines(one, currentLocale())');
   });
 
   it('puts every shared-audience change line in one message panel', () => {

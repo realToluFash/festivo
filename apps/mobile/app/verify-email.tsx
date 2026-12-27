@@ -27,6 +27,7 @@ import { dropRegistration, heldRegistration } from '../src/pendingRegistration.t
 import { timedOutRoute } from '../src/resumeSignUp.ts';
 import { rereadAccount, signOutHere } from '../src/signedIn.ts';
 import { CodeStep, type CodeStepStatus, NEXT_STEP_MS } from '../src/steps/CodeStep.tsx';
+import { isSignupClosed, replaceWithClosedSignup } from '../src/signupClosed.ts';
 import { signInOver } from '../src/steps/signInOver.ts';
 import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
 import { useCodeCheck } from '../src/steps/useCodeCheck.ts';
@@ -63,8 +64,12 @@ function SignUpCode() {
         if (!live) return;
         setPending(held);
         setAddress(held.email);
-        const opening = await api.registrationOpening(held.registration).catch(() => null);
-        if (live && opening != null) opened(opening);
+        try {
+          const opening = await api.registrationOpening(held.registration);
+          if (live) opened(opening);
+        } catch (error) {
+          if (live && isSignupClosed(error)) await replaceWithClosedSignup(true);
+        }
 
         return;
       }
@@ -126,6 +131,11 @@ function SignUpCode() {
       setStatus({ kind: 'verified' });
       setTimeout(() => router.replace(next), NEXT_STEP_MS);
     } catch (error) {
+      if (isSignupClosed(error)) {
+        await replaceWithClosedSignup(true);
+        return;
+      }
+
       if (error instanceof ApiError && error.is('registration_expired')) {
         await timedOut();
         return;
@@ -145,6 +155,11 @@ function SignUpCode() {
       );
       setStatus({ kind: 'entering' });
     } catch (error) {
+      if (isSignupClosed(error)) {
+        await replaceWithClosedSignup(true);
+        return;
+      }
+
       if (error instanceof ApiError && error.is('registration_expired')) {
         await timedOut();
         return;

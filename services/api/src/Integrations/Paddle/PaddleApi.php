@@ -494,6 +494,15 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         return $this->call('GET', '/transactions/' . \rawurlencode($reference));
     }
 
+    public function updateContact(BillingAccount $account): void
+    {
+        $customer = $account->getProviderCustomerRef();
+
+        if (null !== $customer) {
+            $this->call('PATCH', '/customers/' . \rawurlencode($customer), '' === $account->getContactEmail() ? ['status' => 'archived'] : ['email' => $account->getContactEmail()]);
+        }
+    }
+
     public function invoicePdf(string $invoiceRef): string
     {
         return Type\shape(['url' => Type\non_empty_string()], true)->coerce(

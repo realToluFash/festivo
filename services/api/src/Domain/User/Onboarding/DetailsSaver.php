@@ -101,6 +101,8 @@ final readonly class DetailsSaver
             throw $termsRefusal;
         }
 
+        $this->primaryPhoneSetter->check($user, $phone);
+
         // Asking runs the same checks as Save, and is refused before anything is written.
         if (null !== $asking) {
             $organisation = Uuid::isValid($asking) ? $this->organisationRepository->find($asking) : null;

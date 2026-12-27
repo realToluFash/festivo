@@ -327,7 +327,7 @@ final class AssistantOverviewTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame(['scheduled', 'nextGoesAt', 'bounced', 'notSent', 'heldForCredits'], Vec\keys($this->read('/messages/counts')));
-        self::assertSame(['currency', 'confirmed', 'potential', 'perHead', 'notPriced', 'ceiling'], Vec\keys($this->read('/budget/totals')));
+        self::assertSame(['currency', 'staffPayExcluded', 'confirmed', 'potential', 'perHead', 'notPriced', 'ceiling'], Vec\keys($this->read('/budget/totals')));
     }
 
     #[Test]

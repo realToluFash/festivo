@@ -291,14 +291,20 @@ export function SwitchRow({
   label,
   help,
   start = true,
+  onChange,
   testID = 'demo.pattern.switch',
 }: {
   label: string;
   help?: string;
   start?: boolean;
+  onChange?: (on: boolean) => void;
   testID?: string;
 }) {
   const [on, setOn] = useState(start);
+  const set = (next: boolean) => {
+    setOn(next);
+    onChange?.(next);
+  };
 
   return (
     <View style={styles.row}>
@@ -321,7 +327,7 @@ export function SwitchRow({
       </Text>
       <Switch
         value={on}
-        onValueChange={setOn}
+        onValueChange={set}
         trackColor={{ true: tokens.colorAccent, false: tokens.colorTrack }}
         ios_backgroundColor={tokens.colorTrack}
         accessibilityLabel={label}

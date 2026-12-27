@@ -6,6 +6,7 @@ import {
   type Audience,
   type Book,
   type Condition,
+  type World,
   BOOK,
   CONDITIONS,
   NOT_REPLIED,
@@ -161,8 +162,8 @@ export function leftOutOf(proposed: Proposed, book: Book): LeftOut | null {
 }
 
 /** The card's audience: the composer's To chip for it, its count the server's (Messages' own sample here), never the model's. */
-export function audienceLine(audience: Audience, book: Book = BOOK): string {
-  return chipWords(audience, book);
+export function audienceLine(audience: Audience, book: Book = BOOK, world?: World): string {
+  return chipWords(audience, book, world);
 }
 
 export function composerDraft(

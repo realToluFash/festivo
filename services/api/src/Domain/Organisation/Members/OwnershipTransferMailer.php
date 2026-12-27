@@ -34,7 +34,7 @@ final readonly class OwnershipTransferMailer
                 $this->userMailer->line($key, $locale, [...$named, '{from}' => $from->getName(), '{to}' => $to->getName()]),
                 '--',
                 $this->userMailer->line('ownershipTransferred.footer', $locale, $named),
-            ], $named);
+            ], $named, naming: [$from, $to]);
         }
     }
 }

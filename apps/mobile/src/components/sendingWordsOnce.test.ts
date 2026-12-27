@@ -250,15 +250,15 @@ describe('Every other button’s sending words heard once (sc-166076)', () => {
     );
   });
 
-  it('Kitchen sheet keeps its name while it shows Downloading', () => {
-    const pill = source('MenuPicksParts.tsx');
+  it('Kitchen sheet’s Download PDF and Download this copy keep their names while they show Downloading', () => {
+    const page = source('KitchenSheet.tsx');
 
-    expect(sendingWordsCalls(pill)).toEqual(['sending']);
-    expect(pill).toContain("const sending = downloading ? t('menuPicks.downloading') : undefined;");
-    expect(pill.match(NAMED)).toHaveLength(1);
-    expect(pill.match(SHOWN)).toHaveLength(1);
-    expect(pill).toContain("const label = t('menuPicks.kitchenSheet');");
-    expect(pill).not.toMatch(/label = downloading \?/u);
+    expect(page.match(/useSendingWords\(/gu)).toHaveLength(2);
+    expect(page).toContain("const sending = busy ? t('menuPicks.downloading') : undefined;");
+    expect(page.match(NAMED)).toHaveLength(1);
+    expect(page.match(SHOWN)).toHaveLength(1);
+    expect(page).toContain("const label = t('kitchenSheet.download');");
+    expect(page).toContain('accessibilityLabel={sendingName(Platform.OS, name, downloading)}');
   });
 
   it('Who’s here keeps Add’s name, its words no longer the label', () => {
@@ -478,6 +478,9 @@ const ASK_UNAWAITED: Record<string, string> = {
   'src/components/AccountAdd.tsx': 'passes the wait to onAdd: AccountPage.tsx waits',
   'src/components/EventManageAsks.tsx':
     'passes the wait to go: useLifecycleAction in LifecycleSheet.tsx waits',
+  'src/components/seating/ShareTables.tsx':
+    'passes the wait to onConfirm: useShareSend in useTableSharing.ts waits',
+  'src/components/KitchenSheet.tsx': 'passes the wait to onPress: useKitchenSheet.ts waits',
 };
 
 describe('every ask and header verb waits for its sending words (sc-166076)', () => {

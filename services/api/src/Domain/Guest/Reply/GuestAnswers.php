@@ -105,6 +105,7 @@ final readonly class GuestAnswers
     {
         $page ??= new PageReply([], null);
         $changed = $this->entityManager->wrapInTransaction(function () use ($guest, $reply, $page, $recorded, $source): bool {
+            $this->guestRepository->holdEventOf($guest->getId());
             $this->entityManager->refresh($guest, LockMode::PESSIMISTIC_WRITE);
 
             $this->refuseByPhase($guest);
@@ -138,7 +139,7 @@ final readonly class GuestAnswers
             $previous = $guest->getReply();
             $replied = null === $recorded
                 ? $guest->reply($reply, $this->clock->now(), $source)
-                : $guest->reply($reply, $this->clock->now(), GuestReplySource::Host, $recorded->by->getName(), $recorded->how);
+                : $guest->reply($reply, $this->clock->now(), GuestReplySource::Host, $recorded->by, $recorded->how);
             $chose = false;
 
             if ($guest->isInvitedAsHousehold() && (GuestReply::Coming === $reply || null !== $page->coming)) {
@@ -213,6 +214,7 @@ final readonly class GuestAnswers
     public function kitchen(Guest $guest, ?GuestNeeds $own, array $companions, array $unnamed): void
     {
         $changed = $this->entityManager->wrapInTransaction(function () use ($guest, $own, $companions, $unnamed): bool {
+            $this->guestRepository->holdEventOf($guest->getId());
             $this->entityManager->refresh($guest, LockMode::PESSIMISTIC_WRITE);
 
             $this->refuseByPhase($guest);

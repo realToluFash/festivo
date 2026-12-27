@@ -70,7 +70,29 @@
 }
 
 .bt-card {
+  container: bt-card / inline-size;
   min-height: 200px;
+}
+
+.bt-card > .p6 {
+  display: none;
+}
+
+@container bt-card (width < 560px) {
+  .bt-card > .desk-piece {
+    display: none;
+  }
+}
+
+/* As Settings' summary card: each margin is how far the confetti reaches in from the inner box's right edge, furthest beside the first line. */
+@container bt-card (width >= 560px) {
+  .bt-card-inner > * {
+    max-width: calc(100% - 112px);
+  }
+
+  .bt-card-inner > :first-child {
+    max-width: calc(100% - 176px);
+  }
 }
 
 .bt-card-inner {

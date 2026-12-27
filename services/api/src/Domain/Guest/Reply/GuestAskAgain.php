@@ -14,6 +14,7 @@ use App\Enum\AskAgain;
 use App\Enum\ErrorCode;
 use App\Enum\GuestReply;
 use App\Http\Exception\ApiException;
+use App\Repository\GuestRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,6 +28,7 @@ final readonly class GuestAskAgain
 
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private GuestRepository $guestRepository,
         private GuestAnswers $guestAnswers,
         private AnswerReminders $answerReminders,
         private GuestListPublisher $guestListPublisher,
@@ -40,6 +42,7 @@ final readonly class GuestAskAgain
     public function choose(Guest $guest, string $key, ?string $on): void
     {
         $this->entityManager->wrapInTransaction(function () use ($guest, $key, $on): void {
+            $this->guestRepository->holdEventOf($guest->getId());
             $this->entityManager->refresh($guest, LockMode::PESSIMISTIC_WRITE);
             $this->guestAnswers->refuseByPhase($guest);
 

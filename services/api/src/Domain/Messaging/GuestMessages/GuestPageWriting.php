@@ -8,6 +8,7 @@ use App\Domain\Messaging\EventGate;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\User;
+use App\Locale\FormerMember;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -31,14 +32,14 @@ final readonly class GuestPageWriting
     }
 
     /** @return array{at: string, by: string, byYou: bool}|null */
-    public static function stopOf(Guest $guest, User $reader): ?array
+    public static function stopOf(Guest $guest, User $reader, FormerMember $formerMember): ?array
     {
         $at = $guest->getPageWritingStoppedAt();
         $by = $guest->getPageWritingStoppedBy();
 
         return null === $at || null === $by ? null : [
             'at' => $at->format(\DATE_ATOM),
-            'by' => $by,
+            'by' => $formerMember->named($by) ?? '',
             'byYou' => $reader->getId()->equals($guest->getPageWritingStoppedById()),
         ];
     }

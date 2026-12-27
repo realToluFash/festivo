@@ -9,10 +9,13 @@ const screen = readFileSync(new URL('./Screen.tsx', import.meta.url), 'utf8');
 
 describe('Events Search with the keyboard open (sc-201410)', () => {
   it('uses the same keyboard condition for the phone navigation and Search position', () => {
-    expect(events).toMatch(/const portraitSearch = barAwayForSearch\(/u);
-    expect(events).toMatch(/const keyboardSearch\s*=[^;]+portraitSearch && searchKeysUp/u);
+    expect(events).toMatch(
+      /const keyboardSearch\s*=[^;]+barAwayForSearch\(Platform\.OS, kind === 'phone', searchKeysUp\)/u,
+    );
     expect(events).toMatch(/<AppFrame\b[\s\S]*?hidePhoneTabs=\{keyboardSearch\}/u);
-    expect(events).toMatch(/useSearchAtTop\(\s*listScroll,\s*keyboardSearch \? searchBox : null/u);
+    expect(events).toMatch(
+      /useSearchAtTop\(\s*listScroll,\s*keyboardSearch \? searchBox : null,\s*typed[,) ]/u,
+    );
   });
 
   it('gives the same list the measured scroll room and scroll ref', () => {
@@ -24,13 +27,15 @@ describe('Events Search with the keyboard open (sc-201410)', () => {
     );
   });
 
-  it('gives Search the full list height before the keyboard changes the layout', () => {
+  it('keeps the Android phone Search viewport fixed across keyboard dismissal in either orientation', () => {
     expect(events).toMatch(
-      /useSearchAtTop\([^)]*listHeightBeforeKeyboard[^)]*\)[\s\S]*?recordListLayout[\s\S]*?if \(Keyboard\.isVisible\(\)\) return;[\s\S]*?listHeightBeforeKeyboard\.current = \{ screenHeight, height \}/u,
+      /const searchPadsForKeyboard\s*=\s*canSearch && Platform\.OS === 'android' && kind === 'phone';/u,
     );
-    expect(events).toContain('onListLayout={portraitSearch ? recordListLayout : undefined}');
-    expect(listAndPage).toMatch(/<View\s+onLayout=\{onListLayout\}[\s\S]*?<ScrollColumn/u);
-    expect(keyboard).toMatch(/searchRest\([^;]+fullHeight\)/u);
+    expect(events).toMatch(/<ListAndPage\b[^>]*avoidKeyboard=\{!searchPadsForKeyboard\}/u);
+    expect(listAndPage).toMatch(/<Screen\b[^>]*avoidKeyboard=\{avoidKeyboard\}/u);
+    expect(screen).toContain(
+      '(avoidKeyboard && LIFT.avoid != null) || docked != null ? keysCover : 0',
+    );
   });
 
   it('updates the scroll room on keyboard resize without requesting another scroll', () => {

@@ -7,9 +7,17 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # The first day of payments covered by Paddle's written confirmation that it may keep a share, once Legal records it on sc-134204.
+    app.retained_share_from: ''
+    # Paddle's written confirmation that every EU and EEA buyer gets the cancellation notice on time, as `startsOn` (Y-m-d), `source` and `version`, once Legal records it on sc-134204.
+    app.notice_coverage: ~
     env(ENTERPRISE_OFFER_LAST_START): ''
     env(SIGNUP_SOURCE_NOTICE_PUBLISHED): '0'
     env(DEPLOY_KIND): ''
+    env(PADDLE_REVIEW_PREVIEW): '0'
+    env(PADDLE_REVIEW_ACCOUNT_IDS): ''
+    env(PUBLIC_EUR_PRICES): '1'
+    env(PADDLE_CHECKOUT_ENABLED): '1'
     app.refresh_token_ttl: '%env(int:REFRESH_TOKEN_TTL)%'
 
 services:
@@ -40,6 +48,18 @@ services:
             $privateBucket: '%env(STORAGE_BUCKET_PRIVATE)%'
             $publicBucket: '%env(STORAGE_BUCKET_PUBLIC)%'
             $publicEndpoint: '%env(STORAGE_PUBLIC_ENDPOINT)%'
+
+    app.storage.brief:
+        class: App\Storage\ObjectStore
+        arguments:
+            $s3: '@async_aws.client.s3_brief'
+            $privateBucket: '%env(STORAGE_BUCKET_PRIVATE)%'
+            $publicBucket: '%env(STORAGE_BUCKET_PUBLIC)%'
+            $publicEndpoint: '%env(STORAGE_PUBLIC_ENDPOINT)%'
+
+    App\Domain\Event\Cover\CoverMeasurer:
+        arguments:
+            $objectStore: '@app.storage.brief'
 
     # Autowires completely, so it needs no arguments — but the compiler removes
     # it as unused until a scope injects it, and a test cannot fetch what is
@@ -206,6 +226,7 @@ services:
         arguments:
             $whatsAppEnabled: '%env(bool:WHATSAPP_ENABLED)%'
             $smsOnlyCountries: '%env(PHONE_CODES_SMS_ONLY_COUNTRIES)%'
+            $smsClosedCountries: '%env(PHONE_CODES_SMS_CLOSED_COUNTRIES)%'
     # Basic-auth credentials as user:password, and the provider's published ranges, comma-separated (sc-4332).
     App\Domain\Messaging\Controller\MailWebhookController:
         arguments:
@@ -268,6 +289,7 @@ services:
             $appleRedemptionEndpoint: '%env(OAUTH_APPLE_TOKEN_URI)%'
             $appleWebClientId: '%env(OAUTH_APPLE_WEB_CLIENT_ID)%'
     App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Integrations\OpenIdConnect\HttpCodeRedeemer'
+    App\Domain\User\Interfaces\AppleGrantsInterface: '@App\Integrations\OpenIdConnect\HttpAppleGrants'
     App\Integrations\OpenIdConnect\SigningKeysInterface: '@App\Integrations\OpenIdConnect\HttpSigningKeys'
     App\Domain\Organisation\Controller\SingleSignOnCallbackController:
         arguments:
@@ -410,10 +432,6 @@ services:
     App\Domain\Menu\Interfaces\ServingStationsInterface: '@App\Domain\Staff\Station\ServingStations'
 
     App\Domain\Messaging\Interfaces\NotificationPreferencesInterface: '@App\Domain\Messaging\StoredNotificationPreferences'
-
-when@prod:
-    parameters:
-        env(ENTERPRISE_OFFER_LAST_START): '2027-05-16'
 
 when@dev:
     parameters:
@@ -728,6 +746,9 @@ when@test:
         App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer:
             public: true
         App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer'
+        App\Tests\Fixtures\OpenIdConnect\TestAppleGrants:
+            public: true
+        App\Domain\User\Interfaces\AppleGrantsInterface: '@App\Tests\Fixtures\OpenIdConnect\TestAppleGrants'
 
         # No test sends a text; what would have been sent is kept for the test to read, with who it was sent for.
         App\Domain\User\Verification\RecordingTextMessageSender:

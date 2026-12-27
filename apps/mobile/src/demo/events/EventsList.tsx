@@ -22,6 +22,7 @@ import { tokens } from '../../theme/tokens.ts';
 import {
   FIGURE_OPENS,
   type GuestCounts,
+  type Guests,
   type GuestsTile,
   GUEST_WORDS as G,
   eventsOfTile,
@@ -73,7 +74,14 @@ import {
   summaryLine,
   withoutTab,
 } from './EventsModel.ts';
-import { CLOCKS, DINER, EVENTS, OFFLINE_AS_OF, READER_ZONE } from './EventsSample.ts';
+import {
+  CLOCKS,
+  DINER,
+  EVENTS,
+  OFFLINE_AS_OF,
+  READER_ZONE,
+  type SampleEvent,
+} from './EventsSample.ts';
 import { liveOneDayClock, seedRunOfShow, stepless } from './LiveOneDay.ts';
 import { KeepsHeight } from './LiveOneDayParts.tsx';
 import { W, say } from './EventsWords.ts';
@@ -125,6 +133,17 @@ const TILE_OF: Partial<Record<ListState, GuestsTile>> = {
   tileRepliedNone: 'replied',
 };
 
+type Opens = (id: string, query?: Readonly<Record<string, string>>) => void;
+
+export interface ListFeed {
+  events: readonly SampleEvent[];
+  now: Date;
+  guests: Readonly<Record<string, Guests>>;
+  reads: boolean;
+  creates: boolean;
+  open: Opens;
+}
+
 /** The card's step from the list: the event opens where the step is. */
 export function stepFrom(
   event: Shown,
@@ -142,20 +161,24 @@ export function EventsList({
   state,
   deleted,
   wayIn = null,
+  feed = null,
 }: {
   state: ListState | null;
   deleted: string | null;
   wayIn?: ReactNode;
+  feed?: ListFeed | null;
 }) {
   const shell = useShell();
-  const viewing = readsOnly(state);
+  const viewing = feed?.reads ?? readsOnly(state);
+  const open: Opens = feed?.open ?? openEvent;
   const takes = viewing ? readerTakes : () => true;
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const shownLocale = dateLocale();
-  const now = useMemo(
+  const sampleNow = useMemo(
     () => (state === 'liveOneDay' ? liveOneDayClock(state) : new Date(CLOCKS.reader)),
     [state],
   );
+  const now = feed?.now ?? sampleNow;
   const start = useMemo(() => listStart(state), [state]);
   const [tab, setTab] = useState(start.tab);
   const [typed, setTyped] = useState(start.typed);
@@ -191,7 +214,9 @@ export function EventsList({
   const loading = state === 'loading';
   const first = state === 'first' || state === 'eventsFirst' || asks;
   const wide = shell.layout !== 'phone';
+  const fed = feed?.events;
   const events = useMemo(() => {
+    if (fed != null) return fed;
     if (first) return [];
     seedRunOfShow(state);
     const all = stateEventsOf(state, deleted);
@@ -199,10 +224,11 @@ export function EventsList({
     if (state === 'pausedCard' || state === 'pausedReader') return pausedFirst(all, now, locale);
 
     return emptied == null ? all : withoutTab(all, emptied, now, locale);
-  }, [first, deleted, state, now, locale]);
+  }, [fed, first, deleted, state, now, locale]);
   const home = useMemo(() => homeOf(events, now, locale), [events, now, locale]);
   const looking = searching(searched) || filtered(filters);
-  const [sample, setSample] = useState(() => sampleGuestsOf(state));
+  const [sampled, setSample] = useState(() => sampleGuestsOf(state));
+  const sample = feed?.guests ?? sampled;
   const [tile, setTile] = useState<GuestsTile | null>(
     state == null ? null : (TILE_OF[state] ?? null),
   );
@@ -218,7 +244,7 @@ export function EventsList({
     () => (looking ? resultsOf(events, searched, filters, now, locale) : null),
     [looking, events, searched, filters, now, locale],
   );
-  const hosts = useMemo(() => hostNames(EVENTS, locale), [locale]);
+  const hosts = useMemo(() => hostNames(fed ?? EVENTS, locale), [fed, locale]);
   const filterWords = useFilterWords(filters, shownLocale);
   const calendar: Calendar = {
     today: wallDay(now, READER_ZONE),
@@ -260,10 +286,13 @@ export function EventsList({
           notReplied={figures.notReplied}
           locale={locale}
           inset={inset}
+          open={open}
         />
       )
     );
   };
+  const onStep = (event: Shown, step: Extract<CardStep, { kind: 'button' }>) =>
+    feed == null ? stepFrom(event, step, shell.tell) : feed.open(event.id);
   const row = (event: Shown, everyPhase: boolean) => ({
     key: event.id,
     inset: 60,
@@ -276,7 +305,7 @@ export function EventsList({
           tag={rowTag(event, everyPhase)}
           value={wide ? (howSoon(event, now) ?? undefined) : undefined}
           opens
-          onPress={() => openEvent(event.id)}
+          onPress={() => open(event.id)}
           testID={`events.row.${event.id}`}
         />
         {guestLine(event, 60)}
@@ -304,7 +333,7 @@ export function EventsList({
         pill={<OrgPill />}
         bell={<ListTopEnd />}
         primary={
-          asks || !createsIn(state)
+          asks || !(feed?.creates ?? createsIn(state))
             ? undefined
             : {
                 label: W.newEvent,
@@ -441,13 +470,10 @@ export function EventsList({
                         wide={wide}
                         {...(height != null && { height })}
                         onOpen={() =>
-                          openEvent(
-                            card.id,
-                            card.id === DINER.id ? { state: 'liveOneDay' } : undefined,
-                          )
+                          open(card.id, card.id === DINER.id ? { state: 'liveOneDay' } : undefined)
                         }
                         takes={takes}
-                        onStep={(step) => stepFrom(card, step, shell.tell)}
+                        onStep={(step) => onStep(card, step)}
                         testID="events.card"
                       />
                     )}
@@ -458,9 +484,9 @@ export function EventsList({
                     now={now}
                     locale={shownLocale}
                     wide={wide}
-                    onOpen={() => openEvent(card.id)}
+                    onOpen={() => open(card.id)}
                     takes={takes}
-                    onStep={(step) => stepFrom(card, step, shell.tell)}
+                    onStep={(step) => onStep(card, step)}
                     testID="events.card"
                   />
                 )}
@@ -721,19 +747,21 @@ function GuestLine({
   notReplied,
   locale,
   inset,
+  open,
 }: {
   event: Shown;
   coming: number;
   notReplied: number;
   locale: string;
   inset: number;
+  open: Opens;
 }) {
   return (
     <View style={[styles.line, { marginLeft: inset }]} testID={`events.line.${event.id}`}>
       <FigureLink
         words={G.coming(coming, locale)}
         opens={G.comingOpens(event.name)}
-        onPress={() => openEvent(event.id, { area: 'guests', filter: FIGURE_OPENS.coming })}
+        onPress={() => open(event.id, { area: 'guests', filter: FIGURE_OPENS.coming })}
         testID={`events.line.${event.id}.coming`}
       />
       <Text
@@ -749,7 +777,7 @@ function GuestLine({
       <FigureLink
         words={G.notReplied(notReplied, locale)}
         opens={G.notRepliedOpens(event.name)}
-        onPress={() => openEvent(event.id, { area: 'guests', filter: FIGURE_OPENS.notReplied })}
+        onPress={() => open(event.id, { area: 'guests', filter: FIGURE_OPENS.notReplied })}
         testID={`events.line.${event.id}.notReplied`}
       />
     </View>

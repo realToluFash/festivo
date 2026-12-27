@@ -9,12 +9,12 @@ const tested = config();
 const FIRST_LOAD = { timeout: 15000 };
 const ANSWERED = { timeout: 3000 };
 
-async function open(state: string) {
+async function open(state: string, heading = 'Billing') {
   const router = createMemoryRouter(routes, {
     initialEntries: [`/demo/support/billing?state=${state}`],
   });
   render(<RouterProvider router={router} />);
-  await screen.findByRole('heading', { level: 1, name: 'Billing' }, FIRST_LOAD);
+  await screen.findByRole('heading', { level: 1, name: heading }, FIRST_LOAD);
 }
 
 function credits() {
@@ -467,7 +467,7 @@ describe('the Credit back… column grows with its label (sc-170007)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 
   it('reads Credit back… in the ?lang= locale, every Entries row one subgrid, and opens its own line', async () => {
-    await open('approveToNone&lang=fr');
+    await open('approveToNone&lang=fr', 'Facturation');
 
     const big = 'Restituer des crédits\u00a0: WhatsApp · 6,200 messages, 8 Dec 2026…';
     const button = credits().getByRole('button', { name: big });

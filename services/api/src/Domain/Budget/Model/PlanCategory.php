@@ -23,6 +23,6 @@ final readonly class PlanCategory
 
     public function figures(): PlanFigures
     {
-        return PlanFigures::sum([...Vec\map($this->quotes, static fn (PlanQuote $quote): PlanFigures => $quote->figures), PlanFigures::planned($this->lines)]);
+        return PlanFigures::sum([...Vec\map($this->quotes, static fn (PlanQuote $quote): PlanFigures => $quote->figures), PlanFigures::ofLines($this->lines)]);
     }
 }

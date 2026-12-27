@@ -999,8 +999,10 @@ span {
 .button.auth-new-button {
   --buttonHit: var(--sizeControlDense);
 
+  flex: none;
   padding-block: 0;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .auth-footer {
@@ -1029,7 +1031,7 @@ span {
   color: var(--colorInkSecondary);
 }
 
-/* The copyright on its own line, then Terms, Privacy and the language, each 44 high for a thumb (sc-150305). */
+/* The copyright on its own line, then the policy links and the language, each 44 high for a thumb (sc-150305). */
 @media (width <= 40rem) {
   .auth-footer {
     flex-direction: column;
@@ -1040,7 +1042,7 @@ span {
 
   .auth-footer-links {
     flex-wrap: wrap;
-    column-gap: var(--spaceXl);
+    gap: 0 var(--spaceXl);
   }
 
   .link-button.auth-footer-link,
@@ -1268,6 +1270,15 @@ span {
 
 .field-error p {
   margin: 0;
+}
+
+.phone-carry-on {
+  align-self: flex-start;
+}
+
+/* The line stays in the page, so what is put in it is read out. */
+.code-refused:not(:empty) {
+  margin-top: var(--spaceSm);
 }
 
 .button-primary:disabled,
@@ -7352,4 +7363,8 @@ button.members-row {
 .ho-anyway {
   width: 100%;
   min-height: var(--sizeHit);
+}
+
+.auth-heading .field-error p {
+  color: inherit;
 }

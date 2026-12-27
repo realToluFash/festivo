@@ -17,7 +17,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { EventField } from '../events/EventEdits.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { FocusedScreen, TextAction } from '../../components/Summary.tsx';
-import { BigButton } from './CheckCard.tsx';
+import { BigButton } from '../../components/messages/BigButton.tsx';
 import { OWNER, type Waits } from './CheckWaits.ts';
 import { WaysPastFor } from './WaitBlock.tsx';
 import { WhyNot } from './Composers.tsx';
@@ -317,6 +317,13 @@ function Person({
             ))}
           </View>
         )}
+        {person.textRefused != null && (
+          <StopRefusalLine
+            refusal={{ lead: person.textRefused, tail: null, words: person.textRefused }}
+            press={1}
+            testID={`messages.textRefused.${person.key}`}
+          />
+        )}
         <StopRefusalLine
           refusal={refusalOf('reached')}
           press={refused}
@@ -354,6 +361,7 @@ function GroupHead({ word, count }: { word: string; count: number }) {
 export function WhoReached({
   view,
   head,
+  demo = null,
   headRef,
   refFor,
   actions,
@@ -367,6 +375,7 @@ export function WhoReached({
 }: {
   view: ReachView;
   head: ReactNode;
+  demo?: ReactNode;
   headRef: Ref<TextHandle>;
   refFor: (key: string) => (node: ViewInstance | null) => void;
   actions: RowActions;
@@ -422,6 +431,7 @@ export function WhoReached({
             </>
           )}
         </View>
+        {demo}
         {!view.gone && (
           <View>
             <View style={styles.headRow}>

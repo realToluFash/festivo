@@ -1,6 +1,6 @@
 import { type Href, router, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { type ReactNode, useRef, useState } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -37,6 +37,9 @@ import {
   rowLineOf,
   signedInUntil,
 } from './myNightModel.ts';
+import { DeleteFlow, DeleteWay } from '../deleteAccount/DeleteFlow.tsx';
+import { type Flow, deleteFromNight, fromNight } from '../deleteAccount/deleteAccountModel.ts';
+import { useDeletion } from '../deleteAccount/useDeletion.ts';
 import { InsideEvent } from '../doorCode/Inside.tsx';
 import { ClockCard } from '../shiftClock/ShiftClockScreen.tsx';
 import type { CantParts } from '../cantMakeIt/CantMakeIt.tsx';
@@ -50,16 +53,23 @@ function Clock({ night }: { night: Night }) {
 }
 
 export function MyNightRoute() {
-  const { state } = useLocalSearchParams<{ state?: string }>();
+  const { state, delete: asked } = useLocalSearchParams<{ state?: string; delete?: string }>();
   const first = myNightStateOf(state);
 
-  if (first === 'app_event') return <FromTheEvent night={nightOf(first)} />;
+  if (first === 'app_event')
+    return <FromTheEvent night={nightOf(first)} deleting={deleteFromNight(asked)} />;
 
-  return <MyNightScreen key={first} first={nightOf(first)} />;
+  return (
+    <MyNightScreen
+      key={`${first}:${asked ?? ''}`}
+      first={nightOf(first)}
+      deleting={deleteFromNight(asked)}
+    />
+  );
 }
 
 /** In the app, a staff-link holder lands in their event (sc-71); Your night heads its Overview and opens the page over it. */
-function FromTheEvent({ night }: { night: Night }) {
+function FromTheEvent({ night, deleting }: { night: Night; deleting: Flow | null }) {
   const [at, setAt] = useState<'overview' | 'people'>('overview');
 
   return (
@@ -83,13 +93,24 @@ function FromTheEvent({ night }: { night: Night }) {
       }}
       onAt={setAt}
       onSignOut={goBack}
+      deleting={deleting}
       onAccount={() => router.push('/demo/settings/account?as=noOrg')}
     />
   );
 }
 
 /** A staff member's whole night on one page (sc-3915): one column on a phone, two on a tablet. */
-export function MyNightScreen({ first, cant }: { first: Night; cant?: CantParts | undefined }) {
+export function MyNightScreen({
+  first,
+  cant,
+  deleting = null,
+}: {
+  first: Night;
+  cant?: CantParts | undefined;
+  deleting?: Flow | null;
+}) {
+  const deletion = useDeletion(deleting);
+  const deleteOpener = useRef<ViewInstance>(null);
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const wide = kind !== 'phone';
@@ -99,8 +120,13 @@ export function MyNightScreen({ first, cant }: { first: Night; cant?: CantParts 
   useReadOut(night.updated == null ? null : MN.updated(night.updated), { quietAtMount: true });
   useReadOut(told);
 
+  const deleteWay = night.inApp ? null : (
+    <DeleteWay opener={deleteOpener} onOpen={() => deletion.setFlow(fromNight())} />
+  );
   const you = (
-    <You night={night} onSignOut={() => setTold(MN.signOutLands)} inBar={wide} told={told} />
+    <You night={night} onSignOut={() => setTold(MN.signOutLands)} inBar={wide} told={told}>
+      {deleteWay}
+    </You>
   );
   const checkIn = checkInOf(night);
   const open = openOf(night);
@@ -315,6 +341,7 @@ export function MyNightScreen({ first, cant }: { first: Night; cant?: CantParts 
             </>
           )}
           {!wide && you}
+          {wide && deleteWay}
           <DemoOnly title="Demo only">
             {night.state === 'night' && night.updated == null && (
               <SecondaryButton
@@ -350,6 +377,7 @@ export function MyNightScreen({ first, cant }: { first: Night; cant?: CantParts 
         </View>
       </ScrollView>
       {cant?.sheet}
+      <DeleteFlow deletion={deletion} opener={deleteOpener} />
     </View>
   );
 }
@@ -482,11 +510,14 @@ function You({
   onSignOut,
   inBar,
   told,
+  children,
 }: {
   night: Night;
   onSignOut: () => void;
   inBar: boolean;
   told: string | null;
+  /** Delete your account, apart from Sign out under a rule of its own (sc-206806). */
+  children?: ReactNode;
 }) {
   return (
     <View style={inBar ? styles.youBar : styles.youFoot} testID="myNight.you">
@@ -506,6 +537,7 @@ function You({
         )}
       </View>
       <SecondaryButton label={MN.signOut} onPress={onSignOut} testID="myNight.signOut" />
+      {!inBar && children}
     </View>
   );
 }

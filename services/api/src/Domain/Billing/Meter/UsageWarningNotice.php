@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Meter;
 
+use App\Domain\Messaging\Interfaces\ForgetsRecipientsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
@@ -29,7 +30,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** The 80% or 100% warning on an included amount (sc-3931): a Money item in the bell and an email, to everyone who can read the organisation's billing. */
-final readonly class UsageWarningNotice implements NotificationTypeInterface
+final readonly class UsageWarningNotice implements NotificationTypeInterface, ForgetsRecipientsInterface
 {
     public const string NAME = 'billing.usage_warning';
 

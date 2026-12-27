@@ -54,9 +54,9 @@ class SchedulePress
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?User $pressedBy;
 
-    /** Kept with the press, so "Already started by {name}" still names somebody who has since left. */
-    #[ORM\Column(type: Types::STRING, length: 480)]
-    private string $pressedByName;
+    /** Kept with the press, so "Already started by {name}" still names somebody who has since left; null once the event's staffing was erased (sc-206777), and on every press after. */
+    #[ORM\Column(type: Types::STRING, length: 480, nullable: true)]
+    private ?string $pressedByName;
 
     /** What the press was answered the first time, sent again for the same key: null when it was applied, or the error code it lost with. */
     #[ORM\Column(type: Types::STRING, length: 40, nullable: true)]
@@ -75,7 +75,7 @@ class SchedulePress
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $fromCard;
 
-    public function __construct(Event $event, ScheduleItem $item, PressKind $kind, DateTimeImmutable $pressedAt, string $idempotencyKey, string $fingerprint, ?User $pressedBy, string $pressedByName, bool $fromCard = false)
+    public function __construct(Event $event, ScheduleItem $item, PressKind $kind, DateTimeImmutable $pressedAt, string $idempotencyKey, string $fingerprint, ?User $pressedBy, ?string $pressedByName, bool $fromCard = false)
     {
         $this->id = Uuid::v7();
         $this->event = $event;
@@ -129,7 +129,7 @@ class SchedulePress
         return $this->pressedBy;
     }
 
-    public function getPressedByName(): string
+    public function getPressedByName(): ?string
     {
         return $this->pressedByName;
     }

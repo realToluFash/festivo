@@ -263,10 +263,7 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
       room.indexOf('useEffect(() => () => clearTimeout(panelFocus.current)'),
     );
     expect(handoff).toMatch(
-      /if \(keys\) moveTabletKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);[\s\S]*?takeScreenReaderFocus\(title\)[\s\S]*?else panelFocus\.current = setTimeout\(focusHeading, SETTLED_MS\);/u,
-    );
-    expect(handoff).toMatch(
-      /if \(!focused && heading\.current === title\) moveScreenReaderFocus\(title\);/u,
+      /if \(keys\) moveTabletKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);[\s\S]*?focusScreenReaderWithFallback\(title, \(\) => heading\.current\);[\s\S]*?else panelFocus\.current = setTimeout\(focusHeading, SETTLED_MS\);/u,
     );
   });
 
@@ -310,11 +307,9 @@ describe('TalkBack going to a table from Plan or List on its side (sc-180876)', 
     expect(handoff.match(/moveTabletKeys\([^\n]+/gu)).toEqual([
       'moveTabletKeys(tiles.current.get(PANEL_CLOSE) ?? null)',
     ]);
-    expect(handoff).toContain('const title = heading.current;');
-    expect(handoff.match(/(?:take|move)ScreenReaderFocus\([^\n]+/gu)).toEqual([
-      'takeScreenReaderFocus(title);',
-      'moveScreenReaderFocus(title);',
-    ]);
+    expect(handoff).toMatch(
+      /focusScreenReaderWithFallback\(heading\.current, \(\) =>\s*active\(\) \? heading\.current : null,\s*\)/u,
+    );
   });
 
   it.each([

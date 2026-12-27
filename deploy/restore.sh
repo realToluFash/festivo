@@ -80,7 +80,8 @@ for command in $(grep -oE "app:(prune|erase)-[a-z-]+" config/crontab | sort -u);
   echo "Running $command." && php bin/console "$command" --no-interaction
 done
 echo "Replaying the record of erasures."
-php bin/console app:replay-guest-erasures --no-interaction'
+php bin/console app:replay-guest-erasures --no-interaction
+php bin/console app:replay-staffing-erasures --no-interaction'
 echo "Migrating the restored database to this commit's schema, then replaying what was deleted since, pruning and erasing it."
 "${compose[@]}" run --rm --no-deps api sh -ec "$steps"
 

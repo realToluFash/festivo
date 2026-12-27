@@ -5,6 +5,8 @@ import {
   FLAGGED_KEY,
   KEY,
   OFFLINE_ACTION,
+  ROOM_STATES,
+  SITTING,
   alertsOf,
   ariaSort,
   decline,
@@ -12,10 +14,13 @@ import {
   flaggedSeats,
   SECTIONS,
   goToTable,
+  isBehind,
   keyOf,
+  kindLine,
   onItLine,
   offered,
   openDecline,
+  ownerLine,
   pressSort,
   requestsInOrder,
   room,
@@ -23,6 +28,7 @@ import {
   sectionBehind,
   sorted,
   stateWord,
+  stripLine,
   tableLabel,
   tableOf,
   take,
@@ -224,5 +230,68 @@ describe('the Key names the seven words of sc-4026 (QA #135780)', () => {
       i === 0 ? { ...t, has: { ...t.has, choice: true } } : t,
     );
     expect(keyOf(tables).map((k) => k.word)).toEqual(['behind', 'choice', ...seven.slice(1)]);
+  });
+});
+
+describe('the event overview’s dinner, at 21:20 (sc-190512)', () => {
+  const r = roomSeed('weddingDinner');
+
+  it('is eleven minutes into the main course, with its own line and minute', () => {
+    expect(r.sitting).toEqual({
+      now: '21:20',
+      asOf: '21:18',
+      course: 'Main course',
+      number: 2,
+      line: { of: 3, since: '21:09' },
+    });
+    expect(stripLine(r.strip, r.sitting)).toBe('Connected · up to date at 21:20');
+    expect(stripLine('offline', r.sitting)).toBe('No connection · as of 21:18');
+    expect(r.going).toBe(false);
+  });
+
+  it('has one alert, a request for the table open five minutes, and no table Behind', () => {
+    expect(alertsOf(r.tables, r.sitting.now)).toEqual([
+      {
+        id: 'request-napkins',
+        kind: 'request',
+        title: 'A request open 5 min',
+        sub: 'Table 3 · “More napkins, please.”',
+        flag: '',
+        table: 3,
+        request: 'napkins',
+      },
+    ]);
+    expect(r.tables.filter(isBehind)).toEqual([]);
+    expect(Math.max(...r.tables.map((t) => t.wait ?? 0))).toBe(11);
+  });
+
+  it('opens the request’s table from the alert, with the request first and nobody on it', () => {
+    const at = goToTable(r, 'request-napkins');
+    const table = tableOf(at, at.open);
+    const [first] = table == null ? [] : requestsInOrder(at, table);
+
+    expect([at.open, at.first]).toEqual([3, 'napkins']);
+    expect(first == null ? '' : kindLine(first)).toBe('Something for the table');
+    expect(first == null ? '' : ownerLine(first, at.viewer, at.sitting.now)).toBe(
+      'Nobody on it · open 5 min',
+    );
+    expect(tableOf(done(at, 'napkins'), 3)?.requests[0]?.closed).toEqual({
+      outcome: 'Done',
+      by: at.viewer,
+      at: '21:20',
+    });
+  });
+
+  it('leaves every other room state on the first sample’s minute and course', () => {
+    for (const state of ROOM_STATES.filter((name) => name !== 'weddingDinner')) {
+      expect([state, roomSeed(state).sitting, roomSeed(state).going]).toEqual([
+        state,
+        SITTING,
+        true,
+      ]);
+    }
+    expect(stripLine('connected')).toBe('Connected · up to date at 20:24');
+    expect(stripLine('offline')).toBe('No connection · as of 20:22');
+    expect(SITTING).toEqual({ now: '20:24', asOf: '20:22', course: 'Mains', number: 3 });
   });
 });

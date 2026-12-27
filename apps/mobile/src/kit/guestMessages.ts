@@ -37,13 +37,14 @@ import {
   overLimits,
   receiptGroupOf,
   shortTitle,
+  smsDestinationLine,
   smsFailed,
   smsFailureLine,
   tellItemKey,
   changeAudienceWords,
   changeFollowUpChip,
   conditionKey,
-  untoldKeys,
+  untoldLines,
   type Who,
   wallDay,
   whatsAppFailed,
@@ -300,6 +301,14 @@ export function sendProblem(error: unknown): SendProblem {
 /** Send to {count} people pressed (sc-134695): Soirely not yet answered while `notSent` is null, then the line saying why it was not sent. */
 export interface Going {
   notSent: string | null;
+  /** The app cannot tell whether Soirely accepted it (sc-203546): held as while unanswered, until Check status finds out. */
+  unsure?: Unsure;
+}
+
+export interface Unsure {
+  /** Lookups that could not tell. */
+  tries: number;
+  looking: boolean;
 }
 
 export const WAITING: Going = { notSent: null };
@@ -553,14 +562,22 @@ const ENDED_WORD: Partial<Record<GuestMessageSummary['state'], string>> = {
   too_late: 'eventMessages.notSentTooLate',
 };
 
+/** The channels an opened message names, in its header and on Who it reached (sc-203693). */
+function toldChannels(
+  message: Pick<GuestMessageSummary, 'channels'> & Partial<Pick<GuestMessageDetails, 'toldBy'>>,
+): readonly GuestMessageChannel[] {
+  return message.toldBy ?? message.channels;
+}
+
 /** "To all guests · 96 · on their page · told by Email", the line under an opened message's title; one that never went says only where it stands (sc-117928). */
 export function headLine(
   t: TFunction,
   message: Pick<GuestMessageSummary, 'audience' | 'conditions' | 'state' | 'people' | 'channels'> &
-    Partial<Pick<GuestMessageSummary, 'kind' | 'reason' | 'changeAudience'>>,
+    Partial<Pick<GuestMessageDetails, 'kind' | 'reason' | 'changeAudience' | 'toldBy'>>,
   locale: string,
 ): string {
   const to = toWords(t, message);
+  const told = toldChannels(message);
   const ended = ENDED_WORD[message.state];
 
   if (message.state === 'cancelled' && message.reason === 'messages_stopped')
@@ -570,12 +587,12 @@ export function headLine(
   if (message.people == null) return to;
 
   const page =
-    message.channels.length === 0
+    told.length === 0
       ? t('eventMessages.headOnTheirPage', { count: message.people })
       : t('eventMessages.headToldBy', {
           count: message.people,
           channels: listFormat(locale, { type: 'conjunction' }).format(
-            message.channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
+            told.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
           ),
         });
 
@@ -600,7 +617,8 @@ export function reachedHeaderLine(
     | 'sentAt'
     | 'wentAt'
     | 'goesAt'
-  >,
+  > &
+    Partial<Pick<GuestMessageDetails, 'toldBy'>>,
   timeZone: string,
   locale: string,
 ): string {
@@ -608,7 +626,7 @@ export function reachedHeaderLine(
     message.channels.length === 0
       ? t('eventMessages.headOnTheirPage')
       : listFormat(locale, { type: 'conjunction' }).format(
-          message.channels.map((channel) => t(CHANNEL_WORD[channel])),
+          toldChannels(message).map((channel) => t(CHANNEL_WORD[channel])),
         );
 
   return [toWords(t, message), channels, formatEventMoment(messageDayAt(message), timeZone, locale)]
@@ -660,6 +678,32 @@ export function rowLine(
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+/** How far a message has got, as its opened record says it. */
+export function reachWords(
+  t: TFunction,
+  message: Pick<GuestMessageDetails, 'reached' | 'deliveries' | 'untold' | 'noRecipientsLeft'>,
+  sending: boolean,
+): string {
+  const counts = reachCounts(message);
+  if (sending)
+    return message.reached === 0
+      ? t('eventMessages.sending')
+      : `${t('eventMessages.sending')} · ${t('eventMessages.reachedSoFar', counts)}`;
+
+  return message.noRecipientsLeft
+    ? t('eventMessages.noRecipientsLeft')
+    : t('eventMessages.reached', counts);
+}
+
+export function reachCounts(
+  message: Pick<GuestMessageDetails, 'reached' | 'deliveries' | 'untold'>,
+): { count: number; total: number } {
+  return {
+    count: message.reached,
+    total: byGuest(message.deliveries).length + (message.untold?.length ?? 0),
+  };
 }
 
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {
@@ -784,6 +828,8 @@ export const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
 export function sentMarkOf(delivery: GuestMessageDelivery): MarkKey {
   if (smsFailed(delivery)) return 'bounced';
   if (waitsForMorning(delivery)) return 'waiting';
+  if (delivery.state === 'not_sent' && delivery.reason === 'sms_destination_unavailable')
+    return 'notsent';
 
   return delivery.state === 'not_sent'
     ? RECEIPT_MARK[receiptGroupOf(delivery)]
@@ -802,7 +848,12 @@ function markOf(delivery: GuestMessageDelivery, now: number | undefined): MarkKe
   return MARKS[delivery.state];
 }
 
-function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
+function whyWords(t: TFunction, delivery: GuestMessageDelivery, locale: string): string | null {
+  if (delivery.reason === 'sms_destination_unavailable') {
+    const { key, ...values } = smsDestinationLine(delivery.country, delivery.code, locale);
+
+    return t(`eventMessages.${key}`, values);
+  }
   if (
     delivery.state === 'not_sent' &&
     (delivery.reason === 'too_late' || delivery.reason === 'stopped_after_24h')
@@ -848,7 +899,7 @@ export function deliveryLines(
       ? waitingWords(t, locale)
       : notConfirmed
         ? t('eventMessages.deliveryNotConfirmed')
-        : whyWords(t, delivery),
+        : whyWords(t, delivery, locale),
     delivery.at == null ||
     (arrivedOnly && !arrived(delivery, now)) ||
     waits ||
@@ -913,9 +964,12 @@ export function reachLinesOf(
   });
 }
 
-export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {
+export function cantBeTold(check: GuestMessageCheck, t: TFunction, locale = 'en-GB'): string[] {
   return check.cantBeTold.map((one) =>
-    [one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(' · '),
+    [
+      one.name,
+      ...untoldLines(one, locale).map(({ key, ...values }) => t(`eventMessages.${key}`, values)),
+    ].join(' · '),
   );
 }
 

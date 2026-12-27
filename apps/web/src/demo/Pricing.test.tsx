@@ -151,6 +151,36 @@ describe('Pricing (sc-131639)', () => {
     );
   });
 
+  it('shows France with no amount on any plan while euro prices are held, and keeps each plan’s button and rows (sc-202137)', async () => {
+    await open('/demo/pricing?state=eur-held&browser=en-FR&signUp=closed');
+
+    for (const name of ['Free', 'Solo', 'Agency']) {
+      expect(lines(name)).toEqual([]);
+      expect(plan(name).getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe(
+        '/demo/sign-up-closed',
+      );
+      expect(plan(name).getByText('Live events')).toBeDefined();
+    }
+    expect(lines('Enterprise')).toEqual(['Sold by contract', 'support@soirely.com']);
+    expect(plan('Enterprise').getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      `${SUBJECT}Soirely%20Enterprise%2C%20France`,
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/are not sold in/)).toBeNull();
+  });
+
+  it('shows prices again when a country not billed in euros is chosen while they are held (sc-202137)', async () => {
+    await open('/demo/pricing?state=eur-held&browser=en-FR');
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'united k' } });
+    fireEvent.click(within(screen.getByRole('listbox')).getAllByRole('option')[0]!);
+
+    expect(lines('Solo')[0]).toMatch(/^£/);
+    expect(lines('Enterprise')[0]).toBe('£238.80 a month');
+  });
+
   it('shows the rows Compare plans names, Unlimited where there is no limit', async () => {
     await open('/demo/pricing?state=gb');
 

@@ -190,7 +190,8 @@ function trays(read: FloorRead): ServiceTrayRead[] {
 
 function yoursInHand(read: FloorRead): ServiceTrayRead[] {
   return trays(read).filter(
-    (tray) => tray.waiter.id === read.you && !tray.done && tray.plates.length > 0,
+    (tray) =>
+      tray.waiter != null && tray.waiter.id === read.you && !tray.done && tray.plates.length > 0,
   );
 }
 

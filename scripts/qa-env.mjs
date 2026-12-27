@@ -340,7 +340,7 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     (key) => `http://:${ports[key] + PLAIN_OFFSET} {\n\treverse_proxy ${PROXIED[key]}\n}`,
   );
   const caddyfile = [
-    `{\n\tadmin off\n\tauto_https off\n\tdefault_sni ${address}\n}`,
+    `{\n\tadmin off\n\tauto_https off\n\tdefault_sni ${address}\n\tservers {\n\t\ttimeouts {\n\t\t\twrite_idle 10m\n\t\t}\n\t}\n}`,
     `http://:${PROXY_HEALTH_PORT} {\n\trespond "ok"\n}`,
     ...sites,
     ...plainSites,
@@ -359,9 +359,11 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     '  tls-proxy:',
     `    image: ${PROXY_IMAGE}`,
     '    restart: unless-stopped',
-    // A re-issued certificate changes the label, so compose recreates the proxy to load it.
+    // Compose ignores a change inside a mounted file and `admin off` rules out a reload, so a
+    // changed label is what recreates the proxy to load a new certificate or Caddyfile.
     '    labels:',
     `      soirely.certificate: '${fingerprint}'`,
+    `      soirely.caddyfile: '${createHash('sha256').update(caddyfile).digest('hex')}'`,
     '    depends_on:',
     ...services.map((name) => `      - ${name}`),
     '    ports:',
@@ -2499,6 +2501,10 @@ function checkout(args) {
   // A scheduler left up by an earlier story stays up through a rebuild; each story turns it on itself.
   ensureShared(root);
   run('docker', SCHEDULER_OFF, { cwd: root });
+  // A store from before its files were kept holds them in memory only; copy them out before the rebuild recreates it (sc-205453).
+  if (existsSync(join(root, 'scripts/seed-storage-volume.mjs'))) {
+    run('node', ['scripts/seed-storage-volume.mjs'], { cwd: root });
+  }
   const built = composeServices(root);
   for (const args of rebuildCommands(built, Object.keys(built).filter(runStandsIn))) {
     run('docker', args, { cwd: root });
@@ -4351,7 +4357,8 @@ export function talkbackSteps(
 // TalkBack 17 as `Speaking fragment text="…", key=value, …` (sc-164665).
 export function talkbackSaid(logcat) {
   return [...logcat.matchAll(/Speaking fragment text=(?:"(.*?)",|(.*?)(?= \w+=|$))/gm)]
-    .map((m) => (m[1] ?? m[2]).trim())
+    .map((m) => m[1] ?? (m[2].trim().replace(/,$/, '') === 'null' ? '' : m[2]))
+    .map((text) => text.trim())
     .filter(Boolean);
 }
 
@@ -6921,7 +6928,7 @@ async function batch(args) {
   const gone = resumed.bundlerGone ? bundler : null;
   for (const line of batchSummary(ids, { passed, begun, crashed, unstarted, bundlerGone: gone }))
     console.log(`  ${line}`);
-  console.log(`Evidence in ${out}`);
+  finishBatch(flows, out, { passed: !failed.length });
   if (failed.length) {
     const failures = runs.filter((run) => !passed.has(runId(run)));
     console.log('Re-run each alone, cold:');
@@ -6929,6 +6936,14 @@ async function batch(args) {
       console.log(`  ${hint}`);
     process.exitCode = 1;
   }
+}
+
+// A batch that passed no longer needs the copy of the checks it composed. One that failed keeps
+// it, stamped with when it ended, for the daily sweep to clear a day later.
+export function finishBatch(flows, out, { passed, say = console.log }) {
+  say(`Evidence in ${out}`);
+  if (passed) rmSync(flows, { recursive: true, force: true });
+  else writeFileSync(join(flows, '_ended'), String(Date.now()));
 }
 
 export async function runHeld(

@@ -34,6 +34,16 @@
   font: 600 14px/1.4 var(--fontFamily);
 }
 
+.mgi-preview-held {
+  position: fixed;
+  z-index: 20;
+  right: var(--spaceSm);
+  bottom: var(--spaceSm);
+  max-width: 200px;
+  border-radius: var(--radiusRow);
+  background: var(--colorCard);
+}
+
 .mgi-note {
   box-sizing: border-box;
   min-height: var(--sizeHit);

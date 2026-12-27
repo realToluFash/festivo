@@ -2,6 +2,7 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { SearchField } from '../components/SearchField.tsx';
+import { offButton } from '../offButton.ts';
 import {
   type ChooseView,
   type Flag,
@@ -237,10 +238,12 @@ export function ChoosePanel({
 /** The guests chosen one by one, back in To: each removable, the first six shown and "{n} more" opening the picker. */
 export function ChosenChips({
   to,
+  off = false,
   onPick,
   onMore,
 }: {
   to: Audience;
+  off?: boolean;
   onPick: (to: Audience) => void;
   onMore: () => void;
 }) {
@@ -257,6 +260,7 @@ export function ChosenChips({
           <button
             type="button"
             aria-label={chw.filled(CHW.remove, { name: guest.name })}
+            {...offButton(off)}
             onClick={() => onPick(choseAudience(chosenIds(to).filter((id) => id !== guest.id)))}
           >
             <Glyph name="clear" size={13} weight={2.6} />
@@ -265,7 +269,7 @@ export function ChosenChips({
       ))}
       {left > 0 && (
         <li>
-          <button type="button" className="desk-text mgc-more" onClick={onMore}>
+          <button type="button" className="desk-text mgc-more" {...offButton(off)} onClick={onMore}>
             {chw.filled(CHW.more, { count: left })}
           </button>
         </li>
@@ -278,10 +282,12 @@ export function ChosenChips({
 export function LeftOutLine({
   to,
   leftOut,
+  off = false,
   onChange,
 }: {
   to: Audience;
   leftOut: (LeftOut & { to: Audience }) | undefined;
+  off?: boolean;
   onChange: () => void;
 }) {
   const words = useFooterWords();
@@ -300,7 +306,13 @@ export function LeftOutLine({
         <p className="mgc-left-line" lang={words.lang}>
           <Glyph name="info" size={16} weight={2.4} />
           <span className="mgc-left-words">{said}</span>
-          <button type="button" className="desk-text" data-to="left-out" onClick={onChange}>
+          <button
+            type="button"
+            className="desk-text"
+            data-to="left-out"
+            {...offButton(off)}
+            onClick={onChange}
+          >
             {words.leftOutChange}
           </button>
         </p>

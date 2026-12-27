@@ -113,11 +113,13 @@ import { PaymentDialog, QuoteDialog } from './QuoteForms.tsx';
 import { CancelDialog, MadeDialog, MarkPaidDialog } from './PaymentForms.tsx';
 import {
   type Amending,
+  BudgetRow,
   CoverCard,
   DueNext,
   EverythingDue,
   QuotesNotLoaded,
   ReadOnlyLine,
+  Rows,
   VendorPage,
   VendorsQuoted,
 } from './QuoteParts.tsx';
@@ -137,6 +139,7 @@ import {
 } from './quotesArea.ts';
 import { AgainstPlanArea, AgainstPlanBlock } from './AgainstPlanArea.tsx';
 import { PayersArea, WhoIsPaying } from './PayersArea.tsx';
+import { erasedPayerNames } from './payersArea.ts';
 import {
   CalibrationArea,
   OtherEventsBlock,
@@ -514,10 +517,11 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   );
   const budget = load.kind === 'loaded' ? load.budget : null;
   const hasCosts = budget != null && budget.lines.length > 0;
-  const onMarginFace = hasCosts && marginFace && margin != null;
+  const offersMargin = hasCosts && !budget.lines.some((one) => one.erased);
+  const onMarginFace = offersMargin && marginFace && margin != null;
   const marginLock =
     marginReader && session.organisation?.id === event.organisationId ? availableOn : null;
-  const onLockedMarginFace = hasCosts && marginFace && marginLock != null;
+  const onLockedMarginFace = offersMargin && marginFace && marginLock != null;
 
   const empty = budget != null && budget.lines.length === 0 && draft.pending.length === 0;
   useLayoutEffect(() => {
@@ -884,7 +888,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
               {budget != null && (
                 <div className="bt-title-actions">
                   <TextAction label={t('budget.addCost')} before="plus" onClick={openAdd} />
-                  {hasCosts && (margin != null || marginLock != null) && (
+                  {offersMargin && (margin != null || marginLock != null) && (
                     <TextAction
                       label={
                         onMarginFace || onLockedMarginFace
@@ -1061,6 +1065,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                       eventId={event.id}
                       canSetCost={canOn(event, 'menu.manage')}
                       budget={budget}
+                      payers={payers}
                       draft={draft}
                       opened={opened}
                       lit={lit}
@@ -1364,16 +1369,17 @@ function SummaryCard({
   const { t, i18n } = useTranslation();
   const locale = dateLocale();
   const figure = cardFigure(t, budget, locale);
-  const whole = budget.ceiling.whole;
+  const state = budget.ceiling.whole?.state ?? 'not_compared';
+  const compared = state === 'not_compared' ? null : state;
 
   return (
     <CoverCard event={event}>
-      {(budget.notPriced > 0 || whole != null) && (
+      {(budget.notPriced > 0 || compared != null) && (
         <ul className={washed ? 'desk-glass-tags is-washed' : 'desk-glass-tags'}>
-          {whole != null && (
+          {compared != null && (
             <li className="desk-glass">
-              <CeilingRing state={whole.state} glass />
-              {ceilingStateWord(budgetWords(t), whole.state)}
+              <CeilingRing state={compared} glass />
+              {ceilingStateWord(budgetWords(t), compared)}
             </li>
           )}
           {budget.notPriced > 0 && (
@@ -1386,7 +1392,9 @@ function SummaryCard({
       )}
       <p className="bt-head">{t('budget.willCost')}</p>
       <p className={washed ? 'bt-figure is-washed' : 'bt-figure'}>{figure.figure}</p>
-      <OnCard>{figure.line}</OnCard>
+      {figure.lines.map((line) => (
+        <OnCard key={line}>{line}</OnCard>
+      ))}
       <Pairs pairs={perHeadPairs(t, budget, locale)} washed={washed} />
       {step && next != null && quotes != null ? (
         <div className="bt-card-foot bt-card-foot-stack">
@@ -1407,9 +1415,10 @@ function SummaryCard({
         </div>
       ) : (
         step &&
-        whole != null && (
+        budget.ceiling.whole != null &&
+        compared != null && (
           <p className="bt-card-strong">
-            {ceilingSentence(budgetWords(t), whole, budget.currency, locale)}
+            {ceilingSentence(budgetWords(t), budget.ceiling.whole, budget.currency, locale)}
           </p>
         )
       )}
@@ -1486,6 +1495,7 @@ function Costs({
   eventId,
   canSetCost,
   budget,
+  payers,
   draft,
   opened,
   lit,
@@ -1501,6 +1511,7 @@ function Costs({
   eventId: string;
   canSetCost: boolean;
   budget: EventBudget;
+  payers: EventPayers | null;
   draft: DraftShown;
   opened: string | null;
   lit: string | null;
@@ -1532,7 +1543,9 @@ function Costs({
               .filter((one) => one.category === category)
               .map((one) => (
                 <li key={one.id} data-line={one.id}>
-                  {opened === one.id ? (
+                  {opened === one.id && one.erased ? (
+                    <OpenedErased line={one} payers={payers} onClose={() => onClose(one.id)} />
+                  ) : opened === one.id ? (
                     <OpenedCost
                       line={one}
                       budget={budget}
@@ -1704,7 +1717,7 @@ function spoken(t: TFunction, line: BudgetLine, locale: string): string {
   const settled =
     state === 'notPriced'
       ? t('budget.notPriced')
-      : state === 'nothingYet'
+      : state === 'nothingYet' || line.cost == null
         ? t('budget.notCounted')
         : wholeMoney(line.cost.confirmed, line.currency, locale);
   const rate =
@@ -1720,6 +1733,17 @@ function spoken(t: TFunction, line: BudgetLine, locale: string): string {
     .join('. ');
 }
 
+export function NotCounted() {
+  const { t } = useTranslation();
+
+  return (
+    <span className="bt-mark-word">
+      <span className="bt-open" aria-hidden="true" />
+      {t('budget.notCounted')}
+    </span>
+  );
+}
+
 export function CostEnd({ line }: { line: BudgetLine }) {
   const { t } = useTranslation();
   const state = lineState(line);
@@ -1731,18 +1755,61 @@ export function CostEnd({ line }: { line: BudgetLine }) {
         {t('budget.notPriced')}
       </span>
     );
-  if (state === 'nothingYet')
-    return (
-      <span className="bt-mark-word">
-        <span className="bt-open" aria-hidden="true" />
-        {t('budget.notCounted')}
-      </span>
-    );
+  if (state === 'nothingYet' || line.cost == null) return <NotCounted />;
 
   return (
     <span className="bt-amount">
       {wholeMoney(line.cost.confirmed, line.currency, dateLocale())}
     </span>
+  );
+}
+
+/** sc-206777: the Staff line once its pay was erased, read only: whose it was to pay, and nothing of how much. */
+function OpenedErased({
+  line,
+  payers,
+  onClose,
+}: {
+  line: BudgetLine;
+  payers: EventPayers | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const close = useRef<HTMLButtonElement>(null);
+  const names = erasedPayerNames(payers, line.id, dateLocale());
+
+  useEffect(() => close.current?.focus(), []);
+
+  return (
+    <div className="bt-opened">
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the key comes up from Close inside */}
+      <div
+        className="bt-opened-in"
+        role="group"
+        aria-label={line.label}
+        onKeyDown={(key) => {
+          if (key.key !== 'Escape') return;
+          key.preventDefault();
+          key.stopPropagation();
+          onClose();
+        }}
+      >
+        <p className="bt-opened-name">{line.label}</p>
+        <p className="desk-note">{t('staffErased.line')}</p>
+        {names !== '' && (
+          <Rows>
+            <li>
+              <BudgetRow title={t('payers.whoPays')} lines={[names]} />
+            </li>
+          </Rows>
+        )}
+        <div className="bt-opened-actions">
+          <button ref={close} type="button" className="desk-text" onClick={onClose}>
+            {t('quotes.close')}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1971,6 +2038,9 @@ function AddCostDialog({
   const rateRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const taken = budget.lines.some((one) => one.basis === 'per_staff_hour');
+  const bases = COST_BASES.filter(
+    (one) => one !== 'per_staff_hour' || budget.staffingErased !== true,
+  );
   const menuLine = budget.lines.find((one) => one.basis === 'from_menu') ?? null;
   const basis = pickedBasis === 'from_menu' && menuLine != null ? null : pickedBasis;
   const hint = perHeadHint(t, budget.lines, locale);
@@ -2125,7 +2195,7 @@ function AddCostDialog({
         >
           <legend className="desk-label">{t('budget.form.basis')}</legend>
           <ul className="desk-rows">
-            {COST_BASES.map((one, index) => {
+            {bases.map((one, index) => {
               const menu = one === 'from_menu';
               const off = menu ? menuLine != null : taken && one === 'per_staff_hour';
               const said = menu
@@ -2204,7 +2274,7 @@ function AddCostDialog({
               {shown.basis}
             </p>
           )}
-          {(basis === 'per_staff_hour' || taken) && (
+          {(basis === 'per_staff_hour' || taken) && budget.staffingErased !== true && (
             <div className="bt-staff-note">
               <p className="desk-note">{t('staffRates.staffNote')}</p>
               <Link className="desk-text" to={staffRatesPath(eventId)}>

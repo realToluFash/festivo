@@ -63,6 +63,7 @@ export type SeatingReply = 'noReply' | 'coming' | 'maybe';
 /** A guest who may be seated: never Not coming or off the list; a companion's reply is their lead's, and `fullName` is null for a companion with no name yet. */
 export interface SeatingGuest {
   id: string;
+  accessRequest?: string;
   fullName: string | null;
   leadId: string | null;
   /** sc-5223: the named guest of a household coming without them, who is not on the plan's list. */
@@ -599,7 +600,18 @@ function asChair(raw: unknown): SeatingChair | null {
 
 function asGuest(raw: unknown): SeatingGuest | null {
   if (!isRecord(raw)) return null;
-  const { id, fullName, leadId, household, position, reply, groupId, groupName, seat } = raw;
+  const {
+    id,
+    accessRequest,
+    fullName,
+    leadId,
+    household,
+    position,
+    reply,
+    groupId,
+    groupName,
+    seat,
+  } = raw;
   if (
     typeof id !== 'string' ||
     !(fullName === null || typeof fullName === 'string') ||
@@ -614,6 +626,7 @@ function asGuest(raw: unknown): SeatingGuest | null {
     id,
     fullName,
     leadId,
+    ...(typeof accessRequest === 'string' && accessRequest !== '' ? { accessRequest } : {}),
     household: typeof household === 'string' ? household : null,
     position,
     reply,

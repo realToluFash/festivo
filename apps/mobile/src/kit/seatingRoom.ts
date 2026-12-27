@@ -20,7 +20,8 @@ export interface Size {
 }
 
 export type Pad = readonly [number, number, number, number];
-export const PAD_UNDER_TOOLS: Pad = [72, 16, 76, 16];
+export const PAD_UNDER_TOOLS: Pad = [74, 16, 76, 16];
+export const PAD_FRAME: Pad = [16, 16, 16, 16];
 
 /** 100% draws a centimetre as half a point, as the web's and the demo's rooms do (seating-a-spec §2). */
 const AT_100 = 0.5;
@@ -52,6 +53,7 @@ function clampScale(s: number): number {
   return Math.min(LARGEST_SCALE, Math.max(SMALLEST_SCALE, s));
 }
 
+/** The whole room, never drawn below 25%. One too tall for its margins there keeps its top wall under them while it still ends inside the drawing, and slides up no further than the centre (sc-208108). */
 export function fitRoom(
   box: Size,
   room: { widthCm: number; lengthCm: number },
@@ -61,11 +63,12 @@ export function fitRoom(
   const w = Math.max(1, box.w - left - right);
   const h = Math.max(1, box.h - top - bottom);
   const s = clampScale(Math.min(w / room.widthCm, h / room.lengthCm));
+  const centred = top + (h - room.lengthCm * s) / 2;
 
   return {
     s,
     ox: left + (w - room.widthCm * s) / 2,
-    oy: top + (h - room.lengthCm * s) / 2,
+    oy: Math.max(centred, Math.min(top, box.h - room.lengthCm * s)),
   };
 }
 

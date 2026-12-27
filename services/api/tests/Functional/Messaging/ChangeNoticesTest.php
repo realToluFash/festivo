@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Guest\Link\InvitationLinks;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
 use App\Domain\Messaging\ChangeNotices\ToldDetails;
@@ -41,6 +42,7 @@ use App\Enum\GuestSuppressionReason;
 use App\Enum\MealAnswerKind;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\NotificationDeliveryStatus;
 use App\Enum\SeededRole;
 use App\Enum\WhatsAppCategory;
 use App\Enum\WhatsAppConsentHow;
@@ -313,6 +315,106 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame(['kind' => 'link', 'name' => null, 'mixed' => true], $receipt['changeAudience'] ?? null);
         $preview = Type\shape(['items' => $linkItems], true)->coerce($receipt['changePreview'] ?? null);
         self::assertSame($check, $preview['items']);
+    }
+
+    #[Test]
+    public function guestDetailsFollowTheNewestLinkReplacementThroughACombinedSend(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test');
+        $bisi = $this->invited('Bisi', 'bisi@example.test');
+        $guestPath = '/api/events/' . $this->eventId . '/guests/';
+
+        self::assertNull($this->linkReplacement($ada));
+        foreach ([$ada, $bisi] as $guest) {
+            $this->as('POST', $guestPath . $guest . '/link/replace');
+            self::assertSame(204, $this->statusCode());
+            self::assertSame(['at' => '2026-11-21T13:20:00+00:00', 'notice' => 'unsent'], $this->linkReplacement($guest));
+        }
+
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        self::assertSame(['at' => '2026-11-21T13:20:00+00:00', 'notice' => 'pending'], $this->linkReplacement($ada));
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:00+00:00'));
+        $this->as('POST', $guestPath . $ada . '/link/replace');
+        self::assertSame(204, $this->statusCode());
+        $this->work();
+
+        self::assertSame(['at' => '2026-11-21T13:21:00+00:00', 'notice' => 'unsent'], $this->linkReplacement($ada));
+        self::assertSame(['at' => '2026-11-21T13:20:00+00:00', 'notice' => 'sent'], $this->linkReplacement($bisi));
+
+        $this->as('POST', '/api/events/' . $this->eventId . '/notices/dismiss');
+        self::assertSame(['at' => '2026-11-21T13:21:00+00:00', 'notice' => 'unsent'], $this->linkReplacement($ada));
+    }
+
+    #[Test]
+    #[DataProvider('linkNoticeDeliveryOutcomes')]
+    public function linkNoticeStatusCombinesTheGuestsChannelOutcomes(
+        NotificationDeliveryStatus $email,
+        NotificationDeliveryStatus $sms,
+        string $notice,
+    ): void {
+        $guest = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->replaceGuestLink($guest);
+        $result = $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $id = Type\string()->coerce($result['id'] ?? null);
+
+        $connection = self::service(Connection::class);
+        foreach (['email' => $email, 'sms' => $sms] as $channel => $status) {
+            self::assertSame(1, $connection->update('notification_deliveries', ['status' => $status->value], [
+                'source_id' => $id,
+                'recipient_id' => $guest,
+                'channel' => $channel,
+            ]));
+        }
+
+        self::assertSame(['at' => '2026-11-21T13:20:00+00:00', 'notice' => $notice], $this->linkReplacement($guest));
+    }
+
+    /** @return iterable<string, array{NotificationDeliveryStatus, NotificationDeliveryStatus, string}> */
+    public static function linkNoticeDeliveryOutcomes(): iterable
+    {
+        yield 'sent and waiting' => [NotificationDeliveryStatus::Sent, NotificationDeliveryStatus::Pending, 'sent'];
+        yield 'failed and sent' => [NotificationDeliveryStatus::Failed, NotificationDeliveryStatus::Sent, 'sent'];
+        yield 'failed and waiting' => [NotificationDeliveryStatus::Failed, NotificationDeliveryStatus::Pending, 'pending'];
+        yield 'both failed' => [NotificationDeliveryStatus::Failed, NotificationDeliveryStatus::Failed, 'notSent'];
+    }
+
+    #[Test]
+    public function aGuestWithoutAUsableChannelHasAnUnsuccessfulNoticeInACombinedSend(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test');
+        $bisi = $this->invited('Bisi', 'bisi@example.test');
+        (self::em()->find(Guest::class, $ada) ?? self::fail('No guest'))->setEmail(null);
+        self::em()->flush();
+        $this->replaceGuestLink($ada);
+        $this->replaceGuestLink($bisi);
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        self::assertSame(['at' => '2026-11-21T13:20:00+00:00', 'notice' => 'notSent'], $this->linkReplacement($ada));
+        self::assertSame(['at' => '2026-11-21T13:20:00+00:00', 'notice' => 'sent'], $this->linkReplacement($bisi));
+    }
+
+    #[Test]
+    public function olderReplacementsUsePendingNoticesAndOnlyMessagesFromAfterTheReplacement(): void
+    {
+        $guest = $this->invited('Ada', 'ada@example.test');
+        $this->replaceGuestLinkWithoutNoticeTracking($guest);
+        self::assertSame(['at' => '2026-11-21T13:20:00+00:00', 'notice' => 'unsent'], $this->linkReplacement($guest));
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:01+00:00'));
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+        self::assertSame(['at' => '2026-11-21T13:20:00+00:00', 'notice' => 'sent'], $this->linkReplacement($guest));
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:00+00:00'));
+        $this->replaceGuestLinkWithoutNoticeTracking($guest);
+        $this->as('POST', '/api/events/' . $this->eventId . '/notices/dismiss');
+        self::assertSame(['at' => '2026-11-21T13:21:00+00:00', 'notice' => 'unknown'], $this->linkReplacement($guest));
     }
 
     #[Test]
@@ -1534,7 +1636,10 @@ final class ChangeNoticesTest extends ApiTestCase
     #[Test]
     public function postNoticesRequiresMessagesManageAndRefusesEventsThatCanNoLongerSend(): void
     {
-        $this->invited('Ada', 'ada@example.test');
+        $guest = $this->invited('Ada', 'ada@example.test');
+        $guestPath = '/api/events/' . $this->eventId . '/guests/' . $guest;
+        $this->as('POST', $guestPath . '/link/replace');
+        self::assertSame(204, $this->statusCode());
         $this->edit(['startsAt' => '2026-12-12T17:30']);
         $viewer = self::service(UserRegistrar::class)->register('viewer@ire.events', 'Viewer', self::PASSWORD)->user;
         self::onboard($viewer, withOrganisation: false);
@@ -1544,6 +1649,10 @@ final class ChangeNoticesTest extends ApiTestCase
         self::em()->flush();
         self::onEvent($viewer, $this->eventId, EventRole::CanView);
         $path = '/api/events/' . $this->eventId . '/notices';
+
+        $details = $this->as('GET', $guestPath, actor: $viewer);
+        self::assertSame(200, $this->statusCode());
+        self::assertArrayNotHasKey('linkReplacement', Type\dict(Type\string(), Type\mixed())->coerce($details['guest'] ?? null));
 
         $refused = $this->as('POST', $path, ['confirm' => true], actor: $viewer);
         self::assertSame([403, ErrorCode::PermissionRequired->type()], [$this->statusCode(), $refused['type'] ?? null]);
@@ -1735,6 +1844,38 @@ final class ChangeNoticesTest extends ApiTestCase
         $body = $this->as('POST', '/api/events/' . $this->eventId . '/' . $action);
         self::assertSame(200, $this->statusCode(), Json\encode($body));
         self::em()->clear();
+    }
+
+    private function linkReplacement(string $guest): mixed
+    {
+        $body = $this->as('GET', '/api/events/' . $this->eventId . '/guests/' . $guest);
+        self::assertSame(200, $this->statusCode());
+
+        return Type\dict(Type\string(), Type\mixed())->coerce($body['guest'] ?? null)['linkReplacement'] ?? null;
+    }
+
+    private function replaceGuestLink(string $guest): void
+    {
+        $this->as('POST', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link/replace');
+        self::assertSame(204, $this->statusCode());
+    }
+
+    private function replaceGuestLinkWithoutNoticeTracking(string $guest): void
+    {
+        $this->replaceGuestLink($guest);
+        $connection = self::service(Connection::class);
+        self::assertSame(1, $connection->executeStatement(
+            <<<'SQL'
+                UPDATE audit_entries SET changes = '[]'
+                WHERE subject_id = :guest AND action = :action AND jsonb_exists(changes::jsonb, :tracked)
+                SQL,
+            ['guest' => $guest, 'action' => InvitationLinks::REPLACED, 'tracked' => InvitationLinks::TRACKED_NOTICE],
+        ));
+        self::assertSame(1, $connection->update('guest_pending_notices', ['detail' => null], [
+            'event_id' => $this->eventId,
+            'guest_id' => $guest,
+            'kind' => ChangeLine::LINK,
+        ]));
     }
 
     private function invited(string $name, string $email, ?string $mobile = null): string

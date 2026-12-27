@@ -242,15 +242,19 @@ export function ReplyComposer({
         </View>
       )}
       {closed == null &&
-        reasons.map(({ channel, reason }) => (
-          <View key={channel} style={[styles.line, styles.refusalIndent]}>
+        reasons.map((refusal) => (
+          <View key={refusal.channel} style={[styles.line, styles.refusalIndent]}>
             <DeliveryMark
-              mark={reason === 'opted_out' || reason === 'unsubscribed' ? 'optout' : 'notsent'}
+              mark={
+                refusal.reason === 'opted_out' || refusal.reason === 'unsubscribed'
+                  ? 'optout'
+                  : 'notsent'
+              }
               side={15}
             />
             <Text size={14} weight="semibold" wholeLines={1.45} style={styles.grow}>
               {answerNoticeRefusal(
-                { channel, reason },
+                refusal,
                 {
                   smsStopAt: check?.smsStopAt,
                   language,

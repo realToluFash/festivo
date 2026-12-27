@@ -6,6 +6,7 @@ namespace App\Domain\Billing\Support\Controller;
 
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
 use App\Domain\Billing\Support\SupportOverrides;
+use App\Domain\User\Mail\UserMailer;
 use App\Entity\Organisation;
 use App\Entity\SupportOverride;
 use App\Entity\User;
@@ -38,6 +39,7 @@ final readonly class SupportOverrideController
         private EntityManagerInterface $entityManager,
         private SupportOverrideRepository $supportOverrideRepository,
         private SupportOverrides $supportOverrides,
+        private UserMailer $userMailer,
         private Security $security,
     ) {
     }
@@ -90,7 +92,7 @@ final readonly class SupportOverrideController
             'value' => $body['value'] ?? null,
             'endsOn' => $body['endsOn'] ?? null,
             'reason' => $body['reason'] ?? null,
-        ], $request->getLocale());
+        ], $request->getLocale(), $this->userMailer->answeredFormattingLocale());
 
         return new JsonResponse(self::row($this->supportOverrides->planTermsOf($organisation), $override, true), Response::HTTP_CREATED);
     }

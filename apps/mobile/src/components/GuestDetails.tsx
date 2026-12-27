@@ -194,8 +194,9 @@ export function GuestDetails({
   const whatsApp = whatsAppReading == null ? null : whatsAppRowWords(whatsAppReading, t, dayOf);
   const group = guest.group?.name ?? null;
   const groupWords = group ?? t('guestGroups.noGroup');
-  const after = guestReplyBy(guest, shown, replies, manages, timeZone, locale, t);
-  const records = after.records && invitation != null;
+  const offered = invitation?.records === true;
+  const after = guestReplyBy(guest, shown, replies, manages, offered, timeZone, locale, t);
+  const { records } = after;
   const recordedBy = guest.replyRecorded ?? null;
   const greets =
     guest.greetAs == null
@@ -374,9 +375,9 @@ export function GuestDetails({
           after.card ??
           guestRepliedLine(guest, word, after.reply, timeZone, locale, t) ??
           (shown === 'notYetInvited'
-            ? invitation == null || invitation.draft
-              ? null
-              : t('guestList.copyFirst')
+            ? invitation?.invites
+              ? t('guestList.copyFirst')
+              : null
             : invitationLine(t, guest, timeZone, locale))
         }
         step={
@@ -388,7 +389,7 @@ export function GuestDetails({
                 ref: reopen.ref,
                 testID: 'guest.card.step',
               }
-            : shown === 'notYetInvited' && invitation?.manages === true && invitation.invites
+            : shown === 'notYetInvited' && invitation?.invites
               ? {
                   label: t('guestList.markAsInvited'),
                   ref: coverMarkRef,

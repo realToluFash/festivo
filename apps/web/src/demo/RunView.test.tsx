@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 
@@ -83,6 +84,16 @@ describe('/demo/events/evt-wed-4/run (sc-1404)', () => {
     expect(screen.getByText('Cake cutting would run into Fireworks at 22:00')).toBeTruthy();
   });
 
+  it('gives the heading 16rem beside the clock, or the row above it (sc-212721)', async () => {
+    await open('behind');
+    const head = screen.getByRole('heading', { level: 1 }).parentElement;
+    expect(head?.className).toBe('rv-head');
+    expect(head?.nextElementSibling?.className).toBe('rv-clock');
+    expect(cssRule('.rv-head', stylesheet(import.meta.dirname, 'runView.css'))).toContain(
+      'flex: 1 1 16rem;',
+    );
+  });
+
   it('moves the clock on, and times move with it', async () => {
     await open('onTime');
     for (let i = 0; i < 12; i += 1)
@@ -112,5 +123,40 @@ describe('/demo/events/evt-wed-4/run (sc-1404)', () => {
       name: 'Schedule',
     });
     expect(crumb.getAttribute('href')).toBe('/demo/events/evt-wed-4/schedule');
+  });
+
+  it('names nobody a year on: the role alone, and each recorded state', async () => {
+    await open('ownersErased');
+    const table = hall();
+    expect(within(table).getByRole('columnheader', { name: 'Role' })).toBeTruthy();
+    expect(screen.queryByText(/No owner|Tolu Bello|erased|Now 09:41/u)).toBeNull();
+    expect(within(table).getByText('Skipped')).toBeTruthy();
+    expect(within(table).getByText('Now')).toBeTruthy();
+    expect(within(table).getByText('started 20:05')).toBeTruthy();
+    expect(
+      within(table)
+        .getAllByRole('button')
+        .map((one) => one.getAttribute('aria-label')),
+    ).toEqual(['Finish Dancing', 'Start Last song']);
+
+    fireEvent.click(within(table).getByRole('button', { name: 'Finish Dancing' }));
+    fireEvent.click(within(table).getByRole('button', { name: 'Start Last song' }));
+    expect(within(table).getByRole('button', { name: 'Finish Last song' })).toBeTruthy();
+    expect(within(table).getByText('started 09:41')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('refuses a Start on an item already started, and names nobody', async () => {
+    await open('ownersErasedRefused');
+    fireEvent.click(within(hall()).getByRole('button', { name: 'Start Last song' }));
+
+    expect(screen.getByRole('alert').textContent).toBe('This item has already started.');
+    expect(within(hall()).getByText('started 09:38')).toBeTruthy();
+  });
+
+  it('shows the recorded states with no Start or Finish to someone who reads', async () => {
+    await open('ownersErased&as=reader');
+    expect(within(hall()).getByText('Skipped')).toBeTruthy();
+    expect(within(hall()).queryByRole('button')).toBeNull();
   });
 });

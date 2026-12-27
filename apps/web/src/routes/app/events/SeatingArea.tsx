@@ -57,6 +57,9 @@ import {
   snapToGrid,
   visibleLength,
   withAssistSeats,
+  bringsNewGuests,
+  keepAccessRequests,
+  withoutAccessRequests,
 } from '@soirely/domain';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -638,10 +641,15 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   useEffect(() => {
     let current = true;
+    const found = arrived.current;
 
     keptLoad(keptKeys.seating(event.id), api.seating(event.id)).then(
       (seating) => {
         if (!current) return;
+        if (arrived.current !== found) {
+          setAttempt((n) => n + 1);
+          return;
+        }
         arrived.current += 1;
         setLoad({ kind: 'loaded', seating });
       },
@@ -660,6 +668,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   const [numbers, takeNumbers] = useSeatingNumbers(event.id, attempt);
 
   const editor = canOn(event, 'seating.manage');
+  const readsAccessRequests = editor && canOn(event, 'guests.manage');
   const [notes, setNotes] = useNotesBook(event.id, editor, attempt);
 
   const comingSeen = useRef<number | null>(null);
@@ -669,7 +678,15 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   }, [comingNow]);
 
   useLiveSeating(event.id, editor, presence.controller, {
-    onSeating: take,
+    onSeating: (seating) => {
+      arrived.current += 1;
+      setLoad((was) => ({
+        kind: 'loaded',
+        seating: keepAccessRequests(seating, was.kind === 'loaded' ? was.seating : null),
+      }));
+      const shown = load.kind === 'loaded' ? load.seating : null;
+      if (readsAccessRequests && bringsNewGuests(seating, shown)) setAttempt((n) => n + 1);
+    },
     onNumbers: (raw) => {
       takeNumbers(raw);
       const now = asSeatingNumbers(raw);
@@ -828,7 +845,12 @@ function Plan({
   const [placeCanvas, size] = useCanvasSize();
   const [start, setStart] = useState({ name: '', width: '', length: '' });
   const fromLayout = panel?.kind === 'fromLayout';
-  const plan = fromLayout ? null : seating.plan;
+  const readsAccessRequests = canOn(event, 'seating.manage') && canOn(event, 'guests.manage');
+  const plan = useMemo(
+    () =>
+      fromLayout ? null : readsAccessRequests ? seating.plan : withoutAccessRequests(seating.plan),
+    [fromLayout, readsAccessRequests, seating.plan],
+  );
   useEffect(() => onFromLayout(fromLayout), [fromLayout, onFromLayout]);
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');

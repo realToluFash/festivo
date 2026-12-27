@@ -14,6 +14,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'guest_messages')]
 #[ORM\Index(name: 'idx_guest_message_event', columns: ['event_id', 'created_at'])]
+#[ORM\Index(name: 'idx_guest_message_changed_by', columns: ['changed_by_id'], options: ['where' => '(changed_by_id IS NOT NULL)'])]
 #[ORM\UniqueConstraint(name: 'uniq_guest_message_scheduled', columns: ['scheduled_notification_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_guest_message_idempotency', columns: ['event_id', 'created_by_id', 'idempotency_key'])]
 class GuestMessage
@@ -147,6 +148,9 @@ class GuestMessage
 
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $changedByName = null;
+
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $changedById = null;
 
     /** The sender's Idempotency-Key, so a retried Send answers as the send that reached Soirely. */
     #[ORM\Column(type: Types::STRING, length: self::IDEMPOTENCY_KEY_MAXIMUM, nullable: true)]
@@ -328,6 +332,11 @@ class GuestMessage
     public function getVersion(): int
     {
         return $this->version;
+    }
+
+    public function getChangedById(): ?Uuid
+    {
+        return $this->changedById;
     }
 
     public function getChangedByName(): ?string

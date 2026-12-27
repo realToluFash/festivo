@@ -75,8 +75,9 @@ import {
 import { checksIn, onEventDay } from '../kit/checkIn.ts';
 import { CHANGED, changeLine, filterMenuWidth } from '../kit/guestChanges.ts';
 import { remindOffered } from '../kit/guestReminder.ts';
+import { CAME_FROM } from '../kit/outsideEvent.ts';
 import { pasteBeside, pasteShown, waiting, whoseRows } from '../kit/pasteReply.ts';
-import { type GuestReplies, guestRepliesOf, guestReplyBy } from '../kit/replyBy.ts';
+import { type GuestReplies, guestRepliesOf, guestReplyBy, recordOffered } from '../kit/replyBy.ts';
 import { type ScreenOffline, useHandOffline, useOffline, usePullToRefresh } from '../offline.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -95,13 +96,14 @@ import {
   pickContacts,
 } from './GuestsFromContacts.tsx';
 import { AllergyMark } from './GuestNeeds.tsx';
-import { GuestsCard } from './GuestsCard.tsx';
+import { GUESTS_CARD_HEIGHT, GuestsCard } from './GuestsCard.tsx';
+import { GuestsLoading } from './GuestsLoading.tsx';
 import { type MarkRefusal, MarkInvited } from './GuestInvitation.tsx';
 import { DraftRow, useMakeLive } from './MakeLive.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import type { LayoutKind } from '../layout/useLayout.ts';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
-import { LIST_EDGES } from './listFrame.ts';
+import { LIST_EDGES, LIST_GAP } from './listFrame.ts';
 import { useReadOut } from './ReadOut.tsx';
 import {
   GroupHead,
@@ -172,6 +174,7 @@ export interface GuestsTop {
 /** An event's Guests in the app (sc-3785): the list to find and read a guest, and the small edits; planning at scale stays on the web. */
 export function EventGuests({
   event,
+  cameFrom,
   filter = 'all',
   changedSince,
   opens,
@@ -194,6 +197,7 @@ export function EventGuests({
   onShown,
 }: {
   event: OrganisationEvent;
+  cameFrom?: string | undefined;
   /** The choice it opens on: a figure elsewhere opens the guests it counts (sc-3786). */
   filter?: Choice;
   /** Changed since you looked, from the look it counts from (sc-4331). */
@@ -293,8 +297,6 @@ export function EventGuests({
   const [copyFailed, setCopyFailed] = useState(false);
   const [notReplaced, setNotReplaced] = useState<ReplacedFrom | null>(null);
   const replaceFrom = useRef<ReplacedFrom>('replace');
-  const [replacedOn, setReplacedOn] = useState<Readonly<Record<string, string>>>({});
-  const [replacedSent, setReplacedSent] = useState<Readonly<Record<string, boolean>>>({});
   const [asking, setAsking] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -616,18 +618,30 @@ export function EventGuests({
     setReplacing(true);
     api.replaceGuestLink(eventId, guestId).then(
       async () => {
+        const at = new Date().toISOString();
         await sendingSaid();
         // The notice's Replace link… goes with the notice, so focus lands on Invitation's.
         replaceOpener.current = replaceButton.current;
         setReplacing(false);
         setAsking(false);
         setFlagged((was) => new Set([...was].filter((id) => id !== guestId)));
-        setReplacedOn((was) => ({ ...was, [guestId]: new Date().toISOString() }));
-        setReplacedSent((was) => ({ ...was, [guestId]: false }));
+        const refreshReplacement = () => {
+          if (openNow.current === guestId) readGuest(guestId, true);
+        };
+        if (openNow.current === guestId)
+          setPane((was) =>
+            was.kind === 'guest' && was.guest.id === guestId
+              ? {
+                  kind: 'guest',
+                  guest: { ...was.guest, linkReplacement: { at, notice: 'unsent' } },
+                }
+              : was,
+          );
+        refreshReplacement();
         void offerLink(
           guestId,
           replaceButton,
-          () => setReplacedSent((was) => ({ ...was, [guestId]: true })),
+          refreshReplacement,
           () => openNow.current === guestId,
         );
       },
@@ -688,6 +702,8 @@ export function EventGuests({
       (tagged) => {
         setReopening({ busy: false, failed: false });
         showGuest(tagged);
+        if (openNow.current === guestId && !recordOffered(phase, manages))
+          setTimeout(() => moveScreenReaderFocus(guestName.current), FOCUS_AFTER_MS);
       },
       () => setReopening({ busy: false, failed: true }),
     );
@@ -703,7 +719,10 @@ export function EventGuests({
       ? {
           label: t('checkIn.open'),
           onPress: () =>
-            router.push({ pathname: '/events/[id]/check-in', params: { id: event.id } }),
+            router.push({
+              pathname: '/events/[id]/check-in',
+              params: { id: event.id, [CAME_FROM]: cameFrom },
+            }),
           testID: 'guests.openCheckIn',
         }
       : null;
@@ -715,7 +734,7 @@ export function EventGuests({
   };
   const rows =
     load.kind === 'loading' ? (
-      <GuestsLoading />
+      <GuestsLoading cardHeight={GUESTS_CARD_HEIGHT[kind]} />
     ) : load.kind === 'failed' ? (
       <View accessibilityRole="alert">
         <FailedBlock
@@ -772,6 +791,7 @@ export function EventGuests({
         done={done}
         card={shown}
         phaseCard={phaseCard}
+        phase={phase}
         makeLive={liveStep}
         door={doorStep}
         kind={kind}
@@ -873,9 +893,6 @@ export function EventGuests({
           notReplaced: notReplaced === 'notice',
           onReplaceFromNotice: () => askReplace(noticeReplace.current, 'notice'),
           rows: {
-            replacedOn:
-              replacedOn[open] == null ? null : replyDate(replacedOn[open], timeZone, locale),
-            replacedSent: replacedSent[open] === true,
             copyFailed,
             notReplaced: notReplaced === 'replace',
             onCopy: () => {
@@ -1120,14 +1137,14 @@ export function EventGuests({
           }
           onPasted={reviewPaste}
           onClose={() => setForm(null)}
-          onSaved={({ guest, tagged }) => {
-            setForm(null);
+          onSaved={({ guest, tagged, keepAdding }) => {
+            if (!keepAdding) setForm(null);
             if (tagged != null) {
               tags.current.set(guest.id, tagged);
               setPane({ kind: 'guest', guest: tagged.guest });
               setSaved(true);
             } else {
-              setDone({ kind: 'added', name: guest.fullName });
+              setDone(keepAdding ? null : { kind: 'added', name: guest.fullName });
               setChoice('all');
             }
             readList(watch);
@@ -1188,6 +1205,7 @@ function GuestRows({
   done,
   card,
   phaseCard,
+  phase,
   makeLive,
   door,
   kind,
@@ -1214,6 +1232,7 @@ function GuestRows({
   done: Done;
   card: Shown | null;
   phaseCard: PhaseCard | null;
+  phase: EventPhase | null;
   makeLive: StepProps;
   /** Open check-in, on each of the event's days, for whoever checks guests in (sc-1454). */
   door: StepProps | null;
@@ -1242,7 +1261,7 @@ function GuestRows({
     onTyped('');
     onChoice('all');
   };
-  const pastes = pasteShown(manages, replies.closedOn, counts.invited);
+  const pastes = pasteShown(phase, manages, replies.closedOn, counts.invited);
   const fieldHeight = usePasteHeight();
   const says =
     counts.invited === 0 || phaseCard?.onList === true
@@ -1265,6 +1284,7 @@ function GuestRows({
                 shownReply(person.guest),
                 replies,
                 manages,
+                recordOffered(phase, manages),
                 timeZone,
                 locale,
                 t,
@@ -1673,30 +1693,6 @@ function NoMatch({ onClear }: { onClear: () => void }) {
   );
 }
 
-function GuestsLoading() {
-  const { t } = useTranslation();
-  useReadOut(t('pending.loading'));
-
-  return (
-    <View
-      style={styles.loading}
-      accessible
-      accessibilityLabel={t('pending.loading')}
-      testID="guests.loading"
-    >
-      <View style={styles.sunkField} />
-      {['58%', '46%', '64%', '50%', '54%'].map((width) => (
-        <View key={width} style={styles.sunkRow}>
-          <View style={styles.sunkDisc} />
-          <View style={[styles.barThick, { width: width as `${number}%` }]} />
-        </View>
-      ))}
-    </View>
-  );
-}
-
-const LIST_GAP = 18;
-
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
@@ -1730,17 +1726,6 @@ const styles = StyleSheet.create({
   },
   menuPressed: { backgroundColor: tokens.colorInset },
   menuTick: { width: 18, alignItems: 'center' },
-  loading: { gap: LIST_GAP },
-  sunkField: { height: 48, borderRadius: 14, backgroundColor: tokens.colorNeutralFill },
-  sunkRow: { height: 64, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
-  sunkDisc: {
-    width: 22,
-    height: 22,
-    marginHorizontal: 3,
-    borderRadius: 11,
-    backgroundColor: tokens.colorNeutralFill,
-  },
-  barThick: { height: 14, borderRadius: 7, backgroundColor: tokens.colorNeutralFill },
   phone: { ...LIST_EDGES.phone, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
   phoneList: { paddingTop: 0 },
   phoneUnderBand: { paddingTop: LIST_GAP },

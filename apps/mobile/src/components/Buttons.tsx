@@ -91,13 +91,13 @@ export function PrimaryButton({
       onBlur={onBlur}
       testID={testID}
     >
-      <Text
+      <GrownWords
         size={paired ? tokens.typeBodyPhone.size : CONTROL_TEXT_SIZE}
         weight="semibold"
         style={[styles.label, off ? styles.secondaryInk : styles.onAccent]}
       >
         {sending ?? label}
-      </Text>
+      </GrownWords>
     </PressFade>
   );
 }

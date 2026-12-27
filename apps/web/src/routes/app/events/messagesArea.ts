@@ -212,6 +212,31 @@ export function peopleOf(message: Pick<GuestMessageDetails, 'deliveries' | 'unto
   ]).size;
 }
 
+function summaryOf(message: GuestMessageDetails): GuestMessageRow {
+  const { message: _message, guestIds: _guestIds, deliveries: _deliveries, ...summary } = message;
+
+  return { ...summary, deliveries: peopleOf(message) };
+}
+
+/** Each message in its row's place, or, when the list no longer holds it, among the rest by when it was sent. */
+export function withMessages(
+  rows: readonly GuestMessageRow[],
+  messages: readonly GuestMessageDetails[],
+): GuestMessageRow[] {
+  const all = [...rows];
+
+  for (const message of messages) {
+    const row = summaryOf(message);
+    const at = all.findIndex((one) => one.id === message.id);
+    const older = all.findIndex((one) => Date.parse(one.sentAt) <= Date.parse(message.sentAt));
+
+    if (at !== -1) all[at] = row;
+    else all.splice(older === -1 ? all.length : older, 0, row);
+  }
+
+  return all;
+}
+
 /** The list as its read started at `readAt` found it, each message a conversation has read since standing in for its row, and one the list has yet to hold above the rest, newest first, of two sent in the same second the one heard later: a row counts down, goes back to Scheduled or out of the list with its stream, however long the list's own read waits (lead's review of #6741 on sc-134137). */
 export function withStream(
   rows: readonly GuestMessageRow[],
@@ -221,15 +246,7 @@ export function withStream(
   const newer = new Map<string, GuestMessageRow>();
 
   for (const { message, at } of stream.values())
-    if (at > readAt) {
-      const {
-        message: _message,
-        guestIds: _guestIds,
-        deliveries: _deliveries,
-        ...summary
-      } = message;
-      newer.set(message.id, { ...summary, deliveries: peopleOf(message) });
-    }
+    if (at > readAt) newer.set(message.id, summaryOf(message));
 
   const listed = new Set(rows.map((row) => row.id));
 

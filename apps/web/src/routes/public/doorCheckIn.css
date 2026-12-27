@@ -302,7 +302,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--spaceLg);
-  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   overflow-y: auto;
   box-sizing: border-box;
   padding: var(--spaceSm) var(--spaceXl) var(--space3xl);

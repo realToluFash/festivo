@@ -18,6 +18,7 @@ import { SheetScrollView } from '../Sheet.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { CHAIR_SIDE, ChairMark, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { useChairWord } from './proposedSeats.ts';
 import { WhoPill } from './SeatingTables.tsx';
 
@@ -100,6 +101,13 @@ export function PlaceSheet({
           }
         />
       )}
+      {party != null && !offline && !readOnly && (
+        <AccessRequests
+          plan={plan}
+          people={[party.lead, ...party.companions]}
+          style={styles.asked}
+        />
+      )}
       {sheetChairs(plan, row, rings).map(({ seat, state, guest, choosers }) => {
         const { look, word: words } = chairWord(row.id, { seat, state, guest });
         const open = chair === seat && party == null;
@@ -161,6 +169,9 @@ export function PlaceSheet({
                   : { accessibilityLabel: label })}
               testID={`seating.chair.${seat}`}
             />
+            {guest != null && (
+              <AccessRequests plan={plan} people={[guest]} onChair style={styles.asked} />
+            )}
             {offer.acts.length > 0 && (
               <View style={styles.actions}>
                 {offer.acts.includes('unseat') && (
@@ -335,6 +346,7 @@ export function ChoiceSheet({
 }
 
 const styles = StyleSheet.create({
+  asked: { paddingStart: 34, paddingBottom: tokens.spaceSm },
   whos: { flexDirection: 'row', gap: 4 },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },

@@ -8,6 +8,7 @@ import { Toast } from '../components/Toast.tsx';
 import { useDialogKeys } from '../dialogFocus.ts';
 import { DOOR_EVENT } from './doorCode.ts';
 import { MyNightAt } from './MyNight.tsx';
+import { PUBLIC } from './deleteAccount.ts';
 import {
   type CheckInStart,
   type DoorPerson,
@@ -275,7 +276,7 @@ function CheckInPage({
                   one={one}
                   name={shownName(one, people)}
                   seat={seatOf(one.id, seating)}
-                  open={open}
+                  open={open && !one.erased}
                   failed={failed === one.id}
                   fresh={fresh.includes(one.id)}
                   onArrive={() => arrived(one)}
@@ -399,7 +400,7 @@ function Row({
         {here && (
           <p className="ci-here">
             <Glyph name="tick" size={16} weight={3} />
-            {CW.arrivedAt(one.arrivedAt ?? '', one.by ?? '')}
+            {CW.arrivedAt(one.arrivedAt ?? '', one.by)}
           </p>
         )}
         {failed && (
@@ -572,6 +573,13 @@ function LinkPage({ gone }: { gone: Exclude<Gone, 'level_view'> }) {
         <h1 className="ci-title">{page.title}</h1>
         <p>{page.body}</p>
         <p>{page.next}</p>
+        {(gone === 'link_gone' || gone === 'outside_window_ended') && (
+          <p>
+            <Link className="myn-delete-link" to="/demo/delete-account">
+              {PUBLIC.fromStaff}
+            </Link>
+          </p>
+        )}
       </div>
       <p className="ci-foot">{page.foot}</p>
     </Page>

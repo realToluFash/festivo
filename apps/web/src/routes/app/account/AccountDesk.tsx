@@ -7,6 +7,7 @@ import {
   formatPhone,
   initials,
   listedContacts,
+  phoneFields,
   rereadAfterRefusal,
   zoneLabel,
   zoneValue,
@@ -26,6 +27,7 @@ import {
   codeOf,
   contactLine,
   contactsFoot,
+  numberRefusal,
   promotedWords,
   rowRefusal,
   verifiedWords,
@@ -41,6 +43,7 @@ import {
   RowOffers,
   UndeliverableLines,
 } from '../../../components/AccountParts.tsx';
+import { DeleteDialogs, DeleteOrgs, DeleteSection } from '../../../components/DeleteAccount.tsx';
 import { FieldError } from '../../../components/FieldError.tsx';
 import { Bones } from '../../../components/GeneralParts.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
@@ -59,10 +62,12 @@ import {
   VerifyDialog,
   ZoneDialog,
 } from '../../../components/AccountDialogs.tsx';
+import { useAccountDeletion } from '../../../useAccountDeletion.ts';
 import '../../../components/SettingsParts.css';
 
 type Opened =
-  | { kind: 'name' | 'zone' | 'addEmail' | 'addPhone' }
+  | { kind: 'name' | 'zone' | 'addEmail' }
+  | { kind: 'addPhone'; replaces?: { id: string; country: string; number: string } }
   | { kind: 'confirm'; id: string }
   | { kind: 'verify'; contact: ContactKind; id: string };
 
@@ -76,6 +81,7 @@ export function AccountDesk() {
   const title = useRef<HTMLHeadingElement>(null);
   const saidLine = useRef<HTMLParagraphElement | null>(null);
   const { layers, covered, setHost } = useDeskLayers();
+  const { deletion, checking, start } = useAccountDeletion();
   const [account, setAccount] = useState<Load>(null);
   const [zones, setZones] = useState<TimeZoneOption[] | null>(null);
   const [twoFactorOn, setTwoFactorOn] = useState(false);
@@ -341,6 +347,16 @@ export function AccountDesk() {
   const confirmRow =
     dialog?.kind === 'confirm' ? (emails.find((row) => row.id === dialog.id) ?? null) : null;
 
+  if (deletion != null && !checking && deletion.state.step.at === 'orgs')
+    return (
+      <DeskPage layers={layers}>
+        <div inert={covered}>
+          <DeleteOrgs deletion={deletion} />
+        </div>
+        <div ref={setHost} className="desk-layers" />
+      </DeskPage>
+    );
+
   return (
     <DeskPage layers={layers}>
       <div className="desk-column account-desk" inert={covered}>
@@ -423,8 +439,10 @@ export function AccountDesk() {
                 )}
               </section>
             ))}
+        <DeleteSection checking={checking} onOpen={start} />
       </div>
       <div ref={setHost} className="desk-layers" />
+      {deletion != null && !checking && <DeleteDialogs deletion={deletion} />}
       {ask === 'promote' && openedRow != null && (
         <Ask
           title={t('contacts.promoteTitle')}
@@ -507,11 +525,16 @@ export function AccountDesk() {
       )}
       {dialog?.kind === 'addPhone' && (
         <AddPhoneDialog
-          startCountry={loaded ? (account.organisationCountry ?? '') : ''}
+          key={dialog.replaces?.id}
+          startCountry={
+            dialog.replaces?.country ?? (loaded ? (account.organisationCountry ?? '') : '')
+          }
+          edits={dialog.replaces != null}
+          start={{ typed: dialog.replaces?.number ?? '' }}
           onClose={() => setDialog(null)}
           onAdd={async (country, number) => {
             try {
-              await api.addPhoneNumber(country, number);
+              await api.addPhoneNumber(country, number, dialog.replaces?.id);
               await reread();
               done(t('contacts.added'));
 
@@ -519,7 +542,11 @@ export function AccountDesk() {
             } catch (refusal) {
               await rereadAfterRefusal(codeOf(refusal), reread);
 
-              return addRefusal(refusal, 'phone', t);
+              return numberRefusal(
+                refusal,
+                { typed: number, country, saved: phones.length > 0 },
+                t,
+              );
             }
           }}
         />
@@ -553,6 +580,20 @@ export function AccountDesk() {
           kind={dialog.contact}
           row={verifyRow}
           source={apiCodeSource(dialog.contact, verifyRow.id)}
+          onUseAnother={() => {
+            const held = loaded
+              ? account.phoneNumbers.find((phone) => phone.id === verifyRow.id)
+              : undefined;
+            const fields = phoneFields(held?.number ?? '');
+            setDialog({
+              kind: 'addPhone',
+              replaces: {
+                id: verifyRow.id,
+                country: fields?.country ?? held?.countryCode ?? '',
+                number: fields?.number ?? held?.number ?? '',
+              },
+            });
+          }}
           onClose={() => setDialog(null)}
           onVerified={async (primary) => {
             const kind = dialog.contact;

@@ -25,7 +25,20 @@ export interface PastEvent {
   id: string;
   name: string;
   endedAt: string;
+  /** What a fixed run erases for it (sc-206777). Unset: the notice named guests alone. */
+  due?: Due;
+  /** Names of who acted during service are still to erase (sc-207713), and whether How service went can be read for them. */
+  service?: ServiceReport;
+  /** Who recorded its arrivals, or added a guest at the door, is still to erase (sc-210692). */
+  door?: true;
+  /** Its staff data is those service or door names alone: its staffing went in an earlier run, or it never had any. */
+  attributionOnly?: true;
 }
+
+export type Due = 'guests' | 'staff' | 'both';
+
+/** Service ends with its event, so one that is due lacks a report only where nobody started service. */
+export type ServiceReport = 'ready' | 'neverStarted';
 
 export interface Hold {
   event: PastEvent;
@@ -46,6 +59,69 @@ export const YEAR_OLD_EVENTS: readonly PastEvent[] = [
   { id: 'kemi', name: 'Kemi & Dayo’s wedding', endedAt: '2025-10-18T22:00:00+01:00' },
   { id: 'harbour', name: 'Harbour Gallery opening', endedAt: '2025-10-22T21:30:00+01:00' },
 ];
+
+/** One event of each kind: its guests and staff due, its guests alone, and its staff alone, whose guests went in an earlier run. */
+export const STAFFED_EVENTS: readonly PastEvent[] = [
+  {
+    id: 'engagement',
+    name: 'Ada & Kunle’s engagement',
+    endedAt: '2025-08-16T22:30:00+01:00',
+    due: 'staff',
+  },
+  ...YEAR_OLD_EVENTS.map((one): PastEvent => ({
+    ...one,
+    due: one.id === 'kemi' ? 'both' : 'guests',
+  })),
+];
+
+/** The same run with service names due (sc-207713): with the rest of the staff data, alone, and alone with no report to download, its guest requests taken though nobody started service. */
+export const SERVED_EVENTS: readonly PastEvent[] = [
+  ...STAFFED_EVENTS.map((one): PastEvent => {
+    if (one.due === 'staff') return { ...one, service: 'ready', attributionOnly: true };
+
+    return one.due === 'both' ? { ...one, service: 'ready' } : one;
+  }),
+  {
+    id: 'lagoon',
+    name: 'Lagoon supper club',
+    endedAt: '2025-09-20T22:00:00+01:00',
+    due: 'staff',
+    service: 'neverStarted',
+    attributionOnly: true,
+  },
+];
+
+const DOOR_ONLY_EVENT: PastEvent = {
+  id: 'marina',
+  name: 'Marina House open day',
+  endedAt: '2025-09-27T18:00:00+01:00',
+  due: 'staff',
+  door: true,
+  attributionOnly: true,
+};
+
+/** The same run with door names due (sc-210692): with every other kind, and alone. */
+export const DOOR_EVENTS: readonly PastEvent[] = [
+  ...SERVED_EVENTS.filter((one) => one.service !== 'neverStarted').map((one): PastEvent =>
+    one.due === 'both' ? { ...one, door: true } : one,
+  ),
+  DOOR_ONLY_EVENT,
+];
+
+/** Door and service names with no other staff data: both on one event, and each alone. */
+const DOOR_SERVICE_EVENTS: readonly PastEvent[] = [
+  ...SERVED_EVENTS.filter((one) => one.attributionOnly === true).map((one): PastEvent =>
+    one.service === 'ready' ? { ...one, door: true } : one,
+  ),
+  DOOR_ONLY_EVENT,
+];
+
+/** Guests and door names due on an event with no roster, beside one with its guests alone. */
+const DOOR_GUEST_EVENTS: readonly PastEvent[] = YEAR_OLD_EVENTS.map((one): PastEvent =>
+  one.id === 'kemi'
+    ? { ...one, due: 'both', door: true, attributionOnly: true }
+    : { ...one, due: 'guests' },
+);
 
 const HELD_EVENT: PastEvent = {
   id: 'tola',
@@ -109,6 +185,33 @@ export function endedWords(event: PastEvent, zone: ReaderZone, locale: string): 
   return `Ended ${dayWords(event.endedAt, zone, locale, true)}`;
 }
 
+export function runLines(event: PastEvent, zone: ReaderZone, locale: string): string[] {
+  return [
+    endedWords(event, zone, locale),
+    ...(event.due == null ? [] : [DATA_WORDS.due[event.due]]),
+    ...(event.door === true ? [DATA_WORDS.doorGone] : []),
+    ...(event.service == null ? [] : [DATA_WORDS.serviceWords[event.service]]),
+  ];
+}
+
+export interface RunGuidance {
+  guests: boolean;
+  /** Names, hours and pay, which Export all data holds. */
+  staffing: boolean;
+  service: boolean;
+}
+
+/** What the foot of a fixed run explains: service and door names are not in Export all data, so a run of those alone never points there (sc-207713, sc-210692). */
+export function runGuidance(run: readonly PastEvent[]): RunGuidance {
+  return {
+    guests: run.some((one) => one.due !== 'staff'),
+    staffing: run.some(
+      (one) => (one.due === 'staff' || one.due === 'both') && one.attributionOnly !== true,
+    ),
+    service: run.some((one) => one.service != null),
+  };
+}
+
 export function nextRunLine(runAt: string, zone: ReaderZone, locale: string): string {
   return `Next run · ${instantWords(runAt, zone, locale)}`;
 }
@@ -150,6 +253,27 @@ export const DATA_WORDS = {
   keptFoot: 'Switched off and kept as it was. It comes back on with Enterprise.',
   fixedFoot: 'On Enterprise, an owner chooses how long and can hold an event back.',
   exportFirst: 'To keep a guest list first, use Export on the event’s Guests page.',
+  due: {
+    both: 'Guest and staff data',
+    guests: 'Guest data',
+    staff: 'Staff data',
+  } satisfies Record<Due, string>,
+  staffGone:
+    'Staff data is names, hours for each person, individual pay and the names on schedule items. An hours total stays only where it can’t show who worked.',
+  staffServiceGone:
+    'Staff data includes staff names, each person’s hours and pay, names assigned to schedule items and records of who did what during service. This includes who handled guest requests, plates, trays and run-outs. We keep the event’s total hours worked only if it cannot reveal who worked. The service history stays, including times and reasons.',
+  doorGone:
+    'We will erase the details that identify who recorded arrivals for guests and their companions or added guests at the door. Arrival records and times will stay.',
+  serviceReport: 'How service went',
+  serviceWords: {
+    ready:
+      'To keep the staff names shown in the service report, open the event on the web. Go to Overview › How service went and select Download CSV before the run.',
+    neverStarted:
+      'There is no service report to download. We will still erase the staff names recorded for this event.',
+  } satisfies Record<ServiceReport, string>,
+  staffOwner:
+    'To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.',
+  staffAdmin: 'To keep staff records first, ask an owner to export all data before the run.',
   heldKept: 'Kept as they were, and can be released again on Enterprise.',
   discard: 'Discard your reason?',
   keepEditing: 'Keep editing',
@@ -214,6 +338,8 @@ export interface DataPage {
   events: readonly PastEvent[];
   held: readonly Hold[];
   said: string | null;
+  /** sc-206777: the fixed run erases staffing as well as guests. */
+  staffToo?: boolean;
 }
 
 /** Turning it on or changing the period sends the notice now, so the run is 7 × 24 hours from now and replaces any noticed before. */
@@ -314,7 +440,7 @@ export function cardOf(
     };
   if (isFixed(page))
     return {
-      says: `Guests’ details are erased ${page.period} after an event ends`,
+      says: `${page.staffToo === true ? 'Guest and staff details' : 'Guests’ details'} are erased ${page.period} after an event ends`,
       line: DATA_WORDS.emailedLater,
       step: null,
     };
@@ -421,7 +547,7 @@ function onPage(period: OnPeriod, held: readonly Hold[]): DataPage {
 }
 
 /** sc-150569's rule: every never-Enterprise organisation runs at 365 days, on the same weekly instants, with no hold. */
-function fixedPage(events: readonly PastEvent[]): DataPage {
+function fixedPage(events: readonly PastEvent[], staffToo = false): DataPage {
   const runAt = runAfter(NOTICE_AT);
 
   return {
@@ -432,7 +558,16 @@ function fixedPage(events: readonly PastEvent[]): DataPage {
     runAt,
     run: eventsInRun(events, '365 days', runAt, []),
     events,
+    staffToo,
   };
+}
+
+function servicePage(service: ServiceReport): DataPage {
+  const due = SERVED_EVENTS.filter(
+    (one) => one.attributionOnly === true && one.service === service,
+  );
+
+  return fixedPage([...PAST_EVENTS, ...due], true);
 }
 
 /** Drawn as Julien, an admin: rt_refused_owner_page is an owner demoted in another tab, so the page redraws as an admin's. */
@@ -476,6 +611,16 @@ export const DATA_STATES = [
   'rt_downgraded',
   'rt_fixed',
   'rt_fixed_empty',
+  'rt_staff_mixed',
+  'rt_staff_only',
+  'rt_staff_empty',
+  'rt_staff_service_mixed',
+  'rt_staff_service_only',
+  'rt_staff_service_no_report',
+  'rt_staff_door_mixed',
+  'rt_staff_door_only',
+  'rt_staff_door_service',
+  'rt_staff_door_guests',
   'rt_refused_owner',
   'rt_refused_plan',
   'rt_refused_owner_page',
@@ -559,6 +704,35 @@ export function dataStart(state: string, viewer: Pick<Viewer, 'key'>, locale: st
       return { ...rest, page: fixedPage([...PAST_EVENTS, ...YEAR_OLD_EVENTS]) };
     case 'rt_fixed_empty':
       return { ...rest, page: fixedPage(PAST_EVENTS) };
+    case 'rt_staff_mixed':
+      return { ...rest, page: fixedPage([...PAST_EVENTS, ...STAFFED_EVENTS], true) };
+    case 'rt_staff_only':
+      return {
+        ...rest,
+        page: fixedPage(
+          [...PAST_EVENTS, ...STAFFED_EVENTS.filter((one) => one.due === 'staff')],
+          true,
+        ),
+      };
+    case 'rt_staff_empty':
+      return { ...rest, page: fixedPage(PAST_EVENTS, true) };
+    case 'rt_staff_service_mixed':
+      return { ...rest, page: fixedPage([...PAST_EVENTS, ...SERVED_EVENTS], true) };
+    case 'rt_staff_service_only':
+      return { ...rest, page: servicePage('ready') };
+    case 'rt_staff_service_no_report':
+      return { ...rest, page: servicePage('neverStarted') };
+    case 'rt_staff_door_mixed':
+      return { ...rest, page: fixedPage([...PAST_EVENTS, ...DOOR_EVENTS], true) };
+    case 'rt_staff_door_only':
+      return {
+        ...rest,
+        page: fixedPage([...PAST_EVENTS, DOOR_ONLY_EVENT], true),
+      };
+    case 'rt_staff_door_service':
+      return { ...rest, page: fixedPage([...PAST_EVENTS, ...DOOR_SERVICE_EVENTS], true) };
+    case 'rt_staff_door_guests':
+      return { ...rest, page: fixedPage([...PAST_EVENTS, ...DOOR_GUEST_EVENTS], true) };
     case 'rt_refused_owner':
       return { ...rest, page: OFF_PAGE, asking: '90 days', refusal: 'owner_required' };
     case 'rt_refused_plan':

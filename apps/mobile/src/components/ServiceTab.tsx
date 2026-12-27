@@ -35,6 +35,7 @@ import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'reac
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
+import { serviceClock } from '../kit/serviceClock.ts';
 import { useServiceRoom } from '../kit/useServiceRoom.ts';
 import { roomShape } from '../kit/serviceUpright.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -71,16 +72,8 @@ interface Refusal {
   line: string;
 }
 
-function clock(at: string): string {
-  return new Intl.DateTimeFormat(dateLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(new Date(at));
-}
-
 function slot(at: string): { time: string; context?: 'hour1' } {
-  const time = clock(at);
+  const time = serviceClock(at, dateLocale());
 
   return { time, ...hourContext(time) };
 }
@@ -179,7 +172,7 @@ export function BackLink({ back, ref }: { back: BackTo; ref?: Ref<ViewInstance> 
       style={styles.back}
       testID="service.back"
     >
-      <View style={styles.wrap}>
+      <View style={styles.backTo}>
         {back.from != null && (
           <Text size={15} weight="semibold" style={styles.accent} importantForAccessibility="no">
             ‹
@@ -1329,6 +1322,7 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
+  backTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceXs },
   body: { paddingTop: tokens.spaceSm, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
   header: { gap: tokens.spaceSm },

@@ -33,7 +33,9 @@ export interface BudgetLine {
   note: string | null;
   notPriced: boolean;
   quantity: BudgetQuantity;
-  cost: { confirmed: string; potential: string };
+  /** Null once the staff pay it was made of was erased (`erased`, sc-206777): never 0. */
+  cost: { confirmed: string; potential: string } | null;
+  erased?: boolean;
 }
 
 export interface BudgetPerHead {
@@ -42,15 +44,24 @@ export interface BudgetPerHead {
 }
 
 /** Where a total stands against its ceiling (sc-90, "Which state"), worked out by the API so every surface agrees. */
-export const CEILING_STATES = ['within', 'close', 'over_if_all_come', 'over'] as const;
+export const CEILING_STATES = [
+  'within',
+  'close',
+  'over_if_all_come',
+  'over',
+  'not_compared',
+] as const;
 export type CeilingState = (typeof CEILING_STATES)[number];
+
+/** The states that hold a ceiling against figures; `not_compared` has none, because staff pay it covered was erased (sc-206777). */
+export type ComparedState = Exclude<CeilingState, 'not_compared'>;
 
 /** A ceiling with its state and the totals it is held against, as decimal strings in the event's currency. */
 export interface CeilingHeld {
   amount: string;
   state: CeilingState;
-  confirmed: string;
-  potential: string;
+  confirmed: string | null;
+  potential: string | null;
 }
 
 export interface CategoryCeiling extends CeilingHeld {
@@ -69,17 +80,20 @@ export interface BudgetCeilingTyped {
   categories: Partial<Record<VendorCategory, string>>;
 }
 
-/** sc-84's range: never one figure, per head null with nobody to divide by. */
+/** sc-84's range: never one figure, per head null with nobody to divide by. Both ends are null when all of it was staff pay since erased (sc-206777). */
 export interface EventBudget {
   currency: string;
-  confirmed: string;
-  potential: string;
+  staffingErased?: boolean;
+  /** Its figures leave out erased staff pay. */
+  staffPayExcluded?: boolean;
+  confirmed: string | null;
+  potential: string | null;
   perHead: { confirmed: BudgetPerHead; potential: BudgetPerHead };
   notPriced: number;
   quantities: Record<CostBasis, BudgetQuantity>;
   lines: BudgetLine[];
   /** Staff rates' headline (sc-101): the staff-time line's amount and the hours behind it. */
-  staff: StaffHeadline;
+  staff: StaffHeadline | null;
   ceiling: BudgetCeiling;
   /** What a From the menu line costs (sc-163895), as counts and never names, whether or not the budget has one. */
   menu: BudgetMenu;
@@ -195,7 +209,11 @@ export function asBudgetLine(value: unknown): BudgetLine | null {
     note: textOrNull(one.note),
     notPriced: one.notPriced === true,
     quantity: asQuantity(one.quantity),
-    cost: { confirmed: text(cost.confirmed) || '0', potential: text(cost.potential) || '0' },
+    cost:
+      one.erased === true
+        ? null
+        : { confirmed: text(cost.confirmed) || '0', potential: text(cost.potential) || '0' },
+    erased: one.erased === true,
   };
 }
 
@@ -207,8 +225,8 @@ function asCeilingHeld(value: unknown): CeilingHeld | null {
   return {
     amount: one.amount,
     state,
-    confirmed: text(one.confirmed) || '0',
-    potential: text(one.potential) || '0',
+    confirmed: textOrNull(one.confirmed),
+    potential: textOrNull(one.potential),
   };
 }
 
@@ -324,8 +342,10 @@ export function asEventBudget(value: unknown): EventBudget {
 
   return {
     currency: text(body.currency),
-    confirmed: text(body.confirmed) || '0',
-    potential: text(body.potential) || '0',
+    staffingErased: body.staffingErased === true,
+    staffPayExcluded: body.staffPayExcluded === true,
+    confirmed: textOrNull(body.confirmed),
+    potential: textOrNull(body.potential),
     perHead: { confirmed: asPerHead(perHead.confirmed), potential: asPerHead(perHead.potential) },
     notPriced: whole(body.notPriced),
     quantities: Object.fromEntries(
@@ -334,7 +354,7 @@ export function asEventBudget(value: unknown): EventBudget {
     lines: (Array.isArray(body.lines) ? body.lines : [])
       .map(asBudgetLine)
       .filter((line): line is BudgetLine => line != null),
-    staff: asStaffHeadline(body.staff),
+    staff: body.staff == null ? null : asStaffHeadline(body.staff),
     ceiling: asBudgetCeiling(body.ceiling),
     menu: asBudgetMenu(body.menu),
   };

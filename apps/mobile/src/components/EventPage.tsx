@@ -42,6 +42,7 @@ import { useDeleteEvent } from './DeleteEvent.tsx';
 import { EventCard } from './EventCard.tsx';
 import { EventGuestNumbers } from './EventGuestNumbers.tsx';
 import { EventPeopleCard } from './EventPeopleCard.tsx';
+import { EventNotice } from './EventNotice.tsx';
 import { EventThumb } from './EventThumb.tsx';
 import { useManageAsks } from './EventManageAsks.tsx';
 import {
@@ -97,6 +98,9 @@ export function EventPage({
   messageCounts,
   onRetryMessageCounts,
   onOpenMessages,
+  onOpenSeating,
+  onOpenKitchen,
+  kitchenRef,
   tell,
   onMessages,
   opensEndNow = false,
@@ -117,6 +121,11 @@ export function EventPage({
   messageCounts: ConversationCountsRead | null;
   onRetryMessageCounts: () => void;
   onOpenMessages: () => void;
+  /** The event's Seating, from Needs you's Share tables (sc-209020). */
+  onOpenSeating: () => void;
+  /** The event's Kitchen sheet, from its date in Needs you (sc-209019). */
+  onOpenKitchen: () => void;
+  kitchenRef: Ref<ViewInstance>;
   /** The card's name, where it is the page's only title. */
   nameRef?: Ref<TextHandle> | undefined;
   manages: boolean;
@@ -353,6 +362,9 @@ export function EventPage({
       messages={messageCounts}
       onRetryMessages={onRetryMessageCounts}
       onOpenMessages={onOpenMessages}
+      onOpenSeating={onOpenSeating}
+      onOpenKitchen={onOpenKitchen}
+      kitchenRef={kitchenRef}
     />
   );
   const nameCover = (
@@ -368,6 +380,12 @@ export function EventPage({
           ...coverRow(event.cover, t),
           lead: <EventThumb event={shown} side={28} radius={8} />,
           opens: edit != null,
+          after:
+            edit != null &&
+            event.cover?.guestsCanOpen === true &&
+            event.cover.outOfDate === true ? (
+              <EventNotice tone="attention" words={t('eventCover.staleRow')} />
+            ) : null,
         },
       ]}
     />

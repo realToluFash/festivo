@@ -568,6 +568,7 @@ export function TextAction({
   after,
   wraps = false,
   drawnAt,
+  hit,
   consequence,
   checking,
   accessibilityLabel,
@@ -589,6 +590,8 @@ export function TextAction({
   wraps?: boolean;
   /** The label's size already grown to the text size by the caller, drawn as it is (sc-75214). */
   drawnAt?: number | undefined;
+  /** The least width and height of its tap target, where the kit's 44 is too small. */
+  hit?: number | undefined;
   consequence?: string;
   /** Checking before it opens its Ask: the label stays with the turning mark after it, these words take the consequence's place and are read out, and a tap does nothing (sc-120407). */
   checking?: string | null | undefined;
@@ -614,7 +617,11 @@ export function TextAction({
       ref={ref}
       onPress={off || busy ? undefined : onPress}
       disabled={off}
-      style={({ pressed }) => [...actionBox(wraps, busy), pressed && !busy && styles.pressed]}
+      style={({ pressed }) => [
+        ...actionBox(wraps, busy),
+        hit != null && { minWidth: hit, minHeight: hit },
+        pressed && !busy && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityState={off ? { disabled: true } : busy ? { busy: true } : undefined}
       accessibilityLabel={accessibilityLabel ?? label}

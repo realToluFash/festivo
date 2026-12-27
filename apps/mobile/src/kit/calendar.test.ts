@@ -15,6 +15,7 @@ import {
   landingIn,
   markWords,
   needsRowWords,
+  nothingToShow,
   offRule,
   offsetsOf,
   piecesOf,
@@ -265,6 +266,23 @@ describe('Only what needs you (sc-32803)', () => {
     expect(words.late).toBe(true);
     expect(words.when).toBe('12:00 · Overdue');
     expect(words.label).toBe('Send numbers, Board dinner, 12:00, overdue');
+  });
+});
+
+describe('the first-run card (sc-205036)', () => {
+  const consultation = {
+    id: 'con_1',
+    enquiryId: 'enq_1',
+    clientName: 'Lucía Fernández',
+    startsAt: '2026-11-19T13:30:00Z',
+    endsAt: '2026-11-19T14:30:00Z',
+    timeZone: 'Europe/Madrid',
+  };
+
+  it('is for a reader with no events and no consultations', () => {
+    expect(nothingToShow([], [])).toBe(true);
+    expect(nothingToShow([], [consultation])).toBe(false);
+    expect(nothingToShow([loaded(event('Ada & Tunde'))], [])).toBe(false);
   });
 });
 

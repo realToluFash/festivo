@@ -1,10 +1,10 @@
 import { type OrganisationEvent } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import type { Ref } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { dateLocale } from '../i18n/index.ts';
-import type { ConversationBadge } from '../kit/conversationBadge.ts';
 import {
   type ConversationCountsRead,
   type DatesLoad,
@@ -15,7 +15,7 @@ import {
 import { rereadOrganisations } from '../signedIn.ts';
 import { dayWords } from '../kit/todayMoment.ts';
 import { tokens } from '../theme/tokens.ts';
-import { Glyph } from './Glyph.tsx';
+import { Glyph, type GlyphName } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 import { TextAction } from './SummaryRows.tsx';
@@ -30,12 +30,18 @@ export function EventNeeds({
   messages,
   onRetryMessages,
   onOpenMessages,
+  onOpenSeating,
+  onOpenKitchen,
+  kitchenRef,
 }: {
   event: OrganisationEvent;
   timeline: TimelineRead;
   messages: ConversationCountsRead | null;
   onRetryMessages: () => void;
   onOpenMessages: () => void;
+  onOpenSeating: () => void;
+  onOpenKitchen: () => void;
+  kitchenRef: Ref<ViewInstance>;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
@@ -67,6 +73,9 @@ export function EventNeeds({
         onRetryMessages();
       }}
       onOpenMessages={onOpenMessages}
+      onOpenSeating={onOpenSeating}
+      onOpenKitchen={onOpenKitchen}
+      kitchenRef={kitchenRef}
       t={t}
     />
   );
@@ -79,6 +88,9 @@ export function EventNeedsCard({
   onRetryDates,
   onRetryMessages,
   onOpenMessages,
+  onOpenSeating,
+  onOpenKitchen,
+  kitchenRef,
   t,
 }: {
   dates: DatesLoad;
@@ -87,6 +99,10 @@ export function EventNeedsCard({
   onRetryDates: () => void;
   onRetryMessages: () => void;
   onOpenMessages: () => void;
+  onOpenSeating: () => void;
+  /** Without it, as in a demo with no Kitchen sheet, the kitchen's row opens nothing. */
+  onOpenKitchen?: () => void;
+  kitchenRef?: Ref<ViewInstance>;
   t: TFunction;
 }) {
   const { entry, total, allClear, heading, messagesLoading, messagesError } = needsSummary(
@@ -124,11 +140,14 @@ export function EventNeedsCard({
           </Text>
         )}
         {entry != null && (
-          <MessagesRow
-            entry={entry}
+          <OpenRow
+            glyph="chat"
             title={t('eventNav.messages')}
+            line={entry.words}
+            label={entry.name}
             last={!datesBelow && messagesError == null}
-            onOpen={onOpenMessages}
+            onPress={onOpenMessages}
+            testID="event.needsYou.messages"
           />
         )}
         {messagesError != null && (
@@ -168,14 +187,32 @@ export function EventNeedsCard({
             </Text>
           </View>
         )}
-        {rows.map((need, index) => (
-          <Row
-            key={need.key}
-            need={need}
-            label={t('todayScreen.needRowHere', { title: need.title, due: need.due })}
-            last={index === rows.length - 1}
-          />
-        ))}
+        {rows.map((need, index) => {
+          const last = index === rows.length - 1;
+          const label = t('todayScreen.needRowHere', { title: need.title, due: need.due });
+
+          const open =
+            need.opens === 'seating'
+              ? { onPress: onOpenSeating, testID: 'event.needsYou.shareTables' }
+              : need.opens === 'kitchen' && onOpenKitchen != null
+                ? { onPress: onOpenKitchen, testID: 'event.needsYou.kitchen', ref: kitchenRef }
+                : null;
+
+          return open != null ? (
+            <OpenRow
+              key={need.key}
+              glyph={need.opens === 'seating' ? 'seating' : 'menu'}
+              title={need.title}
+              line={need.due}
+              late={need.late}
+              label={label}
+              last={last}
+              {...open}
+            />
+          ) : (
+            <Row key={need.key} need={need} label={label} last={last} />
+          );
+        })}
       </Panel>
     </View>
   );
@@ -192,54 +229,70 @@ function Row({ need, last, label }: { need: EventNeed; last: boolean; label: str
       <Text size={16} weight="semibold">
         {need.title}
       </Text>
-      <View style={styles.due}>
-        {need.late && <Glyph name="clock" size={13} ink={tokens.colorBroken} weight={2.4} />}
-        <Text
-          size={14}
-          weight={need.late ? 'semibold' : 'medium'}
-          style={need.late ? styles.late : styles.secondary}
-        >
-          {need.due}
-        </Text>
-      </View>
+      <Due words={need.due} late={need.late} />
     </View>
   );
 }
 
-function MessagesRow({
-  entry,
+function Due({ words, late }: { words: string; late: boolean }) {
+  return (
+    <View style={styles.due}>
+      {late && <Glyph name="clock" size={13} ink={tokens.colorBroken} weight={2.4} />}
+      <Text
+        size={14}
+        weight={late ? 'semibold' : 'medium'}
+        style={late ? styles.late : styles.secondary}
+      >
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+/** A row that opens its area: Messages, Share tables (sc-209020) and the kitchen's (sc-209019). */
+function OpenRow({
+  glyph,
   title,
+  line,
+  late = false,
+  label,
   last,
-  onOpen,
+  onPress,
+  ref,
+  testID,
 }: {
-  entry: ConversationBadge;
+  glyph: GlyphName;
   title: string;
+  line: string;
+  late?: boolean;
+  label: string;
   last: boolean;
-  onOpen: () => void;
+  onPress: () => void;
+  ref?: Ref<ViewInstance> | undefined;
+  testID: string;
 }) {
   return (
     <Pressable
+      ref={ref}
       style={({ pressed }) => [
         styles.row,
         styles.entry,
         !last && styles.ruled,
         pressed && styles.pressed,
       ]}
-      onPress={onOpen}
+      onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={entry.name}
-      testID="event.needsYou.messages"
+      accessibilityLabel={label}
+      testID={testID}
     >
       <View style={styles.tick}>
-        <Glyph name="chat" size={20} ink={tokens.colorAccentText} weight={2.2} />
+        <Glyph name={glyph} size={20} ink={tokens.colorAccentText} weight={2.2} />
       </View>
       <View style={styles.fill}>
         <Text size={16} weight="semibold">
           {title}
         </Text>
-        <Text size={14} weight="medium" style={styles.secondary}>
-          {entry.words}
-        </Text>
+        <Due words={line} late={late} />
       </View>
       <Glyph name="chevron" size={16} ink={tokens.colorInkSecondary} weight={2.4} />
     </Pressable>

@@ -16,9 +16,15 @@ use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
+use App\Enum\NeedKind;
+use App\Enum\Permission;
 use App\Enum\SeededRole;
+use App\Http\Access\Grants;
+use App\Http\Access\Interfaces\EventDirectoryInterface;
+use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingHub;
+use App\Tests\Fixtures\Access\FixtureDirectories;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
@@ -80,6 +86,71 @@ final class SeatingGuestsTest extends ApiTestCase
         $update = Iter\last(self::service(RecordingHub::class)->published) ?? self::fail('nothing published');
         self::assertSame(['events/' . $this->eventId . '/seating'], $update->getTopics());
         self::assertStringContainsString($ada, $update->getData());
+    }
+
+    #[Test]
+    public function requestsFollowTheirGuestThroughSeatingAndStayOffTheSharedTopic(): void
+    {
+        $table = $this->addTable();
+        $lead = $this->guest('Ada Obi', companions: [null], reply: 'coming');
+        $companion = Iter\first(Vec\filter($this->guestsNow(), static fn (array $guest): bool => $guest['leadId'] === $lead)) ?? self::fail('no companion');
+        $companionId = Type\string()->coerce($companion['id']);
+        $leadGuest = self::em()->find(Guest::class, Uuid::fromString($lead)) ?? self::fail('no lead');
+        $companionGuest = self::em()->find(Guest::class, Uuid::fromString($companionId)) ?? self::fail('no companion');
+        $leadGuest->setOther(NeedKind::Access, 'Please leave room for my guide dog.');
+        $companionGuest->setOther(NeedKind::Access, 'Seat facing the speeches.');
+        self::em()->flush();
+
+        self::assertSame('Please leave room for my guide dog.', $this->guestNow($lead)['accessRequest']);
+        self::assertSame('Seat facing the speeches.', $this->guestNow($companionId)['accessRequest']);
+        $answer = $this->seat($lead, $table);
+        self::assertSame(200, $this->statusCode());
+        $byId = Dict\pull($answer['seating']['plan']['guests'], static fn (array $guest): mixed => $guest['accessRequest'], static fn (array $guest): string => Type\string()->coerce($guest['id']));
+        self::assertSame('Please leave room for my guide dog.', $byId[$lead]);
+        self::assertSame('Seat facing the speeches.', $byId[$companionId]);
+        $update = Iter\last(self::service(RecordingHub::class)->published) ?? self::fail('nothing published');
+        self::assertStringNotContainsString('accessRequest', $update->getData());
+
+        $leadGuest = self::em()->find(Guest::class, Uuid::fromString($lead)) ?? self::fail('no lead');
+        $companionGuest = self::em()->find(Guest::class, Uuid::fromString($companionId)) ?? self::fail('no companion');
+        $leadGuest->setOther(NeedKind::Access, null);
+        $companionGuest->setOther(NeedKind::Access, 'A seat by the aisle.');
+        self::em()->flush();
+        self::assertArrayNotHasKey('accessRequest', $this->guestNow($lead));
+        self::assertSame('A seat by the aisle.', $this->guestNow($companionId)['accessRequest']);
+    }
+
+    #[Test]
+    public function readingAPlanWithOnlyOneManagementGrantOmitsRequests(): void
+    {
+        $table = $this->addTable();
+        $seated = $this->guest('Ada Obi', reply: 'coming');
+        $waiting = $this->guest('Bola Ade', reply: 'coming');
+        $this->seat($seated, $table);
+        foreach ([$seated, $waiting] as $id) {
+            $guest = self::em()->find(Guest::class, Uuid::fromString($id)) ?? self::fail('no guest');
+            $guest->setOther(NeedKind::Access, 'A seat by the aisle.');
+        }
+        self::em()->flush();
+        $organisation = $this->organisation->getId();
+
+        foreach ([Permission::SeatingManage, Permission::GuestsManage] as $oneGrant) {
+            $directories = new FixtureDirectories(
+                [$organisation->toRfc4122() => Grants::only([Permission::SeatingRead, $oneGrant])],
+                [$this->eventId => $organisation],
+            );
+            $this->client->getKernel()->shutdown();
+            $this->client->getKernel()->boot();
+            self::getContainer()->set(MembershipDirectoryInterface::class, $directories);
+            self::getContainer()->set(EventDirectoryInterface::class, $directories);
+
+            $people = $this->guestsNow();
+            self::assertSame(200, $this->statusCode());
+            self::assertCount(2, $people);
+            foreach ($people as $person) {
+                self::assertArrayNotHasKey('accessRequest', $person);
+            }
+        }
     }
 
     #[Test]

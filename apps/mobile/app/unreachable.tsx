@@ -1,7 +1,7 @@
 import { ApiUnreachableError } from '@soirely/api-client';
 import { connection } from '@soirely/domain';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../src/api.ts';
@@ -63,9 +63,9 @@ export default function Unreachable() {
     };
   }, [link, to, sendingSaid]);
 
-  return (
+  const renderWithTrigger = (trigger?: ReactNode) => (
     <WelcomeFrame
-      top={signedIn === false ? <LanguageChoice /> : undefined}
+      top={trigger}
       brand={
         <>
           <WelcomeBrand />
@@ -89,6 +89,12 @@ export default function Unreachable() {
           testID="unreachable.retry"
         />
       }
+    />
+  );
+
+  return (
+    <LanguageChoice
+      renderWithTrigger={(trigger) => renderWithTrigger(signedIn === false ? trigger : undefined)}
     />
   );
 }

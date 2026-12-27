@@ -193,8 +193,9 @@ A check is written like a flow, and also:
   account's address where the string has `{{email}}`.
   A server message has no `{{t:}}` key, and a key with a formatted placeholder such as
   `{{count, number}}` is not filled in, so match those in all four languages, values written
-  in: `'(?:That code did not work|Ese código no ha funcionado|…).*'`, from
-  `services/api/translations/messages.*.json` or the app's locale files.
+  in: `'(?:That code did not work|Ese código no ha funcionado|…)\.'`, from
+  `services/api/translations/errors.*.json`, `messages.*.json` there or the app's locale files.
+  Match the whole message, never its start and `.*`, which can also match one of the app's strings.
   `qa-env.mjs batch` refuses a check, or a subflow it calls, whose text matches one of the app's
   English strings and not that string's es, fr or pt, naming the key to use. Checks older than the
   rule are listed in `english-baseline.txt`, and a new one is never added there.
@@ -258,6 +259,11 @@ and forwards the rest untouched. A check moves the screen through states on the 
 state. It reaches any fixture's answer, a status 100–599, a body, a delay in ms, or a dropped connection;
 an unknown fixture or a malformed answer is refused with a 400 and a message, and the state stays. Like the
 slow proxy it keeps its state in memory, so the check resets it in its `onFlowComplete`.
+
+A count of first taps while the guest list is held runs `qa1-sc200735-count` with `QA_API_URL` pointed at
+`node scripts/qa-guest-list-proxy.mjs <api url> <port> <log file>`. The flow sets each launch's delay and
+answer (the real list or a 500) at `/ctl`, and the proxy logs when each list was asked for and answered,
+beside the flow's `TRIAL` and `TOTAL` lines.
 
 #### Messages with an unusable event time zone (sc-186366)
 

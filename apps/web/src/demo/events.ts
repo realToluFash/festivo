@@ -1,3 +1,4 @@
+import { type HostCard, type HostCardState, HOST_CARD_STATES, copiedCard } from './hostCard.ts';
 import type { NeedsState } from './needsYou.ts';
 import type { WriteState } from './guestsWrite.ts';
 import { type ThankYouState, isCardState, isEndState } from './thankYou.ts';
@@ -55,6 +56,8 @@ export interface SampleEvent {
   currency: Currency;
   mesh: Mesh;
   photo: boolean;
+  /** sc-203585's cover, in that story's states alone; null once it has no photo. */
+  card?: HostCard | null;
 }
 
 export type Currency = 'GBP' | 'EUR' | 'USD' | 'CAD' | 'NGN' | 'GHS' | 'BRL' | 'MXN';
@@ -457,6 +460,7 @@ export function keepCopy(of: SampleEvent, startsAt: string, withGuests = false):
     concludedAt: null,
     hosts: [],
   };
+  if (of.card !== undefined) copy.card = copiedCard(of.card) ?? null;
   if (withGuests) copy.guestsFrom = of.id;
   else delete copy.guestsFrom;
 
@@ -1301,6 +1305,7 @@ export type EditState =
   | 'coverPhotoUploading'
   | 'coverChangeRefused'
   | 'coverSaveRefused'
+  | HostCardState
   | 'replyBy'
   | 'replyByEmpty'
   | 'replyByError'
@@ -1409,6 +1414,16 @@ export const EVENT_STATES: Record<EventStateName, string> = {
   coverPhotoUploading: 'evt-wed-4',
   coverChangeRefused: 'evt-wed-4',
   coverSaveRefused: 'evt-wed-4',
+  wholeNone: 'evt-wed-4',
+  wholeWide: 'evt-wed-4',
+  wholeOff: 'evt-wed-4',
+  wholeOn: 'evt-wed-4',
+  wholeSmall: 'evt-wed-4',
+  wholeUploading: 'evt-wed-4',
+  wholePickRefused: 'evt-wed-4',
+  wholeSaveRefused: 'evt-wed-4',
+  wholeStale: 'evt-wed-4',
+  wholeStaleRow: 'evt-wed-4',
   replyBy: 'evt-wed-4',
   replyByEmpty: 'evt-draft-4',
   replyByError: 'evt-wed-4',
@@ -1558,6 +1573,15 @@ export function partOf(state: EventStateName | null): Part | null {
     case 'coverPhotoUploading':
     case 'coverChangeRefused':
     case 'coverSaveRefused':
+    case 'wholeNone':
+    case 'wholeWide':
+    case 'wholeOff':
+    case 'wholeOn':
+    case 'wholeSmall':
+    case 'wholeUploading':
+    case 'wholePickRefused':
+    case 'wholeSaveRefused':
+    case 'wholeStale':
       return 'cover';
     case 'replyBy':
     case 'replyByEmpty':
@@ -1866,6 +1890,16 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
       on('coverPhotoUploading', 'Cover, a new photo uploading over the photo'),
       on('coverChangeRefused', 'Cover, Change photo refused: the photo stays'),
       on('coverSaveRefused', 'Cover, the save refused by the server'),
+    ],
+  },
+  {
+    name: 'Cover, and whether guests can open the whole picture (sc-203585)',
+    states: [
+      ...(Object.keys(HOST_CARD_STATES) as HostCardState[]).map((state) =>
+        on(state, HOST_CARD_STATES[state]),
+      ),
+      { to: '/demo/events/new?state=whole', name: 'New event, the hosts’ card chosen' },
+      { to: '/demo/events/new?state=wholeSmall', name: 'New event, a small photo chosen' },
     ],
   },
   {

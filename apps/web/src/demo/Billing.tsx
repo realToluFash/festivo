@@ -27,8 +27,10 @@ import {
   waitLook,
 } from './billing.ts';
 import { type Hosted, HostedStandIn, WaitInset } from './BillingStandIns.tsx';
+import { windowOf } from './cancelNow.ts';
 import { buyerOf, moveClockOf } from './comparePlans.ts';
 import { rowOf } from './countryRows.ts';
+import { legalLang } from './legal.ts';
 import { buyerIn, providerRate } from './pricing.ts';
 import { countryOfCurrency } from './priceTier.ts';
 import { CardLedger, LedgerBones } from './Credits.tsx';
@@ -190,6 +192,8 @@ function changeStart(
   const shownRaw = params.get('shown');
   const shown = shownRaw != null && COUNTRY.test(shownRaw) ? shownRaw : null;
   const clock = moveClockOf(params.get('zone'), params.get('renewal'));
+  const window = windowOf(params.get('window'));
+  const copy = legalLang(params.get('lang') ?? '');
   if (given == null || !COUNTRY.test(given)) {
     return {
       state,
@@ -198,6 +202,8 @@ function changeStart(
       country: countryOfCurrency(currency),
       shown,
       clock,
+      window,
+      copy,
     };
   }
   const row = rowOf(given);
@@ -210,6 +216,8 @@ function changeStart(
     country: given,
     shown,
     clock,
+    window,
+    copy,
   };
 }
 

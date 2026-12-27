@@ -11,6 +11,7 @@ use App\Domain\Billing\Pricing\PublicPrices;
 use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\Billing\Tax\PricesWithTax;
 use App\Enum\CataloguePart;
+use App\Http\Access\SignupAvailability;
 use App\Integrations\Paddle\PaddleApi;
 use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
@@ -123,6 +124,9 @@ final class PublicPricingTest extends ApiTestCase
         self::assertNull($gb['plans'][2]['foundingPrice']);
         self::assertSame(['month' => 23880, 'year' => 238800], $gb['plans'][3]['price']);
         self::assertSame(['month' => 14328, 'year' => 143280], $gb['plans'][3]['foundingPrice']);
+        self::assertSame([100, 10000, 10000, 10000], Vec\map($gb['plans'], static fn (array $plan): mixed => $plan['limits']['peoplePerEvent']));
+        self::assertNull($gb['plans'][3]['limits']['liveEvents']);
+        self::assertNull($gb['plans'][3]['limits']['teamSeats']);
         self::assertSame(['liveEvents', 'peoplePerEvent', 'teamSeats', 'email', 'assistantDrafts', 'storageBytes', 'credits'], Vec\keys(Type\dict(Type\string(), Type\mixed())->coerce($gb['plans'][3]['limits'])));
     }
 
@@ -320,7 +324,23 @@ final class PublicPricingTest extends ApiTestCase
         self::assertSame(['month' => 23880, 'year' => 238800], $gb['plans'][3]['price']);
     }
 
-    private function useOffer(FoundingOffer $offer, ?ArrayAdapter $cache = null): void
+    #[Test]
+    public function previewHoldsTheOfferAndPublicationOfEurPrices(): void
+    {
+        $this->useOffer(new FoundingOffer('2027-05-16'), preview: true, eur: false);
+
+        $gb = $this->pricing('GB');
+        self::assertNull($gb['offer']);
+        self::assertNotNull($gb['plans'][1]['price']);
+
+        $ie = $this->pricing('IE');
+        self::assertNull($ie['offer']);
+        self::assertSame([null, null, null, null], Vec\map($ie['plans'], static fn (array $plan): mixed => $plan['price']));
+        self::assertSame([100, 10000, 10000, 10000], Vec\map($ie['plans'], static fn (array $plan): mixed => $plan['limits']['peoplePerEvent']));
+        self::assertSame(['GB'], $this->previewed);
+    }
+
+    private function useOffer(FoundingOffer $offer, ?ArrayAdapter $cache = null, bool $preview = false, bool $eur = true): void
     {
         self::getContainer()->set(PublicPrices::class, new PublicPrices(
             self::service(Catalogue::class),
@@ -329,6 +349,8 @@ final class PublicPricingTest extends ApiTestCase
             $cache ?? new ArrayAdapter(),
             self::service(ClockInterface::class),
             $offer,
+            new SignupAvailability($preview),
+            $eur,
         ));
     }
 

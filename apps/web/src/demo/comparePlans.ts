@@ -5,6 +5,7 @@ import { shortDate } from '../routes/app/settings/planAndBilling.ts';
 import { freeMoveDate } from '../routes/app/settings/planChange.ts';
 import { browserZone, renewalCutoffText } from '../routes/app/settings/renewal.ts';
 import { type Currency, money } from './billing.ts';
+import { NOW_WORDS } from './cancelNow.ts';
 import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
@@ -308,7 +309,7 @@ export function moveClockOf(zone: string | null, renewsAt: string | null): MoveC
   };
 }
 
-function renewalInstant(renews: string, clock: MoveClock): string {
+export function renewalInstant(renews: string, clock: MoveClock): string {
   return `${renews}T${clock.renewsAt}:00Z`;
 }
 
@@ -399,6 +400,14 @@ export function renewalAfter(iso: string, period: Period): string {
   return at.toISOString().slice(0, 10);
 }
 
+/** The end of the billing period a moment falls in, counted from the purchase. */
+export function periodEndAfter(boughtAt: string, period: Period, at: string): string {
+  let end = boughtAt.slice(0, 10);
+  while (`${end}${boughtAt.slice(10)}` <= at) end = renewalAfter(end, period);
+
+  return end;
+}
+
 export function upgradeDue(plan: PlanTerms, currency: Currency): number {
   return plan.prices[currency].month;
 }
@@ -423,7 +432,9 @@ export function movesOn(
   clock: MoveClock,
 ): string {
   if (to === 'solo') return moveDate(ends, locale, clock);
-  if (to === 'free' && from !== 'free') return freeMoveDate(ends, locale, 'UTC');
+  if (to === 'free' && from !== 'free') {
+    return freeMoveDate(renewalInstant(ends, clock), locale, clock.zone);
+  }
 
   return houseDate(ends, locale);
 }
@@ -801,10 +812,7 @@ export const COMPARE_WORDS = {
       `It is too late to keep ${plan}. Your renewal is being processed and the move to ${target} will go ahead on ${date}.`,
     renewingLine:
       'Your renewal is being processed. You can change plans once renewal finishes and your subscription is active.',
-    cancelRenewing:
-      'Your renewal is being processed and will go ahead as scheduled. You can request cancellation once it finishes.',
-    cancelLate:
-      'Cancellation was not scheduled. Your renewal will go ahead as scheduled. You can request cancellation once renewal finishes.',
+    cancelRenewing: NOW_WORDS.en.cutoff,
     moveLate: (plan: string) =>
       `Your renewal is being processed. Nothing was charged and ${ORG} stays on ${plan}. You can change plans once renewal finishes and your subscription is active.`,
     downgradeLate: (plan: string, date: string) =>
@@ -990,10 +998,7 @@ export const COMPARE_WORDS = {
       `Vous ne pouvez plus garder le forfait ${plan}. Votre renouvellement est en cours et le passage au forfait ${target} aura lieu le ${date}.`,
     renewingLine:
       'Votre renouvellement est en cours. Vous pourrez changer de forfait une fois le renouvellement terminé, si votre abonnement est actif.',
-    cancelRenewing:
-      'Votre renouvellement est en cours et aura lieu comme prévu. Vous pourrez demander la résiliation une fois le renouvellement terminé.',
-    cancelLate:
-      'La résiliation n’a pas été programmée. Votre renouvellement aura lieu comme prévu. Vous pourrez demander la résiliation une fois le renouvellement terminé.',
+    cancelRenewing: NOW_WORDS.fr.cutoff,
     moveLate: (plan: string) =>
       `Votre renouvellement est en cours. Rien n’a été débité et ${ORG} conserve le forfait ${plan}. Vous pourrez changer de forfait une fois le renouvellement terminé, si votre abonnement est actif.`,
     downgradeLate: (plan: string, date: string) =>

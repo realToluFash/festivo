@@ -51,6 +51,7 @@ import {
   VenueFields,
   useEditGap,
 } from './EventEdits.tsx';
+import { WholeCoverPreview } from './HostCardEdit.tsx';
 import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows } from './EventsSample.ts';
 import { currencyShown, zoneCityOf } from './readableLabels.ts';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
@@ -686,10 +687,10 @@ function Part({ head, children }: { head: string; children: ReactNode }) {
   );
 }
 
-const NO_PHOTO = { photo: false, position: 'middle', described: '' } as const;
-const CHOSEN = { photo: true, position: 'middle', described: '' } as const;
+const NO_PHOTO = { photo: false, position: 'middle', described: '', guests: false } as const;
+const CHOSEN = { photo: true, position: 'middle', described: '', guests: false } as const;
 
-type Cover = Pick<NewTyped, 'photo' | 'position' | 'described'>;
+type Cover = Pick<NewTyped, 'photo' | 'position' | 'described' | 'guests'>;
 
 /** Cover: Soirely's cover in the type's colours until a photo is chosen, then the cover edit's own Position and Description; all of it goes up once the draft exists. */
 function CoverPart({
@@ -705,13 +706,24 @@ function CoverPart({
   describeRef: RefObject<TextInputInstance | null>;
   onCover: (cover: Partial<Cover>) => void;
 }) {
+  const whole = typed.whole === true;
+
   return (
     <>
-      <CoverPreview
-        photo={typed.photo}
-        meshKey={typed.type === '' ? 'new-event' : typed.type}
-        id="new-event-cover"
-      />
+      {whole && typed.photo ? (
+        <WholeCoverPreview
+          card={{ whole, earlier: false }}
+          position={typed.position}
+          meshKey="new-event"
+          id="new-event-cover"
+        />
+      ) : (
+        <CoverPreview
+          photo={typed.photo}
+          meshKey={typed.type === '' ? 'new-event' : typed.type}
+          id="new-event-cover"
+        />
+      )}
       {typed.photo ? (
         <CoverPhotoFields
           position={typed.position}
@@ -722,6 +734,9 @@ function CoverPart({
           most={COVER_DESCRIPTION_MAXIMUM}
           describeError={error}
           describeRef={describeRef}
+          whole={whole}
+          guestsCanOpen={typed.guests === true}
+          onGuestsCanOpen={(guests) => onCover({ guests })}
           onChange={() => onCover(CHOSEN)}
           onRemove={() => onCover(NO_PHOTO)}
           off={off}

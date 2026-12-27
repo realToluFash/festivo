@@ -54,6 +54,22 @@ export function CardOf<T>({
   );
 }
 
+export function DidNotLoad({ line, onRetry }: { line: string; onRetry: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="sb-failed" role="alert">
+      <p className="sb-failed-line">
+        <Glyph name="alert" size={18} weight={2.2} />
+        {line}
+      </p>
+      <button type="button" className="button" onClick={onRetry}>
+        {t('planAndBilling.tryAgain')}
+      </button>
+    </div>
+  );
+}
+
 /** A card's read while it loads, or once it failed with Try again; nothing once it has loaded. */
 export function CardState<T>({
   card,
@@ -72,15 +88,7 @@ export function CardState<T>({
           {t(`support.billing.loading.${card}`)}
         </p>
       ) : state.kind === 'failed' ? (
-        <div className="sb-failed" role="alert">
-          <p className="sb-failed-line">
-            <Glyph name="alert" size={18} weight={2.2} />
-            {t(`support.billing.didNotLoad.${card}`)}
-          </p>
-          <button type="button" className="button" onClick={retry}>
-            {t('planAndBilling.tryAgain')}
-          </button>
-        </div>
+        <DidNotLoad line={t(`support.billing.didNotLoad.${card}`)} onRetry={retry} />
       ) : null}
     </>
   );

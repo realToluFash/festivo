@@ -43,9 +43,10 @@ export function householdCount(party: Party): { coming: number; people: number }
 export function householdNames(
   party: Party,
   lang: Lang,
+  guestName: string = GUEST,
 ): { coming: readonly string[]; notComing: readonly string[] } {
   const rows = [
-    { name: GUEST, coming: party.own },
+    { name: guestName, coming: party.own },
     ...party.people.map((one) => ({ name: labelOf(party, one, lang), coming: one.coming })),
   ];
 

@@ -11,6 +11,7 @@ import { CountryPicker } from '../../components/CountryPicker.tsx';
 import { Field, TextField, focusChecked } from '../../components/Field.tsx';
 import { Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
+import { GuestRecordHeading } from '../../components/GuestRecordHeading.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { Sheet } from '../../components/Sheet.tsx';
@@ -948,6 +949,10 @@ export function RecordReply({
       gap={18}
       testID="guest.record"
     >
+      <GuestRecordHeading
+        name={g.name}
+        holderLabel={g.companions.length > 0 ? HW.invitationHolder : undefined}
+      />
       {asking && (
         <Amber
           title={say.replacedThemselves(
@@ -977,8 +982,8 @@ export function RecordReply({
         </View>
       )}
       {message != null && <Quote text={message.quote} all={all} onShowAll={() => setAll(true)} />}
-      <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
-        {say.forName(g.name)}
+      <Text size={tokens.typeBodyPhone.size} weight="medium" wholeLines={1.45} muted>
+        {W.recordCounts}
       </Text>
       <View ref={first} style={styles.tight} accessibilityRole="radiogroup">
         <Legend text={W.theirReply} />

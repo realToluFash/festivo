@@ -1,3 +1,5 @@
+import { LINK_REPLACEMENT_NOTICES, type LinkReplacementNotice } from '@soirely/domain';
+
 import type { EventCover } from './client.ts';
 import type { DeliveryState, NotSentReason } from './guestMessages.ts';
 import { isPlan } from './planChange.ts';
@@ -308,6 +310,13 @@ export interface GuestList {
 /** The Group field: a group by `id`, a `name` found or made on save, or null for none. Left out of an edit, it stays as it was. With `create`, a name already used is refused 422 on `group.name` rather than joined (sc-5519). */
 export type GroupChoice = { id: string } | { name: string; create?: boolean } | null;
 
+export type GuestMatchField = 'fullName' | 'email' | 'mobile';
+
+export function guestMatchFields(value: unknown): GuestMatchField[] {
+  const fields: GuestMatchField[] = ['fullName', 'email', 'mobile'];
+  return Array.isArray(value) ? fields.filter((field) => value.includes(field)) : [];
+}
+
 export interface NewGuest {
   fullName: string;
   email?: string | null;
@@ -504,7 +513,10 @@ export interface GuestDetails extends Guest {
   whatsAppConsent?: WhatsAppConsent | null;
   /** The guest's reply receipts (sc-4328), one per receipt that fell due, newest first; absent without guests.manage. */
   replyReceipts?: ReplyReceipt[];
+  linkReplacement?: { at: string; notice: LinkReplacementNotice } | null;
 }
+
+export type { LinkReplacementNotice } from '@soirely/domain';
 
 /** One reply receipt's delivery, in sc-3942's states; `code` is the receiving server's on a bounce. */
 export interface ReplyReceipt {
@@ -585,6 +597,16 @@ export interface GuestPageSentMessage {
   text: string;
 }
 
+/** The hosts' own invitation card, whole (sc-203585): the largest copy of their cover. */
+export interface GuestPageCard {
+  url: string;
+  width: number | null;
+  height: number | null;
+  description: string | null;
+  /** The start, the end or the venue has changed since the card was made. */
+  outOfDate: boolean;
+}
+
 export interface GuestPage {
   guest: {
     fullName: string;
@@ -630,6 +652,8 @@ export interface GuestPage {
     /** The day to answer by, in `timeZone` (sc-3780); null when answers stay open until the start. */
     replyBy?: string | null;
   };
+  /** Null, or absent, unless the hosts let guests open it and the event is not called off. */
+  card?: GuestPageCard | null;
   /** The day this guest's answers closed by Reply by, in the event's zone; null while they may answer (sc-3780). */
   answersClosedOn?: string | null;
   /** After Not sure yet, while answers are open (sc-1363): the question with what qualifies today, the day saved, Don't ask me again, or nothing to show. */
@@ -1261,6 +1285,8 @@ export function asGuestDetails(value: unknown): GuestDetails | null {
 
   if (guest == null || at == null) return null;
 
+  const { linkReplacement } = value as { linkReplacement?: unknown };
+
   return {
     ...guest,
     added: { at, by: text(added?.by) },
@@ -1268,7 +1294,18 @@ export function asGuestDetails(value: unknown): GuestDetails | null {
     ...optOutsOf((value as { optOuts?: unknown }).optOuts),
     ...whatsAppConsentOf(value as { whatsAppConsent?: unknown }),
     ...replyReceiptsOf((value as { replyReceipts?: unknown }).replyReceipts),
+    ...(linkReplacement !== undefined && { linkReplacement: linkReplacementOf(linkReplacement) }),
   };
+}
+
+function linkReplacementOf(value: unknown): Exclude<GuestDetails['linkReplacement'], undefined> {
+  if (typeof value !== 'object' || value == null) return null;
+
+  const replacement = value as Record<string, unknown>;
+  const at = text(replacement.at);
+  const notice = LINK_REPLACEMENT_NOTICES.find((known) => known === replacement.notice);
+
+  return at == null ? null : { at, notice: notice ?? 'unknown' };
 }
 
 function replyReceiptsOf(value: unknown): { replyReceipts?: ReplyReceipt[] } {
@@ -1325,19 +1362,27 @@ function optOutsOf(value: unknown): { optOuts?: GuestOptOuts } {
 
 export type CheckInState = 'before_open' | 'open' | 'ended';
 
+export type CheckInSeat =
+  | Exclude<GuestSeat, { kind: 'table' }>
+  | (Extract<GuestSeat, { kind: 'table' }> & { seat?: number | null });
+
 export interface CheckInCompanion {
   id: string;
   fullName: string | null;
+  /** Erased (sc-30193): `fullName` is the API's Erased guest; absent reads as false. */
+  erased?: boolean;
   state: CompanionState;
   arrival: Arrival | null;
   /** Their own taken seat (sc-60684); null for none. */
-  seat: GuestSeat | null;
+  seat: CheckInSeat | null;
 }
 
 /** A guest on the door's list: names, replies, arrivals and their own seat, never a contact, need, group or tablemate. */
 export interface CheckInGuest {
   id: string;
   fullName: string;
+  /** Erased (sc-30193): `fullName` is the API's Erased guest; absent reads as false. */
+  erased?: boolean;
   reply: GuestReply;
   /** When the reply was recorded, in the event's zone. */
   repliedAt: string | null;
@@ -1346,7 +1391,7 @@ export interface CheckInGuest {
   walkIn: boolean;
   arrival: Arrival | null;
   /** Their own taken seat (sc-60684); null for none. */
-  seat: GuestSeat | null;
+  seat: CheckInSeat | null;
   companions: CheckInCompanion[];
 }
 
@@ -1362,6 +1407,14 @@ export interface CheckIn {
 
 const CHECK_IN_STATES: readonly CheckInState[] = ['before_open', 'open', 'ended'];
 
+function asCheckInSeat(value: unknown): CheckInSeat | null {
+  const place = asGuestSeat(value);
+  if (place?.kind !== 'table' || typeof value !== 'object' || value == null) return place;
+
+  const seat = 'seat' in value ? whole(value.seat) : null;
+  return seat == null || seat === 0 ? place : { ...place, seat };
+}
+
 function asCheckInCompanion(value: unknown): CheckInCompanion | null {
   if (typeof value !== 'object' || value == null) return null;
   const row = value as Record<string, unknown>;
@@ -1373,9 +1426,10 @@ function asCheckInCompanion(value: unknown): CheckInCompanion | null {
     : {
         id,
         fullName: text(row.fullName),
+        erased: row.erased === true,
         state,
         arrival: asArrival(row.arrival),
-        seat: asGuestSeat(row.seat),
+        seat: asCheckInSeat(row.seat),
       };
 }
 
@@ -1393,12 +1447,13 @@ function asCheckInGuest(value: unknown): CheckInGuest | null {
   return {
     id,
     fullName,
+    erased: row.erased === true,
     reply,
     repliedAt: text(row.repliedAt),
     code: text(row.code),
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
-    seat: asGuestSeat(row.seat),
+    seat: asCheckInSeat(row.seat),
     companions: companions as CheckInCompanion[],
   };
 }

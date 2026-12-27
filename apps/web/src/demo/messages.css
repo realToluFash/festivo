@@ -791,10 +791,14 @@
   overflow-wrap: anywhere;
 }
 
+.mg-not-cancelled.is-unconfirmed {
+  --mgLineMark: var(--colorInkSecondary);
+}
+
 .mg-not-cancelled svg {
   flex: none;
   margin-top: 3px;
-  color: var(--colorAttention);
+  color: var(--mgLineMark, var(--colorAttention));
 }
 
 .mg-goes {
@@ -827,12 +831,16 @@
   text-decoration: underline;
 }
 
-.mg-acts .desk-text[data-off] {
+.mg-to-head .desk-text[data-off],
+.mg-acts .desk-text[data-off],
+.mg-check-acts .desk-text[data-off] {
   color: var(--colorInkTertiary);
   cursor: default;
 }
 
-.mg-acts .desk-text[data-off]:hover {
+.mg-to-head .desk-text[data-off]:hover,
+.mg-acts .desk-text[data-off]:hover,
+.mg-check-acts .desk-text[data-off]:hover {
   text-decoration: none;
 }
 
@@ -1182,14 +1190,13 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: flex-end;
   gap: 14px;
   min-height: 0;
   overflow-y: auto;
 }
 
-.mg-compose-body.is-top {
-  justify-content: flex-start;
+.mg-compose-body:not(.is-top) > :first-child {
+  margin-top: auto;
 }
 
 .mg-composer {
@@ -1425,6 +1432,11 @@
   color: var(--colorAccent);
 }
 
+.mg-cond button[data-off] {
+  color: var(--colorInkSecondary);
+  cursor: default;
+}
+
 .mg-add-at .desk-text {
   font-size: 14px;
 }
@@ -1470,6 +1482,28 @@
 }
 
 .mg-check-ink {
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+:is(.mg-stream, .mg-compose-body, .mg-reached-body):has(.mg-check) {
+  scroll-padding-block: var(--spaceLg);
+}
+
+@media (width <= 40rem) {
+  .mg-check :is(a, button, input, [tabindex]) {
+    scroll-margin-block: var(--spaceLg);
+  }
+}
+
+.mg-recheck.is-empty {
+  position: absolute;
+}
+
+.mg-recheck-line {
+  display: flex;
+  gap: var(--spaceSm);
+  align-items: center;
+  color: var(--colorInkSecondary);
   font: 500 14px/1.45 var(--fontFamily);
 }
 
@@ -1765,6 +1799,10 @@
 }
 
 .mg-preview-bar > .mg-send {
+  margin-left: auto;
+}
+
+.mg-preview-bar > .mg-save {
   margin-left: auto;
 }
 
@@ -2064,6 +2102,11 @@
 .mg h1:focus,
 .mg [tabindex='-1']:focus {
   outline: none;
+}
+
+.mg .mg-bubble[tabindex='-1']:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
 }
 
 .mg-match {

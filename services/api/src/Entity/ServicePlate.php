@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Doctrine\Interfaces\ServiceAttributionInterface;
 use App\Doctrine\Type\MillisecondDateTimeType;
 use App\Enum\HeldChoice;
 use App\Enum\ItemMark;
@@ -23,8 +24,8 @@ use Symfony\Component\Uid\Uuid;
  * An order sent back is owed as itself, so it is not Served until it is served again (sc-4005).
  *
  * @phpstan-type Item array{key: string, name: ?string}
- * @phpstan-type Step array{stage: string, at: string, by: string}
- * @phpstan-type SentBack array{reason: string, at: string, by: string, stage: string, steps: list<Step>}
+ * @phpstan-type Step array{stage: string, at: string, by: ?string}
+ * @phpstan-type SentBack array{reason: string, at: string, by: ?string, stage: string, steps: list<Step>}
  * @phpstan-type Change array{at: string, by: ?string}
  * @phpstan-type Snapshot array{stage: string, tray: ?string, marks: array<string, string>, markedAt?: array<string, string>, choice: ?string, toFollow: list<string>, steps: list<Step>, owedReason: ?string, owedAt: ?string, sentBack: list<SentBack>, items?: list<Item>, course?: string, guest?: string, table?: string, order?: bool}
  */
@@ -33,7 +34,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_service_plate_course', columns: ['course_id'])]
 #[ORM\Index(name: 'idx_service_plate_table', columns: ['event_id', 'table_key'])]
 #[ORM\UniqueConstraint(name: 'uniq_service_order', columns: ['course_id', 'guest_id'], options: ['where' => '(is_order)'])]
-class ServicePlate
+class ServicePlate implements ServiceAttributionInterface
 {
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -392,5 +393,32 @@ class ServicePlate
     private static function step(PlateStage $stage, DateTimeImmutable $at, User $by): array
     {
         return ['stage' => $stage->value, 'at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122()];
+    }
+
+    public function clearAttribution(): void
+    {
+        $this->steps = self::unattributedSteps($this->steps);
+        $this->sentBack = self::unattributedSentBack($this->sentBack);
+        $this->changes = Vec\map($this->changes, static fn (array $one): array => [...$one, 'by' => null]);
+    }
+
+    /**
+     * @param list<Step> $steps
+     *
+     * @return list<Step>
+     */
+    public static function unattributedSteps(array $steps): array
+    {
+        return Vec\map($steps, static fn (array $step): array => [...$step, 'by' => null]);
+    }
+
+    /**
+     * @param list<SentBack> $sentBack
+     *
+     * @return list<SentBack>
+     */
+    public static function unattributedSentBack(array $sentBack): array
+    {
+        return Vec\map($sentBack, static fn (array $one): array => [...$one, 'by' => null, 'steps' => self::unattributedSteps($one['steps'])]);
     }
 }

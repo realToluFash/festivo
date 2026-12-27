@@ -6,7 +6,9 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../api.ts';
+import { config } from '../../config.ts';
 import { AuthPage } from '../../components/AuthPage.tsx';
+import { PreviewRefusal } from '../../components/PreviewClosed.tsx';
 import { PasswordField } from '../../components/PasswordField.tsx';
 import { ProviderSignIn } from '../../components/ProviderSignIn.tsx';
 import { providerList } from '../../providerList.ts';
@@ -20,6 +22,7 @@ import {
 } from '../../session.ts';
 import { leaveForSingleSignOn, singleSignOnAt } from '../../ssoSignIn.ts';
 import { landAfterSignIn } from '../../signedIn.ts';
+import { inPreview, isPreviewRefusal } from '../../sitePreview.ts';
 import { FieldError } from '../../components/FieldError.tsx';
 import { offButton } from '../../offButton.ts';
 import { focusWhereSent, offField } from '../../offField.ts';
@@ -29,6 +32,7 @@ type Status =
   | { kind: 'ready' }
   | { kind: 'signingIn' }
   | { kind: 'refused' }
+  | { kind: 'notOpen' }
   | { kind: 'rateLimited'; retryAt: string; liftsAt: number }
   | { kind: 'providerFailed'; provider: string }
   | { kind: 'failed' }
@@ -50,11 +54,13 @@ export function SignIn() {
       codeTimedOut?: boolean;
       ssoRequired?: SsoRequired;
       ssoFailed?: boolean;
+      notOpen?: boolean;
     } | null;
   };
   const [status, setStatus] = useState<Status>(() => {
     const provider = params.get('provider-failed');
 
+    if (carried?.notOpen === true && inPreview()) return { kind: 'notOpen' };
     if (provider != null) return { kind: 'providerFailed', provider };
     if (carried?.timedOut != null) return { kind: 'timedOut', rule: carried.timedOut };
     if (carried?.ssoRequired != null) return { kind: 'ssoRequired', ...carried.ssoRequired };
@@ -189,6 +195,7 @@ export function SignIn() {
     <AuthPage bare>
       <div className="auth-heading">
         <h1>{t('signIn.title')}</h1>
+        {status.kind === 'notOpen' && <PreviewRefusal address={config().supportAddress} />}
         {notice != null && (
           <div className="auth-notice" role={notice.alert ? 'alert' : 'status'}>
             <p className="auth-notice-title">{notice.title}</p>
@@ -285,13 +292,15 @@ export function SignIn() {
                 <div className={checks.errors.password == null ? 'field' : 'field field-wrong'}>
                   <div className="field-heading">
                     <label htmlFor="password">{t('signIn.password')}</label>
-                    <Link
-                      className="link-button"
-                      to="/forgot-password"
-                      state={{ email: typedEmail.trim() }}
-                    >
-                      {t('recovery.forgot')}
-                    </Link>
+                    {!inPreview() && (
+                      <Link
+                        className="link-button"
+                        to="/forgot-password"
+                        state={{ email: typedEmail.trim() }}
+                      >
+                        {t('recovery.forgot')}
+                      </Link>
+                    )}
                   </div>
                   {/* A refusal turns no field red: it does not say which of the two is wrong. */}
                   <PasswordField
@@ -420,6 +429,7 @@ function noticeFor(
 }
 
 function refusalFrom(error: unknown, typed: string): Status {
+  if (isPreviewRefusal(error)) return { kind: 'notOpen' };
   if (!(error instanceof ApiError)) return { kind: 'failed' };
 
   if (error.is('invalid_credentials')) return { kind: 'refused' };

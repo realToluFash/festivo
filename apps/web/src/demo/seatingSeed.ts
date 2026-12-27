@@ -347,6 +347,8 @@ export interface Ui {
   notes: Notes;
   /** sc-4010: the guest list's access needs, checked against the room's features. */
   needs: Needs;
+  /** sc-202198: each person's Access, Other as they entered it, by the name the room shows. The response leaves it out without Guests: Manage. */
+  requests: Readonly<Record<string, string>>;
   rf: RoomUi;
   /** sc-4718: the organisation's layouts, saved from a plan's room and started from on an event with none. */
   lay: LayoutUi;
@@ -422,6 +424,7 @@ export function freshUi(): Ui {
     tablesSection: null,
     listTab: null,
     listOpen: null,
+    requests: {},
     focus: null,
     spoken: '',
     colleague: null,
@@ -1613,6 +1616,57 @@ export function seedOf(state: SeatingState | null): Ui {
         },
       };
     }
+    case 'accessPicked':
+      return accessPicked(ui, ACCESS_REQUESTS);
+    case 'accessLong':
+      return accessPicked(ui, LONG_REQUESTS);
+    case 'accessPickedOne':
+      return accessPicked(ui, { [COMPANION]: ACCESS_REQUESTS[COMPANION] ?? '' });
+    case 'accessPickedNone':
+    case 'accessNoGuests':
+      return accessPicked(ui, {});
+    case 'accessNone':
+      return { ...picking(ui, 'lucia'), requests: ACCESS_REQUESTS };
+    case 'accessCompanion': {
+      const kwame = ui.tray.find((one) => one.id === 'kwame');
+      if (kwame == null) return { ...ui, tab: 'seat' };
+      const { first, rest } = splitFirst(kwame);
+      const next = seated(
+        plan,
+        [first, ...ui.tray.filter((one) => one !== kwame)],
+        first.id,
+        't10',
+      );
+      const left = {
+        ...ui,
+        plan: next.plan,
+        tray: [...(rest == null ? [] : [rest]), ...next.tray],
+      };
+
+      return { ...picking(left, 'kwame'), requests: ACCESS_REQUESTS };
+    }
+    case 'accessTable':
+      return accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['t10', 2]);
+    case 'accessRow':
+      return accessSeated(ui, ACCESS_REQUESTS, ['rowA', 5], ['rowA', 6]);
+    case 'accessSeat':
+      return accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['door', 1]);
+    case 'accessFloor':
+      return {
+        ...accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['t10', 2]),
+        view: 'plan',
+        listTab: null,
+        listOpen: null,
+        chosen: ['t10'],
+      };
+    case 'accessLongSeated':
+      return accessSeated(ui, LONG_REQUESTS, ['t10', 1], ['t10', 2]);
+    case 'accessReadOnly':
+      return {
+        ...accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['t10', 2]),
+        readOnly: true,
+        people: [YOU, PRIYA],
+      };
     case 'list':
       return { ...ui, tab: 'seat', view: 'list' };
     case 'listOpen':
@@ -1930,6 +1984,68 @@ function nobodySeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
       })),
     },
     tray: [...ui.tray, ...freed],
+  };
+}
+
+const COMPANION = say(SW.guestOf, { name: 'Kwame Mensah' });
+const ACCESS_REQUESTS = {
+  'Kwame Mensah': 'A chair with arms, and room beside it for crutches',
+  [COMPANION]: 'Lip-reads, so a seat facing the speeches',
+};
+/** 100 characters, the most Access, Other takes. */
+const LONG_REQUESTS = {
+  ...ACCESS_REQUESTS,
+  'Kwame Mensah':
+    'Walks with a frame: a clear path from the door and a firm chair with arms that does not fold, please',
+};
+
+function picking(ui: Ui, id: string): Ui {
+  const party = ui.tray.find((one) => one.id === id);
+
+  return party == null
+    ? ui
+    : {
+        ...ui,
+        tab: 'seat',
+        picked: id,
+        bar: { kind: 'tint', words: pickWords(party), does: 'pick' },
+      };
+}
+
+const accessPicked = (ui: Ui, requests: Ui['requests']): Ui => ({
+  ...picking(ui, 'kwame'),
+  requests,
+});
+
+/** sc-202198: Kwame Mensah and his unnamed companion seated, the List on All with the companion's own table, row or seat open. */
+function accessSeated(
+  ui: Ui,
+  requests: Ui['requests'],
+  lead: readonly [string, number],
+  companion: readonly [string, number],
+): Ui {
+  const takes = (item: Item, [id, at]: readonly [string, number], who: Chair): Item =>
+    item.id !== id
+      ? item
+      : { ...item, chairs: item.chairs.map((chair, index) => (index === at - 1 ? who : chair)) };
+  const items = ui.plan.items.map((item) =>
+    takes(takes(item, lead, { state: 'taken', who: 'Kwame Mensah', party: 'kwame' }), companion, {
+      state: 'taken',
+      who: COMPANION,
+      party: 'kwame',
+      unnamed: true,
+    }),
+  );
+
+  return {
+    ...ui,
+    tab: 'seat',
+    view: 'list',
+    listTab: 'all',
+    listOpen: companion[0],
+    plan: { ...ui.plan, items },
+    tray: ui.tray.filter((party) => party.id !== 'kwame'),
+    requests,
   };
 }
 

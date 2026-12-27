@@ -6,7 +6,7 @@ const narrow = { nav: 320, left: 110, right: 44 };
 
 describe('More actions when a guest’s name wraps under the bar (sc-191337)', () => {
   it('keeps the bar’s end beside Back on a narrow phone', () => {
-    expect(titleUnderBar({ ...narrow, title: 560 }, 20)).toBe(true);
+    expect(titleUnderBar({ ...narrow, title: 560 }, 16, 14)).toBe(true);
     expect(actionBesideBack({ ...narrow, title: 560 }, 20, 14)).toBe(true);
   });
 
@@ -35,22 +35,22 @@ describe('a name too wide to centre on a 375 pt phone with Messages and More act
   const phone = { nav: 375, left: 110, right: 44 };
 
   it('stays in the bar between Back and More actions while it fits there', () => {
-    expect(nameUnderBar({ ...phone, title: 116 }, 20, true)).toBe(false);
-    expect(nameUnderBar({ ...phone, title: 181 }, 20, true)).toBe(false);
+    expect(nameUnderBar({ ...phone, title: 116 }, 16, 14, true)).toBe(false);
+    expect(nameUnderBar({ ...phone, title: 161 }, 16, 14, true)).toBe(false);
   });
 
   it('goes under the bar once it would run into More actions, not only past the bar’s end', () => {
-    expect(nameUnderBar({ ...phone, title: 182 }, 20, true)).toBe(true);
-    expect(nameUnderBar({ ...phone, title: 200 }, 20, true)).toBe(true);
-    expect(titleUnderBar({ ...phone, title: 200 }, 20)).toBe(false);
+    expect(nameUnderBar({ ...phone, title: 162 }, 16, 14, true)).toBe(true);
+    expect(nameUnderBar({ ...phone, title: 200 }, 16, 14, true)).toBe(true);
+    expect(titleUnderBar({ ...phone, title: 200 }, 16, 14)).toBe(false);
   });
 
   it('measures against the bar’s end when there is no action', () => {
-    expect(nameUnderBar({ ...phone, title: 200 }, 20, false)).toBe(false);
-    expect(nameUnderBar({ ...phone, title: 226 }, 20, false)).toBe(true);
+    expect(nameUnderBar({ ...phone, title: 219 }, 16, 14, false)).toBe(false);
+    expect(nameUnderBar({ ...phone, title: 220 }, 16, 14, false)).toBe(true);
   });
 
   it('waits for the bar to be measured', () => {
-    expect(nameUnderBar({ nav: 0, left: 0, right: 44, title: 400 }, 20, true)).toBe(false);
+    expect(nameUnderBar({ nav: 0, left: 0, right: 44, title: 400 }, 16, 14, true)).toBe(false);
   });
 });

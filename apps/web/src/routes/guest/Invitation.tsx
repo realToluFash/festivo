@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useOutletContext, useSearchParams } from 'react-router';
 
 import { api } from '../../api.ts';
+import { SeeCardButton } from '../../components/CardViewer.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Thanks } from '../../components/Thanks.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
@@ -43,9 +44,11 @@ import {
   readerZone,
   wallDayOf,
 } from './GuestParts.tsx';
+import { CoverWords } from './CoverWords.tsx';
 import { WhereBlock, YourCode, hasWhere, leadsOnTheDay, placeOf } from './GuestDay.tsx';
 import { InvalidInvitation } from './InvalidInvitation.tsx';
 import { AskAgain } from './AskAgain.tsx';
+import { GuestCardViewer } from './GuestCard.tsx';
 import { Programme } from './Programme.tsx';
 import { YourTable } from './YourTable.tsx';
 import { GuestHostMessages } from './GuestHostMessages.tsx';
@@ -528,6 +531,7 @@ export function Card({
         : null,
   );
   const [gone, setGone] = useState(false);
+  const [viewing, setViewing] = useState(false);
   const columns = useColumns();
   const [held, setHeld] = useState<ReturnType<typeof focused>>(null);
   const seen = useRef(standing(first));
@@ -572,10 +576,20 @@ export function Card({
 
   const focus = (on: string) => setWant({ on });
 
+  const hostsCard = preview == null ? (page.card ?? null) : null;
+  // The hosts closed the card, or the event was called off, while it was open: the button it came from has gone too.
+  if (viewing && hostsCard == null) {
+    setViewing(false);
+    focus('h1');
+  }
+
   function refreshed(next: GuestPage): void {
     const had = focused();
     setPage(next);
-    if (standing(next) === seen.current) return;
+    if (standing(next) === seen.current) {
+      if (next.card == null) setHeld(had);
+      return;
+    }
 
     seen.current = standing(next);
     setView(openingOf(next, token));
@@ -1569,22 +1583,41 @@ export function Card({
     />
   ) : null;
 
+  const seeCard =
+    hostsCard == null ? null : (
+      <SeeCardButton label={t('guest.cardSee')} onOpen={() => setViewing(true)} />
+    );
+  const cover = (
+    <Cover
+      page={page}
+      tagged={tagged && !ended(page.phase)}
+      dayOrder={dayOrder}
+      band={dayOrder && phone}
+    />
+  );
+
   return (
     <div ref={columns} className="gp-columns">
       <PhaseNotice phase={page.phase} />
       {preview == null && <LanguageUnsaved token={token} />}
-      <Cover
-        page={page}
-        tagged={tagged && !ended(page.phase)}
-        dayOrder={dayOrder}
-        band={dayOrder && phone}
-      />
+      {seeCard == null || dayOrder ? (
+        cover
+      ) : (
+        <div className="ic-under-cover gp-left">
+          {cover}
+          {seeCard}
+        </div>
+      )}
+      {viewing && hostsCard != null && (
+        <GuestCardViewer key={hostsCard.url} card={hostsCard} onClose={() => setViewing(false)} />
+      )}
       {dayOrder && (
         <div className="gp-under is-day">
           {page.checkInCode != null && (
             <YourCode qrSvg={page.checkInCode.qrSvg} line={t(doorLine(page))} />
           )}
           <WhereBlock page={page} when={when} />
+          {seeCard}
           <YourTable page={page} onTheDay />
           <Programme page={page} onTheDay />
           <DayAnswer
@@ -2823,14 +2856,16 @@ function Cover({
           <span key={piece} className={`gp-piece p${piece}`} aria-hidden="true" />
         ))}
       <div className={tagged ? 'gp-cover-inner has-tag' : 'gp-cover-inner'}>
-        {tagged && guest.reply != null && (
-          <p className="gp-tag">
-            <Mark answer={guest.reply.answer} size={20} cover />
-            {t(WORD[guest.reply.answer])}
-          </p>
-        )}
-        {head}
-        <p className="gp-cover-line">{line}</p>
+        <CoverWords>
+          {tagged && guest.reply != null && (
+            <p className="gp-tag">
+              <Mark answer={guest.reply.answer} size={20} cover />
+              {t(WORD[guest.reply.answer])}
+            </p>
+          )}
+          {head}
+          <p className="gp-cover-line">{line}</p>
+        </CoverWords>
       </div>
     </section>
   );

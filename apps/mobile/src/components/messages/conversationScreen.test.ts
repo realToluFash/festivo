@@ -64,8 +64,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
     );
     expect(guest).toContain('const titleWraps = guestPhone || (sender && whole);');
     expect(bar).toContain(
-      'const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, action != null)',
+      'const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, BAR_INSET, action != null)',
     );
+    expect(bar).toContain('guestTitleSides(sides, action != null, tokens.spaceXl, BAR_INSET)');
     expect(bar).toContain('actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null)');
     expect(bar).toMatch(
       /\{under && \(\s*<Text ref=\{headRef\} size=\{17\} weight="bold" wholeLines=\{1\.3\} accessibilityRole="header">\s*\{title\}\s*<\/Text>\s*\)\}\s*\{detail\}/u,
@@ -108,7 +109,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
       'utf8',
     );
     expect(guest).toContain('const compactMore = headLine == null && !phoneActions');
-    expect(guest).toContain('action={compactMore ? writing.more : undefined}');
+    expect(guest).toContain('action={compactMore && writing.more ? writing.more : undefined}');
     expect(guest).toMatch(/detailActions=\{\s*!compactMore &&/u);
   });
 
@@ -129,7 +130,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('is pushed over the list, which stays mounted and silent under it', () => {
     expect(messages).toMatch(
-      /const pushed = pushedOpen \? \(\s*<Pushed key=\{openId\} drag=\{swipe\.taking \? swipe\.shift : undefined\}>\s*\{page\}\s*<\/Pushed>/,
+      /const pushed = pushedOpen \? \(\s*<Pushed key=\{openId\} drag=\{swipe\.taking \? swipe\.shift : undefined\}>\s*\{page\}/,
     );
     expect(messages).toContain('{page != null && !pushedOpen ? (');
     expect(messages).toContain(
@@ -320,10 +321,10 @@ describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
     expect(reached.indexOf('styles.reachedTitle')).toBeLessThan(reached.indexOf('{reachedLine}'));
   });
 
-  it('shows the sent metadata in the phone’s Who it reached header regardless of who is left', () => {
+  it('shows the sent metadata in every layout’s Who it reached header regardless of who is left', () => {
     expect(opened).toMatch(
-      /const reachedLine =\s*phone && open\.kind === 'reached' && shown != null\s*\? reachedHeaderLine\(t, shown, zone, locale\)\s*: line;/,
+      /const reachedLine =\s*open\.kind === 'reached' && shown != null\s*\? reachedHeaderLine\(t, shown, zone, locale\)\s*: line;/,
     );
-    expect(reached).toMatch(/<Text size=\{15\}[^>]*>\s*\{reachedLine\}/);
+    expect(reached.match(/<Text size=\{15\}[^>]*>\s*\{reachedLine\}/g)).toHaveLength(2);
   });
 });

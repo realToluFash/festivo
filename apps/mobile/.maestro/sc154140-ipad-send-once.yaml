@@ -16,6 +16,7 @@ appId: host.exp.Exponent
       - tapOn: { id: 'PopoverDismissRegion' }
       - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: after-dismiss
+- runFlow: tick-adult.yaml
 - tapOn: { id: 'redeem.event.send' }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: after-send-1

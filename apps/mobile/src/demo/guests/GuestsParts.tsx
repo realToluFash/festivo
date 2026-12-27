@@ -18,6 +18,7 @@ import {
 
 import { eventColour } from '../../components/EventMesh.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
+import { GUESTS_CARD_HEIGHT } from '../../components/GuestsCard.tsx';
 import {
   BodyTitle,
   MeasuredWords,
@@ -58,7 +59,11 @@ import { titleSize } from '../../layout/textSize.ts';
 export type Layout = 'phone' | 'portrait' | 'landscape';
 
 const CARD_SIZE = { phone: 'page', portrait: 'wide', landscape: 'compact' } as const;
-const CARD_HEIGHT = { phone: 180, portrait: 170, landscape: 140 } as const;
+export const CARD_HEIGHT: Record<Layout, number> = {
+  phone: GUESTS_CARD_HEIGHT.phone,
+  portrait: GUESTS_CARD_HEIGHT.tabletPortrait,
+  landscape: GUESTS_CARD_HEIGHT.tabletLandscape,
+};
 
 /** The count on a day card: "41 of 98" at 40/700 and "arrived" at 17/600, read as one. */
 export function ArrivedCount({ arrived, expected }: { arrived: number; expected: number }) {
@@ -346,6 +351,7 @@ export function GuestsTitle({
 }) {
   const size = layout === 'landscape' ? 26 : 30;
   const titleStyle = { letterSpacing: size * -0.02 };
+  const rowStyle = [styles.titleRow, layout === 'phone' && styles.phoneTitleRow];
   const pane = usePaneAssistant();
   const holds = held !== 'unseen' || pane != null;
   const plus = adds && holds;
@@ -458,7 +464,7 @@ export function GuestsTitle({
           <BodyTitle
             size={size}
             accessibilityRole="header"
-            line={1.12}
+            line={layout === 'phone' ? 1.12 : undefined}
             style={titleStyle}
             room={titleRoom}
             onTextLayout={onTitleLines}
@@ -547,7 +553,7 @@ export function GuestsTitle({
   return (
     <Pinned>
       <View
-        style={under || line ? styles.titleStack : styles.titleRow}
+        style={under || line ? styles.titleStack : rowStyle}
         onLayout={widthOf(setRoom)}
         testID="guests.titleRow"
       >
@@ -563,7 +569,7 @@ export function GuestsTitle({
         {measureWidest}
         {under ? (
           <>
-            <View style={styles.titleRow}>
+            <View style={rowStyle}>
               {heading}
               {pane == null ? <PaneBell /> : pane.bell}
             </View>
@@ -576,7 +582,7 @@ export function GuestsTitle({
             </View>
           </>
         ) : line ? (
-          <View style={styles.titleRow}>
+          <View style={rowStyle}>
             {heading}
             {actions}
             {rowEnd}
@@ -672,7 +678,8 @@ const styles = StyleSheet.create({
   },
   headTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
   shown: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  titleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  phoneTitleRow: { minHeight: tokens.sizeHitPhonePrimary },
   titleStack: { gap: tokens.spaceSm },
   actionsRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   actionsWrap: { flexWrap: 'wrap' },

@@ -439,3 +439,47 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   staff once to refund it by hand.
 - `app:billing:reconcile` passes it as any term over a subscription Paddle cancelled (sc-147457);
   until Paddle confirms the cancel, it is still a difference.
+
+## Built, sc-202823: a consumer's immediate cancellation
+
+- A case in `support_cancellations` follows one Solo or Agency payment whose buyer cancelled by
+  message, to Soirely or to Paddle. Its `record` holds what staff entered; whether it is open, its
+  dates and what is still outstanding are worked out on every read by `CancellationBook`. The web
+  shows that answer and holds none of the rules.
+- Recording, correcting or closing a case asks Paddle for nothing. The refund is still the one on
+  the payment, and on a payment with an open case it must say whether it is for that case
+  (`payment_refunds.cancellation_id`).
+- `payment_adjustments` and `subscription_ends` keep what Paddle's webhooks say as it arrives,
+  because either can come before the case. When they contradict a closed case, it opens again. An
+  end is kept from the first event that says `canceled`, before it is applied, because applying it
+  clears the scheduled plan that tells a move to Free from an end made for the request.
+- `notice_evidence` holds what shows when the buyer got the cancellation notice, per payment and
+  with or without a case. An entry is corrected by a later one and never changed. From it
+  `NoticeReading` answers the last day to cancel, which decides whether a case may close as late.
+- What Paddle may keep of a payment is nothing unless it was taken on or after
+  `app.retained_share_from`, the first day Paddle's written confirmation covers. That is empty
+  until Legal records it on sc-134204, so until then every refund is due in full.
+- An organisation's cases change one writer at a time, under a lock taken after the payment's.
+
+## Built, sc-201662: how long the immediate cancellation route shows
+
+- `CancellationRouteResolver` answers the plan card's `immediateCancellation`: a last day with its
+  zone, `undated`, or null once it has passed. `QualifyingPayments` picks what it counts from: the
+  payment that started the subscription, a move to yearly, and each UK yearly renewal. Each has a
+  window of its own, from the country and zone kept on that payment and its `notice_evidence`, so a
+  buyer who started in France and renews yearly in the UK gets the UK window. In the EU and EEA a
+  move to yearly takes the first purchase's place.
+- Anything not established keeps the route undated: a payment recorded before those were kept, a
+  first payment never received, a report of a later day, a notice not shown to be on time outside
+  the UK, EU and EEA, or a move to yearly outside the EU and EEA with no UK yearly renewal since.
+  So does a UK yearly plan whose current period no payment held covers, since its renewal has not
+  reached us. The last day shows only when the newest window is the last to end.
+- In the UK a notice not shown to be on time keeps the route, undated, to the last London day of the
+  12 months beginning on the 14th day. A late notice counts its own day as day 1. Support's
+  `NoticeReading` keeps the same calendar.
+- In a country with several time zones the end is worked out in each and the last one stands, since
+  one purchase can fall on two dates.
+- An EU or EEA purchase never gives a date. When its window ends, `invoices.cancellation_window` keeps
+  what the end was worked out from.
+- `app.notice_coverage` is empty until Legal records Paddle's general process on sc-134204, so an
+  EU or EEA purchase with no evidence of its own runs to the outside limit.

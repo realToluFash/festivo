@@ -27,12 +27,16 @@ const layoutElement = (
     onLayout,
     onPress,
     accessibilityLabel,
+    accessible,
+    focusable,
   }: {
     children: ReactNode;
     testID?: string;
     onLayout?: LayoutHandler;
     onPress?: () => void;
     accessibilityLabel?: string;
+    accessible?: boolean;
+    focusable?: boolean;
   },
 ) =>
   createElement(
@@ -40,6 +44,7 @@ const layoutElement = (
     {
       'data-testid': testID,
       'aria-label': accessibilityLabel,
+      tabIndex: accessible === false && focusable === false ? -1 : undefined,
       onClick: onPress,
       ref: (node: HTMLElement | null) => {
         if (node != null && onLayout != null) layout.set(node, onLayout);
@@ -125,6 +130,7 @@ vi.mock('./Screen.tsx', () => ({
 }));
 vi.mock('./TopPrimary.tsx', () => ({}));
 vi.mock('./ListTop.tsx', () => ({}));
+vi.mock('./HeaderRow.tsx', () => ({}));
 vi.mock('./AccessPaused.tsx', () => ({}));
 vi.mock('./TwoFactorOverdue.tsx', () => ({}));
 vi.mock('./FrameOverlay.tsx', () => ({
@@ -278,6 +284,7 @@ it.each([
       const currentMeasurement = button('frame.back.measure');
       const header = currentMeasurement.parentElement!.parentElement!.parentElement!;
       const back = button('frame.back');
+      expect([currentMeasurement.tabIndex, back.tabIndex]).toEqual([-1, 0]);
       const bell = button('frame.bell');
       const assistant = button('assistant.open');
       measureShortWord(back, 'Back', 200);

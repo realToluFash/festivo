@@ -426,7 +426,7 @@ final class WhosHereTest extends ApiTestCase
         $link = $this->as($this->owner, 'POST', $this->staff('staff/' . $staffId . '/link'));
         self::assertSame(200, $this->statusCode(), Json\encode($link));
         $token = Str\after_last(Type\string()->coerce($link['url'] ?? null), '/') ?? self::fail('no token');
-        $this->post('/api/staff-links/sign-in/send', ['token' => $token]);
+        $this->post('/api/staff-links/sign-in/send', ['token' => $token, 'adultConfirmed' => true]);
         $handle = Type\string()->coerce($this->last()['handle'] ?? null);
         $this->post('/api/staff-links/sign-in', ['token' => $token, 'handle' => $handle, 'code' => $this->codeTo($number)]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));

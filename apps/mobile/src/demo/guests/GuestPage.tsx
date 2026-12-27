@@ -1,4 +1,3 @@
-import { eventAllows } from '@soirely/domain';
 import type { ReactNode, Ref } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -10,11 +9,16 @@ import { tokens } from '../../theme/tokens.ts';
 import { AlertLine } from '../events/EventEdits.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import { LineIcon } from '../../components/AccountCard.tsx';
+import { LinkReplacedRow } from '../../components/LinkReplacedRow.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/Summary.tsx';
+import { recordOffered } from '../../kit/replyBy.ts';
 import {
   type Role,
+  closedLine,
   dayWords,
+  guestPageInvites,
+  guestPageShows,
   handMarked,
   invitationWords,
   invitedWords,
@@ -31,10 +35,9 @@ import {
   ORGANISATION_LANGUAGE,
   READER,
   type SampleGuest,
-  TODAY,
   languageName,
 } from './GuestsSample.ts';
-import { guestPageShows, replacedLine } from './GuestsModel.ts';
+import { type Replacement } from './LinkReplaced.ts';
 import { REPLY_WORD, W, say } from './GuestsWords.ts';
 import { MessageGlyph } from '../messages/MessageMarks.tsx';
 import { type OptOutRow, optOutRowsOf } from './OptOuts.ts';
@@ -80,30 +83,29 @@ function cardOf(
   actions: GuestActions,
   invites: boolean,
   replyBy: string | null,
-  draft: boolean,
+  closedOn: string | null,
+  records: boolean,
 ): { line: string | null; step: { label: string; onPress: () => void } | null } {
   const owner = role === 'owner';
-  if (replies === 'closed' && replyBy != null)
+  if (replies === 'closed' && closedOn != null && g.kind !== 'notyet')
     return {
-      line: owner
-        ? say.closed(dayWords(replyBy, locale, true))
-        : say.closedOn(dayWords(replyBy, locale, true)),
+      line: closedLine(closedOn, records, locale),
       step: owner ? { label: W.letThemChange, onPress: actions.onLetChange } : null,
     };
   if (replies === 'reopened')
     return {
       line: say.reopened(READER, dayWords(REOPENED_ON, locale)),
-      step: owner ? { label: W.recordReply, onPress: actions.onRecord } : null,
+      step: records ? { label: W.recordReply, onPress: actions.onRecord } : null,
     };
   if (g.kind === 'noreply')
     return {
       line: invitedWords(g, locale),
-      step: owner ? { label: W.recordReply, onPress: actions.onRecord } : null,
+      step: records ? { label: W.recordReply, onPress: actions.onRecord } : null,
     };
   if (g.kind === 'notyet')
     return {
-      line: draft ? null : W.copyFirst,
-      step: owner && invites ? { label: W.markAsInvited, onPress: actions.onMark } : null,
+      line: invites ? W.copyFirst : null,
+      step: invites ? { label: W.markAsInvited, onPress: actions.onMark } : null,
     };
   return { line: replyLine(g, locale, replyBy), step: null };
 }
@@ -118,13 +120,13 @@ export function GuestPage({
   locale,
   replies,
   replaced,
-  replacedSent = false,
   notReplaced,
   flagged,
   copyFailed,
   unmarked,
   status,
   replyBy,
+  closedOn,
   nameRef,
   refFor,
   actions,
@@ -139,9 +141,8 @@ export function GuestPage({
   layout: Layout;
   locale: string;
   replies: 'closed' | 'reopened' | null;
-  replaced: boolean;
-  /** sc-4330: Send was pressed on Tell {name}? after the replace. */
-  replacedSent?: boolean;
+  /** sc-203099: their latest replacement, already kept from a member who can't manage guests. */
+  replaced: Replacement | null;
   /** sc-55558: the button the failed replace started from; its line goes under that button. */
   notReplaced: 'replace' | 'notice' | null;
   /** sc-55558: someone told us this guest's link reached the wrong person. */
@@ -153,6 +154,8 @@ export function GuestPage({
   status: string | null;
   /** The event's Reply by date, or none (sc-3780). */
   replyBy: string | null;
+  /** The day replies closed, said while they are (sc-203670). */
+  closedOn: string | null;
   nameRef: Ref<TextHandle>;
   refFor: (key: string) => Ref<ViewInstance>;
   actions: GuestActions;
@@ -169,9 +172,10 @@ export function GuestPage({
 
   const owner = role === 'owner';
   const receipt = receiptShown(g, owner);
-  const invites = eventAllows(event.phase, 'invite');
+  const invites = guestPageInvites(event.phase, role);
   const draft = event.phase === 'draft';
-  const card = cardOf(g, role, replies, locale, actions, invites, replyBy, draft);
+  const records = recordOffered(event.phase, owner);
+  const card = cardOf(g, role, replies, locale, actions, invites, replyBy, closedOn, records);
   const notInviting =
     event.phase === 'paused' ? W.pausedLine : event.phase === 'finished' ? W.finishedLine : null;
   const invitation = invitationWords(g, locale);
@@ -252,7 +256,7 @@ export function GuestPage({
           {receipt.due != null && (
             <DemoOnly title={receiptWaitingLine(receipt.due)}>{null}</DemoOnly>
           )}
-          {owner && (
+          {records && (
             <TextAction
               ref={refFor('record')}
               label={W.recordReply}
@@ -410,22 +414,37 @@ export function GuestPage({
                     },
                   ]
                 : []),
-              ...(replaced
+              ...(g.kind === 'notyet' && !draft
                 ? [
                     {
-                      key: 'replaced',
+                      key: 'notYet',
                       inset: 40,
                       row: (
                         <Row
-                          title={say.linkReplaced(dayWords(TODAY, locale))}
-                          line={replacedLine(replacedSent)}
-                          lead={<LineIcon name="refresh" />}
+                          title={REPLY_WORD.notyet}
+                          line={invites ? W.copyFirst : undefined}
+                          lead={<MarkSlot kind="notyet" />}
+                          testID="guest.notYet"
                         />
                       ),
                     },
                   ]
                 : []),
-              ...(owner && invites
+              ...(replaced != null
+                ? [
+                    {
+                      key: 'replaced',
+                      inset: 40,
+                      row: (
+                        <LinkReplacedRow
+                          date={dayWords(replaced.day, locale)}
+                          notice={replaced.notice}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
+              ...(invites
                 ? [
                     {
                       key: 'copy',
@@ -475,7 +494,7 @@ export function GuestPage({
                     },
                   ]
                 : []),
-              ...(owner && g.kind === 'notyet' && invites
+              ...(g.kind === 'notyet' && invites
                 ? [
                     {
                       key: 'mark',
@@ -495,7 +514,7 @@ export function GuestPage({
                     },
                   ]
                 : []),
-              ...(owner && g.kind === 'notyet' && invites
+              ...(g.kind === 'notyet' && invites
                 ? [
                     {
                       key: 'recordNotYet',

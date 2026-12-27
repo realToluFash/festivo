@@ -13,6 +13,8 @@ export interface CostRow {
   line: string | null;
   /** `null`: the quote covers no budget line, so Planned reads Nothing planned. */
   planned: string | null;
+  /** Its costs were only staff pay since erased: Planned reads Not counted. */
+  notCounted: boolean;
   notPriced: number;
   unpriced: boolean;
   /** `null`: no quote in the category, so Committed and Paid read Planned only. */
@@ -24,11 +26,17 @@ export interface CostRow {
 export interface CostsTable {
   categories: CostRow[];
   quotes: CostRow[];
-  event: { planned: string; notPriced: number; committed: string; paid: string };
+  event: {
+    planned: string | null;
+    excludes: boolean;
+    notPriced: number;
+    committed: string;
+    paid: string;
+  };
 }
 
 export interface CostsCard {
-  range: { figure: string; line: string; notPriced: number; pairs: Pair[] };
+  range: { figure: string; lines: string[]; notPriced: number; pairs: Pair[] };
   after: { pairs: Pair[]; unrecorded: boolean } | null;
   table: CostsTable | null;
 }
@@ -48,14 +56,14 @@ export function costsCard(
   return {
     range: {
       figure: shown.figure,
-      line: shown.line,
+      lines: shown.lines,
       notPriced: budget.notPriced,
       pairs: perHeadPairs(t, budget, locale),
     },
     after:
       plan.entitled && plan.after != null
         ? {
-            pairs: afterPairs(t, plan.after, plan.currency, locale),
+            pairs: afterPairs(t, plan, plan.after, locale),
             unrecorded: plan.after.perHead.attended == null,
           }
         : null,
@@ -66,6 +74,7 @@ export function costsCard(
             name: t(`vendors.categories.${row.category}`),
             line: null,
             planned: row.planned,
+            notCounted: row.planned == null,
             notPriced: row.notPriced,
             unpriced: categoryUnpriced(row),
             committed: row.quotes.length === 0 ? null : row.committed,
@@ -80,6 +89,7 @@ export function costsCard(
                 ? t('againstPlan.coversNoCost')
                 : quote.categories.map((one) => t(`vendors.categories.${one}`)).join(' · '),
             planned: quote.coversNoCost ? null : quote.planned,
+            notCounted: !quote.coversNoCost && quote.planned == null,
             notPriced: quote.notPriced,
             unpriced: quoteUnpriced(quote),
             committed: quote.committed,
@@ -88,6 +98,7 @@ export function costsCard(
           })),
           event: {
             planned: plan.planned,
+            excludes: plan.staffPayExcluded === true,
             notPriced: plan.notPriced,
             committed: plan.committed,
             paid: plan.paid,

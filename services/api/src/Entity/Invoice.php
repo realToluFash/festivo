@@ -87,6 +87,29 @@ class Invoice
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $periodEndsAt = null;
 
+    /** When its payment was captured, null until the provider says so (sc-202823). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $paidAt = null;
+
+    /** Why the provider made it (Transactions, `origin`), so a renewal is told from a purchase; null when it was never said. */
+    #[ORM\Column(type: Types::STRING, length: 40, nullable: true)]
+    private ?string $origin = null;
+
+    /** ISO 3166-1 alpha-2 and an IANA zone, as they were at the purchase: a last day to cancel is counted by them even after either changes. */
+    #[ORM\Column(type: Types::STRING, length: 2, nullable: true)]
+    private ?string $purchaseCountry = null;
+
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
+    private ?string $purchaseZone = null;
+
+    /**
+     * What the cancellation route's end was worked out from, once it has ended (sc-201662). JSON and not JSONB, whose key order would differ from what is compared.
+     *
+     * @var ?array<string, mixed>
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $cancellationWindow = null;
+
     /** When the provider last changed it, so an event that arrives late changes nothing. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $providerUpdatedAt;
@@ -251,6 +274,54 @@ class Invoice
         $this->subscriptionRef = $subscriptionRef;
         $this->periodStartsAt = $startsAt;
         $this->periodEndsAt = $endsAt;
+    }
+
+    public function getPaidAt(): ?DateTimeImmutable
+    {
+        return $this->paidAt;
+    }
+
+    public function setPaidAt(?DateTimeImmutable $paidAt): void
+    {
+        $this->paidAt = $paidAt;
+    }
+
+    public function getOrigin(): ?string
+    {
+        return $this->origin;
+    }
+
+    public function setOrigin(?string $origin): void
+    {
+        $this->origin = $origin;
+    }
+
+    public function getPurchaseCountry(): ?string
+    {
+        return $this->purchaseCountry;
+    }
+
+    public function getPurchaseZone(): ?string
+    {
+        return $this->purchaseZone;
+    }
+
+    public function setPurchasedIn(?string $country, ?string $zone): void
+    {
+        $this->purchaseCountry = $country;
+        $this->purchaseZone = $zone;
+    }
+
+    /** @return ?array<string, mixed> */
+    public function getCancellationWindow(): ?array
+    {
+        return $this->cancellationWindow;
+    }
+
+    /** @param ?array<string, mixed> $cancellationWindow */
+    public function setCancellationWindow(?array $cancellationWindow): void
+    {
+        $this->cancellationWindow = $cancellationWindow;
     }
 
     public function getProviderUpdatedAt(): DateTimeImmutable

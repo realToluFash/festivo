@@ -458,6 +458,8 @@ export interface SecurityStart {
   /** How many times the new authenticator key fails to load before it arrives. */
   keyFails: number;
   everywhereRefused: EverywhereRefusal | null;
+  /** The site is in preview, so nothing leads to a password reset (sc-202137). */
+  preview: boolean;
 }
 
 export type EverywhereRefusal = 'limited' | 'limitedSoon' | 'failed';
@@ -498,6 +500,12 @@ export const WEB_MOMENTS = [
   'changeBreached',
   'changeDiscard',
   'changed',
+  'previewChange',
+  'previewChangeWrong',
+  'previewConfirm',
+  'previewConfirmWrong',
+  'previewEverywhere',
+  'previewEverywhereWrong',
   'forgotShape',
   'setPasswordWrong',
   'choosePassword',
@@ -608,6 +616,7 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
     again: false,
     keyFails: 0,
     everywhereRefused: null,
+    preview: false,
   };
   const page = (more: Partial<SecurityPage>) => ({ ...REST_PAGE, ...more });
   const googleOnly = page({ ways: { password: false, Google: true, Apple: false }, ...OFF });
@@ -619,6 +628,7 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
   });
   const prove = (purpose: Purpose, provider: Provider | null, more: Partial<DialogStart> = {}) =>
     opening('prove', { purpose, provider, ...more });
+  const wrongly = { typed: WRONG_PASSWORD, second: SAMPLE.authenticator, tried: true };
   const passkeysOnly = page({ app: null, passkeys: PASSKEYS });
   const both = page({ passkeys: PASSKEYS });
   const [icloud] = PASSKEYS;
@@ -652,6 +662,18 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
       return change(SAMPLE.password, SAMPLE.breachedPassword, { tried: true });
     case 'changeDiscard':
       return change(SAMPLE.password, NEW_PASSWORD, { discarding: true });
+    case 'previewChange':
+      return { ...change('', ''), preview: true };
+    case 'previewChangeWrong':
+      return { ...change(WRONG_PASSWORD, NEW_PASSWORD, { tried: true }), preview: true };
+    case 'previewConfirm':
+      return { ...REST, open: 'Apple', dialog: prove('link', 'Apple'), preview: true };
+    case 'previewConfirmWrong':
+      return { ...REST, open: 'Apple', dialog: prove('link', 'Apple', wrongly), preview: true };
+    case 'previewEverywhere':
+      return { ...REST, dialog: prove('everywhere', null), preview: true };
+    case 'previewEverywhereWrong':
+      return { ...REST, dialog: prove('everywhere', null, wrongly), preview: true };
     case 'changed':
       return {
         ...REST,
@@ -971,6 +993,12 @@ export const SECURITY_PAGES: readonly { name: string; states: readonly DemoLink[
       security('changeBreached', 'Change, in a known breach'),
       security('changeDiscard', 'Change, Cancel after typing'),
       security('changed', 'Password changed'),
+      security('previewChange', 'Change, site in preview: no Forgot it? (sc-202137)'),
+      security('previewChangeWrong', 'The same, a wrong current password (sc-202137)'),
+      security('previewConfirm', 'Confirm it’s you, site in preview (sc-202137)'),
+      security('previewConfirmWrong', 'The same, a wrong password (sc-202137)'),
+      security('previewEverywhere', 'Everywhere, site in preview (sc-202137)'),
+      security('previewEverywhereWrong', 'The same, a wrong password (sc-202137)'),
       security('forgot', 'Reset your password'),
       security('forgotShape', 'Reset, not an address'),
       security('forgotSent', 'Check your email, the link sent'),

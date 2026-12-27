@@ -1,6 +1,7 @@
 # sc-121298: tap the docked Send code at a point (POINT, e.g. "187,612"), for when iOS's floating bar frame lies over the button's centre; then wait for the refusal or the code step. Screenshot: tapped-at.
 appId: host.exp.Exponent
 ---
+- runFlow: tick-adult.yaml
 - tapOn:
     point: ${POINT}
 - extendedWaitUntil:

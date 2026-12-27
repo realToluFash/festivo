@@ -26,6 +26,7 @@ import { AnswerInView } from '../../src/components/Screen.tsx';
 import { Text, TitleCap } from '../../src/components/Text.tsx';
 import { Title, useTitleCap } from '../../src/components/Title.tsx';
 import { PageFrame } from '../../src/components/Welcome.tsx';
+import { isSignupClosed, openSignup } from '../../src/signupClosed.ts';
 import { holdLink } from '../../src/heldLink.ts';
 import { dateLocale } from '../../src/i18n/index.ts';
 import { useFieldRefusal } from '../../src/kit/fieldRefusal.ts';
@@ -75,6 +76,11 @@ export default function RequestToJoin() {
         if (live) setView({ kind: 'open', preview, signedIn: 'account' in me });
       } catch (error) {
         if (!live) return;
+        if (isSignupClosed(error)) {
+          await holdLink(token);
+          if (live) router.replace('/sign-up-closed');
+          return;
+        }
         if (error instanceof ApiError && error.is('request_link_dead')) setView({ kind: 'dead' });
         else router.replace(unreachableFrom({ kind: 'join', token }));
       }
@@ -139,7 +145,12 @@ function SignedOut({ token, organisation }: { token: string; organisation: strin
 
   async function go(to: '/sign-in' | '/register'): Promise<void> {
     await holdLink(token);
-    if (to === '/sign-in') signInOver(true);
+    if (to === '/register') {
+      await openSignup();
+      return;
+    }
+
+    signInOver(true);
     router.push(to);
   }
 

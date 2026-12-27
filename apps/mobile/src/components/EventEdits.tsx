@@ -44,6 +44,7 @@ import { EventField as ProductField } from './EventField.tsx';
 import { EventMesh } from './EventMesh.tsx';
 import { currencyMatches } from './currencyMatches.ts';
 import { EventNotice } from './EventNotice.tsx';
+import { OnOffSwitch } from './OnOffSwitch.tsx';
 import { fieldListed, fieldUnlisted, holdPicks, picksHeld } from './focusedField.ts';
 import { SearchField } from './EventsSearch.tsx';
 import { TextField, type TextFieldProps, focusNewField } from './Field.tsx';
@@ -1239,6 +1240,11 @@ export function CoverPhotoFields({
   describeError = null,
   describeAttempt,
   describeRef,
+  whole = false,
+  guestsCanOpen = false,
+  onGuestsCanOpen = () => undefined,
+  switchRef,
+  changeRef,
   onChange,
   onRemove,
   off = false,
@@ -1252,6 +1258,12 @@ export function CoverPhotoFields({
   describeError?: string | null;
   describeAttempt?: unknown;
   describeRef?: RefObject<TextInputInstance | null>;
+  /** There is more of the picture than its frame shows, so guests may be let open it (sc-203585). */
+  whole?: boolean;
+  guestsCanOpen?: boolean;
+  onGuestsCanOpen?: (on: boolean) => void;
+  switchRef?: RefObject<ViewInstance | null>;
+  changeRef?: RefObject<ViewInstance | null>;
   onChange: () => void;
   onRemove: () => void;
   off?: boolean;
@@ -1261,6 +1273,7 @@ export function CoverPhotoFields({
   return (
     <>
       <TextAction
+        ref={changeRef}
         label={t('eventCover.change')}
         glyph="camera"
         off={off}
@@ -1273,7 +1286,7 @@ export function CoverPhotoFields({
         optional
         error={describeError}
         errorAttempt={describeAttempt}
-        help={t('eventCover.describeHint')}
+        help={t(guestsCanOpen && whole ? 'eventCover.describeCardHint' : 'eventCover.describeHint')}
       >
         <BoxField
           ref={describeRef}
@@ -1289,6 +1302,27 @@ export function CoverPhotoFields({
       <Text size={13.5} weight="medium" style={[styles.secondary, styles.hint, styles.figures]}>
         {t('eventCover.describeCount', { count, most })}
       </Text>
+      {whole && (
+        <View style={styles.switchRow}>
+          <View style={styles.switchWords}>
+            <Text size={15} weight="semibold" accessible={false}>
+              {t('eventCover.guestsCanOpen')}
+            </Text>
+            <Hint words={t('eventCover.guestsCanOpenLine')} />
+          </View>
+          <OnOffSwitch
+            ref={switchRef}
+            on={guestsCanOpen}
+            words={{ on: t('eventCover.on'), off: t('eventCover.off') }}
+            label={t('eventCover.guestsCanOpen')}
+            hint={t('eventCover.guestsCanOpenLine')}
+            disabled={off}
+            steady
+            onChange={onGuestsCanOpen}
+            testID="event.edit.cover.guests"
+          />
+        </View>
+      )}
       <TextAction
         label={t('eventCover.remove')}
         removes
@@ -1482,6 +1516,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
+  switchWords: { flex: 1, minWidth: 0, gap: tokens.spaceXs },
   slider: { gap: tokens.spaceXxs },
   track: { height: tokens.sizeHit, justifyContent: 'center' },
   rail: { height: 6, borderRadius: 3, backgroundColor: tokens.colorNeutralFill },

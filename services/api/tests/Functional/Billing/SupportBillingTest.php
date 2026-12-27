@@ -25,6 +25,7 @@ use App\Integrations\Paddle\PaddleApi;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\ScriptedPaymentProvider;
+use App\Tests\Traits\FitsClientFixture;
 use App\Tests\Traits\OffersEnterpriseTrials;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
@@ -42,6 +43,7 @@ use Symfony\Component\Uid\Uuid;
 /** sc-3952: support sees an organisation's billing, one read per card, for staff with the billing permission only, and reading it changes nothing. */
 final class SupportBillingTest extends ApiTestCase
 {
+    use FitsClientFixture;
     use ClockSensitiveTrait;
     use OffersEnterpriseTrials;
     use OnboardsAccounts;
@@ -195,6 +197,7 @@ final class SupportBillingTest extends ApiTestCase
             $this->client->request('GET', '/api/support/organisations/' . Uuid::v4()->toRfc4122() . '/billing' . $card);
             self::assertResponseStatusCodeSame(404);
             self::assertSame('unknown', $this->body()['organisation'] ?? null, $card);
+            self::assertSame('Ana Lima', $this->body()['staff'] ?? null, $card);
         }
     }
 
@@ -212,7 +215,13 @@ final class SupportBillingTest extends ApiTestCase
                 $this->client->request('GET', $this->path($card));
                 self::assertResponseStatusCodeSame(404);
                 self::assertArrayNotHasKey('organisation', $this->body(), 'nothing says the organisation exists');
+                self::assertArrayNotHasKey('staff', $this->body(), 'nothing says this is a staff page');
             }
+
+            $this->client->request('GET', '/api/support/organisations/' . Uuid::v4()->toRfc4122() . '/billing');
+            self::assertResponseStatusCodeSame(404);
+            self::assertArrayNotHasKey('organisation', $this->body(), 'an unknown id is refused as a known one is');
+            self::assertArrayNotHasKey('staff', $this->body());
         }
     }
 
@@ -303,33 +312,6 @@ final class SupportBillingTest extends ApiTestCase
         self::assertFits($fixture['' === $card ? 'organisation' : Str\strip_prefix($card, '/')] ?? null, $body, $card);
 
         return $body;
-    }
-
-    /** The same keys at every level, and the same type wherever both hold a value: an empty list or a null in the answer fits any. */
-    private static function assertFits(mixed $fixture, mixed $answer, string $at): void
-    {
-        if (null === $answer || [] === $answer) {
-            return;
-        }
-
-        if (\is_array($fixture) && \is_array($answer)) {
-            if (\array_is_list($fixture)) {
-                self::assertTrue(\array_is_list($answer), $at);
-                self::assertFits($fixture[0] ?? null, $answer[0], $at . '[0]');
-
-                return;
-            }
-
-            self::assertSame(Vec\keys($fixture), Vec\keys($answer), $at);
-
-            foreach ($answer as $key => $value) {
-                self::assertFits($fixture[$key], $value, $at . '.' . $key);
-            }
-
-            return;
-        }
-
-        self::assertSame(\get_debug_type($fixture), \get_debug_type($answer), $at);
     }
 
     /** @return array<string, mixed> */

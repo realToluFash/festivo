@@ -13,6 +13,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { AlertLine } from '../events/EventEdits.tsx';
 import { MomentBox, pick, type Picking, PickerLayer } from '../../components/MomentPick.tsx';
 import { HELD_MS, LEVEL_LINES } from '../people/PeopleSample.ts';
+import { AdultGuidance } from '../staffAge/AdultConfirm.tsx';
 import { DoneAction, RoleLayer } from '../../components/PeopleParts.tsx';
 import { RoleChoices } from '../../components/RoleChoices.tsx';
 import {
@@ -293,6 +294,7 @@ export function MakeCode({
           <TextAction label={W.tryAgain} onPress={make} testID="door.make.tryAgain" />
         </View>
       )}
+      <AdultGuidance testID="door.make.adults" />
       <View>
         <SectionHead title={W.shift} />
         {shifts.length === 0 ? (

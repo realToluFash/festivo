@@ -6,6 +6,13 @@ import {
 } from '@soirely/api-client';
 import {
   type EventPhase,
+  type InvitationRefusedGuest,
+  invitationRefusalNames,
+  onlyEmailHelps,
+  smsDestinationGuests,
+  smsDestinationLine,
+  smsReachCounts,
+  listFormat,
   PHASE_LOOK,
   changedWords,
   makeLiveHostError,
@@ -26,7 +33,7 @@ import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { StoppedNotice, StoppedRefusal } from '../../../components/MessagesStopped.tsx';
 import { Toast } from '../../../components/Toast.tsx';
-import { dateLocale } from '../../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import {
   refusalWords as stoppedRefusalWords,
   stoppedWhen,
@@ -99,6 +106,7 @@ interface Stopped {
   kind: 'stopped';
   why: 'nobody' | 'forbidden' | 'notAvailable';
   count: number;
+  guests?: InvitationRefusedGuest[];
 }
 
 type Asking = Confirming | Told | Offering | Stopped;
@@ -185,7 +193,12 @@ export function useMakeLive({
         onMadeLive();
         focusWhenFree(() => heading.current);
       } else if (offer.kind === 'nobody') {
-        setAsking({ kind: 'stopped', why: 'nobody', count: offer.count });
+        setAsking({
+          kind: 'stopped',
+          why: 'nobody',
+          count: offer.count,
+          ...(offer.guests == null ? {} : { guests: offer.guests }),
+        });
       } else {
         setAsking({
           kind: 'offer',
@@ -291,6 +304,7 @@ export function useMakeLive({
         kind: 'stopped',
         why: sent.kind,
         count: sent.kind === 'nobody' ? sent.count : offer.count,
+        ...(sent.kind === 'nobody' && sent.guests != null ? { guests: sent.guests } : {}),
       });
     }
   }
@@ -421,6 +435,61 @@ export function DraftRow({
   );
 }
 
+export function MakeLiveReachLines({
+  line,
+  names,
+  more,
+}: {
+  line?: string;
+  names: readonly string[];
+  more: string | null;
+}) {
+  return (
+    <div className="ml-reach" role="status">
+      {line != null && (
+        <p className="ml-reach-line">
+          <Glyph name="sms" size={15} weight={2} />
+          {line}
+        </p>
+      )}
+      {names.map((words, index) => (
+        <p key={index}>{words}</p>
+      ))}
+      {more != null && <p>{more}</p>}
+    </div>
+  );
+}
+
+function MakeLiveSmsReach({ check }: { check: GuestMessageCheck }) {
+  const { t } = useTranslation();
+  const locale = currentLocale();
+  const guests = smsDestinationGuests(check, false);
+  if (guests.length === 0) return null;
+  const { noMobile, stopped, closed } = smsReachCounts(check);
+  const parts = [
+    ...(noMobile > 0 ? [t('eventMessages.noMobile', { count: noMobile })] : []),
+    ...(stopped > 0 ? [t('eventMessages.stoppedTexts', { count: stopped })] : []),
+    t('eventMessages.smsClosedCountries', { count: closed }),
+  ];
+  const head = t('eventMessages.smsReaches', {
+    count: check.toldByTexts + check.insteadOfTexts,
+    total: check.people,
+  });
+
+  return (
+    <MakeLiveReachLines
+      line={[head, listFormat(locale, { type: 'conjunction' }).format(parts)].join(' · ')}
+      names={guests.slice(0, 2).map((guest) => {
+        const { key, ...values } = smsDestinationLine(guest.country, null, locale);
+        return [guest.name, t(`eventMessages.${key}`, values)].join(' · ');
+      })}
+      more={
+        guests.length > 2 ? t('eventMessages.inviteAndMore', { count: guests.length - 2 }) : null
+      }
+    />
+  );
+}
+
 /** The offer in Make live's own dialog, turned (sc-3971): its title takes focus; under it the event is live, then what the texts cost, then a send that did not arrive. Its refusal is a dialog of its own, keyed apart, so its title takes the focus from the pressed Send them (sc-131411). */
 function InvitationOffer({
   asking,
@@ -443,7 +512,9 @@ function InvitationOffer({
   const { count } = asking;
   const { stop } = useMessagesStop();
 
-  if (asking.kind === 'stopped')
+  if (asking.kind === 'stopped') {
+    const guests = asking.guests ?? [];
+    const names = invitationRefusalNames(guests, t, currentLocale());
     return (
       <Ask
         key="stopped"
@@ -461,10 +532,23 @@ function InvitationOffer({
             ? t('eventLive.forbidden')
             : asking.why === 'notAvailable'
               ? t('eventMessages.failDeleted')
-              : t('eventLive.nobody', { count })}
+              : t(onlyEmailHelps(guests) ? 'eventMessages.inviteEmailOnly' : 'eventLive.nobody', {
+                  count,
+                })}
         </AskAlert>
+        {names.length > 0 && (
+          <MakeLiveReachLines
+            names={names}
+            more={
+              guests.length > 2
+                ? t('eventMessages.inviteAndMore', { count: guests.length - 2 })
+                : null
+            }
+          />
+        )}
       </Ask>
     );
+  }
 
   const cost = offerCostOf(asking.check);
   const reminders = remindersFigure(asking.check, cost.kind !== 'none');
@@ -491,6 +575,7 @@ function InvitationOffer({
           when={stoppedWhen(stop.stoppedAt, timeZone, t)}
         />
       )}
+      <MakeLiveSmsReach check={asking.check} />
       {cost.kind !== 'none' && (
         <div className="ml-cost" data-testid="make-live-cost">
           {cost.kind === 'covered' && (

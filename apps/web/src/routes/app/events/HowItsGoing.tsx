@@ -148,7 +148,7 @@ export function HowItsGoing({
       await api.leadPauseTray(
         eventId,
         tray.id,
-        tray.waiter.id,
+        tray.waiter?.id ?? '',
         { plates: tray.expected },
         crypto.randomUUID(),
       );
@@ -742,7 +742,10 @@ function GiveDialog({
   const box = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const section = goingSectionOf(read, paused.table);
-  const candidates = giveCandidates(read, { table: paused.table, waiter: paused.waiter.id });
+  const candidates = giveCandidates(read, {
+    table: paused.table,
+    waiter: paused.waiter?.id ?? null,
+  });
   const table = nameOf(paused.table);
 
   useDialogKeys(box, onClose, busy);
@@ -756,7 +759,7 @@ function GiveDialog({
     onSending();
     setBusy(true);
     try {
-      await api.giveServiceTray(eventId, paused.tray, user, paused.waiter.id);
+      await api.giveServiceTray(eventId, paused.tray, user, paused.waiter?.id ?? '');
       onGiven(t('service.going.saidGiven', { table, name }));
     } catch (error) {
       onFailed(error);
@@ -781,9 +784,9 @@ function GiveDialog({
         </h2>
         <p className="hg-meta">
           {t('service.going.giveLine', {
-            waiter: paused.waiter.name,
+            waiter: paused.waiter?.name ?? t('service.unnamed'),
             section: section?.name ?? t('service.room.noSection'),
-            lead: paused.pausedBy.name,
+            lead: paused.pausedBy?.name ?? t('service.unnamed'),
           })}
         </p>
         {refused !== '' && (

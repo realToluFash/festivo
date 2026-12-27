@@ -105,10 +105,19 @@ describe('a session the API ended', () => {
 });
 
 describe('a tab that never held a session (sc-612)', () => {
-  it('arrived signed out when the API refuses its refresh, and still says the session ended', () => {
+  it('arrived signed out, with no session ended, when its browser holds none (sc-213237)', () => {
     expect(
       signedOutBy(
         { type: 'https://soirely.com/errors/unauthenticated', title: 'No.', status: 401 },
+        'checking',
+      ),
+    ).toEqual({ status: 'signedOut', ended: false, arrived: true });
+  });
+
+  it('says the session ended when the API refuses the one its cookie held', () => {
+    expect(
+      signedOutBy(
+        { type: 'https://soirely.com/errors/invalid_refresh_token', title: 'No.', status: 401 },
         'checking',
       ),
     ).toEqual({ status: 'signedOut', ended: true, arrived: true });

@@ -1,3 +1,4 @@
+import type { HostCard } from './HostCard.ts';
 import {
   EVENT_AREAS,
   type EventArea,
@@ -33,6 +34,8 @@ export interface SampleEvent {
   status: EventState;
   concludedAt: string | null;
   photo: boolean;
+  /** sc-203585's cover, in that story's states alone; null once it has no photo. */
+  card?: HostCard | null;
 }
 
 /** The reader's clock, Tue, Nov 3, 2026, 09:41 in London; then the wedding's second day, and the week after it. */

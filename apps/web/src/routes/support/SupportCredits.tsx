@@ -19,7 +19,7 @@ import { focusLost } from '../../layers.ts';
 import { lineWords, signedCredits } from '../app/settings/creditLines.ts';
 import { CardOf } from './supportBillingCards.tsx';
 import { useCard } from './supportBillingRead.ts';
-import { supportDay } from './supportBillingWords.ts';
+import { atLine, supportDay } from './supportBillingWords.ts';
 import '../../components/SettingsParts.css';
 import '../../components/desk.css';
 import './supportCredits.css';
@@ -66,17 +66,6 @@ function requestName(request: SupportCreditRequest, t: TFunction): string {
   return t(k(request.kind === 'grant' ? 'grantWhat' : 'creditBackWhat'), {
     count: request.credits,
   });
-}
-
-function atLine(iso: string, locale: string, t: TFunction): string {
-  const time = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'UTC',
-  }).format(new Date(iso));
-
-  return t(k('atLine'), { day: supportDay(iso, locale, 'UTC'), time });
 }
 
 /** What the client can say before sending; the API says the same again. */

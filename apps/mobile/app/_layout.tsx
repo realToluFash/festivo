@@ -8,6 +8,7 @@ import { StatusBar } from 'expo-status-bar';
 
 import { navigatorReady } from '../src/api.ts';
 import { showPushInForeground } from '../src/appPush.ts';
+import { HostedDeletion } from '../src/components/DeleteAccount.tsx';
 import { LandingToast } from '../src/components/LandingToast.tsx';
 import { WindowOrigin } from '../src/components/Screen.tsx';
 import { opensOver } from '../src/steps/signInOver.ts';
@@ -109,6 +110,10 @@ export default function RootLayout() {
                 ...(reduced && { animation: 'fade', animationDuration: tokens.motionBase }),
               }}
             >
+              <Stack.Screen
+                name="sign-up-closed"
+                options={sheet ? { presentation: 'formSheet' } : {}}
+              />
               {/* On an iPad, email sign-in opens as a sheet over welcome and rises with the keys (sc-29076). Otherwise no presentation: Reset your password, opened from a step shown as a modal, would be a card pushed behind it (sc-82164). */}
               <Stack.Screen
                 name="(sign-in)"
@@ -134,6 +139,7 @@ export default function RootLayout() {
               />
             </Stack>
             <LandingToast />
+            <HostedDeletion />
           </UpdateGate>
         </WindowOrigin>
       </ThemeProvider>

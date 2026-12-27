@@ -100,7 +100,7 @@ async function inBrowser(provider: Provider, reauthenticate = false): Promise<Ra
 }
 
 /** Apple's own sheet: the nonce goes in as its hash, and the name comes back on the first time only. */
-async function appleSheet(): Promise<Ran> {
+async function appleSheet(): Promise<Ran & { authorizationCode: string | null }> {
   const nonce = random();
 
   let credential;
@@ -120,7 +120,11 @@ async function appleSheet(): Promise<Ran> {
     .filter((part): part is string => part != null && part.trim() !== '')
     .join(' ');
 
-  return { attempt: { idToken: credential.identityToken, nonce }, name };
+  return {
+    attempt: { idToken: credential.identityToken, nonce },
+    name,
+    authorizationCode: credential.authorizationCode,
+  };
 }
 
 /** Android in Custom Tabs: the provider answers the API's own return, and a one-time handle comes back by App Link. */
@@ -231,6 +235,45 @@ export async function confirmWithProvider(
   reauthenticate = false,
 ): Promise<ProviderSignInAttempt> {
   return (await run(provider, reauthenticate)).attempt;
+}
+
+/** For deleting the account: Apple's answer keeps the code the API needs to disconnect Soirely (sc-206806). */
+export async function confirmForDeletion(provider: Provider): Promise<ProviderSignInAttempt> {
+  if (provider !== 'apple') return confirmWithProvider(provider, true);
+  if (Platform.OS === 'ios' && (await isAvailableAsync())) {
+    const { attempt, authorizationCode } = await appleSheet();
+
+    return authorizationCode == null ? attempt : { ...attempt, authorizationCode };
+  }
+  if (Platform.OS === 'android' && config.apple.appLink != null)
+    return confirmWithProvider('apple');
+
+  return appleCode();
+}
+
+/** The code left for the API to redeem, which it does as the web's client. */
+async function appleCode(): Promise<ProviderSignInAttempt> {
+  const redirectUri = browserRedirectUri('apple');
+  const state = random();
+  const nonce = random();
+  const codeVerifier = random();
+  const result = await openReturning(
+    authorizationUrl(
+      { ...config.apple, clientId: config.apple.servicesId },
+      {
+        redirectUri,
+        state,
+        nonceHash: hex(await sha256(nonce)),
+        codeChallenge: base64Url(await sha256(codeVerifier)),
+        scope: 'openid name email',
+        extra: {},
+      },
+    ),
+    redirectUri,
+  );
+  if (result.type !== 'success') throw new ProviderCancelled();
+
+  return { code: codeFromCallback(result.url, state), codeVerifier, redirectUri, nonce };
 }
 
 /** The code passed: a provider sign-in it finished may have linked its provider only now. */

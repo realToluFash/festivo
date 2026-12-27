@@ -9,8 +9,10 @@ import type {
 import { describe, expect, it, vi } from 'vitest';
 import {
   answerNoticeAlternatives,
+  answerNoticeRefusal,
   conversationContact,
   conversationInitials,
+  conversationNoticeNotSentWords,
   conversationSenders,
   conversationTriage,
   guestConversationSummary,
@@ -370,4 +372,28 @@ describe('conversationInitials', () => {
   ])('derives "$initials" from $name', ({ name, initials }) => {
     expect(conversationInitials(name)).toBe(initials);
   });
+});
+
+it('uses the closed SMS destination in a conversation check and on its receipt', () => {
+  const unavailable = {
+    channel: 'sms',
+    reason: 'sms_destination_unavailable',
+    country: 'NG',
+  } as const;
+  const t = (key: string, values?: Record<string, string | number>) => `${key}: ${values?.country}`;
+  const locale = 'en-GB';
+  const words = 'eventMessages.smsCountryUnavailable: Nigeria';
+  expect(
+    answerNoticeRefusal(
+      unavailable,
+      {
+        smsStopAt: null,
+        language: 'en',
+        locale,
+        timeZone: 'Europe/London',
+      },
+      t,
+    ),
+  ).toBe(words);
+  expect(conversationNoticeNotSentWords(unavailable, true, 'en', locale, t)).toBe(words);
 });

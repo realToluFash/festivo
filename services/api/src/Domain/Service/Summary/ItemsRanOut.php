@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Service\Summary;
 
+use App\Domain\Service\TrayRead;
 use App\Domain\Staff\RosterNames;
 use App\Entity\MenuCourse;
 use App\Entity\ServiceReplacement;
@@ -36,7 +37,7 @@ final readonly class ItemsRanOut
         $who = function (?string $id) use ($nameOf): ?string {
             $user = null === $id ? null : $this->userRepository->find(Uuid::fromString($id));
 
-            return null === $user ? null : $nameOf($user);
+            return TrayRead::kept($id, $user, $nameOf)['name'] ?? null;
         };
         $replacements = $this->serviceReplacementRepository->findOnEvent($night->event);
         $rows = [];

@@ -45,7 +45,7 @@ final readonly class StaffSerialiser
     ) {
     }
 
-    /** @return array{staff: list<array<string, mixed>>, jobs: list<array<string, mixed>>, shifts: list<array<string, mixed>>, stations: array<string, mixed>, rules: ?string} */
+    /** @return array{staff: list<array<string, mixed>>, jobs: list<array<string, mixed>>, shifts: list<array<string, mixed>>, stations: array<string, mixed>, rules: ?string, erased: bool} `erased` once the retention run took who worked it (sc-206777): the jobs, shifts and stations stay, and their empty places say nothing */
     public function list(Event $event): array
     {
         $shifts = $this->staffShiftRepository->findOnEvent($event);
@@ -70,6 +70,7 @@ final readonly class StaffSerialiser
             'shifts' => Vec\map($shifts, static fn (StaffShift $shift): array => self::shift($shift, $absent)),
             'stations' => $this->stationSerialiser->stations($event, $staff),
             'rules' => $event->getStaffRules(),
+            'erased' => $event->isStaffingErased(),
         ];
     }
 

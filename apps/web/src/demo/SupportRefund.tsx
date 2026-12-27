@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
@@ -19,6 +19,7 @@ import {
   REFUND_WORDS as W,
   SAMPLE_ECB,
   type SupportRefundState,
+  answered,
   askedName,
   atOnceUpTo,
   beforeLine,
@@ -36,7 +37,6 @@ import {
   refundAuditLine,
   refusalAt,
   sampleRefundAsked,
-  samplePayments,
   soirelySilentLine,
   statusWords,
   waitsForApproval,
@@ -77,19 +77,28 @@ const LOOK_GLYPHS: Readonly<Record<Look, GlyphName | null>> = {
 export function PaymentsCard({
   billing,
   start,
+  payments,
+  askedFirst,
   fallback,
+  caseOn,
+  renderBelow,
+  onPayments,
   onDownload,
 }: {
   billing: Billing;
   start: SupportRefundState | null;
+  payments: readonly Payment[];
+  askedFirst: readonly RefundAsked[];
   fallback: ReactNode;
+  /** The open sc-202823 case a refund of this payment could be for. */
+  caseOn: (payment: Payment) => string | null;
+  /** What a payment's row carries under it, as sc-202823's notice evidence does. */
+  renderBelow: (payment: Payment) => ReactNode;
+  onPayments: (next: (now: readonly Payment[]) => readonly Payment[]) => void;
   onDownload: (number: string) => void;
 }) {
   const card = useRef<HTMLElement>(null);
-  const [payments, setPayments] = useState<readonly Payment[]>(() =>
-    samplePayments(start, billing.invoices, billing.currency),
-  );
-  const [asked, setAsked] = useState<readonly RefundAsked[]>(() => sampleRefundAsked(start));
+  const [asked, setAsked] = useState(askedFirst);
   const [acting, setActing] = useState<string | null>(() => openingOn(start));
   const [sample, setSample] = useState(start);
   const [answering, setAnswering] = useState(start);
@@ -143,7 +152,7 @@ export function PaymentsCard({
   }, [start]);
 
   const change = (id: string, next: (one: Payment) => Payment) =>
-    setPayments((now) => now.map((one) => (one.invoice.id === id ? next(one) : one)));
+    onPayments((now) => now.map((one) => (one.invoice.id === id ? next(one) : one)));
 
   const kept = (payment: Payment) => {
     setActing(null);
@@ -151,7 +160,12 @@ export function PaymentsCard({
     if (payment.invoice.id === openingOn(answering)) setAnswering(null);
   };
 
-  const send = (payment: Payment, cents: number, reason: string): string | null => {
+  const send = (
+    payment: Payment,
+    cents: number,
+    reason: string,
+    forCase: string | null,
+  ): string | null => {
     const what = { cents, currency: payment.currency, number: payment.invoice.number };
     const here = payment.invoice.id === openingOn(answering) ? answering : null;
     const askedBefore = sample === here && cents === 6000 && reason === REFUND_REASONS.part;
@@ -160,7 +174,7 @@ export function PaymentsCard({
     if (conflict != null) return conflict;
     if (waitsForApproval(cents, payment.currency, SAMPLE_ECB)) {
       kept(payment);
-      change(payment.invoice.id, (one) => ({ ...one, open: { look: 'awaiting', cents } }));
+      change(payment.invoice.id, (one) => ({ ...one, open: { look: 'awaiting', cents, forCase } }));
       setAsked((now) => [
         {
           id: `r${String(now.length + 10)}`,
@@ -183,7 +197,7 @@ export function PaymentsCard({
     const refused = refusalAt(here, 'asking', what.number);
     if (refused != null) return refused;
     kept(payment);
-    change(payment.invoice.id, (one) => ({ ...one, open: { look: 'requested', cents } }));
+    change(payment.invoice.id, (one) => ({ ...one, open: { look: 'requested', cents, forCase } }));
     setTold({
       kind: 'done',
       words: W.asked(cash(cents, payment.currency), payment.invoice.number),
@@ -214,7 +228,10 @@ export function PaymentsCard({
     setAsked((now) => now.filter((each) => each.id !== one.id));
     setDeciding(null);
     if (how === 'approve') {
-      change(one.invoiceId, (pay) => ({ ...pay, open: { look: 'requested', cents: one.cents } }));
+      change(one.invoiceId, (pay) => ({
+        ...pay,
+        open: { ...pay.open, look: 'requested', cents: one.cents },
+      }));
       setTold({
         kind: 'done',
         words: W.approved(cash(one.cents, one.currency), one.number),
@@ -236,12 +253,7 @@ export function PaymentsCard({
   };
 
   const webhook = (payment: Payment, confirms: boolean) => {
-    const cents = payment.open?.cents ?? 0;
-    change(payment.invoice.id, (one) =>
-      confirms
-        ? { ...one, refunded: one.refunded + cents, open: null }
-        : { ...one, open: { look: 'declined', cents } },
-    );
+    change(payment.invoice.id, (one) => answered(one, confirms ? 'refunded' : 'declined'));
     setTold(null);
   };
 
@@ -249,8 +261,8 @@ export function PaymentsCard({
     const cents = payment.open?.cents ?? 0;
     change(payment.invoice.id, (one) =>
       made
-        ? { ...one, refunded: one.refunded + cents, open: null }
-        : { ...one, open: { look: 'unmade', cents } },
+        ? answered(one, 'refunded')
+        : { ...one, open: { look: 'unmade', cents, forCase: one.open?.forCase ?? null } },
     );
     setTold(null);
   };
@@ -288,6 +300,7 @@ export function PaymentsCard({
                 <PaymentRow
                   key={payment.invoice.id}
                   payment={payment}
+                  below={renderBelow(payment)}
                   onRefund={() => setActing(payment.invoice.id)}
                   onDownload={() => onDownload(payment.invoice.number)}
                 />
@@ -346,11 +359,12 @@ export function PaymentsCard({
           payment={paying}
           start={paying.invoice.id === openingOn(sample) ? sample : null}
           upTo={upTo}
+          caseId={caseOn(paying)}
           onDismiss={() => {
             setActing(null);
             setSample(null);
           }}
-          onSend={(cents, reason) => send(paying, cents, reason)}
+          onSend={(cents, reason, forCase) => send(paying, cents, reason, forCase)}
         />
       )}
       {deciding != null && (
@@ -362,10 +376,12 @@ export function PaymentsCard({
 
 function PaymentRow({
   payment,
+  below,
   onRefund,
   onDownload,
 }: {
   payment: Payment;
+  below: ReactNode;
   onRefund: () => void;
   onDownload: () => void;
 }) {
@@ -412,6 +428,7 @@ function PaymentRow({
           Download
         </button>
       </span>
+      {below}
     </li>
   );
 }
@@ -476,15 +493,18 @@ function RefundDialog({
   payment,
   start,
   upTo,
+  caseId,
   onDismiss,
   onSend,
 }: {
   payment: Payment;
   start: SupportRefundState | null;
   upTo: string;
+  caseId: string | null;
   onDismiss: () => void;
-  onSend: (cents: number, reason: string) => string | null;
+  onSend: (cents: number, reason: string, forCase: string | null) => string | null;
 }) {
+  const whatError = useId();
   const left = leftOf(payment);
   const currency = payment.currency;
   const [form, setForm] = useState<RefundForm>(start == null ? BLANK_REFUND : formFor(start));
@@ -507,14 +527,18 @@ function RefundDialog({
 
   useEffect(() => {
     if (focusFirst === 0) return;
-    document.querySelector<HTMLElement>('.desk-dialog [aria-invalid="true"]')?.focus();
+    document
+      .querySelector<HTMLElement>(
+        '.desk-dialog [aria-invalid="true"], .desk-dialog .sx-pick.is-wrong input',
+      )
+      ?.focus();
   }, [focusFirst]);
 
   const change = (next: RefundForm) => {
     setForm(next);
     setRefused(null);
     if (!pressed) return;
-    const now = checkRefund(next, left, currency);
+    const now = checkRefund(next, left, currency, caseId != null);
     setErrors((shown) => {
       const kept: RefundErrors = {};
       for (const key of Object.keys(now) as RefundField[]) {
@@ -527,14 +551,16 @@ function RefundDialog({
   };
 
   const save = () => {
-    const found = checkRefund(form, left, currency);
+    const found = checkRefund(form, left, currency, caseId != null);
     setPressed(true);
     setErrors(found);
     if (Object.keys(found).length > 0) {
       setFocusFirst((n) => n + 1);
       return;
     }
-    setRefused(onSend(centsOf(form, left), form.reason.trim()));
+    setRefused(
+      onSend(centsOf(form, left), form.reason.trim(), form.what === 'case' ? caseId : null),
+    );
   };
 
   const whole = payment.refunded === 0;
@@ -567,6 +593,29 @@ function RefundDialog({
           <dd className="sc-figure ct-strong">{cash(left, currency)}</dd>
         </div>
       </dl>
+      {caseId != null && (
+        <div
+          role="group"
+          aria-describedby={errors.what == null ? undefined : whatError}
+          className={errors.what == null ? 'sx-pick' : 'sx-pick is-wrong'}
+        >
+          <Choices
+            legend={W.what}
+            choices={[
+              { id: 'case', name: W.whatCase, line: W.whatCaseLine },
+              { id: 'other', name: W.whatOther, line: W.whatOtherLine },
+            ]}
+            picked={form.what ?? ''}
+            onPick={(what) => change({ ...form, what: what === 'case' ? 'case' : 'other' })}
+          />
+          {errors.what != null && (
+            <p id={whatError} className="desk-error">
+              <Glyph name="alert" size={15} weight={2.2} />
+              {errors.what}
+            </p>
+          )}
+        </div>
+      )}
       <Choices
         legend={W.how}
         choices={[

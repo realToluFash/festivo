@@ -68,6 +68,7 @@ const schedule = (items: ScheduleItem[]): Schedule => ({
   earliest: at('2030-11-15T06:00'),
   latest: at('2030-11-16T04:59'),
   itemsMaximum: 200,
+  staffingErased: false,
   items,
 });
 

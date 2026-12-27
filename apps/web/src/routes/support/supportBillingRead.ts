@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export type Card =
-  'subscription' | 'account' | 'rail' | 'invoices' | 'usage' | 'credits' | 'held' | 'overrides';
+  | 'subscription'
+  | 'account'
+  | 'rail'
+  | 'invoices'
+  | 'cancellations'
+  | 'usage'
+  | 'credits'
+  | 'held'
+  | 'overrides';
 
 export type Read<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; value: T };
 

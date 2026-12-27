@@ -34,6 +34,7 @@ appId: host.exp.Exponent
 - inputText: ${NUMBER}
 - hideKeyboard
 - takeScreenshot: 02-number
+- runFlow: ../tick-adult.yaml
 - tapOn:
     id: 'redeem.event.send'
 - extendedWaitUntil:

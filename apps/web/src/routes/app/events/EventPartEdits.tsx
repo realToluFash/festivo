@@ -1,4 +1,4 @@
-import { type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
+import { ApiError, type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
 import {
   EVENT_NAME_MAXIMUM,
   type EventDraft,
@@ -714,7 +714,11 @@ export function CoverPart({
       // The server reads every new photo whole, so a damaged JPEG the browser sized is refused here, not saved grey.
       const copy = await api.previewEventCoverUpload(organisationId, signed.key);
 
-      return { key: signed.key, url: shows ? URL.createObjectURL(file) : copy };
+      return {
+        key: signed.key,
+        url: shows ? URL.createObjectURL(file) : copy.url,
+        size: { width: copy.width, height: copy.height },
+      };
     } catch (error) {
       if (key != null) discardCoverUpload(organisationId, key);
       throw new Error(refusalOf(error, t));
@@ -729,9 +733,15 @@ export function CoverPart({
             ...(change.upload == null ? {} : { uploadKey: change.upload.key }),
             position: change.position,
             description: change.description,
+            guestsCanOpen: change.guestsCanOpen,
           });
     } catch (error) {
-      throw new Error(eventSaveStoppedWords(error, t) ?? refusalOf(error, t));
+      throw new Error(
+        eventSaveStoppedWords(error, t) ??
+          (event.cover == null || (error instanceof ApiError && error.status === 422)
+            ? refusalOf(error, t)
+            : t('eventCover.notSaved')),
+      );
     }
   }
 

@@ -177,6 +177,31 @@ export function sayThenMove(words: string, move: () => void): () => void {
   };
 }
 
+/** Moves the focus to `move`'s target and says `words` behind it on Android, where what had the focus has gone and TalkBack is reading whatever it fell to: a move after the words would clear them from its queue unsaid (sc-203546). Elsewhere it is `sayThenMove`. The returned function takes back both, and lets the next words go without waiting for these. */
+export function moveThenSay(words: string, move: () => void): () => void {
+  if (Platform.OS !== 'android') return sayThenMove(words, move);
+  let unsaid = () => {};
+  let saidUntil: number | null = null;
+  const timer = setTimeout(
+    () => {
+      move();
+      unsaid = readOut(words, {
+        aheadMs: TALKBACK_SETTLE_MS,
+        onSaid: () => {
+          saidUntil = talkBack.saidUntil;
+        },
+      });
+    },
+    Math.max(TALKBACK_SETTLE_MS, talkBackWaitMs(Date.now(), talkBack.saidUntil)),
+  );
+
+  return () => {
+    clearTimeout(timer);
+    unsaid();
+    if (saidUntil === talkBack.saidUntil) talkBack.saidUntil = Math.min(saidUntil, Date.now());
+  };
+}
+
 /** A button's sending words, read out as they replace its label: VoiceOver does not say a focused label that changes, and TalkBack does only now and then, so the button keeps its name there (`sendingName`, sc-162335). The returned wait is awaited before an answer replaces the screen, as TalkBack drops words still waiting when the button goes (sc-166076). */
 export function useSendingWords(sending: string | undefined): () => Promise<void> {
   const said = useRef('');

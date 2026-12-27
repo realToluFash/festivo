@@ -147,6 +147,7 @@ final readonly class UnheardRefunds
             }
 
             $this->entityManager->flush();
+            $this->refundSettlements->answered($invoice);
 
             return true;
         });

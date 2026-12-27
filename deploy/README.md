@@ -107,6 +107,16 @@ port and `REDIS_PASSWORD`; this path does not set it.
 - **Billing** (`PADDLE_API_BASE`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`,
   `PADDLE_CLIENT_TOKEN`, sc-159404): all four or none. On production the pre-flight refuses
   Paddle's sandbox and a half-set group; `docs/ops/billing-credentials.md` says who makes each.
+- **Paddle review preview** (sc-202137). With owner approval, set `PADDLE_REVIEW_PREVIEW=1` in
+  `deploy/.env` and deploy. This closes account creation and guest access (provider webhooks and
+  unsubscribe links keep working), restricts live API
+  access to the privately prepared accounts named by comma-separated UUIDs in
+  `PADDLE_REVIEW_ACCOUNT_IDS`, and adds `X-Robots-Tag: noindex` to HTML. Prepare those
+  accounts in their test workspace before enabling preview. Keep `PUBLIC_EUR_PRICES=0`
+  until the owner records REP27 clearance on sc-147994. Keep `PADDLE_CHECKOUT_ENABLED=0`
+  until the separate checkout gates on sc-127742 are met. With owner authorization, set
+  `PADDLE_REVIEW_PREVIEW=0` and deploy to reopen registration and remove the preview
+  indexing directive. Restore `1` and deploy to withdraw public access again.
 - **`ENTERPRISE_OFFER_LAST_START`** (sc-197107, sc-200199): the last start date of the
   Enterprise founding offer, shared by Pricing and the staff contract form. **Leave it empty
   in production until the owner says Soirely is released**, and set it to R + 90
@@ -342,34 +352,40 @@ RESTORE_KEY=… RESTORE_SECRET=… deploy/restore.sh <YYYY-MM-DD> <identity file
 3. Drops the database and restores the backup into a new one.
 4. Runs the migrations, then `app:replay-deletions`, then every `app:prune-*` and `app:erase-*` in
    `services/api/config/crontab`, read from the API image about to serve, so nothing whose window has closed
-   (sc-3592, sc-68) and no guest or staff contact whose erasure is due is served again. Then
-   `app:replay-guest-erasures`.
+   (sc-3592, sc-68), no guest or staff contact whose erasure is due and no audit entry past its 365 days
+   (sc-206776) is served again. Then
+   `app:replay-guest-erasures` and `app:replay-staffing-erasures`.
 5. Starts what it stopped and waits for every health check.
 
 A step that fails stops the script with the API still closed, and says so. An entry under
-`deletions/` or `guest-erasures/` that `app:replay-deletions` or `app:replay-guest-erasures`
+`deletions/`, `guest-erasures/` or `staffing-erasures/` that its replay
 cannot read (not JSON, or a field missing or of the wrong kind) stops step 4: the replay reads
 its whole record first, logs every such entry by its full key, replays nothing from that record,
 and exits non-zero, so the API stays closed until a person has looked at each named entry and
 the restore is run again (sc-159352).
 
 The record of deletions and erasures is kept in the private bucket, outside the database. It
-holds ids and times only, never a name or a contact. Only a restore replays it; the scheduler
+holds ids and times, and each event's total hours worked where the run kept it, never a name
+or a contact. Only a restore replays it; the scheduler
 does not. An entry under `deletions/` is kept 40 days, so none goes before the last backup it
 covers, and `app:prune-deletion-records` discards it then, every night. One under
 `guest-erasures/` is kept 40 days too, and `app:prune-erasure-records` discards it, every
-night. An entry either discard cannot read cannot be dated, so it is left where it is and
+night, as `app:prune-staffing-records` does one under `staffing-erasures/`. An entry either discard cannot read cannot be dated, so it is left where it is and
 logged by its key at error level, and the rest are discarded as usual. It covers:
 
-| What                                                               | Under             | Step 4 replays it with      |
-| ------------------------------------------------------------------ | ----------------- | --------------------------- |
-| An organisation deleted in **Settings** > **Organisation** (sc-68) | `deletions/`      | `app:replay-deletions`      |
-| An organisation Soirely closed (sc-156089)                         | `deletions/`      | `app:replay-deletions`      |
-| An event deleted with **Delete event…** (sc-3592)                  | `deletions/`      | `app:replay-deletions`      |
-| An enquiry an Owner or Admin deleted (sc-31235)                    | `deletions/`      | `app:replay-deletions`      |
-| A guest taken off a list (sc-3774)                                 | `deletions/`      | `app:replay-deletions`      |
-| A companion removed by editing their guest (sc-156285)             | `deletions/`      | `app:replay-deletions`      |
-| A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/` | `app:replay-guest-erasures` |
+| What                                                               | Under                | Step 4 replays it with         |
+| ------------------------------------------------------------------ | -------------------- | ------------------------------ |
+| An organisation deleted in **Settings** > **Organisation** (sc-68) | `deletions/`         | `app:replay-deletions`         |
+| An organisation Soirely closed (sc-156089)                         | `deletions/`         | `app:replay-deletions`         |
+| An event deleted with **Delete event…** (sc-3592)                  | `deletions/`         | `app:replay-deletions`         |
+| An enquiry an Owner or Admin deleted (sc-31235)                    | `deletions/`         | `app:replay-deletions`         |
+| A guest taken off a list (sc-3774)                                 | `deletions/`         | `app:replay-deletions`         |
+| A companion removed by editing their guest (sc-156285)             | `deletions/`         | `app:replay-deletions`         |
+| A team invitation erased unaccepted, with its emails (sc-206888)   | `deletions/`         | `app:replay-deletions`         |
+| A worker taken off an event's staff list (sc-207430)               | `deletions/`         | `app:replay-deletions`         |
+| An **Export all data** archive once downloaded (sc-209171)         | `deletions/`         | `app:replay-deletions`         |
+| A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/`    | `app:replay-guest-erasures`    |
+| An event's staffing, service or door names (sc-210692)             | `staffing-erasures/` | `app:replay-staffing-erasures` |
 
 `app:replay-deletions` (sc-156088) leaves each thing as its latest entry says it stood. An
 organisation, an event or a guest is deleted again at its original time, so its restore
@@ -409,6 +425,30 @@ RESTORE_KEY=… RESTORE_SECRET=… RESTORE_PROJECT=soirely-qa RESTORE_COMPOSE_FI
 ```
 
 The identity file must be under a path Docker can mount (on Docker Desktop, not `/tmp`).
+
+A QA stack on the shared Postgres (`soirely-shared`) has no `postgres` service of its own, so
+the commands above do not fit it: `deploy/restore.sh` closes the API and then fails at
+"Replacing the database", where it runs `compose exec postgres`, and the API stays closed.
+Nothing is restored into the shared database. Rehearse on such a stack with a rendered
+compose file that gives the project a throwaway `postgres`, and name it in `RESTORE_COMPOSE_FILE`:
+
+1. Render from the base file only, `docker compose -p <project> -f compose.yaml config`. Without
+   `-f compose.yaml` the stack's `.env` adds the shared-stack file, which keeps the services on
+   the `soirely-shared-testers` network, where the shared server also answers to `postgres`.
+2. In the rendered file change `DATABASE_URL` on every service that has one (`api`,
+   `notification-worker`, `service-heartbeat`, and `scheduler` if its profile is on): the restore
+   starts each it finds again at the end. The host stays `postgres`; the user, password and
+   database become the rendered `postgres` service's `POSTGRES_USER`, `POSTGRES_PASSWORD` and
+   `POSTGRES_DB` (the throwaway is made with those, `soirely` by default), not the shared
+   stack's `soirely_<name>` ones, or the migrations cannot sign in. Give the `postgres` volume a throwaway name too.
+3. Take the backup from the shared server first: run `backup.sh` as
+   usual with a second network, `--network soirely-shared-testers`, added to the project's own
+   (which reaches `storage`), and with PGUSER, PGPASSWORD and PGDATABASE from the stack's
+   `DATABASE_URL`. `bucket.sh` keeps the one network. Then start the throwaway with
+   `docker compose -p <project> -f <rendered file> up -d --wait postgres`; `restore.sh` does not.
+4. Afterwards remove the throwaway `postgres` container first, so the name `postgres` has one
+   server behind it, then put the stack back with a plain `docker compose up -d`, then remove the
+   throwaway volume.
 
 ## Writing the scripts
 

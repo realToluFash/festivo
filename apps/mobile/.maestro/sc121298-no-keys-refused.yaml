@@ -1,6 +1,7 @@
 # sc-121298: after sc121298-no-keys-fill and qa-env keys off, Send code refused, then tapped twice more. Screenshots: refused-1, refused-2, refused-3.
 appId: host.exp.Exponent
 ---
+- runFlow: tick-adult.yaml
 - tapOn:
     id: 'redeem.event.send'
 - extendedWaitUntil:

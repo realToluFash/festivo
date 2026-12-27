@@ -1,25 +1,33 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native';
 
-import { useReducedMotion } from '../../reducedMotion.ts';
+import { useReducedMotionSetting } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PushFinished } from './pushFinished.ts';
 
-/** A page pushed over the list, which stays where it was left under it: the platform's push, or a cross-fade with Reduce Motion. */
-export function Pushed({
-  children,
-  drag,
-}: {
+interface PushedProps {
   children: ReactNode;
   drag?: Animated.Value | undefined;
-}) {
-  const reduced = useReducedMotion();
+}
+
+export function Pushed(props: PushedProps) {
+  const reduced = useReducedMotionSetting();
+
+  return reduced == null ? null : <PagePush {...props} reduced={reduced} />;
+}
+
+function PagePush({ children, drag, reduced }: PushedProps & { reduced: boolean }) {
   const { width } = useWindowDimensions();
   const [shift] = useState(() => new Animated.Value(reduced ? 0 : width));
   const [shown] = useState(() => new Animated.Value(reduced ? 0 : 1));
   const [finished, setFinished] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (finished) return;
+
+    if (reduced) shift.setValue(0);
+    else shown.setValue(1);
+
     const run = reduced
       ? Animated.timing(shown, { toValue: 1, duration: 150, useNativeDriver: true })
       : Animated.timing(shift, {
@@ -33,7 +41,7 @@ export function Pushed({
     });
 
     return () => run.stop();
-  }, [reduced, shift, shown]);
+  }, [finished, reduced, shift, shown]);
 
   return (
     <Animated.View

@@ -29,8 +29,9 @@ import { RefreshingTitle } from '../../src/components/Refreshing.tsx';
 import { PausedSettingsSection } from '../../src/components/PausedSettings.tsx';
 import { Screen } from '../../src/components/Screen.tsx';
 import { SettingsSplit, useBackToSettings } from '../../src/components/SettingsList.tsx';
+import { UnderPaneTitle } from '../../src/components/SettingsPaneTitle.tsx';
 import { PageToast } from '../../src/components/Summary.tsx';
-import { type TextHandle, TitleCap } from '../../src/components/Text.tsx';
+import { type TextHandle } from '../../src/components/Text.tsx';
 import { useTitleCap } from '../../src/components/Title.tsx';
 import { moveScreenReaderFocus } from '../../src/components/screenReaderFocus.ts';
 import { SECTION_HREF } from '../../src/kit/appNav.ts';
@@ -204,25 +205,21 @@ function Organisation() {
           holdOfflineAtTop={!alone}
         >
           {alone && <FrameTop style={titleFoot(CONTENT[kind])} holdTopControls />}
-          {alone ? (
-            body
-          ) : (
-            <>
-              <RefreshingTitle
-                ref={title}
-                size={PANE_TITLE}
-                style={paneTitle}
-                rowStyle={PANE_TITLE_ROW}
-                accessibilityRole="header"
-                onDrawn={paneTitleCap.onDrawn}
-                cap={paneTitleCap.cap}
-                refresh={titleRefresh}
-              >
-                {heading}
-              </RefreshingTitle>
-              <TitleCap.Provider value={paneTitleCap.cap}>{body}</TitleCap.Provider>
-            </>
+          {!alone && (
+            <RefreshingTitle
+              ref={title}
+              size={PANE_TITLE}
+              style={paneTitle}
+              rowStyle={PANE_TITLE_ROW}
+              accessibilityRole="header"
+              onDrawn={paneTitleCap.onDrawn}
+              cap={paneTitleCap.cap}
+              refresh={titleRefresh}
+            >
+              {heading}
+            </RefreshingTitle>
           )}
+          <UnderPaneTitle cap={alone ? undefined : paneTitleCap.cap}>{body}</UnderPaneTitle>
         </Screen>
       </SettingsSplit>
       {organisation != null && (manages || editing) && (

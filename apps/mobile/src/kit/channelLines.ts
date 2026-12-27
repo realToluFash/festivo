@@ -1,13 +1,12 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
-import { listFormat } from '@soirely/domain';
+import { listFormat, smsReachCounts } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import { CHANNELS } from './guestMessages.ts';
+import { CHANNELS, morningTime } from './guestMessages.ts';
 
 /** "SMS reaches 39 of 142 · 102 have no mobile number and 1 stopped texts", a part at 0 left out; whoever WhatsApp tells instead still counted (sc-3954). */
 export function smsReachWords(check: GuestMessageCheck, t: TFunction, locale: string) {
-  const noMobile = check.cantBeToldByTexts.filter((one) => one.reason === 'no_address').length;
-  const stopped = check.cantBeToldByTexts.filter((one) => one.reason === 'opted_out').length;
+  const { noMobile, stopped, closed } = smsReachCounts(check);
 
   return reachWords(
     t('eventMessages.smsReaches', {
@@ -17,6 +16,7 @@ export function smsReachWords(check: GuestMessageCheck, t: TFunction, locale: st
     [
       noMobile > 0 ? t('eventMessages.noMobile', { count: noMobile }) : null,
       stopped > 0 ? t('eventMessages.stoppedTextsCount', { count: stopped }) : null,
+      closed > 0 ? t('eventMessages.smsClosedCountries', { count: closed }) : null,
     ],
     locale,
   );
@@ -85,12 +85,5 @@ export function morningWait(
 
   if (count === 0) return null;
 
-  const time = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'UTC',
-  }).format(Date.UTC(2000, 0, 1, 9, 0));
-
-  return t(`eventMessages.${key}`, { count, time });
+  return t(`eventMessages.${key}`, { count, time: morningTime(locale) });
 }

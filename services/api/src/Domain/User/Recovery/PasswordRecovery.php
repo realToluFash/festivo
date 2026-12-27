@@ -61,7 +61,7 @@ final readonly class PasswordRecovery
     {
         $user = $this->userRepository->findOneByPrimaryEmailAddress($email);
 
-        if (null === $user) {
+        if (null === $user || null !== $user->getDeletionAcceptedAt()) {
             return;
         }
 

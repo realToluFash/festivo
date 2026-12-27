@@ -42,10 +42,10 @@ import {
 import { Text } from './Text.tsx';
 
 /** The app's checkbox; its state is read by the control it sits in. */
-export function CheckMark({ on }: { on: boolean }) {
+export function CheckMark({ on, wrong = false }: { on: boolean; wrong?: boolean }) {
   return (
     <View
-      style={[styles.box, on && styles.boxOn]}
+      style={[styles.box, on && styles.boxOn, wrong && styles.boxWrong]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -478,4 +478,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   boxOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccent },
+  boxWrong: { borderColor: tokens.colorBroken },
 });

@@ -126,6 +126,17 @@ final readonly class ScheduleRules
         return $at >= self::earliest($event) && $at <= $event->getEndsAt();
     }
 
+    /** The form's limits on what an item says, for one nobody typed there. */
+    public static function withinLimits(string $title, ?int $lengthMinutes, ?string $place, ?string $ownerName, ?string $ownerRole): bool
+    {
+        return '' !== $title
+            && (null === $lengthMinutes || ($lengthMinutes >= 0 && $lengthMinutes <= ScheduleItem::LENGTH_MAXIMUM))
+            && !VisibleText::tooLong($title, ScheduleItem::TITLE_MAXIMUM)
+            && !VisibleText::tooLong($place ?? '', ScheduleItem::PLACE_MAXIMUM)
+            && !VisibleText::tooLong($ownerName ?? '', ScheduleItem::OWNER_NAME_MAXIMUM)
+            && !VisibleText::tooLong($ownerRole ?? '', ScheduleItem::OWNER_ROLE_MAXIMUM);
+    }
+
     /** @return array{'{earliest}': string, '{end}': string} the event's times as its form's refusal writes them */
     public function window(Event $event): array
     {

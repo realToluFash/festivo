@@ -688,3 +688,143 @@ describe('Budget / Staff rates (sc-101)', () => {
     expect(within(dialog).queryByText('The budget already has a staff-time cost.')).toBeNull();
   });
 });
+
+describe('Staff rates once the event’s staffing is erased (sc-206777)', () => {
+  const ERASED = {
+    erased: true,
+    keptMinutes: 420,
+    headline: null,
+    jobs: [],
+    own: [],
+    candidates: [],
+  };
+
+  it('keeps the hours worked in all and shows no pay, nor a rate to set', async () => {
+    signedIn();
+    serve({ 'GET /api/events/ev_1/budget/staff-rates': () => json(rates(ERASED)) });
+
+    expect(await screen.findByRole('heading', { name: 'Staff pay was erased' })).toBeTruthy();
+    expect(screen.getByText('7 h worked in all')).toBeTruthy();
+    expect(main().textContent).not.toContain('£');
+    expect(screen.queryByRole('heading', { name: 'No jobs on this event yet' })).toBeNull();
+    expect(within(main()).queryByRole('button', { name: /rate/iu })).toBeNull();
+  });
+
+  it('says why there is no total when it could show who worked', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget/staff-rates': () =>
+        json(rates({ ...ERASED, keptMinutes: null })),
+    });
+
+    expect(
+      await screen.findByText('The hours are not shown, because they could show who worked.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/worked in all/u)).toBeNull();
+  });
+
+  const REFUSED = 'Not saved. This event’s staff details were erased.';
+
+  function stale(): { line: string }[] {
+    signedIn();
+    let gone = false;
+    const refuse = () => {
+      gone = true;
+
+      return problem(409, 'staffing_erased');
+    };
+    const at = '/api/events/ev_1/budget/staff-rates';
+
+    return serve({
+      [`GET ${at}`]: () => json(rates(gone ? ERASED : {})),
+      [`PUT ${at}/jobs/waiter`]: refuse,
+      [`DELETE ${at}/jobs/waiter`]: refuse,
+      [`PUT ${at}/people/kunle`]: refuse,
+      [`DELETE ${at}/people/kunle`]: refuse,
+      [`PUT ${at}/people/amina`]: refuse,
+    });
+  }
+
+  async function refusedIn(key: string | null): Promise<HTMLElement> {
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(REFUSED);
+    expect(document.activeElement).toBe(alert);
+    const form = alert.closest<HTMLElement>('.srt-editor') as HTMLElement;
+    if (key != null) expect(form.closest(`[data-srt="${key}"]`)).not.toBeNull();
+    expect(form.querySelectorAll('input, select')).toHaveLength(0);
+    expect(form.textContent).not.toMatch(/£|Kunle|Amina|Julien/u);
+    const live = [...document.querySelectorAll('main .ev-columns button, main .srt-strip button')];
+    expect(live.map((one) => one.textContent)).toEqual(['Close']);
+
+    return form;
+  }
+
+  it.each(['Save rate', 'Remove the rate'])(
+    'refuses %s from a stale page, then shows the pay erased (sc-210538)',
+    async (action) => {
+      const sent = stale();
+      fireEvent.click(await screen.findByRole('button', { name: /^Waiter,/u }));
+      fireEvent.change(screen.getByLabelText('Rate an hour'), { target: { value: '15' } });
+      fireEvent.click(screen.getByRole('button', { name: action }));
+
+      const form = await refusedIn('job:waiter');
+      expect(form.textContent).toContain('Waiter');
+      fireEvent.click(within(form).getByRole('button', { name: 'Close' }));
+
+      const heading = await screen.findByRole('heading', { name: 'Staff pay was erased' });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(main().textContent).not.toMatch(/£|Kunle/u);
+      expect(sent.filter((one) => /^(PUT|DELETE)/u.test(one.line))).toHaveLength(1);
+    },
+  );
+
+  it.each(['Save rate', /^Use the Waiter rate|Waiter.*rate/u])(
+    'names nobody once a person’s own rate is refused: %s (sc-210538)',
+    async (action) => {
+      stale();
+      fireEvent.click(await screen.findByRole('button', { name: /^Kunle Ajayi/u }));
+      const editor = screen.getByRole('group', { name: 'Kunle Ajayi' });
+      fireEvent.click(within(editor).getByRole('button', { name: action }));
+
+      await refusedIn('own:kunle');
+    },
+  );
+
+  it('refuses a rate added for a person (sc-210538)', async () => {
+    stale();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add one' }));
+    fireEvent.change(screen.getByLabelText('Who'), { target: { value: 'amina' } });
+    fireEvent.change(screen.getByLabelText('Rate an hour'), { target: { value: '17' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add rate' }));
+
+    await refusedIn(null);
+  });
+
+  it('offers to read the page again when Close cannot (sc-210538)', async () => {
+    signedIn();
+    let reads = 0;
+    serve({
+      'GET /api/events/ev_1/budget/staff-rates': () => {
+        reads += 1;
+
+        return reads === 1
+          ? json(rates())
+          : reads === 2
+            ? problem(503, 'unavailable')
+            : json(rates(ERASED));
+      },
+      'PUT /api/events/ev_1/budget/staff-rates/jobs/waiter': () => problem(409, 'staffing_erased'),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /^Waiter,/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save rate' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
+    );
+    expect(main().textContent).not.toMatch(/£|Kunle/u);
+    fireEvent.click(again);
+    expect(await screen.findByRole('heading', { name: 'Staff pay was erased' })).toBeTruthy();
+  });
+});

@@ -32,6 +32,10 @@ final readonly class BudgetRange
     {
         $costs = Vec\map($lines, static function (BudgetLine $line) use ($facts): LineCost {
             $quantity = QuantityResolver::resolve($line->getBasis(), $facts);
+            if (CostBasis::PerStaffHour === $line->getBasis() && $facts->staffPayErased) {
+                return new LineCost($line, $quantity, new Number(0), new Number(0), erased: true);
+            }
+
             if (CostBasis::PerStaffHour === $line->getBasis()) {
                 return new LineCost($line, $quantity, new Number($facts->staffCostMinor), new Number($facts->staffCostMinor));
             }
@@ -58,14 +62,24 @@ final readonly class BudgetRange
         );
     }
 
+    public function excludesStaffPay(): bool
+    {
+        return LineCost::excludesStaffPay($this->lines);
+    }
+
+    public function counts(): bool
+    {
+        return LineCost::counts($this->lines);
+    }
+
     public function confirmedPerHead(): ?Number
     {
-        return self::perHead($this->confirmedMinor, $this->confirmedHeads);
+        return $this->counts() ? self::perHead($this->confirmedMinor, $this->confirmedHeads) : null;
     }
 
     public function potentialPerHead(): ?Number
     {
-        return self::perHead($this->potentialMinor, $this->potentialHeads);
+        return $this->counts() ? self::perHead($this->potentialMinor, $this->potentialHeads) : null;
     }
 
     /** Half up to the minor unit; with nobody to divide by there is no figure, rather than a zero or an error. */

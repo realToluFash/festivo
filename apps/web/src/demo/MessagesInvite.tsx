@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { WhatsAppInvitationPreview } from '../routes/app/events/WhatsAppInvitationPreview.tsx';
@@ -9,6 +9,7 @@ import { useLater } from '../useLater.ts';
 import {
   type Category,
   type Draft,
+  type Ticks,
   type Untellable,
   EVENT_NAME,
   HOSTS,
@@ -20,7 +21,9 @@ import {
   channelWord,
   filled,
   inviteCheck,
+  inviteShut,
   many,
+  countOf,
   refusalOf,
 } from './messages.ts';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
@@ -28,9 +31,9 @@ import { RemindersTickBox } from './RemindersTick.tsx';
 import { ChosenChips } from './MessagesChoose.tsx';
 import { useInbox } from './messagesContext.ts';
 import {
+  type InviteCheck,
   type InviteDraft,
   type InviteRefusal,
-  INVITE_WORLD,
   IW,
   REPLY_BY,
   firstOf,
@@ -39,7 +42,9 @@ import {
   greetingOf,
   inviteChannelsOf,
   inviteReachOf,
+  inviteSmsReachOf,
   inviteSmsOf,
+  inviteWorldOf,
   noteRefusal,
   noteTooLong,
   previewPeople,
@@ -47,13 +52,19 @@ import {
   whatsAppInvitationOf,
 } from './messagesInvite.ts';
 import type { OneGuest } from './messagesTo.ts';
-import { chipWords } from './messagesTo.ts';
-import { OnEscape, TickChip } from './MessagesCompose.tsx';
-import { WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
+import { chipWords, nobodyIn, sameGuests } from './messagesTo.ts';
+import { CheckLoading, OnEscape, TickChip } from './MessagesCompose.tsx';
+import { COUNTING_MS, countKeyOf, useCounted } from './messagesCount.ts';
+import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
+import { SendPills, WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { PreviewBar } from './MessagesPreviewBar.tsx';
+import { PreviewHeld } from './MessagesPreviewHeld.tsx';
+import { useHeldPreview } from './messagesPreviewHeld.ts';
 import { useFooterWords } from './useFooterWords.ts';
 import { useToRowTight } from './toRowRoom.ts';
 import { WholeWords } from './WholeWords.tsx';
+import { SmsClock, SmsReach, SmsReachNamed, SmsShuts, SmsWait } from './MessagesSms.tsx';
+import { withRoutes } from './cannotText.ts';
 import { counterOf, firstTextLine } from './messagesSms.ts';
 import './messagesSms.css';
 import { FILL_MS, PreviewAs, PreviewBones } from './MessagesPreview.tsx';
@@ -64,6 +75,10 @@ import {
 } from '../routes/app/events/InviteGuestListFailure.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { ToPopover } from './MessagesTo.tsx';
+import { SendCheckStatus } from '../routes/app/events/MessagesSendCheck.tsx';
+import { useCheckFocusKeptInView } from '../routes/app/events/messagesPreviewFocus.ts';
+import { SendChecksHeld } from './MessagesSendCheck.tsx';
+import { type SendCheck, sendCheckSeedOf, useSendCheck } from './messagesSendCheck.ts';
 import { WaitBlock } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
@@ -106,15 +121,31 @@ export function InviteCompose() {
   const toRow = useRef<HTMLDivElement>(null);
   const byId = useId();
   const { viewed } = event;
-  const pill = draft == null ? '' : chipWords(draft.to, event.book, INVITE_WORLD);
+  const world = inviteWorldOf(event.state);
+  const counted = useCounted(draft?.to, { ...event, world }, emptied);
+  const pill = draft == null ? '' : chipWords(draft.to, event.book, world, counted.onChip);
   const tight = useToRowTight(toRow, `${pill} ${draft?.step ?? ''}`);
   const later = useLater();
+  const words = useFooterWords();
+  const latest = useRef(draft);
+  const [checking, setChecking] = useState(false);
   const [listTries, setListTries] = useState(0);
   const [listChecking, setListChecking] = useState(false);
+  const recheck = useSendCheck(sendCheckSeedOf(event.state)?.plan ?? null);
   const bones = useRef<ReturnType<typeof setTimeout>>(undefined);
   const waitingForList = draft?.step === 'preview' && draft.invite?.listFails != null;
 
+  const listFailed = draft?.invite?.listFails != null;
+  const first =
+    draft == null || listFailed || counted.count === 0
+      ? null
+      : firstOf(draft.to, event.book.groups);
+  const preview = useHeldPreview(event.state, first?.id ?? null);
+
   useEffect(() => viewed(), [viewed]);
+  useEffect(() => {
+    latest.current = draft;
+  });
 
   useEffect(() => {
     if (!waitingForList) return;
@@ -126,20 +157,32 @@ export function InviteCompose() {
     return () => clearTimeout(bones.current);
   }, [waitingForList]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** A count that finds nobody closes an open check, as a message's does. */
+  function emptied(): void {
+    const now = latest.current;
+
+    if (now?.step !== 'check') return;
+    latest.current = { ...now, step: 'write' };
+    setChecking(false);
+    setRefused(refusalOf(now.to, event.book.groups, 0));
+    act({ kind: 'draft', draft: { step: 'write' } });
+    focus('refused');
+  }
+
   if (draft?.invite == null) return null;
 
   const current = draft;
   const invite = draft.invite;
   const groups = event.book.groups;
-  const listFailed = invite.listFails != null;
-  const first = listFailed ? null : firstOf(draft.to, groups);
+  const reaches = !counted.unknown && counted.count !== 0;
+  const smsReach = inviteSmsReachOf(draft.to, draft.ticks, draft.closed, groups);
 
   function update(next: Partial<InviteDraft>): void {
     act({ kind: 'draft', draft: { invite: { ...invite, ...next } } });
   }
 
   function send(): void {
-    const why = refusalOf(current.to, groups, INVITE_WORLD);
+    const why = refusalOf(current.to, groups, counted.count);
 
     if (why != null) {
       setRefused(why);
@@ -162,6 +205,26 @@ export function InviteCompose() {
       draft: { step: 'check', invite: { ...invite, wrong: false, pressed: true } },
     });
     focus('check');
+    if (current.step === 'check') return;
+
+    recheck.open();
+    setChecking(counted.unknown);
+    if (counted.unknown) later(COUNTING_MS, checkAnswered);
+  }
+
+  /** The count was not known at Send, so the check itself finds out whether To reaches anybody. */
+  function checkAnswered(): void {
+    const now = latest.current;
+
+    setChecking(false);
+    if (now?.step !== 'check') return;
+    counted.learn(now.to);
+
+    const why = refusalOf(now.to, groups, countOf(now.to, groups, world));
+
+    setRefused(why);
+    if (why != null) act({ kind: 'draft', draft: { step: 'write' } });
+    focus(why == null ? 'check' : 'refused');
   }
 
   function loadList(): void {
@@ -184,6 +247,29 @@ export function InviteCompose() {
     });
   }
 
+  function tick(ticks: Ticks): void {
+    if (current.step !== 'check') return act({ kind: 'draft', draft: { ticks } });
+
+    const { seeAll: _open, ...shut } = invite;
+
+    act({ kind: 'draft', draft: { ticks, invite: shut } });
+    recheck.ask(ticks);
+  }
+
+  /** An open check was for the guests To had before, so it is asked again for others. */
+  function pickTo(to: Draft['to']): void {
+    if (current.step !== 'check' || checking || sameGuests(current.to, to))
+      return act({ kind: 'draft', draft: { to } });
+
+    const { seeAll: _open, ...shut } = invite;
+    const cleared = { ...shut, again: false };
+
+    if (nobodyIn(to)) return act({ kind: 'draft', draft: { to, step: 'write', invite: cleared } });
+
+    act({ kind: 'draft', draft: { to, invite: cleared } });
+    recheck.ask(current.ticks, true);
+  }
+
   function edit(): void {
     act({ kind: 'draft', draft: { step: 'write' } });
     focus('body');
@@ -192,7 +278,7 @@ export function InviteCompose() {
   function go(): void {
     if (!stop.confirm()) {
       act({ kind: 'go' });
-      focus('cancel');
+      focus(inviteShut(current, inbox.balance, groups) ? 'check' : 'cancel');
       return;
     }
     const { seeAll: _open, ...shut } = invite;
@@ -231,7 +317,7 @@ export function InviteCompose() {
                   chip={chip}
                   invite
                   onPick={(to) => {
-                    act({ kind: 'draft', draft: { to } });
+                    pickTo(to);
                     setRefused(null);
                   }}
                   onClose={(back) => {
@@ -239,6 +325,7 @@ export function InviteCompose() {
                     if (back) focus('to-chip');
                   }}
                   choosingFirst={toChoosing}
+                  counted={counted}
                 />
               )}
             </div>
@@ -246,7 +333,7 @@ export function InviteCompose() {
           </div>
           <ChosenChips
             to={draft.to}
-            onPick={(to) => act({ kind: 'draft', draft: { to } })}
+            onPick={pickTo}
             onMore={() => {
               setToChoosing(true);
               setToOpen(true);
@@ -256,10 +343,16 @@ export function InviteCompose() {
             <span id={byId} className="mg-by-label">
               {MW.letThemKnowBy}
             </span>
-            <InviteTicks draft={draft} />
+            <InviteTicks draft={draft} onTicks={tick} />
           </div>
-          {draft.step === 'write' && (
+          {draft.step === 'write' && reaches && (
             <ReachLines {...inviteReachOf(draft.to, invite.wa, draft.ticks, groups)} />
+          )}
+          {draft.step === 'write' && reaches && draft.closed != null && (
+            <SmsReachNamed line={smsReach?.line ?? null} names={smsReach?.names ?? []} />
+          )}
+          {draft.step === 'check' && (
+            <SmsReach line={recheck.at === 'known' && reaches ? (smsReach?.line ?? null) : null} />
           )}
         </header>
       )}
@@ -277,8 +370,22 @@ export function InviteCompose() {
       ) : (
         <>
           <div className="mg-compose-body">
-            {first != null && <Inset guest={first} />}
-            {draft.step === 'check' && <InviteCard draft={draft} invite={invite} onGo={go} />}
+            {draft.step === 'write' && (
+              <CountHeld plan={event.plan} hold={counted} asking={countKeyOf(draft.to)} />
+            )}
+            {first != null && !counted.unknown && <Inset guest={first} waits={preview.waits} />}
+            {draft.step === 'check' &&
+              (checking ? (
+                <CheckLoading onEscape={edit} />
+              ) : (
+                <InviteCard
+                  draft={draft}
+                  invite={invite}
+                  recheck={recheck}
+                  onTicks={tick}
+                  onGo={go}
+                />
+              ))}
             {draft.step === 'write' && <StoppedSlot stop={stop} />}
             {draft.step === 'write' && inbox.cancelled && (
               <p className="mg-status" role="status">
@@ -292,7 +399,12 @@ export function InviteCompose() {
             invite={invite}
             held={draft.step === 'check'}
             refused={refused}
-            previewOff={listFailed ? null : first == null ? PW.nobodyToPreview : null}
+            previewOff={
+              listFailed || counted.unknown || first != null ? null : (
+                <span lang={words.lang}>{words.nobodyToPreview}</span>
+              )
+            }
+            previewWaits={!listFailed && counted.unknown}
             listFailed={
               listFailed ? (
                 <InviteGuestListFailure
@@ -303,6 +415,13 @@ export function InviteCompose() {
                   checking={listChecking}
                   onRetry={loadList}
                 />
+              ) : counted.failed ? (
+                <CountLost
+                  onRetry={() => {
+                    counted.again();
+                    focus('preview');
+                  }}
+                />
               ) : null
             }
             onNote={update}
@@ -312,6 +431,9 @@ export function InviteCompose() {
               focus('preview-edit');
             }}
           />
+          {first != null && !counted.unknown && draft.step === 'check' && (
+            <PreviewHeld name={first.name} preview={preview} onKeyboard={() => focus('check')} />
+          )}
         </>
       )}
     </div>
@@ -319,9 +441,7 @@ export function InviteCompose() {
 }
 
 /** Email and SMS, and WhatsApp once Soirely's template is approved (sc-45251). */
-function InviteTicks({ draft }: { draft: Draft }) {
-  const { act } = useInbox();
-
+function InviteTicks({ draft, onTicks }: { draft: Draft; onTicks: (ticks: Ticks) => void }) {
   return (
     <div className="mg-ticks">
       {inviteChannelsOf(draft.invite?.wa).map((channel) => (
@@ -329,34 +449,37 @@ function InviteTicks({ draft }: { draft: Draft }) {
           key={channel}
           word={channelWord(channel)}
           on={draft.ticks[channel]}
-          onToggle={() =>
-            act({
-              kind: 'draft',
-              draft: { ticks: { ...draft.ticks, [channel]: !draft.ticks[channel] } },
-            })
-          }
+          onToggle={() => onTicks({ ...draft.ticks, [channel]: !draft.ticks[channel] })}
         />
       ))}
     </div>
   );
 }
 
-function Inset({ guest }: { guest: OneGuest }) {
+function Inset({ guest, waits }: { guest: OneGuest; waits: boolean }) {
   const headId = useId();
   const words = invitationLines(guest);
 
+  useCheckFocusKeptInView(guest.id, waits);
+
   return (
-    <section className="mgi-inset" aria-labelledby={headId}>
+    <section className="mgi-inset" aria-labelledby={headId} aria-busy={waits}>
       <h3 id={headId} className="mgi-inset-head">
         <span className="mgi-inset-name">{MW.invitation}</span>
         {` · ${filled(MW.previewAs, { name: guest.name })}`}
       </h3>
       <div className="mgi-inset-box">
-        <p className="mgi-subject">{words.subject}</p>
-        {words.lines.map((line) => (
-          <p key={line}>{line}</p>
-        ))}
-        <p className="mgi-answers">{ANSWERS.join(' · ')}</p>
+        {waits ? (
+          <p className="mg-bone-text" aria-hidden="true" />
+        ) : (
+          <>
+            <p className="mgi-subject">{words.subject}</p>
+            {words.lines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+            <p className="mgi-answers">{ANSWERS.join(' · ')}</p>
+          </>
+        )}
       </div>
       <p className="mg-tell-hint">{MW.eachLanguage}</p>
     </section>
@@ -368,6 +491,7 @@ function NoteBox({
   held,
   refused,
   previewOff,
+  previewWaits,
   listFailed,
   onNote,
   onSend,
@@ -376,7 +500,8 @@ function NoteBox({
   invite: InviteDraft;
   held: boolean;
   refused: string | null;
-  previewOff: string | null;
+  previewOff: ReactNode;
+  previewWaits: boolean;
   listFailed: ReactNode;
   onNote: (next: Partial<InviteDraft>) => void;
   onSend: () => void;
@@ -453,7 +578,7 @@ function NoteBox({
             className="desk-text mg-preview-tool"
             data-focus="preview"
             aria-describedby={previewOff == null ? undefined : offId}
-            {...offButton(previewOff != null)}
+            {...offButton(previewOff != null || previewWaits)}
             onClick={onPreview}
           >
             <Glyph name="eye" size={17} weight={2.2} />
@@ -544,33 +669,57 @@ function InviteSeeAll({
   );
 }
 
+/** Every channel ticked: who the invitation is for, whichever channels are chosen. */
+const EVERY_CHANNEL: Ticks = { email: true, sms: true, whatsApp: true };
+
 /** The invitation's check, or why it cannot go (sc-3971): a card in the stream, Escape and Change it give the note back. */
 function InviteCard({
   draft,
   invite,
+  recheck,
+  onTicks,
   onGo,
 }: {
   draft: Draft;
   invite: InviteDraft;
+  recheck: SendCheck;
+  onTicks: (ticks: Ticks) => void;
   onGo: () => void;
 }) {
   const { inbox, act, focus, to } = useInbox();
-  const result = inviteCheck(draft, inbox.balance, to.book.groups);
+  const known = recheck.at === 'known';
+  const result = inviteCheck(
+    known ? draft : { ...draft, ticks: EVERY_CHANNEL },
+    inbox.balance,
+    to.book.groups,
+  );
+  const refused = known && result.kind === 'refused' ? result : null;
+  const check = result.kind === 'check' ? result : null;
+  const people = known ? result.count - result.cant : result.count;
   const sentenceId = useId();
-  const alreadyId = useId();
-  const choice = useId();
+  const recheckId = useId();
+  const { lang } = useFooterWords();
   const [ticked, setTicked] = useState(false);
   const [whatsAppTicked, setWhatsAppTicked] = useState(false);
   const listing =
-    invite.seeAll === 'already' && result.kind === 'check' && result.already > 0
-      ? { head: iw.many('alreadyHave', result.already), people: result.alreadyAll }
+    invite.seeAll === 'already' && check != null && check.already > 0
+      ? { head: iw.many('alreadyHave', check.already), people: check.alreadyAll }
       : invite.seeAll === 'cant' && result.cant > 0
         ? { head: iw.many('cantBeReached', result.cant), people: result.cantAll }
         : null;
   const { seeAll: _open, ...shut } = invite;
 
+  /** The refusal takes Send away, and with it the focus of whoever was waiting on it. */
+  const keepFocus = useEffectEvent(() => {
+    if (document.activeElement === document.body) focus('check');
+  });
+
+  useEffect(() => {
+    if (refused != null) keepFocus();
+  }, [refused != null]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function back(): void {
-    act({ kind: 'draft', draft: { step: 'write', invite: shut } });
+    act({ kind: 'draft', draft: { step: 'write', shut: undefined, invite: shut } });
     focus('send');
   }
 
@@ -579,150 +728,198 @@ function InviteCard({
     focus(open == null ? `see-all-${invite.seeAll ?? 'already'}` : 'see-all');
   }
 
-  const close = listing == null ? back : () => seeAll(null);
-  const seeAllList = listing != null && (
-    <InviteSeeAll head={listing.head} people={listing.people} onBack={() => seeAll(null)} />
-  );
+  function again(value: boolean): void {
+    act({ kind: 'draft', draft: { invite: { ...invite, again: value } } });
+    if (!known) recheck.ask(draft.ticks);
+  }
 
-  if (result.kind === 'refused')
-    return (
+  function retry(hadFocus: boolean): void {
+    recheck.ask(draft.ticks);
+    if (hadFocus) focus('check');
+  }
+
+  return (
+    <>
       <div
         className="mg-check"
         role="alertdialog"
         aria-label={MW.checkName}
         aria-describedby={sentenceId}
       >
-        <OnEscape then={close} />
+        <OnEscape then={listing == null ? back : () => seeAll(null)} />
         <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-          {result.title}
+          {refused != null
+            ? refused.title
+            : recheck.others
+              ? MW.cannotUndoUncounted
+              : many('cannotUndo', people)}
         </p>
-        {seeAllList || (
+        <SmsClock hour={draft.hour} />
+        {refused == null && <SmsShuts closed={draft.closed} closes={draft.closes} />}
+        {listing == null ? (
           <>
-            <p className="mg-check-line">{result.reason}</p>
-            <InviteTicks draft={draft} />
-            {result.cantNames.length > 0 && (
+            {refused != null ? (
+              <p
+                className="mg-check-line"
+                role={draft.shut === true || recheck.id > 0 ? 'alert' : undefined}
+              >
+                {refused.reason}
+              </p>
+            ) : (
+              check != null &&
+              !recheck.others &&
+              check.already > 0 && (
+                <AlreadyInvited
+                  check={check}
+                  again={invite.again}
+                  onAgain={again}
+                  onSeeAll={() => seeAll('already')}
+                />
+              )
+            )}
+            <InviteTicks draft={draft} onTicks={onTicks} />
+          </>
+        ) : (
+          <InviteSeeAll head={listing.head} people={listing.people} onBack={() => seeAll(null)} />
+        )}
+        <SendCheckStatus id={recheckId} check={recheck} lang={lang} onRetry={retry} />
+        {listing == null && (
+          <>
+            {refused != null && refused.cantNames.length > 0 && (
               <CantLines
                 head={null}
-                count={result.cant}
-                names={result.cantNames}
+                count={refused.cant}
+                names={refused.cantNames}
                 onSeeAll={() => seeAll('cant')}
               />
             )}
+            <InviteFigures
+              check={known ? check : null}
+              named={draft.closed != null && refused == null}
+              onSeeAll={() => seeAll('cant')}
+              onGo={onGo}
+              reminders={{ ticked, onTick: setTicked }}
+              whatsAppReminders={{ ticked: whatsAppTicked, onTick: setWhatsAppTicked }}
+            />
           </>
         )}
         <div className="mg-check-acts">
+          {refused == null && (
+            <button
+              type="button"
+              className="button button-primary mg-go"
+              data-focus="go"
+              aria-describedby={known ? undefined : recheckId}
+              {...offButton(!known)}
+              onClick={onGo}
+            >
+              {recheck.others ? MW.send : many('sendTo', people)}
+            </button>
+          )}
           <button type="button" className="desk-text" onClick={back}>
             {MW.changeIt}
           </button>
         </div>
       </div>
-    );
+      <SendChecksHeld check={recheck} />
+    </>
+  );
+}
+
+function AlreadyInvited({
+  check,
+  again,
+  onAgain,
+  onSeeAll,
+}: {
+  check: InviteCheck;
+  again: boolean;
+  onAgain: (again: boolean) => void;
+  onSeeAll: () => void;
+}) {
+  const alreadyId = useId();
+  const choice = useId();
 
   return (
-    <div
-      className="mg-check"
-      role="alertdialog"
-      aria-label={MW.checkName}
-      aria-describedby={sentenceId}
-    >
-      <OnEscape then={close} />
-      <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-        {many('cannotUndo', result.count)}
+    <div className="mgi-already">
+      <p id={alreadyId} className="mg-cant-head">
+        {iw.many('alreadyHave', check.already)}
       </p>
-      {seeAllList || (
+      {check.named.map((one) => (
+        <p key={one.name} className="mgi-named">
+          {[one.name, ...one.why].join(' · ')}
+        </p>
+      ))}
+      {check.already > check.named.length && (
+        <button type="button" className="desk-text" data-focus="see-all-already" onClick={onSeeAll}>
+          {filled(MW.seeAll, { count: check.already })}
+        </button>
+      )}
+      {check.choose && (
+        <div className="mgi-choice" role="radiogroup" aria-labelledby={alreadyId}>
+          {[false, true].map((value) => (
+            <label key={String(value)} className="mg-radio-row">
+              <input
+                type="radio"
+                name={choice}
+                className="desk-radio"
+                checked={again === value}
+                onChange={() => onAgain(value)}
+              />
+              <span>{value ? IW.sendAgain : IW.leaveOut}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What the current check says of its channels; null while there is none, with SMS's status kept in place. */
+function InviteFigures({
+  check,
+  named,
+  onSeeAll,
+  onGo,
+  reminders,
+  whatsAppReminders,
+}: {
+  check: InviteCheck | null;
+  named: boolean;
+  onSeeAll: () => void;
+  onGo: () => void;
+  reminders: { ticked: boolean; onTick: (on: boolean) => void };
+  whatsAppReminders: { ticked: boolean; onTick: (on: boolean) => void };
+}) {
+  return (
+    <>
+      {check != null && <SendPills pills={check.pills} />}
+      {check != null && check.cant > 0 && (
+        <CantLines
+          head={iw.many('cantBeReached', check.cant)}
+          count={check.cant}
+          names={check.cantNames}
+          onSeeAll={onSeeAll}
+        />
+      )}
+      {named && <SmsReachNamed line={check?.sms?.line ?? null} names={check?.sms?.names ?? []} />}
+      {check != null && (
         <>
-          {result.already > 0 && (
-            <div className="mgi-already">
-              <p id={alreadyId} className="mg-cant-head">
-                {iw.many('alreadyHave', result.already)}
-              </p>
-              {result.named.map((one) => (
-                <p key={one.name} className="mgi-named">
-                  {[one.name, ...one.why].join(' · ')}
-                </p>
-              ))}
-              {result.already > result.named.length && (
-                <button
-                  type="button"
-                  className="desk-text"
-                  data-focus="see-all-already"
-                  onClick={() => seeAll('already')}
-                >
-                  {filled(MW.seeAll, { count: result.already })}
-                </button>
-              )}
-              {result.choose && (
-                <div className="mgi-choice" role="radiogroup" aria-labelledby={alreadyId}>
-                  {[false, true].map((value) => (
-                    <label key={String(value)} className="mg-radio-row">
-                      <input
-                        type="radio"
-                        name={choice}
-                        className="desk-radio"
-                        checked={invite.again === value}
-                        onChange={() =>
-                          act({ kind: 'draft', draft: { invite: { ...invite, again: value } } })
-                        }
-                      />
-                      <span>{value ? IW.sendAgain : IW.leaveOut}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
+          <ReachLines whatsApp={check.whatsApp} instead={check.instead} />
+          {check.credits != null && <p className="mg-credits">{check.credits}</p>}
+          <SmsWait line={check.wait} />
+          {check.waits != null && <WaitBlock waits={check.waits} onGo={onGo} />}
+          {check.reminders != null && <p className="mg-credits">{check.reminders}</p>}
+          {check.tick != null && <RemindersTickBox tick={check.tick} {...reminders} />}
+          {check.whatsAppReminders != null && (
+            <p className="mg-credits">{check.whatsAppReminders}</p>
           )}
-          <InviteTicks draft={draft} />
-          {result.pills.length > 0 && (
-            <ul className="mg-pills">
-              {result.pills.map((pill) => (
-                <li key={pill.channel}>
-                  <WhereGlyph where={pill.channel} size={15} />
-                  {channelWord(pill.channel)} · {pill.count}
-                </li>
-              ))}
-            </ul>
-          )}
-          {result.cant > 0 && (
-            <CantLines
-              head={iw.many('cantBeReached', result.cant)}
-              count={result.cant}
-              names={result.cantNames}
-              onSeeAll={() => seeAll('cant')}
-            />
-          )}
-          <ReachLines whatsApp={result.whatsApp} instead={result.instead} />
-          {result.credits != null && <p className="mg-credits">{result.credits}</p>}
-          {result.waits != null && <WaitBlock waits={result.waits} onGo={onGo} />}
-          {result.reminders != null && <p className="mg-credits">{result.reminders}</p>}
-          {result.tick != null && (
-            <RemindersTickBox tick={result.tick} ticked={ticked} onTick={setTicked} />
-          )}
-          {result.whatsAppReminders != null && (
-            <p className="mg-credits">{result.whatsAppReminders}</p>
-          )}
-          {result.whatsAppTick != null && (
-            <RemindersTickBox
-              tick={result.whatsAppTick}
-              ticked={whatsAppTicked}
-              onTick={setWhatsAppTicked}
-            />
+          {check.whatsAppTick != null && (
+            <RemindersTickBox tick={check.whatsAppTick} {...whatsAppReminders} />
           )}
         </>
       )}
-      <div className="mg-check-acts">
-        <button
-          type="button"
-          className="button button-primary mg-go"
-          data-focus="go"
-          onClick={onGo}
-        >
-          {many('sendTo', result.count)}
-        </button>
-        <button type="button" className="desk-text" onClick={back}>
-          {MW.changeIt}
-        </button>
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -738,7 +935,9 @@ function optionWords(guest: OneGuest, wa: Category | undefined): string {
 function InvitePreview({ draft, invite }: { draft: Draft; invite: InviteDraft }) {
   const { act, mesh, to } = useInbox();
   const later = useLater();
-  const people = previewPeople(draft.to, to.book.groups, invite.wa);
+  const people = previewPeople(draft.to, to.book.groups, invite.wa).map((one) =>
+    withRoutes(one, draft.closed),
+  );
   const [who, setWho] = useState(invite.previewAs ?? people[0]?.id ?? '');
   const [filling, setFilling] = useState(false);
   const person = people.find((one) => one.id === who) ?? people[0];

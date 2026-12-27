@@ -29,6 +29,7 @@ export const NEW_STATES = [
   'newCreated',
   'newPhoto',
   'newPhotoRefused',
+  'newWhole',
   'newZone',
   'newZoneVenue',
   'newLagos',
@@ -60,6 +61,9 @@ export interface NewTyped {
   photo: boolean;
   position: Position;
   described: string;
+  /** sc-203585's state alone: the photo has more to open, and whether guests can. */
+  whole?: boolean;
+  guests?: boolean;
   start: Moment;
   end: Moment;
   venueName: string;
@@ -171,6 +175,8 @@ export function typedFor(state: NewState | null): NewTyped {
     case 'newPhoto':
     case 'newPhotoRefused':
       return { ...FILLED, photo: true };
+    case 'newWhole':
+      return { ...FILLED, photo: true, whole: true, guests: false };
     case 'newZoneVenue':
       return { ...FILLED, timeZone: VENUE_SPELLING };
     case 'newLagos':

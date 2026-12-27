@@ -147,6 +147,10 @@ export const DUE_NOW_STATES = [
 /** sc-164881: the Staff line opened in place, removed, put back or refused, and Add a cost after. */
 export const STAFF_LINE_STATES = [
   'staff_opened',
+  'staff_erased',
+  'staff_erased_range',
+  'staff_erased_no_line',
+  'staff_erased_only',
   'staff_removed',
   'staff_removed_taken',
   'staff_undo_refused',
@@ -217,7 +221,7 @@ export function headsOf(state: string): Heads {
     return menuHeads(state);
   if (state === 'zero_heads') return { coming: 0, ifAllCome: HEADS.ifAllCome };
   if (state === 'live_heads') return { coming: HEADS.coming + 2, ifAllCome: HEADS.ifAllCome };
-  if (state === 'one_figure' || state === 'live_upper_down')
+  if (state === 'one_figure' || state === 'live_upper_down' || state === 'staff_erased')
     return { coming: HEADS.coming, ifAllCome: HEADS.coming };
   if (state === 'live_upper') return { coming: HEADS.coming, ifAllCome: HEADS.coming + 1 };
 
@@ -245,6 +249,12 @@ export function upperLiveWords(state: string): string | null {
   return null;
 }
 
+export const isStaffErased = (state: string) =>
+  state === 'staff_erased' ||
+  state === 'staff_erased_range' ||
+  state === 'staff_erased_no_line' ||
+  state === 'staff_erased_only';
+
 export function linesOf(state: string): CostLine[] {
   const lines = COST_LINES.map((line) => ({ ...line }));
   const set = (id: string, rate: number | null) => {
@@ -252,7 +262,7 @@ export function linesOf(state: string): CostLine[] {
     if (line != null) line.rate = rate;
   };
 
-  if (state === 'all_priced' || FEE_STATES.includes(state)) {
+  if (state === 'all_priced' || isStaffErased(state) || FEE_STATES.includes(state)) {
     set('arch', state === 'fee_beside_not_priced' ? null : 45000);
     set('shuttle', 40000);
   }
@@ -272,6 +282,9 @@ export function linesOf(state: string): CostLine[] {
     return [];
   if (state === 'add_cost_added') return [...lines, { ...WELCOME_DRINKS }];
   if (state === 'staff_line' || state === 'staff_opened') return [...lines, { ...STAFF_LINE }];
+  if (state === 'staff_erased_no_line') return lines;
+  if (state === 'staff_erased_only') return [{ ...STAFF_LINE, erased: true }];
+  if (isStaffErased(state)) return [...lines, { ...STAFF_LINE, erased: true }];
   if (state === 'add_cost_menu_one') return lines.filter((one) => one.id !== 'drinks');
   if (isSwitchState(state)) return switchLinesOf(state, lines);
   const menu = MENU_STATES[state];
@@ -295,6 +308,9 @@ export function ceilingsOf(state: string): Partial<Record<CeilingKey, number>> {
     return {};
   if (state === 'ceiling_saved') return { ...CEILINGS, hire: 0 };
   if (state === 'ceiling_categories_only') return { catering: 1300000, flowers: 150000 };
+  if (state === 'staff_erased_only') return { whole: 2200000, staffing: 160000 };
+  if (isStaffErased(state) && state !== 'staff_erased_no_line')
+    return { ...CEILINGS, staffing: 160000 };
   if (state === 'ceiling_cleared_one') return { whole: 2200000, catering: 1300000 };
   if (state === 'ceiling_no_costs') return { ...CEILINGS, hire: 0, other: 50000 };
   if (state === 'ceiling_live_changed') return { ...CEILINGS, whole: 2400000 };
@@ -579,6 +595,19 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
         name: 'The Staff line: its name opens it, Staff rates is its own link',
       },
       { to: at('staff_opened'), name: 'Opened in place: Cancel and Remove, no rate' },
+      {
+        to: at('staff_erased'),
+        name: 'Staff pay erased: Not counted, and the total excludes it (sc-206777)',
+      },
+      { to: at('staff_erased_range'), name: 'Staff pay erased, the total a range (sc-206777)' },
+      {
+        to: at('staff_erased_only'),
+        name: 'Staff pay erased, and no other cost: Not counted in place of every total (sc-206777)',
+      },
+      {
+        to: at('staff_erased_no_line'),
+        name: 'Staffing erased with no Staff line: See margin stays, and Add a cost leaves Per staff hour out (sc-206777)',
+      },
       { to: at('staff_removed'), name: 'Removed: the range down by Staff rates’ total, with Undo' },
       {
         to: at('staff_removed_taken'),

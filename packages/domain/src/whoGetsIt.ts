@@ -49,7 +49,10 @@ export function asCondition(shown: ShownCondition): GuestCondition {
     : { type: shown.type };
 }
 
-function sameConditions(a: readonly GuestCondition[], b: readonly GuestCondition[]): boolean {
+export function sameConditions(
+  a: readonly GuestCondition[],
+  b: readonly GuestCondition[],
+): boolean {
   const keys = new Set(a.map(conditionKey));
 
   return a.length === b.length && b.every((one) => keys.has(conditionKey(one)));

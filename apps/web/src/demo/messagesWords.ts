@@ -142,6 +142,8 @@ export const MW = {
   checkName: 'Check it before it goes',
   cannotUndo_one: 'Sending to {{count, number}} person cannot be undone.',
   cannotUndo_other: 'Sending to {{count, number}} people cannot be undone.',
+  /** While how many it goes to is not known (sc-204340); not in the catalogue yet. */
+  cannotUndoUncounted: 'Sending cannot be undone.',
   goesOnPage: 'Your message goes on their page.',
   toldThere: 'Soirely tells them it is there by {{channels}}.',
   byEmail: 'email',

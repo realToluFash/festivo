@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Controller;
 
 use App\Domain\Staff\Absence\ShiftAbsences;
+use App\Domain\Staff\Erasure\StaffingWrite;
 use App\Domain\Staff\Http\StaffSerialiser;
 use App\Domain\Staff\Link\MyNight;
 use App\Domain\Staff\Link\StaffLinkGrants;
@@ -14,6 +15,7 @@ use App\Domain\Staff\Link\StaffLinkWindow;
 use App\Domain\Staff\ShiftNotice\ShiftNoticeWording;
 use App\Domain\User\CallerSession;
 use App\Domain\User\Http\SignInResponse;
+use App\Domain\User\PhoneSignIn\AdultConfirmation;
 use App\Domain\User\PhoneSignIn\PhoneHint;
 use App\Entity\StaffMember;
 use App\Entity\User;
@@ -59,6 +61,7 @@ final readonly class StaffLinkController
 
     /** Answers the link with its plain token once, which is never logged or kept; refused 409 `conflict` with no mobile number. */
     #[Route('/api/events/{eventId}/staff/{staffId}/link', name: 'staff_link_deliver', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function deliver(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
@@ -69,6 +72,7 @@ final readonly class StaffLinkController
 
     /** As deliver, recorded as Shared: the app opens its share sheet with the link, which cannot say whether it went (sc-77903). */
     #[Route('/api/events/{eventId}/staff/{staffId}/link/share', name: 'staff_link_share', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function share(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
@@ -78,6 +82,7 @@ final readonly class StaffLinkController
     }
 
     #[Route('/api/events/{eventId}/staff/{staffId}/link/sent', name: 'staff_link_mark_sent', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function markSent(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
@@ -87,6 +92,7 @@ final readonly class StaffLinkController
     }
 
     #[Route('/api/events/{eventId}/staff/{staffId}/link/replace', name: 'staff_link_replace', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function replace(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
@@ -105,12 +111,14 @@ final readonly class StaffLinkController
         return new JsonResponse($this->shown($entry));
     }
 
-    /** Sends the code to the entry's own number (sc-4235); answers the same whatever account the number is on. */
+    /** Sends the code to the entry's own number (sc-4235), once the person confirms they are 18 or older (sc-206778); answers the same whatever account the number is on. */
     #[Route('/api/staff-links/sign-in/send', name: 'staff_links_sign_in_send', methods: ['POST'])]
     #[PublicAccess]
     public function send(Request $request): JsonResponse
     {
-        $handle = $this->staffLinkSignIn->send($this->entry($request), $request);
+        $entry = $this->entry($request);
+        $confirmed = Input::body($request, Type\shape([AdultConfirmation::FIELD => Type\optional(Type\mixed())], true))[AdultConfirmation::FIELD] ?? null;
+        $handle = $this->staffLinkSignIn->send($entry, $confirmed, $request);
 
         return new JsonResponse(['handle' => $handle, 'cooldownSeconds' => VerificationChallenge::RESEND_COOLDOWN_SECONDS]);
     }

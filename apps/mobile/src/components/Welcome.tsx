@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Cover, OnCover, useWordsBox } from './Cover.tsx';
 import { saidOnWelcome } from '../kit/signInRules.ts';
+import { openSignup } from '../signupClosed.ts';
 import { signInOver } from '../steps/signInOver.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -37,9 +38,9 @@ export function Welcome({ devTools }: { devTools?: ReactNode }) {
   const said = saidOnWelcome(params, providerFailed, t);
   const line = useLineSize();
 
-  return (
+  const renderWithTrigger = (trigger: ReactNode) => (
     <WelcomeFrame
-      top={<LanguageChoice />}
+      top={trigger}
       brand={
         <>
           <WelcomeBrand />
@@ -76,7 +77,7 @@ export function Welcome({ devTools }: { devTools?: ReactNode }) {
             </OneHeight>
             <QuietButton
               label={t('signIn.createAccount')}
-              onPress={() => router.push('/register')}
+              onPress={() => void openSignup()}
               testID="welcome.register"
             />
             <QuietButton
@@ -91,6 +92,8 @@ export function Welcome({ devTools }: { devTools?: ReactNode }) {
       }
     />
   );
+
+  return <LanguageChoice renderWithTrigger={renderWithTrigger} keepFocusOnTurn />;
 }
 
 /** The welcome's line, smaller under 380 wide and larger on a tablet. */

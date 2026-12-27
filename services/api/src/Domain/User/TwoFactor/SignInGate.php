@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\User\TwoFactor;
 
 use App\Domain\Organisation\SignInRules\BreakGlass;
+use App\Domain\User\AccountDeletion\ClosingAccounts;
 use App\Domain\User\Device\KnownDevices;
 use App\Domain\User\Model\IssuedChallenge;
 use App\Domain\User\Model\IssuedTokens;
@@ -20,6 +21,7 @@ use App\Entity\TwoFactorChallenge;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\PasskeyStep;
+use App\Http\Access\PaddleReviewAccess;
 use App\Http\Exception\ApiException;
 use App\Repository\ProviderIdentityRepository;
 use App\Repository\TwoFactorChallengeRepository;
@@ -46,13 +48,18 @@ final readonly class SignInGate
         private BreakGlass $breakGlass,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
+        private PaddleReviewAccess $paddleReviewAccess,
+        private ClosingAccounts $closingAccounts,
     ) {
     }
 
     /** `$byPhoneCode` when the first factor was a phone code (sc-4235); `$endsWithGrants` when that was in a browser. */
     public function admit(User $user, ?Request $request = null, ?ProviderLink $link = null, ?PhoneSignIn $byPhoneCode = null, bool $endsWithGrants = false, bool $bySingleSignOn = false): IssuedTokens|IssuedChallenge
     {
+        $this->paddleReviewAccess->requireAccount($user);
+
         if (!$this->secondFactors->isOn($user)) {
+            $this->closingAccounts->refuse($user);
             $this->link($user, $link);
             $this->signedInByPhoneCode($user, $byPhoneCode);
 
@@ -82,6 +89,7 @@ final readonly class SignInGate
     {
         $challenge = $this->open($token);
         $user = $challenge->getUser();
+        $this->paddleReviewAccess->requireAccount($user);
 
         // Turned off since the challenge was made: the first factor still has to be repeated.
         if (!$this->secondFactors->isOn($user)) {
@@ -91,6 +99,7 @@ final readonly class SignInGate
         $this->secondFactorCheck->pass($user, $answer, PasskeyStep::SignIn);
 
         $challenge->markUsed($this->clock->now());
+        $this->closingAccounts->refuse($user);
         $provider = $challenge->getLinkProvider();
         $subject = $challenge->getLinkSubject();
         // A link waits on the code only for sc-58's matching address, so the primary is the one the provider vouched for.

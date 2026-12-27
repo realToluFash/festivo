@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type ImmediateCancellation,
   type Plan,
   type PlanComparison,
   type UpgradePreview,
@@ -12,6 +13,7 @@ import { api } from '../../../api.ts';
 import { Ask } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
+import { CancelNow } from './CancelNow.tsx';
 import { money } from './planAndBilling.ts';
 import { changeLines, longDay, planChangeDate, planName } from './planChange.ts';
 import { browserZone, isRenewalConflict, renewalCutoffText } from './renewal.ts';
@@ -218,6 +220,7 @@ export function DowngradeAsk({
   cancels,
   ends,
   interval,
+  immediateCancellation,
   onKeep,
   onRenewing,
   onScheduled,
@@ -229,12 +232,14 @@ export function DowngradeAsk({
   cancels: boolean;
   ends: string;
   interval: 'month' | 'year' | null;
+  immediateCancellation?: ImmediateCancellation | null | undefined;
   onRenewing: () => void;
   onKeep: () => void;
   onScheduled: () => void;
 }) {
   const { t } = useTranslation();
   const listId = useId();
+  const cancellationId = useId();
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [renewing, setRenewing] = useState(false);
@@ -245,10 +250,13 @@ export function DowngradeAsk({
   const title = cancels
     ? t('planAndBilling.compare.askCancel', { plan: planName(current, t) })
     : t('planAndBilling.compare.askDowngrade', { plan: planName(target, t) });
+  const route = target === 'free' ? immediateCancellation : null;
+  const cancelNow = route == null ? null : <CancelNow route={route} wordsId={cancellationId} />;
 
   if (renewing) {
     return (
       <Ask
+        key={target === 'free' ? 'late' : undefined}
         title={title}
         line={
           target === 'free'
@@ -260,9 +268,13 @@ export function DowngradeAsk({
               })
         }
         told
+        titleFirst={route != null}
+        describedBy={route == null ? undefined : cancellationId}
         keep={t('planAndBilling.compare.close')}
         onKeep={onRenewing}
-      />
+      >
+        {cancelNow}
+      </Ask>
     );
   }
 
@@ -298,6 +310,7 @@ export function DowngradeAsk({
       keep={t('planAndBilling.compare.keep', { plan: planName(current, t) })}
       go={verb}
       red={false}
+      titleFirst={route != null}
       off={!ready}
       busy={sending ? verb : undefined}
       failed={
@@ -307,10 +320,11 @@ export function DowngradeAsk({
             ? t('planAndBilling.compare.notChanged')
             : undefined
       }
-      describedBy={listId}
+      describedBy={route == null ? listId : `${cancellationId} ${listId}`}
       onKeep={onKeep}
       onGo={go}
     >
+      {cancelNow}
       <div id={listId} className="cp-ask">
         {target === 'solo' && (
           <p>

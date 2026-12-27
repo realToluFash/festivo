@@ -6,6 +6,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { atWideWidth } from '../../../test-widths.ts';
 import { routes } from '../../index.tsx';
 import { coveredTitles } from './theirData.ts';
@@ -347,6 +348,13 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
       await screen.findByText(/^Erased on .*Oct 19 at 10:12 GMT\+1\. Their reply, seat and place/),
     ).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Their data' })).toBeNull();
+  });
+
+  it('puts Find their records under the field where the two do not fit side by side (sc-209145)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'theirData.css');
+
+    expect(cssRule('.dc-find', sheet)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.dc-find .desk-box', sheet)).toMatch(/flex: 1 1 17rem;\s+min-width: 0;/u);
   });
 
   it('is not a Member’s', async () => {

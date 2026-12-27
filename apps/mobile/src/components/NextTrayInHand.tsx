@@ -170,7 +170,7 @@ export function NextTrayInHand({
       <Text size={24} weight="bold" accessibilityRole="header">
         {t('service.next.trayTitle', { table, count: tray.plates.length })}
       </Text>
-      {given != null && (
+      {given?.by != null && (
         <ReadOut words={t('service.next.givenLine', { table, lead: given.by.name })}>
           <Text size={15} weight="semibold" testID="next.givenLine">
             {t('service.next.givenLine', { table, lead: given.by.name })}
@@ -181,7 +181,7 @@ export function NextTrayInHand({
         <ReadOut
           words={t('service.next.pausedSince', {
             time: clock(new Date(paused.at)),
-            name: paused.by.name,
+            name: paused.by?.name ?? t('service.unnamed'),
           })}
           style={styles.paused}
           testID="next.paused"
@@ -190,7 +190,7 @@ export function NextTrayInHand({
           <Text size={15} weight="semibold" style={styles.pausedText}>
             {t('service.next.pausedSince', {
               time: clock(new Date(paused.at)),
-              name: paused.by.name,
+              name: paused.by?.name ?? t('service.unnamed'),
             })}
           </Text>
           <Waiting on={keptOn.has('pauseTray') || keptOn.has('carryOn')} />

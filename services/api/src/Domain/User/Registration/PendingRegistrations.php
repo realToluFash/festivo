@@ -13,6 +13,7 @@ use App\Domain\User\Verification\VerificationCodeIssuer;
 use App\Entity\PendingRegistration;
 use App\Enum\CodeState;
 use App\Enum\ErrorCode;
+use App\Http\Access\SignupAvailability;
 use App\Http\Exception\ApiException;
 use App\Repository\PendingRegistrationRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -37,12 +38,15 @@ final readonly class PendingRegistrations
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
         private RegistrationAttribution $registrationAttribution,
+        private SignupAvailability $signupAvailability,
     ) {
     }
 
     /** @return string the handle for "Check your email", the same in shape for every address */
     public function start(string $email, string $name, #[SensitiveParameter] string $password, ?string $locale, mixed $source = null): string
     {
+        $this->signupAvailability->requireOpen();
+
         $address = $this->userRegistrar->validated($email, $name, $password);
         // Alike for every address at the domain, account or not.
         $this->signInRules->refuseUnderSingleSignOn($address, null);
@@ -61,6 +65,8 @@ final readonly class PendingRegistrations
 
     public function verify(#[SensitiveParameter] string $handle, #[SensitiveParameter] string $code, ?Request $request = null): RegistrationResult
     {
+        $this->signupAvailability->requireOpen();
+
         $id = $this->open($handle)->getId();
         $connection = $this->entityManager->getConnection();
         $connection->beginTransaction();
@@ -93,6 +99,8 @@ final readonly class PendingRegistrations
     /** @return array{cooldownSeconds: int, codeState: CodeState} what the screen opens on, in the order a try checks */
     public function opening(#[SensitiveParameter] string $handle): array
     {
+        $this->signupAvailability->requireOpen();
+
         $pending = $this->open($handle);
         $now = $this->clock->now();
 
@@ -109,6 +117,8 @@ final readonly class PendingRegistrations
     /** @return int|null seconds still to wait, or null once a new code (or the email) is on its way */
     public function resend(#[SensitiveParameter] string $handle): ?int
     {
+        $this->signupAvailability->requireOpen();
+
         $pending = $this->open($handle);
         $wait = $pending->secondsUntilResendAt($this->clock->now());
 

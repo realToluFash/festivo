@@ -1,3 +1,4 @@
+import type { Seating } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { planHeard, withHeard } from './seatingLive.ts';
@@ -54,6 +55,18 @@ describe('a colleague’s change on a plan that is open (sc-5034)', () => {
       ...was,
       seating: theirs,
     });
+  });
+
+  it('keeps what a guest already on screen wrote, which the plan heard leaves out (sc-202198)', () => {
+    const plan = (guests: unknown[]) =>
+      ({ measurementSystem: 'metric', plan: { guests } }) as unknown as Seating;
+    const was = {
+      kind: 'loaded',
+      seating: plan([{ id: 'g1', accessRequest: 'Room for my guide dog.' }]),
+    };
+
+    const now = withHeard(was, { kind: 'seating', seating: plan([{ id: 'g1' }]) });
+    expect(now.seating).toEqual(was.seating);
   });
 
   it('replaces the room’s numbers and keeps the plan', () => {

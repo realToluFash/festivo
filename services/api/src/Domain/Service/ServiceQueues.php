@@ -99,11 +99,11 @@ final readonly class ServiceQueues
             $queue = $this->serviceQueueRepository->findOneOf($section);
 
             if (!EntityTag::matches($ifMatch, EntityTag::of($queue?->getVersion() ?? 0))) {
-                $changedBy = $queue?->getChangedBy();
+                $changedBy = null === $queue?->getChangedAt() ? null : TrayRead::person($queue->getChangedBy(), $event, $this->rosterNames->of($event));
 
                 throw new ApiException(ErrorCode::PreconditionFailed, 'service.queue_changed_since', members: [
                     'queue' => $this->queueOrders->readOf($section),
-                    ...(null === $changedBy ? [] : ['changedBy' => $this->rosterNames->of($event)($changedBy)]),
+                    ...(null === $changedBy ? [] : ['changedBy' => $changedBy['name']]),
                 ]);
             }
 

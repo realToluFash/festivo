@@ -7,7 +7,9 @@ namespace App\Domain\Messaging\GuestMessages;
 use App\Domain\Billing\Meter\CheckedRateSealer;
 use App\Domain\Messaging\Interfaces\InvitationRemindersInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
+use App\Domain\Messaging\Sms\EventSmsDestinations;
 use App\Entity\Event;
+use App\Enum\DeliveryNotSentReason;
 use App\Enum\GuestMessageKind;
 use Psl\Iter;
 use Psl\Vec;
@@ -36,6 +38,7 @@ final readonly class GuestMessageCheckSerialiser
                 'guestId' => $delivery->recipientId->toRfc4122(),
                 'name' => $delivery->name,
                 'reason' => $delivery->notSent?->value,
+                ...DeliveryNotSentReason::SmsDestinationUnavailable === $delivery->notSent ? ['country' => EventSmsDestinations::country($delivery->address)] : [],
             ]),
             'toldByWhatsApp' => $plan->toldByWhatsApp(),
             'insteadOfTexts' => $plan->insteadOfTexts,
@@ -59,7 +62,7 @@ final readonly class GuestMessageCheckSerialiser
         ];
     }
 
-    /** @param list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>, smsOff: bool}> $untold */
+    /** @param list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string, country?: ?string}>, smsOff: bool}> $untold */
     public static function cantBeTold(array $untold): array
     {
         return Vec\map($untold, static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason'] ?? null]);

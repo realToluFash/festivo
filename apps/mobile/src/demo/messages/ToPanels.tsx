@@ -23,7 +23,7 @@ import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { W } from './MessagesWords.ts';
 import { type Pickable, flagWord, matching, nameCount, pickableLabel } from './ToAudience.ts';
-import { PICKABLE } from './ToSample.ts';
+import { pickables } from './ToSample.ts';
 import { CHW, TW, filled } from './ToWords.ts';
 
 /** Delete's bin, drawn here rather than added to the app's glyphs. */
@@ -198,7 +198,7 @@ export function ChooseBody({
   onToggle: (id: string) => void;
 }) {
   const shown = matching(typed, addresses);
-  const total = PICKABLE.length;
+  const total = pickables().length;
 
   return (
     <FlatList

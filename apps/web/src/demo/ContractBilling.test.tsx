@@ -109,6 +109,18 @@ describe('the staff contract form (sc-613)', () => {
     expect(screen.queryByRole('button', { name: 'Paddle refuses it' })).toBeNull();
   });
 
+  it('draws its fields, choices and buttons in the desk’s styles, which reach only inside .desk (sc-197107)', async () => {
+    await open('support/contract?state=filled', 'Put Ire Events on Enterprise');
+
+    for (const part of [
+      screen.getByLabelText('Term starts'),
+      screen.getByRole('radio', { name: /Net 30/u }),
+      screen.getByRole('button', { name: 'Add another contact' }),
+    ]) {
+      expect(part.closest('.desk')).not.toBeNull();
+    }
+  });
+
   it('refuses a founding discount the offer does not cover, and accepts another reason (sc-197107)', async () => {
     await open('support/contract?state=founding_refused', 'Put Ire Events on Enterprise');
     const reason = screen.getByLabelText('Reason for the discount');

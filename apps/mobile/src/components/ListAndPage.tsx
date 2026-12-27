@@ -1,7 +1,6 @@
 import { type ReactElement, type ReactNode, type RefObject, useContext } from 'react';
 import {
   Animated,
-  type LayoutChangeEvent,
   type RefreshControlProps,
   type ScrollViewInstance,
   type StyleProp,
@@ -55,7 +54,7 @@ export type ListAndPageProps<Item = never> = {
   list: ReactNode;
   hideListScrollIndicator?: boolean;
   listScrollRef?: RefObject<ScrollViewInstance | null>;
-  onListLayout?: ((event: LayoutChangeEvent) => void) | undefined;
+  avoidKeyboard?: boolean;
   listContentStyle?: StyleProp<ViewStyle>;
   /** Pulling the list down. */
   listRefresh?: ReactElement<RefreshControlProps> | undefined;
@@ -123,7 +122,7 @@ export function ListAndPage<Item = never>({
   list,
   hideListScrollIndicator = false,
   listScrollRef,
-  onListLayout,
+  avoidKeyboard = true,
   listContentStyle,
   offlineAnchoredRows,
   listRefresh,
@@ -173,6 +172,7 @@ export function ListAndPage<Item = never>({
     <Screen
       edges={bodyEdges(frame)}
       scroll={false}
+      avoidKeyboard={avoidKeyboard}
       contentStyle={landscape && !bare ? spacing.landscape : styles.bare}
     >
       {headingAbove && (heading || besideHeading) && (
@@ -183,7 +183,6 @@ export function ListAndPage<Item = never>({
       )}
       <View style={split ? [styles.split, { gap: bare ? 0 : spacing.between }] : styles.fill}>
         <View
-          onLayout={onListLayout}
           style={[
             split ? { width: listWidth } : styles.fill,
             inColumn && SETTINGS_COLUMN,

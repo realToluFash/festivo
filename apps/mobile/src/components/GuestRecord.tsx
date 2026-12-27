@@ -29,6 +29,7 @@ import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
 import { Amber, AmberChoices, AmberLine } from './Amber.tsx';
 import { Glyph } from './Glyph.tsx';
+import { GuestRecordHeading } from './GuestRecordHeading.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { ReplyMark } from './ReplyMark.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -165,6 +166,10 @@ export function GuestRecord({
       gap={18}
       testID="guest.record"
     >
+      <GuestRecordHeading
+        name={guest.fullName}
+        holderLabel={guest.companions.length > 0 ? t('guestList.invitationHolder') : undefined}
+      />
       {asking && guest.repliedAt != null && (
         <Amber
           ref={replace}
@@ -206,8 +211,8 @@ export function GuestRecord({
       )}
       {refusal === 'notSaved' && <AlertLine text={t('guestList.notSaved')} />}
       {message != null && <Quote text={message.quote} all={all} onShowAll={() => setAll(true)} />}
-      <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
-        {t('guestList.recordFor', { name: guest.fullName })}
+      <Text size={tokens.typeBodyPhone.size} weight="medium" wholeLines={1.45} muted>
+        {t('guestList.recordCounts')}
       </Text>
       <View style={styles.tight} accessibilityRole="radiogroup">
         <Legend text={t('guestList.theirReply')} />

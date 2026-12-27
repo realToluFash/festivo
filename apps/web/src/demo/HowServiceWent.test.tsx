@@ -52,6 +52,35 @@ describe('/demo/how-service-went (sc-4029)', () => {
     expect(within(sections).getByText(/do not add up to their section’s/)).toBeTruthy();
   });
 
+  it('pairs each figure with its column heading for a stacked row, said once to a screen reader (sc-211473)', async () => {
+    await open('populated');
+    const starter = within(card('Courses')).getByRole('row', { name: /Starter/ });
+    const cells = within(starter).getAllByRole('cell');
+    expect(cells.map((c) => c.querySelector('[aria-hidden]')?.textContent)).toEqual([
+      'Fired at',
+      'First served',
+      'Last served',
+      'Guests served',
+      'Median wait',
+      'Longest wait',
+      'Tables behind',
+    ]);
+    expect(within(starter).getByRole('cell', { name: '108 of 110' })).toBe(cells[3]);
+  });
+
+  it('keeps a person’s blank wait as a cell, so Trays stays under Trays (sc-211473)', async () => {
+    await open('populated');
+    const sections = card('Sections and waiters');
+    const mei = within(sections).getByRole('row', { name: /Mei Chen/ });
+    const cells = within(mei).getAllByRole('cell');
+    const heads = within(sections)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent);
+    expect(cells).toHaveLength(heads.length - 1);
+    expect(cells[2]?.childNodes).toHaveLength(0);
+    expect(cells[heads.indexOf('Trays') - 1]?.textContent).toBe('Trays31');
+  });
+
   it('ends with the No section row, and lists a helper under the section they helped on', async () => {
     await open('populated');
     const sections = card('Sections and waiters');
@@ -98,6 +127,9 @@ describe('/demo/how-service-went (sc-4029)', () => {
     expect(within(card('The kitchen')).getAllByText('No item was preparing.')).toHaveLength(4);
     expect(screen.getByText('Nothing ran out.')).toBeTruthy();
     expect(screen.getByText('No flagged guest was due an order.')).toBeTruthy();
+    expect(
+      within(card('Flagged guests')).getByText('Counts only. A diet rules nothing out.'),
+    ).toBeTruthy();
     expect(screen.getAllByText('Nobody worked this section.')).toHaveLength(4);
     expect(screen.getByText('No requests were raised.')).toBeTruthy();
     expect(within(card('Courses')).getAllByText('Not fired')).toHaveLength(4);
@@ -149,6 +181,58 @@ describe('/demo/how-service-went (sc-4029)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     act(() => vi.advanceTimersByTime(700));
     expect(screen.getByText(/Downloaded how-service-went-2026-11-28.zip/)).toBeTruthy();
+  });
+
+  it('shows the erased night with its times and totals and nobody named (sc-207713)', async () => {
+    await open('staffErased');
+    expect(screen.getByText('Staff names were permanently erased.')).toBeTruthy();
+    const ranOut = card('What ran out');
+    expect(within(ranOut).getByRole('cell', { name: '20:31' })).toBeTruthy();
+    expect(within(ranOut).getByRole('cell', { name: '20:49' })).toBeTruthy();
+    expect(within(ranOut).getByRole('cell', { name: 'Not again' })).toBeTruthy();
+    const sections = card('Sections and waiters');
+    expect(
+      within(sections)
+        .getAllByRole('rowheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Section A', 'Section B', 'Section C', 'No section']);
+    expect(within(sections).queryByText('Nobody worked this section.')).toBeNull();
+    expect(within(sections).queryByText(/A person’s figures/)).toBeNull();
+    const requests = card('Requests');
+    expect(within(requests).getByRole('cell', { name: '20:48' })).toBeTruthy();
+    expect(within(requests).queryByRole('columnheader', { name: 'Declined by' })).toBeNull();
+  });
+
+  it('says guest details were erased in Flagged guests, and still names staff (sc-210687)', async () => {
+    await open('guestErased');
+    const flagged = card('Flagged guests');
+    expect(within(flagged).getByText('Guest details were erased.')).toBeTruthy();
+    expect(within(flagged).queryByRole('table')).toBeNull();
+    expect(within(flagged).queryByText('Counts only. A diet rules nothing out.')).toBeNull();
+    expect(screen.queryByText('No flagged guest was due an order.')).toBeNull();
+    expect(screen.queryByText('Staff names were permanently erased.')).toBeNull();
+    expect(within(card('What ran out')).getByText('20:52 · Gbenga Salami')).toBeTruthy();
+    expect(screen.getByText('Finished')).toBeTruthy();
+  });
+
+  it('says both were erased, each in its own place (sc-210687)', async () => {
+    await open('guestAndStaffErased');
+    expect(screen.getByText('Staff names were permanently erased.')).toBeTruthy();
+    const flagged = card('Flagged guests');
+    expect(within(flagged).getByText('Guest details were erased.')).toBeTruthy();
+    expect(within(flagged).queryByText('Counts only. A diet rules nothing out.')).toBeNull();
+    expect(
+      within(card('Requests')).queryByRole('columnheader', { name: 'Declined by' }),
+    ).toBeNull();
+  });
+
+  it('names who acted, and says nothing was erased, on the ordinary night', async () => {
+    await open('populated');
+    expect(screen.queryByText(/Staff names were permanently erased/)).toBeNull();
+    expect(within(card('What ran out')).getByText('20:52 · Gbenga Salami')).toBeTruthy();
+    expect(
+      within(card('Requests')).getByRole('columnheader', { name: 'Declined by' }),
+    ).toBeTruthy();
   });
 
   it('opens with the confirmation already said', async () => {

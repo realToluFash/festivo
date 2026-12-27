@@ -21,15 +21,17 @@ describe('Seating offline (sc-5034, qa6’s #149554)', () => {
 
   it('keeps Snap to grid under Room, switched off, with no read-only line (qa3’s #154201)', () => {
     expect(panel).toMatch(
-      /label=\{t\('seating\.snap'\)\}\s+disabled=\{!editable\}\s+onChange=\{arrange\.setSnapOn\}/u,
+      /on=\{arrange\.snapOn\}\s+disabled=\{!editable\}\s+onChange=\{arrange\.setSnapOn\}/u,
     );
     expect(panel).not.toContain('seating.readOnly');
   });
 
   it('keeps Add table, Add row and Add seat on the plan offline, off (qa’s #159577)', () => {
     expect(tablet).toMatch(/const adds = adding\(\{ manages, floorPlan: view === .plan.,/u);
-    expect(tablet).toContain('{adds && (');
-    expect(tablet).toContain('<AddTools arrange={arrange} system={system} off={!editable} />');
+    expect(tablet).toContain('const add = adds && (');
+    expect(tablet).toContain(
+      '<AddTools arrange={arrange} off={!editable} menu={menu} onMenu={setMenu} />',
+    );
     expect(tablet).toContain('onPress={off ? undefined : onPress}');
   });
 

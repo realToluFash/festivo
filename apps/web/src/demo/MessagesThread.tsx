@@ -27,7 +27,7 @@ import {
   MW,
   NOW,
   PARKING,
-  parkingLeft,
+  followUpOf,
   READER,
   STOPPED_CAUGHT,
   UNKNOWN,
@@ -52,22 +52,27 @@ import {
   many,
   noticeOf,
   noticePrice,
-  outReach,
   outTitle,
   outsIn,
+  routesAfter,
   rowOf,
   toLine,
   toldWords,
   wentOnOf,
   whoOf,
   FOLLOW_REFUSED_FOCUS,
-  changeFollowChip,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
+import { countKeyOf, useCounted } from './messagesCount.ts';
+import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
+import { Preview } from './MessagesPreview.tsx';
+import { PreviewBar } from './MessagesPreviewBar.tsx';
+import { isEditCountState } from './messagesPreviewCount.ts';
+import { useFooterWords } from './useFooterWords.ts';
 import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
 import { INVITE_WORLD } from './messagesInvite.ts';
 import { InviteCompose } from './MessagesInvite.tsx';
-import { type Group, type World, MESSAGES_WORLD, isSentTo } from './messagesTo.ts';
+import { type World, MESSAGES_WORLD, isSentTo } from './messagesTo.ts';
 import { TW } from './messagesToWords.ts';
 import { type Bit, useInbox, whereBits } from './messagesContext.ts';
 import { answerBits, answerSaid } from './messagesAnswer.ts';
@@ -100,10 +105,10 @@ import {
   GuestBubble,
   HostBubble,
   LeadMark,
+  SendPills,
   Stub,
   SystemLine,
   Words,
-  WhereGlyph,
   WhyNot,
 } from './MessagesParts.tsx';
 import { ReachedView } from './MessagesReached.tsx';
@@ -164,7 +169,7 @@ export function ConversationPane({
       ) : pane.kind === 'compose' ? (
         <ComposePane opening={state === 'to'} later={state === 'later'} />
       ) : pane.kind === 'reached' ? (
-        <ReachedView key={pane.thread} of={pane.of} thread={pane.thread} state={state} />
+        <ReachedView key={pane.at ?? pane.thread} of={pane.of} thread={pane.thread} state={state} />
       ) : pane.kind === 'convo' ? (
         <Thread key={pane.id} id={pane.id} state={state} onDone={onDone} onSortKey={onSortKey} />
       ) : (
@@ -195,18 +200,15 @@ export function MiniComposer({
   placeholder,
   thread,
   world,
-  follows,
-  locked,
 }: {
   to: Audience;
   placeholder: string;
   thread: ConvoId;
   world?: World;
-  follows?: number | undefined;
-  /** A sent change's audience and count, beside To and not a control (pm on #198276), and those among them it could not tell. */
-  locked?: { words: string; cannot: number } | undefined;
 }) {
   const { act, focus, inbox, whyOff: closed, to: event } = useInbox();
+  const followUp = followUpOf(inbox, thread, event.book.groups);
+  const { follows, followTo } = followUp;
   const nobody = follows === 0;
   const whyOff = closed ?? (nobody ? FOLLOW_GONE_ID : undefined);
   const kept = nobody && thread === 'parking' ? inbox.followRefused?.text : undefined;
@@ -218,17 +220,11 @@ export function MiniComposer({
       kind: 'compose',
       draft: {
         ...draftOf(to, 'write', false, thread),
+        ...routesAfter(outsIn(inbox, thread).at(-1)),
         body: text === '' ? [] : [{ kind: 'text', text }],
         seed: (inbox.draft?.seed ?? 0) + 1,
         openTo: toPick,
-        follows,
-        ...(locked == null ? {} : { followTo: locked.words }),
-        ...(locked != null && follows != null
-          ? { listed: follows, followCannot: Math.min(follows, locked.cannot) }
-          : {}),
-        ...(thread === 'parking' && inbox.parkingGone != null
-          ? { listed: parkingLeft(inbox) }
-          : {}),
+        ...followUp,
       },
     });
     if (!toPick) focus('body');
@@ -247,7 +243,7 @@ export function MiniComposer({
           {MW.noFollowUpRecipients}
         </p>
       )}
-      {locked != null && <LockedTo words={locked.words} />}
+      {followTo != null && <LockedTo words={followTo} />}
       {follows == null && (
         <div className="mg-mini-to">
           <span>{MW.to}</span>
@@ -965,18 +961,6 @@ function AnswerBox({
   );
 }
 
-function followsOf(
-  first: Out | undefined,
-  fixed: boolean,
-  groups: readonly Group[],
-  left: number,
-): number | undefined {
-  if (first?.change?.gone === true) return 0;
-  if (first != null) return outReach(first, groups).count;
-
-  return fixed ? left : undefined;
-}
-
 function manyTitle(id: ConvoId, first: Out | undefined, fixed: boolean): string {
   if (fixed) return id === 'invite' ? MW.invitation : PARKING.subject;
   if (first == null) return MW.newMessage;
@@ -991,7 +975,7 @@ function manyOf(inbox: Inbox, id: ConvoId) {
   const to: Audience = fixed ? { kind: 'all' } : (first?.to ?? { kind: 'all' });
   const world = first?.invite == null ? MESSAGES_WORLD : INVITE_WORLD;
 
-  return { first, fixed, to, world, title: manyTitle(id, first, fixed) };
+  return { first, to, world, title: manyTitle(id, first, fixed) };
 }
 
 /** The head a follow-up is written under: its conversation's, as when the conversation is open (sc-131925). */
@@ -1073,13 +1057,9 @@ function ManyThread({
   const { inbox, to: event } = useInbox();
   const doneAt = inbox.done.includes(id) ? inbox.doneAt[id] : undefined;
   const reader = event.manage ? (readerOf(state)?.name ?? READER) : READER;
-  const { first, fixed, to, world, title } = manyOf(inbox, id);
+  const { first, to, world, title } = manyOf(inbox, id);
   const resending = inbox.resend?.thread === id;
   const toThem = id === 'invite' || first?.invite != null;
-  const follows = toThem
-    ? undefined
-    : followsOf(first, fixed, event.book.groups, parkingLeft(inbox));
-  const change = first?.change;
 
   return (
     <div className="mg-in">
@@ -1103,15 +1083,6 @@ function ManyThread({
           placeholder={toThem ? MW.writeToThem : MW.writeFollowUp}
           thread={id}
           world={world}
-          follows={follows}
-          locked={
-            change == null
-              ? undefined
-              : {
-                  words: changeFollowChip(change, follows ?? 0),
-                  cannot: change.count - change.reached,
-                }
-          }
         />
       )}
     </div>
@@ -1136,7 +1107,7 @@ function modeOf(state: MessagesState | null): SchedMode {
 
 /** A message scheduled for later (sc-3963): dashed until it goes, edited in the box, sent now through the check, or cancelled after asking. */
 function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState | null }) {
-  const { inbox, act, focus, say, tell, to: event } = useInbox();
+  const { inbox, act, focus, say, to: event } = useInbox();
   const [refused, setRefused] = useState(endedOf(sched) ? null : refusalOf(state));
   const [mode, setMode] = useState<SchedMode>(refused == null ? modeOf(state) : 'edit');
   const [words, setWords] = useState<Pick<Draft, 'subject' | 'body' | 'seed'>>({
@@ -1145,6 +1116,9 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
     seed: 0,
   });
   const [later, setLater] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const counted = useCounted(mode === 'edit' ? sched.to : undefined, event);
+  const footer = useFooterWords();
   const stop = useSendingStopped('composer', `sched:${sched.id}`);
   const ended = endedOf(sched);
   const ending = endLine(sched);
@@ -1158,8 +1132,26 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
     sched.outcome === 'sent' ? whoOf(inbox, 'sched', sched.id, event.book.groups).reach : null;
 
   function to(next: SchedMode, key: string): void {
+    setPreviewing(false);
     setMode(next);
     focus(key);
+  }
+
+  function preview(on: boolean): void {
+    setPreviewing(on);
+    focus(on ? 'preview-edit' : 'preview');
+  }
+
+  function save(): void {
+    setPreviewing(false);
+    if (refused != null) return focus('refused-save');
+    act({
+      kind: 'resched',
+      id: sched.id,
+      sched: { subject: words.subject, body: words.body },
+    });
+    say(MW.savedSaid);
+    to('waiting', 'edit');
   }
 
   return (
@@ -1167,7 +1159,11 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
       <Head
         lead={<LeadMark lead={{ kind: 'many' }} size={44} />}
         title={title}
-        line={[toLine(sched.to, event.book.groups), count, statusWord(sched)].join(' · ')}
+        line={[
+          toLine(sched.to, event.book.groups),
+          ...(isEditCountState(state) ? [] : [count]),
+          statusWord(sched),
+        ].join(' · ')}
       />
       <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={title}>
         <DayRule>{sched.day === CLOCK.slice(0, 10) ? NW.today : when.date}</DayRule>
@@ -1261,14 +1257,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
                 {many('cannotUndo', count)}
               </p>
               <p className="mg-check-line">{filled(MW.goesNowInstead, when)}</p>
-              <ul className="mg-pills">
-                {check.pills.map((pill) => (
-                  <li key={pill.channel}>
-                    <WhereGlyph where={pill.channel} size={15} />
-                    {channelWord(pill.channel)} · {pill.count}
-                  </li>
-                ))}
-              </ul>
+              <SendPills pills={check.pills} />
               <p className="mg-cant-head">{filled(MW.cantBeTold, { count: check.cantTell })}</p>
               {check.credits != null && <p className="mg-credits">{check.credits}</p>}
               <div className="mg-check-acts">
@@ -1335,23 +1324,42 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
         )}
       </ol>
       <StoppedAbove stop={stop} />
-      {mode === 'edit' && !ended && (
+      {mode === 'edit' && !ended && !previewing && (
+        <CountHeld plan={event.plan} hold={counted} asking={countKeyOf(sched.to)} />
+      )}
+      {mode === 'edit' && !ended && previewing && (
+        <div className="mg-in is-compose">
+          <h2 className="desk-unseen">{MW.preview}</h2>
+          <div className="mg-compose-body is-top">
+            <Preview draft={{ ...draftOf(sched.to), ...words, ticks: sched.ticks }} />
+          </div>
+          <PreviewBar saves onEdit={() => preview(false)} onSend={save} />
+        </div>
+      )}
+      {mode === 'edit' && !ended && !previewing && (
         <Composer
           draft={words}
           tools
           refused={null}
           onDraft={(next) => setWords((now) => ({ ...now, ...next }))}
-          onPreview={() => tell(`${MW.preview} has its own design.`)}
-          onSend={() => {
-            if (refused != null) return focus('refused-save');
-            act({
-              kind: 'resched',
-              id: sched.id,
-              sched: { subject: words.subject, body: words.body },
-            });
-            say(MW.savedSaid);
-            to('waiting', 'edit');
-          }}
+          onPreview={() => preview(true)}
+          onSend={save}
+          previewWaits={counted.unknown}
+          previewOff={
+            !counted.unknown && counted.count === 0 ? (
+              <span lang={footer.lang}>{footer.nobodyToPreview}</span>
+            ) : null
+          }
+          listFailed={
+            counted.failed ? (
+              <CountLost
+                onRetry={() => {
+                  counted.again();
+                  focus('preview');
+                }}
+              />
+            ) : null
+          }
           editing={{ onChangeWhen: () => setLater(true) }}
         />
       )}

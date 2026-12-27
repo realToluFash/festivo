@@ -255,6 +255,7 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->where('g.event = :event')
             ->andWhere('g.nameKey = :key')
             ->andWhere('g.removedAt IS NULL')
+            ->andWhere('g.erasedAt IS NULL')
             ->setParameter('event', $event->getId(), 'uuid')
             ->setParameter('key', $nameKey)
             ->setMaxResults(1);
@@ -368,6 +369,15 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->getQuery()
             ->setLockMode(LockMode::PESSIMISTIC_WRITE)
             ->getResult();
+    }
+
+    /** Before a guest's own row is locked, the order a page message takes them in: the event taken second deadlocks with the message (sc-211699). */
+    public function holdEventOf(Uuid $guestId): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'SELECT 1 FROM events WHERE id = (SELECT event_id FROM guests WHERE id = :guest) FOR KEY SHARE',
+            ['guest' => $guestId->toRfc4122()],
+        );
     }
 
     /** @return list<Guest> in their places under the host */

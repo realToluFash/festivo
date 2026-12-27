@@ -10,14 +10,19 @@ import {
   type ReactNode,
   type Ref,
   act,
+  createContext,
   createElement,
   useEffect,
   useImperativeHandle,
 } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { ViewInstance } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { padFor } from '../../kit/seatingCaption.ts';
+import { PAD_FRAME, type RoomView, fitRoom } from '../../kit/seatingRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { fieldFocused, fieldReshaped } from '../focusedField.ts';
 
 type Props = Record<string, unknown> & { children?: ReactNode };
 
@@ -25,6 +30,9 @@ const drawn = new Map<string, Props>();
 const seen = vi.hoisted(() => ({
   keysAway: vi.fn(),
   scrollTo: vi.fn(),
+  scrollLaidOut: vi.fn(),
+  moveKeys: vi.fn(),
+  focusScreenReader: vi.fn(),
   addTable: vi.fn(() => new Promise(() => undefined)),
   addRow: vi.fn(),
   addSection: vi.fn(() => new Promise(() => undefined)),
@@ -35,10 +43,21 @@ const seen = vi.hoisted(() => ({
   swapGuests: vi.fn(),
   layouts: vi.fn(),
   fromLayout: vi.fn(),
+  read: vi.fn(),
+  shareTables: vi.fn(),
   view: 'plan',
   stale: null as { at: Date } | null,
   kind: 'phone',
+  platform: 'ios',
+  largeText: false,
+  fontScale: 1,
+  widths: {} as Record<string, number>,
+  wordWidth: 0,
+  captionMeasured: true,
+  boxes: null as Record<string, { y: number; height: number }> | null,
+  scrolled: vi.fn(),
   keyboardCover: 0,
+  keyboardRoom: null as number | null,
   seating: null as unknown,
   live: null as {
     heard: (heard: { kind: 'reread' } | { kind: 'seating'; seating: unknown }) => void;
@@ -53,17 +72,37 @@ function host(words: (props: Props) => unknown = () => null) {
 
     return createElement(
       'div',
-      { 'data-testid': id },
+      { 'data-testid': id, style: Object.assign({}, ...[props.style].flat(3).filter(Boolean)) },
       words(props) as ReactNode,
       typeof props.children === 'function' ? null : props.children,
     );
   };
 }
+/** Where a view stands in the window, for a test that sets `seen.boxes`; one with no testID is the line tapped. */
+const measured = (id: unknown) => ({
+  measureInWindow: (tell: (x: number, y: number, w: number, h: number) => void) => {
+    const at = seen.boxes?.[typeof id === 'string' ? id : 'line'];
+    if (at != null) tell(0, at.y, 800, at.height);
+  },
+});
+const STRIP = 140;
+const FITS = { 'seating.viewsBox': 300, 'seating.printBox': 90 };
+const TOO_WIDE = { 'seating.viewsBox': 680, 'seating.printBox': 90 };
+const PRINT_TOO_WIDE = { 'seating.viewsBox': 300, 'seating.printBox': 480 };
 /** Reports a size once, as a real view does, so the floor plan has a room to draw. */
-const LaidOut = (props: Props) => {
+const LaidOut = ({ ref, ...props }: Props) => {
+  useImperativeHandle(ref as Ref<unknown>, () => measured(props.testID));
   const onLayout = props.onLayout as ((event: unknown) => void) | undefined;
   useEffect(() => {
-    onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 800, height: 600 } } });
+    const style = Object.assign({}, ...[props.style].flat(3).filter(Boolean));
+    const height =
+      seen.platform === 'android' ? (style.minHeight ?? (props.style == null ? 0 : 600)) : 600;
+    const width = seen.widths[String(props.testID)] ?? 800;
+    onLayout?.({
+      nativeEvent: {
+        layout: { x: 0, y: 0, width, height: props.testID === 'seating.strip' ? STRIP : height },
+      },
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the view is laid out
   }, []);
 
@@ -73,18 +112,30 @@ const nothing = () => null;
 const labelled = host((props) => props.label);
 
 vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
+  Platform: {
+    get OS() {
+      return seen.platform;
+    },
+  },
+  Keyboard: {
+    addListener: () => ({ remove: () => undefined }),
+    isVisible: () => false,
+  },
   Pressable: host(),
   ScrollView: (props: Props) => {
-    useImperativeHandle(props.ref as Ref<{ scrollTo: typeof seen.scrollTo }>, () => ({
-      scrollTo: seen.scrollTo,
+    useImperativeHandle(props.ref as Ref<unknown>, () => ({
+      ...measured(props.testID),
+      scrollTo: (to: { y: number }) => {
+        seen.scrollTo(to);
+        seen.scrolled(props.testID, to.y);
+      },
     }));
     return host()(props);
   },
   View: LaidOut,
   RefreshControl: () => null,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
-  useWindowDimensions: () => ({ fontScale: 1, width: 1180, height: 820 }),
+  useWindowDimensions: () => ({ fontScale: seen.fontScale, width: 1180, height: 820 }),
 }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock('react-i18next', () => {
@@ -95,7 +146,8 @@ vi.mock('react-i18next', () => {
 vi.mock('../../i18n/index.ts', () => ({ dateLocale: () => 'en' }));
 vi.mock('../../api.ts', () => ({
   api: {
-    seating: () => Promise.resolve(seen.seating),
+    seating: seen.read,
+    changeTableSharing: seen.shareTables,
     seatingNumbers: () => Promise.resolve(null),
     addSeatingTable: seen.addTable,
     addSeatingRow: seen.addRow,
@@ -123,6 +175,16 @@ vi.mock('../../offline.ts', () => {
     usePullToRefresh: () => ({}),
   };
 });
+vi.mock('expo-network', () => ({
+  getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),
+}));
+vi.mock('../../kit/serverNow.ts', () => ({
+  useServerNow: () => new Date('2026-12-12T12:00:00Z'),
+}));
+vi.mock('./ShareTables.tsx', () => ({
+  ShareTablesCard: (props: Props) => host()({ ...props, testID: 'share' }),
+  ShareTablesAsk: (props: Props) => host()({ ...props, testID: 'share.ask' }),
+}));
 vi.mock('../useOfflineAsOf.ts', () => ({
   useOfflineAsOf: (at: Date | null) => (at == null ? null : 'Offline · as of 18:42'),
 }));
@@ -140,21 +202,60 @@ vi.mock('../../layout/useLayout.ts', () => ({
   useLayout: () => ({ kind: seen.kind }),
   useAccessibilitySizes: () => false,
 }));
-vi.mock('../../layout/textSize.ts', () => ({ atAccessibilitySizes: () => false }));
+vi.mock('../../layout/textSize.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../layout/textSize.ts')>()),
+  atAccessibilitySizes: () => seen.largeText,
+}));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../keyboardWatch.ts', () => ({
   putKeysAway: seen.keysAway,
+  onceKeysDownThen: (then: () => void) => {
+    then();
+    return () => undefined;
+  },
+  scrollLaidOut: seen.scrollLaidOut,
+  keyboardTopNow: () => null,
+  settledLift: () => ({ lift: () => undefined, cancel: () => undefined }),
   useKeyboardTop: () => null,
-  useKeysCover: () => ({ cover: seen.keyboardCover, measure: () => undefined }),
+  useKeysCover: (_ref: unknown, _origin: unknown, { on }: { on: boolean }) => ({
+    cover: on ? seen.keyboardCover : 0,
+    room: on ? seen.keyboardRoom : null,
+    measure: () => undefined,
+  }),
 }));
-vi.mock('../Text.tsx', () => ({ Text: host() }));
-vi.mock('../Title.tsx', () => ({ BodyTitle: host() }));
+vi.mock('../Text.tsx', () => ({
+  Text: (props: Props) => {
+    const onLayout = props.onLayout as ((event: unknown) => void) | undefined;
+    useEffect(() => {
+      if (props.testID === 'seating.captionSizer' && seen.captionMeasured)
+        onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 141.4, height: 17.6 } } });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the view is laid out
+    }, []);
+
+    return host()(props);
+  },
+  TitleCap: createContext(null),
+}));
+vi.mock('../Title.tsx', () => ({
+  BodyTitle: host(),
+  MeasuredWords: ({ onWidth }: { onWidth: (word: string, width: number) => void }) => {
+    useEffect(() => {
+      if (seen.wordWidth > 0) onWidth('', seen.wordWidth);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the words are laid out
+    }, []);
+    return null;
+  },
+}));
 vi.mock('../topTitle.ts', () => ({ PAGE_TITLE: 30, pageTitle: {} }));
 vi.mock('../bodyEdges.ts', () => ({ bodyEdges: () => [] }));
 vi.mock('../Events.tsx', () => ({ EventsFailed: nothing }));
 vi.mock('../FrameOverlay.tsx', () => ({ OverTabs: host() }));
 vi.mock('../Screen.tsx', () => ({ Screen: host(), SETTLED_MS: 0, useWindowOrigin: () => 0 }));
-vi.mock('../screenReaderFocus.ts', () => ({ moveScreenReaderFocus: () => undefined }));
+vi.mock('../screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: () => undefined,
+  moveKeys: seen.moveKeys,
+  focusScreenReaderWithFallback: seen.focusScreenReader,
+}));
 vi.mock('../Skeleton.tsx', () => ({ Skeleton: nothing }));
 vi.mock('../TodayCover.tsx', () => ({ phoneTabBarClearance: () => 0 }));
 vi.mock('../BellButton.tsx', () => ({ PaneBell: nothing, usePaneAssistant: () => null }));
@@ -204,13 +305,20 @@ vi.mock('../SummaryRows.tsx', () => ({
       null,
       ...props.items.map((item) => createElement('div', { key: item.key }, item.row)),
     ),
-  TextAction: labelled,
+  TextAction: (props: Props) => {
+    useImperativeHandle(props.ref as Ref<unknown>, () => ({ opener: props.testID }));
+    return labelled(props);
+  },
   TurningMark: nothing,
 }));
 vi.mock('./SeatingMarks.tsx', () => ({
   CHAIR_SIDE: 24,
   TILE_SIDE: 40,
   SECTION_INK: {},
+  BareShapeTile: (props: Props) => {
+    drawn.set(`tile.${String(props.shape)}`, props);
+    return null;
+  },
   ChairMark: nothing,
   CountBadge: nothing,
   GlyphTile: nothing,
@@ -225,7 +333,10 @@ vi.mock('./SeatingPresence.tsx', () => ({
   SeatingPeopleList: nothing,
   SeatingPresence: nothing,
 }));
-vi.mock('./SeatingPrintSheet.tsx', () => ({ PrintButton: nothing, SeatingPrintSheet: nothing }));
+vi.mock('./SeatingPrintSheet.tsx', () => ({
+  PrintButton: (props: Props) => host()({ ...props, testID: 'seating.print.open' }),
+  SeatingPrintSheet: (props: Props) => host()({ testID: 'seating.print', open: props.open }),
+}));
 vi.mock('./SeatingRoomCard.tsx', () => ({ SeatingRoomCard: nothing }));
 vi.mock('./SeatingRoomSurface.tsx', () => ({
   SeatingRoomSurface: (props: Props) => {
@@ -233,13 +344,18 @@ vi.mock('./SeatingRoomSurface.tsx', () => ({
     return null;
   },
 }));
-vi.mock('./SeatingSegments.tsx', () => ({ SeatingSegments: host() }));
+vi.mock('./SeatingSegments.tsx', () => ({
+  SeatingSegments: host(),
+  SEATING_SEGMENTS_MIN_HEIGHT: 56,
+}));
 vi.mock('./SeatingTables.tsx', async (actual) => ({
   ...(await actual<typeof import('./SeatingTables.tsx')>()),
   WhoPill: nothing,
 }));
 vi.mock('./usePlanPresence.ts', () => ({
-  usePlanLive: () => undefined,
+  usePlanLive: (_id: string, following: boolean, live: typeof seen.live) => {
+    if (following) seen.live = live;
+  },
   usePlanPresence: (_id: string, _manages: boolean, live: typeof seen.live) => {
     seen.live = live;
     return { people: [], lost: false, rings: {}, tell: () => undefined };
@@ -247,11 +363,13 @@ vi.mock('./usePlanPresence.ts', () => ({
 }));
 
 const { EventSeating } = await import('./EventSeating.tsx');
+const { useTableSharing } = await import('./useTableSharing.ts');
 
 const NEEDS = 'seating.changesNeedConnection';
 const event = {
   id: 'e1',
   name: 'Wedding',
+  timeZone: 'Europe/London',
   permissions: ['seating.manage'],
 } as unknown as OrganisationEvent;
 
@@ -310,19 +428,25 @@ let box: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 
 let opens: { guestId: string; seated: boolean } | null = null;
+const told = { reload: vi.fn(() => Promise.resolve()), offerTables: vi.fn() };
+
+function Seated() {
+  const sharing = useTableSharing({ eventId: event.id, event, change: () => undefined, told });
+
+  return createElement(EventSeating, {
+    event,
+    titleRef: { current: null },
+    opens,
+    onOpened: () => undefined,
+    sharing,
+    onOffline: () => undefined,
+  });
+}
 
 const render = async () => {
   drawn.clear();
   await act(async () => {
-    root.render(
-      createElement(EventSeating, {
-        event,
-        titleRef: { current: null },
-        opens,
-        onOpened: () => undefined,
-        onOffline: () => undefined,
-      }),
-    );
+    root.render(createElement(Seated));
   });
 };
 const open = async (
@@ -346,7 +470,8 @@ const call = async (id: string, name: string, ...given: unknown[]) => {
     (drawn.get(id)?.[name] as (...args: unknown[]) => void)(...given);
   });
 };
-const shown = (id: string) => box.querySelector(`[data-testid="${id}"]`);
+const shown = <Shown extends Element = Element>(id: string) =>
+  box.querySelector<Shown>(`[data-testid="${id}"]`);
 const inkOf = (id: string) =>
   Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).color as string | undefined;
 const fillOf = (id: string) =>
@@ -360,9 +485,18 @@ const expectFieldOff = (id: string) => {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
+  seen.read.mockImplementation(() => Promise.resolve(seen.seating));
   seen.stale = null;
   seen.view = 'plan';
+  seen.platform = 'ios';
+  seen.largeText = false;
+  seen.fontScale = 1;
+  seen.widths = FITS;
+  seen.wordWidth = 0;
+  seen.captionMeasured = true;
+  seen.boxes = null;
   seen.keyboardCover = 0;
+  seen.keyboardRoom = null;
   opens = null;
   box = document.createElement('div');
   root = createRoot(box);
@@ -370,6 +504,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
+  fieldFocused(null);
   vi.unstubAllGlobals();
 });
 
@@ -394,6 +529,107 @@ describe('no plan yet on a tablet, as the demo draws it (qa3’s #163345)', () =
   });
 });
 
+describe('sharing the tables when the answer is lost (sc-209020)', () => {
+  const sharedPlan = {
+    ...plan,
+    sharing: { sharedAt: '2026-12-12T09:00:00+01:00', shareBy: null },
+  };
+  const standing = () => drawn.get('share')?.standing;
+  const lose = async () => {
+    seen.shareTables.mockRejectedValue(new TypeError('Network request failed'));
+    await call('share', 'onAsk', 'share');
+    await call('share.ask', 'onConfirm', () => Promise.resolve());
+  };
+
+  it.each(['phone', 'tabletLandscape', 'tabletPortrait'] as const)(
+    'on %s claims nothing until Check status reads what Soirely has',
+    async (kind) => {
+      await open(kind, plan);
+      await lose();
+      expect(standing()).toMatchObject({ stage: 'unsure', asking: null });
+
+      seen.read.mockRejectedValueOnce(new TypeError('Network request failed'));
+      await call('share', 'onCheck');
+      expect(standing()).toMatchObject({ stage: 'unsure', missed: 1 });
+
+      seen.seating = seatingOf(sharedPlan);
+      await call('share', 'onCheck');
+      expect(standing()).toMatchObject({ stage: 'known', said: 'shared' });
+      expect(drawn.get('share')?.sharedOn).toBe('2026-12-12');
+      expect(seen.shareTables).toHaveBeenCalledOnce();
+      expect(told.offerTables).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not take a read that was out before the answer was lost for the check', async () => {
+    await open('phone', plan);
+    let answer = (_: Seating) => undefined as void;
+    seen.read.mockReturnValueOnce(
+      new Promise<Seating>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await act(async () => seen.live?.heard({ kind: 'reread' }));
+    await lose();
+    await act(async () => answer(seatingOf(plan)));
+
+    expect(standing()).toMatchObject({ stage: 'unsure' });
+  });
+
+  it('shows a change made on the web when the plan is read again', async () => {
+    await open('phone', plan);
+    expect(drawn.get('share')?.sharedOn).toBeNull();
+    seen.seating = seatingOf(sharedPlan);
+    await act(async () => seen.live?.heard({ kind: 'reread' }));
+
+    expect(drawn.get('share')?.sharedOn).toBe('2026-12-12');
+  });
+
+  it('has no sharing controls without a plan', async () => {
+    await open('phone', null);
+
+    expect(shown('share')).toBeNull();
+  });
+
+  const hear = (one: typeof plan | null) =>
+    act(async () => seen.live?.heard({ kind: 'seating', seating: seatingOf(one) }));
+
+  it('closes the question when the plan goes, and a new plan does not ask it again', async () => {
+    await open('phone', plan);
+    await call('share', 'onAsk', 'share');
+    expect(standing()).toMatchObject({ asking: 'share' });
+
+    await hear(null);
+    expect(shown('share')).toBeNull();
+    await hear({ ...plan, id: 'p2' });
+
+    expect(standing()).toMatchObject({ stage: 'known', asking: null });
+  });
+
+  it.each(['before', 'after'] as const)(
+    'closes the question when the plan is found gone %s its send is answered 404',
+    async (when) => {
+      await open('phone', plan);
+      let refuse = (_: Error) => undefined as void;
+      seen.shareTables.mockReturnValue(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+      );
+      await call('share', 'onAsk', 'share');
+      await call('share.ask', 'onConfirm', () => Promise.resolve());
+      expect(standing()).toMatchObject({ stage: 'sending' });
+      seen.seating = seatingOf(null);
+      if (when === 'before') await hear(null);
+      await act(async () => refuse(new ApiError({ type: 'about:blank', title: '', status: 404 })));
+      expect(shown('share')).toBeNull();
+      await hear({ ...plan, id: 'p2' });
+
+      expect(standing()).toMatchObject({ stage: 'known', asking: null });
+    },
+  );
+});
+
 describe('a member who cannot manage seating, on a tablet (#168042)', () => {
   afterEach(() => {
     event.permissions = ['seating.manage'];
@@ -410,6 +646,589 @@ describe('a member who cannot manage seating, on a tablet (#168042)', () => {
     event.permissions = [];
     await open(kind, one);
     expect(lines()).toBe(count);
+  });
+});
+
+describe('Sections in Arrange on a tablet (sc-206763)', () => {
+  const kinds = ['tabletLandscape', 'tabletPortrait'] as const;
+  const none = { tables: 0, rows: 0, singleSeats: 0, seats: 0 };
+  const manageAgain = () => {
+    event.permissions = ['seating.manage'];
+  };
+
+  afterEach(manageAgain);
+
+  it.each(kinds)('%s: only Edit opens a section, and No section has none', async (kind) => {
+    await open(kind, plan);
+    expect(drawn.get('seating.section.s1')?.onPress).toBeUndefined();
+    expect(shown('seating.section.none')).not.toBeNull();
+    expect(shown('seating.section.none.edit')).toBeNull();
+
+    const edit = drawn.get('seating.section.s1.edit');
+    expect(edit).toMatchObject({
+      label: 'seating.edit',
+      accessibilityLabel: 'seating.editNamed Stage side',
+      hit: 48,
+    });
+    await call('seating.section.s1.edit', 'onPress');
+    expect(drawn.get('seating.field.section')?.value).toBe('Stage side');
+  });
+
+  it('leaves No section out once everything has one', async () => {
+    await open('tabletLandscape', { ...plan, withoutSection: none });
+    expect(shown('seating.section.s1')).not.toBeNull();
+    expect(shown('seating.section.none')).toBeNull();
+    expect(box.textContent).not.toContain('seating.noSectionsseating');
+  });
+
+  it.each(['tables', 'rows', 'singleSeats'] as const)(
+    'shows No section for %s alone, with no named section',
+    async (alone) => {
+      await open('tabletLandscape', {
+        ...plan,
+        sections: [],
+        withoutSection: { ...none, [alone]: 1, seats: 1 },
+      });
+      expect(shown('seating.section.none')).not.toBeNull();
+      expect(box.textContent).not.toContain('seating.noSectionsseating');
+    },
+  );
+
+  it('says there are none only with no named section and nothing unassigned', async () => {
+    await open('tabletLandscape', { ...plan, sections: [], withoutSection: none });
+    expect(shown('seating.section.none')).toBeNull();
+    expect(box.textContent).toContain('seating.noSectionsseating');
+  });
+
+  it.each(kinds)(
+    '%s: someone who cannot manage seating reads them, with no way in',
+    async (kind) => {
+      event.permissions = [];
+      await open(kind, plan);
+      await call('seating.tab', 'onPick', 'arrange');
+
+      expect(shown('seating.section.s1')).not.toBeNull();
+      expect(shown('seating.section.none')).not.toBeNull();
+      for (const id of ['section.s1.edit', 'addSection', 'roomSettings'])
+        expect(shown(`seating.${id}`)).toBeNull();
+      expect(box.textContent).not.toContain('seating.snap');
+    },
+  );
+});
+
+describe('the views and Print at the accessibility text sizes on a tablet (sc-203931)', () => {
+  const styleOf = (id: string) =>
+    Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)) as Record<string, unknown>;
+  const controls = ['seating.view', 'seating.print.open'];
+
+  it.each(['tabletLandscape', 'tabletPortrait'] as const)(
+    'a %s holds both in a wrapping strip above a 560 drawing, in every view',
+    async (kind) => {
+      seen.largeText = true;
+      await open(kind, plan);
+      for (const view of ['plan', 'tables', 'list']) {
+        await call('seating.view', 'onPick', view);
+        for (const id of controls) {
+          expect(shown('seating.strip')?.contains(shown(id))).toBe(true);
+          expect(shown('seating.drawing')?.contains(shown(id))).toBe(false);
+        }
+      }
+      expect(styleOf('seating.strip')).toMatchObject({ flexWrap: 'wrap', gap: tokens.spaceSm });
+      expect(styleOf('seating.drawing').height).toBe(560);
+      expect(drawn.get('seating.tables')?.contentContainerStyle).toContainEqual({
+        paddingTop: tokens.spaceXl,
+      });
+    },
+  );
+
+  it.each([
+    ['tabletLandscape', 'seating.roomScroll'],
+    ['tabletPortrait', 'seating.pageScroll'],
+  ] as const)(
+    'a %s keeps its page still only while a finger is on the plan',
+    async (kind, page) => {
+      seen.largeText = true;
+      await open(kind, plan);
+      const hold = async (held: boolean) =>
+        act(async () => (drawn.get('room')?.onHold as (held: boolean) => void)(held));
+      expect(drawn.get(page)?.scrollEnabled).toBe(true);
+      await hold(true);
+      expect(drawn.get(page)?.scrollEnabled).toBe(false);
+      await hold(false);
+      expect(drawn.get(page)?.scrollEnabled).toBe(true);
+    },
+  );
+
+  it('Print in the strip opens the print sheet', async () => {
+    seen.largeText = true;
+    await open('tabletLandscape', plan);
+    expect(drawn.get('seating.print')?.open).toBe(false);
+    await call('seating.print.open', 'onPress');
+    expect(drawn.get('seating.print')?.open).toBe(true);
+  });
+
+  it('nothing at the drawing’s top is left for the room’s name to clear', async () => {
+    seen.largeText = true;
+    await open('tabletLandscape', plan);
+    expect(drawn.get('room')?.caption).toBeNull();
+    expect(drawn.get('room')?.view).toEqual(fitRoom({ w: 800, h: 600 }, plan, PAD_FRAME));
+  });
+
+  it('below those sizes both float over the room, which does not scroll', async () => {
+    await open('tabletLandscape', plan);
+    expect(shown('seating.strip')).toBeNull();
+    expect(shown('seating.roomScroll')).toBeNull();
+    for (const id of controls) {
+      expect(shown('seating.roomArea')?.contains(shown(id))).toBe(true);
+      expect(shown(id)?.parentElement?.style.position).toBe('absolute');
+    }
+  });
+});
+
+describe('the room’s name and dimensions beside Print (sc-208108)', () => {
+  const laid = (id: string, x: number, width: number, height: number) =>
+    call(id, 'onLayout', { nativeEvent: { layout: { x, y: 0, width, height } } });
+  const viewDrawn = () => drawn.get('room')?.view as RoomView;
+  const captionDrawn = () => drawn.get('room')?.caption as { row: unknown };
+  const measured = async (print: number) => {
+    await open('tabletLandscape', plan);
+    await laid('seating.viewsBox', 16, 270, 56);
+    await laid('seating.printBox', print, 90, 48);
+    await laid('seating.captionSizer', 0, 141.4, 17.6);
+  };
+
+  it('takes a row of its own, and the opening view makes room for it', async () => {
+    await open('tabletLandscape', plan);
+    const before = viewDrawn();
+    await laid('seating.viewsBox', 16, 270, 56);
+    await laid('seating.printBox', 313, 90, 48);
+    await laid('seating.captionSizer', 0, 141.4, 17.6);
+    expect(captionDrawn().row).toEqual({ w: 142, h: 18 });
+    expect(viewDrawn()).toEqual(fitRoom({ w: 800, h: 600 }, plan, padFor(18)));
+    expect(viewDrawn()).not.toEqual(before);
+  });
+
+  it('is measured before the room is first drawn, so the room opens at one size', async () => {
+    seen.captionMeasured = false;
+    drawn.delete('room');
+    await open('tabletLandscape', plan);
+    await laid('seating.viewsBox', 16, 270, 56);
+    await laid('seating.printBox', 313, 90, 48);
+    expect(drawn.has('room')).toBe(false);
+    await laid('seating.captionSizer', 0, 141.4, 17.6);
+    expect(viewDrawn()).toEqual(fitRoom({ w: 800, h: 600 }, plan, padFor(18)));
+  });
+
+  it('stays between the tools where it fits there whole', async () => {
+    await measured(617);
+    expect(captionDrawn().row).toBeNull();
+    expect(viewDrawn()).toEqual(fitRoom({ w: 800, h: 600 }, plan));
+  });
+
+  it('leaves a plan the planner has moved where it is', async () => {
+    await measured(617);
+    const moved = { s: 0.3, ox: -40, oy: 12 };
+    const { onView } = drawn.get('room')?.touch as { onView: (view: RoomView) => void };
+    await act(async () => onView(moved));
+    await laid('seating.printBox', 313, 90, 48);
+    expect(captionDrawn().row).not.toBeNull();
+    expect(viewDrawn()).toEqual(moved);
+    await call('seating.fit', 'onPress');
+    expect(viewDrawn()).toEqual(fitRoom({ w: 800, h: 600 }, plan, padFor(18)));
+  });
+
+  it('is not measured where the strip leaves nothing over the drawing', async () => {
+    seen.largeText = true;
+    await open('tabletLandscape', plan);
+    expect(shown('seating.captionSizer')).toBeNull();
+    expect(captionDrawn()).toBeNull();
+  });
+});
+
+describe('the strip where the views and Print do not fit side by side (sc-204115)', () => {
+  const controls = ['seating.view', 'seating.print.open'];
+
+  it.each(['tabletLandscape', 'tabletPortrait'] as const)(
+    'a %s below the accessibility sizes moves both into it, in every view',
+    async (kind) => {
+      seen.widths = TOO_WIDE;
+      await open(kind, plan);
+      for (const view of ['plan', 'tables', 'list']) {
+        await call('seating.view', 'onPick', view);
+        for (const id of controls) expect(shown('seating.strip')?.contains(shown(id))).toBe(true);
+      }
+      expect(drawn.get('room')?.caption).toBeNull();
+    },
+  );
+
+  it.each([
+    ['the views', 'seating.viewsBox', TOO_WIDE],
+    ['Print', 'seating.printBox', PRINT_TOO_WIDE],
+  ] as const)(
+    'brings both back over the room once a new language or size makes %s fit',
+    async (_, box, widths) => {
+      seen.widths = widths;
+      await open('tabletLandscape', plan);
+      expect(shown('seating.strip')).not.toBeNull();
+      seen.widths = FITS;
+      await call(box, 'onLayout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: FITS[box], height: 56 } },
+      });
+      expect(shown('seating.strip')).toBeNull();
+      for (const id of controls) expect(shown('seating.roomArea')?.contains(shown(id))).toBe(true);
+    },
+  );
+
+  it('comes in when the room itself narrows', async () => {
+    await open('tabletLandscape', plan);
+    expect(shown('seating.strip')).toBeNull();
+    await call('seating.roomArea', 'onLayout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 429, height: 600 } },
+    });
+    expect(shown('seating.strip')).not.toBeNull();
+  });
+
+  it.each([
+    ['large text', true, FITS],
+    ['controls too wide', false, TOO_WIDE],
+  ] as const)(
+    'on its side stays pinned over the scrolling room with %s',
+    async (_, large, widths) => {
+      seen.largeText = large;
+      seen.widths = widths;
+      await open('tabletLandscape', plan);
+      for (const view of ['plan', 'tables', 'list']) {
+        await call('seating.view', 'onPick', view);
+        expect(drawn.get('seating.roomScroll')?.stickyHeaderIndices).toEqual([0]);
+        const [first, ...rest] = shown('seating.roomScroll')?.children ?? [];
+        expect(first?.contains(shown('seating.strip'))).toBe(true);
+        expect(rest).toEqual([
+          shown('seating.shareBox'),
+          ...(view === 'plan' ? [shown('seating.roomCaption')] : []),
+          shown('seating.drawing'),
+        ]);
+      }
+    },
+  );
+
+  it('upright scrolls away with the page', async () => {
+    seen.widths = TOO_WIDE;
+    await open('tabletPortrait', plan);
+    expect(shown('seating.pageScroll')?.contains(shown('seating.strip'))).toBe(true);
+    expect(drawn.get('seating.pageScroll')?.stickyHeaderIndices).toBeUndefined();
+  });
+});
+
+describe('the caption and the message bar in the room’s column under the strip (sc-212719)', () => {
+  const waitingGuest = {
+    id: 'g1',
+    fullName: 'g1',
+    leadId: null,
+    position: 0,
+    reply: 'coming' as const,
+    groupId: null,
+    groupName: null,
+    seat: null,
+  };
+  const place = async () => {
+    await call('seating.addTable', 'onPress');
+    await call('seating.add.cocktail', 'onPress');
+  };
+  const drawingOnwards = () => {
+    const parts = [...(shown('seating.drawing')?.parentElement?.children ?? [])];
+
+    return parts.slice(parts.findIndex((one) => one.contains(shown('seating.strip'))) + 1);
+  };
+
+  it.each([
+    ['tabletLandscape', 'large text', true, FITS],
+    ['tabletPortrait', 'large text', true, FITS],
+    ['tabletLandscape', 'controls too wide', false, TOO_WIDE],
+    ['tabletPortrait', 'controls too wide', false, TOO_WIDE],
+  ] as const)(
+    'a %s with %s goes caption, bar, drawing, before, during and after placing',
+    async (kind, _, large, widths) => {
+      seen.largeText = large;
+      seen.widths = widths;
+      await open(kind, plan);
+      const share = kind === 'tabletLandscape' ? [shown('seating.shareBox')] : [];
+      const still = [...share, shown('seating.roomCaption'), shown('seating.drawing')];
+      expect(shown('seating.roomCaption')).not.toBeNull();
+      expect(drawingOnwards()).toEqual(still);
+      await place();
+      expect(shown('seating.stripBar')?.contains(shown('seating.placing'))).toBe(true);
+      expect(drawingOnwards()).toEqual([
+        ...share,
+        shown('seating.roomCaption'),
+        shown('seating.stripBar'),
+        shown('seating.drawing'),
+      ]);
+      await call('seating.stopPlacing', 'onPress');
+      expect(shown('seating.placing')).toBeNull();
+      expect(drawingOnwards()).toEqual(still);
+    },
+  );
+
+  it('keeps the bar over the room, and the caption in the drawing, while the controls float', async () => {
+    await open('tabletLandscape', plan);
+    await place();
+    expect(shown('seating.stripBar')).toBeNull();
+    expect(shown('seating.placing')?.parentElement?.style).toMatchObject({
+      position: 'absolute',
+      top: '76px',
+    });
+    expect(shown('seating.roomCaption')).toBeNull();
+    expect(drawn.get('room')?.caption).not.toBeNull();
+  });
+
+  it.each([
+    ['the strip', true],
+    ['floating controls', false],
+  ])('starts the placing bar with an icon screen readers skip, with %s', async (_, large) => {
+    seen.largeText = large;
+    await open('tabletLandscape', plan);
+    await place();
+    expect(shown('seating.placing')?.firstElementChild).toBe(shown('seating.placing.mark'));
+    expect(drawn.get('seating.placing.mark')).toMatchObject({
+      accessibilityElementsHidden: true,
+      importantForAccessibility: 'no-hide-descendants',
+    });
+  });
+
+  it.each([
+    ['the strip', true],
+    ['floating controls', false],
+  ])('gives the instruction its own stop, before the actions, with %s', async (_, large) => {
+    seen.largeText = large;
+    await open('tabletLandscape', plan);
+    await place();
+    const words = shown('seating.placing.words');
+    expect(drawn.get('seating.placing.words')).toMatchObject({
+      accessible: true,
+      accessibilityLabel: words?.textContent,
+    });
+    expect(words?.textContent).not.toBe('');
+    expect(words?.nextElementSibling).toBe(shown('seating.placing.actions'));
+  });
+
+  it.each([
+    ['the strip', true],
+    ['floating controls', false],
+  ])('gives a message its own stop, before its action, with %s', async (_, large) => {
+    seen.largeText = large;
+    await open('tabletLandscape', { ...plan, guests: [waitingGuest] });
+    await call('seating.tab', 'onPick', 'seat');
+    await call('seating.party.g1', 'onPress');
+    const words = shown('seating.bar.words');
+    expect(drawn.get('seating.bar.words')).toMatchObject({
+      accessible: true,
+      accessibilityLabel: words?.textContent,
+    });
+    expect(words?.textContent).not.toBe('');
+    expect(words?.nextElementSibling).toBe(shown('seating.bar.cancel'));
+  });
+});
+
+describe('the sharing card under the pinned strip on a tablet on its side (sc-209795)', () => {
+  const CARD = 600;
+  const waiting = ['g1', 'g2'].map((id) => ({
+    id,
+    fullName: id,
+    leadId: null,
+    position: 0,
+    reply: 'coming' as const,
+    groupId: null,
+    groupName: null,
+    seat: null,
+  }));
+  const seats: SeatingPlan = { ...plan, guests: waiting };
+  const passed = ['seating.roomScroll', CARD];
+  const pick = (id: string) => call(`seating.party.${id}`, 'onPress');
+
+  beforeEach(() => {
+    seen.widths = TOO_WIDE;
+  });
+
+  it.each(['plan', 'tables', 'list'])(
+    'scrolls as the phone’s card with the room on %s',
+    async (view) => {
+      seen.view = view;
+      await open('tabletLandscape', seats);
+      expect(drawn.get('share')?.place).toBe('phone');
+      expect(box.querySelectorAll('[data-testid="share"]')).toHaveLength(1);
+      expect(shown('seating.shareBox')?.contains(shown('share'))).toBe(true);
+      expect(shown('seating.strip')?.contains(shown('share'))).toBe(false);
+      expect(seen.scrolled).not.toHaveBeenCalled();
+    },
+  );
+
+  it('stays the band above the room while the views and Print float over it', async () => {
+    seen.widths = FITS;
+    await open('tabletLandscape', seats);
+    expect(drawn.get('share')?.place).toBe('side');
+    expect(shown('seating.roomArea')?.contains(shown('share'))).toBe(false);
+    await call('seating.tab', 'onPick', 'seat');
+    await pick('g1');
+    expect(seen.scrolled).not.toHaveBeenCalled();
+  });
+
+  it('is passed at each guest picked, and not when the pick is cancelled', async () => {
+    await open('tabletLandscape', seats);
+    await call('seating.tab', 'onPick', 'seat');
+    await call('seating.view', 'onPick', 'list');
+    await pick('g1');
+    expect(seen.scrolled.mock.calls).toEqual([passed]);
+    expect(seen.scrollTo).toHaveBeenLastCalledWith({ y: CARD, animated: false });
+    await pick('g2');
+    expect(seen.scrolled.mock.calls).toEqual([passed, passed]);
+    await call('seating.bar.cancel', 'onPress');
+    expect(seen.scrolled).toHaveBeenCalledTimes(2);
+  });
+
+  it('is passed when a table starts to be placed', async () => {
+    await open('tabletLandscape', seats);
+    await call('seating.addTable', 'onPress');
+    expect(seen.scrolled).not.toHaveBeenCalled();
+    await call('seating.add.round', 'onPress');
+    expect(seen.scrolled.mock.calls).toEqual([passed]);
+  });
+
+  it('is passed on opening with a guest already picked from their Seat card', async () => {
+    opens = { guestId: 'g1', seated: false };
+    seen.view = 'list';
+    await open('tabletLandscape', seats);
+    expect(seen.scrolled.mock.calls).toEqual([passed]);
+  });
+
+  it('leaves no space without a plan', async () => {
+    await open('tabletLandscape', null);
+    expect(shown('seating.shareBox')).toBeNull();
+  });
+});
+
+describe('Arrange, Snap to grid and Add table at large text on a tablet (sc-205642)', () => {
+  const kinds = ['tabletLandscape', 'tabletPortrait'] as const;
+  const foot = ['seating.addTable', 'seating.addRow', 'seating.addSeat', 'seating.zoomIn'];
+  const styled = (id: string) =>
+    Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)) as Record<string, unknown>;
+
+  it.each(kinds)(
+    'a %s puts Add and the zoom under the 560 drawing, in a wrapping row',
+    async (kind) => {
+      seen.largeText = true;
+      await open(kind, plan);
+      await call('seating.tab', 'onPick', 'arrange');
+      for (const id of foot) {
+        expect(shown('seating.foot')?.contains(shown(id))).toBe(true);
+        expect(shown('seating.plan')?.contains(shown(id))).toBe(false);
+      }
+      expect(styled('seating.foot').flexWrap).toBe('wrap');
+      expect(styled('seating.plan').height).toBe(560);
+      expect(shown('seating.plan')?.nextElementSibling).toBe(shown('seating.foot'));
+      expect(styled('seating.drawing').height).toBeUndefined();
+    },
+  );
+
+  it.each(kinds)(
+    'a %s opens Add table’s menu over the drawing, and a shape closes it',
+    async (kind) => {
+      seen.largeText = true;
+      await open(kind, plan);
+      await call('seating.addTable', 'onPress');
+      for (const shape of ['round', 'rectangular', 'head', 'cocktail'])
+        expect(shown('seating.plan')?.contains(shown(`seating.add.${shape}`))).toBe(true);
+      await call('seating.add.round', 'onPress');
+      expect(shown('seating.add.round')).toBeNull();
+      expect(shown('seating.placing')).not.toBeNull();
+      expect(shown('seating.foot')?.contains(shown('seating.another'))).toBe(true);
+    },
+  );
+
+  it('upright keeps 14 between the drawing card and Arrange and Seat', async () => {
+    seen.largeText = true;
+    await open('tabletPortrait', plan);
+    const content = Object.assign(
+      {},
+      ...[drawn.get('seating.pageScroll')?.contentContainerStyle].flat(3),
+    ) as Record<string, unknown>;
+
+    expect(content.gap).toBe(14);
+    expect(shown('seating.roomArea')?.nextElementSibling?.contains(shown('seating.tab'))).toBe(
+      true,
+    );
+  });
+
+  it('keeps the placing words 160 wide, with both actions together after them', async () => {
+    seen.largeText = true;
+    await open('tabletLandscape', plan);
+    await call('seating.addTable', 'onPress');
+    await call('seating.add.cocktail', 'onPress');
+    const actions = shown('seating.placing.actions');
+
+    expect(styled('seating.placing').flexWrap).toBe('wrap');
+    expect(styled('seating.placing.actions')).toMatchObject({
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+    });
+    expect((actions?.previousElementSibling as HTMLElement).style.minWidth).toBe('160px');
+    expect([...(actions?.children ?? [])]).toEqual([
+      shown('seating.placeCentre'),
+      shown('seating.stopPlacing'),
+    ]);
+  });
+
+  it('keeps both inside the drawing below those sizes', async () => {
+    await open('tabletLandscape', plan);
+    expect(shown('seating.foot')).toBeNull();
+    for (const id of foot) expect(shown('seating.plan')?.contains(shown(id))).toBe(true);
+    await call('seating.addTable', 'onPress');
+    expect(shown('seating.plan')?.contains(shown('seating.add.round'))).toBe(true);
+  });
+
+  it.each([
+    [false, undefined],
+    [true, '100%'],
+  ])('at large text %s, caps the menu’s 380 at %s', async (largeText, cap) => {
+    seen.largeText = largeText;
+    await open('tabletLandscape', plan);
+    await call('seating.addTable', 'onPress');
+    expect(styled('seating.addMenu').width).toBe(380);
+    expect(styled('seating.addMenu').maxWidth).toBe(cap);
+  });
+
+  it('leads each line of the menu with its shape on a 36 tile, as the demo does', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.addTable', 'onPress');
+    for (const shape of ['round', 'rectangular', 'head', 'cocktail'])
+      expect(drawn.get(`tile.${shape}`)?.side).toBe(36);
+  });
+
+  it('closes the menu when the connection drops, and leaves it closed once back', async () => {
+    seen.largeText = true;
+    await open('tabletLandscape', plan);
+    await call('seating.addTable', 'onPress');
+    await drop();
+    expect(shown('seating.add.round')).toBeNull();
+    seen.stale = null;
+    await render();
+    expect(shown('seating.add.round')).toBeNull();
+  });
+
+  it.each([
+    [60, false],
+    [500, true],
+  ])('with words %i wide, stacks Arrange over Seat: %s', async (wordWidth, stacked) => {
+    seen.wordWidth = wordWidth;
+    await open('tabletLandscape', plan);
+    expect(drawn.get('seating.tab')?.stacked).toBe(stacked);
+  });
+
+  it('Snap to grid still turns off and on', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.tab', 'onPick', 'arrange');
+    const was = drawn.get('seating.snap')?.on;
+    await call('seating.snap', 'onChange', was !== true);
+    expect(drawn.get('seating.snap')?.on).toBe(was !== true);
   });
 });
 
@@ -452,6 +1271,85 @@ describe('no plan yet, offline (#154700)', () => {
 describe('Add a section on a tablet (sc-184323)', () => {
   const checked = (colour: string) =>
     (drawn.get(`seating.colour.${colour}`)?.accessibilityState as { checked: boolean }).checked;
+
+  it('makes room for Name on Android without remounting the draft or docking its actions', async () => {
+    seen.platform = 'android';
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+    const name = shown('seating.field.section');
+    expect(name).not.toBeNull();
+    const panel = shown('seating.sidePanel');
+    const header = Array.from(box.querySelectorAll('div')).find(
+      (view) => view.textContent === 'eventNav.seating',
+    )?.parentElement;
+    expect(header).toBeDefined();
+    const frame = header?.parentElement;
+    const field = {
+      measureInWindow: (measure: (x: number, y: number, w: number, h: number) => void) =>
+        measure(0, 0, 300, fieldHeight),
+    } as ViewInstance;
+    let fieldHeight = 105;
+    fieldFocused(field);
+    await call('seating.field.section', 'onChangeText', 'Window side');
+    await call('seating.colour.teal', 'onPress');
+
+    seen.keyboardRoom = 190;
+    seen.keyboardCover = 210;
+    await render();
+    expect(frame?.style.paddingBottom).toBe('210px');
+    expect(header?.style.display).toBe('');
+
+    seen.keyboardRoom = 155;
+    await render();
+    expect(header?.style.display).toBe('none');
+    expect(shown('seating.field.section')).toBe(name);
+
+    seen.keyboardRoom = 190;
+    await render();
+    fieldHeight = 130;
+    await act(() => fieldReshaped(field));
+    expect(header?.style.display).toBe('none');
+    expect(shown('seating.field.section')).toBe(name);
+    expect(panel?.contains(shown('seating.section.add'))).toBe(true);
+    expect(shown('seating.section.dock')).toBeNull();
+
+    fieldHeight = 105;
+    await act(() => fieldReshaped(field));
+    expect(header?.style.display).toBe('');
+
+    seen.keyboardRoom = null;
+    seen.keyboardCover = 0;
+    await render();
+    expect(frame?.style.paddingBottom).toBe('');
+    expect(header?.style.display).toBe('');
+    expect(shown('seating.field.section')).toBe(name);
+    expect(drawn.get('seating.field.section')?.value).toBe('Window side');
+    expect(checked('teal')).toBe(true);
+  });
+
+  it('returns focus to Add a section on Android once the form closes, in the same panel', async () => {
+    seen.platform = 'android';
+    await open('tabletLandscape', plan);
+    const panel = shown('seating.sidePanel');
+    await call('seating.addSection', 'onPress');
+    expect(shown('seating.sidePanel')).toBe(panel);
+    seen.moveKeys.mockClear();
+    seen.focusScreenReader.mockClear();
+
+    await call('seating.section.close', 'onPress');
+
+    expect(shown('seating.sidePanel')).toBe(panel);
+    const opener = { opener: 'seating.addSection' };
+    expect(seen.moveKeys).toHaveBeenCalledExactlyOnceWith(opener);
+    expect(seen.focusScreenReader).toHaveBeenCalledExactlyOnceWith(opener, expect.any(Function));
+  });
+
+  it('reports the Android panel’s height to what waits for the keys to go', async () => {
+    seen.platform = 'android';
+    await open('tabletLandscape', plan);
+    await call('seating.sidePanel', 'onLayout', { nativeEvent: { layout: { height: 430 } } });
+    expect(seen.scrollLaidOut).toHaveBeenLastCalledWith(expect.anything(), 430);
+  });
 
   it('keeps Name mounted while Colour scrolls and the actions dock above the keys', async () => {
     await open('tabletLandscape', plan);
@@ -501,6 +1399,41 @@ describe('Add a section on a tablet (sc-184323)', () => {
     expect(shown('seating.section.dock')).toBeNull();
     for (const action of actions) {
       expect(shown('seating.sidePanel')?.contains(shown(action))).toBe(true);
+    }
+  });
+
+  const nameProps = (colour: string) => {
+    const children = drawn.get(`seating.colour.${colour}`)?.children as unknown as {
+      props: Props;
+    }[];
+    return children[2]?.props;
+  };
+
+  it('gives each colour a full-width row with no line limit or fit above the default text size (sc-203932)', async () => {
+    seen.fontScale = 2;
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+
+    for (const colour of SECTION_COLOURS) {
+      expect(shown<HTMLElement>(`seating.colour.${colour}`)?.style.width).toBe('100%');
+      expect(nameProps(colour)?.children).toBe(`seating.colours.${colour}`);
+      expect(nameProps(colour)).not.toHaveProperty('numberOfLines');
+      expect(nameProps(colour)).not.toHaveProperty('adjustsFontSizeToFit');
+      expect(nameProps(colour)).not.toHaveProperty('minimumFontScale');
+    }
+  });
+
+  it('keeps two fitted columns at the default text size (sc-203932)', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+
+    for (const colour of SECTION_COLOURS) {
+      expect(shown<HTMLElement>(`seating.colour.${colour}`)?.style.width).toBe('46%');
+      expect(nameProps(colour)).toMatchObject({
+        numberOfLines: 1,
+        adjustsFontSizeToFit: true,
+        minimumFontScale: 0.75,
+      });
     }
   });
 
@@ -556,6 +1489,75 @@ describe('Add a section on a tablet (sc-184323)', () => {
   });
 });
 
+describe('Edit section on a tablet (sc-209767)', () => {
+  const edit = async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.section.s1.edit', 'onPress');
+  };
+
+  it('opens under the section’s name, and Close saves what Name still holds', async () => {
+    await edit();
+    expect(shown('seating.back')).toBeNull();
+    expect(drawn.get('seating.field.section')?.value).toBe('Stage side');
+    await call('seating.field.section', 'onChangeText', 'Terrasse');
+    await call('seating.section.close', 'onPress');
+
+    expect(seen.changeSection).toHaveBeenCalledExactlyOnceWith('e1', 's1', { name: 'Terrasse' }, 1);
+    expect(shown('seating.field.section')).toBeNull();
+    expect(shown('seating.section.s1')).not.toBeNull();
+  });
+
+  it('stays once on a blank name, refused in sight, then keeps the saved one', async () => {
+    await edit();
+    await call('seating.field.section', 'onChangeText', '');
+    await call('seating.section.close', 'onPress');
+    expect(drawn.get('seating.field.section')).toMatchObject({ value: '', wrong: true });
+
+    await call('seating.section.close', 'onPress');
+    expect(shown('seating.field.section')).toBeNull();
+    expect(seen.changeSection).not.toHaveBeenCalled();
+  });
+
+  it('stays on Arrange once for a refused name on a tap on Seat', async () => {
+    await edit();
+    await call('seating.field.section', 'onChangeText', ' ');
+    await call('seating.tab', 'onPick', 'seat');
+    expect(shown('seating.field.section')).not.toBeNull();
+
+    await call('seating.tab', 'onPick', 'seat');
+    expect(shown('seating.field.section')).toBeNull();
+    expect(drawn.get('seating.tab')?.on).toBe('seat');
+  });
+
+  it.each(['tabletLandscape', 'tabletPortrait'] as const)(
+    'opens at the form’s top on %s',
+    async (kind) => {
+      seen.platform = 'android';
+      await open(kind, plan);
+      const before = shown('seating.addSection')?.closest('[data-testid="seating.sidePanel"]');
+      seen.scrollTo.mockClear();
+      await call('seating.section.s1.edit', 'onPress');
+
+      if (kind === 'tabletLandscape') expect(shown('seating.sidePanel')).not.toBe(before);
+      else expect(seen.scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
+    },
+  );
+});
+
+describe('a section’s row on a tablet (sc-209767)', () => {
+  it.each([
+    [100, true],
+    [900, false],
+  ])('puts a word %i wide with Edit in its row: %s', async (width, beside) => {
+    seen.wordWidth = width;
+    await open('tabletLandscape', plan);
+    const row = shown('seating.section.s1');
+
+    expect(shown('seating.section.s1.edit')).not.toBeNull();
+    expect(row?.contains(shown('seating.section.s1.edit'))).toBe(beside);
+  });
+});
+
 describe('a form open on a tablet as the connection drops (#154690)', () => {
   it('Add a section keeps what was typed, goes off, and is live again back online', async () => {
     await open('tabletLandscape', plan);
@@ -599,7 +1601,7 @@ describe('a form open on a tablet as the connection drops (#154690)', () => {
 
   it('a section’s edit goes off, its Delete question keeping only Keep', async () => {
     await open('tabletLandscape', plan);
-    await call('seating.section.s1', 'onPress');
+    await call('seating.section.s1.edit', 'onPress');
     await call('seating.section.delete', 'onPress');
     expect(shown('seating.ask.confirm')).not.toBeNull();
     expect(drawn.get(`seating.colour.${SECTION_COLOURS[0]}`)?.accessibilityState).toEqual({
@@ -625,7 +1627,7 @@ describe('a form open on a tablet as the connection drops (#154690)', () => {
 
   it('a section’s typed name is not sent on leaving it offline, and is once back', async () => {
     await open('tabletLandscape', plan);
-    await call('seating.section.s1', 'onPress');
+    await call('seating.section.s1.edit', 'onPress');
     await call('seating.field.section', 'onChangeText', 'Window side');
 
     await drop();
@@ -754,7 +1756,7 @@ describe('a seating question open as the connection drops', () => {
       guest('g2', 'Amaka', { kind: 'table', id: 't2', seat: 1 }),
     ],
   };
-  const openPicking = async (kind: 'phone' | 'tabletLandscape') => {
+  const openPicking = async (kind: 'phone' | 'tabletLandscape' | 'tabletPortrait') => {
     opens = { guestId: 'g1', seated: false };
     await open(kind, peopled);
   };
@@ -837,6 +1839,50 @@ describe('a seating question open as the connection drops', () => {
     },
   );
 
+  it.each([
+    ['tabletLandscape', 'seating.roomScroll'],
+    ['tabletPortrait', 'seating.pageScroll'],
+  ] as const)(
+    'a %s at large text scrolls its column to what a List row opens below the screen (sc-203931)',
+    async (kind, column) => {
+      seen.largeText = true;
+      await openPicking(kind);
+      await call('seating.view', 'onPick', 'list');
+      seen.boxes = {
+        [column]: { y: 100, height: 449 },
+        'seating.shareBox': { y: kind === 'tabletLandscape' ? 90 + STRIP : 90, height: 200 },
+        'seating.roomArea': { y: 290, height: 700 },
+        'seating.drawing': { y: 290 + STRIP, height: 560 },
+        'seating.listPane': { y: 230, height: 560 },
+        line: { y: 556, height: 44 },
+        'seating.list.short.t1': { y: 600, height: 80 },
+      };
+      seen.scrolled.mockClear();
+      await call('seating.act.t1', 'onPress');
+      expect(shown('seating.list.short.t1')).not.toBeNull();
+      await act(async () => new Promise((done) => requestAnimationFrame(() => done(undefined))));
+      expect(seen.scrolled.mock.calls).toEqual([[column, 10 + 600 + 80 + tokens.spaceMd - 549]]);
+    },
+  );
+
+  it('never scrolls the List row tapped under the pinned strip (sc-204115)', async () => {
+    seen.largeText = true;
+    await openPicking('tabletLandscape');
+    await call('seating.view', 'onPick', 'list');
+    seen.boxes = {
+      'seating.roomScroll': { y: 100, height: 449 },
+      'seating.shareBox': { y: 100 + STRIP, height: 200 },
+      'seating.drawing': { y: 300 + STRIP, height: 900 },
+      'seating.listPane': { y: 100 + STRIP, height: 900 },
+      line: { y: 400, height: 44 },
+      'seating.list.short.t1': { y: 444, height: 500 },
+    };
+    seen.scrolled.mockClear();
+    await call('seating.act.t1', 'onPress');
+    await act(async () => new Promise((done) => requestAnimationFrame(() => done(undefined))));
+    expect(seen.scrolled.mock.calls).toEqual([['seating.roomScroll', 400 - 100 - STRIP]]);
+  });
+
   it('a tablet’s Seat just… seats only the picked guest at the tapped table, with Undo (sc-187723)', async () => {
     await openPicking('tabletLandscape');
     await onFloor('onTapItem', 't1');
@@ -914,6 +1960,35 @@ describe('a seating question open as the connection drops', () => {
     await drop();
     expect(kinds()).toEqual(['off', 'off', 'off', 'off']);
     expect(drawn.get('seating.list.short.cancel')?.kind).toBe('secondary');
+  });
+});
+
+describe('the tablet List’s columns at large text (sc-204943)', () => {
+  const widthOf = (word: string) =>
+    [...(shown('seating.listPane')?.querySelectorAll<HTMLElement>('div') ?? [])]
+      .filter((node) => node.children.length === 0 && node.textContent === word)
+      .map((node) => node.style.width);
+  const openList = async (wordWidth: number) => {
+    seen.wordWidth = wordWidth;
+    seen.view = 'list';
+    await open('tabletLandscape', plan);
+  };
+
+  it('keeps four columns while each has room for its widest word', async () => {
+    await openList(100);
+    expect(widthOf('seating.name')[0]).not.toBe('');
+    expect(widthOf('seating.section')[0]).not.toBe('');
+    expect(new Set(widthOf('seating.noSection'))).toEqual(new Set(widthOf('seating.section')));
+  });
+
+  it('puts Name on a line of its own once they do not fit, the values still under their headings', async () => {
+    await openList(250);
+    expect(widthOf('seating.name')).toEqual(['']);
+    expect(widthOf('seating.section')[0]).toBe('251px');
+    expect(new Set(widthOf('seating.noSection'))).toEqual(new Set(['251px']));
+    expect(new Set(widthOf('seating.listNobodyYet'))).toEqual(
+      new Set(widthOf('seating.listSeated')),
+    );
   });
 });
 
@@ -997,6 +2072,136 @@ describe('the Seat tab with nobody picked (qa3’s #160119)', () => {
     await call('seating.unsure', 'onChange', true);
     expect(shown('seating.trayHead')?.textContent).toBe('seating.withoutSeat3');
     expect(shown('seating.party.g4')).not.toBeNull();
+  });
+});
+
+describe('what guests wrote in Access, Other (sc-202198)', () => {
+  const guest = (id: string, more: Partial<SeatingPlan['guests'][number]> = {}) => ({
+    id,
+    fullName: id as string | null,
+    leadId: null as string | null,
+    position: 0,
+    reply: 'coming' as const,
+    groupId: null,
+    groupName: null,
+    seat: null,
+    ...more,
+  });
+  const withGuests = (...guests: SeatingPlan['guests']): SeatingPlan => ({ ...plan, guests });
+  const picked = guest('Kwame', { accessRequest: 'Room for my guide dog.' });
+  const seated = guest('Amaka', {
+    accessRequest: 'A seat facing the speeches.',
+    seat: { kind: 'table', id: 't2', seat: 1 },
+  });
+  const asked = () =>
+    [...box.querySelectorAll('[data-testid="seating.asked"]')].map((one) => one.textContent);
+  const openPicking = async (kind: 'phone' | 'tabletLandscape', one: SeatingPlan) => {
+    opens = { guestId: one.guests[0]!.id, seated: false };
+    await open(kind, one);
+  };
+
+  beforeEach(() => {
+    event.permissions = ['seating.manage', 'guests.manage'];
+  });
+  afterEach(() => {
+    event.permissions = ['seating.manage'];
+  });
+
+  it('stays in the iPad’s tray and List as the connection drops', async () => {
+    seen.view = 'list';
+    await openPicking('tabletLandscape', withGuests(picked, seated));
+    await call('seating.row.t2', 'onPress');
+    const both = [
+      expect.stringContaining('Room for my guide dog.'),
+      expect.stringContaining('A seat facing the speeches.'),
+    ];
+    expect(asked()).toHaveLength(2);
+    expect(asked()).toEqual(expect.arrayContaining(both));
+
+    await drop();
+    expect(asked()).toHaveLength(2);
+    expect(asked()).toEqual(expect.arrayContaining(both));
+  });
+
+  it('stays in the phone’s bar and on the Seats sheet’s chair as the connection drops', async () => {
+    await openPicking('phone', withGuests(picked, seated));
+    await drop();
+    expect(shown('seating.bar')?.textContent).toContain('Room for my guide dog.');
+
+    await call('seating.act.t2.seats', 'onPress');
+    expect(shown('seating.sheet')?.textContent).toContain('A seat facing the speeches.');
+    expect(shown('seating.sheet')?.textContent).not.toContain('Room for my guide dog.');
+  });
+
+  it('leaves the iPad’s tray and List once the member may no longer manage guests', async () => {
+    seen.view = 'list';
+    await openPicking('tabletLandscape', withGuests(picked, seated));
+    await call('seating.row.t2', 'onPress');
+    expect(asked()).toHaveLength(2);
+
+    event.permissions = ['seating.manage'];
+    await render();
+    expect(shown('seating.party.Kwame')).not.toBeNull();
+    expect(asked()).toEqual([]);
+  });
+
+  it('names an unnamed companion on their chair, and not again under their own row', async () => {
+    const companion = guest('g2', {
+      fullName: null,
+      leadId: 'Kwame',
+      accessRequest: 'Near the door.',
+    });
+    const lead = guest('Kwame', { seat: { kind: 'table', id: 't1', seat: 1 } });
+    await openPicking('tabletLandscape', withGuests(companion, lead));
+    expect(asked()).toEqual(['seating.needsOfNear the door.']);
+
+    seen.view = 'list';
+    act(() => root.unmount());
+    root = createRoot(box);
+    await openPicking(
+      'tabletLandscape',
+      withGuests({ ...companion, seat: { kind: 'table', id: 't2', seat: 1 } }, lead),
+    );
+    await call('seating.row.t2', 'onPress');
+    expect(asked()).toContain('seating.needsOfguestList.guestOfNear the door.');
+  });
+
+  const heard = async (...guests: SeatingPlan['guests']) => {
+    await act(async () =>
+      seen.live?.heard({ kind: 'seating', seating: seatingOf(withGuests(...guests)) }),
+    );
+  };
+  const silent = ({ accessRequest: _, ...one }: SeatingPlan['guests'][number]) => one;
+
+  it.each(['phone', 'tabletLandscape'] as const)(
+    'a %s reads the plan again when a colleague’s plan brings a guest, and only then',
+    async (kind) => {
+      await openPicking(kind, withGuests(picked));
+      const reads = seen.read.mock.calls.length;
+      await heard(silent(picked));
+      expect(seen.read).toHaveBeenCalledTimes(reads);
+      expect(asked()[0]).toContain('Room for my guide dog.');
+
+      await heard(silent(picked), silent(seated));
+      expect(seen.read).toHaveBeenCalledTimes(reads + 1);
+    },
+  );
+
+  it('reads a first plan heard live again, and shows what its guests wrote', async () => {
+    seen.view = 'list';
+    await open('tabletLandscape', null);
+    seen.seating = seatingOf(withGuests(seated));
+    await heard(silent(seated));
+    await call('seating.row.t2', 'onPress');
+    expect(asked()).toEqual([expect.stringContaining('A seat facing the speeches.')]);
+  });
+
+  it('does not read again for a member who may not see requests', async () => {
+    event.permissions = ['seating.manage'];
+    await open('tabletLandscape', withGuests(silent(picked)));
+    const reads = seen.read.mock.calls.length;
+    await heard(silent(picked), silent(seated));
+    expect(seen.read).toHaveBeenCalledTimes(reads);
   });
 });
 

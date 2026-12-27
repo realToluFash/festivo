@@ -386,3 +386,19 @@ describe('Jobs and shifts on the Staff page (sc-3908)', () => {
     expect(cssRule('.sn-tabs', JOBS_CSS)).toContain('flex-wrap: wrap;');
   });
 });
+
+describe('Jobs and shifts once the event’s staffing is erased (sc-206777)', () => {
+  it('keeps the plan and says how many each shift needed, never who filled it or a gap', async () => {
+    signedIn();
+    const shifts = PLAN.shifts.map((one) => ({ ...one, people: [] }));
+    await onJobs({
+      'GET /api/events/ev_1/staff': () => json({ ...PLAN, erased: true, staff: [], shifts }),
+    });
+
+    expect(await screen.findByText('Staff details were erased')).toBeDefined();
+    expect(screen.getByText('2 people needed')).toBeDefined();
+    expect(screen.queryByText(/places filled|Short \d|covered/u)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Assign/u })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add a job' })).toBeDefined();
+  });
+});

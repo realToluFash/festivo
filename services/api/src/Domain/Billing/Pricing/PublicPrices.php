@@ -7,18 +7,22 @@ namespace App\Domain\Billing\Pricing;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
 use App\Domain\Billing\Catalogue\Model\Price;
+use App\Domain\Billing\HardLimits;
 use App\Domain\Billing\PlanChange\PlanDifferences;
 use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\Billing\Tax\PricesWithTax;
 use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Enum\PlanSales;
+use App\Http\Access\SignupAvailability;
 use Psl\Dict;
 use Psl\Hash;
 use Psl\Json;
+use Psl\Math;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Throwable;
@@ -39,6 +43,9 @@ final readonly class PublicPrices
         private CacheInterface $taxPreviewsCache,
         private ClockInterface $clock,
         private FoundingOffer $foundingOffer,
+        private SignupAvailability $signupAvailability,
+        #[Autowire('%env(bool:PUBLIC_EUR_PRICES)%')]
+        private bool $publicEurPrices,
     ) {
     }
 
@@ -51,7 +58,9 @@ final readonly class PublicPrices
         $terms = Dict\from_entries(Vec\map($catalogue->plans(), static fn (Plan $plan): array => [$plan->value, $catalogue->plan($plan)]));
         $prices = [];
 
-        foreach ($country->sold ? $terms : [] as $plan => $planTerms) {
+        $canPublishPrices = $country->sold && ($this->publicEurPrices || 'EUR' !== $currency);
+
+        foreach ($canPublishPrices ? $terms : [] as $plan => $planTerms) {
             $price = $this->shownPrice($planTerms, $countryCode);
 
             if (null !== $price) {
@@ -114,12 +123,15 @@ final readonly class PublicPrices
                     ];
                 }
 
+                $limits = PlanDifferences::limits($plan);
+                $limits['peoplePerEvent'] = Math\minva(HardLimits::EVENT_CAPACITY, $limits['peoplePerEvent'] ?? HardLimits::EVENT_CAPACITY);
+
                 return [
                     'plan' => $plan->plan->value,
                     'sales' => $plan->sales->value,
                     'price' => $price,
                     'foundingPrice' => $founding,
-                    'limits' => PlanDifferences::limits($plan),
+                    'limits' => $limits,
                     'features' => Vec\map($plan->features(), static fn (PlanFeature $feature): string => $feature->value),
                 ];
             }),
@@ -129,6 +141,10 @@ final readonly class PublicPrices
     /** @return ?array{discountBasisPoints: int, months: int, lastStart: string} */
     public function offerIn(string $countryCode): ?array
     {
+        if (!$this->signupAvailability->isOpen()) {
+            return null;
+        }
+
         return $this->foundingOffer->visibleIn($this->countryTable->of($countryCode)->sold, $this->clock->now());
     }
 

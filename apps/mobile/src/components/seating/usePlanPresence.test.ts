@@ -18,6 +18,7 @@ const held = vi.hoisted(() => ({
   topics: null as string | readonly string[] | null,
   lines: 0,
   reconnects: 0,
+  refusals: 0,
   refused: false,
   sendFails: false,
   sent: [] as (OwnChoice | null)[],
@@ -118,6 +119,7 @@ vi.mock('../../followTopic.ts', () => ({
       following: true,
       stop: () => (held.follower = null),
       reconnect: () => (held.reconnects += 1),
+      refused: () => (held.refusals += 1),
     };
   },
 }));
@@ -177,7 +179,8 @@ function hear(update: unknown): void {
 
 async function open(list: unknown[] = []): Promise<void> {
   held.listing = list;
-  await held.follower?.subscribe();
+  const subscription = await held.follower?.subscribe();
+  held.follower?.onToken?.(subscription?.token ?? '');
   held.follower?.onGap();
   await settled();
 }
@@ -188,6 +191,7 @@ describe('a tablet planner on the seating plan (sc-60716)', () => {
     held.slots = [];
     held.lines = 0;
     held.reconnects = 0;
+    held.refusals = 0;
     held.refused = false;
     held.sendFails = false;
     held.sent = [];
@@ -341,6 +345,28 @@ describe('a tablet planner on the seating plan (sc-60716)', () => {
     held.appState?.('active');
 
     expect(held.lines).toBe(2);
+  });
+
+  it('reads who is here on the line’s token though another view was asked to subscribe (sc-212279)', async () => {
+    held.listing = [subscription('u_kemi', 'Kemi Adeyemi')];
+
+    held.follower?.onToken?.('shared');
+    held.follower?.onGap();
+    await settled();
+
+    expect(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.headers).toEqual({
+      Authorization: 'Bearer shared',
+    });
+    expect(shown.people.map((one) => one.name)).toEqual(['Kemi Adeyemi']);
+  });
+
+  it('asks the line for a fresh token when the hub refuses the one it read with (sc-212279)', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 401 } as Response);
+
+    await open();
+
+    expect(shown.lost).toBe(true);
+    expect(held.refusals).toBe(1);
   });
 
   it('leaves the plan when Seating closes', async () => {

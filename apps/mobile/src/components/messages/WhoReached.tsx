@@ -524,11 +524,17 @@ function Person({
           )
         )}
         {state.alert != null && (
-          <ReadOutAlertLine
-            key={state.alert}
-            text={state.alert}
-            testID={`messages.rowAlert.${person.guestId}`}
-          />
+          <View
+            ref={refFor(`sms-destination.${person.guestId}`)}
+            accessible
+            accessibilityLabel={state.alert}
+          >
+            <ReadOutAlertLine
+              key={state.alert}
+              text={state.alert}
+              testID={`messages.rowAlert.${person.guestId}`}
+            />
+          </View>
         )}
       </View>
     </View>

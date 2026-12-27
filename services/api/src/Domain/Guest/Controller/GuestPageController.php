@@ -8,6 +8,7 @@ use App\Domain\Event\CalendarFeed\FeedLinkIssuer;
 use App\Domain\Guest\Arrival\CheckInCodes;
 use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\GuestRules;
+use App\Domain\Guest\Http\GuestPageCard;
 use App\Domain\Guest\Http\GuestPageEvent;
 use App\Domain\Guest\Http\GuestSerialiser;
 use App\Domain\Guest\Link\InvitationLinks;
@@ -35,6 +36,7 @@ use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\PublicAccess;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
+use App\Locale\FormerMember;
 use App\Locale\SupportedLocales;
 use App\Realtime\SubscriberTokenIssuer;
 use App\Repository\GuestRepository;
@@ -59,6 +61,7 @@ final readonly class GuestPageController
     public function __construct(
         private InvitationLinks $invitationLinks,
         private GuestPageEvent $guestPageEvent,
+        private GuestPageCard $guestPageCard,
         private RateLimiterFactoryInterface $guestLinkWrongPersonLimiter,
         private GuestAnswers $guestAnswers,
         private GuestRules $guestRules,
@@ -81,6 +84,7 @@ final readonly class GuestPageController
         private MembershipDirectoryInterface $membershipDirectory,
         private Security $security,
         private ClockInterface $clock,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -272,7 +276,7 @@ final readonly class GuestPageController
                 'reply' => null === $reply || GuestReply::NoReply === $reply || null === $repliedAt ? null : [
                     'answer' => $reply->value,
                     'at' => $repliedAt->setTimezone($zone)->format(\DATE_ATOM),
-                    'recordedBy' => $guest->getReplyRecordedBy(),
+                    'recordedBy' => $this->formerMember->named($guest->getReplyRecordedBy()),
                 ],
                 'needs' => $needsOf($guest),
                 'places' => Iter\count($places),
@@ -303,6 +307,7 @@ final readonly class GuestPageController
                 'organisation' => SupportedLocales::narrow($event->getOrganisation()->getLocale()),
             ],
             'event' => $this->guestPageEvent->of($event, $phase),
+            'card' => $this->guestPageCard->of($event, $phase),
             'phase' => $phase->value,
             'started' => $this->guestAnswers->started($guest),
             'onTheDay' => $this->guestAnswers->onTheDay($guest),

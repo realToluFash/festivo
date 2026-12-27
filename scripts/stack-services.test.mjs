@@ -53,6 +53,61 @@ describe('compose.yaml', () => {
     );
   });
 
+  it("copies the store's objects to a volume and puts them back, as LocalStack keeps none (sc-205453)", () => {
+    expect(stack.storage.volumes).toContain(
+      './infra/storage/persist.py:/etc/localstack/persist.py:ro',
+    );
+    expect(stack.storage.volumes).toContain('storage-data:/persist');
+    expect(stack.storage.entrypoint).toEqual(['/etc/localstack/entrypoint.sh']);
+  });
+
+  it('puts the saved objects back after the buckets are configured and before it starts saving', () => {
+    const script = readFileSync(
+      new URL('../infra/storage/ready.d/buckets.sh', import.meta.url),
+      'utf8',
+    );
+    const configured = script.indexOf('put-bucket-policy');
+    const restored = script.indexOf('persist.py restore');
+    const saving = script.indexOf('persist.py loop');
+
+    expect(configured).toBeGreaterThanOrEqual(0);
+    expect(restored).toBeGreaterThan(configured);
+    expect(saving).toBeGreaterThan(restored);
+  });
+
+  it('copies a running store out before anything recreates it (sc-205453)', () => {
+    const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+    const justfile = source('../Justfile');
+    const up = justfile.slice(justfile.indexOf('\nup:'));
+
+    expect(up.indexOf('seed-storage-volume.mjs')).toBeGreaterThan(0);
+    expect(up.indexOf('seed-storage-volume.mjs')).toBeLessThan(up.indexOf('{{COMPOSE}} up'));
+
+    const qa = source('./qa-env.mjs');
+    const checkout = qa.slice(qa.indexOf('function checkout('));
+    expect(checkout.indexOf('seed-storage-volume.mjs')).toBeGreaterThan(0);
+    expect(checkout.indexOf('seed-storage-volume.mjs')).toBeLessThan(
+      checkout.indexOf('rebuildCommands('),
+    );
+
+    const dev = source('./dev-env.mjs');
+    const start = dev.slice(dev.indexOf('export function startStack'));
+    expect(start.indexOf('seed-storage-volume.mjs')).toBeGreaterThan(0);
+    expect(start.indexOf('seed-storage-volume.mjs')).toBeLessThan(
+      start.indexOf("'compose', 'up', '-d', '--build'"),
+    );
+  });
+
+  it('saves on a stop only once the objects are back', () => {
+    const script = readFileSync(
+      new URL('../infra/storage/ready.d/buckets.sh', import.meta.url),
+      'utf8',
+    );
+
+    expect(script.indexOf('touch ')).toBeGreaterThan(script.indexOf('persist.py restore'));
+    expect(script.indexOf('touch ')).toBeLessThan(script.indexOf('persist.py loop'));
+  });
+
   it('loads the mocks each time Smocker starts, as they are lost with the process', () => {
     expect(stack.smocker.volumes).toContain('./infra/smocker:/mocks:ro');
     expect(stack.smocker.command.at(-1)).toContain('--post-file /tmp/mocks.yml');

@@ -828,11 +828,41 @@ describe('Service room, each request action from the panel', () => {
     const closedPart = () => screen.getByRole('region', { name: 'Closed at this table' });
     expect(screen.getByRole('heading', { name: 'Requests · 0' })).toBeTruthy();
     expect(within(closedPart()).getByText(notice)).toBeTruthy();
+    expect(within(closedPart()).getByText(/^Done · Kemi Bello · \S/u)).toBeTruthy();
 
     fireEvent.click(within(panel()).getByRole('button', { name: 'Close' }));
     fireEvent.click(tiles()[1]!);
     expect(within(closedPart()).getByText(notice)).toBeTruthy();
   });
+
+  it.each([
+    ['done', 'Done', null],
+    ['declined', 'Declined', 'No high chair left.'],
+  ] as const)(
+    'says Someone in the row and the notice of a %s request whose closer’s name was erased (sc-211459)',
+    async (outcome, word, reason) => {
+      floor.finishRequest.mockImplementation(async () => {
+        floor.read = withRequest({
+          closed: { outcome, by: null, at: '2026-11-27T19:14:00Z', reason },
+          canTake: false,
+          canDone: false,
+          canDecline: false,
+        });
+        return 'notClosed';
+      });
+      const reread = openTable2();
+
+      await act(async () => {
+        fireEvent.click(within(panel()).getByRole('button', { name: 'Done' }));
+      });
+      reread();
+
+      const closed = within(screen.getByRole('region', { name: 'Closed at this table' }));
+      expect(closed.getByText(/^Not closed\. Someone closed this request at \S/u)).toBeTruthy();
+      expect(closed.getByText(new RegExp(`^${word} · Someone · \\S`, 'u'))).toBeTruthy();
+      if (reason != null) expect(closed.getByText(`Why: ${reason}`)).toBeTruthy();
+    },
+  );
 
   it.each(['Done', 'Decline'])(
     'refuses %s while offline and keeps nothing to send',
@@ -853,6 +883,142 @@ describe('Service room, each request action from the panel', () => {
       expect(screen.queryByRole('textbox')).toBeNull();
     },
   );
+});
+
+describe('Service room, focus on a refusal whose re-read is slow (sc-213366)', () => {
+  const AT = '2026-11-27T19:14:00Z';
+  const GONE = { canTake: false, canDone: false, canDecline: false };
+  const kemi = { name: 'Kemi Bello', you: false };
+  const closedBy = (by: typeof kemi | null, reason: string | null = null) =>
+    withRequest({
+      ...GONE,
+      closed: { outcome: reason == null ? 'done' : 'declined', by, at: AT, reason },
+    } as Partial<GuestRequestRead>);
+  const takenByKemi = () => withRequest({ takenBy: kemi, takenAt: AT, canTake: false });
+  const opener = () => document.querySelector<HTMLElement>('#sr-t-Table-2')!;
+  const NOT_CLOSED = /^Not closed\. Kemi Bello closed this request at \S/u;
+  const NOT_TAKEN = /^Not taken\. Kemi Bello took this request at \S/u;
+
+  function openIn(view: 'Plan' | 'List'): () => void {
+    const { rerender } = render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(screen.getByRole('button', { name: view }));
+    fireEvent.click(opener());
+
+    return () => rerender(<ServiceRoomView eventId="e1" phase="on" />);
+  }
+
+  async function press(name: string): Promise<void> {
+    const button = within(panel()).getByRole('button', { name });
+    button.focus();
+    await act(async () => {
+      fireEvent.click(button);
+    });
+  }
+
+  async function refused(action: string): Promise<void> {
+    floor.takeRequest.mockResolvedValue('notTaken');
+    floor.finishRequest.mockResolvedValue('notClosed');
+    floor.declineRequest.mockResolvedValue('notClosed');
+    await press(action);
+    if (action !== 'Decline') return;
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'None left' } });
+    await press('Decline request');
+  }
+
+  const REFUSALS = [
+    ['Done', 'Plan', () => closedBy(kemi), NOT_CLOSED],
+    ['Done', 'List', () => closedBy(null), /^Not closed\. Someone closed this request at \S/u],
+    ['Decline', 'List', () => closedBy(kemi, 'No high chair left.'), NOT_CLOSED],
+    ['I’ll do it', 'Plan', takenByKemi, NOT_TAKEN],
+  ] as const;
+
+  it.each(REFUSALS)(
+    'focuses the notice of a refused %s in %s once, when the late re-read brings it',
+    async (action, view, after, notice) => {
+      const reread = openIn(view);
+      await refused(action);
+      reread();
+      expect(screen.queryByText(notice)).toBeNull();
+
+      floor.read = after();
+      reread();
+      const shown = screen.getByText(notice).closest<HTMLElement>('.sr-notice');
+      expect(shown).not.toBeNull();
+      expect(document.activeElement).toBe(shown);
+
+      const close = within(panel()).getByRole('button', { name: 'Close' });
+      close.focus();
+      reread();
+      expect(document.activeElement).toBe(close);
+    },
+  );
+
+  it.each(REFUSALS)(
+    'leaves focus where the person moved it after a refused %s in %s',
+    async (action, view, after, notice) => {
+      const reread = openIn(view);
+      await refused(action);
+      const close = within(panel()).getByRole('button', { name: 'Close' });
+      close.focus();
+
+      floor.read = after();
+      reread();
+      expect(screen.getByText(notice)).toBeTruthy();
+      expect(document.activeElement).toBe(close);
+
+      close.blur();
+      reread();
+      expect(document.activeElement).toBe(document.body);
+    },
+  );
+
+  it.each(REFUSALS)(
+    'keeps the panel closed and focus on its table after a refused %s in %s',
+    async (action, view, after) => {
+      const reread = openIn(view);
+      await refused(action);
+      await press('Close');
+      expect(document.activeElement).toBe(opener());
+
+      floor.read = after();
+      reread();
+      expect(screen.queryByRole('heading', { level: 2, name: 'Table 2' })).toBeNull();
+      expect(document.activeElement).toBe(opener());
+    },
+  );
+
+  it.each([
+    ['Done', () => closedBy(kemi), NOT_CLOSED],
+    ['I’ll do it', takenByKemi, NOT_TAKEN],
+  ] as const)(
+    'focuses the notice of a refused %s when the re-read is already back',
+    async (action, after, notice) => {
+      const reread = openIn('Plan');
+      const answer = action === 'Done' ? 'notClosed' : 'notTaken';
+      const mock = action === 'Done' ? floor.finishRequest : floor.takeRequest;
+      let refuse = (_: string) => {};
+      mock.mockReturnValue(
+        new Promise<string>((resolve) => {
+          refuse = resolve;
+        }),
+      );
+      await press(action);
+      floor.read = after();
+      reread();
+      await act(async () => refuse(answer));
+
+      expect(document.activeElement).toBe(screen.getByText(notice).closest('.sr-notice'));
+    },
+  );
+
+  it.each(['Done', 'I’ll do it'])('focuses the notice of a failed %s at once', async (action) => {
+    floor.finishRequest.mockResolvedValue('failed');
+    floor.takeRequest.mockResolvedValue('failed');
+    openIn('Plan');
+    await press(action);
+
+    expect(document.activeElement?.id).toBe('sr-notice-r1');
+  });
 });
 
 describe('Service room, the Show switch in a narrow desk window (sc-159873, sc-160540)', () => {

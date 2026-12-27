@@ -199,6 +199,7 @@ import {
   renewingSession,
   resumeBatch,
   runHeld,
+  finishBatch,
   KEPT_LOG_BYTES,
   trimMaestroLogs,
   maestroTarget,
@@ -801,6 +802,32 @@ describe('the stack a person tests on', () => {
     expect(compose).toContain('- /ca/server.key:/certs/server.key:ro');
     expect(compose).not.toContain('ca.key');
     expect(compose).toContain("soirely.certificate: 'AB:CD'");
+  });
+
+  it('recreates a running proxy when its Caddyfile changes, and only then', () => {
+    const { ports } = qaConfig(LAN, '192.168.1.40');
+    const label = (address, fingerprint) =>
+      lanProxy(ports, address, '/ca', fingerprint).compose.match(
+        /^ {6}soirely\.caddyfile: '([0-9a-f]{64})'$/m,
+      )?.[1];
+
+    const before = label('192.168.1.40', 'AB:CD');
+    expect(before).toBeDefined();
+    expect(label('192.168.1.40', 'EF:01')).toBe(before);
+    expect(label('192.168.1.41', 'AB:CD')).not.toBe(before);
+  });
+
+  it('holds a stalled download through the proxy as long as the API image does', () => {
+    const { ports } = qaConfig(LAN, '192.168.1.40');
+    const { caddyfile } = lanProxy(ports, '192.168.1.40', '/ca');
+    const api = readFileSync(
+      new URL('../services/api/docker/caddy/options.caddyfile', import.meta.url),
+      'utf8',
+    );
+    const writeIdle = /^\s*write_idle (\S+)$/m;
+
+    const globalOptions = caddyfile.slice(0, caddyfile.indexOf('\n}\n'));
+    expect(globalOptions.match(writeIdle)?.[1]).toBe(api.match(writeIdle)[1]);
   });
 
   it('issues a certificate for the LAN address from a CA of its own, and re-issues it when the address moves', () => {
@@ -7528,6 +7555,46 @@ describe('talkback', () => {
     expect(talkbackSaid(seventeen)).toEqual(['Bottom left. Button']);
     expect(talkbackSaid('nothing here')).toEqual([]);
   });
+
+  it('omits an unquoted null entry but keeps a spoken "null"', () => {
+    const log = [
+      'I/talkback: Speaking fragment text="None of the 2", utteranceId=talkback_6, TtsSpan=null, locale=en_US, event=null',
+      'I/talkback: Speaking fragment text=null, utteranceId=talkback_6, TtsSpan=null, locale=null, event=null',
+      'I/talkback: Speaking fragment text="Add an email, or a phone", utteranceId=talkback_6, TtsSpan=null, locale=null',
+      'I/talkback: Speaking fragment text="null", utteranceId=talkback_7, TtsSpan=null, locale=null',
+      'I/talkback: Speaking fragment text="Null and void", utteranceId=talkback_8, TtsSpan=null, locale=null',
+    ].join('\n');
+    expect(talkbackSaid(log)).toEqual([
+      'None of the 2',
+      'Add an email, or a phone',
+      'null',
+      'Null and void',
+    ]);
+  });
+
+  it('gives nothing for a log of only null entries', () => {
+    const log = [
+      'text=null, utteranceId=talkback_1, TtsSpan=null, locale=null',
+      'text=null, utteranceId=talkback_2, TtsSpan=null, locale=null',
+    ]
+      .map((l) => `V/talkback: Speaking fragment ${l}`)
+      .join('\n');
+    expect(talkbackSaid(log)).toEqual([]);
+  });
+
+  it('replays an excerpt of the sc-204984 log: both spoken lines in order, no null', () => {
+    const log = [
+      'text="None of the 2 can be told yet", utteranceId=talkback_20, TtsSpan=null, locale=en_US',
+      'text=null, utteranceId=talkback_20, TtsSpan=null, locale=null',
+      'text="Add an email address or a phone number first, or mark them as told in person.", utteranceId=talkback_20, TtsSpan=null',
+    ]
+      .map((l) => `V/talkback: SpeechControllerImpl( 1171): Speaking fragment ${l}`)
+      .join('\n');
+    expect(talkbackSaid(log)).toEqual([
+      'None of the 2 can be told yet',
+      'Add an email address or a phone number first, or mark them as told in person.',
+    ]);
+  });
 });
 
 describe('serviceStatement', () => {
@@ -8334,5 +8401,38 @@ describe('a renamed compose project (sc-182591)', () => {
     expect(composeProjectOverride(3, named('soirely-qa3b'))).toBe('soirely-qa3b');
     expect(() => composeProjectOverride('lan', named('x'))).toThrow(/lan/);
     expect(composeProjectOverride(3, named('soirely-qa3'))).toBeNull();
+  });
+});
+
+describe("finishing a batch's composed flows", () => {
+  const composed = () => {
+    const root = mkdtempSync(join(tmpdir(), 'batch-'));
+    const flows = join(root, '.batch');
+    const out = join(root, 'run');
+    mkdirSync(flows);
+    mkdirSync(out);
+    writeFileSync(join(flows, '_batch.yaml'), 'x');
+    return { root, flows, out };
+  };
+
+  it('prints the evidence line, then removes the flows once the batch passed', () => {
+    const { root, flows, out } = composed();
+    const said = [];
+    finishBatch(flows, out, {
+      passed: true,
+      say: (line) => said.push([line, existsSync(flows)]),
+    });
+    expect(said).toEqual([[`Evidence in ${out}`, true]]);
+    expect(existsSync(flows)).toBe(false);
+    expect(existsSync(out)).toBe(true);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('keeps them, stamped with when the run ended, when the batch failed', () => {
+    const { root, flows, out } = composed();
+    finishBatch(flows, out, { passed: false, say: () => {} });
+    expect(existsSync(join(flows, '_batch.yaml'))).toBe(true);
+    expect(existsSync(join(flows, '_ended'))).toBe(true);
+    rmSync(root, { recursive: true, force: true });
   });
 });

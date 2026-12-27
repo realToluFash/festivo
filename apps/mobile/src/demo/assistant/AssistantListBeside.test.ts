@@ -18,11 +18,16 @@ describe('Seating’s List beside the assistant’s panel is one column (sc-1474
   });
 
   it('hides the column header beside the panel', () => {
-    expect(views).toMatch(/\{!beside && \(\s*<View style=\{styles\.header\}>/u);
+    expect(views).toMatch(
+      /\{!beside && \(\s*<View\s+style=\{\[styles\.header, under && styles\.headerUnder\]\}/u,
+    );
   });
 
   it('gives each row the name cell’s full width and its figures as one line beside the panel', () => {
-    expect(views).toMatch(/style=\{\[styles\.nameCell, \{ flex: beside \? 1 : COLUMN\[0\] \}\]\}/u);
+    expect(views).toMatch(
+      /style=\{\[styles\.nameCell, beside \? styles\.side : !under && cell\(0\)\]\}/u,
+    );
+    expect(views).toMatch(/^ {2}side: \{ flex: 1 \},$/mu);
     expect(views).toMatch(
       /\{beside && \(\s*<Text[^>]*?testID=\{`seating\.list\.line\.\$\{it\.id\}`\}\s*>\s*\{say\.listLine\(ofWords\(it\), sectionName\(m, it\)\)\}/u,
     );
@@ -30,6 +35,6 @@ describe('Seating’s List beside the assistant’s panel is one column (sc-1474
   });
 
   it('keeps the Section, Seats and Seated columns everywhere else', () => {
-    expect(views).toMatch(/\{!beside && \(\s*<>\s*<Text/u);
+    expect(views).toMatch(/\{!beside && \(\s*<ListCells under=\{under\}>\s*<Text/u);
   });
 });

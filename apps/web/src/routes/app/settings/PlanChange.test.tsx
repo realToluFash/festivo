@@ -629,7 +629,7 @@ describe('paid plan moves and renewal cutoff (sc-181853)', () => {
       vi.mocked(Date.now).mockReturnValue(Date.parse(SOLO.periodEnd) - 30 * 60_000);
       answering({ ...SOLO, interval }, { 'GET plans': () => json(SOLO_COMPARISON) });
       open();
-      const line = /^Your renewal is being processed and will go ahead as scheduled/u;
+      const line = /^Your renewal will go ahead as scheduled/u;
 
       expect(await screen.findByText(line)).toBeTruthy();
       expect(button('Cancel plan…')).toBeNull();
@@ -694,13 +694,13 @@ describe('paid plan moves and renewal cutoff (sc-181853)', () => {
       await waitFor(() => expect(submit.getAttribute('aria-disabled')).not.toBe('true'));
       fireEvent.click(submit);
 
-      expect(await within(ask).findByText(/^Cancellation was not scheduled/u)).toBeTruthy();
       expect(
-        within(ask)
-          .getAllByRole('button')
-          .map((one) => one.textContent),
-      ).toEqual(['Close']);
-      fireEvent.click(within(ask).getByRole('button', { name: 'Close' }));
+        await screen.findByText(/^End-of-period cancellation was not scheduled/u),
+      ).toBeTruthy();
+      const late = within(screen.getByRole('alertdialog'));
+      expect(late.getAllByRole('button').map((one) => one.textContent)).toEqual(['Close']);
+      expect(late.queryByRole('link', { name: 'Refund policy' })).toBeNull();
+      fireEvent.click(late.getByRole('button', { name: 'Close' }));
       expect(sent.filter((call) => call === 'PUT scheduled-change')).toHaveLength(1);
       await waitFor(() => expect(sent.filter((call) => call === 'GET plan')).toHaveLength(2));
       await waitFor(() => {
@@ -778,6 +778,111 @@ it('uses the supplied time zone for a move to Free near midnight', () => {
   );
 });
 
+describe('immediate cancellation (sc-201662)', () => {
+  const undated = { kind: 'undated' };
+
+  it.each(['Cancel plan…', 'Downgrade…'])(
+    'explains the immediate option from %s',
+    async (action) => {
+      signedIn();
+      const sent = answering(
+        { ...SOLO, immediateCancellation: undated },
+        { 'GET plans': () => json(SOLO_COMPARISON) },
+      );
+      open(action === 'Downgrade…' ? '?plans=compare' : '');
+
+      fireEvent.click(await screen.findByRole('button', { name: action }));
+      const ask = within(await screen.findByRole('alertdialog'));
+      expect(ask.getByRole('link', { name: 'Refund policy' }).getAttribute('href')).toBe(
+        '/refund-policy',
+      );
+      expect(sent).not.toContain('PUT scheduled-change');
+      await waitFor(() => expect(document.activeElement).toBe(ask.getByRole('heading')));
+    },
+  );
+
+  it.each(['free', 'solo'] as const)(
+    'shows the route during a scheduled move to %s',
+    async (plan) => {
+      signedIn();
+      answering({
+        ...SOLO,
+        plan: 'agency',
+        scheduled: { plan, at: SOLO.periodEnd },
+        immediateCancellation: undated,
+      });
+      open();
+
+      expect(await screen.findByText('Contact Support to ask about cancelling now.')).toBeTruthy();
+      expect(button('Cancel plan…')).toBeNull();
+    },
+  );
+
+  it('shows the confirmed calendar date and governing zone alongside the period-end date', async () => {
+    signedIn();
+    browserIn('Pacific/Auckland');
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
+    answering({
+      ...SOLO,
+      periodEnd: '2026-12-02T20:00:00Z',
+      immediateCancellation: { kind: 'dated', day: '2026-11-30', zone: 'Europe/London' },
+    });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel plan…' }));
+    const ask = within(screen.getByRole('alertdialog'));
+    expect(ask.getByText(/30 November 2026 \(London time\)/u)).toBeTruthy();
+    expect(ask.getByText(/3 Dec 2026, then moves to Free/u)).toBeTruthy();
+    expect(ask.getByRole('link', { name: 'How to cancel now' }).getAttribute('href')).toBe(
+      '/refund-policy',
+    );
+  });
+
+  it('retains the option at the cutoff for a manager with unresolved evidence', async () => {
+    signedIn();
+    vi.mocked(Date.now).mockReturnValue(Date.parse(SOLO.periodEnd) - 30 * 60_000);
+    answering({ ...SOLO, immediateCancellation: undated });
+    open();
+
+    expect(await screen.findByText('Contact Support to ask about cancelling now.')).toBeTruthy();
+    expect(button('Cancel plan…')).toBeNull();
+  });
+
+  it('retains the option when scheduling is refused during renewal', async () => {
+    signedIn();
+    answering(
+      { ...SOLO, immediateCancellation: undated },
+      {
+        'GET plans': () => json(SOLO_COMPARISON),
+        'PUT scheduled-change': () => json(LOCKED, 409),
+      },
+    );
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel plan…' }));
+    const confirm = screen.getByRole('button', { name: 'Cancel plan' });
+    await waitFor(() => expect(confirm.getAttribute('aria-disabled')).not.toBe('true'));
+    fireEvent.click(confirm);
+
+    await screen.findByRole('button', { name: 'Close' });
+    const late = within(screen.getByRole('alertdialog'));
+    expect(late.getByRole('link', { name: 'Refund policy' })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(late.getByRole('heading')));
+  });
+
+  it('keeps the pending move visible to someone who cannot cancel', async () => {
+    signedIn(OWNER_PERMISSIONS.filter((permission) => permission !== 'billing.manage'));
+    answering({
+      ...SOLO,
+      scheduled: { plan: 'free', at: SOLO.periodEnd },
+      immediateCancellation: undated,
+    });
+    open();
+
+    expect(await screen.findByText(/Moving to Free/u)).toBeTruthy();
+    expect(screen.queryByText('Contact Support to ask about cancelling now.')).toBeNull();
+  });
+});
+
 describe('Solo and Agency move dates (sc-191451)', () => {
   const periodEnd = '2027-01-18T11:15:00Z';
   const agency = { ...SOLO, plan: 'agency', periodEnd, timeZone: 'Europe/London' };
@@ -806,7 +911,7 @@ describe('Solo and Agency move dates (sc-191451)', () => {
       plans: [{ ...SOLO_COMPARISON.plans[1], plan: 'solo', step: 'downgrade' }],
     };
     answering(
-      { ...agency, interval: 'year' },
+      { ...agency, interval: 'year', immediateCancellation: { kind: 'undated' } },
       {
         'GET plans': () => json(comparison),
         'PUT scheduled-change': () => json(LOCKED, 409),
@@ -820,8 +925,10 @@ describe('Solo and Agency move dates (sc-191451)', () => {
       ask.getByText(/stays on Agency until 19 January 2027, then moves to Solo/u),
     ).toBeTruthy();
     expect(ask.getByText(/acting before 18 January 2027, 23:45 GMT\+13/u)).toBeTruthy();
+    expect(ask.queryByRole('link', { name: 'Refund policy' })).toBeNull();
     fireEvent.click(ask.getByRole('button', { name: 'Downgrade' }));
     expect(await ask.findByText(/will renew on Agency on 19 January 2027/u)).toBeTruthy();
+    expect(ask.queryByRole('link', { name: 'Refund policy' })).toBeNull();
   });
 
   it('keeps the scheduled date when Keep Agency is refused', async () => {

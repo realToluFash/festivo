@@ -28,9 +28,10 @@ final class ResendRaceTest extends FunctionalTestCase
     {
         if (null !== $this->made) {
             $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
-            $ids = ['organisation' => $this->made['organisationId'], 'event' => $this->made['eventId']];
-            $elsewhere->executeStatement('DELETE FROM notification_deliveries WHERE event_id = :event', ['event' => $ids['event']]);
-            $elsewhere->executeStatement('DELETE FROM scheduled_notifications WHERE organisation_id = :organisation', ['organisation' => $ids['organisation']]);
+            $notifications = 'SELECT id FROM scheduled_notifications WHERE organisation_id = :organisation OR audience -> \'conditions\' ->> \'address\' IN (SELECT address FROM email_addresses WHERE user_id = :user)';
+            $ids = ['organisation' => $this->made['organisationId'], 'user' => $this->made['userId'], 'event' => $this->made['eventId']];
+            $elsewhere->executeStatement('DELETE FROM notification_deliveries WHERE event_id = :event OR scheduled_notification_id IN (' . $notifications . ')', $ids);
+            $elsewhere->executeStatement('DELETE FROM scheduled_notifications WHERE id IN (' . $notifications . ')', $ids);
             $elsewhere->executeStatement('DELETE FROM audit_entries WHERE actor_id = ? OR subject_id IN (?, ?, ?)', [$this->made['userId'], $this->made['userId'], $this->made['organisationId'], $this->made['eventId']]);
             $elsewhere->executeStatement('DELETE FROM organisations WHERE id = ?', [$this->made['organisationId']]);
             $elsewhere->executeStatement('DELETE FROM users WHERE id = ?', [$this->made['userId']]);

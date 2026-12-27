@@ -9,6 +9,7 @@ use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\TokenIssuer;
 use App\Domain\User\TwoFactor\SecondFactors;
 use App\Domain\User\Verification\ContactVerifier;
+use App\Domain\User\Verification\PhoneCodeChannels;
 use App\Domain\User\Verification\PhoneCodeDispatch;
 use App\Domain\User\Verification\VerificationCodeIssuer;
 use App\Entity\EmailAddress;
@@ -57,6 +58,7 @@ final readonly class TwoFactorRecoveries
         private UserMailer $userMailer,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
+        private PhoneCodeChannels $phoneCodeChannels,
     ) {
     }
 
@@ -110,14 +112,19 @@ final readonly class TwoFactorRecoveries
                 return $limit;
             }
 
+            $phone = $user->getPrimaryPhoneNumber();
+            $phone = null !== $phone && $phone->isVerified() ? $phone : null;
+            $phone?->forgetCodesByText();
+            $undeliverable = null === $phone ? null : $this->phoneCodeChannels->nextCodeRefusal($phone);
+
+            if (null !== $undeliverable) {
+                return $undeliverable;
+            }
+
             foreach ($this->twoFactorRecoveryRepository->findOpenFor($user) as $earlier) {
                 $earlier->close(TwoFactorRecoveryStatus::Replaced, $now);
                 $this->audit('two_factor_recovery.replaced', $earlier, Actor::User, $user);
             }
-
-            $phone = $user->getPrimaryPhoneNumber();
-            $phone = null !== $phone && $phone->isVerified() ? $phone : null;
-            $phone?->forgetCodesByText();
 
             $recovery = new TwoFactorRecovery($user, $email, $phone);
             $this->entityManager->persist($recovery);
@@ -165,6 +172,13 @@ final readonly class TwoFactorRecoveries
 
         if ($left > 0) {
             throw new ApiException(ErrorCode::TooManyAttempts, 'recovery.codes_wait', [], null, ['Retry-After' => (string) $left]);
+        }
+
+        $phone = $recovery->getPhoneNumber();
+        $undeliverable = null === $phone ? null : $this->phoneCodeChannels->nextCodeRefusal($phone);
+
+        if (null !== $undeliverable) {
+            throw $undeliverable;
         }
 
         $this->entityManager->wrapInTransaction(function () use ($recovery): void {

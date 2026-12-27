@@ -40,6 +40,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
+import { askToDelete } from '../deletionAsked.ts';
 import { api } from '../api.ts';
 import { useTermsInForce } from '../termsInForce.ts';
 import { usePushTaps } from '../appPush.ts';
@@ -66,6 +67,7 @@ import { useEventAssistant } from './assistant/EventAssistant.tsx';
 import { AssistantBar } from './assistant/RunningOrderCard.tsx';
 import { useServerNow } from '../kit/serverNow.ts';
 import {
+  CAME_FROM,
   chosenHref,
   outsideGroups,
   outsideHref,
@@ -88,6 +90,7 @@ import { type DropFrame, frameFor, openerAfterTurn, switcherSession } from '../k
 import {
   joinOrganisation,
   onMovedOn,
+  deletesOutsideSettings,
   signOutHere,
   switchOrganisation,
   useSignedIn,
@@ -100,8 +103,10 @@ import { tokens } from '../theme/tokens.ts';
 import { useTwoFactorStanding } from '../twoFactorStanding.ts';
 import { BellButton, BellInPane } from './BellButton.tsx';
 import { EventHeaderRow, FrameBack } from './EventHeaderRow.tsx';
+import { HeaderRow } from './HeaderRow.tsx';
 import { SearchAndBell } from './SearchButton.tsx';
 import { SEARCH_HREF, searchOffered } from '../kit/searchLinks.ts';
+import { DeleteWay } from './DeleteWay.tsx';
 import { CreateWalkWindow, type WalkOpening, deviceNow } from './CreateWalkWindow.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { Glyph, type GlyphName } from './Glyph.tsx';
@@ -265,7 +270,7 @@ export interface InsideEvent {
   /** The landscape sidebar's ‹ when it goes somewhere other than Events, as a copy's ‹ Event up to its original. */
   up?: { label: string; onPress: () => void } | undefined;
   /** Held from outside an organisation (sc-71): its level's areas, no way back to Events, and in More the account's other events, a member's organisations (sc-68438), Your account and Sign out. */
-  outside?: { id: string; role: OutsideEvent['role'] } | undefined;
+  outside?: { id: string; role: OutsideEvent['role']; cameFrom?: string | undefined } | undefined;
   /** Areas the person's role on the event does not open: without staff.read, no Staff (sc-77903). */
   hidden?: readonly EventPlace[] | undefined;
   /** Nothing above the body: held from outside at a reading level, Overview's card heads the page, as the demo's `more-in` draws it (sc-71). */
@@ -293,8 +298,11 @@ function doorOf(inside: InsideEvent | null | undefined): string | null {
   return outside?.role === 'can_check_in' ? outside.id : null;
 }
 
-function openDoor(eventId: string): void {
-  router.push({ pathname: '/events/[id]/check-in', params: { id: eventId } });
+function openDoor(eventId: string, cameFrom: string | undefined): void {
+  router.push({
+    pathname: '/events/[id]/check-in',
+    params: { id: eventId, [CAME_FROM]: cameFrom },
+  });
 }
 
 function areaEntry(t: (key: string) => string, inside: InsideEvent, area: EventPlace): NavEntry {
@@ -487,7 +495,7 @@ export function AppFrame({
                   label: t('checkIn.checkGuestsIn'),
                   glyph: 'tick' as const,
                   on: false,
-                  onPress: () => openDoor(door),
+                  onPress: () => openDoor(door, inEvent?.outside?.cameFrom),
                   testID: 'event.nav.checkIn',
                 },
               ]),
@@ -1402,18 +1410,18 @@ function ScreenTop({
   const TopControlsRow = holdTopControls ? BandTopControls : View;
   if (kind === 'phone')
     return (
-      <View style={[staysStyle, style]}>
+      <HeaderRow style={[staysStyle, style]}>
         <TopControlsRow style={styles.titleRow}>
           <View style={styles.fill}>{backView}</View>
           <BellButton />
         </TopControlsRow>
         {!untitled && titleRow}
         {under}
-      </View>
+      </HeaderRow>
     );
 
   return (
-    <View style={[staysStyle, style]}>
+    <HeaderRow style={[staysStyle, style]}>
       {kind === 'tabletPortrait' &&
         (holdTopControls && backView != null ? (
           <BandTopControls>{backView}</BandTopControls>
@@ -1422,7 +1430,7 @@ function ScreenTop({
         ))}
       {!untitled && titleRow}
       {under}
-    </View>
+    </HeaderRow>
   );
 }
 
@@ -1967,7 +1975,7 @@ function doorRows(
           opens
           onPress={() => {
             close();
-            openDoor(door);
+            openDoor(door, inside?.outside?.cameFrom);
           }}
           testID="event.nav.more.checkIn"
         />
@@ -2066,6 +2074,7 @@ function OutsideYouSheet({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const deletes = deletesOutsideSettings(useSignedIn());
 
   return (
     <Sheet
@@ -2097,6 +2106,15 @@ function OutsideYouSheet({
         </View>
         <SheetScrollView style={styles.moreBody} contentContainerStyle={styles.moreRows}>
           <OutsideYou here={here} onLeave={onClose} idPrefix="frame.side.you" />
+          {deletes && (
+            <DeleteWay
+              opener={null}
+              onOpen={() => {
+                onClose();
+                setTimeout(() => askToDelete(opener), SETTLED_MS);
+              }}
+            />
+          )}
         </SheetScrollView>
       </View>
     </Sheet>

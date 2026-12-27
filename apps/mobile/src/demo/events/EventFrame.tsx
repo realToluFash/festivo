@@ -74,7 +74,7 @@ import { I18nextProvider, useTranslation } from 'react-i18next';
 import type { BackScreen } from './opener.ts';
 import { rootBackOf, sidebarBackOf } from './rootBack.ts';
 
-const PANE_SIDE = 30;
+export const PANE_SIDE = 30;
 
 const PHONE_BAR: readonly (readonly [string, GlyphName, AreaKey | 'more'])[] = [
   ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area], area] as const),
@@ -207,7 +207,7 @@ export function EventFrame({
   onBell?: (() => void) | undefined;
   bellRef?: Ref<ViewInstance> | undefined;
   /** A page an area pushes in its own column: ‹ and the area it goes back to. */
-  back?: { label: string; onPress: () => void } | null;
+  back?: { label: string; onPress: () => void; plain?: boolean } | null;
   /** On the phone, a way back other than the opener, as Seating's ‹ Guests for a guest; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
   phoneBack?: { label: string; onPress: () => void; plain?: boolean } | undefined;
   /** At every tab root, ‹ and the screen the event was opened over, in place of Events (sc-83008, sc-190507): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). Lent by the event page where not given. */
@@ -598,7 +598,7 @@ function BackSlot({
   );
 }
 
-function MoreSheet({
+export function MoreSheet({
   open,
   onClose,
   area,
@@ -683,7 +683,7 @@ function MoreGlyph({ name, on }: { name: GlyphName; on: boolean }) {
 }
 
 /** The event's tab bar, its five labels at one size, stepped down to 10 where that keeps every word whole, and Messages' count on its tab (sc-71148). */
-function EventBar({
+export function EventBar({
   bottom,
   at,
   badge,
@@ -864,7 +864,7 @@ function AreaPills({
 }
 
 /** The event's own sidebar in the shell's place: back to the screen it was opened over, else Events, the event as a card, its ten areas, then Settings and you. */
-function EventSidebar({
+export function EventSidebar({
   event,
   now,
   area,

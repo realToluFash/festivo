@@ -327,6 +327,8 @@ export interface StaffPlan {
   stations: StaffStations;
   /** The house rules (sc-3917), shown as Before you start on everyone's shift page. */
   rules: string | null;
+  /** Once the retention run erased who worked it (sc-206777): the plan stays, and its empty places say nothing. */
+  erased?: boolean;
 }
 
 /** `job` and `shift` by id; on an edit, `job` left out keeps the person's. */
@@ -338,6 +340,14 @@ export interface StaffDetails {
   shift?: string | null;
   allowShared?: boolean;
 }
+
+/** One reviewed row of a pasted list (sc-209812): `sharedWith` the roster entries, and `allowShared` the batch's other rows, confirmed as sharing the number. */
+export interface StaffBatchPerson extends StaffDetails {
+  sharedWith?: string[];
+}
+
+/** The API's StaffBatchRules::PEOPLE_MAXIMUM. */
+export const STAFF_BATCH_MAXIMUM = 200;
 
 /** Times are wall-clock in the event's zone, `2026-11-07T16:00`. */
 export interface ShiftDetails {
@@ -711,7 +721,7 @@ export function asStaffPlan(raw: unknown): StaffPlan | null {
 
   return staff == null || jobs == null || shifts == null || stations == null || !text(rules)
     ? null
-    : { staff, jobs, shifts, stations, rules };
+    : { staff, jobs, shifts, stations, rules, erased: raw.erased === true };
 }
 
 /** The whole roster in roster order, or null when any row is not one this client knows. */

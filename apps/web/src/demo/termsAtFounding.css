@@ -47,7 +47,7 @@
     inset: var(--spaceXl);
     flex-direction: column;
     width: auto;
-    max-height: calc(100vh - 2 * var(--spaceXl));
+    max-height: calc(100dvh - 2 * var(--spaceXl));
     overflow-y: auto;
   }
 

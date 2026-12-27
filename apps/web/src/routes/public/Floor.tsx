@@ -710,7 +710,7 @@ function TableView({
           {trays.map((tray) => (
             <p key={tray.id} className="flr-card">
               {t('service.floor.tray', {
-                waiter: tray.waiter,
+                waiter: tray.waiter ?? t('service.unnamed'),
                 plates: t('service.floor.plates', { count: tray.plates }),
                 stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
               })}

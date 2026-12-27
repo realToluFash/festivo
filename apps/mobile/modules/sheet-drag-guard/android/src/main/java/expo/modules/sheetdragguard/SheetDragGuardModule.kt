@@ -17,6 +17,13 @@ class SheetDragGuardView(context: Context, appContext: AppContext) : ExpoView(co
   private var gesture: SheetDragGesture? = null
   private var intercepting = false
 
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+  }
+
+  // Fabric lays out the children. LinearLayout can overwrite the scroll view's bounds.
+  override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) = Unit
+
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
     val density = resources.displayMetrics.density
     val action = event.actionMasked

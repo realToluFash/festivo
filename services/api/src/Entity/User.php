@@ -55,6 +55,10 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: ColourScheme::class)]
     private ?ColourScheme $colourScheme = null;
 
+    /** Once set, nothing signs in and every session is refused until the account is removed (sc-206806). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $deletionAcceptedAt = null;
+
     /** Set once, at creation: it is what tells an account that founds an organisation from one that joins. */
     #[ORM\Column(type: Types::STRING, length: 20, enumType: AccountOrigin::class)]
     private AccountOrigin $origin;
@@ -169,6 +173,16 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setColourScheme(?ColourScheme $colourScheme): void
     {
         $this->colourScheme = $colourScheme;
+    }
+
+    public function getDeletionAcceptedAt(): ?DateTimeImmutable
+    {
+        return $this->deletionAcceptedAt;
+    }
+
+    public function setDeletionAcceptedAt(?DateTimeImmutable $deletionAcceptedAt): void
+    {
+        $this->deletionAcceptedAt = $deletionAcceptedAt;
     }
 
     public function hasTwoFactorSetupPrompt(): bool

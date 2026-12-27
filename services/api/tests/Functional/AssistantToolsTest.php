@@ -376,8 +376,8 @@ final class AssistantToolsTest extends ApiTestCase
         $call = $this->lastCall();
         self::assertNull($call->getArguments());
         self::assertNotNull($call->getArgumentsErasedAt());
-        self::assertSame(['get_event', ToolCallOutcome::Answered], [$call->getTool(), $call->getOutcome()]);
-        self::assertEquals($this->owner->getId(), $call->getActorId());
+        self::assertNull($call->getActorId());
+        self::assertSame(['get_event', ToolCallOutcome::Answered, Actor::User], [$call->getTool(), $call->getOutcome(), $call->getActorType()]);
     }
 
     #[Test]

@@ -19,6 +19,8 @@ use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
 use App\Enum\GuestReply;
 use App\Enum\MeasurementSystem;
+use App\Enum\NeedKind;
+use App\Locale\FormerMember;
 use App\Repository\GuestRepository;
 use App\Repository\SeatAssignmentRepository;
 use App\Repository\SeatingFeatureRepository;
@@ -49,20 +51,21 @@ final readonly class SeatingSerialiser
         private TableSharingRepository $tableSharingRepository,
         private SeatingFeatureRepository $seatingFeatureRepository,
         private ProposalReader $proposalReader,
+        private FormerMember $formerMember,
     ) {
     }
 
     /** @return array<string, mixed> */
-    public function seating(Event $event, ?SeatingPlan $plan): array
+    public function seating(Event $event, ?SeatingPlan $plan, bool $canReadAccessRequests = false): array
     {
         return [
             'measurementSystem' => MeasurementSystem::forTerritory($event->getOrganisation()->getCountryCode())->value,
-            'plan' => null === $plan ? null : $this->plan($event, $plan),
+            'plan' => null === $plan ? null : $this->plan($event, $plan, $canReadAccessRequests),
         ];
     }
 
     /** @return array<string, mixed> */
-    private function plan(Event $event, SeatingPlan $plan): array
+    private function plan(Event $event, SeatingPlan $plan, bool $canReadAccessRequests): array
     {
         $sections = $this->seatingSectionRepository->findInPlan($plan);
         $tables = $this->seatingTableRepository->findInPlan($plan);
@@ -95,7 +98,7 @@ final readonly class SeatingSerialiser
             'features' => Vec\map($this->seatingFeatureRepository->findInPlan($plan), self::feature(...)),
             'guests' => Vec\map(
                 $waiting,
-                static fn (Guest $guest): array => self::guest($guest, $chairs[$guest->getId()->toRfc4122()] ?? null),
+                static fn (Guest $guest): array => self::guest($guest, $chairs[$guest->getId()->toRfc4122()] ?? null, $canReadAccessRequests),
             ),
             'proposal' => $this->proposal($event, $tables, $assignments, $waiting),
             'withoutSection' => self::contents($tally['noSection']),
@@ -116,9 +119,10 @@ final readonly class SeatingSerialiser
      *
      * @return array<string, mixed>
      */
-    private static function guest(Guest $guest, ?array $seat): array
+    private static function guest(Guest $guest, ?array $seat, bool $canReadAccessRequests): array
     {
         $lead = $guest->getHost() ?? $guest;
+        $request = $canReadAccessRequests ? $guest->getOther(NeedKind::Access) : null;
 
         return [
             'id' => $guest->getId()->toRfc4122(),
@@ -130,6 +134,7 @@ final readonly class SeatingSerialiser
             'groupId' => $lead->getGroup()?->getId()->toRfc4122(),
             'groupName' => $lead->getGroup()?->getName(),
             'seat' => $seat,
+            ...((null === $request || '' === $request) ? [] : ['accessRequest' => $request]),
         ];
     }
 
@@ -151,7 +156,7 @@ final readonly class SeatingSerialiser
         }
 
         return [
-            'by' => $standing['proposal']->getProposedByName(),
+            'by' => $this->formerMember->named($standing['proposal']->getProposedByName()),
             'at' => $standing['proposal']->getProposedAt()->setTimezone(new DateTimeZone($event->getTimeZone()))->format(\DATE_ATOM),
             'tables' => Vec\map($standing['tables'], static fn (array $one): array => [
                 'tableId' => $one['table']->getId()->toRfc4122(),

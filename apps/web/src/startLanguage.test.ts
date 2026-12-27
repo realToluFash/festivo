@@ -6,9 +6,10 @@ const open = (path: string, search = '', chosen: string | null = null, browser: 
   startLanguage({ path, search, chosen, browser });
 
 describe('the language the start-up failure shows in (sc-162066)', () => {
-  it('takes a lang Soirely offers from the address on /terms and /privacy, over everything else', () => {
+  it('takes a lang Soirely offers from the address on the policy pages, over everything else', () => {
     expect(open('/terms', '?lang=fr', 'es', ['pt-BR'])).toBe('fr');
     expect(open('/privacy/', '?lang=pt', null, ['en-GB'])).toBe('pt');
+    expect(open('/refund-policy', '?lang=es', 'fr', [])).toBe('es');
   });
 
   it('ignores lang on any other page, and one Soirely does not offer', () => {

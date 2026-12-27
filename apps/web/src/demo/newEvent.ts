@@ -15,6 +15,7 @@ import {
   visibleLength,
 } from '@soirely/domain';
 
+import { type CoverPicture, SAMPLE_PICTURE } from './hostCard.ts';
 import { ARRIVAL_NOTE, NOTE_WORDS } from './arrivalNote.ts';
 import { EVENT_WORDS as W, type Wall } from './events.ts';
 
@@ -38,6 +39,8 @@ export const NEW_EVENT_STATES = [
   'photoSendLost',
   'zonePicker',
   'zoneVenue',
+  'whole',
+  'wholeSmall',
 ] as const;
 export type NewEventState = (typeof NEW_EVENT_STATES)[number];
 
@@ -95,6 +98,9 @@ export interface NewTyped {
   photo: boolean;
   position: number;
   described: string;
+  /** sc-203585's states alone: the picture itself, and whether guests can open it whole. */
+  picture?: CoverPicture | null;
+  guests?: boolean;
   start: Wall;
   end: Wall;
   venueName: string;
@@ -187,6 +193,15 @@ export function typedFor(state: NewEventState | null): NewTyped {
     case 'photo':
     case 'photoRefused':
       return { ...FILLED, photo: true };
+    case 'whole':
+      return { ...FILLED, photo: true, picture: SAMPLE_PICTURE, guests: false };
+    case 'wholeSmall':
+      return {
+        ...FILLED,
+        photo: true,
+        picture: { ...SAMPLE_PICTURE, small: true },
+        guests: false,
+      };
     case 'zoneVenue':
       return { ...FILLED, timeZone: VENUE_SPELLING };
     default:

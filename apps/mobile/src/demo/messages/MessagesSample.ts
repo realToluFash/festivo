@@ -55,7 +55,8 @@ export type PersonKey =
   | 'lea'
   | 'joao'
   | 'ngozi'
-  | `before${number}`;
+  | `before${number}`
+  | `guest:${string}`;
 export type ManyKey = 'parking' | 'invite' | 'receipts' | 'change' | 'auto';
 export type ToGroup = 'all' | 'coming' | 'notReplied';
 export type Token = 'Greeting' | 'Event' | 'Date' | 'Hosts';
@@ -444,7 +445,10 @@ export interface NotReached {
   fixes: readonly string[];
   updated?: string;
   tellable?: boolean;
+  emailable?: boolean;
   mobile?: Mobile;
+  /** Their text for this message never went: their country was closed, and is open again (sc-201616). */
+  notTexted?: boolean;
 }
 
 export const PAGE_LINE: ReachLine = { mark: 'none', word: W.theirPage, reason: W.notSeenYet };

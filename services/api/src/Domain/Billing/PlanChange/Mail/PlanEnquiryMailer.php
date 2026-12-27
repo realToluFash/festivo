@@ -80,6 +80,7 @@ final readonly class PlanEnquiryMailer
                 ...$summary,
             ],
             $named,
+            naming: [$by],
         );
     }
 

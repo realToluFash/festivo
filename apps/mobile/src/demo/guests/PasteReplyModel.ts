@@ -1,11 +1,16 @@
+import type { EventPhase } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import { recordOffered } from '../../kit/replyBy.ts';
+import { shownEvent } from '../events/EventsModel.ts';
+import { sampleEvent } from '../events/EventsSample.ts';
 import {
   type AreaStart,
   type GuestsState,
   type PasteState,
   PASTE_STATES,
   type Role,
+  clockOf,
   dayWords,
   guestsOpening,
   isIn,
@@ -83,6 +88,8 @@ export function repliesOpenOn(replyBy: string | null, today: string): boolean {
 }
 
 export interface PasteInputs {
+  /** The event's own phase; `phase` is how far Guests has loaded. */
+  eventPhase: EventPhase;
   phase: AreaStart['phase'];
   empty: boolean;
   role: Role;
@@ -92,12 +99,12 @@ export interface PasteInputs {
   invited: number;
 }
 
-/** The AC's rule: Guests loaded with someone on it, guests.manage, replies open (sc-3787's closed, and the Reply by day), and someone invited. */
+/** The AC's rule: Guests loaded with someone on it, guests.manage, an event that isn't paused (sc-203067), replies open (sc-3787's closed, and the Reply by day), and someone invited. */
 export function pasteShown(p: PasteInputs): boolean {
   return (
     p.phase === 'ok' &&
     !p.empty &&
-    p.role === 'owner' &&
+    recordOffered(p.eventPhase, p.role === 'owner') &&
     p.replies !== 'closed' &&
     repliesOpenOn(p.replyBy, p.today) &&
     p.invited > 0
@@ -106,7 +113,10 @@ export function pasteShown(p: PasteInputs): boolean {
 
 export function pasteShownAt(state: GuestsState, event: string): boolean {
   const { start, role, replyBy, counts } = guestsOpening(state, event, 'en-US');
+  const sample = sampleEvent(event);
+  if (sample == null) return false;
   return pasteShown({
+    eventPhase: shownEvent(sample, clockOf(state)).phase,
     phase: start.phase,
     empty: start.empty,
     role,

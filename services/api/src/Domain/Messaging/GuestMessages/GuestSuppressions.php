@@ -53,13 +53,13 @@ final readonly class GuestSuppressions
     }
 
     /** A complaint replaces an opt-out already there; an opt-out never replaces a complaint, and keeps its first date. */
-    public function suppress(Uuid $organisation, GuestChannel $channel, string $address, GuestSuppressionReason $reason): void
+    public function suppress(Uuid $organisation, GuestChannel $channel, string $address, GuestSuppressionReason $reason, ?DateTimeImmutable $at = null): void
     {
-        $this->suppressKept($organisation, $channel, $this->hashOf($address), $reason);
+        $this->suppressKept($organisation, $channel, $this->hashOf($address), $reason, $at);
     }
 
     /** As `suppress`, for an address held only as its keyed hash, as a staff stop link holds its number (sc-77904). */
-    public function suppressKept(Uuid $organisation, GuestChannel $channel, string $hash, GuestSuppressionReason $reason): void
+    public function suppressKept(Uuid $organisation, GuestChannel $channel, string $hash, GuestSuppressionReason $reason, ?DateTimeImmutable $at = null): void
     {
         $this->connection->executeStatement(
             <<<'SQL'
@@ -73,7 +73,7 @@ final readonly class GuestSuppressions
                 'channel' => $channel->value,
                 'hash' => $hash,
                 'reason' => $reason->value,
-                'now' => $this->clock->now(),
+                'now' => $at ?? $this->clock->now(),
                 'complained' => GuestSuppressionReason::Complained->value,
             ],
             ['now' => Types::DATETIME_IMMUTABLE],
@@ -194,6 +194,12 @@ final readonly class GuestSuppressions
     public function textedStopAt(Uuid $organisation, string $number): ?DateTimeImmutable
     {
         return $this->stoppedEverywhereSince($organisation, GuestChannel::Texts, $this->hashOf($number));
+    }
+
+    /** STOP texted to Soirely's own number, whichever organisations switched texts back on since. */
+    public function hasStoppedEverywhere(string $number): bool
+    {
+        return false !== $this->connection->fetchOne('SELECT 1 FROM text_stops WHERE address_hash = :hash', ['hash' => $this->hashOf($number)]);
     }
 
     private function stoppedEverywhereSince(Uuid $organisation, GuestChannel $channel, string $hash): ?DateTimeImmutable

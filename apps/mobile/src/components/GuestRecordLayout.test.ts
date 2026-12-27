@@ -14,3 +14,12 @@ describe('Record a reply on a tablet (sc-164526)', () => {
     expect(demo).toMatch(recordScreen);
   });
 });
+
+describe('Record a reply heading (sc-203100)', () => {
+  it('opens the form with the full invitation holder name before notices and choices', () => {
+    expect(product).toMatch(
+      /testID="guest\.record"\s*>\s*<GuestRecordHeading\s+name=\{guest\.fullName\}\s+holderLabel=\{guest\.companions\.length > 0 \? t\('guestList\.invitationHolder'\) : undefined\}/u,
+    );
+    expect(demo).toMatch(/testID="guest\.record"\s*>\s*<GuestRecordHeading\s+name=\{g\.name\}/u);
+  });
+});

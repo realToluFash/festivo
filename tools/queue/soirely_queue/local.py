@@ -11,6 +11,7 @@ import os
 import pathlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -29,6 +30,8 @@ STACK_SECONDS = 30
 SIZE = re.compile(r"([\d.]+)\s*([kMGT]?B)", re.I)
 UNITS = {"b": 1e-9, "kb": 1e-6, "mb": 1e-3, "gb": 1, "tb": 1e3}
 SCRATCH_DAYS = 3
+BATCH_DAYS = 1
+BATCH_FLOWS = ".batch"
 SMALL_DAYS = 14
 SMALL_BYTES = 1_000_000
 RECENT_SECONDS = 60 * 60
@@ -308,6 +311,70 @@ def simulator(udid):
         return None
 
 
+TEMP_LOG = re.compile(r"device-simulator\d+\.log")
+
+
+def user_temp_dir(run=subprocess.run):
+    """The macOS per-user temporary folder, or None when it cannot be told."""
+    try:
+        out = run(["getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True,
+                  timeout=SIMCTL_SECONDS)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    folder = out.stdout.strip() if out.returncode == 0 else ""
+    return pathlib.Path(folder) if folder else None
+
+
+def held_open(path, run=subprocess.run):
+    """Whether a process has the file open: True or False, None when that cannot be told."""
+    try:
+        out = run(["lsof", "-F", "p", "--", str(path)], capture_output=True, text=True,
+                  timeout=SIMCTL_SECONDS)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode == 0 and out.stdout.strip():
+        return True
+    return False if out.returncode == 1 and not out.stdout.strip() and not out.stderr.strip() \
+        else None
+
+
+def sweep_temp_simulator_logs(now, say=print, system=sys.platform, temp=user_temp_dir,
+                              held=held_open):
+    """On a Mac, deletes the `device-simulator<number>.log` files over a day old at the top of
+    the user's temporary folder that no process holds open, which killed Maestro runs leave.
+    Anything else there stays, and a log whose status cannot be told stays too."""
+    if system != "darwin":
+        return
+    folder = temp()
+    if not folder:
+        return
+    try:
+        entries = sorted(folder.iterdir())
+    except OSError:
+        return
+    freed, gone = 0, 0
+    for log in entries:
+        if not TEMP_LOG.fullmatch(log.name):
+            continue
+        try:
+            found = log.lstat()
+            if not stat.S_ISREG(found.st_mode) or now - found.st_mtime <= SWEEP_SECONDS:
+                continue
+            open_now = held(log)
+            if open_now is None:
+                say(f"warning: kept {log}: whether a process holds it open cannot be told")
+            if open_now is not False:
+                continue
+            log.unlink()
+        except OSError as error:
+            say(f"warning: could not sweep {log}: {error}")
+            continue
+        freed, gone = freed + found.st_size, gone + 1
+        say(f"swept {log} ({amount(found.st_size)})")
+    if gone:
+        say(f"swept {amount(freed)} of Maestro simulator logs from {folder}: {gone} logs")
+
+
 def sweep_simulator_logs(say=print, look=simulator, system=sys.platform):
     """Empties the system log store of each iOS simulator that holds over 500 MB of it and is
     shut down when asked just before. The folder stays, for the next boot to log into. What
@@ -348,7 +415,9 @@ def sweep_simulator_logs(say=print, look=simulator, system=sys.platform):
 def sweep_scratch(db, config, now=None, say=print, cwds=None):
     """Once a day, clears what testers left in `.qa/`: an entry whose stories have all passed
     QA or are Done, or one nothing has touched for three days, or fourteen for one under a
-    megabyte, unless its story is In QA under that tester. Then the worktrees (sweep_worktrees).
+    megabyte, unless its story is In QA under that tester. A composed batch in `.batch` goes
+    a day after its run last showed signs of life: the end stamp of a failed run, or the
+    newest file of the evidence folder beside it. Then the worktrees (sweep_worktrees).
     True when it swept."""
     now = now or time.time()
     period = int(now // SWEEP_SECONDS)
@@ -358,21 +427,41 @@ def sweep_scratch(db, config, now=None, say=print, cwds=None):
     stories = store.stories(db)
     sweep_maestro_runs(now, say)
     sweep_simulator_logs(say)
+    sweep_temp_simulator_logs(now, say)
     for tester, scratch in scratch_folders(config):
         sweep_maestro_logs(scratch, now, say)
         held, freed, gone = held_stories(stories, tester), 0, 0
-        for entry in sweepable(scratch):
+        entries = list(sweepable(scratch))
+        alive = {}
+        for entry in entries:
+            if entry.parent.name == BATCH_FLOWS:
+                try:
+                    alive[entry.name] = footprint(scratch / entry.name)[0]
+                except OSError:
+                    pass
+        for entry in entries:
             numbers = set(STORY_NUMBER.findall(entry.name))
-            if entry.name.startswith((NEVER_SWEPT, ".")) or numbers & held:
+            composed = entry.parent.name == BATCH_FLOWS
+            if entry.name.startswith((NEVER_SWEPT, ".")) or (numbers & held and not composed):
                 continue
             try:
                 newest, size = footprint(entry)
             except OSError:
                 continue
-            days = SMALL_DAYS if size < SMALL_BYTES else SCRATCH_DAYS
-            if now - newest < days * SWEEP_SECONDS and \
-                    not finished(stories, numbers, EVIDENCE_DONE):
-                continue
+            if composed:
+                seen = alive.get(entry.name, 0)
+                if now - max(newest, seen) < BATCH_DAYS * SWEEP_SECONDS:
+                    if seen > newest:
+                        try:
+                            os.utime(entry, (seen, seen))
+                        except OSError:
+                            pass
+                    continue
+            else:
+                days = SMALL_DAYS if size < SMALL_BYTES else SCRATCH_DAYS
+                if now - newest < days * SWEEP_SECONDS and \
+                        not finished(stories, numbers, EVIDENCE_DONE):
+                    continue
             try:
                 if entry.is_dir() and not entry.is_symlink():
                     shutil.rmtree(entry)

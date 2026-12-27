@@ -345,7 +345,7 @@ describe('a tray a lead gave (sc-34107)', () => {
   it('is the tray in hand when there is no other', () => {
     const view = nextView(floor([course([two, nine], [gave])]), 'en');
 
-    expect([view.tray?.tray.id, view.tray?.tray.given?.by.name, view.given]).toEqual([
+    expect([view.tray?.tray.id, view.tray?.tray.given?.by?.name, view.given]).toEqual([
       'gave',
       'Tomi Bello',
       null,

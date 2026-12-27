@@ -168,7 +168,12 @@ final readonly class TheirDataExports
         }
 
         $this->preparedFiles->unexpired($export, 'their_data.export_used');
-        $chunks = $this->preparedFiles->chunks($export);
+
+        if (null !== $export->getEndedAt()) {
+            throw new ApiException(ErrorCode::ExportUsed, 'their_data.export_used');
+        }
+
+        $chunks = $this->preparedFiles->chunks($export, 'their_data.export_used');
 
         if (!$this->guestDataExportRepository->claimDownload($export, $this->clock->now())) {
             throw new ApiException(ErrorCode::ExportUsed, 'their_data.export_used');

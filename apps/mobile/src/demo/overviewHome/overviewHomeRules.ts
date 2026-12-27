@@ -187,6 +187,7 @@ export const DESTINATIONS = {
   'next-reply-by': { title: 'Reply by', thing: 'Replies close', opens: 'the Reply by form' },
   'menu-edit': { title: 'Edit', thing: 'Edit in the page actions', opens: 'the event form' },
   'menu-share': { title: 'Share', thing: 'Share in the page actions', opens: 'the share sheet' },
+  'people-listed': { title: 'Guests', thing: 'On the list', opens: 'Guests' },
   'people-coming': { title: 'Guests', thing: 'Coming', opens: 'Guests, filtered to Coming' },
   'people-not-replied': {
     title: 'Guests',
@@ -335,4 +336,26 @@ export function manageFor(state: OverviewState): ManageKey[] {
     state === 'draft' ? 'draft' : 'live',
     new Date(NOW[state]),
   );
+}
+
+/** One event as the three pages show it, and what its reader may do there. */
+export interface PageShown {
+  event: SampleEvent;
+  /** Guests on the list of an event that has invited nobody yet; null where there are none to count. */
+  listed: number | null;
+  /** Whether the reader edits the event: otherwise its details are read, not pressed. */
+  edits: boolean;
+  /** What Manage offers this reader; with nothing to offer the card is left out. */
+  manage: readonly ManageKey[];
+  flows: Record<ExistingFlow, string>;
+}
+
+export function shownOf(state: OverviewState): PageShown {
+  return {
+    event: sampleOf(state),
+    listed: null,
+    edits: true,
+    manage: manageFor(state),
+    flows: EXISTING_FLOWS,
+  };
 }

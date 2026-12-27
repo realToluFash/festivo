@@ -127,9 +127,12 @@ services:
       SMS_ALPHANUMERIC_SENDERS: ${SMS_ALPHANUMERIC_SENDERS-357=Soirely,33=Soirely,30=Soirely,39=Soirely,48=Soirely,421=Soirely,43=Soirely,359=Soirely,420=Soirely,358=Soirely,353=Soirely,40=Soirely,234=Soirely}
       WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-1}
       PHONE_CODES_SMS_ONLY_COUNTRIES: ${PHONE_CODES_SMS_ONLY_COUNTRIES:-US}
+      PHONE_CODES_SMS_CLOSED_COUNTRIES: ${PHONE_CODES_SMS_CLOSED_COUNTRIES-}
+      EVENT_SMS_CLOSED_COUNTRIES: ${EVENT_SMS_CLOSED_COUNTRIES-}
       SOIRELY_OWN_ORGANISATIONS: ${SOIRELY_OWN_ORGANISATIONS-}
       WHATSAPP_API_BASE: ${WHATSAPP_API_BASE:-http://smocker:8080/whatsapp/v21.0}
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-development}
+      WHATSAPP_PORTFOLIO_NUMBERS: ${WHATSAPP_PORTFOLIO_NUMBERS:-development=soirely,development-second=soirely,development-other=other}
       WHATSAPP_BUSINESS_ACCOUNT_ID: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-development}
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-development-token}
       WHATSAPP_CODE_TEMPLATE: ${WHATSAPP_CODE_TEMPLATE:-soirely_code}
@@ -176,7 +179,9 @@ services:
       OAUTH_APPLE_JWKS_URIS: ${OAUTH_APPLE_JWKS_URIS:-http://oidc:8080/apple/jwks,https://appleid.apple.com/auth/keys}
       OAUTH_APPLE_CLIENT_IDS: ${OAUTH_APPLE_CLIENT_IDS:-soirely-web,soirely-app,com.soirely.app,host.exp.Exponent}
       OAUTH_APPLE_TOKEN_URI: ${OAUTH_APPLE_TOKEN_URI:-http://oidc:8080/apple/token}
+      OAUTH_APPLE_REVOKE_URI: ${OAUTH_APPLE_REVOKE_URI:-http://oidc:8080/apple/revoke}
       OAUTH_APPLE_WEB_CLIENT_ID: ${OAUTH_APPLE_WEB_CLIENT_ID:-soirely-web}
+      OAUTH_APPLE_APP_CLIENT_ID: ${OAUTH_APPLE_APP_CLIENT_ID:-com.soirely.app}
       OAUTH_APPLE_TEAM_ID: ${OAUTH_APPLE_TEAM_ID:-DEVTEAM000}
       OAUTH_APPLE_WEB_KEY_ID: ${OAUTH_APPLE_WEB_KEY_ID:-DEVKEY0000}
       OAUTH_APPLE_WEB_PRIVATE_KEY: '${OAUTH_APPLE_WEB_PRIVATE_KEY:------BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgV//Z8kpJkoVvFli+\nTxeBiDJ8otbUmWCpfftEotFilymhRANCAATCeZG05l+Nq/MIdW/eBJdevaMIffGE\n7n/d8D9fZTctSiEdGxmXmjC8ZYJumSnUj8Nh31ML6Zn0k+yjQbaM7uSk\n-----END PRIVATE KEY-----\n}'
@@ -191,6 +196,10 @@ services:
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
       MINIMUM_APP_VERSION_IOS: ${MINIMUM_APP_VERSION_IOS:-}
       MINIMUM_APP_VERSION_ANDROID: ${MINIMUM_APP_VERSION_ANDROID:-}
+      PADDLE_REVIEW_PREVIEW: ${PADDLE_REVIEW_PREVIEW:-0}
+      PADDLE_REVIEW_ACCOUNT_IDS: ${PADDLE_REVIEW_ACCOUNT_IDS:-}
+      PUBLIC_EUR_PRICES: ${PUBLIC_EUR_PRICES:-1}
+      PADDLE_CHECKOUT_ENABLED: ${PADDLE_CHECKOUT_ENABLED:-1}
       ENTERPRISE_OFFER_LAST_START:
       TERMS_EFFECTIVE_DATE: ${TERMS_EFFECTIVE_DATE:-}
       CORS_EXPO_WEB_ORIGIN: ${CORS_EXPO_WEB_ORIGIN:-http://localhost:8081}
@@ -395,10 +404,19 @@ services:
       CORS_WEB_ORIGIN: ${CORS_WEB_ORIGIN:-http://localhost:5173}
       # Checked, so a URL signed for one host and sent to another is refused here as it is on S3 (sc-1055).
       S3_SKIP_SIGNATURE_VALIDATION: 0
+      PERSIST_DIR: /persist
+      PERSIST_BUCKETS: ${STORAGE_BUCKET_PUBLIC:-soirely-public} ${STORAGE_BUCKET_PRIVATE:-soirely-private}
+      PERSIST_INTERVAL: 5
+    # Saves the buckets on a graceful stop before LocalStack goes down.
+    entrypoint: ['/etc/localstack/entrypoint.sh']
     ports:
       - '${STORAGE_PORT:-4566}:4566'
     volumes:
       - ./infra/storage/ready.d:/etc/localstack/init/ready.d:ro
+      - ./infra/storage/entrypoint.sh:/etc/localstack/entrypoint.sh:ro
+      - ./infra/storage/persist.py:/etc/localstack/persist.py:ro
+      # The objects, copied here by persist.py: LocalStack keeps none of its own (sc-205453).
+      - storage-data:/persist
     healthcheck:
       # Accepts "available" (ready, unused) and "running" (ready, used). Matching
       # only the first reports a working stack as unhealthy the moment anything
@@ -443,6 +461,7 @@ services:
       # The store's public origin, for img-src and connect-src: covers and
       # avatars are uploaded to and load from it.
       SOIRELY_STORAGE_URL: ${STORAGE_PUBLIC_ENDPOINT:-http://localhost:4566}
+      PADDLE_REVIEW_PREVIEW: ${PADDLE_REVIEW_PREVIEW:-0}
       SOIRELY_ENVIRONMENT: ${APP_ENV:-dev}
       # The local sign-in sandbox (service `oidc`) stands in for Google.
       SOIRELY_GOOGLE_AUTHORIZE_URL: ${SOIRELY_GOOGLE_AUTHORIZE_URL:-http://localhost:8089/google/authorize}
@@ -453,6 +472,7 @@ services:
       SOIRELY_SCHEME: ${SOIRELY_SCHEME:-}
       # The API's SUPPORT_EMAIL, so a page that asks the API nothing names the same address.
       SOIRELY_SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@soirely.com}
+      SOIRELY_PRIVACY_EMAIL: ${PRIVACY_EMAIL:-support@soirely.com}
       # Paddle's client-side token (sc-3933): unset, Update on plan and billing has no hosted page to open.
       SOIRELY_PADDLE_CLIENT_TOKEN: ${PADDLE_CLIENT_TOKEN:-}
       # Only a QA stack's stub of Paddle.js (`qa-env paddle-stub`); unset is Paddle's CDN.
@@ -589,3 +609,4 @@ volumes:
   redis-data:
   mercure-data:
   mercure-config:
+  storage-data:

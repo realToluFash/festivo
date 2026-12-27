@@ -28,16 +28,16 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
 /**
- * Against plan (sc-89): recomputed on every read, a view and never a record. Without `vendors` the read is sc-84's range, cost per head and lines, and every comparison figure is absent rather than zeroed, so no client can draw a false zero.
+ * Against plan (sc-89): recomputed on every read, a view and never a record. Without `vendors` the read is sc-84's range, cost per head and lines, and every comparison figure is absent rather than zeroed, so no client can draw a false zero; `planned` is null when all of it was staff pay since erased (sc-206777).
  *
- * @phpstan-type PlannedLine array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string, planned: string}
- * @phpstan-type Figures array{planned: string, committed: string, paid: string, outstanding: string, notPriced: int, payments: array{paid: int, outstanding: int}}
+ * @phpstan-type PlannedLine array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string, erased: bool, planned: ?string}
+ * @phpstan-type Figures array{planned: ?string, staffPayExcluded: bool, committed: string, paid: string, outstanding: string, notPriced: int, payments: array{paid: int, outstanding: int}}
  * @phpstan-type Variance array{amount: string, percent: ?string}
- * @phpstan-type QuoteRow array{id: string, vendor: array{id: string, name: string}, categories: list<string>, planned: ?string, committed: string, paid: string, outstanding: string, notPriced: int, payments: array{paid: int, outstanding: int}, variance: ?Variance, lines: list<PlannedLine>}
- * @phpstan-type CategoryRow array{category: string, planned: string, committed: string, paid: string, outstanding: string, notPriced: int, payments: array{paid: int, outstanding: int}, quotes: list<QuoteRow>, lines: list<PlannedLine>}
+ * @phpstan-type QuoteRow array{id: string, vendor: array{id: string, name: string}, categories: list<string>, planned: ?string, committed: string, paid: string, outstanding: string, notPriced: int, payments: array{paid: int, outstanding: int}, staffPayExcluded: bool, variance: ?Variance, lines: list<PlannedLine>}
+ * @phpstan-type CategoryRow array{category: string, planned: ?string, committed: string, paid: string, outstanding: string, notPriced: int, payments: array{paid: int, outstanding: int}, staffPayExcluded: bool, quotes: list<QuoteRow>, lines: list<PlannedLine>}
  * @phpstan-type After array{paid: string, attended: int, accepted: int, perHead: array{attended: ?string, accepted: ?string, planned: ?string}}
- * @phpstan-type Comparison array{currency: string, entitled: true, notPriced: int, planned: string, committed: string, paid: string, outstanding: string, payments: array{paid: int, outstanding: int}, categories: list<CategoryRow>, across: list<QuoteRow>, after: ?After}
- * @phpstan-type Planning array{currency: string, entitled: false, confirmed: string, potential: string, perHead: array{confirmed: array{amount: ?string, heads: int}, potential: array{amount: ?string, heads: int}}, notPriced: int, lines: list<array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string, cost: array{confirmed: string, potential: string}}>}
+ * @phpstan-type Comparison array{currency: string, entitled: true, notPriced: int, staffPayExcluded: bool, planned: ?string, committed: string, paid: string, outstanding: string, payments: array{paid: int, outstanding: int}, categories: list<CategoryRow>, across: list<QuoteRow>, after: ?After}
+ * @phpstan-type Planning array{currency: string, entitled: false, staffPayExcluded: bool, confirmed: ?string, potential: ?string, perHead: array{confirmed: array{amount: ?string, heads: int}, potential: array{amount: ?string, heads: int}}, notPriced: int, lines: list<array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string, erased: bool, cost: array{confirmed: string, potential: string}|null}>}
  */
 final readonly class AgainstPlanSerialiser
 {
@@ -67,6 +67,7 @@ final readonly class AgainstPlanSerialiser
                 'potential' => $planning['potential'],
                 'perHead' => $planning['perHead'],
                 'notPriced' => $planning['notPriced'],
+                'staffPayExcluded' => $planning['staffPayExcluded'],
                 'lines' => $planning['lines'],
             ];
         }
@@ -77,16 +78,18 @@ final readonly class AgainstPlanSerialiser
 
         $plan = AgainstPlan::of($range, $this->engagementRepository->findOnEvent($event), $this->quoteRepository->findOnEvent($event), $this->paymentRepository->findOnEvent($event));
         $money = static fn (Number $minor): string => Money::written($minor, $currency);
-        $line = static fn (LineCost $cost): array => [...BudgetSerialiser::line($cost->line, $facts), 'planned' => $money($cost->confirmedMinor)];
+        $written = static fn (?Number $minor): ?string => null === $minor ? null : $money($minor);
+        $line = static fn (LineCost $cost): array => [...BudgetSerialiser::line($cost->line, $facts), 'planned' => $cost->erased ? null : $money($cost->confirmedMinor)];
         $figures = static fn (PlanFigures $figures): array => [
-            'planned' => $money($figures->plannedMinor),
+            'planned' => $written($figures->planned()),
+            'staffPayExcluded' => 0 < $figures->erased,
             'committed' => $money($figures->committedMinor),
             'paid' => $money($figures->paidMinor),
             'outstanding' => $money($figures->outstandingMinor),
             'notPriced' => $figures->notPriced,
             'payments' => ['paid' => $figures->paidPayments, 'outstanding' => $figures->outstandingPayments],
         ];
-        $quote = static function (PlanQuote $quote) use ($figures, $line, $money): array {
+        $quote = static function (PlanQuote $quote) use ($figures, $line, $money, $written): array {
             $variance = $quote->variance();
 
             return [
@@ -94,7 +97,7 @@ final readonly class AgainstPlanSerialiser
                 'vendor' => ['id' => $quote->engagement->getVendor()->getId()->toRfc4122(), 'name' => $quote->engagement->getVendor()->getName()],
                 'categories' => Vec\map($quote->categories, static fn (CostCategory $category): string => $category->value),
                 ...$figures($quote->figures),
-                'planned' => $quote->coversNoLine() ? null : $money($quote->figures->plannedMinor),
+                'planned' => $quote->coversNoLine() ? null : $written($quote->figures->planned()),
                 'variance' => null === $variance ? null : ['amount' => $money($variance->amountMinor), 'percent' => null === $variance->percent ? null : (string) $variance->percent],
                 'lines' => Vec\map($quote->lines, $line),
             ];

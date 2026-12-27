@@ -78,7 +78,8 @@ import {
 } from './SeatingModel.ts';
 import { NO_SECTION_EDGE, type Item } from './SeatingSample.ts';
 import { EMPTY_EDGE, OFF_EDGE, OFF_FILL, SUNK, TAKEN_FILL } from './SeatingParts.tsx';
-import { PROPOSED } from './SeatingTokens.ts';
+import { PROPOSED, VIEWS_HEIGHT } from './SeatingTokens.ts';
+import { type CaptionSize, besideLeft, rowPlace } from '../../kit/seatingCaption.ts';
 import { SP, isProposed, markedOn, proposedIn } from '../assistant/seatProposal.ts';
 import { say } from './SeatingWords.ts';
 
@@ -89,8 +90,9 @@ const hidden = {
 const TINT = tokens.colorAccentTint;
 const VIOLET = tokens.colorAccent;
 const AMBER = tokens.colorAttention;
-const VIEWS_BAND = tokens.spaceXl + 48;
+const VIEWS_BAND = tokens.spaceXl + VIEWS_HEIGHT;
 const NAME_LINE = 18;
+const NAME_BESIDE_VIEWS = tokens.spaceXl + (VIEWS_HEIGHT - NAME_LINE) / 2 - tokens.spaceXxs;
 
 export interface Look {
   lit?: boolean;
@@ -1153,6 +1155,9 @@ export function RoomSurface({
   bar = null,
   foot = null,
   caption: drawCaption = true,
+  captionSize = null,
+  captionRow = null,
+  onHold,
 }: {
   m: Seating;
   dispatch: (action: Action) => void;
@@ -1164,6 +1169,11 @@ export function RoomSurface({
   /** The top of the controls at the room's foot, the label's lowest edge (sc-150266). */
   foot?: number | null;
   caption?: boolean;
+  captionSize?: CaptionSize | null;
+  /** The room's name and dimensions, when they take their own row under the view switch and Print (sc-208108). */
+  captionRow?: CaptionSize | null;
+  /** Whether a finger is on the plan, so what scrolls around it stays still while the plan moves (sc-204115). */
+  onHold?: (held: boolean) => void;
 }) {
   const box = useRef<ViewInstance>(null);
   const [live, setLive] = useState<Live | null>(null);
@@ -1171,6 +1181,12 @@ export function RoomSurface({
   const [gestures] = useState(() => roomGestures(dispatch, setLive));
   useEffect(() => gestures.sync(m), [gestures, m]);
   const measure = () => box.current?.measure((_x, _y, _w, _h, x, y) => gestures.place({ x, y }));
+  const [fingers] = useState(() => new Set<number>());
+  const lift = (e: GestureResponderEvent) => {
+    e.nativeEvent.changedTouches.forEach(({ identifier }) => fingers.delete(identifier));
+    onHold?.(fingers.size > 0);
+  };
+  useEffect(() => () => onHold?.(false), [onHold]);
   const v = live?.view ?? m.shown;
 
   if (v == null) return <View ref={box} style={styles.fill} onLayout={measure} />;
@@ -1184,23 +1200,40 @@ export function RoomSurface({
   if (ghost != null) looks[ghost.id] = { faint: true };
   const tip = live?.tip ?? m.tip;
   const detail = detailOf(v.s);
-  const beside = viewsEnd > 0 && v.oy - 26 < VIEWS_BAND + 4 && v.ox < viewsEnd + tokens.spaceMd;
   const nameTop = v.oy - 26;
+  const beside = viewsEnd > 0 && nameTop < VIEWS_BAND + 4;
+  const toolsEnd = printStart > 0 ? printStart : width;
   const under =
     !beside &&
     bar != null &&
     v.ox < bar.right &&
     nameTop + NAME_LINE > bar.top &&
     nameTop < bar.bottom + tokens.spaceXxs;
+  const row = captionRow == null ? null : rowPlace(captionRow, v, width, bar);
   const caption = beside
     ? {
-        left: viewsEnd + tokens.spaceMd,
-        top: tokens.spaceXl + 14 - tokens.spaceXxs,
-        maxWidth: (printStart > 0 ? printStart : width) - viewsEnd - 2 * tokens.spaceMd,
+        left: besideLeft(captionSize, v.ox, viewsEnd, toolsEnd),
+        top: NAME_BESIDE_VIEWS,
+        maxWidth: toolsEnd - viewsEnd - 2 * tokens.spaceMd,
       }
     : { left: v.ox, top: under && bar != null ? bar.bottom + tokens.spaceXxs : nameTop };
   return (
-    <View ref={box} style={styles.fill} onLayout={measure} {...gestures.panHandlers}>
+    <View
+      ref={box}
+      style={styles.fill}
+      onLayout={measure}
+      {...gestures.panHandlers}
+      onStartShouldSetResponderCapture={(e) => {
+        measure();
+        return gestures.panHandlers.onStartShouldSetResponderCapture?.(e) ?? false;
+      }}
+      onTouchStart={(e) => {
+        e.nativeEvent.changedTouches.forEach(({ identifier }) => fingers.add(identifier));
+        onHold?.(true);
+      }}
+      onTouchEnd={lift}
+      onTouchCancel={lift}
+    >
       <RoomDrawing
         m={m}
         v={v}
@@ -1220,8 +1253,13 @@ export function RoomSurface({
               length(m, m.room.w),
               length(m, m.room.l),
             )}
-            numberOfLines={1}
-            style={[styles.roomLine, caption, (beside || under) && styles.roomLineOver]}
+            numberOfLines={row == null ? 1 : undefined}
+            style={[
+              styles.roomLine,
+              row == null ? caption : { left: row.left, top: row.top, maxWidth: row.maxWidth },
+              (row == null ? beside || under : row.over) && styles.roomLineOver,
+            ]}
+            testID="seating.roomCaption"
           >
             {roomLine(m)}
           </Text>

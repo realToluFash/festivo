@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { BudgetFigures } from '../../kit/budgetStore.ts';
 import type { Shown } from '../../kit/eventsList.ts';
+import { excludesStaffPay } from '../../kit/budgetView.ts';
 import {
   coverLine,
   noCostsLine,
@@ -128,6 +129,8 @@ function PayersList({
 }: PayersProps) {
   const { t } = useTranslation();
   const { payers } = figures;
+  const outOf = outOfWords(t, payers, locale);
+  const excludes = excludesStaffPay(t, payers);
   const linkLine = (payer: Payer) => {
     const sending = sends.sendingOf(payer);
 
@@ -155,7 +158,8 @@ function PayersList({
           size={28}
           heading
         />
-        <OnCard text={outOfWords(t, payers, locale)} />
+        {outOf != null && <OnCard text={outOf} />}
+        {excludes != null && <OnCard text={excludes} />}
       </SummaryCard>
       <RowList
         items={payers.payers.map((payer) => ({
@@ -175,6 +179,7 @@ function PayersList({
                     .filter((one) => one != null)
                     .join(' · ') || undefined
                 }
+                more={excludesStaffPay(t, payer)}
                 value={pairWords(t, payer.share, payers.currency, locale)}
                 quiet
                 opens
@@ -210,6 +215,8 @@ export function PayerDetail({
 }) {
   const { t } = useTranslation();
   const { payers } = figures;
+  const sentence = shareSentence(t, payer);
+  const excludes = excludesStaffPay(t, payer);
 
   return (
     <>
@@ -235,7 +242,8 @@ export function PayerDetail({
           {payer.notPriced > 0 && (
             <OnCard text={t('eventBudget.notPricedCount', { count: payer.notPriced })} strong />
           )}
-          <OnCard text={shareSentence(t, payer)} />
+          {sentence != null && <OnCard text={sentence} />}
+          {excludes != null && <OnCard text={excludes} />}
         </SummaryCard>
       </Wash>
       {paidShown(payers, payer) && <PaidRows payers={payers} payer={payer} locale={locale} />}
@@ -280,6 +288,7 @@ function PaidRows({
           row: (
             <MoneyRow
               title={t('eventBudget.payers.stillToCome')}
+              line={excludesStaffPay(t, payer)}
               value={stillWords(t, payers, payer, locale)}
               quiet
               testID={`budget.payer.${payer.id}.still`}
@@ -348,6 +357,7 @@ function PayersPad({ figures, kind, locale, notices, removed, wash, sends }: Pay
   const { t } = useTranslation();
   const big = useAccessibilitySizes();
   const { payers } = figures;
+  const excludes = excludesStaffPay(t, payers);
   const gap = kind === 'tabletLandscape' ? tokens.space5xl : tokens.space3xl;
 
   return (
@@ -361,9 +371,16 @@ function PayersPad({ figures, kind, locale, notices, removed, wash, sends }: Pay
             row: (
               <MoneyRow
                 title={t('eventBudget.payers.hasAPayer')}
-                line={t('eventBudget.payers.outOfRange', {
-                  range: pairWords(t, payers.total, payers.currency, locale, true),
-                })}
+                line={
+                  payers.total == null
+                    ? excludes
+                    : t(
+                        excludes == null
+                          ? 'eventBudget.payers.outOfRange'
+                          : 'eventBudget.payers.outOfRangeExcluding',
+                        { range: pairWords(t, payers.total, payers.currency, locale, true) },
+                      )
+                }
                 value={pairWords(t, payers.hasPayer, payers.currency, locale)}
                 quiet
                 testID="budget.payers.has"
@@ -435,11 +452,16 @@ function PadCard({
               <Wash on={wash}>
                 <MoneyRow
                   title={t('eventBudget.payers.theirShare')}
-                  line={shareSentence(t, payer)}
+                  line={shareSentence(t, payer) ?? undefined}
                   more={
-                    payer.notPriced > 0
-                      ? t('eventBudget.notPricedCount', { count: payer.notPriced })
-                      : undefined
+                    [
+                      payer.notPriced > 0
+                        ? t('eventBudget.notPricedCount', { count: payer.notPriced })
+                        : null,
+                      excludesStaffPay(t, payer),
+                    ]
+                      .filter((one) => one != null)
+                      .join(' · ') || undefined
                   }
                   value={pairWords(t, payer.share, payers.currency, locale)}
                   quiet
@@ -471,6 +493,7 @@ function PadCard({
                   row: (
                     <MoneyRow
                       title={t('eventBudget.payers.stillToCome')}
+                      line={excludesStaffPay(t, payer)}
                       value={stillWords(t, payers, payer, locale)}
                       quiet
                       testID={`budget.payer.${payer.id}.still`}

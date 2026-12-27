@@ -13,6 +13,7 @@ export interface WriteOptions {
   field?: string | undefined;
   item?: FloorItem | null;
   done?: (seating: Seating) => void;
+  refused?: () => void;
 }
 
 export interface WriterHooks {
@@ -63,11 +64,13 @@ export function seatingWriter(first: WriterHooks) {
       if (error instanceof ApiError && error.status === 412) {
         hooks.saveLine('saved');
         hooks.changed(error, options.item ?? null);
+        options.refused?.();
         return;
       }
       if (error instanceof ApiError && error.status < 500) {
         hooks.saveLine('saved');
         hooks.refused(error, options.field);
+        options.refused?.();
         return;
       }
       if (tries >= STEP_TRIES) {

@@ -1,13 +1,17 @@
+import { ApiError } from '@soirely/api-client';
 import type {
   CreditsWarning,
   DeliveryState,
   GuestMessageChannel,
+  GuestMessageDelivery,
   GuestMessageSummary,
   NotSentReason,
 } from '@soirely/api-client';
 import { wallDay } from './calendar.ts';
 import { clockText, eventFormat, formatWallDay } from './datetime.ts';
 import { wallDayNumber } from './dayTiles.ts';
+import type { Translate } from './eventWords.ts';
+import { countryName } from './regions.ts';
 import { visibleLength } from './visibleText.ts';
 
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
@@ -125,6 +129,8 @@ export function notSentKey(reason: NotSentReason | null) {
       return 'hasUsNumber';
     case 'no_country_price':
       return 'smsNoCountryPrice';
+    case 'sms_destination_unavailable':
+      return 'smsDestinationUnavailable';
     case 'no_reason_given':
       return 'smsNoReasonGiven';
     default:
@@ -141,9 +147,82 @@ export function notSentOnKey(channel: GuestMessageChannel, reason: NotSentReason
   return notSentKey(reason);
 }
 
+type DeliveryReason = {
+  channel: GuestMessageChannel;
+  reason: NotSentReason | null;
+  country?: string | null;
+  code?: string | null;
+};
+
+export function deliveryNotSentWords(delivery: DeliveryReason, locale: string, t: Translate) {
+  if (delivery.reason === 'sms_destination_unavailable') {
+    const { key, country, code } = smsDestinationLine(
+      delivery.country,
+      delivery.code ?? null,
+      locale,
+    );
+    return t(`eventMessages.${key}`, {
+      ...(country == null ? {} : { country }),
+      ...(code == null ? {} : { code }),
+    });
+  }
+
+  return t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`);
+}
+
+export function smsDestinationGuests(
+  check: {
+    cantBeToldByTexts: readonly {
+      guestId: string;
+      name: string;
+      reason: string;
+      country?: string | null;
+    }[];
+    cantBeTold: readonly { guestId: string }[];
+  },
+  skipUntold: boolean,
+) {
+  const untold = new Set(skipUntold ? check.cantBeTold.map((guest) => guest.guestId) : []);
+
+  return check.cantBeToldByTexts.filter(
+    (guest) => guest.reason === 'sms_destination_unavailable' && !untold.has(guest.guestId),
+  );
+}
+
+export function smsReachCounts(check: { cantBeToldByTexts: readonly { reason: string }[] }) {
+  return {
+    noMobile: check.cantBeToldByTexts.filter((one) => one.reason === 'no_address').length,
+    stopped: check.cantBeToldByTexts.filter((one) => one.reason === 'opted_out').length,
+    closed: check.cantBeToldByTexts.filter((one) => one.reason === 'sms_destination_unavailable')
+      .length,
+  };
+}
+
+export function untoldLines(
+  one: {
+    reasons: readonly {
+      channel: GuestMessageChannel;
+      reason: NotSentReason | null;
+      country?: string | null;
+    }[];
+    smsOff: boolean;
+  },
+  locale: string,
+) {
+  const ordinary = untoldKeys({
+    ...one,
+    reasons: one.reasons.filter((why) => why.reason !== 'sms_destination_unavailable'),
+  }).map((key) => ({ key, country: null }));
+  const destinations = one.reasons
+    .filter((why) => why.reason === 'sms_destination_unavailable')
+    .map((why) => smsDestinationLine(why.country, null, locale));
+
+  return [...ordinary, ...destinations];
+}
+
 /** Why no ticked channel reaches a guest, each reason once: "No email address · No phone number", ending "SMS is off" when an unticked text would have reached them. */
 export function untoldKeys(one: {
-  reasons: readonly { channel: GuestMessageChannel; reason: NotSentReason }[];
+  reasons: readonly { channel: GuestMessageChannel; reason: NotSentReason | null }[];
   smsOff: boolean;
 }) {
   const keys = one.reasons.map((why) => notSentOnKey(why.channel, why.reason));
@@ -174,6 +253,7 @@ export function smsFailed(delivery: {
 
   return (
     delivery.state === 'not_sent' &&
+    delivery.reason !== 'sms_destination_unavailable' &&
     delivery.reason !== 'opted_out' &&
     delivery.reason !== 'no_address' &&
     delivery.reason !== 'too_late' &&
@@ -228,6 +308,42 @@ export function smsFailureKey(reason: NotSentReason | null) {
     default:
       return null;
   }
+}
+
+export function smsDestinationOutcomes(deliveries: readonly GuestMessageDelivery[]) {
+  return deliveries.filter((delivery) => delivery.reason === 'sms_destination_unavailable');
+}
+
+export function smsDestinationOutcomeId(delivery: GuestMessageDelivery) {
+  return `${delivery.guestId}:${delivery.state}:${delivery.country ?? ''}:${delivery.code ?? ''}`;
+}
+
+export function smsDestinationRefusal(error: unknown, locale: string) {
+  return error instanceof ApiError &&
+    error.status === 409 &&
+    error.problem.reason === 'sms_destination_unavailable'
+    ? smsDestinationLine(error.problem.country, null, locale)
+    : null;
+}
+
+export function smsDestinationLine(
+  country: string | null | undefined,
+  code: string | null,
+  locale: string,
+) {
+  if (country == null) {
+    return {
+      key: code == null ? 'smsDestinationUnavailable' : 'smsDestinationUnavailableCode',
+      country: null,
+      code,
+    } as const;
+  }
+
+  return {
+    key: code == null ? 'smsCountryUnavailable' : 'smsCountryUnavailableCode',
+    country: countryName(country, locale),
+    code,
+  } as const;
 }
 
 /** A failed text's words and the provider's code to fill them with: no code is No reason given, a code with no words of its own is No reason given with the code in brackets (l10n #45569). */

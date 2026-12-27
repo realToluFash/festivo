@@ -22,7 +22,7 @@ use UnexpectedValueException;
 /** The per-country table in `config/billing/countries.yaml` (sc-3940): a row is configuration ops review, and a country with none takes the default. */
 final readonly class CountryTable
 {
-    private const array EEA = [
+    public const array EEA = [
         'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU', 'IE',
         'IS', 'IT', 'LI', 'LT', 'LU', 'LV', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK',
     ];

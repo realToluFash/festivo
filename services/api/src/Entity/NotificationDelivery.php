@@ -89,6 +89,11 @@ class NotificationDelivery
     #[ORM\Column(type: Types::STRING, length: 20, nullable: true, enumType: NotificationHold::class)]
     private ?NotificationHold $held = null;
 
+    /** Kept once the hold is over: a sent message names a channel that waited only after one of its notices has gone (sc-203693). */
+    // @mago-expect analysis:unused-property The scheduler, the worker and GuestMessageSerialiser own this field through DBAL.
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $waitedForCredits = false;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $claimedAt = null;
 

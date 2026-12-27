@@ -20,6 +20,8 @@ describe('The tablet’s panel after a move or Cancel (sc-145124, qa2’s #15532
 
   it('draws the panel on the tab kept beside the pick', () => {
     expect(seating).toContain('tab={panel}');
-    expect(tablet).toMatch(/on=\{tab\}\s+onPick=\{\(next\) => \{\s+onTab\(next\);/u);
+    expect(tablet).toMatch(
+      /on=\{tab\}\s+onPick=\{\(next\) => \{\s+if \(arrange\.choose\(null\)\) onTab\(next\);/u,
+    );
   });
 });

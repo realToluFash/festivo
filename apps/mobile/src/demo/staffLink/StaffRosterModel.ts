@@ -190,9 +190,18 @@ export const ROSTER_STATES = [
   'stoppedOwed',
   'noMobiles',
   'smsEmpty',
+  'staffErased',
+  'staffErasedReadOnly',
 ] as const;
 
 export type RosterState = (typeof ROSTER_STATES)[number];
+
+/** The whole of the event's staffing erased (sc-206777), not only the contact details `erased` covers. */
+export const isStaffErased = (state: RosterState | null) =>
+  state === 'staffErased' || state === 'staffErasedReadOnly';
+
+export const holdsNobody = (state: RosterState) =>
+  state === 'empty' || state === 'smsEmpty' || isStaffErased(state);
 
 export function rosterStateOf(raw: string | null | undefined): RosterState {
   return ROSTER_STATES.find((s) => s === raw) ?? 'populated';

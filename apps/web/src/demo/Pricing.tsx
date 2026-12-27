@@ -25,6 +25,7 @@ import {
   SUPPORT,
   type Shown,
   amountText,
+  amountsHeld,
   countryName,
   enterpriseView,
   hasFeature,
@@ -42,6 +43,8 @@ import {
   talkHref,
   taxLineShows,
 } from './pricing.ts';
+import { signInPathFrom } from './previewSignIn.ts';
+import { getStartedPath } from './signUpClosed.ts';
 import '../routes/public/pricing.css';
 import '../routes/public/pricingCountry.css';
 import { EnterpriseOfferBlock } from '../routes/public/EnterpriseOfferBlock.tsx';
@@ -101,6 +104,7 @@ export function PricingPage() {
 }
 
 function PricingBoard({ state, browser }: { state: PricingState; browser: string }) {
+  const [params] = useSearchParams();
   const [lang, setLang] = useState<PricingLang>(() => pageLangOf(browser));
   const [country, setCountry] = useState(() => startCountry([browser]));
   const t = i18next.getFixedT(lang);
@@ -114,7 +118,7 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
       <header className="demo-page-header">
         <Brand lockup />
         <div className="demo-page-new">
-          <Link className="button" to="/demo/sign-in">
+          <Link className="button" to={signInPathFrom(params, lang)}>
             {t('public.signIn')}
           </Link>
         </div>
@@ -222,6 +226,7 @@ function Plans({
           country={country}
           today={state.today ?? SAMPLE_TODAY}
           published={state.published ?? true}
+          eurHeld={state.eurHeld ?? false}
           providerSays={state.providerSays ?? true}
           missing={state.missing ?? []}
           release={state.unreleased === true ? null : OFFER.release}
@@ -238,6 +243,7 @@ function Plan({
   country,
   today,
   published,
+  eurHeld,
   providerSays,
   missing,
   release,
@@ -248,21 +254,26 @@ function Plan({
   country: string;
   today: number;
   published: boolean;
+  eurHeld: boolean;
   providerSays: boolean;
   missing: readonly Period[];
   release: number | null;
 }) {
+  const [params] = useSearchParams();
   const t = i18next.getFixedT(lang);
   const w = PRICING_WORDS[lang];
   const id = useId();
   const locale = numberTag(lang);
   const row = rowOf(country);
   const rate = providerRate(country, providerSays);
-  const price = planPrice(plan, row, rate, published, country);
+  const held = amountsHeld(row, eurHeld);
+  const price = held ? null : planPrice(plan, row, rate, published, country);
   const enterprise = plan === 'enterprise';
   const paid = plan !== 'free';
   const offer = enterprise && offerShows(country, today, release);
-  const view = enterprise ? enterpriseView({ country, rate, published, missing, offer }) : null;
+  const view = enterprise
+    ? enterpriseView({ country, rate, published: published && !held, missing, offer })
+    : null;
   const shownNow: Partial<Record<Period, Shown>> =
     view?.now ?? (price == null ? {} : { month: price.month, year: price.year });
   const anyAmount = shownNow.month != null || shownNow.year != null;
@@ -368,7 +379,7 @@ function Plan({
           {enterprise ? (
             <TalkToUs offer={offer} lang={lang} country={country} />
           ) : (
-            <Link className="button button-primary pr-go" to="/demo/create-account">
+            <Link className="button button-primary pr-go" to={getStartedPath(params, lang)}>
               {t('public.getStarted')}
             </Link>
           )}

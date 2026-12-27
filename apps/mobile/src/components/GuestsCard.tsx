@@ -25,7 +25,7 @@ const CARD_SIZE: Record<LayoutKind, CardSize> = {
   tabletPortrait: 'wide',
   tabletLandscape: 'compact',
 };
-const LIST_HEIGHT: Record<LayoutKind, number> = {
+export const GUESTS_CARD_HEIGHT: Record<LayoutKind, number> = {
   phone: 180,
   tabletPortrait: 170,
   tabletLandscape: 140,
@@ -59,7 +59,7 @@ export function GuestsCard({
   return (
     <SummaryCard
       size={CARD_SIZE[kind]}
-      height={LIST_HEIGHT[kind]}
+      height={GUESTS_CARD_HEIGHT[kind]}
       backdrop={event == null ? undefined : <CardBackdrop event={event} />}
       testID="guests.card"
     >

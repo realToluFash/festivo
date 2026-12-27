@@ -1,4 +1,4 @@
-import { formattingLocale, takesCardStep } from '@soirely/domain';
+import { type Milestone, formattingLocale, takesCardStep, wallDay } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { type Href, router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -14,10 +14,15 @@ import {
 } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
-import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
+import { SETTLED_MS } from '../../components/Screen.tsx';
+import {
+  type ScreenReaderTarget,
+  moveScreenReaderFocus,
+} from '../../components/screenReaderFocus.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LineIcon } from '../../components/AccountCard.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { AlertLine } from '../../components/AlertLine.tsx';
 import { SwitchTrack } from '../../components/ConfettiSwitch.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -42,6 +47,7 @@ import {
   EventFrame,
   type EventToast,
   backToEvents,
+  useFrameWord,
 } from './EventFrame.tsx';
 import { useEventBell } from './EventBell.tsx';
 import { INVITATION_HREF, liveToastOf, makeLiveStateOf, reachOf, seededEvent } from './MakeLive.ts';
@@ -89,6 +95,8 @@ import {
   scheduleLocked,
   shownEvent,
 } from './EventsModel.ts';
+import { HOST_CARD_WORDS as C, cardIsStale, isHostCardState, withHostCard } from './HostCard.ts';
+import { StaleRow } from './HostCardEdit.tsx';
 import { seedFinalNumbers } from './FinalNumbers.ts';
 import { comingUpShows, seedRunOfShow, stepless } from './LiveOneDay.ts';
 import { ComingUpPart, KeepsHeight } from './LiveOneDayParts.tsx';
@@ -139,7 +147,33 @@ import { MessagesScreen, badgeFor } from '../messages/MessagesScreen.tsx';
 import type { AutoStateName } from '../messages/AutomaticModel.ts';
 import { W as MW } from '../messages/MessagesWords.ts';
 import type { SeatingState } from '../seating/SeatingModel.ts';
+import { startOf as seatingStart } from '../seating/SeatingStart.ts';
 import { SeatingScreen } from '../seating/SeatingScreen.tsx';
+import {
+  KitchenMenu,
+  KitchenOverlays,
+  KitchenSheetPage,
+  useKitchen,
+} from '../kitchenSheet/KitchenSheet.tsx';
+import {
+  type KitchenState,
+  type WayIn,
+  isKitchenRow,
+  kitchenMilestones,
+  kitchenStart,
+} from '../kitchenSheet/kitchenSheet.ts';
+import type { KitchenLang } from '../kitchenSheet/kitchenWords.ts';
+import { NeedsCard, type OpenNeed } from '../kitchenSheet/NeedsCard.tsx';
+import { SharingContext, useSharing } from '../shareTables/Sharing.tsx';
+import {
+  SHARE_WORDS,
+  type ShareState,
+  permissionsAfter,
+  shareCounts,
+  shareMilestones,
+  shareStart,
+  tablesChange,
+} from '../shareTables/shareTables.ts';
 import { GuestNumbers } from '../guests/GuestNumbers.tsx';
 import { PeopleCard } from '../people/PeopleCard.tsx';
 import type { CardState } from '../people/PeopleCardModel.ts';
@@ -211,6 +245,18 @@ const ASKS: Partial<Record<EventDemoState, LifeAsk>> = {
   deleteDraft: 'deleteDraft',
 };
 
+/** Another area's row beside the kitchen's, which stays as it is and opens nothing. */
+const KITCHEN_BESIDE: readonly Milestone[] = [
+  {
+    at: '2026-11-04T23:59:00Z',
+    title: 'Pay the band’s balance',
+    note: null,
+    owner: 'you',
+    area: 'budget',
+    action: null,
+  },
+];
+
 const HOST = ['events.read', 'events.create', 'events.manage', 'guests.manage'];
 const VIEWER = ['events.read'];
 
@@ -257,6 +303,7 @@ function startEvent(
     };
 
   if (state === 'noteNoVenue') return { ...event, venue: null };
+  if (isHostCardState(state)) return withHostCard(event, state);
   if (state === 'noteWide') return { ...event, arrivalNote: WIDE_NOTE };
 
   return state === 'photo' ? { ...event, photo: true } : readableSampleOf(event, state);
@@ -276,6 +323,9 @@ export function EventScreen({
   messages = null,
   auto = null,
   seating = null,
+  share = null,
+  kitchen = null,
+  kitchenLang = 'en',
   guests = null,
   budget = null,
   costs = null,
@@ -304,6 +354,11 @@ export function EventScreen({
   /** Messages opens with Automatic messages at this state (sc-3974, #107681). */
   auto?: AutoStateName | null;
   seating?: SeatingState | null;
+  /** sc-209020: sharing the tables, which Overview's row and Seating both read. */
+  share?: ShareState | null;
+  /** sc-209019: the kitchen's rows, Menu's way in and the Kitchen sheet they open. */
+  kitchen?: KitchenState | null;
+  kitchenLang?: KitchenLang;
   /** With Guests' own states, Guests opens on one, or Overview on its counts. */
   guests?: GuestsState | null;
   budget?: BudgetState | null;
@@ -351,12 +406,14 @@ export function EventScreen({
     () => clock ?? (guests == null ? clockOf(state) : guestsClock(guests)),
     [clock, state, guests],
   );
-  const [event, setEvent] = useState(() =>
-    origin == null
-      ? startEvent(id, state, messages, now)
-      : draftFromEnquiry(startEvent(id, state, messages, now)),
-  );
-  const reach = useMemo(() => reachOf(state, event), [state, event]);
+  const [event, setEvent] = useState(() => {
+    const begun = startEvent(id, state, messages, now);
+    const named = kitchen == null ? undefined : kitchenStart(kitchen).eventName;
+    if (named != null) return { ...begun, name: named };
+
+    return origin == null ? begun : draftFromEnquiry(begun);
+  });
+  const reach = reachOf(state, event);
   const reminders = useMemo(() => offerRemindersOf(state, event), [state, event]);
   const missed = useMemo(() => offerMissedOf(state, event), [state, event]);
   const whatsAppReminders = useMemo(
@@ -407,6 +464,11 @@ export function EventScreen({
       const lines = fields == null ? null : tellChange(fields.told, fields.now, locale);
 
       return { ...begun, change: sheetOf(messages, lines) };
+    }
+    if (shareStart(share).telling === true) {
+      const { seated } = shareCounts(seatingStart(null, shell.layout));
+
+      return reduceReach(begun, { type: 'offerTell', change: tablesChange(seated) });
     }
     if (state !== 'datesReplyBySaved') return seedNeedsMessages(begun, needsStateOf(state));
     const change = tellChange(sampleEvent(id) ?? event, event, locale);
@@ -519,7 +581,13 @@ export function EventScreen({
       : null,
   );
   const refs = useRef<Partial<Record<string, ViewInstance | null>>>({});
-  const from = useRef(refusedStart == null ? 'card' : 'delete');
+  const from = useRef(
+    share != null && shareStart(share).on === 'seating'
+      ? 'shareTables'
+      : refusedStart == null
+        ? 'card'
+        : 'delete',
+  );
   const opener = useMemo<RefObject<ScreenReaderTarget | null>>(
     () => ({
       get current() {
@@ -528,7 +596,62 @@ export function EventScreen({
     }),
     [],
   );
-  const shown = shownEvent(event, now);
+  const sharingReader = shareStart(share).reader;
+  const canTell =
+    sharingReader !== 'noMessages' &&
+    shareStart(share).nobodyToTell !== true &&
+    canActOnMessages(readerOf(null), m);
+  const sharing = useSharing(share, now, event.timeZone, (notice, seated) => {
+    if (notice === 'drop') {
+      if (m.untold && m.change.what.every((what) => what === MW.tablesShared))
+        dispatch({ type: 'dismissUntold' });
+      return;
+    }
+    if (!canTell) return;
+    const change = tablesChange(seated);
+    if (notice === 'offer') {
+      setTimeout(() => dispatch({ type: 'offerTell', change }), TELL_AFTER_MS);
+      return;
+    }
+    dispatch({ type: 'offerTell', change });
+    dispatch({ type: 'notNow' });
+  });
+  const [toShare, setToShare] = useState(false);
+  const sheet = useKitchen(kitchen, now);
+  const frameWord = useFrameWord();
+  const giveRef = useRef<ViewInstance>(null);
+  const wayInRef = useRef<ViewInstance>(null);
+  const openSheet = (way: WayIn) => {
+    sheet.go({ type: 'enter', from: way });
+    setAt('menu');
+  };
+  const leaveSheet = (to: AreaKey) => {
+    if (sheet.s.open != null) sheet.go({ type: 'leave' });
+    setAt(to);
+  };
+  // The bell and the assistant move the page too: any area but Menu closes the sheet, so its Back never shows there.
+  if (at !== 'menu' && sheet.s.open != null) sheet.go({ type: 'leave' });
+  const backFromSheet = () => {
+    leaveSheet(sheet.s.open ?? 'menu');
+    setTimeout(() => moveScreenReaderFocus(wayInRef.current), SETTLED_MS);
+  };
+  useSystemBack(at === 'menu' && sheet.s.open != null, () => {
+    if (sheet.s.sharing) sheet.go({ type: 'closeSharing' });
+    else backFromSheet();
+  });
+  const dated = shownEvent(event, now);
+  const sharingDates =
+    messagesHere && dated.status !== 'ended' && sharingReader !== 'noSeating'
+      ? shareMilestones(sharing.s, event.timeZone)
+      : [];
+  const ownDates =
+    kitchen == null
+      ? sharingDates
+      : [...sharingDates, ...KITCHEN_BESIDE, ...kitchenMilestones(sheet.s, event)];
+  const shown =
+    ownDates.length === 0
+      ? dated
+      : { ...dated, milestones: [...(dated.milestones ?? []), ...ownDates] };
   const first = round === 0 ? state : null;
   const refFor = (key: string) => (node: ViewInstance | null) => {
     refs.current[key] = node;
@@ -676,24 +799,81 @@ export function EventScreen({
       }
     />
   );
-  const needsReader = readerOf(reads ? 'needsYouReadOnly' : needsStateOf(state));
-  const needsYou = (
-    <EventNeedsCard
-      dates={needsDates}
-      rows={
-        needsDates === 'loaded'
-          ? needRows(datesOf(shown, now), needsReader, now, event.timeZone, dateLocale(), t)
-          : []
-      }
-      messages={
-        canActOnMessages(needsReader, m) ? messagesReadOf(m, messagesHere, messagesLoad) : null
-      }
-      onRetryDates={() => setNeedsDates('loaded')}
-      onRetryMessages={() => setMessagesLoad('loaded')}
-      onOpenMessages={() => setAt('messages')}
-      t={t}
-    />
+  const needsReader = permissionsAfter(
+    sharing.s,
+    readerOf(
+      reads || sharingReader === 'reads' || !sheet.s.manages
+        ? 'needsYouReadOnly'
+        : needsStateOf(state),
+    ),
   );
+  const needs =
+    needsDates === 'loaded'
+      ? needRows(
+          [...datesOf(shown, now), ...ownDates],
+          needsReader,
+          now,
+          event.timeZone,
+          dateLocale(),
+          t,
+        ).map((need) =>
+          need.key.endsWith(`|${SHARE_WORDS.milestone}`)
+            ? { ...need, opens: 'seating' as const }
+            : need,
+        )
+      : [];
+  const needsMessages =
+    sharingReader !== 'noMessages' && canActOnMessages(needsReader, m)
+      ? messagesReadOf(m, messagesHere, messagesLoad)
+      : null;
+  const openSeating = () => {
+    setToShare(true);
+    setAt('seating');
+  };
+  const opens = needs.flatMap((need): OpenNeed[] => {
+    if (need.opens === 'seating')
+      return [
+        {
+          key: need.key,
+          glyph: 'seating',
+          onOpen: openSeating,
+          testID: 'event.needsYou.shareTables',
+        },
+      ];
+
+    return kitchen != null && isKitchenRow(need)
+      ? [
+          {
+            key: need.key,
+            glyph: 'menu',
+            onOpen: () => openSheet('overview'),
+            ref: wayInRef,
+            testID: 'event.needsYou.kitchen',
+          },
+        ]
+      : [];
+  });
+  const needsYou =
+    kitchen != null && needs.some(isKitchenRow) ? (
+      <NeedsCard
+        rows={needs}
+        opens={opens}
+        messages={needsMessages}
+        onOpenMessages={() => setAt('messages')}
+        t={t}
+      />
+    ) : (
+      <EventNeedsCard
+        dates={needsDates}
+        rows={needs}
+        messages={needsMessages}
+        onRetryDates={() => setNeedsDates('loaded')}
+        onRetryMessages={() => setMessagesLoad('loaded')}
+        onOpenMessages={() => setAt('messages')}
+        onOpenSeating={openSeating}
+        t={t}
+      />
+    );
   const thankYou = shown.phase === 'finished' && !shown.calledOff && cardShown(thanks) && (
     <ThankYouCard
       event={shown}
@@ -967,15 +1147,31 @@ export function EventScreen({
 
   if (at === 'seating' && messagesHere)
     return lend(
-      <SeatingScreen
-        state={seating}
-        event={shown}
-        now={now}
-        more={more}
-        onMore={setMore}
-        onArea={setAt}
-        onRemind={remindThem}
-      />,
+      <SharingContext.Provider
+        value={{
+          ...sharing,
+          arriving: toShare,
+          onArrived: () => setToShare(false),
+          setAction: refFor('shareTables'),
+          opener,
+          onAsk: () => {
+            from.current = 'shareTables';
+          },
+          tell,
+          told,
+          onToldClose: () => setTold(null),
+        }}
+      >
+        <SeatingScreen
+          state={seating}
+          event={shown}
+          now={now}
+          more={more}
+          onMore={setMore}
+          onArea={setAt}
+          onRemind={remindThem}
+        />
+      </SharingContext.Provider>,
     );
 
   const theirConversation = (guest: string) => {
@@ -1100,6 +1296,28 @@ export function EventScreen({
         <CostsCard state={costs} event={shown} locale={dateLocale()} />
       </AreaPage>
     );
+  else if (at === 'menu' && kitchen != null)
+    page =
+      sheet.s.open == null ? (
+        <KitchenMenu
+          s={sheet.s}
+          event={shown}
+          lang={kitchenLang}
+          today={wallDay(now, event.timeZone)}
+          title={frameWord('menu')}
+          pill={wayInRef}
+          onOpen={() => openSheet('menu')}
+        />
+      ) : (
+        <KitchenSheetPage
+          {...sheet}
+          event={shown}
+          lang={kitchenLang}
+          locale={kitchenLang === 'en' ? dateLocale() : kitchenLang}
+          back={{ label: frameWord(sheet.s.open), onPress: backFromSheet }}
+          give={giveRef}
+        />
+      );
   else if (at !== 'overview') page = <AreaPage area={at} event={shown} locale={dateLocale()} />;
   else
     page = (
@@ -1164,20 +1382,33 @@ export function EventScreen({
 
   return lend(
     <EventFrame
+      key={sheet.s.open == null ? 'area' : 'kitchen'}
       event={shown}
       now={now}
       area={at}
-      onArea={setAt}
+      onArea={leaveSheet}
       more={more}
       onMore={setMore}
       badge={messagesHere && messagesSeen ? badgeFor(m) : null}
       without={without}
       behind={behind}
+      back={
+        sheet.s.open == null ? null : { label: frameWord(sheet.s.open), onPress: backFromSheet }
+      }
       besideBack={at === 'overview' ? top.besideBack : undefined}
       toast={liveToast ?? (told == null ? null : { words: told, onClose: () => setTold(null) })}
       overlay={
         <>
           {tell}
+          {at === 'menu' && sheet.s.open != null && (
+            <KitchenOverlays
+              {...sheet}
+              event={shown}
+              lang={kitchenLang}
+              locale={kitchenLang === 'en' ? dateLocale() : kitchenLang}
+              give={giveRef}
+            />
+          )}
           {round > 0 || edit != null ? (
             <EditScreen
               key={`${part}:${round}`}
@@ -1458,7 +1689,13 @@ function NameAndCover({
         {
           part: 'cover',
           title: shown.photo ? W.yourPhoto : W.defaultCover,
-          line: shown.photo ? `${W.cover} · ${W.showingMiddle}` : W.cover,
+          line:
+            shown.card?.guests === true
+              ? C.rowOn
+              : shown.photo
+                ? `${W.cover} · ${W.showingMiddle}`
+                : W.cover,
+          after: shown.card != null && cardIsStale(shown.card, shown) ? <StaleRow /> : null,
           lead: <EventThumb event={shown} side={28} radius={8} />,
           opens: edits,
         },

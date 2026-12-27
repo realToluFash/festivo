@@ -31,6 +31,7 @@ final readonly class BudgetTotalsLookup
 
         return [
             'currency' => $budget['currency'],
+            'staffPayExcluded' => $budget['staffPayExcluded'],
             'confirmed' => $budget['confirmed'],
             'potential' => $budget['potential'],
             'perHead' => $budget['perHead'],

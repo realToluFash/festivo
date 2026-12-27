@@ -6,30 +6,33 @@ import {
   ringsOnChair,
 } from '@soirely/api-client';
 import { type WaitingParty, seatingName } from '@soirely/domain';
-import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef } from 'react';
+import type { TFunction } from 'i18next';
+import { type ReactNode, useContext, useEffect, useEffectEvent, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Pressable,
-  ScrollView,
-  type ScrollViewInstance,
-  StyleSheet,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
-import { useReducedMotion } from '../../reducedMotion.ts';
+import { breakableName } from '../../kit/nameBreaks.ts';
 import { sheetChairs } from '../../kit/seatingActs.ts';
 import { type ListRow, type ListTab, tabRows } from '../../kit/seatingList.ts';
+import { LIST_GAP } from '../../kit/seatingListColumns.ts';
 import {
   LIST_EMPTY,
   chairOffer,
   listSeatedWords,
   listShapeWords,
-  revealBy,
   stillOpen,
 } from '../../kit/seatingListOpen.ts';
 import { sayChosen } from '../../kit/seatingPresence.ts';
+import {
+  CHAIR_LEFT,
+  CHAIR_ROW,
+  CHAIR_SAYS_SIZE,
+  type ChairLayout,
+  SEAT_LABEL,
+  SEAT_LABEL_SIZE,
+  chairNameLeft,
+} from '../../kit/seatingValueRoom.ts';
 import { placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { AlertLine } from '../AlertLine.tsx';
@@ -40,7 +43,11 @@ import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import type { ChairAct } from './SeatingSheets.tsx';
 import { useEventAssistant } from '../assistant/EventAssistant.tsx';
+import { useChairLayout } from './SeatingChairRoom.tsx';
+import { LIST_TILE, ListCells, useListColumns } from './SeatingListColumns.tsx';
 import { ChairMark, ProposedLine, ShapeTile } from './SeatingMarks.tsx';
+import { ListColumnContext, type Reveal, useReveal } from './SeatingReveal.tsx';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { useChairWord, useProposedSeats } from './proposedSeats.ts';
 import { proposedPlaceSaid } from '../../kit/seatingProposed.ts';
 import { SeatingSegments } from './SeatingSegments.tsx';
@@ -52,17 +59,11 @@ const TAB_KEY = {
   full: 'seating.listFull',
   all: 'seating.listAll',
 } as const;
-const COLUMN = [1.4, 1, 0.7, 2] as const;
 const ROW_HEIGHT = 56;
-const TILE = 32;
-const CHAIR_MARK = 20;
-const CHAIR_INSET = 42;
-const SEAT_NO = 64;
-const ACTIONS_INSET = CHAIR_INSET + CHAIR_MARK + tokens.spaceMd;
-const OPEN_BLEED = 10;
 const NO_RINGS: readonly ColleagueRing[] = [];
 
-type Reveal = (view: ViewInstance | null, line: ViewInstance | null) => void;
+const countWords = (t: TFunction, row: ListRow): string =>
+  t('seating.listCount', { taken: row.taken, seats: row.seats });
 
 const idsOf = (key: string): string[] => (key === '' ? [] : key.split(' '));
 
@@ -72,7 +73,7 @@ export interface ShortChoice {
   party: number;
 }
 
-/** On a tablet, the List as the desk draws it (sc-4016): its tabs, four columns, and rows that open in place to their chairs, each with the Seats sheet's actions (sc-138425). Beside the assistant's panel each row is one column (sc-147449). */
+/** On a tablet, the List as the desk draws it (sc-4016): its tabs, four columns, or Name above the other three where their words do not fit (sc-204943), and rows that open in place to their chairs, each with the Seats sheet's actions (sc-138425). Beside the assistant's panel each row is one column (sc-147449). */
 export function SeatingTabletList({
   top,
   plan,
@@ -120,34 +121,27 @@ export function SeatingTabletList({
   const assistant = useEventAssistant();
   const beside = assistant?.form === 'panel' && assistant.open;
   const listed = tabRows(rows, tab);
+  const headings = [
+    t('seating.name'),
+    t('seating.section'),
+    t('seating.seats'),
+    t('seating.listSeated'),
+  ] as const;
+  const columns = useListColumns({
+    headings,
+    names: listed.map((row) => placeName(t, row)),
+    shapes: listed.map((row) => listShapeWords(t, row)),
+    sections: listed.map((row) => sectionWords(t, plan, row)),
+    counts: listed.map((row) => countWords(t, row)),
+    seated: listed.map((row) => listSeatedWords(t, dateLocale(), row)),
+    pill: party == null ? null : t('seating.seatHere'),
+  });
+  const under = !beside && columns.under;
   const idsKey = listed.map((row) => row.id).join(' ');
   const targets = useRef<Record<string, ViewInstance | null>>({});
   const lines = useRef<Record<string, ViewInstance | null>>({});
   const was = useRef({ tab, ids: idsOf(idsKey) });
-  const scroller = useRef<ScrollViewInstance>(null);
-  const offset = useRef(0);
-  const reduced = useReducedMotion();
-  const reveal = useCallback<Reveal>(
-    (view, line) => {
-      const pane = scroller.current;
-      if (view == null || line == null || pane == null) return;
-      pane.measureInWindow((_x, paneY, _w, paneH) => {
-        line.measureInWindow((_lx, lineY) => {
-          view.measureInWindow((_vx, y, _vw, height) => {
-            const by = revealBy({
-              pane: { y: paneY, height: paneH },
-              top,
-              opened: { y, height },
-              gap: tokens.spaceMd,
-              tapped: lineY,
-            });
-            if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
-          });
-        });
-      });
-    },
-    [top, reduced],
-  );
+  const { scroller, onScroll, reveal } = useReveal(top, useContext(ListColumnContext));
 
   useEffect(() => {
     const before = was.current;
@@ -168,11 +162,11 @@ export function SeatingTabletList({
   return (
     <ScrollView
       ref={scroller}
-      onScroll={(e) => {
-        offset.current = e.nativeEvent.contentOffset.y;
-      }}
+      nestedScrollEnabled
+      onScroll={onScroll}
       scrollEventThrottle={16}
       contentContainerStyle={[styles.listView, { paddingTop: top }]}
+      testID="seating.listPane"
     >
       <SeatingSegments
         items={TABS.map((one) => ({
@@ -198,20 +192,33 @@ export function SeatingTabletList({
         </View>
       )}
       {!beside && (
-        <View style={styles.header} importantForAccessibility="no-hide-descendants">
-          {(
-            ['seating.name', 'seating.section', 'seating.seats', 'seating.listSeated'] as const
-          ).map((key, i) => (
-            <Text
-              key={key}
-              size={12.5}
-              weight="semibold"
-              accessible={false}
-              style={[styles.secondary, { flex: COLUMN[i] }]}
-            >
-              {t(key)}
+        <View
+          style={[styles.header, under && styles.headerUnder]}
+          onLayout={columns.onRoom}
+          importantForAccessibility="no-hide-descendants"
+        >
+          {columns.measure}
+          {under && (
+            <Text size={12.5} weight="semibold" accessible={false} style={styles.secondary}>
+              {headings[0]}
             </Text>
-          ))}
+          )}
+          <ListCells under={under}>
+            {headings.map(
+              (word, i) =>
+                (i > 0 || !under) && (
+                  <Text
+                    key={i}
+                    size={12.5}
+                    weight="semibold"
+                    accessible={false}
+                    style={[styles.secondary, columns.cell(i)]}
+                  >
+                    {word}
+                  </Text>
+                ),
+            )}
+          </ListCells>
         </View>
       )}
       {listed.map((row) => (
@@ -222,6 +229,8 @@ export function SeatingTabletList({
             rings={rings[row.id] ?? NO_RINGS}
             open={open === row.id}
             beside={beside}
+            under={under}
+            cell={columns.cell}
             seats={party != null}
             off={!editable}
             onToggle={() => onToggle(row.id)}
@@ -267,24 +276,20 @@ export function SeatingTabletList({
               />
             </Revealed>
           )}
-          {open === row.id &&
-            sheetChairs(plan, row).map(({ seat, state, guest }) => (
-              <ChairLine
-                key={seat}
-                row={row}
-                seat={seat}
-                state={state}
-                guest={guest}
-                rings={rings[row.id] ?? NO_RINGS}
-                party={party}
-                editable={editable}
-                chosen={chair === seat}
-                refused={chair === seat ? refused : null}
-                onChoose={() => onChair(chair === seat ? null : seat)}
-                onAct={(act) => onAct(row, act, seat)}
-                reveal={reveal}
-              />
-            ))}
+          {open === row.id && (
+            <ChairLines
+              plan={plan}
+              row={row}
+              rings={rings[row.id] ?? NO_RINGS}
+              party={party}
+              editable={editable}
+              chair={chair}
+              refused={refused}
+              onChair={onChair}
+              onAct={(act, seat) => onAct(row, act, seat)}
+              reveal={reveal}
+            />
+          )}
         </View>
       ))}
     </ScrollView>
@@ -325,6 +330,8 @@ function ListLine({
   rings,
   open,
   beside,
+  under,
+  cell,
   seats,
   off,
   onToggle,
@@ -338,6 +345,9 @@ function ListLine({
   open: boolean;
   /** Beside the assistant's panel: one column, its figures under the name. */
   beside: boolean;
+  /** Name on a line of its own, above the other three. */
+  under: boolean;
+  cell: ReturnType<typeof useListColumns>['cell'];
   seats: boolean;
   off: boolean;
   onToggle: () => void;
@@ -350,30 +360,33 @@ function ListLine({
   const heard = proposedPlaceSaid(t, useProposedSeats(), row.id, name);
   const shape = listShapeWords(t, row);
   const section = sectionWords(t, plan, row);
-  const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
+  const count = countWords(t, row);
   const seated = listSeatedWords(t, dateLocale(), row);
   const said = rings.length === 0 ? heard : chosenBy(sayChosen(t), dateLocale(), heard, rings);
 
   return (
-    <View ref={line} style={[styles.listRow, open && styles.rowOpen]}>
+    <View ref={line} style={[styles.listRow, under && styles.rowUnder, open && styles.rowOpen]}>
       <Pressable
         ref={target}
         onPress={onToggle}
-        style={({ pressed }) => [styles.listMain, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          under ? styles.mainUnder : styles.listMain,
+          pressed && styles.pressed,
+        ]}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={[said, shape, section, count, seated].join('. ')}
         testID={`seating.row.${row.id}`}
       >
-        <View style={[styles.nameCell, { flex: beside ? 1 : COLUMN[0] }]}>
-          <ShapeTile plan={plan} item={row.item} side={TILE} />
+        <View style={[styles.nameCell, beside ? styles.side : !under && cell(0)]}>
+          <ShapeTile plan={plan} item={row.item} side={LIST_TILE} />
           <View style={styles.grow}>
             <Text size={15} weight="semibold" accessible={false}>
-              {name}
+              {breakableName(name)}
             </Text>
             <View style={styles.whosLine}>
               <Text size={12.5} weight="medium" accessible={false} style={styles.secondary}>
-                {shape}
+                {breakableName(shape)}
               </Text>
               {rings.length > 0 && (
                 <View style={styles.whos}>
@@ -403,27 +416,22 @@ function ListLine({
           </View>
         </View>
         {!beside && (
-          <>
-            <Text size={14} weight="medium" accessible={false} style={{ flex: COLUMN[1] }}>
-              {section}
+          <ListCells under={under}>
+            <Text size={14} weight="medium" accessible={false} style={cell(1)}>
+              {breakableName(section)}
             </Text>
             <Text
               size={14.5}
               weight="semibold"
               accessible={false}
-              style={[styles.figures, { flex: COLUMN[2] }]}
+              style={[styles.figures, cell(2)]}
             >
               {count}
             </Text>
-            <Text
-              size={14}
-              weight="medium"
-              accessible={false}
-              style={[styles.secondary, { flex: COLUMN[3] }]}
-            >
-              {seated}
+            <Text size={14} weight="medium" accessible={false} style={[styles.secondary, cell(3)]}>
+              {breakableName(seated)}
             </Text>
-          </>
+          </ListCells>
         )}
       </Pressable>
       {seats && (
@@ -441,11 +449,80 @@ function ListLine({
   );
 }
 
+/** An open row's chairs, in one layout so their labels, names and actions line up (sc-207371). */
+function ChairLines({
+  plan,
+  row,
+  rings,
+  party,
+  editable,
+  chair,
+  refused,
+  onChair,
+  onAct,
+  reveal,
+}: {
+  plan: SeatingPlan;
+  row: ListRow;
+  rings: readonly ColleagueRing[];
+  party: WaitingParty | null;
+  editable: boolean;
+  chair: number | null;
+  refused: string | null;
+  onChair: (seat: number | null) => void;
+  onAct: (act: ChairAct, seat: number) => void;
+  reveal: Reveal;
+}) {
+  const { t } = useTranslation();
+  const chairWord = useChairWord();
+  const chairs = sheetChairs(plan, row);
+  const pills = new Set(
+    chairs.map(
+      ({ state, guest }) =>
+        chairOffer({ state, guestId: guest?.id ?? null, party, editable, chosen: false }).pill,
+    ),
+  );
+  const { layout, measure, onRoom } = useChairLayout({
+    labels: chairs.map(({ seat }) => t('seating.seatN', { n: seat })),
+    says: chairs.map((one) => chairWord(row.id, one).word),
+    seatHere: pills.has('seat') ? t('seating.seatHere') : null,
+    swap: pills.has('swap') ? t('seating.swap') : null,
+    beingMoved: pills.has('beingMoved') ? t('seating.beingMoved') : null,
+  });
+
+  return (
+    <View onLayout={onRoom}>
+      {measure}
+      {chairs.map(({ seat, state, guest }) => (
+        <ChairLine
+          key={seat}
+          plan={plan}
+          row={row}
+          seat={seat}
+          state={state}
+          guest={guest}
+          layout={layout}
+          rings={rings}
+          party={party}
+          editable={editable}
+          chosen={chair === seat}
+          refused={chair === seat ? refused : null}
+          onChoose={() => onChair(chair === seat ? null : seat)}
+          onAct={(act) => onAct(act, seat)}
+          reveal={reveal}
+        />
+      ))}
+    </View>
+  );
+}
+
 function ChairLine({
+  plan,
   row,
   seat,
   state,
   guest,
+  layout,
   rings,
   party,
   editable,
@@ -457,8 +534,10 @@ function ChairLine({
 }: {
   row: ListRow;
   seat: number;
+  plan: SeatingPlan;
   state: ReturnType<typeof sheetChairs>[number]['state'];
   guest: ReturnType<typeof sheetChairs>[number]['guest'];
+  layout: ChairLayout | null;
   rings: readonly ColleagueRing[];
   party: WaitingParty | null;
   editable: boolean;
@@ -471,6 +550,7 @@ function ChairLine({
   const { t } = useTranslation();
   const offer = chairOffer({ state, guestId: guest?.id ?? null, party, editable, chosen });
   const shown = chosen && offer.choosable;
+  const under = layout?.under === true && offer.pill != null;
   const { look, word } = useChairWord()(row.id, { seat, state, guest });
   const named = t('seating.seatSaid', { seat, state: word });
   const label = chairChosenBy(sayChosen(t), dateLocale(), named, rings, seat);
@@ -478,23 +558,28 @@ function ChairLine({
   const line = useRef<ViewInstance>(null);
   const inside = (
     <>
-      <ChairMark state={look} side={CHAIR_MARK} />
+      <ChairMark state={look} side={CHAIR_ROW.mark} />
       <Text
-        size={14}
+        size={SEAT_LABEL_SIZE}
         weight="semibold"
         accessible={false}
-        style={[styles.secondary, styles.seatNo]}
+        style={[
+          styles.secondary,
+          styles.figures,
+          styles.seatNo,
+          layout != null && { width: layout.label },
+        ]}
       >
         {t('seating.seatN', { n: seat })}
       </Text>
       <View style={[styles.whosLine, styles.chairWord]}>
         <Text
-          size={14.5}
+          size={CHAIR_SAYS_SIZE}
           weight="semibold"
           accessible={false}
           style={[styles.chairWord, shown && styles.accent]}
         >
-          {word}
+          {breakableName(word)}
         </Text>
         {pills.length > 0 && (
           <View style={styles.whos} testID={`seating.list.chairWhos.${row.id}.${seat}`}>
@@ -512,7 +597,7 @@ function ChairLine({
 
   return (
     <>
-      <View ref={line} style={styles.chairRow}>
+      <View ref={line} style={[styles.chairRow, under && styles.chairUnder]}>
         {offer.choosable ? (
           <Pressable
             onPress={onChoose}
@@ -529,38 +614,59 @@ function ChairLine({
             {inside}
           </Pressable>
         ) : (
-          <View style={styles.chairWords} accessible accessibilityLabel={label} testID={testID}>
+          <View
+            style={[styles.chairWords, under && styles.chairAbove]}
+            accessible
+            accessibilityLabel={label}
+            testID={testID}
+          >
             {inside}
           </View>
         )}
-        {offer.pill === 'beingMoved' && (
-          <Text size={14} weight="medium" style={styles.secondary}>
-            {t('seating.beingMoved')}
-          </Text>
-        )}
-        {offer.pill === 'seat' && (
-          <Pill
-            label={t('seating.seatHere')}
-            kind={editable ? 'primary' : 'off'}
-            full={false}
-            height={tokens.sizeHit}
-            accessibilityLabel={act('seatHere')}
-            onPress={() => onAct('seat')}
-            testID={`seating.list.seatHere.${seat}`}
-          />
-        )}
-        {offer.pill === 'swap' && (
-          <Pill
-            label={t('seating.swap')}
-            kind={editable ? 'secondary' : 'off'}
-            full={false}
-            height={tokens.sizeHit}
-            accessibilityLabel={act('swap')}
-            onPress={() => onAct('swap')}
-            testID={`seating.list.swap.${seat}`}
-          />
+        {offer.pill != null && (
+          <View style={under && styles.actionUnder}>
+            {offer.pill === 'beingMoved' && (
+              <Text size={14} weight="medium" style={styles.secondary}>
+                {t('seating.beingMoved')}
+              </Text>
+            )}
+            {offer.pill === 'seat' && (
+              <Pill
+                label={t('seating.seatHere')}
+                kind={editable ? 'primary' : 'off'}
+                full={false}
+                height={tokens.sizeHit}
+                accessibilityLabel={act('seatHere')}
+                onPress={() => onAct('seat')}
+                testID={`seating.list.seatHere.${seat}`}
+              />
+            )}
+            {offer.pill === 'swap' && (
+              <Pill
+                label={t('seating.swap')}
+                kind={editable ? 'secondary' : 'off'}
+                full={false}
+                height={tokens.sizeHit}
+                accessibilityLabel={act('swap')}
+                onPress={() => onAct('swap')}
+                testID={`seating.list.swap.${seat}`}
+              />
+            )}
+          </View>
         )}
       </View>
+      {guest != null && (
+        <AccessRequests
+          plan={plan}
+          people={[guest]}
+          onChair
+          style={[
+            styles.chairAsked,
+            { paddingLeft: chairNameLeft(layout) },
+            shown && styles.chairAskedChosen,
+          ]}
+        />
+      )}
       {shown && (
         <Revealed
           reveal={reveal}
@@ -615,7 +721,14 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   whosLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
   whos: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  header: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  header: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: LIST_GAP },
+  headerUnder: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    justifyContent: 'center',
+    gap: tokens.spaceXxs,
+  },
+  side: { flex: 1 },
   listRow: {
     minHeight: ROW_HEIGHT,
     flexDirection: 'row',
@@ -624,18 +737,20 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: tokens.colorBorder,
   },
+  rowUnder: { flexDirection: 'column', alignItems: 'stretch', paddingBottom: tokens.spaceSm },
+  mainUnder: { minHeight: ROW_HEIGHT, gap: tokens.spaceXs, paddingTop: tokens.spaceSm },
   rowOpen: {
     backgroundColor: tokens.colorAccentTint,
     borderRadius: tokens.spaceLg,
-    marginHorizontal: -OPEN_BLEED,
-    paddingHorizontal: OPEN_BLEED,
+    marginHorizontal: -CHAIR_ROW.reach,
+    paddingHorizontal: CHAIR_ROW.reach,
   },
   listMain: {
     flex: 1,
     minHeight: ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: tokens.spaceSm,
+    gap: LIST_GAP,
   },
   nameCell: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   chairRow: {
@@ -643,9 +758,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceMd,
-    paddingLeft: CHAIR_INSET,
-    paddingRight: OPEN_BLEED,
-    marginHorizontal: -OPEN_BLEED,
+    paddingLeft: CHAIR_ROW.left,
+    paddingRight: CHAIR_ROW.right,
+    marginHorizontal: -CHAIR_ROW.reach,
     backgroundColor: tokens.colorAccentTint,
   },
   chairWords: {
@@ -658,10 +773,25 @@ const styles = StyleSheet.create({
   chairChosen: {
     backgroundColor: tokens.colorCard,
     borderRadius: tokens.spaceMd,
-    paddingHorizontal: tokens.spaceSm,
-    marginLeft: -tokens.spaceSm,
+    paddingHorizontal: CHAIR_ROW.chosen,
+    marginLeft: -CHAIR_ROW.chosen,
   },
-  seatNo: { width: SEAT_NO, fontVariant: ['tabular-nums'] },
-  chairActions: { columnGap: 20, flexWrap: 'wrap', paddingLeft: ACTIONS_INSET },
+  chairUnder: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: tokens.spaceXs,
+    paddingBottom: tokens.spaceSm,
+  },
+  chairAbove: { flex: 0 },
+  actionUnder: { alignItems: 'flex-start', paddingLeft: CHAIR_ROW.mark + CHAIR_ROW.gap },
+  seatNo: { minWidth: SEAT_LABEL, flexShrink: 0 },
+  chairActions: { columnGap: 20, flexWrap: 'wrap', paddingLeft: CHAIR_LEFT },
+  chairAsked: {
+    marginHorizontal: -CHAIR_ROW.reach,
+    paddingRight: CHAIR_ROW.right,
+    paddingBottom: tokens.spaceMd,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  chairAskedChosen: { paddingTop: tokens.spaceSm, paddingBottom: tokens.spaceXs },
   shortRow: { paddingVertical: tokens.spaceSm },
 });

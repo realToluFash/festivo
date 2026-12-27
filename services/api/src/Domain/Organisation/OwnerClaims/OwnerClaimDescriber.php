@@ -8,6 +8,7 @@ use App\Domain\User\Mail\UserMailer;
 use App\Entity\Organisation;
 use App\Entity\OwnerClaim;
 use App\Entity\User;
+use App\Locale\FormerMember;
 use App\Repository\OwnerClaimRepository;
 use Closure;
 use DateTimeImmutable;
@@ -21,6 +22,7 @@ final readonly class OwnerClaimDescriber
         private OwnerClaimHandler $ownerClaimHandler,
         private OwnerClaimRepository $ownerClaimRepository,
         private UserMailer $userMailer,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -57,8 +59,8 @@ final readonly class OwnerClaimDescriber
             'domain' => $this->ownerClaimHandler->domainFor($organisation, $reader),
             'claim' => null === $open ? null : $this->claim($open, $reader, $written),
             'stopped' => null === $stop ? null : [
-                'by' => self::named($stop->getStoppedBy()),
-                'claimant' => self::named($stop->getClaimant()),
+                'by' => $this->nameOf($stop->getStoppedBy()),
+                'claimant' => $this->nameOf($stop->getClaimant()),
                 'mine' => true === $stop->getStoppedBy()?->getId()->equals($reader->getId()),
                 'at' => $written($stop->getEndedAt()),
             ],
@@ -85,14 +87,14 @@ final readonly class OwnerClaimDescriber
     private function claim(OwnerClaim $claim, User $reader, Closure $written): array
     {
         $claimant = $claim->getClaimant();
-        $mine = $claimant->getId()->equals($reader->getId());
+        $mine = true === $claimant?->getId()->equals($reader->getId());
 
         return [
             'id' => $claim->getId()->toRfc4122(),
             'claimant' => [
-                'id' => $claimant->getId()->toRfc4122(),
-                'name' => self::named($claimant),
-                'email' => $claimant->getPrimaryEmailAddress()?->getAddress(),
+                'id' => $claimant?->getId()->toRfc4122(),
+                'name' => $this->nameOf($claimant),
+                'email' => $claimant?->getPrimaryEmailAddress()?->getAddress(),
             ],
             'mine' => $mine,
             'domain' => $claim->getDomain(),
@@ -102,6 +104,11 @@ final readonly class OwnerClaimDescriber
             'foundAt' => $written($claim->getFoundAt()),
             'passesAt' => $written($claim->getPassesAt()),
         ];
+    }
+
+    private function nameOf(?User $user): string
+    {
+        return null === $user ? $this->formerMember->name() : self::named($user);
     }
 
     /** @return Closure(?DateTimeImmutable): ?array{at: string, written: string} */

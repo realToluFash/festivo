@@ -108,13 +108,15 @@ final readonly class SupportOverrides
     }
 
     /**
+     * Numbers follow the language alone, as on the page (sc-39398); days take the device's region too (sc-207581).
+     *
      * @param array{limit: ?string, feature: ?string, value: ?string, endsOn: ?string, reason: ?string} $body
      *
      * @throws ApiException
      */
-    public function add(Organisation $organisation, User $staff, array $body, string $locale): SupportOverride
+    public function add(Organisation $organisation, User $staff, array $body, string $locale, string $formattingLocale): SupportOverride
     {
-        return $this->entityManager->wrapInTransaction(function () use ($organisation, $staff, $body, $locale): SupportOverride {
+        return $this->entityManager->wrapInTransaction(function () use ($organisation, $staff, $body, $locale, $formattingLocale): SupportOverride {
             $this->entityManager->refresh($organisation, LockMode::PESSIMISTIC_WRITE);
             $terms = $this->planTermsOf($organisation);
             $offered = $this->offered($organisation, $terms);
@@ -159,9 +161,9 @@ final readonly class SupportOverrides
             if (null === $endsOn) {
                 $violations[] = self::violation('endsOn', 'validation.override_ends_blank');
             } elseif ($endsOn < $window['first']) {
-                $violations[] = self::violation('endsOn', 'validation.override_ends_early', ['first' => self::written($window['first'], $locale)]);
+                $violations[] = self::violation('endsOn', 'validation.override_ends_early', ['first' => self::written($window['first'], $formattingLocale)]);
             } elseif ($endsOn > $window['last']) {
-                $violations[] = self::violation('endsOn', 'validation.override_ends_late', ['last' => self::written($window['last'], $locale), 'days' => $terms->supportOverrideDays ?? 0]);
+                $violations[] = self::violation('endsOn', 'validation.override_ends_late', ['last' => self::written($window['last'], $formattingLocale), 'days' => $terms->supportOverrideDays ?? 0]);
             }
 
             $reason = Str\trim($body['reason'] ?? '');

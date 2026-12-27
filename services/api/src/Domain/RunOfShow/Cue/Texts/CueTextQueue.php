@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\RunOfShow\Cue\Texts;
 
 use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Trigger;
 use App\Entity\CueText;
@@ -24,12 +25,13 @@ use Doctrine\DBAL\Types\Types;
 use Psl\Json;
 use Symfony\Component\Uid\Uuid;
 
-/** A due text before a cue handed to the outbox (sc-104) at once, with the hold it was set aside under: the worker sends it on that hold, and its channel's report settles it (sc-3946, sc-110578). The number goes on the delivery alone, never in the audience. */
+/** A due text before a cue handed to the outbox (sc-104) at once, with the hold it was set aside under: the worker sends it on that hold, and its channel's report settles it (sc-3946, sc-110578). The number goes on the delivery alone, never in the audience; the payload has its keyed hash, by which an account's deletion finds the copy (sc-206806). */
 final readonly class CueTextQueue
 {
     public function __construct(
         private Connection $connection,
         private UsageMeter $usageMeter,
+        private GuestSuppressions $guestSuppressions,
     ) {
     }
 
@@ -125,6 +127,7 @@ final readonly class CueTextQueue
                 'itemId' => $item->getId()->toRfc4122(),
                 'linkId' => $number->getLink()->getId()->toRfc4122(),
                 'name' => $name,
+                'numberHash' => $this->guestSuppressions->hashOf($number->getNumber()),
                 'startsAt' => $startsAt->format(\DATE_ATOM),
             ]),
             'priority' => NotificationPriority::Urgent->value,

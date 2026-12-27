@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { sidePadding } from '../../components/bodyEdges.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { demoAnchorsUnderBand } from '../../components/heldOffset.ts';
 import { kindOf, useShell } from '../../components/settingsShell.ts';
@@ -97,7 +98,7 @@ export function SummaryPage({
     : phone
       ? {
           paddingTop: (fixedTop ? 0 : insets.top) + tokens.spaceXxs,
-          paddingHorizontal: tokens.spaceXxl,
+          ...sidePadding(tokens.spaceXxl, insets),
           paddingBottom: foot + bar + tokens.space6xl * 2,
         }
       : {
@@ -125,13 +126,14 @@ export function SummaryPage({
     <>
       <HoldsTopControls value={topControls}>
         <BandTopControls style={styles.top} topInset={phone && !fixedTop ? insets.top : 0}>
-          {backTo != null && (
-            <TitleCap.Provider value={cap}>
-              <Back {...backTo} />
-            </TitleCap.Provider>
-          )}
-          {phone && backTo == null && <OrgPill />}
-          <View style={styles.grow} />
+          <View style={styles.grow}>
+            {backTo != null && (
+              <TitleCap.Provider value={cap}>
+                <Back {...backTo} />
+              </TitleCap.Provider>
+            )}
+            {phone && backTo == null && <OrgPill />}
+          </View>
           {phone && <Bell tell={shell.tell} />}
         </BandTopControls>
       </HoldsTopControls>
@@ -281,7 +283,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   pane: { paddingTop: 26, paddingHorizontal: 30, paddingBottom: tokens.space6xl * 2, gap: 18 },
-  top: { flexDirection: 'row', alignItems: 'center' },
+  top: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   title: { paddingTop: 14, paddingBottom: tokens.spaceXl },
   untitled: { height: tokens.spaceXl },
   blocks: { gap: 18 },

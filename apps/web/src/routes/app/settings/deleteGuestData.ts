@@ -16,6 +16,32 @@ export function isFixed(page: Pick<GuestDataRetentionPage, 'plan' | 'periodDays'
   return page.plan === 'free' && page.periodDays != null;
 }
 
+/** What the fixed run takes from an event, in the words its row in the notice uses (sc-206777). */
+export function dueWords(
+  t: TFunction,
+  event: Pick<RunEvent, 'guests' | 'staffing' | 'service' | 'door'>,
+): string {
+  const staff = event.staffing || event.service || event.door;
+  if (event.guests && staff) return t('guestData.dueBoth');
+
+  return staff ? t('guestData.dueStaff') : t('guestData.dueGuests');
+}
+
+/** That who recorded its arrivals goes, on the event's own row, since no other event's need be due (sc-210692). */
+export function doorWords(t: TFunction, event: Pick<RunEvent, 'door'>): string[] {
+  return event.door ? [t('guestData.doorGone')] : [];
+}
+
+/** How to keep the names in an event's service report, on its own row, or that it has no report (sc-207713). */
+export function reportWords(
+  t: TFunction,
+  event: Pick<RunEvent, 'service' | 'serviceReport'>,
+): string[] {
+  if (!event.service) return [];
+
+  return [t(event.serviceReport ? 'guestData.serviceReport' : 'guestData.noServiceReport')];
+}
+
 export function periodWords(t: TFunction, period: GuestDataPeriod | null): string {
   return period == null ? t('guestData.off') : t('guestData.days', { count: period });
 }
@@ -127,7 +153,7 @@ export function cardOf(
     };
   if (isFixed(page))
     return {
-      says: t('guestData.onSays', { period: periodWords(t, page.periodDays) }),
+      says: t('guestData.fixedSays', { period: periodWords(t, page.periodDays) }),
       line: said ?? t('guestData.emailedLater'),
       step: null,
     };

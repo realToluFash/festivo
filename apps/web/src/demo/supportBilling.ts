@@ -106,7 +106,15 @@ export interface SupportBilling {
 }
 
 export type Section =
-  'subscription' | 'account' | 'rail' | 'invoices' | 'usage' | 'credits' | 'held' | 'overrides';
+  | 'subscription'
+  | 'account'
+  | 'rail'
+  | 'invoices'
+  | 'cancellations'
+  | 'usage'
+  | 'credits'
+  | 'held'
+  | 'overrides';
 
 const PLANS_19_OCT = { name: '2026-10-19', from: '2026-10-19' };
 
@@ -420,6 +428,7 @@ export const SECTION_NAMES: Readonly<Record<Section, string>> = {
   account: 'Billing account',
   rail: 'Payment rail',
   invoices: 'Payments and invoices',
+  cancellations: 'Cancellations',
   usage: 'Usage',
   credits: 'Credits',
   held: 'Held messages',
@@ -431,13 +440,16 @@ export const SECTION_ORDER: readonly Section[] = [
   'account',
   'rail',
   'invoices',
+  'cancellations',
   'usage',
   'credits',
   'held',
   'overrides',
 ];
 
-export const NONE_YET: Readonly<Record<Exclude<Section, 'account' | 'overrides'>, string>> = {
+export const NONE_YET: Readonly<
+  Record<Exclude<Section, 'account' | 'overrides' | 'cancellations'>, string>
+> = {
   subscription: 'No changes yet.',
   rail: 'No payment provider. This subscription is manual.',
   invoices: 'No invoices yet.',
@@ -530,7 +542,7 @@ export function changeValue(kind: ChangeKind, raw: string | null): string {
   switch (kind) {
     case 'plan':
     case 'scheduled_plan':
-      return raw === 'free' || raw === 'enterprise' ? PLAN_NAMES[raw] : raw;
+      return PLAN_NAMES[raw as PlanKey] ?? raw;
     case 'status':
       return STATUS_NAMES[raw as Status] ?? raw;
     case 'billing_interval':
@@ -628,14 +640,8 @@ export function paddleLink(source: Source, subscriptionRef: string | null): stri
 }
 
 export const SUPPORT_BILLING_WORDS = {
-  console: 'Soirely Support',
-  staff: 'Staff only · Ana Lima, billing support',
-  title: 'Billing',
-  notFound: 'Organisation not found',
   didNotLoad: (section: string) => `${section} did not load.`,
-  loading: (section: string) => `Loading ${section.toLowerCase()}…`,
   tryAgain: 'Try again',
-  thisOne: 'This organisation',
   openInPaddle: 'Open in Paddle',
   newTab: 'opens in a new tab',
   download: 'Download',
@@ -655,8 +661,15 @@ const NAMES: Record<SupportBillingState, string> = {
     'A card renewal cancelled for a contract: Cancelled, no Refund, beside Payment failed (sc-174735)',
 };
 
-export const supportBillingAt = (state: SupportBillingState) =>
-  `/demo/support/billing?state=${state}`;
+export function supportBillingAt(
+  state: string,
+  at: { org?: string; lang?: string | null } = {},
+): string {
+  const org = at.org == null ? '' : `&org=${at.org}`;
+  const lang = at.lang == null ? '' : `&lang=${at.lang}`;
+
+  return `/demo/support/billing?state=${state}${org}${lang}`;
+}
 
 export const SUPPORT_BILLING_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
@@ -665,5 +678,26 @@ export const SUPPORT_BILLING_PAGES: readonly { name: string; states: readonly De
       to: supportBillingAt(state),
       name: NAMES[state],
     })),
+  },
+  {
+    name: 'This organisation beside a long name (sc-205961)',
+    states: [
+      {
+        to: supportBillingAt('filled', { org: COLLECTIVE.id }),
+        name: 'A long name with spaces',
+      },
+      {
+        to: supportBillingAt('filled', { org: COLLECTIVE.id, lang: 'fr' }),
+        name: 'A long name with spaces, the card in French',
+      },
+      {
+        to: supportBillingAt('filled', { org: OMOTOLA.id }),
+        name: 'A long name without a space',
+      },
+      {
+        to: supportBillingAt('filled', { org: OMOTOLA.id, lang: 'fr' }),
+        name: 'A long name without a space, the card in French',
+      },
+    ],
   },
 ];

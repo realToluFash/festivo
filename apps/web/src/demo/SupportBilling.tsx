@@ -1,13 +1,17 @@
+import { currencyLabel, formattingLocale, narrowLocale } from '@soirely/domain';
+import i18next from 'i18next';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { LayersContext, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
+import { CancellationsCard, NoticeEvidence } from './SupportCancellation.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverride.tsx';
 import { ChangePlansVersion } from './SupportPlansVersion.tsx';
 import { PaymentsCard } from './SupportRefund.tsx';
+import { LeftAnswer, SlowCardAnswer, UnconfirmedBilling } from './SupportSwitch.tsx';
 import { SubscriptionCard } from './SupportTrial.tsx';
 import {
   CHANGE_NAMES,
@@ -34,8 +38,17 @@ import {
   neverOnEnterprise,
   paddleLink,
   sampleFor,
+  supportBillingAt,
   supportBillingStateOf,
 } from './supportBilling.ts';
+import {
+  type SupportCancellationState,
+  cancellationSampleFor,
+  cancellationStateOf,
+  caseFor,
+  movedToFree,
+  withReopenings,
+} from './supportCancellation.ts';
 import { type SupportCreditsState, creditsSampleFor, creditsStateOf } from './supportCredits.ts';
 import { type SupportOverrideState, overrideStateOf } from './supportOverride.ts';
 import {
@@ -44,17 +57,19 @@ import {
   versionStateOf,
   versionToldFor,
 } from './supportPlansVersion.ts';
-import { type SupportRefundState, refundStateOf } from './supportRefund.ts';
-import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
+import {
+  type SupportRefundState,
+  refundStateOf,
+  samplePayments,
+  sampleRefundAsked,
+} from './supportRefund.ts';
+import { switchStateOf } from './supportSwitch.ts';
+import { AGENT, type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
+import { type Switching, useSwitching } from './useSwitching.ts';
 import './billing.css';
 import './contract.css';
+import '../routes/support/staffContract.css';
 import '../routes/support/supportBilling.css';
-
-const CURRENCY_NAMES: Record<Billing['currency'], string> = {
-  USD: 'US dollars (USD)',
-  EUR: 'Euros (EUR)',
-  GBP: 'Pounds sterling (GBP)',
-};
 
 /** sc-3952: an organisation's billing in the support console, beside sc-613's contract form (SupportBilling.dc.html). */
 export function SupportBilling() {
@@ -64,19 +79,26 @@ export function SupportBilling() {
   const version = versionStateOf(params.get('state'));
   const credits = creditsStateOf(params.get('state'));
   const refund = refundStateOf(params.get('state'));
+  const cancel = cancellationStateOf(params.get('state'));
   const state =
     overrides != null || refund === 'refundEur'
       ? 'free'
-      : trial != null || version != null || credits != null || refund != null
+      : trial != null || version != null || credits != null || refund != null || cancel != null
         ? 'filled'
         : supportBillingStateOf(params.get('state'));
   const org = params.get('org');
+  const switchState = switchStateOf(params.get('state'));
+  const switching = useSwitching(switchState, org);
+  const { identity } = switching.visit;
+  const t = i18next.getFixedT(narrowLocale(params.get('lang')));
   const sampled =
-    trial != null
-      ? trialSampleFor(trial)
-      : version != null
-        ? versionSampleFor(version)
-        : sampleFor(state, org);
+    cancel != null
+      ? cancellationSampleFor(cancel).billing
+      : trial != null
+        ? trialSampleFor(trial)
+        : version != null
+          ? versionSampleFor(version)
+          : sampleFor(state, org);
   const billing = credits == null || sampled == null ? sampled : creditsSampleFor(credits, sampled);
   const { layers, covered, setHost } = useDeskLayers();
 
@@ -85,33 +107,46 @@ export function SupportBilling() {
     trial === 'trialNoBilling' ||
     version === 'versionNoBilling' ||
     credits === 'creditsNoBilling' ||
-    refund === 'refundNoBilling'
+    refund === 'refundNoBilling' ||
+    cancel === 'cancelNoBilling'
   )
     return <NotFound />;
 
   return (
     <LayersContext value={layers}>
-      <div className="ct-staff-page">
+      <div className="ct-staff-page sx-page">
         <header className="ct-staff-header" inert={covered}>
-          <p className="ct-strong">{W.console}</p>
-          <p className="desk-line">{W.staff}</p>
+          <p className="ct-strong">{t('support.contract.console')}</p>
+          <p className="desk-line">{t('support.contract.staffLine', { name: AGENT })}</p>
         </header>
-        {billing == null ? (
+        {identity === 'loading' || identity === 'failed' ? (
+          <UnconfirmedBilling key={switching.visit.at} {...switching} />
+        ) : billing == null || identity === 'gone' ? (
           <main className="sb-page" id="content">
-            <h1 className="ct-staff-title">{W.notFound}</h1>
+            <h1 className="ct-staff-title" tabIndex={-1}>
+              {t('support.billing.notFound')}
+            </h1>
           </main>
         ) : (
           <BillingPage
             key={`${params.get('state') ?? ''}:${org ?? ''}`}
             billing={billing}
-            state={state}
+            state={switchState == null ? state : 'switch'}
+            switching={switching}
             overrides={overrides}
             trial={trial}
             version={version}
             credits={credits}
             refund={refund}
+            cancel={cancel}
             covered={covered}
-            failed={state === 'sectionFailed' ? FAILED_SECTION : null}
+            failed={
+              state === 'sectionFailed'
+                ? FAILED_SECTION
+                : cancel === 'cancelSectionFailed'
+                  ? 'cancellations'
+                  : null
+            }
           />
         )}
       </div>
@@ -121,29 +156,46 @@ export function SupportBilling() {
 }
 
 function BillingPage({
-  billing,
+  billing: first,
   state,
+  switching,
   overrides,
   trial,
   version,
   credits,
   refund,
+  cancel,
   covered,
   failed,
 }: {
   billing: Billing;
   state: string;
+  switching: Switching;
   overrides: SupportOverrideState | null;
   trial: SupportTrialState | null;
   version: SupportVersionState | null;
   credits: SupportCreditsState | null;
   refund: SupportRefundState | null;
+  cancel: SupportCancellationState | null;
   covered: boolean;
   failed: Section | null;
 }) {
+  const [params] = useSearchParams();
+  const t = i18next.getFixedT(narrowLocale(params.get('lang')));
   const [down, setDown] = useState<Section | null>(failed);
   const [loading, setLoading] = useState<Section | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
+  const [sample] = useState(() => (cancel == null ? null : cancellationSampleFor(cancel)));
+  const [payments, setPayments] = useState(
+    () => sample?.payments ?? samplePayments(refund, first.invoices, first.currency),
+  );
+  const [evidence, setEvidence] = useState(sample?.evidence ?? {});
+  const [ended, setEnded] = useState<string | null>(null);
+  const billing = ended == null ? first : movedToFree(first, ended);
+  const purchases = sample?.purchases ?? [];
+  const [held, setCases] = useState(sample?.cases ?? []);
+  const cases = withReopenings(held, purchases, payments, evidence);
+  if (cases !== held) setCases(cases);
 
   useEffect(() => {
     if (loading == null) return;
@@ -162,6 +214,7 @@ function BillingPage({
     account: <Account billing={billing} state={credits === 'nothingLeft' ? credits : state} />,
     rail: <Rail billing={billing} />,
     invoices: null,
+    cancellations: null,
     usage: <Usage billing={billing} />,
     credits: null,
     held: <HeldList billing={billing} />,
@@ -169,10 +222,13 @@ function BillingPage({
   };
 
   const fallback = (section: Section): ReactNode =>
-    loading === section ? (
-      <p className="sb-none" role="status">
-        {W.loading(SECTION_NAMES[section])}
-      </p>
+    loading === section || switching.visit.slow === section ? (
+      <>
+        <p className="sb-none" role="status">
+          {t(`support.billing.loading.${section}`)}
+        </p>
+        {switching.visit.slow === section && <SlowCardAnswer answer={switching.answer} />}
+      </>
     ) : down === section ? (
       <div className="sb-failed" role="alert">
         <p className="sb-failed-line">
@@ -189,7 +245,9 @@ function BillingPage({
     <main className="sb-page" id="content" inert={covered}>
       <div className="sb-top">
         <p className="sb-org">{billing.organisation.name}</p>
-        <h1 className="ct-staff-title">{W.title}</h1>
+        <h1 className="ct-staff-title" tabIndex={-1}>
+          {t('support.billing.title')}
+        </h1>
       </div>
       {SECTION_ORDER.map((section) =>
         section === 'overrides' ? (
@@ -203,7 +261,7 @@ function BillingPage({
           />
         ) : section === 'subscription' ? (
           <SubscriptionCard
-            key={section}
+            key={`${section}:${ended ?? ''}`}
             billing={billing}
             start={trial}
             actions={[
@@ -232,8 +290,43 @@ function BillingPage({
             key={section}
             billing={billing}
             start={refund}
+            payments={payments}
+            askedFirst={sample?.asked ?? sampleRefundAsked(refund)}
             fallback={fallback(section)}
+            caseOn={(payment) => caseFor(payment, cases, payments, purchases)}
+            renderBelow={(payment) => {
+              const { id } = payment.invoice;
+              const purchase = purchases.find((one) => one.invoiceId === id);
+              if (purchase == null) return null;
+
+              return (
+                <NoticeEvidence
+                  purchase={purchase}
+                  entries={evidence[id] ?? []}
+                  start={cancel}
+                  onAdd={(entry) =>
+                    setEvidence((now) => ({ ...now, [id]: [entry, ...(now[id] ?? [])] }))
+                  }
+                />
+              );
+            }}
+            onPayments={setPayments}
             onDownload={setAsked}
+          />
+        ) : section === 'cancellations' ? (
+          <CancellationsCard
+            key={section}
+            billing={billing}
+            purchases={purchases}
+            payments={payments}
+            cases={cases}
+            evidence={evidence}
+            coverage={sample?.coverage ?? null}
+            start={cancel}
+            fallback={fallback(section)}
+            onCases={setCases}
+            onPayments={setPayments}
+            onEnded={setEnded}
           />
         ) : (
           <section key={section} className="sb-card" aria-labelledby={`sb-${section}`}>
@@ -246,6 +339,7 @@ function BillingPage({
           </section>
         ),
       )}
+      <LeftAnswer {...switching} />
       {asked != null && (
         <div className="bl-demo-only">
           <p>
@@ -334,24 +428,32 @@ function HistoryRow({ change }: { change: Change }) {
 }
 
 function Account({ billing, state }: { billing: Billing; state: string }) {
+  const [params] = useSearchParams();
+  const lang = narrowLocale(params.get('lang'));
+  const t = i18next.getFixedT(lang);
+
   return (
     <dl className="ct-facts">
-      <Fact name="Currency">{CURRENCY_NAMES[billing.currency]}</Fact>
-      <Fact name="Billing contact">{billing.contact}</Fact>
-      <Fact name="Organisations on it">
+      <Fact name={t('support.billing.account.currency')}>
+        {currencyLabel(billing.currency, formattingLocale(lang, null))}
+      </Fact>
+      <Fact name={t('support.billing.account.contact')}>{billing.contact}</Fact>
+      <Fact name={t('support.billing.account.organisations')}>
         <ul className="sb-orgs">
           {billing.organisations.map((one) =>
             one.id === billing.organisation.id ? (
               <li key={one.id}>
-                {one.name} · <span className="ct-on">{W.thisOne}</span>
+                <span>
+                  {one.name} · <span className="ct-on">{t('support.billing.account.thisOne')}</span>
+                </span>
               </li>
             ) : (
               <li key={one.id}>
                 <Link
                   className="desk-text is-wraps"
-                  to={`/demo/support/billing?state=${state}&org=${one.id}`}
+                  to={supportBillingAt(state, { org: one.id, lang: params.get('lang') })}
                 >
-                  {one.name}, Billing
+                  {t('support.billing.account.otherBilling', { name: one.name })}
                 </Link>
               </li>
             ),

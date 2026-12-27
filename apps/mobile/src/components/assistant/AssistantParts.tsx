@@ -99,6 +99,7 @@ export function AssistantButton({
       height={tokens.sizeHit}
       grows
       fitWidth={measure ? null : fitWidth}
+      focusable={!measure}
       {...(measure
         ? {}
         : { onPress: () => assistant.setOpen(!assistant.open), testID: 'assistant.button' })}

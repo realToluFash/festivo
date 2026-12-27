@@ -267,7 +267,7 @@ describe('a follow-up’s Cancel answered on its own Who it reached (dev #174751
 
     expect(screen.match(heldOnReached)).toHaveLength(2);
     expect(screen).toMatch(
-      /if \(onReached \|\| !cancelledBehind\.current\) return;\s*cancelledBehind\.current = false;\s*if \(m\.open\?\.kind !== 'draft' \|\| draft\?\.cancelled !== true\) return;\s*if \(phone\) dispatch\(\{ type: 'told', words: W\.cancelled \}\);\s*setTimeout\(\(\) => focusChecked\(bodyRef\), 350\);/u,
+      /if \(onReached \|\| !cancelledBehind\.current\) return;\s*cancelledBehind\.current = false;\s*if \(!inOwn \|\| draft\?\.cancelled !== true\) return;\s*if \(phone\) dispatch\(\{ type: 'told', words: W\.cancelled \}\);\s*setTimeout\(\(\) => focusChecked\(bodyRef\), 350\);/u,
     );
   });
 });

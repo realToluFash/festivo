@@ -110,7 +110,7 @@ class ScheduleItem
         $this->event = $event;
         $this->title = $title;
         $this->startsAt = $startsAt;
-        $this->changedBy = $changedBy;
+        $this->setChangedBy($changedBy);
     }
 
     public function getId(): Uuid
@@ -203,9 +203,10 @@ class ScheduleItem
         $this->skipped = $skipped;
     }
 
+    /** Nobody, once the event's staffing was erased (sc-206777). */
     public function setChangedBy(?User $changedBy): void
     {
-        $this->changedBy = $changedBy;
+        $this->changedBy = $this->event->isStaffingErased() ? null : $changedBy;
     }
 
     public function getChangedBy(): ?User
@@ -256,7 +257,7 @@ class ScheduleItem
         $this->note = $note;
         $this->fixedTime = $fixedTime;
         $this->showToGuests = $showToGuests;
-        $this->changedBy = $by;
+        $this->setChangedBy($by);
     }
 
     public function getTieOrder(): int
@@ -273,7 +274,7 @@ class ScheduleItem
     public function plan(DateTimeImmutable $startsAt, ?User $by): void
     {
         $this->startsAt = $startsAt;
-        $this->changedBy = $by;
+        $this->setChangedBy($by);
     }
 
     /** Doctrine takes another instance as a change even at the same instant, and that would bump the version of an item a press left as it was (sc-83209). */
