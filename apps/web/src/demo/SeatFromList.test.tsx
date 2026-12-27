@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { LISTS } from './seatListSample.ts';
+import { LISTS, listStart } from './seatListSample.ts';
+import type { Chair } from './seating.ts';
+import type { Ui } from './seatingSeed.ts';
 
 const tested = config();
 const SEATING = '/demo/events/evt-wed-4/seating';
@@ -15,8 +17,13 @@ afterEach(() => {
   __setConfig(tested);
 });
 
-async function open(to: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [`${SEATING}${to}`] });
+async function open(to: string, seating?: Ui) {
+  const [pathname = '', search] = `${SEATING}${to}`.split('?');
+  const router = createMemoryRouter(routes, {
+    initialEntries: [
+      { pathname, search: search == null ? '' : `?${search}`, state: seating && { seating } },
+    ],
+  });
   render(<RouterProvider router={router} />);
   await screen.findByRole('heading', { level: 1 }, { timeout: 8000 });
 
@@ -42,6 +49,30 @@ function seat(name: string) {
   act(() => vi.advanceTimersByTime(700));
   act(() => vi.advanceTimersByTime(50));
   vi.useRealTimers();
+}
+
+/** Inês already sits at Table 9, every other chair there is taken, and Rui has no seat. */
+function inesAtFullTable9(): Ui {
+  const { ui } = listStart('box', null);
+  const items = ui.plan.items.map((item) => {
+    if (item.id !== 't9') return item;
+    const first = item.chairs.findIndex((chair) => chair.state === 'empty');
+
+    return {
+      ...item,
+      chairs: item.chairs.map((chair, at): Chair => {
+        if (chair.state !== 'empty') return chair;
+        return at === first
+          ? { state: 'taken', who: 'Inês Duarte', party: 'ines' }
+          : { state: 'taken', who: `Neighbour ${at}`, party: `n${at}` };
+      }),
+    };
+  });
+  const tray = ui.tray.map((party) =>
+    party.id === 'ines' ? { ...party, behind: true as const } : party,
+  );
+
+  return { ...ui, plan: { ...ui.plan, items }, tray };
 }
 
 describe('the way in', () => {
@@ -163,6 +194,25 @@ describe('the check', () => {
     expect(screen.getByText('2 people too many')).toBeTruthy();
   });
 
+  it('gives a companion a row when their guest already sits at the full table', async () => {
+    await open('/list', inesAtFullTable9());
+    paste('Table 9\nInês Duarte');
+    expect(screen.getByText('1 person too many')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Table for Rui Duarte'), { target: { value: 't10' } });
+    expect(button('Seat 1 guest')?.getAttribute('aria-disabled')).toBeNull();
+    press('Undo: Table 9');
+    press('Leave out: Rui Duarte');
+    expect(title()).toBe('Check the tables');
+    expect(leftOut()).toEqual(['Rui Duarte']);
+  });
+
+  it('goes back to the full table when Undo in Left out brings someone back', async () => {
+    await open('/list?state=over');
+    press('Leave out: Lucía Ortega');
+    press('Undo: Lucía Ortega');
+    expect(document.activeElement?.textContent).toBe('Table 9');
+  });
+
   it('says access needs only to someone allowed to see them', async () => {
     await open('/list?state=broken');
     expect(screen.getByText(/^Marta Silva: Needs a seat near an exit/u)).toBeTruthy();
@@ -185,6 +235,8 @@ describe('the save', () => {
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('Table 10 is now called Garden table.');
     expect(alert.textContent).toContain('Lucía Ortega is now Not coming.');
+    expect(alert.textContent).toContain('Tomás Ferreira is no longer on the guest list.');
+    expect(alert.textContent).toContain('Zoe Martin now sits at Table 3.');
     expect(leftOut()).toContain('Uncle Segun');
     expect(document.activeElement?.textContent).toBe('“Table 10”');
   });

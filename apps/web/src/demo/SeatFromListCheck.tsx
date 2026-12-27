@@ -686,6 +686,7 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
   const room = check.room.get(table);
   const name = placeName(on, table);
   const added = check.changed.filter((pid) => check.places.get(pid)?.to === table);
+  const rows = added.filter((pid) => !added.includes(check.places.get(pid)?.follows ?? ''));
   const mine = (part: Readonly<Record<string, { from: string }>>) =>
     Object.keys(part).filter((pid) => part[pid]?.from === table);
   const fixed = mine(choices.out).length + mine(choices.move).length;
@@ -718,61 +719,59 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
         {L.say(W.overP, { cap: room?.cap ?? 0, stay: room?.stay ?? 0, add: added.length })}
       </p>
       <ul className="sl-over">
-        {added
-          .filter((pid) => check.places.get(pid)?.follows == null)
-          .map((pid) => {
-            const person = check.people.get(pid);
-            const who = personOf(on, pid);
-            const more = added.filter((one) => check.places.get(one)?.follows === pid).length;
+        {rows.map((pid) => {
+          const person = check.people.get(pid);
+          const who = personOf(on, pid);
+          const more = added.filter((one) => check.places.get(one)?.follows === pid).length;
 
-            return (
-              <li key={pid}>
-                <div className="sl-who">
-                  <b>{more > 0 ? `${who} + ${more}` : who}</b>
-                  <span>
-                    {person?.seat != null
-                      ? L.say(W.moves, { table: placeName(on, person.seat) })
-                      : person == null
-                        ? ''
-                        : aboutPerson(on, person)}
-                  </span>
-                </div>
-                <Select
-                  id={`sl-over-${pid}`}
-                  label={L.say(W.tableOf, { name: who })}
-                  value={table}
-                  shown={name}
-                  options={tableOptions(on)}
-                  onChange={(to) =>
-                    onSettle(
-                      {
-                        ...choices,
-                        move: { ...choices.move, [pid]: { from: table, to } },
-                      },
-                      `sl-${issue.id}`,
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="desk-text"
-                  aria-label={`${W.leaveOne}: ${who}`}
-                  onClick={() =>
-                    onSettle(
-                      {
-                        ...choices,
-                        out: { ...choices.out, [pid]: { from: table } },
-                        move: without(choices.move, [pid]),
-                      },
-                      `sl-${issue.id}`,
-                    )
-                  }
-                >
-                  {W.leaveOne}
-                </button>
-              </li>
-            );
-          })}
+          return (
+            <li key={pid}>
+              <div className="sl-who">
+                <b>{more > 0 ? `${who} + ${more}` : who}</b>
+                <span>
+                  {person?.seat != null
+                    ? L.say(W.moves, { table: placeName(on, person.seat) })
+                    : person == null
+                      ? ''
+                      : aboutPerson(on, person)}
+                </span>
+              </div>
+              <Select
+                id={`sl-over-${pid}`}
+                label={L.say(W.tableOf, { name: who })}
+                value={table}
+                shown={name}
+                options={tableOptions(on)}
+                onChange={(to) =>
+                  onSettle(
+                    {
+                      ...choices,
+                      move: { ...choices.move, [pid]: { from: table, to } },
+                    },
+                    `sl-${issue.id}`,
+                  )
+                }
+              />
+              <button
+                type="button"
+                className="desk-text"
+                aria-label={`${W.leaveOne}: ${who}`}
+                onClick={() =>
+                  onSettle(
+                    {
+                      ...choices,
+                      out: { ...choices.out, [pid]: { from: table } },
+                      move: without(choices.move, [pid]),
+                    },
+                    `sl-${issue.id}`,
+                  )
+                }
+              >
+                {W.leaveOne}
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </Frame>
   );
@@ -1081,8 +1080,13 @@ function LeftRow({ on, one }: { on: Checking; one: LeftOut }) {
     else if (one.why === 'header') onSettle({ ...choices, header: null }, 'sl-header');
     else if (pid != null && one.why === 'twice')
       onSettle({ ...choices, twice: without(choices.twice, [pid]) }, `sl-two${pid}`);
-    else if (pid != null)
-      onSettle({ ...choices, out: without(choices.out, [pid]) }, `sl-move-${pid}`);
+    else if (pid != null) {
+      const from = choices.out[pid]?.from ?? '';
+      onSettle(
+        { ...choices, out: without(choices.out, [pid]) },
+        from === '' ? `sl-move-${pid}` : `sl-over${from}`,
+      );
+    }
   }
 
   return (

@@ -142,7 +142,7 @@ export function readList(text: string, world: ListWorld): ListRead {
     columns: 0,
     mode: 'list',
     lines,
-    people: lines.filter((line) => line.kind === 'name').length,
+    people: lines.filter((line) => line.kind === 'name' && !line.header).length,
     header: null,
     ...more,
   });
@@ -223,7 +223,7 @@ export function readList(text: string, world: ListWorld): ListRead {
 
 export function boxWrong(read: ListRead): BoxWrong | null {
   if (read.columns > MOST_COLUMNS) return { why: 'columns', count: read.columns };
-  if (read.people === 0) return { why: 'nothing' };
+  if (!read.lines.some((line) => line.kind === 'name')) return { why: 'nothing' };
   return read.people > MOST_PEOPLE ? { why: 'tooMany', count: read.people } : null;
 }
 
@@ -473,8 +473,14 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
         companion.seat == null &&
         !named.has(companion.id) &&
         companion.reply !== 'notComing'
-      )
-        places.set(companion.id, { to: place.to, follows: pid });
+      ) {
+        const { id, name } = companion;
+        const move = choices.move[id]?.to;
+
+        if (choices.out[id] != null) leave({ key: `out-${id}`, pid: id, name, why: 'person' });
+        else if (move != null && tables.has(move)) places.set(id, { to: move, follows: null });
+        else places.set(id, { to: place.to, follows: pid });
+      }
   }
 
   const listed = new Set(at.keys());

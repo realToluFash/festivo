@@ -176,6 +176,15 @@ describe('the reader', () => {
     expect(boxWrong(readList(LISTS.main, wedding))).toBeNull();
   });
 
+  it('does not count a column heading row towards the 1,000', () => {
+    const rows = (n: number) =>
+      ['Name\tTable', ...Array.from({ length: n }, (_, at) => `Guest ${at}\tTable 8`)].join('\n');
+
+    expect(boxWrong(readList(rows(1000), wedding))).toBeNull();
+    expect(boxWrong(readList(rows(1001), wedding))).toEqual({ why: 'tooMany', count: 1001 });
+    expect(boxWrong(readList('Uncle Segun\tMesa 4', wedding))).toBeNull();
+  });
+
   it('does not take a first row for column names when its table comes again', () => {
     const text = 'Uncle Segun\tMesa 4\nKemi Ade\tMesa 4';
 

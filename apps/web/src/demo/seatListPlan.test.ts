@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { NO_CHOICES, checkList, readList } from './seatList.ts';
-import { listUndone, planChanges, seatedFromList } from './seatListPlan.ts';
+import { proposedGuests } from './autoSeat.ts';
+import { NO_CHOICES, OUT, checkList, readList } from './seatList.ts';
+import { choicesKept, listUndone, planChanges, seatedFromList } from './seatListPlan.ts';
 import {
   LIST_PAGES,
   LISTS,
   changedPlan,
   listSeedOf,
   listStart,
+  savedUi,
+  undoneUi,
   worldIn,
 } from './seatListSample.ts';
 import { LIST_SEATING_KEYS, LIST_STATES } from './seatListStates.ts';
@@ -103,18 +106,79 @@ describe('Undo', () => {
   });
 });
 
+describe('an open Auto-seat proposal', () => {
+  const start = listStart('sharedTables', null);
+  const world = worldIn(start.ui);
+  const saved = savedUi(start.ui, checkList(readList(start.text, world), start.choices, world));
+  const waiting = (ui: Ui) =>
+    ui.plan.items.flatMap((item) => item.chairs.flatMap((chair) => chair.proposed ?? []));
+
+  it('loses everyone the list seats', () => {
+    expect(waiting(start.ui)).toContain('Sophie Laurent');
+    expect(at(saved.plan, 'Sophie Laurent')).toEqual(['t4']);
+    for (const name of waiting(saved)) expect(at(saved.plan, name)).toEqual([]);
+  });
+
+  it('is whole again after Undo', () => {
+    if (saved.undo == null) throw new Error('nothing to undo');
+    const undone = undoneUi(saved, saved.undo, saved.undo.list ?? []);
+
+    expect(proposedGuests(start.ui.plan)).toBe(11);
+    expect(proposedGuests(undone.plan)).toBe(11);
+    expect(undone.plan).toEqual(start.ui.plan);
+    expect(undone.auto).toEqual(start.ui.auto);
+  });
+});
+
 describe('the plan changed since the review', () => {
   const changes = (text: string) => {
     const ui = wedding();
     const { read, check } = seat(ui, text);
     const world = worldIn(changedPlan(ui));
 
-    return planChanges(read, check, checkList(readList(text, world), NO_CHOICES, world));
+    const after = checkList(readList(text, world), NO_CHOICES, world);
+
+    return planChanges(read, check, after, world.places);
   };
 
   it('names only what this list touches', () => {
-    expect(changes(LISTS.main).map((one) => one.kind)).toEqual(['filled', 'renamed', 'notComing']);
+    expect(changes(LISTS.main).map((one) => one.kind)).toEqual([
+      'filled',
+      'renamed',
+      'moved',
+      'notComing',
+      'removed',
+    ]);
     expect(changes('Table 7\nMarta Silva')).toEqual([]);
+  });
+
+  it('names a guest removed and a guest moved', () => {
+    expect(at(changedPlan(wedding()).plan, 'Zoe Martin')).toEqual(['t3']);
+    expect(changes('Table 7\nTomás Ferreira\nZoe Martin')).toEqual([
+      { kind: 'moved', who: 'Zoe Martin', table: 'Table 3' },
+      { kind: 'removed', who: 'Tomás Ferreira' },
+    ]);
+  });
+
+  it('keeps a choice about someone who moved, and drops one about someone removed', () => {
+    const ui = wedding();
+    const [was, now] = [worldIn(ui), worldIn(changedPlan(ui))];
+    const idIn = (world: typeof was, name: string) =>
+      world.people.find((one) => one.name === name)?.id ?? '';
+    const zoe = idIn(was, 'Zoe Martin');
+    const kept = choicesKept(
+      {
+        ...NO_CHOICES,
+        person: { l1: zoe, l2: OUT, l3: 'tomas' },
+        out: { [zoe]: { from: '' }, tomas: { from: 't9' } },
+      },
+      was,
+      now,
+    );
+
+    expect(idIn(now, 'Zoe Martin')).not.toBe(zoe);
+    expect(kept.person).toEqual({ l1: idIn(now, 'Zoe Martin'), l2: OUT });
+    expect(kept.out).toEqual({ [idIn(now, 'Zoe Martin')]: { from: '' } });
   });
 });
 

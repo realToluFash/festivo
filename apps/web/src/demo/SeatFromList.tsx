@@ -21,15 +21,15 @@ import {
   choicesMade,
   readList,
 } from './seatList.ts';
-import { type PlanChange, planChanges } from './seatListPlan.ts';
+import type { PlanChange } from './seatListPlan.ts';
 import {
   LISTS,
   type ListStart,
   type Outcome,
   changeWords,
-  changedPlan,
   exampleUi,
   listStart,
+  refusedBy,
   savedUi,
   worldIn,
 } from './seatListSample.ts';
@@ -126,7 +126,7 @@ function SeatFromList({
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
     if (focusAfter.current == null) return;
-    document.getElementById(focusAfter.current)?.focus();
+    (document.getElementById(focusAfter.current) ?? document.getElementById('sl-title'))?.focus();
     focusAfter.current = null;
   });
 
@@ -197,6 +197,7 @@ function SeatFromList({
       }
       setUi(after.ui);
       setRead(after.read);
+      setChoices(after.choices);
       setChanges(after.changes);
       focusAfter.current = firstToSettle(after.check);
     }, SAVING_MS);
@@ -283,17 +284,6 @@ function SeatFromList({
       )}
     </div>
   );
-}
-
-/** The save against a plan a colleague changed; null when nothing this list touches changed, so it still fits. */
-function refusedBy(ui: Ui, text: string, read: ListRead, choices: Choices) {
-  const next = changedPlan(ui);
-  const world = worldIn(next);
-  const again = readList(text, world);
-  const check = checkList(again, choices, world);
-  const changes = planChanges(read, checkList(read, choices, worldIn(ui)), check);
-
-  return changes.length === 0 ? null : { ui: next, read: again, check, changes };
 }
 
 function Crumbs({

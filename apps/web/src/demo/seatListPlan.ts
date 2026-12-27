@@ -12,7 +12,14 @@ import {
   sampleTray,
   sideBySide,
 } from './seating.ts';
-import { type Check, type ListPerson, type ListRead, type ListWorld, plain } from './seatList.ts';
+import {
+  type Check,
+  type Choices,
+  type ListPerson,
+  type ListRead,
+  type ListWorld,
+  plain,
+} from './seatList.ts';
 
 export interface OtherGuest {
   id: string;
@@ -304,6 +311,23 @@ export function seatedFromList(
   return { plan: next, tray: trayAfter(tray, plan, next), moves };
 }
 
+/** The marks of an open Auto-seat proposal, back on the chairs that are free again. */
+function proposedAgain(plan: Plan, was: Plan): Plan {
+  return withChairs(
+    plan,
+    was.items.flatMap((item) =>
+      item.chairs.flatMap(({ proposed, proposedParty }, index) => {
+        const seat = { table: item.id, chair: index };
+        const chair = chairAt(plan, seat);
+
+        return proposed == null || chair?.state !== 'empty'
+          ? []
+          : [[seat, { ...chair, proposed, proposedParty }] as const];
+      }),
+    ),
+  );
+}
+
 export interface Stay {
   who: string;
   at: string;
@@ -356,9 +380,12 @@ export function listUndone(
       return chair == null ? [] : [[move.to, emptied(chair)] as const];
     }),
   );
-  const plan = withChairs(
-    cleared,
-    back.flatMap((move) => (move.was == null ? [] : [[move.was, move.was.held] as const])),
+  const plan = proposedAgain(
+    withChairs(
+      cleared,
+      back.flatMap((move) => (move.was == null ? [] : [[move.was, move.was.held] as const])),
+    ),
+    saved.plan,
   );
 
   return { plan, tray: trayAfter(saved.tray, saved.plan, plan), back: back.length, stays };
@@ -387,10 +414,59 @@ export type PlanChange =
   | { kind: 'gone'; table: string }
   | { kind: 'renamed'; table: string; to: string }
   | { kind: 'filled'; table: string; more: number }
-  | { kind: 'notComing'; who: string };
+  | { kind: 'notComing' | 'removed' | 'unseated'; who: string }
+  | { kind: 'moved'; who: string; table: string };
+
+/** Who each person is in the plan as it is now: a seated guest's id is their chair's, so it changes when they move. */
+function sameNow(
+  before: Iterable<ListPerson>,
+  after: Iterable<ListPerson>,
+): ReadonlyMap<string, ListPerson> {
+  const keyOf = (one: ListPerson): string => `${one.party ?? ''}|${one.name}`;
+  const waiting = new Map<string, ListPerson[]>();
+
+  for (const one of after) waiting.set(keyOf(one), [...(waiting.get(keyOf(one)) ?? []), one]);
+  return new Map(
+    [...before].flatMap((one) => {
+      const now = waiting.get(keyOf(one))?.shift();
+      return now == null ? [] : [[one.id, now] as const];
+    }),
+  );
+}
+
+/** The planner's choices on the plan as it is now; a choice about someone no longer on the guest list goes. */
+export function choicesKept(choices: Choices, before: ListWorld, after: ListWorld): Choices {
+  const now = sameNow(before.people, after.people);
+  const known = new Set(before.people.map((one) => one.id));
+  const rekeyed = <T>(part: Readonly<Record<string, T>>): Record<string, T> =>
+    Object.fromEntries(
+      Object.entries(part).flatMap(([pid, value]) => {
+        const id = now.get(pid)?.id;
+        return id == null ? [] : [[id, value]];
+      }),
+    );
+
+  return {
+    ...choices,
+    person: Object.fromEntries(
+      Object.entries(choices.person).flatMap(([line, picked]) => {
+        const id = known.has(picked) ? now.get(picked)?.id : picked;
+        return id == null ? [] : [[line, id]];
+      }),
+    ),
+    twice: rekeyed(choices.twice),
+    out: rekeyed(choices.out),
+    move: rekeyed(choices.move),
+  };
+}
 
 /** What changed since the review that this list touches; nothing here means the save still fits. */
-export function planChanges(read: ListRead, before: Check, after: Check): PlanChange[] {
+export function planChanges(
+  read: ListRead,
+  before: Check,
+  after: Check,
+  places: ListWorld['places'],
+): PlanChange[] {
   const used = new Set([...before.places.values()].map((place) => place.to));
   const written = new Set(
     read.lines.flatMap((line) => (line.kind === 'name' ? [plain(line.written)] : [])),
@@ -410,14 +486,20 @@ export function planChanges(read: ListRead, before: Check, after: Check): PlanCh
         ? [{ kind: 'filled', table: table.name, more }]
         : [];
     });
+  const now = sameNow(before.people.values(), after.people.values());
   const people = [...before.people.values()]
-    .filter(
-      (one) =>
-        written.has(plain(one.name)) &&
-        one.reply !== 'notComing' &&
-        after.people.get(one.id)?.reply === 'notComing',
-    )
-    .map((one): PlanChange => ({ kind: 'notComing', who: one.name }));
+    .filter((one) => before.places.has(one.id) || written.has(plain(one.name)))
+    .flatMap((one): PlanChange[] => {
+      const who = one.name;
+      const is = now.get(one.id);
+
+      if (is == null) return [{ kind: 'removed', who }];
+      if (is.reply === 'notComing')
+        return one.reply === 'notComing' ? [] : [{ kind: 'notComing', who }];
+      if (is.seat === one.seat) return [];
+      if (is.seat != null) return [{ kind: 'moved', who, table: places[is.seat] ?? '' }];
+      return one.seat != null && places[one.seat] != null ? [{ kind: 'unseated', who }] : [];
+    });
 
   return [...tables, ...people];
 }

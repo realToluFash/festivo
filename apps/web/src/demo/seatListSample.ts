@@ -1,4 +1,4 @@
-import { EARLIER_AT } from './autoSeat.ts';
+import { EARLIER_AT, tidied } from './autoSeat.ts';
 import { featured } from './roomFeatures.ts';
 import { type Chair, type Item, type Party, type Plan, PRIYA, SEATING_AT, YOU } from './seating.ts';
 import {
@@ -18,6 +18,7 @@ import {
   type SeatMove,
   type Stay,
   WEDDING_BEYOND,
+  choicesKept,
   listUndone,
   planChanges,
   seatedFromList,
@@ -183,12 +184,26 @@ function bigUi(): Ui {
   };
 }
 
-/** What a colleague did while the list was checked. */
+/** What a colleague did while the list was checked: a table renamed, one filled, Lucía Not coming, Tomás removed, Zoe moved. */
 export function changedPlan(ui: Ui): Ui {
   const beyond = ui.beyond ?? WEDDING_BEYOND;
   const newcomers = ['Dapo Cole', 'Kemi Cole'];
   const lucia = ui.tray.find((party) => party.id === 'lucia');
-  const items = ui.plan.items.map((item) => {
+  const zoe = ui.plan.items.flatMap((item) => item.chairs).find((one) => one.who === 'Zoe Martin');
+  const free =
+    ui.plan.items
+      .find((item) => item.id === 't3')
+      ?.chairs.findIndex((chair) => chair.state === 'empty') ?? -1;
+  const moved =
+    zoe == null || free < 0
+      ? ui.plan.items
+      : ui.plan.items.map((item) => ({
+          ...item,
+          chairs: item.chairs.map((chair, index) =>
+            chair === zoe ? EMPTY : item.id === 't3' && index === free ? zoe : chair,
+          ),
+        }));
+  const items = moved.map((item) => {
     if (item.id === 't10') return { ...item, name: 'Garden table' };
     if (item.id !== 't4') return item;
     const names = [...newcomers];
@@ -212,7 +227,7 @@ export function changedPlan(ui: Ui): Ui {
   return {
     ...ui,
     plan: { ...ui.plan, items },
-    tray: ui.tray.filter((party) => party !== lucia),
+    tray: ui.tray.filter((party) => party !== lucia && party.id !== 'tomas'),
     beyond:
       lucia == null
         ? beyond
@@ -280,6 +295,12 @@ export function changeWords(change: PlanChange): string {
       return many('changeFilled', change.more, { table: change.table });
     case 'notComing':
       return say(words.changeNotComing, { name: change.who });
+    case 'removed':
+      return say(words.changeRemoved, { name: change.who });
+    case 'moved':
+      return say(words.changeMoved, { name: change.who, table: change.table });
+    case 'unseated':
+      return say(words.changeUnseated, { name: change.who });
   }
 }
 
@@ -289,7 +310,7 @@ export function savedUi(ui: Ui, check: Check): Ui {
 
   return {
     ...ui,
-    plan,
+    ...tidied(plan, tray, ui.auto),
     tray,
     tab: 'seat',
     chosen: [],
@@ -315,9 +336,8 @@ export function undoneUi(now: Ui, undo: NonNullable<Ui['undo']>, moves: readonly
 
   return {
     ...now,
-    plan,
+    ...tidied(plan, tray, undo.auto ?? now.auto),
     tray,
-    auto: stays.length === 0 ? (undo.auto ?? now.auto) : now.auto,
     undo: null,
     bar: { kind: 'undo', words: undoneWords(back, stays), list: true },
     hover: null,
@@ -404,24 +424,27 @@ function saved(ui: Ui, list: ListName, pick: Pick): Ui {
   return savedUi(ui, checkList(read, { ...NO_CHOICES, ...pick(read) }, world));
 }
 
+/** The save against a plan a colleague changed; null when nothing this list touches changed, so it still fits. */
+export function refusedBy(ui: Ui, text: string, read: ListRead, choices: Choices) {
+  const next = changedPlan(ui);
+  const was = worldIn(ui);
+  const world = worldIn(next);
+  const again = readList(text, world);
+  const kept = choicesKept(choices, was, world);
+  const check = checkList(again, kept, world);
+  const changes = planChanges(read, checkList(read, choices, was), check, world.places);
+
+  return changes.length === 0 ? null : { ui: next, read: again, choices: kept, check, changes };
+}
+
 function refusedStart(): ListStart {
   const start = checking('main', segunOut);
-  const ui = changedPlan(start.ui);
-  const before = worldIn(start.ui);
-  const after = worldIn(ui);
-  const read = readList(start.text, after);
-  const was = start.read ?? read;
+  const after = start.read && refusedBy(start.ui, start.text, start.read, start.choices);
 
-  return {
-    ...start,
-    ui,
-    read,
-    changes: planChanges(
-      was,
-      checkList(was, start.choices, before),
-      checkList(read, start.choices, after),
-    ),
-  };
+  if (after == null) return start;
+  const { ui, read, choices, changes } = after;
+
+  return { ...start, ui, read, choices, changes };
 }
 
 const BROKEN_NEEDS: Ui['needs'] = {
