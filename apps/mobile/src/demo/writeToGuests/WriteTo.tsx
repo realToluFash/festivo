@@ -138,11 +138,15 @@ export function ToPicker({
     act({ do: 'write', part: { to: { kind: 'chosen', ids: ticked } } });
     close();
   };
+  const columnNow = useRef(column);
+  useEffect(() => {
+    columnNow.current = column;
+  }, [column]);
   const showConditions = () =>
-    setTimeout(
-      () => (column ? body.current?.endAt(conditionsEnd.current, true) : body.current?.toEnd()),
-      80,
-    );
+    setTimeout(() => {
+      if (columnNow.current) body.current?.endAt(conditionsEnd.current, true);
+      else body.current?.toEnd();
+    }, 80);
   useEffect(() => {
     if (!column || !startsAtEnd) return undefined;
     const settled = setTimeout(() => body.current?.endAt(conditionsEnd.current, false), 80);
@@ -760,16 +764,13 @@ function FilterFoot({
 
   return (
     <View style={place}>
-      {seeing &&
-        (column ? (
-          <View testID="demo.write.audience.who">{names}</View>
-        ) : (
-          <View style={styles.who}>
-            <LayerBody hugs foot={4} testID="demo.write.audience.who">
-              {names}
-            </LayerBody>
-          </View>
-        ))}
+      {seeing && !column && (
+        <View style={styles.who}>
+          <LayerBody hugs foot={4} testID="demo.write.audience.who">
+            {names}
+          </LayerBody>
+        </View>
+      )}
       <View style={[styles.footLine, stacked && styles.footStacked]}>
         <Words size={17} line={1.3} weight="bold" figures accessible testID="demo.write.matches">
           {count}
@@ -784,6 +785,7 @@ function FilterFoot({
           />
         )}
       </View>
+      {seeing && column && <View testID="demo.write.audience.who">{names}</View>}
       <WideButton
         label={t('eventMessages.saveThisAudience')}
         kind="tint"
