@@ -138,7 +138,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(191);
+    expect(SEATING_STATES).toHaveLength(192);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -1202,6 +1202,25 @@ describe('adding, placing and deleting', () => {
     expect(m.chosen).not.toBeNull();
     expect(m.fields.added).toBe('Table 11 added in the nearest free space.');
     expect(overlapping(item(m, m.chosen ?? ''), m.items)).toEqual([]);
+  });
+
+  it.each([
+    ['round', 'round table'],
+    ['rect', 'rectangular table'],
+    ['head', 'head table'],
+    ['cocktail', 'cocktail table'],
+  ] as const)('names the grid for a %s only while Snap to grid is on', (kind, shape) => {
+    const on = run(pad, { type: 'startPlacing', kind });
+    expect(on.bar?.words).toBe(`Tap the floor to place a ${shape}. It snaps to the grid.`);
+    const off = run(on, { type: 'snap' });
+    expect([off.placing, off.bar?.placing]).toEqual([kind, true]);
+    expect(off.bar?.words).toBe(`Tap the floor to place a ${shape}.`);
+    expect(run(pad, { type: 'snap' }, { type: 'startPlacing', kind }).bar).toEqual(off.bar);
+    expect(run(off, { type: 'snap' }).bar).toEqual(on.bar);
+  });
+
+  it('leaves the bar alone when Snap to grid turns with nothing being placed', () => {
+    expect(run(pad, { type: 'snap' }).bar).toEqual(pad.bar);
   });
 
   it('adds a row with the next free letter', () => {

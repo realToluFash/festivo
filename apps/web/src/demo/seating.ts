@@ -1857,6 +1857,11 @@ export const SEATING_STATES = [
   },
   { key: 'addMenu', name: 'Add table, the four shapes', group: 'Tables, rows and seats' },
   { key: 'placing', name: 'Placing a round table', group: 'Tables, rows and seats' },
+  {
+    key: 'placingFree',
+    name: 'Placing a round table, Snap to grid off',
+    group: 'Tables, rows and seats',
+  },
   { key: 'placed', name: 'Placed, its fields open', group: 'Tables, rows and seats' },
   {
     key: 'zoomAbove',

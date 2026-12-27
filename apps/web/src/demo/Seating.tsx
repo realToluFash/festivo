@@ -98,6 +98,7 @@ import {
   freshUi,
   movedSeat,
   pickWords,
+  placingWords,
   seated,
   seatedWords,
   seedOf,
@@ -482,17 +483,6 @@ type Press =
 function keyStep(units: 'metric' | 'us', big: boolean): number {
   if (units === 'us') return big ? 30.48 : 7.62;
   return big ? 100 : 10;
-}
-
-function shapeWords(kind: Kind): string {
-  return {
-    round: 'round table',
-    rect: 'rectangular table',
-    head: 'head table',
-    cocktail: 'cocktail table',
-    row: 'row',
-    single: 'single seat',
-  }[kind];
 }
 
 /** A guest seated by hand leaves Auto-seat's proposal, and a proposal with nothing left in it is gone (sc-4019). */
@@ -1413,7 +1403,7 @@ function Seating({
       chosen: [],
       panel: null,
       tab: 'arrange',
-      bar: { kind: 'tint', words: say(SW.placing, { shape: shapeWords(kind) }), does: 'placing' },
+      bar: { kind: 'tint', words: placingWords(kind, now.snap), does: 'placing' },
     }));
   }
 

@@ -937,6 +937,21 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
     expect(screen.queryByText(/Click the floor/u)).toBeNull();
   });
 
+  it('drops the grid from the placing line while Snap to grid is off', SLOW, async () => {
+    await seating('placing');
+    const snap = screen.getByRole('switch', { name: 'Snap to grid' });
+    const withGrid = 'Click the floor to place a round table. It snaps to the grid. Esc stops.';
+
+    expect(screen.getByText(withGrid)).toBeDefined();
+    fireEvent.click(snap);
+    expect(
+      screen.getByText('Click the floor to place a round table. Esc stops.').closest('[role]'),
+    ).toHaveProperty('role', 'status');
+    expect(screen.getByRole('button', { name: 'Stop placing' })).toBeDefined();
+    fireEvent.click(snap);
+    expect(screen.getByText(withGrid)).toBeDefined();
+  });
+
   it(
     'shows each shape’s fields: ends in words on a long table, places on a cocktail table',
     SLOW,
