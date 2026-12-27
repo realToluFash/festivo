@@ -14,6 +14,7 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { Avatar } from '../guestList/GuestListParts.tsx';
+import { useLayerScroll } from '../layerHooks.ts';
 import {
   Chevron,
   BarWords,
@@ -137,6 +138,12 @@ export function MessagesList({
   const scroll = useRef<ScrollViewInstance>(null);
   const placed = useRef(!scrolled);
   const [pinned, setPinned] = useState(scrolled);
+  const body = useLayerScroll(scroll, {
+    onTouched: () => {
+      placed.current = true;
+    },
+    onScrolled: (y) => setPinned(y > PINS_AT),
+  });
   const side = phone ? tokens.spaceXxl : 16;
   const live = stage === 'planning';
   const begun = conversations || flow.messages.length > 0;
@@ -210,13 +217,12 @@ export function MessagesList({
         contentContainerStyle={{ paddingHorizontal: side, paddingBottom: foot }}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
-        onScroll={(event) => setPinned(event.nativeEvent.contentOffset.y > PINS_AT)}
         onContentSizeChange={() => {
+          body.laidOut();
           if (!placed.current) scroll.current?.scrollTo({ y: SCROLLED_TO, animated: false });
         }}
-        onTouchStart={() => {
-          placed.current = true;
-        }}
+        onLayout={body.laidOut}
+        {...body.handlers}
         testID="demo.write.list"
       >
         <Words size={15} line={1.35} weight="semibold" figures accessible>
