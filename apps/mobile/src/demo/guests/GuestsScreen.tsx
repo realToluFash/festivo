@@ -420,7 +420,7 @@ export function GuestsScreen({
   };
   /** Anything that leaves Guests while a draft is held asks first, as Cancel on the form does. */
   const leave = (go: () => void) => (held == null ? go() : setLeaving({ go }));
-  const leaveTo = (area: AreaKey) => leave(() => onArea(area));
+  const leaveTo = (area: AreaKey) => (area === 'guests' ? onArea(area) : leave(() => onArea(area)));
   useSystemBack(held != null && overlay == null && leaving == null, backToForm);
   const show = (next: typeof overlay, opened: string) => {
     if (next === 'add' && held != null) return backToForm();
@@ -433,7 +433,7 @@ export function GuestsScreen({
   const onStep = () => {
     const words = cardWords(state, role, counts, empty, locale, replyBy);
     if (words.step === 'addGuest') show('add', 'card');
-    else if (words.step === 'write') onWrite();
+    else if (words.step === 'write') leave(onWrite);
     else if (words.step === 'makeLive') onMakeLive();
     else if (words.step === 'openCheckIn')
       router.push(`/demo/guests/check-in?state=${doorFrom(state)}` as Href);
@@ -794,9 +794,22 @@ export function GuestsScreen({
     onPickClose: () => setOverlay('add'),
   };
   // Beside the frame, which is a new one each way round: inside it, turning the iPad would empty the form.
-  const refinedForm = refined != null && (adding || round > 0) && (
-    <AddGuestForm key={`add:${round}`} fresh={round > 0} {...addWays} />
-  );
+  const addForm =
+    (adding || round > 0 || held != null) &&
+    (refined != null ? (
+      <AddGuestForm key={`add:${round}`} fresh={round > 0} {...addWays} />
+    ) : (
+      <AddGuest
+        key={`add:${addRound}`}
+        start={addRound === 0 && state != null && isIn(ADD_STATES, state) ? state : null}
+        onView={viewMatch}
+        onAdded={(g) => {
+          setEmpty(false);
+          setGuests((all) => [...all, g].sort((a, b) => a.name.localeCompare(b.name)));
+        }}
+        {...addWays}
+      />
+    ));
   const overlays = (
     <>
       {tell?.sheet}
@@ -919,18 +932,6 @@ export function GuestsScreen({
       />
       {(adding || round > 0 || held != null) && (
         <>
-          {refined == null && (
-            <AddGuest
-              key={`add:${addRound}`}
-              start={addRound === 0 && state != null && isIn(ADD_STATES, state) ? state : null}
-              onView={viewMatch}
-              onAdded={(g) => {
-                setEmpty(false);
-                setGuests((all) => [...all, g].sort((a, b) => a.name.localeCompare(b.name)));
-              }}
-              {...addWays}
-            />
-          )}
           <ChoosePeople
             key={`android:${round}`}
             open={overlay === 'android'}
@@ -1035,7 +1036,7 @@ export function GuestsScreen({
             )}
           </View>
         </EventFrame>
-        {refinedForm}
+        {addForm}
       </>
     );
 
@@ -1093,7 +1094,7 @@ export function GuestsScreen({
           ))
         )}
       </EventFrame>
-      {refinedForm}
+      {addForm}
     </>
   );
 }
