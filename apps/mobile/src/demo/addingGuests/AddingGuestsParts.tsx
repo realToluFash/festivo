@@ -253,6 +253,9 @@ export function Labelled({
   error = null,
   typed,
   help,
+  counter,
+  under,
+  raised = false,
   children,
 }: {
   label: string;
@@ -261,6 +264,11 @@ export function Labelled({
   /** What the field holds: its line is read out once the typing stops. */
   typed?: string;
   help?: string | null;
+  counter?: string | null;
+  /** Against the box's lower edge, with room of its own to touch. */
+  under?: ReactNode;
+  /** Over the field that follows, while something hangs from this one. */
+  raised?: boolean;
   children: ReactNode;
 }) {
   const { t } = useSpeech();
@@ -269,7 +277,7 @@ export function Labelled({
   useReadOut(error, { quietAtMount: true, afterTyping: typed });
 
   return (
-    <View ref={field} {...watch} style={styles.labelled}>
+    <View ref={field} {...watch} style={[styles.labelled, raised && styles.raised]}>
       <View style={styles.labelRow}>
         <Words size={15} weight="semibold" style={styles.shrink}>
           {label}
@@ -284,8 +292,29 @@ export function Labelled({
       </View>
       {children}
       {error != null && <ErrorLine words={error} />}
-      {help != null && <Helper>{help}</Helper>}
+      {(help != null || counter != null) && (
+        <View style={styles.helpRow}>
+          <View style={styles.shrink}>{help != null && <Helper>{help}</Helper>}</View>
+          {counter != null && <Counter words={counter} />}
+        </View>
+      )}
+      {under}
     </View>
+  );
+}
+
+export function Counter({ words }: { words: string }) {
+  return (
+    <Words
+      size={13}
+      line={1.4}
+      ink={tokens.colorInkSecondary}
+      figures
+      accessible
+      style={styles.counter}
+    >
+      {words}
+    </Words>
   );
 }
 
@@ -298,7 +327,14 @@ export function Box({
   ...rest
 }: Pick<
   TextInputProps,
-  'value' | 'onChangeText' | 'keyboardType' | 'autoCapitalize' | 'autoCorrect'
+  | 'value'
+  | 'onChangeText'
+  | 'onFocus'
+  | 'onBlur'
+  | 'placeholder'
+  | 'keyboardType'
+  | 'autoCapitalize'
+  | 'autoCorrect'
 > & {
   label: string;
   required?: boolean;
@@ -314,6 +350,7 @@ export function Box({
       {...rest}
       ref={fieldRef}
       wrong={error != null}
+      placeholderTextColor={tokens.colorInkSecondary}
       returnKeyType="done"
       accessibilityLabel={label}
       {...(hint.length === 0 ? {} : { accessibilityHint: hint.join('. ') })}
@@ -332,6 +369,7 @@ export function NumberFields({
   fieldRef,
   onCountry,
   onNumber,
+  onLeft,
   testID,
 }: {
   label: string;
@@ -341,6 +379,7 @@ export function NumberFields({
   fieldRef?: RefObject<TextInputInstance | null>;
   onCountry: (code: string) => void;
   onNumber: (typed: string) => void;
+  onLeft?: () => void;
   testID: string;
 }) {
   const { t, language } = useSpeech();
@@ -383,6 +422,7 @@ export function NumberFields({
           keyboardType="phone-pad"
           error={error}
           {...(fieldRef == null ? {} : { fieldRef })}
+          {...(onLeft == null ? {} : { onBlur: onLeft })}
           testID={`${testID}.number`}
         />
       </View>
@@ -488,6 +528,14 @@ const styles = StyleSheet.create({
   error: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, paddingTop: 1 },
   errorMark: { paddingTop: 1 },
   labelled: { gap: 6 },
+  raised: { zIndex: 2 },
+  helpRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: 12,
+  },
+  counter: { marginLeft: 'auto' },
   labelRow: {
     minHeight: 20,
     flexDirection: 'row',

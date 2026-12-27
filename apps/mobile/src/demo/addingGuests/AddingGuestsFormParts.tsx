@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import type { ReactNode, Ref } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { useSendingWords } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, jewelled } from '../coverEditor/CoverEditorKit.tsx';
@@ -12,9 +13,8 @@ import {
   Words,
   useMarkSize,
 } from '../overviewStages/StageMarks.tsx';
-import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Card, QUIET } from './AddingGuestsParts.tsx';
-import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 export function FormCard({
   glyph,
@@ -35,8 +35,9 @@ export function FormCard({
   );
 }
 
-export function PlainCard({ children }: { children: ReactNode }) {
-  return <Card style={styles.card}>{children}</Card>;
+/** `rows` for a card whose last line has room of its own under it. */
+export function PlainCard({ rows = false, children }: { rows?: boolean; children: ReactNode }) {
+  return <Card style={[styles.card, rows && styles.cardOfRows]}>{children}</Card>;
 }
 
 export function FormHeading({
@@ -65,21 +66,46 @@ export function FormHeading({
   );
 }
 
-export function AddVerb({ onPress }: { onPress: () => void }) {
-  const { t } = useSpeech();
+/** The bar's Add and Done: 36 to look at, and 44 each way to touch. */
+export function BarVerb({
+  label,
+  busyLabel,
+  off = false,
+  onPress,
+  testID,
+}: {
+  label: string;
+  /** While its save is on its way. */
+  busyLabel?: string | undefined;
+  off?: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  const busy = busyLabel != null;
+  const waits = off || busy;
+  const words = busyLabel ?? label;
+  useSendingWords(busyLabel);
 
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={4}
-      style={({ pressed }) => [styles.verb, jewelled('violet', 14), pressed && styles.pressed]}
+      disabled={waits}
+      style={({ pressed }) => [styles.verbArea, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={t('account.add')}
-      testID="demo.addingGuests.form.add"
+      accessibilityLabel={words}
+      accessibilityState={{ disabled: waits, busy }}
+      testID={testID}
     >
-      <PillWords size={16} line={1.2} weight="semibold" ink={tokens.colorInkOnDark}>
-        {t('account.add')}
-      </PillWords>
+      <View style={[styles.verb, waits ? styles.verbOff : jewelled('violet', 14)]}>
+        <PillWords
+          size={15}
+          line={1.2}
+          weight="semibold"
+          ink={waits ? tokens.colorInkSecondary : tokens.colorInkOnDark}
+        >
+          {words}
+        </PillWords>
+      </View>
     </Pressable>
   );
 }
@@ -87,25 +113,35 @@ export function AddVerb({ onPress }: { onPress: () => void }) {
 export function Choice({
   label,
   shown,
+  chosen,
   onPress,
+  ref,
   testID,
 }: {
   label: string;
   shown: string;
+  chosen: boolean;
   onPress: () => void;
+  ref?: Ref<ViewInstance>;
   testID: string;
 }) {
   const chevron = useMarkSize(18);
 
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={`${label}: ${shown}`}
       testID={testID}
     >
-      <Words size={17} line={1.2} ink={tokens.colorInkSecondary} style={styles.grow}>
+      <Words
+        size={17}
+        line={1.2}
+        ink={chosen ? tokens.colorInk : tokens.colorInkSecondary}
+        style={styles.grow}
+      >
         {shown}
       </Words>
       <Mark name="down" size={chevron} ink={tokens.colorInkSecondary} weight={2.2} />
@@ -116,32 +152,38 @@ export function Choice({
 export function Chip({
   words,
   on,
+  allergy,
   onPress,
   testID,
 }: {
   words: string;
   on: boolean;
+  allergy: boolean;
   onPress: () => void;
   testID: string;
 }) {
-  const mark = useMarkSize(15);
+  const mark = useMarkSize(16);
 
   return (
     <Pressable
       onPress={onPress}
       hitSlop={4}
-      style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.chip,
+        on && [styles.chipOn, jewelFill(allergy ? 'ruby' : 'violet')],
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="checkbox"
       accessibilityLabel={words}
       accessibilityState={{ checked: on }}
       testID={testID}
     >
-      {on && <KitMark name="tick" size={mark} ink={tokens.colorAccent} weight={2.8} />}
+      {on && <KitMark name="tick" size={mark} ink={tokens.colorInkOnDark} weight={2.8} />}
       <PillWords
         size={15}
         line={1.2}
         weight={on ? 'semibold' : 'regular'}
-        ink={on ? tokens.colorAccent : tokens.colorInk}
+        ink={on ? tokens.colorInkOnDark : tokens.colorInk}
         style={styles.chipWords}
       >
         {words}
@@ -154,6 +196,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   grow: { flex: 1, minWidth: 0 },
   card: { paddingTop: 13, paddingHorizontal: 15, paddingBottom: 17 },
+  cardOfRows: { paddingBottom: 5 },
   heading: {
     minHeight: 28,
     flexDirection: 'row',
@@ -166,6 +209,12 @@ const styles = StyleSheet.create({
   headingWords: { flexGrow: 1, flexShrink: 1 },
   fields: { gap: 20, paddingTop: 15 },
   fieldsPad: { gap: 18 },
+  verbArea: {
+    minHeight: 44,
+    minWidth: 44,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
   verb: {
     minHeight: 36,
     justifyContent: 'center',
@@ -173,6 +222,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 18,
   },
+  verbOff: { backgroundColor: tokens.colorNeutralFill },
   choice: {
     minHeight: 48,
     flexDirection: 'row',
@@ -199,6 +249,6 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: tokens.colorCard,
   },
-  chipOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccentTint },
+  chipOn: { paddingHorizontal: 12, paddingVertical: 7, borderWidth: 0 },
   chipWords: { flexShrink: 1 },
 });

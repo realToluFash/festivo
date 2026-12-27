@@ -1,0 +1,414 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { type Root, createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { shell } from '../addingGuests/drawnForTests.tsx';
+import { totalsOf } from '../guestList/guestListRules.ts';
+import { listWords } from '../guestList/guestListWords.ts';
+import { LONG_LIST } from '../guestList/longList.ts';
+import { guestsIn, visitNow } from '../overviewStages/overviewStagesVisit.ts';
+import { AddGuestScreen } from './AddGuestScreen.tsx';
+import { STATE_KEYS, type StateKey, startOf } from './guestFormStates.ts';
+
+const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
+
+vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
+vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
+vi.mock('expo-router', async () => (await drawn()).ROUTER);
+vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => {}, stop: () => {} }) }));
+vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
+vi.mock('../../components/EventEdits.tsx', async () => ({ NoteBox: (await drawn()).Typed }));
+vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
+vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
+vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
+vi.mock('../../components/ReadOut.tsx', async () => (await drawn()).READ_OUT);
+vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
+vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
+vi.mock('../../components/backToField.ts', async () => ({
+  backToField: (await drawn()).FIELD.focusChecked,
+}));
+vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
+vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
+vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
+vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
+vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PARTS);
+vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
+vi.mock('../guestList/GuestListScreen.tsx', () => ({
+  GuestListPage: ({ within }: { within: { ways: Readonly<Record<string, () => void>> } }) =>
+    Object.entries(within.ways).map(([way, open]) => (
+      <button key={way} data-testid={way} onClick={open} />
+    )),
+}));
+vi.mock('../addingGuests/AddingGuestsPicks.tsx', () => ({
+  ChoosePeople: () => null,
+  NumberSheet: () => null,
+  PickerStandIn: () => null,
+}));
+vi.mock('../addingGuests/AddingGuestsReview.tsx', () => ({ Review: () => null }));
+
+const { WORDS } = listWords('en');
+const FORM = 'demo.addingGuests.form';
+const SHEET = 'demo.addingGuests.companion';
+const ASK = `${FORM}.ask`;
+const ONE_ANSWER_MS = 1700;
+const OPENED_WAIT_MS = 12_100;
+
+let host: HTMLElement;
+let root: Root;
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  shell.systemBack.length = 0;
+  shell.layout = 'phone';
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const draw = (state: StateKey) =>
+  act(() => root.render(<AddGuestScreen key={state} state={state} language="en" />));
+const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+
+function get(testID: string): HTMLElement {
+  const found = find(testID);
+  if (found == null) throw new Error(`${testID} is not drawn.`);
+
+  return found;
+}
+
+const valueOf = (testID: string) => (get(testID) as HTMLInputElement).value;
+const press = (testID: string) => act(() => get(testID).click());
+const systemBack = () => act(() => shell.systemBack.at(-1)?.());
+const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const type = (testID: string, words: string) =>
+  act(() => {
+    const field = get(testID);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, words);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const guests = () => guestsIn(visitNow(), LONG_LIST.id) ?? [];
+const totals = () => totalsOf(guests());
+const called = (name: string) => guests().filter((one) => one.name === name);
+const toast = () => find('demo.addingGuests.toast')?.textContent;
+
+const BEFORE = { guests: 999, people: 1183, notYetInvited: 59 };
+const AFTER = { guests: 1000, people: 1186, notYetInvited: 60 };
+
+describe('each state a link opens', () => {
+  it.each(STATE_KEYS)('%s', (state) => {
+    draw(state);
+    const { added, save, open } = startOf(state);
+    const held = save != null && save !== 'offline' && save !== 'refused';
+
+    expect(find(FORM) == null).toBe(added != null);
+    expect(find(`${FORM}.cards`) != null).toBe(added == null && !held);
+    expect(find(SHEET) != null).toBe(open != null && typeof open === 'object');
+    expect(find(ASK) != null).toBe(['duplicate', 'discard', 'leaving'].includes(String(open)));
+    expect(totals().guests).toBe(added == null ? 999 : 1000);
+  });
+});
+
+describe('Add', () => {
+  it('adds the guest once, with everything counted, and says so', () => {
+    draw('filled');
+    expect(totals()).toEqual(BEFORE);
+    press(`${FORM}.add`);
+    press(`${FORM}.add`);
+
+    expect(get(`${FORM}.add`).textContent).toBe('Adding…');
+    expect(get(`${FORM}.cards`).dataset.pointers).toBe('none');
+    expect(get(`${FORM}.cancel`).dataset.disabled).toBe('true');
+    systemBack();
+    expect(find(ASK)).toBeNull();
+    wait(ONE_ANSWER_MS);
+
+    expect(find(FORM)).toBeNull();
+    expect(totals()).toEqual(AFTER);
+    expect(called('Kelechi Nwosu')).toHaveLength(1);
+    expect(toast()).toBe('Added Kelechi Nwosu and 2 companions.');
+    press(WORDS.add);
+    expect([valueOf(`${FORM}.name`), toast()]).toEqual(['', undefined]);
+  });
+
+  it('takes another guest in the same visit, each once', () => {
+    draw('blank');
+    for (const name of ['Ruth Example', 'Sam Example']) {
+      if (find(FORM) == null) press(WORDS.add);
+      type(`${FORM}.name`, name);
+      press(`${FORM}.add`);
+      wait(ONE_ANSWER_MS);
+    }
+
+    expect([called('Ruth Example').length, called('Sam Example').length]).toEqual([1, 1]);
+    expect(totals()).toEqual({ guests: 1001, people: 1185, notYetInvited: 61 });
+  });
+
+  it('with no name marks it, puts the cursor in it, and keeps the mark until it is written', () => {
+    draw('blank');
+    press(`${FORM}.add`);
+
+    expect(get(`${FORM}.wrong`).textContent).toContain('1 required field is missing');
+    expect(get(`${FORM}.name`).dataset.wrong).toBe('true');
+    expect(document.activeElement).toBe(get(`${FORM}.name`));
+    type(`${FORM}.name`, '  ');
+    expect(find(`${FORM}.wrong`)).not.toBeNull();
+    type(`${FORM}.name`, 'Ruth Example');
+    expect(find(`${FORM}.wrong`)).toBeNull();
+    press(`${FORM}.add`);
+    wait(ONE_ANSWER_MS);
+
+    expect(called('Ruth Example')).toMatchObject([{ companions: [], invited: false }]);
+    expect(toast()).toBe('Ruth Example added.');
+  });
+
+  it('asks about a name already on the list, and adds a second only when told to', () => {
+    draw('blank');
+    type(`${FORM}.name`, 'Dr Emeka Nwosu');
+    press(`${FORM}.add`);
+    press(`${ASK}.change`);
+    expect(document.activeElement).toBe(get(`${FORM}.name`));
+    press(`${FORM}.add`);
+    systemBack();
+    expect(find(ASK)).toBeNull();
+    press(`${FORM}.add`);
+    press(`${ASK}.anyway`);
+    wait(ONE_ANSWER_MS);
+
+    expect(called('Dr Emeka Nwosu')).toHaveLength(2);
+  });
+});
+
+describe('a save with no answer', () => {
+  it('holds what was sent until it is known, and adds the guest once however often it is sent', () => {
+    draw('unconfirmed');
+    expect(get(FORM).textContent).toContain('A seat away from the band');
+    expect(get(`${FORM}.add`).dataset.disabled).toBe('true');
+    press(`${FORM}.retry`);
+    expect(find(`${FORM}.waiting`)).not.toBeNull();
+    for (let turn = 0; turn < 6 && find(FORM) != null; turn += 1) {
+      wait(ONE_ANSWER_MS);
+      if (find(`${FORM}.checkAgain`) != null) press(`${FORM}.checkAgain`);
+    }
+
+    expect(totals()).toEqual(AFTER);
+    expect(called('Kelechi Nwosu')).toHaveLength(1);
+  });
+
+  it('offers no second save where one is not safe', () => {
+    draw('noResend');
+
+    expect(find(`${FORM}.checkAgain`)).not.toBeNull();
+    expect(find(`${FORM}.retry`)).toBeNull();
+  });
+
+  it('stays long enough to be read where the link opens on it', () => {
+    draw('checking');
+    wait(ONE_ANSWER_MS);
+    expect(find(`${FORM}.waiting`)).not.toBeNull();
+    wait(OPENED_WAIT_MS);
+
+    expect(find(`${FORM}.waiting`)).toBeNull();
+  });
+
+  it('is left only after asking', () => {
+    draw('unconfirmed');
+    press(`${FORM}.cancel`);
+    press(`${ASK}.stay`);
+    expect(find(FORM)).not.toBeNull();
+    press(`${FORM}.cancel`);
+    press(`${ASK}.leave`);
+
+    expect(find(FORM)).toBeNull();
+    expect(totals()).toEqual(BEFORE);
+  });
+});
+
+describe('a save that failed', () => {
+  it.each(['offline', 'refused'] as const)(
+    '%s keeps every detail, and Add tries again',
+    (state) => {
+      draw(state);
+      expect(find(`${FORM}.notSaved`)).not.toBeNull();
+      expect(valueOf(`${FORM}.greet`)).toBe('Auntie Kelechi');
+      press(`${FORM}.add`);
+      expect(find(`${FORM}.notSaved`)).toBeNull();
+      for (let turn = 0; turn < 4 && find(FORM) != null; turn += 1) {
+        wait(ONE_ANSWER_MS);
+        if (find(`${FORM}.notSaved`) != null) press(`${FORM}.add`);
+      }
+
+      expect(totals()).toEqual(AFTER);
+    },
+  );
+});
+
+describe('Cancel', () => {
+  it('closes an untouched form at once, and asks before it loses anything', () => {
+    draw('blank');
+    press(`${FORM}.cancel`);
+    expect(find(FORM)).toBeNull();
+    press(WORDS.add);
+    type(`${FORM}.name`, 'Ruth');
+    press(`${FORM}.cancel`);
+    press(`${ASK}.keep`);
+    expect(valueOf(`${FORM}.name`)).toBe('Ruth');
+    systemBack();
+    press(`${ASK}.discard`);
+
+    expect(find(FORM)).toBeNull();
+  });
+});
+
+describe('companions', () => {
+  const row = (nth: number) => `${FORM}.companion.${nth}`;
+  const labelOf = (testID: string) => get(testID).getAttribute('aria-label');
+
+  it('are written in their own sheet, and kept only by Done', () => {
+    draw('blank');
+    type(`${FORM}.name`, 'Ruth Example');
+    press(`${FORM}.companions.add`);
+    wait(1);
+    expect(document.activeElement).toBe(get(`${SHEET}.name`));
+    press(`${SHEET}.cancel`);
+    expect(find(row(1))).toBeNull();
+    press(`${FORM}.companions.add`);
+    expect(get(`${SHEET}.name`).getAttribute('placeholder')).toBe('Guest of Ruth Example');
+    press(`${SHEET}.done`);
+    expect(labelOf(row(1))).toBe('Guest of Ruth Example');
+    press(row(1));
+    type(`${SHEET}.name`, 'Sam Example');
+    press(`${SHEET}.allergy.peanuts`);
+    press(`${SHEET}.done`);
+
+    expect(labelOf(row(1))).toBe('Sam Example, Peanuts');
+    expect(labelOf(`${row(1)}.remove`)).toBe('Remove Sam Example');
+  });
+
+  it('ask before a change to one is lost, and the form behind is untouched', () => {
+    draw('companion');
+    type(`${SHEET}.name`, 'Obi');
+    systemBack();
+    press(`${ASK}.keep`);
+    expect(valueOf(`${SHEET}.name`)).toBe('Obi');
+    press(`${SHEET}.cancel`);
+    press(`${ASK}.discard`);
+
+    expect(find(SHEET)).toBeNull();
+    expect(labelOf(row(1))).toContain('Obinna Eze');
+    expect(valueOf(`${FORM}.name`)).toBe('Kelechi Nwosu');
+  });
+
+  it('hold Done back on an Other with no words, in the sheet and not in the form', () => {
+    draw('companion');
+    press(`${SHEET}.diet.other`);
+    expect(document.activeElement).toBe(get(`${SHEET}.diet.which`));
+    press(`${SHEET}.done`);
+
+    expect(find(`${SHEET}.wrong`)).not.toBeNull();
+    expect(find(`${FORM}.wrong`)).toBeNull();
+    press(`${SHEET}.diet.other`);
+    expect(find(`${SHEET}.wrong`)).toBeNull();
+    press(`${SHEET}.done`);
+    expect(find(SHEET)).toBeNull();
+  });
+
+  it('come back to their place with Undo', () => {
+    draw('filled');
+    press(`${row(1)}.remove`);
+    expect(get(`${FORM}.companions.removed`).textContent).toContain('Obinna Eze removed.');
+    expect(find(row(2))).toBeNull();
+    press(`${FORM}.companions.undo`);
+
+    expect(find(`${FORM}.companions.removed`)).toBeNull();
+    expect(labelOf(row(1))).toContain('Obinna Eze');
+    expect(labelOf(row(2))).toBe('Guest of Kelechi Nwosu');
+  });
+
+  it('stop at ten', () => {
+    draw('ten');
+    expect(find(`${FORM}.companions.add`)).toBeNull();
+    press(`${row(10)}.remove`);
+    press(`${FORM}.companions.add`);
+    press(`${SHEET}.cancel`);
+    expect(find(`${FORM}.companions.undo`)).not.toBeNull();
+    press(`${FORM}.companions.add`);
+    press(`${SHEET}.done`);
+
+    expect(find(row(10))).not.toBeNull();
+    expect(find(`${FORM}.companions.undo`)).toBeNull();
+  });
+});
+
+describe('the fields', () => {
+  it('counts a ticked Other only once it says something', () => {
+    draw('blank');
+    const noted = () => /(\d+) noted|None noted/u.exec(get(FORM).textContent ?? '')?.[0];
+    press(`${FORM}.allergy.peanuts`);
+    press(`${FORM}.allergy.other`);
+    expect([noted(), document.activeElement]).toEqual(['1 noted', get(`${FORM}.allergy.which`)]);
+    type(`${FORM}.allergy.which`, 'Kiwi');
+
+    expect(noted()).toBe('2 noted');
+  });
+
+  it('closes the tip as Greet as takes the cursor', () => {
+    draw('tip');
+    expect(get(`${FORM}.tip`).dataset.expanded).toBe('true');
+    act(() => get(`${FORM}.greet`).focus());
+    expect(find(`${FORM}.tip.words`)).toBeNull();
+    press(`${FORM}.tip`);
+
+    expect(find(`${FORM}.tip.words`)).not.toBeNull();
+  });
+
+  it('checks an address each time it is left, and not while it is typed', () => {
+    draw('blank');
+    act(() => get(`${FORM}.email`).focus());
+    type(`${FORM}.email`, 'ruth@example');
+    expect(get(`${FORM}.email`).dataset.wrong).toBe('false');
+    act(() => get(`${FORM}.email`).blur());
+    expect(get(`${FORM}.email`).dataset.wrong).toBe('true');
+    act(() => get(`${FORM}.email`).focus());
+    type(`${FORM}.email`, 'ruth@example.com');
+    expect(get(`${FORM}.email`).dataset.wrong).toBe('true');
+    act(() => get(`${FORM}.email`).blur());
+
+    expect(get(`${FORM}.email`).dataset.wrong).toBe('false');
+  });
+
+  it('chooses a group from the event’s, or makes one with the guest', () => {
+    draw('blank');
+    press(`${FORM}.group`);
+    press('demo.addingGuests.group.1');
+    const first = get(`${FORM}.group`).textContent;
+    expect(find('demo.addingGuests.group')).toBeNull();
+    expect(guests().some((one) => one.group === first)).toBe(true);
+    press(`${FORM}.group`);
+    type('demo.addingGuests.group.typed', 'Choir');
+    press('demo.addingGuests.group.create');
+
+    expect(get(`${FORM}.group`).textContent).toBe('Choir');
+    expect(get(FORM).textContent).toContain('Choir');
+    press(`${FORM}.group`);
+    press('demo.addingGuests.group.none');
+    expect(get(`${FORM}.group`).textContent).toBe('No group');
+  });
+
+  it('chooses the language, each in its own name', () => {
+    draw('blank');
+    press(`${FORM}.language`);
+    press('demo.addingGuests.language.fr');
+
+    expect(get(`${FORM}.language`).textContent).toBe('Français');
+  });
+});

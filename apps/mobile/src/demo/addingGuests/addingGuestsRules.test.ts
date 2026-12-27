@@ -12,7 +12,6 @@ import {
 import { SORTED } from '../guestList/guestListSample.ts';
 import {
   type Batch,
-  type Ledger,
   REVIEWING,
   type Row,
   type Saving,
@@ -449,42 +448,42 @@ describe('the save', () => {
 describe('a reply lost after the save, from the review’s list', () => {
   interface Turn {
     saving: Saving;
-    ledger: Ledger;
+    guests: readonly Guest[];
   }
   const all = judged(rowsOf(SIX_FIXED), LISTED);
   const press = (turn: Turn, key: string, reply: Parameters<typeof answered>[1]): Turn => {
     const saving = sent(turn.saving, () => batchOf(all, key));
-    const ledger =
+    const guests =
       saving.at === 'adding' && reply !== 'refused' && reply !== 'unsent'
-        ? received(turn.ledger, saving.batch)
-        : turn.ledger;
+        ? received(turn.guests, saving.batch)
+        : turn.guests;
 
-    return { saving: answered(saving, reply), ledger };
+    return { saving: answered(saving, reply), guests };
   };
 
   it('leaves five guests, seven people and one confirmation after two retries', () => {
-    const turns: Turn[] = [{ saving: REVIEWING, ledger: new Map() }];
+    const turns: Turn[] = [{ saving: REVIEWING, guests: SORTED }];
     for (const [key, reply] of [
       ['one', 'lost'],
       ['two', 'running'],
       ['three', 'saved'],
     ] as const)
       turns.push(press(turns[turns.length - 1] as Turn, key, reply));
-    const { ledger } = turns[turns.length - 1] as Turn;
-    const added = [...ledger.values()].flat();
+    const { guests } = turns[turns.length - 1] as Turn;
+    const added = guests.filter((one) => !SORTED.includes(one));
 
-    expect([...ledger.keys()]).toEqual(['one']);
-    expect(added).toHaveLength(5);
+    expect(added.map((one) => one.id).sort()).toEqual([1, 2, 3, 4, 5].map((at) => `one.${at}`));
     expect(peopleAdded(added)).toBe(7);
+    expect(guests).toEqual(byName(guests));
     expect(turns.filter((turn) => turn.saving.at === 'added')).toHaveLength(1);
     expect(turns.at(-1)?.saving).toMatchObject({ at: 'added', batch: { key: 'one' } });
   });
 
   it('adds again for a new batch after a confirmed one', () => {
-    const first = press({ saving: REVIEWING, ledger: new Map() }, 'one', 'saved');
-    const second = press({ saving: REVIEWING, ledger: first.ledger }, 'two', 'saved');
+    const first = press({ saving: REVIEWING, guests: SORTED }, 'one', 'saved');
+    const second = press({ saving: REVIEWING, guests: first.guests }, 'two', 'saved');
 
-    expect([...second.ledger.values()].flat()).toHaveLength(10);
+    expect(second.guests).toHaveLength(SORTED.length + 10);
   });
 });
 

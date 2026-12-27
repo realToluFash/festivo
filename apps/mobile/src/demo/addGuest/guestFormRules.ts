@@ -21,6 +21,7 @@ import {
   nameKey,
   nameLength,
   needsInputOf,
+  needsLength,
   needsProblemsOf,
   needsWords,
   ownLanguageName,
@@ -92,6 +93,12 @@ export function holdsChange(draft: GuestDraft): boolean {
 
 export function counterShown(length: number, most: number): boolean {
   return length >= most * 0.9;
+}
+
+export function counterWords(t: Say, typed: string, most: number): string | null {
+  const count = needsLength(typed);
+
+  return counterShown(count, most) ? t('guestNeeds.noteCount', { count, most }) : null;
 }
 
 export type NeedsList = 'allergies' | 'diet' | 'access';
@@ -262,9 +269,9 @@ export function errorsAfterTyping(shown: ShownErrors, now: ShownErrors): ShownEr
   );
 }
 
-/** Pressing an option leaves whatever was typed in, and an unticked Other takes its box and its error with it. */
+/** Pressing an option leaves whatever was typed in. An unticked Other takes its box and its error with it, and another country can clear the number's error or change it. */
 export function errorsAfterPress(shown: ShownErrors, now: ShownErrors): ShownErrors {
-  return Object.fromEntries(Object.entries(shown).filter(([field]) => now[field] != null));
+  return Object.fromEntries(Object.entries(now).filter(([field]) => shown[field] != null));
 }
 
 const OTHER_BOX: Partial<Record<NeedsField, readonly [section: string, option: string]>> = {
@@ -369,7 +376,7 @@ export interface WhatYouSent {
   rows: readonly { label: string; value: string }[];
   needs: { label: string; chips: readonly NeedChip[] } | null;
   note: string | null;
-  companions: readonly { words: string; chips: readonly NeedChip[] }[];
+  companions: readonly { words: string; named: boolean; chips: readonly NeedChip[] }[];
 }
 
 export function whatYouSent(t: Say, draft: GuestDraft): WhatYouSent {
@@ -392,10 +399,11 @@ export function whatYouSent(t: Say, draft: GuestDraft): WhatYouSent {
         ? null
         : { label: `${t('guestNeeds.needs')} · ${notedWords(t, draft.needs)}`, chips },
     note: needsInputOf(draft.needs).note,
-    companions: items.map((one, at) => ({
-      words: companionWords(t, draft.fullName, items, at).shown,
-      chips: chipsOf(t, one.needs),
-    })),
+    companions: items.map((one, at) => {
+      const { shown, named } = companionWords(t, draft.fullName, items, at);
+
+      return { words: shown, named, chips: chipsOf(t, one.needs) };
+    }),
   };
 }
 

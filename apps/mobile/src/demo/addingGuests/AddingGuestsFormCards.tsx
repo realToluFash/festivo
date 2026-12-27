@@ -1,11 +1,22 @@
-import { useRef } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { NEED_NOTE_MAXIMUM } from '@soirely/api-client';
+import { GREET_AS_MAXIMUM, ownLanguageName } from '@soirely/domain';
+import { type RefObject, useRef, useState } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { NoteBox } from '../../components/EventEdits.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
+import { useReadOut } from '../../components/ReadOut.tsx';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
-import type { GuestDraft } from '../addGuest/guestFormRules.ts';
+import { counterWords } from '../addGuest/guestFormRules.ts';
 import { formSays } from '../addGuest/guestFormWords.ts';
+import type { GuestForm } from '../addGuest/useGuestForm.ts';
 import { Helper, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import {
   Chevron,
@@ -17,48 +28,89 @@ import {
   useMarkSize,
 } from '../overviewStages/StageMarks.tsx';
 import { Choice, FormCard, FormHeading, PlainCard } from './AddingGuestsFormParts.tsx';
-import { Box, Card, Labelled, NumberFields } from './AddingGuestsParts.tsx';
+import { Box, Card, Counter, ErrorLine, Labelled, NumberFields } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
+import { NameTip } from './AddingGuestsTip.tsx';
 
 interface CardProps {
-  draft: GuestDraft;
-  onChange: (next: Partial<GuestDraft>) => void;
-  onElsewhere: (what: string) => void;
+  form: GuestForm;
+  /** Where the screen reader goes back to once what a press opened has closed. */
+  onFrom: (from: ViewInstance | null) => void;
 }
 
-export function WhoCard({ draft, onChange, onElsewhere }: CardProps) {
+export function WhoCard({
+  form,
+  onFrom,
+  startsTip,
+}: CardProps & {
+  startsTip: boolean;
+}) {
   const { t } = useSpeech();
+  const { draft, marked } = form;
+  const upright = useShellLayout() === 'portrait';
+  const [tip, setTip] = useState(startsTip);
+  const group = useRef<ViewInstance>(null);
+  const known = form.groups.some((one) => one.name === draft.group);
+  const both = `${formSays(t, 'nameEnough')} ${formSays(t, 'sendsNothing')}`;
 
   return (
     <FormCard glyph="person" title={formSays(t, 'who')}>
       <Labelled
         label={t('account.fullName')}
         required
-        help={`${formSays(t, 'nameEnough')} ${formSays(t, 'sendsNothing')}`}
+        error={marked.lineOf('fullName')}
+        typed={draft.fullName}
+        help={upright ? both : null}
+        under={upright ? null : <NameTip open={tip} onOpen={setTip} />}
+        raised={tip}
       >
         <Box
           label={t('account.fullName')}
           required
           value={draft.fullName}
-          onChangeText={(fullName) => onChange({ fullName })}
+          error={marked.lineOf('fullName')}
+          fieldRef={marked.refs.fullName}
+          onChangeText={(fullName) => form.typed({ fullName })}
+          onBlur={() => form.left('fullName')}
           autoCapitalize="words"
           testID="demo.addingGuests.form.name"
         />
       </Labelled>
-      <Labelled label={t('guestList.greetAs')} help={t('guestList.greetAsHint')}>
+      <Labelled
+        label={t('guestList.greetAs')}
+        error={marked.lineOf('greetAs')}
+        typed={draft.greetAs}
+        help={t('guestList.greetAsHint')}
+        counter={counterWords(t, draft.greetAs, GREET_AS_MAXIMUM)}
+      >
         <Box
           label={t('guestList.greetAs')}
           value={draft.greetAs}
-          onChangeText={(greetAs) => onChange({ greetAs })}
+          error={marked.lineOf('greetAs')}
+          fieldRef={marked.refs.greetAs}
+          onChangeText={(greetAs) => form.typed({ greetAs })}
+          onFocus={() => setTip(false)}
+          onBlur={() => form.left('greetAs')}
           autoCapitalize="words"
           testID="demo.addingGuests.form.greet"
         />
       </Labelled>
-      <Labelled label={t('guestGroups.group')}>
+      <Labelled
+        label={t('guestGroups.group')}
+        help={
+          draft.group == null || known ? null : t('guestGroups.madeOnSave', { name: draft.group })
+        }
+      >
         <Choice
+          ref={group}
           label={t('guestGroups.group')}
           shown={draft.group ?? t('guestGroups.noGroup')}
-          onPress={() => onElsewhere(t('guestGroups.group'))}
+          chosen={draft.group != null}
+          onPress={() => {
+            setTip(false);
+            onFrom(group.current);
+            form.open('group');
+          }}
           testID="demo.addingGuests.form.group"
         />
       </Labelled>
@@ -120,36 +172,57 @@ export function WaysCard({
   );
 }
 
-export function ContactCard({ draft, onChange, onElsewhere }: CardProps) {
+export function ContactCard({ form, onFrom }: CardProps) {
   const { t } = useSpeech();
+  const { draft, marked } = form;
+  const language = useRef<ViewInstance>(null);
 
   return (
     <FormCard glyph="mail" title={formSays(t, 'contact')}>
-      <Labelled label={t('guestList.emailAddress')}>
+      <Labelled
+        label={t('guestList.emailAddress')}
+        error={marked.lineOf('email')}
+        typed={draft.email}
+      >
         <Box
           label={t('guestList.emailAddress')}
           value={draft.email}
-          onChangeText={(email) => onChange({ email })}
+          error={marked.lineOf('email')}
+          fieldRef={marked.refs.email}
+          onChangeText={(email) => form.typed({ email })}
+          onBlur={() => form.left('email')}
           keyboardType="email-address"
           autoCapitalize="none"
           testID="demo.addingGuests.form.email"
         />
       </Labelled>
-      <Labelled label={t('guestList.mobileNumber')}>
+      <Labelled
+        label={t('guestList.mobileNumber')}
+        error={marked.lineOf('mobile')}
+        typed={draft.number}
+      >
         <NumberFields
           label={t('guestList.mobileNumber')}
           country={draft.country}
           number={draft.number}
-          onCountry={(country) => onChange({ country })}
-          onNumber={(number) => onChange({ number })}
+          error={marked.lineOf('mobile')}
+          fieldRef={marked.refs.mobile}
+          onCountry={(country) => form.pressed({ country })}
+          onNumber={(number) => form.typed({ number })}
+          onLeft={() => form.left('mobile')}
           testID="demo.addingGuests.form"
         />
       </Labelled>
       <Labelled label={t('language.label')} help={t('guestList.languageHint')}>
         <Choice
+          ref={language}
           label={t('language.label')}
-          shown={t('guestList.languageNotSet')}
-          onPress={() => onElsewhere(t('language.label'))}
+          shown={ownLanguageName(draft.language) ?? t('guestList.languageNotSet')}
+          chosen={draft.language != null}
+          onPress={() => {
+            onFrom(language.current);
+            form.open('language');
+          }}
           testID="demo.addingGuests.form.language"
         />
       </Labelled>
@@ -157,22 +230,51 @@ export function ContactCard({ draft, onChange, onElsewhere }: CardProps) {
   );
 }
 
-export function PrivateNote({ note, onNote }: { note: string; onNote: (typed: string) => void }) {
+/** One person's own note: the guest's, and each companion's in their own sheet. */
+export function PrivateNote({
+  note,
+  error,
+  fieldRef,
+  onNote,
+  onLeft,
+  testID,
+}: {
+  note: string;
+  error: string | null;
+  fieldRef: RefObject<TextInputInstance | null>;
+  onNote: (typed: string) => void;
+  onLeft: () => void;
+  testID: string;
+}) {
   const { t } = useSpeech();
   const box = useRef<ViewInstance>(null);
   const watch = useFocusedFieldWatch(box);
+  const counter = counterWords(t, note, NEED_NOTE_MAXIMUM);
+  useReadOut(error, { quietAtMount: true, afterTyping: note });
 
   return (
     <PlainCard>
       <FormHeading glyph="lock" title={t('guestNeeds.privateNote')} />
-      <View ref={box} {...watch} style={styles.note}>
+      <View
+        ref={box}
+        {...watch}
+        onBlur={() => {
+          watch.onBlur();
+          onLeft();
+        }}
+        style={styles.note}
+      >
         <NoteBox
+          ref={fieldRef}
           value={note}
+          wrong={error != null}
           onChangeText={onNote}
           accessibilityLabel={t('guestNeeds.privateNote')}
-          testID="demo.addingGuests.form.note"
+          testID={`${testID}.note`}
         />
+        {error != null && <ErrorLine words={error} />}
         <Helper>{t('guestNeeds.noteHint')}</Helper>
+        {counter != null && <Counter words={counter} />}
       </View>
     </PlainCard>
   );

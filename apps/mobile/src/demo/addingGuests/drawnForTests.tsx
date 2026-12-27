@@ -1,0 +1,235 @@
+import {
+  type FocusEventHandler,
+  type ReactNode,
+  type Ref,
+  createContext,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+} from 'react';
+
+import type { Layout } from '../guestList/guestListRules.ts';
+
+/** What the parts of a phone are to a test that draws a whole screen in jsdom: each view a `div`, each field an `input`. */
+export const shell = {
+  layout: 'phone' as Layout,
+  systemBack: [] as (() => boolean)[],
+};
+
+interface DrawnProps {
+  children?: ReactNode;
+  ref?: Ref<HTMLDivElement>;
+  style?: unknown;
+  pointerEvents?: string;
+  disabled?: boolean;
+  accessibilityElementsHidden?: boolean;
+  accessibilityViewIsModal?: boolean;
+  accessibilityLabel?: string;
+  accessibilityState?: { checked?: boolean; expanded?: boolean };
+  onPress?: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  testID?: string;
+}
+
+interface TypedProps {
+  ref?: Ref<HTMLInputElement>;
+  value: string;
+  wrong?: boolean;
+  placeholder?: string;
+  onChangeText: (typed: string) => void;
+  onFocus?: FocusEventHandler;
+  onBlur?: FocusEventHandler;
+  testID: string;
+}
+
+function flat(style: unknown): Record<string, unknown> {
+  if (typeof style === 'function') return flat(style({ pressed: false }));
+
+  return Array.isArray(style)
+    ? Object.assign({}, ...style.map(flat))
+    : ((style || {}) as Record<string, unknown>);
+}
+
+export function Drawn({
+  children,
+  ref,
+  style,
+  accessibilityState,
+  disabled = false,
+  onPress,
+  ...props
+}: DrawnProps) {
+  return (
+    <div
+      ref={ref}
+      data-testid={props.testID}
+      data-unseen={flat(style).opacity === 0}
+      data-pointers={props.pointerEvents}
+      data-unheard={props.accessibilityElementsHidden}
+      data-modal={props.accessibilityViewIsModal}
+      data-checked={accessibilityState?.checked}
+      data-expanded={accessibilityState?.expanded}
+      data-disabled={disabled}
+      aria-label={props.accessibilityLabel}
+      onClick={disabled ? undefined : onPress}
+      onFocus={props.onFocus}
+      onBlur={props.onBlur}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function Typed({
+  ref,
+  value,
+  wrong,
+  placeholder,
+  onChangeText,
+  onFocus,
+  onBlur,
+  testID,
+}: TypedProps) {
+  return (
+    <input
+      ref={ref}
+      data-testid={testID}
+      data-wrong={wrong}
+      placeholder={placeholder}
+      value={value}
+      onChange={(event) => onChangeText(event.target.value)}
+      onFocus={onFocus}
+      onBlur={onBlur}
+    />
+  );
+}
+
+function Scrolls({ ref, ...props }: DrawnProps) {
+  const drawn = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () =>
+    Object.assign(drawn.current as HTMLDivElement, { scrollTo: () => undefined }),
+  );
+
+  return <Drawn {...props} ref={drawn} />;
+}
+
+function Notice({
+  title,
+  words,
+  further,
+  actions = [],
+  testID,
+}: {
+  title?: string;
+  words: string;
+  further?: string;
+  actions?: readonly { label: string; onPress: () => void; testID: string }[];
+  testID: string;
+}) {
+  return (
+    <div data-testid={testID}>
+      {[title, words, further].filter((part) => part != null).join(' ')}
+      {actions.map(({ label, onPress, testID: id }) => (
+        <button key={id} data-testid={id} onClick={onPress}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const nothing = () => undefined;
+
+export const REACT_NATIVE = {
+  Animated: {
+    Value: class {
+      interpolate = nothing;
+    },
+    View: Drawn,
+  },
+  BackHandler: {
+    addEventListener: (_name: string, heard: () => boolean) => {
+      shell.systemBack.push(heard);
+
+      return { remove: () => shell.systemBack.splice(shell.systemBack.indexOf(heard), 1) };
+    },
+  },
+  Easing: {},
+  Keyboard: {
+    dismiss: nothing,
+    isVisible: () => false,
+    addListener: () => ({ remove: nothing }),
+  },
+  KeyboardAvoidingView: Drawn,
+  PanResponder: { create: () => ({ panHandlers: {} }) },
+  Platform: { OS: 'ios' },
+  Pressable: Drawn,
+  ScrollView: Scrolls,
+  StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
+  View: Drawn,
+  useWindowDimensions: () => ({ width: 375, height: 812, fontScale: 1 }),
+};
+
+export const SAFE_AREA = { useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) };
+
+export const ROUTER = {
+  useFocusEffect: (run: () => undefined | (() => void)) => useEffect(run, [run]),
+};
+
+export const FIELD = {
+  TextField: Typed,
+  focusChecked: ({ current }: { current: HTMLElement | null }) => current?.focus(),
+  focusNewField: (field: HTMLElement | null) => {
+    field?.focus();
+
+    return nothing;
+  },
+};
+
+export const READ_OUT = { useReadOut: nothing, useSendingWords: nothing };
+
+export const IN_SIGHT = { useFocusedFieldInSight: () => ({ hold: nothing }) };
+
+export const SCREEN = {
+  SETTLED_MS: 0,
+  ScreenScroll: createContext(null),
+  useBodyScreenScroll: () => ({
+    answeringNow: () => false,
+    resized: new Set(),
+    scrolled: new Set(),
+  }),
+  useWindowOrigin: () => 0,
+};
+
+export const SHELL = {
+  useShell: () => ({ layout: shell.layout, tell: nothing }),
+  useShellLayout: () => shell.layout,
+};
+
+export const KIT = {
+  Helper: Drawn,
+  KitMark: () => null,
+  LOOK: {},
+  Notice,
+  jewelled: () => ({}),
+};
+
+export const EVENTS_SHELL = { EventsShell: ({ children }: { children: ReactNode }) => children };
+
+export const MARKS = {
+  Chevron: () => null,
+  Hairline: () => null,
+  Mark: () => null,
+  PillWords: Drawn,
+  Tile: () => null,
+  TintDisc: () => null,
+  Words: Drawn,
+  useMarkSize: (size: number) => size,
+  useStacked: () => false,
+  useTextScale: () => 1,
+};
+
+const Chip = ({ word }: { word: string }) => <span>{word}</span>;
+
+export const LIST_PARTS = { AllergyChip: Chip, GroupChip: Chip };

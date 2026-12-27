@@ -223,6 +223,7 @@ export function Notice({
   kind,
   words,
   title,
+  further,
   actions,
   wordsRef,
   answer,
@@ -232,7 +233,10 @@ export function Notice({
   kind: NoticeKind;
   words: string;
   title?: string;
-  actions?: readonly { label: string; onPress: () => void; testID: string }[];
+  /** A second paragraph, about the second way out. */
+  further?: string | undefined;
+  /** The first leads in white; one that is `second` stands back from it. */
+  actions?: readonly { label: string; onPress: () => void; testID: string; second?: boolean }[];
   wordsRef?: Ref<ViewInstance> | undefined;
   /** What a press set for this notice to answer: a screen reader's focus goes to the words, which focus reads, in place of reading them out. */
   answer?: unknown;
@@ -242,7 +246,9 @@ export function Notice({
 }) {
   const { jewel, glyph } = NOTICE[kind];
   const [deep] = JEWELS[jewel];
-  const said = title == null ? words : `${title}. ${words}`;
+  const said = [title == null ? words : `${title}. ${words}`, further]
+    .filter((part) => part != null)
+    .join(' ');
   useReadOut(answer === undefined && !quiet ? said : null, { interrupts: kind === 'fail' });
   const { shown, read } = useFocusOnAnswer<TextHandle>(quiet ? undefined : answer);
 
@@ -273,18 +279,39 @@ export function Notice({
         >
           {words}
         </Words>
+        {further != null && (
+          <Words
+            size={NOTICE_TEXT}
+            line={NOTICE_LINE}
+            weight="medium"
+            ink={tokens.colorInkOnDark}
+            accessible
+            style={styles.further}
+          >
+            {further}
+          </Words>
+        )}
         {actions != null && (
           <View style={styles.noticeActions}>
             {actions.map((action) => (
               <Pressable
                 key={action.label}
                 onPress={action.onPress}
-                style={({ pressed }) => [styles.noticeAction, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.noticeAction,
+                  action.second && styles.noticeSecond,
+                  pressed && styles.pressed,
+                ]}
                 accessibilityRole="button"
                 accessibilityLabel={action.label}
                 testID={action.testID}
               >
-                <Words size={14} line={1.2} weight="semibold" ink={deep}>
+                <Words
+                  size={14}
+                  line={1.2}
+                  weight="semibold"
+                  ink={action.second ? tokens.colorInkOnDark : deep}
+                >
                   {action.label}
                 </Words>
               </Pressable>
@@ -556,6 +583,8 @@ const styles = {
       borderRadius: 22,
       backgroundColor: tokens.colorCard,
     },
+    noticeSecond: { backgroundColor: 'rgba(13,13,18,0.24)' },
+    further: { marginTop: 8 },
     busyLine: {
       minHeight: 36,
       maxWidth: '100%',

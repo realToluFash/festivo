@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { type Reply } from '../addingGuests/addingGuestsRules.ts';
 import { speechIn } from '../addingGuests/addingGuestsWords.ts';
-import { ADD_GUEST_STATES } from './addGuestRules.ts';
 import {
   type Save,
   checkedAgain,
@@ -39,9 +38,19 @@ const answered = (state: StateKey, press: (save: Save) => Save, reply?: Reply) =
 };
 const same = (save: Save) => save;
 
+/** What the story and its comments link to. */
+const LINKED = `
+  blank filled otherBlank otherRefused companion companionBlank unnamed ten
+  removedNamed removedUnnamed noName wrong duplicate discard offline checking
+  unconfirmed noResend refused refusedSame added addedOne addedTwo
+`;
+
 describe('the states', () => {
   it('keeps every link the story has', () => {
-    for (const key of ADD_GUEST_STATES) expect(stateKeyOf(key)).toBe(key);
+    const linked = LINKED.trim().split(/\s+/u);
+
+    expect(linked).toHaveLength(23);
+    for (const key of linked) expect(stateKeyOf(key)).toBe(key);
     expect(stateKeyOf('nothing')).toBe('blank');
     expect(stateHref('tip')).toBe('/demo/add-guest?state=tip');
   });

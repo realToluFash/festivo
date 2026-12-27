@@ -43,7 +43,7 @@ export interface BodyHandle {
   toRow: (y: number, animated: boolean) => void;
 }
 
-function useGutter(): { paddingHorizontal: number } {
+export function useGutter(): { paddingHorizontal: number } {
   return { paddingHorizontal: useShellLayout() === 'phone' ? GUTTER : SHEET_GUTTER };
 }
 
@@ -55,6 +55,8 @@ interface BarProps {
   ruled?: boolean;
   /** Inside a small sheet, whose sides are a phone's in every layout. */
   small?: boolean;
+  /** Cancel can do nothing until the save out there is answered. */
+  waits?: boolean;
   testID: string;
 }
 
@@ -70,6 +72,7 @@ function BarAtSize({
   end,
   ruled = false,
   small = false,
+  waits = false,
   testID,
 }: BarProps) {
   const gutter = useGutter();
@@ -105,13 +108,19 @@ function BarAtSize({
         <View style={[styles.side, even]}>
           <Pressable
             onPress={onCancel}
+            disabled={waits}
             onLayout={(event) => wider(event.nativeEvent.layout.width)}
-            style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.cancel,
+              waits && styles.cancelWaits,
+              pressed && styles.pressed,
+            ]}
             accessibilityRole="button"
             accessibilityLabel={t('guestList.cancel')}
+            accessibilityState={{ disabled: waits }}
             testID={`${testID}.cancel`}
           >
-            <PillWords size={17} ink={tokens.colorAccent}>
+            <PillWords size={17} ink={waits ? tokens.colorInkSecondary : tokens.colorAccent}>
               {t('guestList.cancel')}
             </PillWords>
           </Pressable>
@@ -141,6 +150,7 @@ export function LayerBody({
   testID?: string;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
+  const phone = useShellLayout() === 'phone';
   const gutter = useGutter();
   const { hold, laidOut, resized, screenScroll, handlers } = useLayerScroll(scroll, { onTouched });
 
@@ -163,6 +173,8 @@ export function LayerBody({
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       scrollEventThrottle={16}
+      // On an iPad with the keys up, iOS takes a press on Add or Done for its own way to the top.
+      scrollsToTop={phone}
       onContentSizeChange={laidOut}
       onLayout={() => {
         laidOut();
@@ -260,6 +272,51 @@ export function Layer({
 }
 
 const EDGE = 37;
+const DOCKED_FROM = 49;
+
+/** A sheet of its own over the form, with fields in it: up from a phone's lower edge, and centred on a tablet. */
+export function DockedSheet({
+  covered = false,
+  onEscape,
+  children,
+  testID,
+}: {
+  covered?: boolean;
+  onEscape: () => void;
+  children: ReactNode;
+  testID: string;
+}) {
+  const phone = useShellLayout() === 'phone';
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const rise = useRise(phone ? height / 2 : tokens.motionRise);
+
+  return (
+    <View
+      style={[StyleSheet.absoluteFill, styles.scrimSheet]}
+      {...hiddenBehind(covered)}
+      testID={testID}
+    >
+      <KeyboardAvoidingView style={styles.fill} behavior="padding">
+        <View style={[styles.fill, !phone && styles.centred]}>
+          <Animated.View
+            style={[
+              styles.page,
+              phone
+                ? [styles.fill, styles.small, { marginTop: insets.top + DOCKED_FROM }]
+                : [styles.sheet, styles.docked520],
+              { transform: [{ translateY: rise }] },
+            ]}
+            accessibilityViewIsModal
+            onAccessibilityEscape={onEscape}
+          >
+            {children}
+          </Animated.View>
+        </View>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
 
 export function SmallSheet({
   title,
@@ -324,6 +381,7 @@ const styles = StyleSheet.create({
   shrink: { flexGrow: 0, flexShrink: 1 },
   page: { backgroundColor: LOOK.page },
   scrim: { backgroundColor: tokens.scrimDialog },
+  scrimSheet: { backgroundColor: tokens.scrimSheet },
   away: { opacity: 0 },
   centred: { alignItems: 'center', justifyContent: 'center' },
   docked: { justifyContent: 'flex-end' },
@@ -336,6 +394,7 @@ const styles = StyleSheet.create({
   },
   small: { overflow: 'hidden', borderTopLeftRadius: 30, borderTopRightRadius: 30 },
   smallWide: { width: 440, maxHeight: '86%' },
+  docked520: { width: 520, height: '86%' },
   handle: {
     alignSelf: 'center',
     width: 36,
@@ -352,7 +411,8 @@ const styles = StyleSheet.create({
   sideEven: { flexBasis: 0 },
   sideEnd: { alignItems: 'flex-end' },
   title: { flexShrink: 1, textAlign: 'center' },
-  cancel: { minHeight: 44, justifyContent: 'center' },
+  cancel: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  cancelWaits: { opacity: 0.55 },
   pressed: { opacity: tokens.opacityPressed },
   body: { paddingTop: 8 },
   foot: {

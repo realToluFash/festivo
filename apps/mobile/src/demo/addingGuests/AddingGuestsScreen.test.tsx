@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, type ReactNode, type Ref } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,154 +10,33 @@ import { AddingGuestsScreen } from './AddingGuestsScreen.tsx';
 import type { Judged } from './addingGuestsRules.ts';
 import type { StateKey } from './addingGuestsStates.ts';
 import { speechIn } from './addingGuestsWords.ts';
+import { shell } from './drawnForTests.tsx';
 
 const { WORDS } = listWords('en');
 
-const shell = vi.hoisted(() => ({
-  layout: 'phone' as Layout,
-  systemBack: [] as (() => boolean)[],
-}));
+const drawn = vi.hoisted(() => () => import('./drawnForTests.tsx'));
 
-interface DrawnProps {
-  children?: ReactNode;
-  ref?: Ref<HTMLDivElement>;
-  style?: unknown;
-  pointerEvents?: string;
-  accessibilityElementsHidden?: boolean;
-  accessibilityViewIsModal?: boolean;
-  accessibilityState?: { checked?: boolean };
-  onPress?: () => void;
-  onFocus?: () => void;
-  onBlur?: () => void;
-  testID?: string;
-}
-
-interface TypedProps {
-  value: string;
-  onChangeText: (typed: string) => void;
-  testID: string;
-}
-
-function flat(style: unknown): Record<string, unknown> {
-  return Array.isArray(style)
-    ? Object.assign({}, ...style.map(flat))
-    : ((style || {}) as Record<string, unknown>);
-}
-
-const { Drawn, Typed } = vi.hoisted(() => {
-  function Drawn(props: DrawnProps) {
-    return (
-      <div
-        ref={props.ref}
-        data-testid={props.testID}
-        data-unseen={flat(props.style).opacity === 0}
-        data-pointers={props.pointerEvents}
-        data-unheard={props.accessibilityElementsHidden}
-        data-modal={props.accessibilityViewIsModal}
-        data-checked={props.accessibilityState?.checked}
-        onClick={props.onPress}
-        onFocus={props.onFocus}
-        onBlur={props.onBlur}
-      >
-        {props.children}
-      </div>
-    );
-  }
-  function Typed({ value, onChangeText, testID }: TypedProps) {
-    return (
-      <input
-        data-testid={testID}
-        value={value}
-        onChange={(event) => onChangeText(event.target.value)}
-      />
-    );
-  }
-
-  return { Drawn, Typed };
-});
-
-vi.mock('react-native', () => ({
-  Animated: { Value: class {}, View: Drawn },
-  BackHandler: {
-    addEventListener: (_name: string, heard: () => boolean) => {
-      shell.systemBack.push(heard);
-
-      return { remove: () => shell.systemBack.splice(shell.systemBack.indexOf(heard), 1) };
-    },
-  },
-  Keyboard: {
-    dismiss: () => undefined,
-    isVisible: () => false,
-    addListener: () => ({ remove: () => undefined }),
-  },
-  KeyboardAvoidingView: Drawn,
-  PanResponder: { create: () => ({ panHandlers: {} }) },
-  Platform: { OS: 'ios' },
-  Pressable: Drawn,
-  ScrollView: Drawn,
-  StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
-  View: Drawn,
-  useWindowDimensions: () => ({ width: 375, height: 812, fontScale: 1 }),
-}));
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
-}));
-vi.mock('expo-router', async () => {
-  const { useEffect } = await import('react');
-
-  return { useFocusEffect: (run: () => undefined | (() => void)) => useEffect(run, [run]) };
-});
+vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
+vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
+vi.mock('expo-router', async () => (await drawn()).ROUTER);
 vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => {}, stop: () => {} }) }));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
-vi.mock('../../components/EventEdits.tsx', () => ({ NoteBox: Typed }));
-vi.mock('../../components/Field.tsx', () => ({ TextField: Typed }));
+vi.mock('../../components/EventEdits.tsx', async () => ({ NoteBox: (await drawn()).Typed }));
+vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
-vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
-vi.mock('../../components/Screen.tsx', async () => {
-  const { createContext } = await import('react');
-
-  return {
-    SETTLED_MS: 0,
-    ScreenScroll: createContext(null),
-    useBodyScreenScroll: () => ({
-      answeringNow: () => false,
-      resized: new Set(),
-      scrolled: new Set(),
-    }),
-    useWindowOrigin: () => 0,
-  };
-});
+vi.mock('../../components/ReadOut.tsx', async () => (await drawn()).READ_OUT);
+vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
-vi.mock('../../components/focusedFieldInSight.ts', () => ({ useFocusedFieldInSight: () => ({}) }));
+vi.mock('../../components/backToField.ts', () => ({ backToField: () => undefined }));
+vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
 vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
-vi.mock('../../components/settingsShell.ts', () => ({
-  useShell: () => ({ layout: shell.layout, tell: () => undefined }),
-  useShellLayout: () => shell.layout,
-}));
-vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
-  Helper: Drawn,
-  KitMark: () => null,
-  LOOK: {},
-  Notice: () => null,
-  jewelled: () => ({}),
-}));
-vi.mock('../events/Route.tsx', () => ({
-  EventsShell: ({ children }: { children: ReactNode }) => children,
-}));
-vi.mock('../overviewStages/StageMarks.tsx', () => ({
-  Chevron: () => null,
-  Hairline: () => null,
-  Mark: () => null,
-  PillWords: Drawn,
-  Tile: () => null,
-  TintDisc: () => null,
-  Words: Drawn,
-  useMarkSize: (size: number) => size,
-  useStacked: () => false,
-  useTextScale: () => 1,
-}));
+vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
+vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
+vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
+vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PARTS);
+vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
 vi.mock('../guestList/GuestListScreen.tsx', () => ({
   GuestListPage: ({ within }: { within: { ways: Readonly<Record<string, () => void>> } }) =>
     Object.entries(within.ways).map(([way, open]) => (
@@ -342,6 +221,7 @@ describe('a guest half written while a batch is looked at (AG-02)', () => {
     press(WORDS.add);
     expectRuth();
     press(`${FORM}.cancel`);
+    press(`${FORM}.ask.discard`);
     expect(find(FORM)).toBeNull();
     press(WORDS.add);
 
