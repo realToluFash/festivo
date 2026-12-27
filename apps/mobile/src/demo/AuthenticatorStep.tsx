@@ -49,6 +49,10 @@ export function AuthenticatorStep({
     return () => clearTimeout(next);
   }, [done]);
 
+  useEffect(() => {
+    if (wrongAtStart) boxes.current?.refuse();
+  }, [wrongAtStart]);
+
   function check(full: string): void {
     if (full !== SAMPLE.authenticator) {
       setWrong(true);
