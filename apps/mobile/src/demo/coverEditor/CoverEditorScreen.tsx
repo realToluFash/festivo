@@ -97,6 +97,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
       ? { flow: { ...first, closed: 'saved' }, toast: true }
       : { flow: first, toast: false };
   });
+  const [asLinked] = useState(flow);
   const [leaving, setLeaving] = useState(false);
   const [more, setMore] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -285,7 +286,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
         {hidesBody ? (
           <View />
         ) : (
-          <PartScroll phone={device === 'phone'} atEnd={atEnd}>
+          <PartScroll phone={device === 'phone'} atEnd={atEnd && flow === asLinked}>
             <CoverPartBody flow={flow} actions={actions} />
           </PartScroll>
         )}
@@ -294,7 +295,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   );
 }
 
-/** The part's own scroller on the boards' page colour. With `atEnd` it opens at its end, as boards 13, 22 and 27 are drawn. */
+/** The part's own scroller on the boards' page colour. While `atEnd` it rests at its end, as boards 13, 22 and 27 are drawn; after that it stays where it is. */
 function PartScroll({
   phone,
   atEnd,
@@ -305,21 +306,25 @@ function PartScroll({
   children: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
-  const [box, setBox] = useState(0);
-  const [content, setContent] = useState(0);
+  const sizes = useRef({ box: 0, content: 0 });
+  const [end, setEnd] = useState(0);
   const foot = phone ? insets.bottom : 0;
-  const end = atEnd && box > 0 && content > box ? content - box : 0;
+  const measured = (part: Partial<{ box: number; content: number }>) => {
+    sizes.current = { ...sizes.current, ...part };
+    const { box, content } = sizes.current;
+    if (atEnd && box > 0) setEnd(Math.max(0, content - box));
+  };
 
   return (
     <View
       style={[styles.partPage, phone ? styles.fill : styles.sheetFill, { marginBottom: -foot }]}
-      onLayout={(event) => setBox(event.nativeEvent.layout.height)}
+      onLayout={(event) => measured({ box: event.nativeEvent.layout.height })}
     >
       <FocusedBodyScroll
         style={styles.partScroll}
         contentContainerStyle={[styles.partBody, { paddingBottom: 24 + foot }]}
         contentOffset={{ x: 0, y: end }}
-        onContentSizeChange={(_, height) => setContent(height)}
+        onContentSizeChange={(_, height) => measured({ content: height })}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         testID="demo.coverEditor.part.scroll"
