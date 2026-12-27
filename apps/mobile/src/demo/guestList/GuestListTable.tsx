@@ -45,7 +45,7 @@ import {
   stateOf,
 } from './guestListRules.ts';
 import { COLUMNS, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
-import { scrollsOf } from './holds.ts';
+import { holdingOf, scrollsOf } from './holds.ts';
 import { useReturnsToRow } from './returnsToRow.ts';
 import { useTurnKeepsRow } from './useTurnKeepsRow.tsx';
 
@@ -271,6 +271,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   const target = useRef<ViewInstance | null>(null);
   const room = useRef(PINNED + NAMES);
   const tall = useRef(0);
+  const [returning] = useState(holdingOf);
 
   const [scrolled] = useState(() => {
     const offset = { current: 0 };
@@ -300,9 +301,10 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
       room,
       tall,
       scrolls: scrolled.scrolls,
+      returning,
       foot: tokens.space6xl,
     }),
-    [scrolled],
+    [returning, scrolled],
   );
   const [opensAt] = useState(() => {
     const index = props.startAtEnd ? view.rows.length - 1 : props.startAt;
@@ -310,7 +312,13 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
     return { index, key: index == null ? null : (view.rows[index]?.guest.id ?? null) };
   });
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
-  const { Cell: TurnedCell, onTouched: turnTouched } = useTurnKeepsRow(list, placing, y, upright);
+  const { Cell: TurnedCell, onTouched: turnTouched } = useTurnKeepsRow(
+    list,
+    placing,
+    y,
+    upright,
+    starts.letsGo,
+  );
   const { row: back, onTouched: backTouched } = useReturnsToRow(
     list,
     placing,

@@ -54,6 +54,30 @@ export function scrollsOf(): Scrolls {
   };
 }
 
+/** The row a hold is bringing into view, until it lets go: whoever ends it can take the row over. */
+export interface Holding {
+  holds: (index: number) => void;
+  row: () => number | null;
+  letsGo: () => number | null;
+}
+
+export function holdingOf(): Holding {
+  let row: number | null = null;
+
+  return {
+    holds: (index) => {
+      row = index;
+    },
+    row: () => row,
+    letsGo: () => {
+      const was = row;
+      row = null;
+
+      return was;
+    },
+  };
+}
+
 /** Counts a row's steps in its place, or as near as the list's end lets it come, and is true once it has stood there long enough to let go. While the content still changes its height, rows are being measured and the row can yet move. */
 export function standsOf(): (offset: number, tall: number, placed: boolean) => boolean {
   let steps = 0;

@@ -88,7 +88,7 @@ import {
   pillWords,
   shownWords,
 } from './guestListWords.ts';
-import { type Scrolls, scrollsOf, standsOf } from './holds.ts';
+import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
@@ -207,6 +207,7 @@ export interface Placing {
   room: RefObject<number>;
   tall: RefObject<number>;
   scrolls: Scrolls;
+  returning: Holding;
   foot: number;
 }
 
@@ -244,7 +245,8 @@ export function useStartsAt(
     };
     const step = () => {
       tries += 1;
-      if (touched.current || tries > TRIES) return;
+      if (tries > TRIES) touched.current = true;
+      if (touched.current) return;
       if (placing.scrolls.watches()) {
         wait = setTimeout(step, 160);
 
@@ -272,7 +274,11 @@ export function useStartsAt(
             : top - frameTop - placing.room.current;
           if (touched.current) return;
           const placed = Math.abs(delta) < 1;
-          if (stands(placing.offset.current, placing.tall.current, placed)) return;
+          if (stands(placing.offset.current, placing.tall.current, placed)) {
+            touched.current = true;
+
+            return;
+          }
           if (!placed) to(placing.offset.current + delta);
           wait = setTimeout(step, tries < QUICK ? 160 : 400);
         }),
@@ -288,6 +294,12 @@ export function useStartsAt(
   return {
     onTouched: () => {
       touched.current = true;
+    },
+    letsGo: () => {
+      const index = touched.current ? null : start.index;
+      touched.current = true;
+
+      return index;
     },
   };
 }
@@ -666,9 +678,10 @@ export function PhoneList({
   const room = useRef(beside ? 0 : PINNED);
   const tall = useRef(0);
   const [scrolls] = useState(scrollsOf);
+  const [returning] = useState(holdingOf);
   const placing = useMemo(
-    () => ({ frame, target, offset, room, tall, scrolls, foot }),
-    [foot, scrolls],
+    () => ({ frame, target, offset, room, tall, scrolls, returning, foot }),
+    [foot, returning, scrolls],
   );
   const [opensAt] = useState(() => {
     const index = props.startAtEnd
