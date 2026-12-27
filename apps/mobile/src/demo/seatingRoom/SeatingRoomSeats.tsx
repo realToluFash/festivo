@@ -1,0 +1,313 @@
+import type { SeatingChair, SeatingPlan } from '@soirely/api-client';
+import { type ChairState, pickedParty, seatingName } from '@soirely/domain';
+import { useEffect, useRef } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+
+import { SETTLED_MS } from '../../components/Screen.tsx';
+import { ChairMark } from '../../components/seating/SeatingMarks.tsx';
+import { sheetChairs } from '../../kit/seatingActs.ts';
+import type { ListRow } from '../../kit/seatingList.ts';
+import { type ChairOffer, chairOffer } from '../../kit/seatingListOpen.ts';
+import { kindWords, placeName, sectionWords } from '../../kit/seatingWords.ts';
+import { tokens } from '../../theme/tokens.ts';
+import {
+  PillWords,
+  Words,
+  useMarkSize,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
+import type { BodyHandle } from '../writeToGuests/WriteLayer.tsx';
+import type { Act, Floor, Sheet as SheetOf } from './seatingRoomFlow.ts';
+import { INK2, InfoLine, MARKED, Pill, Rule, SectionDot, shared } from './SeatingRoomParts.tsx';
+import { sectionInk } from './SeatingRoomPlaces.tsx';
+import { Sheet } from './SeatingRoomSheet.tsx';
+import { useSpeech } from './SeatingRoomSpeech.tsx';
+import { asideWords, promptFor, story } from './seatingRoomWords.ts';
+
+const BOARD_HEIGHT = 700;
+const NUMBER_WIDE = 58;
+
+type Chair = ReturnType<typeof sheetChairs>[number];
+
+export function SeatsSheet({
+  floor,
+  plan,
+  row,
+  held,
+  sheet,
+  covered,
+  overBar,
+  act,
+}: {
+  floor: Floor;
+  plan: SeatingPlan;
+  row: ListRow;
+  held: number;
+  sheet: Extract<SheetOf, { kind: 'seats' }>;
+  covered: boolean;
+  overBar: boolean;
+  act: (act: Act) => void;
+}) {
+  const { t } = useSpeech();
+  const { marks, picked, swap, may, online, sending } = floor;
+  const party = pickedParty(plan, picked);
+  const body = useRef<BodyHandle>(null);
+  const lit = useRef<ViewInstance>(null);
+  const chairs = sheetChairs(plan, row);
+  const aside = asideWords(t, held, row.seats - row.taken - row.free);
+  const isLit = ({ seat, guest }: Chair) =>
+    marks.some((one) => one.id === row.id && one.seat === seat) ||
+    (sheet.shown?.id === row.id && sheet.shown.seat === seat) ||
+    (swap != null && guest?.id === swap.first);
+  const firstLit = chairs.find(isLit)?.seat ?? null;
+
+  useEffect(() => {
+    if (firstLit == null) return undefined;
+    const wait = setTimeout(() => body.current?.show(lit.current), SETTLED_MS);
+
+    return () => clearTimeout(wait);
+  }, [firstLit]);
+
+  return (
+    <Sheet
+      title={placeName(t, row)}
+      back={t('seating.close')}
+      height={BOARD_HEIGHT}
+      covered={covered}
+      overBar={overBar}
+      handle={body}
+      onClose={() => act({ act: 'close' })}
+      testID="demo.seatingRoom.chairs"
+    >
+      <View style={styles.line}>
+        <SectionDot ink={sectionInk(plan, row)} />
+        <Words size={15} ink={INK2} figures accessible style={shared.shrink}>
+          {[
+            t('seating.tableLine', {
+              section: sectionWords(t, plan, row),
+              shape: kindWords(t, row),
+              taken: row.taken,
+              seats: row.seats,
+            }),
+            aside,
+          ]
+            .filter((part) => part != null)
+            .join(' · ')}
+        </Words>
+      </View>
+      {party != null && (
+        <InfoLine words={promptFor(t, party)} testID="demo.seatingRoom.chairs.prompt" />
+      )}
+      <View style={[shared.card, styles.card]}>
+        {chairs.map((chair, index) => (
+          <View
+            key={chair.seat}
+            ref={chair.seat === firstLit ? lit : undefined}
+            collapsable={false}
+          >
+            {index > 0 && <Rule inset={16} />}
+            <ChairRow
+              chair={chair}
+              place={{ kind: row.item.kind, id: row.id, seat: chair.seat }}
+              said={
+                row.item.kind === 'seat'
+                  ? placeName(t, row)
+                  : t('seating.tableSeat', { table: placeName(t, row), seat: chair.seat })
+              }
+              lit={isLit(chair)}
+              chosen={sheet.chosen === chair.seat}
+              party={party}
+              changes={may.manageSeating}
+              off={!online || sending != null}
+              act={act}
+            />
+          </View>
+        ))}
+      </View>
+    </Sheet>
+  );
+}
+
+const STATE_WORD: Partial<Record<ChairState, string>> = {
+  held: 'seating.held',
+  unusable: 'seating.unusable',
+};
+
+interface RowProps {
+  chair: Chair;
+  place: SeatingChair;
+  /** The table and the chair, as a screen reader hears them after an action. */
+  said: string;
+  lit: boolean;
+  chosen: boolean;
+  party: ReturnType<typeof pickedParty>;
+  changes: boolean;
+  off: boolean;
+  act: (act: Act) => void;
+}
+
+function ChairRow(props: RowProps) {
+  const { chair, lit, chosen, party, changes, off, act } = props;
+  const { t } = useSpeech();
+  const stacked = useStacked();
+  const scale = useTextScale();
+  const mark = useMarkSize(20);
+  const { seat, state, guest } = chair;
+  const words =
+    state === 'taken' && guest != null
+      ? seatingName(t, guest)
+      : t(STATE_WORD[state] ?? 'seating.empty');
+  const offer = chairOffer({
+    state,
+    guestId: guest?.id ?? null,
+    party,
+    editable: changes && state !== 'held',
+    chosen,
+  });
+  const label = t('seating.seatSaid', { seat, state: words });
+  const opens = offer.choosable && !off;
+
+  return (
+    <View style={(lit || chosen) && MARKED}>
+      <View style={[styles.row, stacked && styles.rowStacked]}>
+        <Pressable
+          onPress={() => act({ act: 'chooseChair', seat })}
+          disabled={!opens}
+          accessible
+          style={({ pressed }) => [
+            styles.words,
+            stacked && styles.wordsStacked,
+            pressed && shared.pressed,
+          ]}
+          accessibilityRole={offer.choosable ? 'button' : undefined}
+          accessibilityLabel={label}
+          accessibilityState={offer.choosable ? { expanded: chosen, disabled: !opens } : {}}
+          testID={`demo.seatingRoom.chair.${seat}`}
+        >
+          <View style={[styles.number, !stacked && { minWidth: NUMBER_WIDE * scale }]}>
+            <PillWords size={15} weight="semibold" figures>
+              {t('seating.seatN', { n: seat })}
+            </PillWords>
+            {stacked && <ChairMark state={state} side={mark} />}
+          </View>
+          {!stacked && <ChairMark state={state} side={mark} />}
+          <Words
+            size={17}
+            weight={lit ? 'semibold' : 'regular'}
+            ink={state === 'taken' ? tokens.colorInk : INK2}
+            style={!stacked && shared.grow}
+          >
+            {words}
+          </Words>
+        </Pressable>
+        {changes && <ChairPill {...props} pill={offer.pill} label={label} />}
+      </View>
+      {offer.acts.length > 0 && (
+        <View style={styles.acts}>
+          {guest != null && (
+            <>
+              <Pill
+                label={t('seating.moveTo')}
+                said={t('seating.moveWho', { name: words })}
+                off={off}
+                onPress={() => act({ act: 'move', guestId: guest.id })}
+                testID="demo.seatingRoom.chair.move"
+              />
+              <Pill
+                label={t('seating.unseat')}
+                said={`${t('seating.unseat')}, ${words}`}
+                off={off}
+                onPress={() => act({ act: 'unseat', guestId: guest.id })}
+                testID="demo.seatingRoom.chair.unseat"
+              />
+            </>
+          )}
+          <Pill
+            label={t(state === 'unusable' ? 'seating.markUsable' : 'seating.markUnusable')}
+            said={`${t(state === 'unusable' ? 'seating.markUsable' : 'seating.markUnusable')}, ${label}`}
+            off={off}
+            onPress={() => act({ act: 'mark', seat })}
+            testID="demo.seatingRoom.chair.mark"
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+function ChairPill({
+  chair: { seat, state, guest },
+  place,
+  said,
+  party,
+  off,
+  act,
+  pill,
+  label,
+}: RowProps & { pill: ChairOffer['pill']; label: string }) {
+  const { t } = useSpeech();
+  const here = pill === 'seat';
+  if (here || (party == null && state === 'empty')) {
+    const word = here ? t('seating.seatHere') : story(t, 'seatAGuest');
+
+    return (
+      <Pill
+        kind="filled"
+        label={word}
+        said={`${word}, ${said}`}
+        off={off}
+        onPress={() => act(here ? { act: 'seatAt', chair: place } : { act: 'seatAGuest', seat })}
+        testID={`demo.seatingRoom.chair.${seat}.seat`}
+      />
+    );
+  }
+  if (pill === 'swap' && guest != null)
+    return (
+      <Pill
+        label={t('seating.swap')}
+        said={`${t('seating.swap')}, ${label}`}
+        off={off}
+        onPress={() => act({ act: 'askSwap', otherId: guest.id })}
+        testID={`demo.seatingRoom.chair.${seat}.swap`}
+      />
+    );
+
+  return pill === 'beingMoved' ? (
+    <PillWords size={13} weight="semibold" ink={INK2} accessible>
+      {t('seating.beingMoved')}
+    </PillWords>
+  ) : null;
+}
+
+const styles = StyleSheet.create({
+  line: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  card: { overflow: 'hidden' },
+  row: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 16,
+  },
+  rowStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 8, paddingVertical: 12 },
+  words: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  wordsStacked: { flex: 0, flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+  number: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  acts: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingTop: 2,
+    paddingBottom: 12,
+    paddingHorizontal: 16,
+  },
+});
