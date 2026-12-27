@@ -63,6 +63,14 @@ export function unsyncedOf(value: string | undefined): number {
 export const NOW_AT = '18:41';
 export const OFFLINE_SINCE = '18:31';
 
+export const PHONE_FINDER = 248;
+export const PHONE_FINDER_LEAST = 200;
+
+/** A phone's viewfinder under a stacked top: the room it is left, between its least and its full size. */
+export function phoneStackedFinder(room: number): number {
+  return Math.max(PHONE_FINDER_LEAST, Math.min(PHONE_FINDER, Math.floor(room)));
+}
+
 export interface Scanned {
   key: string;
   name: string;
