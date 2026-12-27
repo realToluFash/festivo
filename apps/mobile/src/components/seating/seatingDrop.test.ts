@@ -137,7 +137,10 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   useWindowDimensions: () => ({ fontScale: seen.fontScale, width: 1180, height: 820 }),
 }));
-vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaFrame: () => ({ height: 800 }),
+  useSafeAreaInsets: () => ({ bottom: 0 }),
+}));
 vi.mock('react-i18next', () => {
   const t = (key: string, values?: Record<string, unknown>) =>
     values?.name == null ? key : `${key} ${String(values.name)}`;

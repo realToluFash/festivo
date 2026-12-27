@@ -155,6 +155,26 @@ export function revealBy({
   return Math.max(0, Math.min(below, room));
 }
 
+/** How far a panel scrolls, up or down, to show a refused field and its error whole: 0 when they show already, and the error's end first where the two are taller than the room (sc-214522). */
+export function refusalBy({
+  sight,
+  field,
+  gap,
+}: {
+  sight: { y: number; height: number };
+  field: { y: number; height: number };
+  gap: number;
+}): number {
+  const above = field.y - sight.y;
+  const below = field.y + field.height - (sight.y + sight.height);
+  const spare = sight.height - field.height;
+  if (spare < 0) return below;
+  const clear = Math.min(gap, spare / 2);
+  if (above < 0) return above - clear;
+
+  return below > 0 ? below + clear : 0;
+}
+
 /** `revealBy` for a List inside a column that scrolls too (sc-203931). The column goes first, by no more than brings the List's foot into it: a List at its own end cannot show what is below the screen. */
 export function revealInColumn({
   column,

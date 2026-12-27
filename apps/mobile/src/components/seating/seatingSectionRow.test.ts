@@ -35,7 +35,9 @@ describe('a section’s row at large text (sc-209767)', () => {
 
   it('brings the edited row, and a refused name, into sight', () => {
     expect(panel).toContain('section.id === arrange.backToSection ? (');
-    expect(panel).toContain('<Revealed line={edited}>{row}</Revealed>');
+    expect(panel).toMatch(
+      /<Revealed line=\{edited\} words=\{section\.name\}>\s*\{row\}\s*<\/Revealed>/u,
+    );
     expect(panel).toContain('<RefusalInSight refusal={editing == null ? null : refusal}>');
   });
 });
