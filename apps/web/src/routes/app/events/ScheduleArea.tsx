@@ -26,6 +26,7 @@ import {
   Fragment,
   type KeyboardEvent,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -42,7 +43,7 @@ import { Toast } from '../../../components/Toast.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { focusWhenFree } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
-import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
+import { useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { landOnControl, landOnNotice, useFocusOnceShown } from '../../../stepFocus.ts';
 import { FieldWrong } from './GuestFields.tsx';
@@ -79,6 +80,7 @@ import {
 } from './scheduleArea.ts';
 import { shareSchedule, shareScheduleBridge } from './assistantShared.ts';
 import { NightSwitch } from './NightSwitch.tsx';
+import { useEventReread } from './useEventReread.ts';
 import { RefusedPanel } from './SaveRefused.tsx';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
 import { ScheduleLinks } from './ScheduleLinks.tsx';
@@ -121,9 +123,14 @@ function readerZone(): string {
 /** /app/events/:id/schedule (sc-3893): the event's running order, a table per place for each event day, as its demo draws it. */
 export function ScheduleArea({
   event,
+  loadedAt,
+  onReread,
   night = false,
 }: {
   event: OrganisationEvent;
+  /** When the event itself was read, which may be long before this area opened. */
+  loadedAt: Date;
+  onReread: (event: OrganisationEvent, tag: string) => void;
   night?: boolean;
 }) {
   const { t } = useTranslation();
@@ -143,6 +150,7 @@ export function ScheduleArea({
   }, [location, navigate]);
 
   usePageTitle(pageTitle(t, [t('schedule.title'), event.name]));
+  useEventReread(event, onReread);
 
   useEffect(() => {
     let current = true;
@@ -155,7 +163,7 @@ export function ScheduleArea({
     return () => {
       current = false;
     };
-  }, [event.id, attempt, answeredAgain]);
+  }, [event, attempt, answeredAgain]);
   useKeptAsShown(keptKeys.schedule(event.id), load.kind === 'loaded' ? load.schedule : null);
   const shown = load.kind === 'loaded' ? load.schedule : null;
   useEffect(() => shareSchedule(event.id, shown), [event.id, shown]);
@@ -184,6 +192,7 @@ export function ScheduleArea({
     return (
       <ScheduleView
         event={event}
+        loadedAt={loadedAt}
         night={night}
         schedule={load.schedule}
         arrival={arrival}
@@ -276,6 +285,7 @@ function Crumbs({
 
 function ScheduleView({
   event,
+  loadedAt,
   night,
   schedule,
   arrival,
@@ -283,6 +293,7 @@ function ScheduleView({
   onUnread,
 }: {
   event: OrganisationEvent;
+  loadedAt: Date;
   night: boolean;
   schedule: Schedule;
   arrival: StartArrival | null;
@@ -323,10 +334,11 @@ function ScheduleView({
   const [busy, setBusy] = useState(false);
   const [screens, setScreens] = useState(false);
   const [links, setLinks] = useState<'shut' | 'open' | 'ended'>('shut');
-  const phase = shownPhase(event, useLoadedAt(event), useServerNow(Date.parse(event.endsAt)));
+  const phase = shownPhase(event, loadedAt, useServerNow(Date.parse(event.endsAt)));
   /** Finished or called off, every shared link has stopped, so managing them goes too (sc-212706). */
   const offersLinks = acts && items.length > 0 && phase !== 'finished';
   if (links === 'open' && !offersLinks) setLinks('ended');
+  const onLinks = useRef(false);
   const [courses, setCourses] = useState<readonly MenuCourse[] | null>(null);
   const [courseOpen, setCourseOpen] = useState(false);
   const [moveTo, setMoveTo] = useState<string | null>(null);
@@ -368,8 +380,14 @@ function ScheduleView({
   });
 
   useEffect(() => {
-    if (links === 'ended') document.getElementById(TITLE)?.focus();
+    if (links === 'ended') document.getElementById(TITLE)?.focus({ preventScroll: true });
   }, [links]);
+
+  useLayoutEffect(() => {
+    if (offersLinks || !onLinks.current) return;
+    onLinks.current = false;
+    document.getElementById(TITLE)?.focus({ preventScroll: true });
+  }, [offersLinks]);
 
   useEffect(() => {
     if (arrival == null) return undefined;
@@ -723,6 +741,12 @@ function ScheduleView({
               id="ro-links"
               type="button"
               className="gs-pill is-secondary ro-run"
+              onFocus={() => {
+                onLinks.current = true;
+              }}
+              onBlur={() => {
+                onLinks.current = false;
+              }}
               onClick={() => setLinks('open')}
             >
               <Glyph name="link" size={17} weight={2.2} />
