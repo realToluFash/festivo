@@ -26,7 +26,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { PaneBell, useBellInPane } from '../events/EventFrame.tsx';
 import { AtFirstLine, BarWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { CoverThumb } from './CoverArt.tsx';
-import { Helper, type KitGlyph, KitMark, LOOK, PillButton } from './CoverEditorKit.tsx';
+import { FieldBox, Helper, type KitGlyph, KitMark, LOOK, PillButton } from './CoverEditorKit.tsx';
 import { NewEventCover, type PartActions } from './CoverPart.tsx';
 import { type Flow, type SavedCover, coverRowLine } from './coverEditorRules.ts';
 import { W } from './coverEditorWords.ts';
@@ -352,16 +352,18 @@ function Typed({
 
   return (
     <View style={styles.field}>
-      <Label required={required}>{label}</Label>
-      <TextField
-        value={value}
-        onChangeText={setValue}
-        multiline={rows > 1}
-        maxLength={most}
-        accessibilityLabel={label}
-        style={[styles.box, rows > 1 && { minHeight: rows * 22 + 26, textAlignVertical: 'top' }]}
-        testID={testID}
-      />
+      <FieldBox>
+        <Label required={required}>{label}</Label>
+        <TextField
+          value={value}
+          onChangeText={setValue}
+          multiline={rows > 1}
+          maxLength={most}
+          accessibilityLabel={label}
+          style={[styles.box, rows > 1 && { minHeight: rows * 22 + 26, textAlignVertical: 'top' }]}
+          testID={testID}
+        />
+      </FieldBox>
       {most != null && (
         <Words
           size={13}
@@ -446,14 +448,16 @@ function Host({ name, onElse, testID }: { name: string; onElse: () => void; test
         <KitMark name="grip" size={18} ink={tokens.colorInkSecondary} weight={2} />
       </View>
       <View style={styles.shrink}>
-        <Label required>Host’s name</Label>
-        <TextField
-          value={value}
-          onChangeText={setValue}
-          accessibilityLabel="Host’s name"
-          style={[styles.box, styles.hostBox]}
-          testID={testID}
-        />
+        <FieldBox>
+          <Label required>Host’s name</Label>
+          <TextField
+            value={value}
+            onChangeText={setValue}
+            accessibilityLabel="Host’s name"
+            style={styles.box}
+            testID={testID}
+          />
+        </FieldBox>
       </View>
       <Pressable
         onPress={onElse}
@@ -847,7 +851,6 @@ const styles = StyleSheet.create({
   momentStacked: { flexDirection: 'column' },
   host: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingTop: 8, paddingBottom: 10 },
   hostGrip: { height: 48, justifyContent: 'center' },
-  hostBox: { marginTop: 6 },
   hostRemove: { width: 32, height: 48, alignItems: 'center', justifyContent: 'center' },
   hair: { height: 1, backgroundColor: LOOK.hair },
   addHost: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },

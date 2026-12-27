@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react';
+import { type ReactNode, type RefObject, useRef } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -11,6 +11,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 
 import { TextField } from '../../components/Field.tsx';
+import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
@@ -334,6 +335,18 @@ export function UnsavedMark({ preview, unsaved }: { preview: string; unsaved: st
 }
 
 /** The shared field as the boards draw it: its label, a box that grows with its lines, its help and its count. */
+/** A field's label and its box, kept above the keys while it is typed in. What is written under the box stays out of it, or the largest text would bring that into sight in the box's place. */
+export function FieldBox({ children }: { children: ReactNode }) {
+  const box = useRef<ViewInstance>(null);
+  const watch = useFocusedFieldWatch(box);
+
+  return (
+    <View ref={box} {...watch} style={styles.fieldBox}>
+      {children}
+    </View>
+  );
+}
+
 export function DescribeField({
   label,
   value,
@@ -357,21 +370,23 @@ export function DescribeField({
 
   return (
     <View style={styles.field}>
-      <Words size={15} line={1.3} weight="semibold">
-        {label}
-      </Words>
-      <TextField
-        ref={fieldRef}
-        value={value}
-        onChangeText={onChange}
-        submitting={off}
-        multiline
-        scrollEnabled={false}
-        accessibilityLabel={label}
-        accessibilityHint={help}
-        style={styles.box}
-        testID={testID}
-      />
+      <FieldBox>
+        <Words size={15} line={1.3} weight="semibold">
+          {label}
+        </Words>
+        <TextField
+          ref={fieldRef}
+          value={value}
+          onChangeText={onChange}
+          submitting={off}
+          multiline
+          scrollEnabled={false}
+          accessibilityLabel={label}
+          accessibilityHint={help}
+          style={styles.box}
+          testID={testID}
+        />
+      </FieldBox>
       <View style={[styles.fieldFoot, stacked && styles.fieldFootStacked]}>
         <View style={!stacked && styles.shrink}>
           <Helper>{help}</Helper>
@@ -519,6 +534,7 @@ const styles = {
       borderRadius: 12,
     },
     field: { gap: 6, paddingTop: 8, paddingBottom: 12 },
+    fieldBox: { gap: 6 },
     box: {
       minHeight: 48,
       paddingTop: 12,
