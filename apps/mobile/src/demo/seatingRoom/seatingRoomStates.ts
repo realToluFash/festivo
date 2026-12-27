@@ -410,6 +410,12 @@ export function boardOf(state: StateKey): readonly [name: string, screen: number
   return DRAWN[state][0];
 }
 
+const LOOKS_ONLY: readonly StateKey[] = ['view-no-plan', 'view', 'view-search', 'view-empty'];
+
+export function looksOnly(state: StateKey): boolean {
+  return LOOKS_ONLY.includes(state);
+}
+
 const TYPING: Partial<Record<StateKey, Side>> = {
   'size-edited': 'length',
   'start-keyboard': 'length',

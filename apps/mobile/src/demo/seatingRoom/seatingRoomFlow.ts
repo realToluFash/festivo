@@ -19,6 +19,7 @@ import {
   type RoomRead,
   type SavedNeeds,
   deskOf,
+  isListed,
   placementStands,
   readRoom,
   received,
@@ -29,6 +30,7 @@ import {
   unseatGuest,
   withPreset,
 } from './seatingRoomRules.ts';
+import { GROUP_ORDER } from './seatingRoomSample.ts';
 import { addTable, changeTable } from './seatingRoomTables.ts';
 
 export type RoomSize = NonNullable<RoomRead['room']>;
@@ -37,7 +39,7 @@ export type Save =
   | { kind: 'start'; room: RoomSize }
   | { kind: 'table'; shape: TableShape }
   | { kind: 'seat'; placement: Placement; from: SeatingChair | null }
-  | { kind: 'swap'; guestId: string; otherId: string }
+  | { kind: 'swap'; first: string; second: string; from: readonly (SeatingChair | null)[] }
   | { kind: 'unseat'; guestId: string }
   | { kind: 'mark'; chair: SeatingChair }
   | { kind: 'undo'; moves: readonly SeatingMove[] };
@@ -126,7 +128,8 @@ export type Act =
   | { act: 'pick'; guestId: string | null }
   | { act: 'seatHere'; placeId: string }
   | { act: 'seatAt'; chair: SeatingChair }
-  | { act: 'seatJust' }
+  /** The guest without their party: at a place in the List, or in the chair that was chosen first. */
+  | { act: 'seatJust'; placeId: string | null }
   | { act: 'seats'; placeId: string }
   | { act: 'showSeat'; guestId: string }
   | { act: 'chooseChair'; seat: number }
@@ -240,6 +243,15 @@ function onSheet(floor: Floor, act: Act): Floor | null {
   return null;
 }
 
+/** A search or a group that leaves the picked guest out lets go of them: the prompt would name somebody the list no longer shows. */
+function filtered(floor: Floor, filter: TrayFilter): Floor {
+  const { plan, picked, failed } = floor;
+  const kept =
+    plan == null || picked == null || failed != null || isListed(plan, filter, GROUP_ORDER, picked);
+
+  return kept ? { ...floor, filter } : { ...floor, filter, picked: null, short: null, said: null };
+}
+
 function picks(floor: Floor, guestId: string | null): Floor {
   const { chair } = floor;
   if (guestId == null) return { ...floor, ...CLEAR, chair };
@@ -294,7 +306,7 @@ export function acted(floor: Floor, act: Act): Floor {
     case 'tray':
       return { ...floor, tray: act.open };
     case 'filter':
-      return { ...floor, filter: { ...floor.filter, ...act.filter } };
+      return filtered(floor, { ...floor.filter, ...act.filter });
     case 'tab':
       return { ...floor, tab: act.tab, short: null };
     case 'pick':
@@ -318,6 +330,14 @@ export function acted(floor: Floor, act: Act): Floor {
             alone: false,
           });
     case 'seatJust':
+      if (act.placeId != null && floor.picked != null)
+        return seating(floor, {
+          guestId: floor.picked,
+          placeId: act.placeId,
+          chair: null,
+          alone: true,
+        });
+
       return floor.short == null
         ? floor
         : seating(floor, { ...floor.short.placement, alone: true });
@@ -335,10 +355,16 @@ export function acted(floor: Floor, act: Act): Floor {
       return floor.picked == null
         ? floor
         : { ...floor, said: null, swap: { first: act.otherId, second: floor.picked } };
-    case 'swap':
-      return floor.swap == null
-        ? floor
-        : sends(floor, { kind: 'swap', guestId: floor.swap.first, otherId: floor.swap.second });
+    case 'swap': {
+      const { swap, plan } = floor;
+      if (swap == null || plan == null) return floor;
+
+      return sends(floor, {
+        kind: 'swap',
+        ...swap,
+        from: [swap.first, swap.second].map((id) => guestOf(plan, id)?.seat ?? null),
+      });
+    }
     case 'keep':
       return { ...floor, swap: null };
     case 'undo':
@@ -436,8 +462,13 @@ function served(
         return addTable(plan, save.shape, { id: newId, named, mustFit: true });
       case 'seat':
         return seatGuest(plan, save.placement);
-      case 'swap':
-        return swapGuests(plan, save.guestId, save.otherId);
+      case 'swap': {
+        const now = [save.first, save.second].map((id) => guestOf(plan, id)?.seat ?? null);
+
+        return now.every((chair, index) => samePlace(chair, save.from[index] ?? null))
+          ? swapGuests(plan, save.second, save.first)
+          : { kind: 'taken', nowAt: now[1] ?? null };
+      }
       case 'unseat':
         return unseatGuest(plan, save.guestId);
       case 'undo':
@@ -520,7 +551,7 @@ function landed(floor: Floor, { save }: Sent, answer: Answer, first = true): Flo
     case 'swap':
       return {
         ...settledIn,
-        said: { kind: 'swapped', first: save.guestId, second: save.otherId, moves },
+        said: { kind: 'swapped', first: save.first, second: save.second, moves },
       };
     case 'unseat':
       return { ...settledIn, marks: [], said: { kind: 'unseated', guestId: save.guestId, moves } };
@@ -536,7 +567,7 @@ function refused(floor: Floor, save: Save, answer: Exclude<Answer, { kind: 'done
     return { ...floor, sheet: { ...floor.sheet, failed: null, noFit: answer.kind === 'noFit' } };
   if (save.kind === 'undo') return { ...floor, said: { kind: 'undoRefused' } };
   if (answer.kind === 'inUse') return { ...floor, said: answer };
-  if (save.kind === 'swap') return raced({ ...floor, swap: null }, save.otherId);
+  if (save.kind === 'swap') return raced({ ...floor, swap: null }, save.second);
   if (save.kind !== 'seat') return { ...floor, said: { kind: 'notSaved' } };
   const { placement } = save;
   if (answer.kind === 'short') {

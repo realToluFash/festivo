@@ -21,6 +21,7 @@ import {
   scrollForPick,
   seatGuest,
   seatsNeeded,
+  trayOf,
   swapGuests,
   undoMoves,
   unseatGuest,
@@ -32,6 +33,7 @@ import {
   NEEDS_LEAD,
   SAVED_NEEDS,
   TOP,
+  GROUP_ORDER,
   WEDDING,
   companionId,
   crowd,
@@ -432,5 +434,22 @@ describe('the room’s size', () => {
     expect(ok(resizeRoom(WEDDING, { ...smaller, widthCm: 3000, lengthCm: 1800 })).plan.guests).toBe(
       WEDDING.guests,
     );
+  });
+});
+
+describe('the tray’s groups', () => {
+  const filter = { unsure: false, search: '', groups: ['Work'] };
+
+  it('narrow to those chosen', () => {
+    const tray = trayOf(WEDDING, filter, GROUP_ORDER);
+    expect(tray).toMatchObject({ coming: 40, undecided: 31, listed: 40, chosen: ['Work'] });
+    expect(tray.parties.every(({ lead }) => lead.groupName === 'Work')).toBe(true);
+  });
+
+  it('stop narrowing once the last of a group has a seat', () => {
+    const guests = WEDDING.guests.filter((guest) => guest.groupName !== 'Work');
+    const tray = trayOf({ ...WEDDING, guests }, filter, GROUP_ORDER);
+    expect(tray.chosen).toEqual([]);
+    expect(tray.parties.length).toBeGreaterThan(0);
   });
 });

@@ -10,6 +10,7 @@ import {
 import {
   type FloorItem,
   type RoomSideReading,
+  type TrayFilter,
   type WaitingParty,
   chairStateOf,
   floorItems,
@@ -195,6 +196,49 @@ export function findGuests(plan: SeatingPlan, search: string, unsure: boolean): 
     waiting,
     waitingPeople: peopleInParties(waiting),
   };
+}
+
+export interface Tray {
+  coming: number;
+  undecided: number;
+  /** Everyone the switch lets in, before a group is chosen. */
+  listed: number;
+  groups: GroupCount[];
+  chosen: string[];
+  parties: WaitingParty[];
+}
+
+/** A group with nobody left in it stops counting as chosen, or the tray would be empty and not say why. */
+export function trayOf(plan: SeatingPlan, filter: TrayFilter, order: readonly string[]): Tray {
+  const { parties, coming, undecided } = withoutSeat(plan.guests);
+  const listed = shownParties(parties, { ...filter, search: '', groups: [] });
+  const groups = groupCounts(listed, order);
+  const chosen = filter.groups.filter((key) => groups.some(({ group }) => (group ?? '') === key));
+
+  return {
+    coming,
+    undecided,
+    listed: peopleInParties(listed),
+    groups,
+    chosen,
+    parties: shownParties(listed, { ...filter, search: '', groups: chosen }),
+  };
+}
+
+export function isListed(
+  plan: SeatingPlan,
+  filter: TrayFilter,
+  order: readonly string[],
+  guestId: string,
+): boolean {
+  const found = findGuests(plan, filter.search, filter.unsure);
+  const seated = guestOf(plan, guestId)?.seat != null;
+  if (found == null)
+    return seated || trayOf(plan, filter, order).parties.some(({ lead }) => lead.id === guestId);
+
+  return seated
+    ? found.seated.some(({ id }) => id === guestId)
+    : found.waiting.some(({ lead }) => lead.id === guestId);
 }
 
 export function firstWithRoom(rows: readonly ListRow[], party: WaitingParty): ListRow | null {

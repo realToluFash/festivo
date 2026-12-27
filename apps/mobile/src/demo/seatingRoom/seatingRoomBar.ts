@@ -2,7 +2,6 @@ import type { SeatingChair, SeatingMove, SeatingPlan } from '@soirely/api-client
 import { guestOf, pickedParty, seatingName } from '@soirely/domain';
 
 import { listRows } from '../../kit/seatingList.ts';
-import { placeName } from '../../kit/seatingWords.ts';
 import type { Floor, Said } from './seatingRoomFlow.ts';
 import { lastFreeChair } from './seatingRoomRules.ts';
 import { COLLEAGUE } from './seatingRoomSample.ts';
@@ -10,6 +9,7 @@ import {
   type Speech,
   chairList,
   chairPlace,
+  placeCalled,
   promptFor,
   retryLabel,
   story,
@@ -31,12 +31,6 @@ function nameOf({ t }: Speech, plan: SeatingPlan, guestId: string): string {
   return guest == null ? '' : seatingName(t, guest);
 }
 
-function placeWords({ t }: Speech, plan: SeatingPlan, id: string): string {
-  const row = listRows(plan).find((one) => one.id === id);
-
-  return row == null ? '' : placeName(t, row);
-}
-
 function seatedWords(
   speech: Speech,
   plan: SeatingPlan,
@@ -54,7 +48,7 @@ function seatedWords(
   return story(t, apart ? 'seatedApart' : 'seatedTogether', {
     name,
     count: moves.length - 1,
-    table: placeWords(speech, plan, chairs[0].id),
+    table: placeCalled(speech.t, plan, chairs[0].id),
     seats: chairList(
       language,
       chairs.map(({ seat }) => seat),
@@ -89,7 +83,7 @@ export function saidWords(speech: Speech, plan: SeatingPlan, said: Said): string
     case 'unseated':
       return t('seating.unseatedOne', { name: nameOf(speech, plan, said.guestId) });
     case 'added':
-      return t('seating.addedNearest', { name: placeWords(speech, plan, said.tableId) });
+      return t('seating.addedNearest', { name: placeCalled(speech.t, plan, said.tableId) });
     case 'startedFirst':
       return story(t, 'startedFirst', { name: COLLEAGUE });
     case 'race': {
@@ -101,7 +95,7 @@ export function saidWords(speech: Speech, plan: SeatingPlan, said: Said): string
         : t('seating.raceSeated', { name, place: at(guest.seat) });
     }
     case 'full':
-      return t('seating.tableFull', { table: placeWords(speech, plan, said.placeId) });
+      return t('seating.tableFull', { table: placeCalled(speech.t, plan, said.placeId) });
     case 'inUse':
       return t('seating.spaceTaken', { name: nameOf(speech, plan, said.guestId) });
     case 'seatedElsewhere':
@@ -137,7 +131,7 @@ export function barOf(speech: Speech, floor: Floor): Bar | null {
     const row = listRows(plan).find((one) => one.id === placeId);
     const place =
       row == null || seat == null
-        ? placeWords(speech, plan, placeId)
+        ? placeCalled(speech.t, plan, placeId)
         : chairPlace(t, plan, { kind: row.item.kind, id: placeId, seat });
     const others = alone ? 0 : (party?.companions.length ?? 0);
 

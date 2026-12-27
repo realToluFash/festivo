@@ -1,9 +1,15 @@
-import type { MeasurementSystem, SeatingChair, SeatingPlan } from '@soirely/api-client';
+import type {
+  MeasurementSystem,
+  RoomFeature,
+  SeatingChair,
+  SeatingPlan,
+} from '@soirely/api-client';
 import {
   type WaitingParty,
   followNumberLocales,
   followPluralLocales,
   followValueStops,
+  formatTimeOfDay,
   listFormat,
   seatingName,
 } from '@soirely/domain';
@@ -15,7 +21,7 @@ import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { fieldText, metricUnit } from '../../kit/seatingArrange.ts';
 import { listRows } from '../../kit/seatingList.ts';
-import { placeName, sideWords } from '../../kit/seatingWords.ts';
+import { placeName, sectionWords, sideWords } from '../../kit/seatingWords.ts';
 import type { Preset, SavedNeed } from './seatingRoomRules.ts';
 
 export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
@@ -68,12 +74,44 @@ const SETTLED = {
   banquetHall: 'Banquet hall',
 } as const;
 
-/** The API's own name for a new table. */
-const TABLE_NAME: Record<Language, string> = {
-  en: 'Table {n}',
-  es: 'Mesa {n}',
-  fr: 'Table {n}',
-  pt: 'Mesa {n}',
+/** Settled in all four already: the API names a new table, and the website a landmark. */
+const ELSEWHERE: Record<Language, { table: string } & Record<RoomFeature['kind'], string>> = {
+  en: {
+    table: 'Table {n}',
+    stage: 'Stage',
+    dance_floor: 'Dance floor',
+    bar: 'Bar',
+    exit: 'Exit',
+    pillar: 'Pillar',
+    area: 'Area',
+  },
+  es: {
+    table: 'Mesa {n}',
+    stage: 'Escenario',
+    dance_floor: 'Pista de baile',
+    bar: 'Barra',
+    exit: 'Salida',
+    pillar: 'Columna',
+    area: 'Área',
+  },
+  fr: {
+    table: 'Table {n}',
+    stage: 'Scène',
+    dance_floor: 'Piste de danse',
+    bar: 'Bar',
+    exit: 'Sortie',
+    pillar: 'Pilier',
+    area: 'Espace',
+  },
+  pt: {
+    table: 'Mesa {n}',
+    stage: 'Palco',
+    dance_floor: 'Pista de dança',
+    bar: 'Bar',
+    exit: 'Saída',
+    pillar: 'Pilar',
+    area: 'Espaço',
+  },
 };
 
 /** The boards' English, which the linguist has still to settle. */
@@ -83,6 +121,7 @@ const UNSETTLED = {
   startedFirst: '{{name}} already started a plan. You are in it now.',
   heldCount: '{{count, number}} held',
   unusableCount: '{{count, number}} unusable',
+  roomNameHint: 'Main hall',
 } as const;
 
 const ENGLISH = { ...SETTLED, ...UNSETTLED };
@@ -138,8 +177,25 @@ export function speechIn(language: Language): Speech {
   return speech;
 }
 
+const CLOCK_IN: Record<Language, string> = { en: 'en-GB', es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' };
+const SEEN_AT = '2026-10-14T14:02:00Z';
+
+export function lastSeen({ t, language }: Speech): string {
+  return t('offline.asOf', { time: formatTimeOfDay(SEEN_AT, CLOCK_IN[language], 'UTC') });
+}
+
 export function tableNamed(language: Language): (n: number) => string {
-  return (n) => TABLE_NAME[language].replace('{n}', String(n));
+  return (n) => ELSEWHERE[language].table.replace('{n}', String(n));
+}
+
+export function landmarkName(language: Language, { kind, name }: RoomFeature): string {
+  return name ?? ELSEWHERE[language][kind];
+}
+
+export function placeCalled(t: Say, plan: SeatingPlan, id: string): string {
+  const row = listRows(plan).find((one) => one.id === id);
+
+  return row == null ? '' : placeName(t, row);
 }
 
 export function chairPlace(t: Say, plan: SeatingPlan, chair: SeatingChair): string {
@@ -148,6 +204,25 @@ export function chairPlace(t: Say, plan: SeatingPlan, chair: SeatingChair): stri
   const table = placeName(t, row);
 
   return row.item.kind === 'seat' ? table : t('seating.tableSeat', { table, seat: chair.seat });
+}
+
+export function sectionOf(t: Say, plan: SeatingPlan, placeId: string): string {
+  const row = listRows(plan).find((one) => one.id === placeId);
+
+  return row == null ? '' : sectionWords(t, plan, row);
+}
+
+export function shortLine(
+  t: Say,
+  table: string,
+  free: number,
+  name: string,
+  party: number,
+): string {
+  return t('seating.listShortLine', {
+    short: t('seating.tableShort', { table, count: free }),
+    party: t('seating.tableShortParty', { name, party }),
+  });
 }
 
 export function promptFor(t: Say, party: WaitingParty): string {

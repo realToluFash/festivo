@@ -112,9 +112,32 @@ describe('an empty chair first', () => {
     expect(asked.short).toMatchObject({ free: 1, party: 2 });
     expect(countsOf(planOf(asked)).withoutSeat).toBe(39);
     expect(played(asked, { act: 'cancel' })).toMatchObject({ short: null, chair: null });
-    const just = played(asked, { act: 'seatJust' });
+    const just = played(asked, { act: 'seatJust', placeId: null });
     expect(seatOf(planOf(just), 'Adebayo Ogunlesi')).toBe(`${table(3)} 10`);
     expect(countsOf(planOf(just)).withoutSeat).toBe(38);
+  });
+});
+
+describe('a pick and what the list shows', () => {
+  const search = (typed: string): Act => ({ act: 'filter', filter: { search: typed } });
+
+  it('stays while the guest is still listed, and goes when a search or a group leaves them out', () => {
+    const picked = played(floorOf(WEDDING), search('Amaka'), { act: 'pick', guestId: amaka });
+    expect(played(picked, search('')).picked).toBe(amaka);
+    expect(played(picked, search('Adebayo'))).toMatchObject({ picked: null, said: null });
+    expect(
+      played(picked, search(''), { act: 'filter', filter: { groups: ['Work'] } }).picked,
+    ).toBeNull();
+  });
+
+  it('goes with the switch that brought them in', () => {
+    const { floor } = startOf('needs', 'en');
+    expect(played(floor, { act: 'filter', filter: { unsure: false } }).picked).toBeNull();
+  });
+
+  it('keeps the chair that was chosen first', () => {
+    const { floor } = startOf('chair-picked', 'en');
+    expect(played(floor, search('Marta')).chair).toMatchObject({ seat: 9 });
   });
 });
 
@@ -215,4 +238,31 @@ it('puts a chair out of use, and refuses one somebody is in', () => {
   expect(countsOf(planOf(out)).free).toBe(free - 1);
   expect(countsOf(planOf(played(out, { act: 'mark', seat: 9 }))).free).toBe(free);
   expect(played(seats, { act: 'mark', seat: 4 }).said).toEqual({ kind: 'inUse', guestId: marta });
+});
+
+describe('a swap', () => {
+  const picking = played(
+    floorOf(WEDDING),
+    { act: 'tray', open: true },
+    { act: 'pick', guestId: amaka },
+    { act: 'seats', placeId: table(3) },
+    { act: 'askSwap', otherId: marta },
+  );
+
+  it('gives a guest without a seat the chair, and the other one goes without', () => {
+    const { plan, said, picked } = played(picking, { act: 'swap' });
+    expect(seatOf(plan!, 'Amaka Eze')).toBe(`${table(3)} 4`);
+    expect(seatOf(plan!, 'Marta Silva')).toBeNull();
+    expect(said).toMatchObject({ kind: 'swapped', first: marta, second: amaka });
+    expect(picked).toBeNull();
+  });
+
+  it('moves nobody when either chair changed meanwhile, and keeps the pick', () => {
+    const moved = elsewhere(picking, (plan) => seat(plan, 'Marta Silva', table(5), 9));
+    const { plan, said, picked } = played(moved, { act: 'swap' });
+    expect(seatOf(plan!, 'Marta Silva')).toBe(`${table(5)} 9`);
+    expect(seatOf(plan!, 'Amaka Eze')).toBeNull();
+    expect(said).toEqual({ kind: 'race', guestId: amaka });
+    expect(picked).toBe(amaka);
+  });
 });
