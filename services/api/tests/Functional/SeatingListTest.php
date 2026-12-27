@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Domain\Organisation\AuditLog\AuditEntryView;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Seating\Controller\SeatingListController;
 use App\Domain\Seating\GuestSeater;
 use App\Domain\Seating\PastedList\ListSavePruner;
 use App\Domain\User\UserRegistrar;
@@ -127,6 +128,27 @@ final class SeatingListTest extends ApiTestCase
     }
 
     #[Test]
+    public function undoKeepsEveryoneDownAChainOfBlockedChairs(): void
+    {
+        [$four, $five, $six, $seven] = [$this->addTable(1), $this->addTable(1), $this->addTable(1), $this->addTable(4)];
+        [$ada, $tunde, $kemi] = [$this->guest('Ada Obi'), $this->guest('Tunde Bello'), $this->guest('Kemi Ade')];
+        $this->seat($ada, $four);
+        $this->seat($tunde, $five);
+        $this->seat($kemi, $six);
+        $moves = $this->seatList([$seven => [$kemi], $six => [$tunde], $five => [$ada]])['moves'];
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->seat($this->guest('Late Comer'), $four);
+
+        $answer = $this->undo($moves);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($answer));
+        self::assertSame([$kemi, $tunde, $ada], $answer['stayed']);
+        self::assertSame([[1, $ada]], $this->seatedAt($five));
+        self::assertSame([[1, $tunde]], $this->seatedAt($six));
+        self::assertSame([[1, $kemi]], $this->seatedAt($seven));
+    }
+
+    #[Test]
     public function undoNamesWhoeversSeatChangedSinceAndPassesOverAGuestOffTheList(): void
     {
         [$four, $five] = [$this->addTable(4), $this->addTable(4)];
@@ -236,6 +258,19 @@ final class SeatingListTest extends ApiTestCase
         $this->sent([$one], null);
         self::assertSame(400, $this->statusCode());
         self::assertSame([], $this->seatedAt($four));
+    }
+
+    #[Test]
+    public function aListOfMorePeopleThanTheMostIsRefused(): void
+    {
+        $people = Vec\map(Vec\range(0, SeatingListController::MOST_PEOPLE), static fn (int $one): array => ['guestId' => 'guest-' . $one, 'at' => null]);
+
+        $answer = $this->sent([['tableId' => Uuid::v7()->toRfc4122(), 'name' => 'Table 4', 'people' => $people]], 'one');
+
+        self::assertSame(422, $this->statusCode());
+        $violations = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($answer['violations'] ?? null);
+        $words = self::service(TranslatorInterface::class)->trans('validation.seating_list_too_many', ['{most}' => SeatingListController::MOST_PEOPLE], 'messages', 'en');
+        self::assertSame(['tables', $words], [$violations[0]['propertyPath'] ?? null, $violations[0]['message'] ?? null]);
     }
 
     #[Test]

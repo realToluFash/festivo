@@ -142,7 +142,7 @@ final readonly class GuestSeater
             $taken = $this->takenBesides($plan, ...Vec\map($moves, static fn (array $move): Guest => $move['guest']));
 
             foreach ($moves as $move) {
-                if (!self::isStillThere($move, $now[$move['guest']->getId()->toRfc4122()] ?? null) || !self::mayGoBack($move, ...$taken)) {
+                if (!self::isStillThere($move, $now[$move['guest']->getId()->toRfc4122()] ?? null) || !self::mayGoBack($move, $taken)) {
                     throw new ApiException(ErrorCode::SeatingUndoStale, 'seating.undo_stale');
                 }
             }
@@ -236,17 +236,9 @@ final readonly class GuestSeater
             $taken = $this->takenBesides($plan, ...Vec\map($back, static fn (array $move): Guest => $move['guest']));
             $gone = Dict\from_entries(Vec\map($placeGone, static fn (Guest $one): array => [$one->getId()->toRfc4122(), true]));
 
-            do {
-                [$back, $stuck] = Vec\partition($back, static fn (array $move): bool => !Iter\contains_key($gone, $move['guest']->getId()->toRfc4122()) && self::mayGoBack($move, ...$taken));
-
-                foreach ($stuck as $move) {
-                    $stayed[] = $move['guest'];
-
-                    if (null !== $move['to']) {
-                        $taken[] = self::keyOf($move['to']);
-                    }
-                }
-            } while ([] !== $stuck);
+            $stays = self::stayingOf($back, $taken, $gone);
+            [$staying, $back] = Vec\partition($back, static fn (array $move): bool => Iter\contains_key($stays, $move['guest']->getId()->toRfc4122()));
+            $stayed = Vec\map($staying, static fn (array $move): Guest => $move['guest']);
 
             return new Moved(Vec\map($back, static fn (array $move): array => ['guest' => $move['guest'], 'from' => $move['to'], 'to' => $move['from']]), false);
         });
@@ -542,21 +534,61 @@ final readonly class GuestSeater
         return ChairRun::find($place, $free, $count) ?? Vec\take($free, Type\uint()->coerce($count));
     }
 
-    /** @return list<string> the keys of the chairs anyone but `$leaving` is in */
+    /** @return array<string, true> by the key of each chair anyone but `$leaving` is in */
     private function takenBesides(SeatingPlan $plan, Guest ...$leaving): array
     {
         $gone = Dict\from_entries(Vec\map($leaving, static fn (Guest $one): array => [$one->getId()->toRfc4122(), true]));
         $others = Vec\filter($this->seatAssignmentRepository->findInPlan($plan), static fn (SeatAssignment $at): bool => !Iter\contains_key($gone, $at->getGuest()->getId()->toRfc4122()));
 
-        return Vec\map($others, static fn (SeatAssignment $at): string => $at->getPlaceId()->toRfc4122() . '#' . $at->getSeat());
+        return Dict\from_entries(Vec\map($others, static fn (SeatAssignment $at): array => [$at->getPlaceId()->toRfc4122() . '#' . $at->getSeat(), true]));
     }
 
-    /** @param Move $move */
-    private static function mayGoBack(array $move, string ...$taken): bool
+    /**
+     * @param list<Move>          $back
+     * @param array<string, true> $taken by chair key
+     * @param array<string, true> $gone  by guest, those whose old place is no longer on the plan
+     *
+     * @return array<string, true> by guest, those who cannot go back and whoever they block in turn
+     */
+    private static function stayingOf(array $back, array $taken, array $gone): array
+    {
+        $dueIn = [];
+
+        foreach ($back as $move) {
+            if (null !== $move['from']) {
+                $dueIn[self::keyOf($move['from'])][] = $move;
+            }
+        }
+
+        $stays = [];
+        $stuck = Vec\filter($back, static fn (array $move): bool => Iter\contains_key($gone, $move['guest']->getId()->toRfc4122()) || !self::mayGoBack($move, $taken));
+
+        while ([] !== $stuck) {
+            $blocked = [];
+
+            foreach ($stuck as $move) {
+                $stays[$move['guest']->getId()->toRfc4122()] = true;
+
+                foreach (null === $move['to'] ? [] : $dueIn[self::keyOf($move['to'])] ?? [] as $next) {
+                    $blocked[] = $next;
+                }
+            }
+
+            $stuck = Vec\filter($blocked, static fn (array $move): bool => !Iter\contains_key($stays, $move['guest']->getId()->toRfc4122()));
+        }
+
+        return $stays;
+    }
+
+    /**
+     * @param Move                $move
+     * @param array<string, true> $taken by chair key
+     */
+    private static function mayGoBack(array $move, array $taken): bool
     {
         $back = $move['from'];
 
-        return null === $back || (!Iter\contains($taken, self::keyOf($back)) && self::mayBeSeated($move['guest']) && Iter\contains(self::usableChairs($back['place']), $back['seat']));
+        return null === $back || (!Iter\contains_key($taken, self::keyOf($back)) && self::mayBeSeated($move['guest']) && Iter\contains(self::usableChairs($back['place']), $back['seat']));
     }
 
     /** @return Chair */
