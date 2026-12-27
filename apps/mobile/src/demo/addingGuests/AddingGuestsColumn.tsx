@@ -10,7 +10,8 @@ import {
 
 import { tokens } from '../../theme/tokens.ts';
 import { hiddenBehind } from '../layerHooks.ts';
-import { Mark, PillWords, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { Mark, PillWords, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { WholeLine } from '../WholeLine.tsx';
 import { useSheetRoom } from './AddingGuestsLayer.tsx';
 import { inOneColumn } from './addingGuestsRules.ts';
 import { story } from './addingGuestsWords.ts';
@@ -36,6 +37,9 @@ export function useReviewColumn(bar: ReactNode, foot: ReactNode) {
   };
 }
 
+/** The gap after the chevron and both paddings. */
+const NEXT_ENDS = 46;
+
 export function NextButton({
   onPress,
   style,
@@ -47,19 +51,33 @@ export function NextButton({
 }) {
   const { t } = useSpeech();
   const chevron = useMarkSize(18);
+  const stacked = useStacked();
+  const [wide, setWide] = useState(0);
 
   return (
     <Pressable
       onPress={onPress}
+      onLayout={(event) => setWide(event.nativeEvent.layout.width)}
       style={({ pressed }) => [styles.next, style, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={story(t, 'nextSaid')}
       testID={testID}
     >
       <Mark name="down" size={chevron} ink={tokens.colorAccent} weight={2.4} />
-      <PillWords size={16} line={1.25} weight="semibold" ink={tokens.colorAccent}>
-        {story(t, 'next')}
-      </PillWords>
+      {stacked ? (
+        <WholeLine
+          {...{ size: 16, line: 1.25, weight: 'semibold', ink: tokens.colorAccent }}
+          accessible={false}
+          room={Math.max(0, wide - chevron - NEXT_ENDS)}
+          style={styles.nextWords}
+        >
+          {story(t, 'next')}
+        </WholeLine>
+      ) : (
+        <PillWords size={16} line={1.25} weight="semibold" ink={tokens.colorAccent}>
+          {story(t, 'next')}
+        </PillWords>
+      )}
     </Pressable>
   );
 }
@@ -67,6 +85,7 @@ export function NextButton({
 const styles = StyleSheet.create({
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   pressed: { opacity: tokens.opacityPressed },
+  nextWords: { flexShrink: 1 },
   next: {
     minHeight: 44,
     flexDirection: 'row',

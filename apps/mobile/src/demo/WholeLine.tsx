@@ -23,6 +23,7 @@ export function WholeLine({
   line = 1.3,
   centred = false,
   accessible = true,
+  room: given,
   style,
   ref,
   children,
@@ -35,6 +36,8 @@ export function WholeLine({
   line?: number;
   centred?: boolean;
   accessible?: boolean;
+  /** The width it has, where its own box is only as wide as its words. */
+  room?: number;
   style?: StyleProp<ViewStyle>;
   ref?: Ref<TextHandle>;
   children: string;
@@ -58,8 +61,7 @@ export function WholeLine({
           {...(ref == null ? {} : { ref })}
           size={least}
           start={start}
-          room={room}
-          titleStart
+          room={given ?? room}
           line={line}
           weight={weight}
           accessible={accessible}
