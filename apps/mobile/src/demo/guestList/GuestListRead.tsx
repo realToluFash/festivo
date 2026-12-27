@@ -70,7 +70,10 @@ function Loading({ phone }: { phone: boolean }) {
         <Shape width={phone ? '78%' : 380} height={14} />
         <Shape width={phone ? '100%' : 462} height={8} />
       </View>
-      <View style={[styles.shape, styles.field]} />
+      <View style={phone ? styles.controls : styles.controlsAcross}>
+        <View style={[styles.shape, styles.field, !phone && styles.fieldAcross]} />
+        <View style={[styles.shape, styles.pill]} />
+      </View>
       <View style={styles.card}>
         {!phone && <View style={styles.names} />}
         {ROWS.map((width, at) => (
@@ -177,12 +180,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     columnGap: tokens.spaceMd,
   },
-  refreshingLine: { flexDirection: 'row', marginTop: tokens.spaceXxs },
+  refreshingLine: { flexDirection: 'row', marginVertical: tokens.spaceXs },
   page: { flex: 1, minWidth: 0 },
   content: { paddingTop: tokens.spaceSm },
-  shape: { backgroundColor: tokens.colorNeutralFill },
+  shape: { backgroundColor: BOARD.colorHairline },
   totals: { gap: tokens.spaceSm, marginTop: tokens.spaceXs },
-  field: { height: 48, marginTop: tokens.spaceXl, borderRadius: 14 },
+  controls: { gap: tokens.spaceSm, marginTop: tokens.spaceXl },
+  controlsAcross: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+    marginTop: tokens.spaceXl,
+  },
+  field: { height: 48, borderRadius: 14 },
+  fieldAcross: { flex: 1 },
+  pill: { width: 124, height: 44, borderRadius: 22 },
   card: {
     marginTop: tokens.spaceXl,
     borderWidth: 1,
