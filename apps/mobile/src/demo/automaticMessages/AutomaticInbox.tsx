@@ -4,7 +4,7 @@ import { invitationReach } from '../writeToGuests/writeRules.ts';
 import { MISSED_INVITATION, TITLE } from '../writeToGuests/writeSample.ts';
 import { COMING, GOES_AT } from '../writeToGuests/writeStates.ts';
 import { rowTo } from '../writeToGuests/writeLines.ts';
-import { Listed, Row, Section } from '../writeToGuests/WriteList.tsx';
+import { Listed, Row, Section, useUnbroken } from '../writeToGuests/WriteList.tsx';
 import { type Gone, type Inbox, peopleOf } from './automaticInbox.ts';
 import { nameOf, reachWords } from './automaticLines.ts';
 import type { Setup } from './automaticRules.ts';
@@ -35,6 +35,7 @@ export function LaterInbox({
 }) {
   const speech = useWords();
   const { t } = speech;
+  const unbroken = useUnbroken();
   const { morning, scheduled, done } = inbox;
   const shuttle = {
     disc: 'group' as const,
@@ -46,7 +47,9 @@ export function LaterInbox({
   const coming = rowTo(t, COMING, []).shown;
   const rowOf = (gone: Gone) => {
     if (gone.kind === 'shuttle')
-      return <Row {...shuttle} line={`${coming} · ${t('eventMessages.reached', SHUTTLE)}`} />;
+      return (
+        <Row {...shuttle} line={`${coming} · ${unbroken(t('eventMessages.reached', SHUTTLE))}`} />
+      );
     const { message, reach, by } = gone;
     const title = t('eventMessages.automatic.sentTitle', { name: nameOf(t, message) });
     const channels = listFormat(speech.locale, { style: 'long', type: 'conjunction' }).format(
@@ -58,7 +61,7 @@ export function LaterInbox({
         disc="clock"
         title={title}
         when={short(speech, reach.day, 'weekday')}
-        line={`${channels} · ${reachWords(t, reach)}`}
+        line={`${channels} · ${unbroken(reachWords(t, reach))}`}
         onPress={() => onElse(title)}
         testID={`demo.automatic.inbox.${message}.${reach.day}`}
       />
@@ -77,7 +80,7 @@ export function LaterInbox({
           disc="group"
           title={invitation}
           when={short(speech, INVITED, 'day')}
-          line={`${t('eventMessages.toAll')} · ${t('eventMessages.reached', invitationReach(peopleOf(setup), MISSED_INVITATION))}`}
+          line={`${t('eventMessages.toAll')} · ${unbroken(t('eventMessages.reached', invitationReach(peopleOf(setup), MISSED_INVITATION)))}`}
           onPress={() => onElse(invitation)}
           testID="demo.automatic.inbox.invitation"
         />

@@ -32,6 +32,8 @@ const window = vi.hoisted(() => ({
   layout: 'portrait',
   scrolls: {} as Record<string, ScrollProps>,
   scrolledTo: [] as number[],
+  toEnd: 0,
+  stacked: true,
   holds: 0,
   form: { top: 0, high: 0, fieldTop: 0 },
 }));
@@ -55,7 +57,9 @@ const { Drawn, Scroller } = vi.hoisted(() => {
       window.scrolls[props.testID] = props;
     });
     useImperativeHandle(ref, () => ({
-      scrollToEnd: () => undefined,
+      scrollToEnd: () => {
+        window.toEnd += 1;
+      },
       scrollTo: ({ y }: { y: number }) => window.scrolledTo.push(y),
       measureInWindow: (told: (x: number, y: number, wide: number, high: number) => void) =>
         told(0, 100, 380, 400),
@@ -132,6 +136,7 @@ vi.mock('../../components/messages/ToPanels.tsx', () => ({
     onName: (name: string) => void;
     onSave: () => void;
     onCancel: () => void;
+    errorAttempt: unknown;
   }) => (
     <>
       <input
@@ -140,7 +145,9 @@ vi.mock('../../components/messages/ToPanels.tsx', () => ({
         value={props.name}
         onChange={(event) => props.onName(event.target.value)}
       />
-      <p data-testid="wrong">{props.wrong}</p>
+      <p data-testid="wrong" data-attempt={String(props.errorAttempt)}>
+        {props.wrong}
+      </p>
       <button data-testid="save" onClick={props.onSave} />
       <button data-testid="cancel" onClick={props.onCancel} />
     </>
@@ -157,7 +164,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   Dots: () => null,
   Words: Drawn,
   useMarkSize: (size: number) => size,
-  useStacked: () => true,
+  useStacked: () => window.stacked,
 }));
 vi.mock('./WriteChoose.tsx', () => ({ ChooseGuests: () => null }));
 vi.mock('./WriteParts.tsx', () => ({
@@ -229,9 +236,7 @@ const laidOut = (room: number, content: number) =>
 const scrolledBy = (y: number) =>
   act(() => {
     body().onTouchStart();
-    body().onScroll({
-      nativeEvent: { contentOffset: { y }, layoutMeasurement: { height: 600 } },
-    });
+    body().onScroll({ nativeEvent: { contentOffset: { y }, layoutMeasurement: { height: 600 } } });
   });
 const type = (words: string) =>
   act(() => {
@@ -258,6 +263,7 @@ beforeEach(() => {
   window.layout = 'portrait';
   openNames = 0;
   window.holds = 0;
+  window.stacked = true;
   window.form = { top: 0, high: 0, fieldTop: 0 };
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -320,6 +326,18 @@ describe('naming an audience at the largest text', () => {
     expect([window.scrolledTo.length, window.holds]).toEqual([2, 2]);
   });
 
+  it('leaves the refused field there as its message makes the list longer', () => {
+    press(SAVE_THIS);
+    laidOut(600, 1400);
+    window.form = { top: 0, high: 500, fieldTop: 80 };
+    const before = window.toEnd;
+    press('save');
+    laidOut(600, 1600);
+
+    expect(before).toBeGreaterThan(0);
+    expect(window.toEnd).toBe(before);
+  });
+
   it('moves nothing as a name is refused where the field, its message and both buttons show', () => {
     press(SAVE_THIS);
     window.form = { top: 100, high: 380, fieldTop: 180 };
@@ -339,6 +357,23 @@ describe('naming an audience at the largest text', () => {
     expect(find<HTMLInputElement>('name')?.value).toBe('Family fr');
     expect(inList('save')).toBe(true);
     expect(inList('cancel')).toBe(true);
+  });
+});
+
+describe('naming an audience at ordinary text', () => {
+  it('has each refusal of the same name read out, and scrolls nothing', () => {
+    window.stacked = false;
+    draw();
+    press(SAVE_THIS);
+    const heard = [1, 2].map(() => {
+      press('save');
+
+      return find('wrong')?.dataset.attempt;
+    });
+
+    expect(inList('name')).toBe(false);
+    expect(new Set(heard).size).toBe(2);
+    expect(window.scrolledTo).toEqual([]);
   });
 });
 

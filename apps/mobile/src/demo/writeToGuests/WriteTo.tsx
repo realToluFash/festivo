@@ -727,18 +727,18 @@ function FilterFoot({
   const field = useRef<TextInputInstance>(null);
   const form = useRef<ViewInstance>(null);
   const [refusals, setRefusals] = useState(0);
-  const refused = useRef(onRefused);
+  const refused = useRef<typeof onRefused | null>(null);
   useEffect(() => {
-    refused.current = onRefused;
+    refused.current = column ? onRefused : null;
   });
   useEffect(() => {
     if (refusals > 0)
-      refused.current(field.current as unknown as ViewInstance | null, form.current);
+      refused.current?.(field.current as unknown as ViewInstance | null, form.current);
   }, [refusals]);
   const save = () => {
     const wrong = audienceNameProblem(flow.saved, name ?? '');
     if (wrong != null) {
-      if (column) setRefusals(refusals + 1);
+      setRefusals(refusals + 1);
       setOpen({
         ...open,
         problem: nameLine(wrong, name ?? '', flow.saved, t as unknown as TFunction),

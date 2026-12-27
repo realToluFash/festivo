@@ -3716,7 +3716,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
-    page: '190493 · App presentation uplift · Automatic messages (sc-190521) · phone',
+    page: '190493 · App presentation uplift · Automatic messages (sc-190521) · phone, tablet portrait and landscape',
     boards: AUTOMATIC_BOARDS.map(({ title, what, href }) => ({
       title,
       what,

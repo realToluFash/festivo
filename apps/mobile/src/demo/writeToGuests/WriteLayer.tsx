@@ -196,6 +196,7 @@ export function LayerBody({
         form?.measureInWindow((_left, formTop, _width, high) => {
           field?.measureInWindow((_at, y) => {
             if (formTop + high - y + REFUSED_CLEAR <= room) return;
+            toEnd.current = false;
             body.hold();
             scroll.current?.scrollTo({
               y: Math.max(0, body.offset.current + y - top - REFUSED_CLEAR),
