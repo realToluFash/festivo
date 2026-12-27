@@ -206,6 +206,6 @@ export function listStartOf(start: PageStart, plain: Start): Start {
     stage: start.phase === 'draft' ? 'draft' : 'planning',
     offlineAsOf: start.offlineAsOf,
     largerText: start.largerText,
-    opened: [],
+    opened: start.companion == null ? [] : [start.guest],
   };
 }
