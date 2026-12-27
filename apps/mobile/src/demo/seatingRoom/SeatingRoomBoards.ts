@@ -89,6 +89,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'A chair chosen first, not saved',
     'The answer was lost on its way; Try again seats the guest once',
   ],
+  'row-and-seat': [
+    'A row and a single seat',
+    'From a plan made on an iPad: in the picture, the search and the List',
+  ],
   'crowd-500': ['500 guests', '51 tables'],
   'crowd-1000': ['1,000 guests', '101 tables'],
 };

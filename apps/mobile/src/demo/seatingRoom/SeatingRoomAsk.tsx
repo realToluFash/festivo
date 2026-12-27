@@ -18,6 +18,7 @@ function Ask({
   line,
   go,
   busy,
+  saving,
   onGo,
   onKeep,
   testID,
@@ -26,6 +27,7 @@ function Ask({
   line: string;
   go: string;
   busy: boolean;
+  saving: boolean;
   onGo: () => void;
   onKeep: () => void;
   testID: string;
@@ -69,6 +71,7 @@ function Ask({
               kind="tint"
               most={TWICE}
               label={t('seating.cancel')}
+              busy={saving}
               onPress={onKeep}
               testID={`${testID}.keep`}
             />
@@ -85,6 +88,7 @@ export function SwapAsk({
   first,
   second,
   busy,
+  saving,
   onSwap,
   onKeep,
 }: {
@@ -92,6 +96,7 @@ export function SwapAsk({
   first: string;
   second: string;
   busy: boolean;
+  saving: boolean;
   onSwap: () => void;
   onKeep: () => void;
 }) {
@@ -119,6 +124,7 @@ export function SwapAsk({
       }
       go={t('seating.swap')}
       busy={busy}
+      saving={saving}
       onGo={onSwap}
       onKeep={onKeep}
       testID="demo.seatingRoom.swap"
@@ -131,12 +137,14 @@ export function ShortAsk({
   plan,
   short: { placement, free, party },
   busy,
+  saving,
   onJust,
   onKeep,
 }: {
   plan: SeatingPlan;
   short: Short;
   busy: boolean;
+  saving: boolean;
   onJust: () => void;
   onKeep: () => void;
 }) {
@@ -154,6 +162,7 @@ export function ShortAsk({
       line={t('seating.tableShortParty', { name, party })}
       go={t('seating.seatJust', { name })}
       busy={busy}
+      saving={saving}
       onGo={onJust}
       onKeep={onKeep}
       testID="demo.seatingRoom.short"

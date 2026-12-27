@@ -21,6 +21,7 @@ import {
   SAVED_NEEDS,
   SMALL_ROOM,
   WEDDING,
+  WITH_ROW_AND_SEAT,
   crowd,
   guestId,
   phonePlan,
@@ -387,6 +388,7 @@ const DRAWN = {
     () => played({ ...played(wedding(), seats(3), seatAGuest(9)), mishap: 'lost' }, pick(AMAKA)),
     'tabs',
   ],
+  'row-and-seat': [null, () => found(floorOf(WITH_ROW_AND_SEAT), 'Nnamdi')],
   'crowd-500': [null, () => floorOf(crowd(500))],
   'crowd-1000': [null, () => floorOf(crowd(1000))],
 } as const satisfies Readonly<

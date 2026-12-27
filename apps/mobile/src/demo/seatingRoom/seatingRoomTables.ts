@@ -8,18 +8,10 @@ import {
 } from '@soirely/api-client';
 import { type FloorItem, isRoundShape, nameKey } from '@soirely/domain';
 
-import {
-  COPY_OFFSET_CM,
-  type Device,
-  STARTS_AT,
-  type Spot,
-  nearestFree,
-  pulledIn,
-} from './seatingRoomFloor.ts';
+import { type Device, middleOf, nearestFree, nextInRows, pulledIn } from './seatingRoomFloor.ts';
 import {
   type Answer,
   type Refusal,
-  clearSeats,
   done,
   firstRun,
   settled,
@@ -34,63 +26,40 @@ export interface Adding {
   on: Device;
 }
 
-function laid(
+export function addTable(
   plan: SeatingPlan,
-  { id, named, mustFit }: Adding,
-  like: Omit<SeatingTable, 'id' | 'name' | 'version' | 'changedBy' | 'seated'>,
+  shape: TableShape,
+  { id, named, mustFit, on }: Adding,
 ): Answer {
   const names = new Set(plan.tables.map((table) => nameKey(table.name)));
   let n = 1;
   while (names.has(nameKey(named(n)))) n += 1;
-  const table = { ...like, id, name: named(n), version: 1, changedBy: null, seated: [] };
-  const item: FloorItem = { kind: 'table', one: table };
-  const from: Spot = [like.xCm, like.yCm];
-  const free = nearestFree(plan, item, from);
-  if (free == null && mustFit) return { kind: 'noFit' };
-  const [xCm, yCm] = free ?? pulledIn(plan, item, from);
-
-  return done(settled({ ...plan, tables: [...plan.tables, { ...table, xCm, yCm }] }), {
-    tableId: id,
-    atCentre: xCm === from[0] && yCm === from[1],
-  });
-}
-
-export function addTable(plan: SeatingPlan, shape: TableShape, adding: Adding): Answer {
-  const [xCm, yCm] = STARTS_AT[adding.on](plan);
-
-  return laid(plan, adding, {
+  const middle = middleOf(plan);
+  const table: SeatingTable = {
     ...TABLE_DEFAULTS[shape],
+    id,
+    name: named(n),
     shape,
     sectionId: null,
     endSeats: 0,
     rotation: 0,
-    xCm,
-    yCm,
+    xCm: middle[0],
+    yCm: middle[1],
     unusableSeats: [],
     wheelchairSpaces: [],
+    version: 1,
+    changedBy: null,
+    seated: [],
+  };
+  const item: FloorItem = { kind: 'table', one: table };
+  const free = on === 'phone' ? nextInRows(plan, item) : nearestFree(plan, item, middle);
+  if (free == null && mustFit) return { kind: 'noFit' };
+  const [xCm, yCm] = free ?? pulledIn(plan, item, middle);
+
+  return done(settled({ ...plan, tables: [...plan.tables, { ...table, xCm, yCm }] }), {
+    tableId: id,
+    atCentre: xCm === middle[0] && yCm === middle[1],
   });
-}
-
-export function duplicateTable(plan: SeatingPlan, tableId: string, adding: Adding): Answer {
-  const table = plan.tables.find((one) => one.id === tableId);
-  if (table == null) return { kind: 'gone' };
-  const { name: _name, seated: _seated, version: _version, changedBy: _by, ...like } = table;
-
-  return laid(plan, adding, {
-    ...like,
-    xCm: table.xCm + COPY_OFFSET_CM[0],
-    yCm: table.yCm + COPY_OFFSET_CM[1],
-  });
-}
-
-export function deleteTable(plan: SeatingPlan, tableId: string): Answer {
-  if (!plan.tables.some((table) => table.id === tableId)) return { kind: 'gone' };
-  const cleared = clearSeats(plan, tableId);
-
-  return done(
-    settled({ ...cleared.plan, tables: plan.tables.filter((table) => table.id !== tableId) }),
-    { moves: cleared.moves, tableId },
-  );
 }
 
 /** As the API's changeTable: a new shape starts from its own size, ends and turn, and fewer seats move whoever sat past the last one. */

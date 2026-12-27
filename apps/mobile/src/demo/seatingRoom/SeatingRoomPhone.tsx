@@ -208,14 +208,15 @@ function PlanPage({
   useEffect(() => {
     latest.current = { rows: list.rows, bringsTable };
   }, [list.rows, bringsTable]);
+  const chairChosen = chair != null;
   const pick = useCallback(
     (guestId: string | null) => {
       putKeysAway();
       act({ act: 'pick', guestId });
-      if (guestId != null)
+      if (guestId != null && !chairChosen)
         setTimeout(() => latest.current.bringsTable(guestId, latest.current.rows), PICK_SETTLES_MS);
     },
-    [act],
+    [act, chairChosen],
   );
   const opens = useCallback(
     (key: string, one: Act) => {

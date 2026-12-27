@@ -1,11 +1,15 @@
-import type { SingleSeat } from '@soirely/api-client';
+import type { SeatingPlan, SingleSeat } from '@soirely/api-client';
+import { floorItems, footprintOf, insideRoom, overlappingIds } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
-import { cutByWalls, featureBox, nearestFree } from './seatingRoomFloor.ts';
-import { type Answer, startedPlan } from './seatingRoomRules.ts';
-import { WEDDING, onIPad, onPhone, phonePlan } from './seatingRoomSample.ts';
-import { addTable, duplicateTable } from './seatingRoomTables.ts';
+import { listRows } from '../../kit/seatingList.ts';
+import { placeName } from '../../kit/seatingWords.ts';
+import { featureBox, nearestFree } from './seatingRoomFloor.ts';
+import { type Answer, PRESETS, startedPlan } from './seatingRoomRules.ts';
+import { FULL_ROOM, WEDDING, onIPad, onPhone, phonePlan } from './seatingRoomSample.ts';
+import { addTable } from './seatingRoomTables.ts';
 import { ok } from './seatingRoomTesting.ts';
+import { speechIn } from './seatingRoomWords.ts';
 
 const planOf = (answer: Answer) => ok(answer).plan;
 
@@ -39,43 +43,67 @@ describe('where the API’s own tests put things', () => {
     expect(beside(60, 30)).toBeNull();
   });
 
-  it('keeps a table and its copy thirty centimetres off a stage', () => {
+  it('keeps a table thirty centimetres off a stage', () => {
     const added = planOf(addTable(withStage, 'round', onIPad('a')));
     expect(added.tables[0]).toMatchObject({ xCm: 1200, yCm: 1220 });
-
-    const moved = { ...added, tables: [{ ...added.tables[0]!, xCm: 1200, yCm: 300 }] };
-    const copied = planOf(duplicateTable(moved, 'a', onPhone('b')));
-    expect(copied.tables[1]).toMatchObject({ xCm: 1530, yCm: 580 });
   });
 });
 
 describe('a table on a phone', () => {
-  it('lands in the room’s top left corner, then as near to it as there is room', () => {
-    expect(phonePlan(4).tables.map((one) => [one.xCm, one.yCm])).toEqual([
+  const at = ({ tables }: SeatingPlan) => tables.map((one) => [one.xCm, one.yCm]);
+
+  it('goes beside the last one, tightly if it must, before a new row starts below', () => {
+    expect(at(FULL_ROOM)).toEqual([
       [140, 140],
+      [420, 140],
       [140, 470],
-      [470, 140],
-      [470, 470],
+      [420, 470],
     ]);
   });
 
-  it('starts from the corner on a plan made elsewhere too', () => {
-    const made = planOf(addTable(phonePlan(0), 'round', onIPad('middle')));
-    const next = planOf(addTable(made, 'round', onPhone('corner')));
+  it.each(PRESETS)('is listed in the order it was added, until $key is full', (preset) => {
+    let plan = startedPlan('p', { roomName: null, ...preset }, []);
+    for (let n = 1; ; n += 1) {
+      const added = addTable(plan, 'round', onPhone(`t${n}`));
+      if (added.kind !== 'done') break;
+      plan = added.plan;
+    }
 
-    expect(next.tables.map((one) => [one.xCm, one.yCm])).toEqual([
+    expect(plan.tables.length).toBeGreaterThan(3);
+    expect(listRows(plan).map((row) => placeName(speechIn('en').t, row))).toEqual(
+      plan.tables.map((_, index) => `Table ${index + 1}`),
+    );
+  });
+
+  it('joins the row a plan made elsewhere has, goes below it, then takes what is free above', () => {
+    const made = planOf(addTable(phonePlan(0), 'round', onIPad('middle')));
+    const filled = Array.from({ length: 7 }).reduce<SeatingPlan>(
+      (plan, _, n) => planOf(addTable(plan, 'round', onPhone(`t${n}`))),
+      made,
+    );
+
+    expect(at(filled)).toEqual([
       [500, 750],
-      [140, 140],
+      [140, 750],
+      [830, 750],
+      [140, 1080],
+      [470, 1080],
+      [800, 1080],
+      [140, 1360],
+      [420, 1360],
     ]);
+  });
+
+  it('stays inside the room beside a shallower table', () => {
+    const plan = planOf(addTable(phonePlan(0), 'cocktail', onPhone('small')));
+    const next = planOf(addTable(plan, 'round', onPhone('large')));
+
+    expect(overlappingIds(next)).toEqual(new Set());
+    expect(floorItems(next).every((item) => insideRoom(footprintOf(item), next))).toBe(true);
   });
 });
 
-describe('walls and landmarks', () => {
-  it('cuts what a wall moving in would cross, and nothing for one moving out', () => {
-    expect(cutByWalls(WEDDING, { widthCm: 1000, lengthCm: 1500 })).toHaveLength(10);
-    expect(cutByWalls(WEDDING, { widthCm: 3000, lengthCm: 1800 })).toEqual([]);
-  });
-
+describe('landmarks', () => {
   it('turns a landmark’s box with it, and an oval’s by its curve', () => {
     const stage = { ...WEDDING.features[0]!, xCm: 0, yCm: 0, widthCm: 200, lengthCm: 100 };
     const across = (feature: typeof stage) => Math.round(featureBox(feature).x1);

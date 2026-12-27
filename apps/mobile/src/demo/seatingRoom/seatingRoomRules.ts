@@ -25,7 +25,6 @@ import {
 } from '@soirely/domain';
 
 import { type ListRow, withoutSeat } from '../../kit/seatingList.ts';
-import { cutByWalls } from './seatingRoomFloor.ts';
 
 export interface Done {
   kind: 'done';
@@ -43,7 +42,6 @@ export type Refusal =
   | { kind: 'stale' }
   | { kind: 'gone' }
   | { kind: 'noFit' }
-  | { kind: 'outside'; ids: readonly string[] }
   | { kind: 'inUse'; guestId: string }
   | { kind: 'belowSeated'; seated: number; keep: number }
   | { kind: 'nameTaken' };
@@ -409,20 +407,12 @@ export function swapGuests(plan: SeatingPlan, guestId: string, otherId: string):
   return done(withMoves(plan, moves), { moves });
 }
 
-function unseated(plan: SeatingPlan, leaves: (guest: SeatingGuest) => boolean): Done {
+export function unseatGuest(plan: SeatingPlan, guestId: string): Done {
   const moves = plan.guests
-    .filter((guest) => guest.seat != null && leaves(guest))
+    .filter((guest) => guest.seat != null && guest.id === guestId)
     .map((guest) => ({ guestId: guest.id, from: guest.seat, to: null }));
 
   return done(withMoves(plan, moves), { moves });
-}
-
-export function unseatGuest(plan: SeatingPlan, guestId: string): Done {
-  return unseated(plan, (guest) => guest.id === guestId);
-}
-
-export function clearSeats(plan: SeatingPlan, placeId: string): Done {
-  return unseated(plan, (guest) => guest.seat?.id === placeId);
 }
 
 export function undoMoves(plan: SeatingPlan, moves: readonly SeatingMove[]): Answer {
@@ -539,12 +529,6 @@ export function readRoom(draft: RoomDraft, system: MeasurementSystem, locale: st
         ? { roomName: name === '' ? null : name, widthCm: width.cm, lengthCm: length.cm }
         : null,
   };
-}
-
-export function resizeRoom(plan: SeatingPlan, room: NonNullable<RoomRead['room']>): Answer {
-  const ids = cutByWalls(plan, room);
-
-  return ids.length > 0 ? { kind: 'outside', ids } : done({ ...plan, ...room });
 }
 
 export function startedPlan(

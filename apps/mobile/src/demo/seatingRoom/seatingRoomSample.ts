@@ -404,11 +404,6 @@ const LANDMARKS: readonly RoomFeature[] = [
   landmark('exit-right', 'exit', [2385, 1025, 30, 160]),
 ];
 
-export const OTHER_LANDMARKS: readonly RoomFeature[] = [
-  landmark('dance-floor', 'dance_floor', [1200, 1025, 500, 220]),
-  landmark('pillar', 'pillar', [1860, 1025, 50, 50]),
-];
-
 const MAIN_HALL = { roomName: 'Main hall', widthCm: 2400, lengthCm: 1800 } as const;
 
 function wedding(guests: SeatingGuest[]): SeatingPlan {
@@ -438,6 +433,52 @@ function wedding(guests: SeatingGuest[]): SeatingPlan {
 
 export const WEDDING: SeatingPlan = wedding(sitting(SITTING));
 export const EVERYONE_SEATED: SeatingPlan = wedding(sitting(SITTING, LAST_IN));
+
+export const ROW = 'row-a';
+export const SINGLE = 'seat-a';
+const IN_THE_ROW = ['Adaora Nnamdi', 'Jide Akintola', 'Priya Nair'];
+
+/** A plan made on an iPad can have both, and a phone shows them. */
+export const WITH_ROW_AND_SEAT: SeatingPlan = settled({
+  ...WEDDING,
+  rows: [
+    {
+      id: ROW,
+      label: 'A',
+      sectionId: 'garden',
+      seats: 8,
+      spacingCm: 60,
+      rotation: 0,
+      xCm: 760,
+      yCm: 1620,
+      unusableSeats: [],
+      version: 1,
+      changedBy: null,
+      seated: [],
+    },
+  ],
+  singleSeats: [
+    {
+      id: SINGLE,
+      name: 'Seat A',
+      sectionId: 'garden',
+      xCm: 1640,
+      yCm: 1620,
+      unusable: false,
+      version: 1,
+      changedBy: null,
+      seated: [],
+    },
+  ],
+  guests: WEDDING.guests.map((guest): SeatingGuest => {
+    const inRow = IN_THE_ROW.indexOf(guest.fullName ?? '');
+    if (inRow >= 0) return { ...guest, seat: { kind: 'row', id: ROW, seat: inRow + 1 } };
+
+    return guest.fullName === 'Kosi Nnamdi'
+      ? { ...guest, seat: { kind: 'seat', id: SINGLE, seat: 1 } }
+      : guest;
+  }),
+});
 
 export const PHONE_ROOM = { roomName: 'Main hall', widthCm: 1000, lengthCm: 1500 };
 export const PRIVATE_ROOM = { roomName: 'Private dining room', widthCm: 600, lengthCm: 800 };

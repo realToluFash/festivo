@@ -2,7 +2,7 @@ import { TABLE_SHAPES } from '@soirely/api-client';
 import { floorItems, footprintOf, insideRoom, overlappingIds } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
-import { PRESETS, clearSeats, countsOf, startedPlan } from './seatingRoomRules.ts';
+import { PRESETS, startedPlan } from './seatingRoomRules.ts';
 import {
   FULL_ROOM,
   SMALL_ROOM,
@@ -14,13 +14,7 @@ import {
   phonePlan,
   table,
 } from './seatingRoomSample.ts';
-import {
-  type Adding,
-  addTable,
-  changeTable,
-  deleteTable,
-  duplicateTable,
-} from './seatingRoomTables.ts';
+import { type Adding, addTable, changeTable } from './seatingRoomTables.ts';
 import { ok, seat, seatOf } from './seatingRoomTesting.ts';
 
 describe('tables', () => {
@@ -60,28 +54,6 @@ describe('tables', () => {
 
     expect(next.tables.at(-1)?.name).toBe('Table 2');
     expect(changeTable(next, table(1), { name: 'family' })).toEqual({ kind: 'nameTaken' });
-  });
-
-  it('copies a table with nobody at it', () => {
-    const { plan } = ok(duplicateTable(WEDDING, table(10), onPhone('copy')));
-    const copy = plan.tables.at(-1)!;
-
-    expect(copy).toMatchObject({
-      name: 'Table 11',
-      sectionId: 'garden',
-      unusableSeats: [10],
-      seated: [],
-    });
-    expect(countsOf(plan).seated).toBe(56);
-  });
-
-  it('sends everyone at a deleted table back, held companions too', () => {
-    expect(ok(deleteTable(WEDDING, table(3))).moves).toHaveLength(8);
-    expect(countsOf(ok(deleteTable(WEDDING, table(3))).plan).withoutSeat).toBe(48);
-    const five = ok(deleteTable(WEDDING, table(5)));
-    expect(five.moves).toHaveLength(8);
-    expect(countsOf(five.plan)).toMatchObject({ withoutSeat: 48, held: 1 });
-    expect(clearSeats(WEDDING, table(5)).moves).toHaveLength(8);
   });
 
   it('moves whoever sat past the last chair, and keeps a table as large as its guests', () => {

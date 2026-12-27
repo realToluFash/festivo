@@ -80,7 +80,8 @@ function PhonePage({ state }: { state: StateKey }) {
     openedBy.current = by;
   }, []);
   const covered = sheet != null;
-  const busy = floor.sending != null || !floor.online;
+  const saving = floor.sending != null;
+  const busy = saving || !floor.online;
   const overSheet = covered && (said != null || failed != null);
   const stays = bar?.stays === true;
   const overPage = !overSheet && (stays || !covered);
@@ -90,6 +91,7 @@ function PhonePage({ state }: { state: StateKey }) {
     const shown = {
       bar,
       busy,
+      saving,
       bottom,
       onPress: (press: BarPress) => act({ act: press }),
       onTall: setBarTall,
@@ -151,6 +153,7 @@ function PhonePage({ state }: { state: StateKey }) {
           plan={plan}
           {...swap}
           busy={busy}
+          saving={saving}
           onSwap={() => act({ act: 'swap' })}
           onKeep={() => act({ act: 'keep' })}
         />
@@ -160,6 +163,7 @@ function PhonePage({ state }: { state: StateKey }) {
           plan={plan}
           short={short}
           busy={busy}
+          saving={saving}
           onJust={() => act({ act: 'seatJust', placeId: null })}
           onKeep={() => act({ act: 'notJust' })}
         />
