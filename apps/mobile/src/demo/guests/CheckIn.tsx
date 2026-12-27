@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, type TextInputInstance, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked } from '../../components/Field.tsx';
+import { DoorNav } from '../../components/DoorNav.tsx';
 import { CheckInUnavailable } from '../../components/DoorUnavailable.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
@@ -16,7 +17,7 @@ import { SearchField } from '../../components/EventsSearch.tsx';
 import { shownEvent } from '../events/EventsModel.ts';
 import { sampleEvent } from '../events/EventsSample.ts';
 import { useShell } from '../../components/settingsShell.ts';
-import { Back, Pill } from '../../components/SettingsParts.tsx';
+import { Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/Summary.tsx';
 import { GuestField, SheetBody, SheetLayer } from './GuestEdit.tsx';
 import {
@@ -36,7 +37,6 @@ import { REPLY_WORD, W, say } from './GuestsWords.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
 import { erasedAtDoor, erasedPeople } from './DoorErased.ts';
-import { navSide, titleBeside } from './DoorNav.ts';
 import { RefusedArrivals } from './RefusedArrivals.tsx';
 import { type DoorFrom, scanHref, wayOnOf } from './ScanModel.ts';
 import type { WayBack } from '../outsideEvents/OutsideModel.ts';
@@ -496,7 +496,7 @@ export function CheckInScreen({
   if (layout === 'phone')
     return (
       <View style={[styles.page, { paddingTop: insets.top }]}>
-        <DoorNav label={backWord} onBack={leave} />
+        <DoorNav title={W.checkIn} label={backWord} onBack={leave} testID="door.nav" />
         <ScrollView
           style={styles.grow}
           contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 120 }]}
@@ -595,50 +595,6 @@ export function CheckInScreen({
       {title}
       {body}
     </EventFrame>
-  );
-}
-
-/** The phone's top: the title centred between the back pill and its mirror while it fits there, and on its own row under the pill once a large text size leaves it no room. */
-function DoorNav({ label, onBack }: { label: string; onBack: () => void }): ReactNode {
-  const [width, setWidth] = useState(0);
-  const [back, setBack] = useState(0);
-  const [title, setTitle] = useState(0);
-  const side = navSide(back);
-  const beside = titleBeside({ width, back, title });
-  const heading = (
-    <Text size={17} weight="bold" accessibilityRole="header">
-      {W.checkIn}
-    </Text>
-  );
-
-  return (
-    <View style={styles.navBar} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      <MeasuredWords
-        words={[W.checkIn]}
-        size={17}
-        weight="bold"
-        onWidth={(_, drawn) => setTitle(drawn)}
-      />
-      <View style={styles.nav}>
-        <View onLayout={(event) => setBack(event.nativeEvent.layout.width)}>
-          <Back label={label} onPress={onBack} />
-        </View>
-        {beside && (
-          <View
-            style={[styles.navTitle, back > 0 && { left: side, right: side }]}
-            pointerEvents="none"
-            testID="door.nav.beside"
-          >
-            {heading}
-          </View>
-        )}
-      </View>
-      {!beside && (
-        <View style={styles.navUnder} testID="door.nav.under">
-          {heading}
-        </View>
-      )}
-    </View>
   );
 }
 
@@ -752,23 +708,6 @@ const styles = StyleSheet.create({
   lines: { lineHeight: 15 * 1.45 },
   tight: { gap: 6 },
   indent: { paddingLeft: 40 },
-  navBar: { borderBottomWidth: 1, borderBottomColor: tokens.colorBorder },
-  nav: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: tokens.spaceSm,
-  },
-  navUnder: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceSm },
-  navTitle: {
-    position: 'absolute',
-    left: 120,
-    right: 120,
-    top: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   body: { gap: 14, paddingTop: 16, paddingHorizontal: tokens.spaceXxl },
   title: { letterSpacing: -0.6 },
   arrived: {

@@ -7,8 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppFrame } from '../../../src/components/AppFrame.tsx';
 import { CheckInView } from '../../../src/components/CheckInView.tsx';
+import { DoorNav } from '../../../src/components/DoorNav.tsx';
 import { CheckInUnavailable, useDoorWayOn } from '../../../src/components/DoorUnavailable.tsx';
-import { Back } from '../../../src/components/SettingsParts.tsx';
 import { useSidebarCard } from '../../../src/components/sidebarCard.ts';
 import { Text, type TextHandle } from '../../../src/components/Text.tsx';
 import { CHECK_IN_FROM, checkInBackOf, scanHrefOf } from '../../../src/kit/myNight.ts';
@@ -92,20 +92,14 @@ export default function EventCheckIn() {
         nav={
           phone ? (
             <View style={[styles.navArea, { paddingTop: insets.top }]}>
-              <View style={styles.nav}>
-                <Back label={backLabel} onPress={back} testID="checkIn.back" />
-                <View style={styles.navTitle} pointerEvents="none">
-                  <Text
-                    ref={title}
-                    size={17}
-                    weight="bold"
-                    numberOfLines={1}
-                    accessibilityRole="header"
-                  >
-                    {t('checkIn.title')}
-                  </Text>
-                </View>
-              </View>
+              <DoorNav
+                title={t('checkIn.title')}
+                titleRef={title}
+                label={backLabel}
+                onBack={back}
+                backTestID="checkIn.back"
+                testID="checkIn.nav"
+              />
             </View>
           ) : null
         }
@@ -135,23 +129,6 @@ export default function EventCheckIn() {
 }
 
 const styles = StyleSheet.create({
-  nav: {
-    height: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: tokens.spaceSm,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
-  },
   title: { letterSpacing: -0.6 },
   navArea: { backgroundColor: tokens.colorCard },
-  navTitle: {
-    position: 'absolute',
-    left: 120,
-    right: 120,
-    top: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });
