@@ -7,6 +7,8 @@ import {
   OUT,
   boxWrong,
   checkList,
+  chooseHead,
+  chooseTwice,
   choicesMade,
   readList,
 } from './seatList.ts';
@@ -245,5 +247,61 @@ describe('the check', () => {
     expect(choicesMade({ ...NO_CHOICES, header: OUT, head: { a: OUT }, twice: { b: 't4' } })).toBe(
       3,
     );
+  });
+});
+
+describe('the last table chosen', () => {
+  const off = {
+    moved: { move: { lucia: { from: 't9', to: 't8' } } },
+    'left out': { out: { lucia: { from: 't9' } } },
+  };
+  const again = (
+    text: string,
+    first: Partial<Choices>,
+    next: (choices: Choices, was: ReturnType<typeof check>) => Choices,
+    world = wedding,
+  ) =>
+    checkList(
+      readList(text, world),
+      next({ ...NO_CHOICES, ...first }, check(text, world, first)),
+      world,
+    );
+  const twoTables =
+    'Table 9\nInês Duarte\nRui Duarte\nLucía Ortega\nTomás Ferreira\n\nTable 10\nLucía Ortega';
+  const heading = 'Mesa 9\nInês Duarte\nRui Duarte\nLucía Ortega\nTomás Ferreira';
+
+  it.each(Object.entries(off))('seats someone at two tables once %s', (_, choice) => {
+    const first = { twice: { lucia: 't9' }, ...choice };
+    expect(check(twoTables, wedding, first).places.get('lucia')?.to).not.toBe('t10');
+    const done = again(twoTables, first, (was, now) => chooseTwice(was, now, 'lucia', 't10'));
+
+    expect(done.places.get('lucia')?.to).toBe('t10');
+    expect(done.left).toEqual([]);
+  });
+
+  it.each(Object.entries(off))('seats everyone under a heading once one was %s', (_, choice) => {
+    const first = { head: { 'c:mesa 9': 't9' }, ...choice };
+    expect(check(heading, wedding, first).places.get('lucia')?.to).not.toBe('t10');
+    const done = again(heading, first, (was, now) => chooseHead(was, now, 'c:mesa 9', 't10'));
+
+    for (const pid of ['ines', 'lucia', 'tomas']) expect(done.places.get(pid)?.to).toBe('t10');
+    expect(done.left).toEqual([]);
+  });
+
+  it('brings a companion the list does not name along', () => {
+    const rui = wedding.people.find((one) => one.name === 'Rui Duarte')?.id ?? '';
+    const first = { head: { 'c:mesa 9': 't9' }, move: { [rui]: { from: 't9', to: 't8' } } };
+    const done = again('Mesa 9\nInês Duarte', first, (was, now) =>
+      chooseHead(was, now, 'c:mesa 9', 't10'),
+    );
+
+    expect(done.places.get(rui)).toEqual({ to: 't10', follows: 'ines' });
+  });
+
+  it('leaves a move alone when another heading gives that person their table', () => {
+    const text = 'Table 9\nLucía Ortega\n\nMesa 10\nLucía Ortega\nTomás Ferreira';
+    const done = again(text, off.moved, (was, now) => chooseHead(was, now, 'c:mesa 10', OUT));
+
+    expect(done.places.get('lucia')?.to).toBe('t8');
   });
 });

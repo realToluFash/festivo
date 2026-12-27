@@ -194,6 +194,31 @@ describe('the check', () => {
     expect(screen.getByText('2 people too many')).toBeTruthy();
   });
 
+  it.each(['move', 'leave out'])(
+    'seats a person where they were last put after a %s',
+    async (how) => {
+      await open('/list');
+      paste(
+        'Table 9\nInês Duarte\nRui Duarte\nLucía Ortega\nTomás Ferreira\n\nTable 10\nLucía Ortega',
+      );
+      fireEvent.click(screen.getByRole('radio', { name: /^Table 9/u }));
+      if (how === 'move')
+        fireEvent.change(screen.getByLabelText('Table for Lucía Ortega'), {
+          target: { value: 't8' },
+        });
+      else
+        fireEvent.click(
+          within(
+            screen.getByLabelText('Table for Lucía Ortega').closest('li') as HTMLElement,
+          ).getByRole('button', { name: 'Leave out: Lucía Ortega' }),
+        );
+      fireEvent.click(screen.getByRole('radio', { name: /^Table 10/u }));
+      const table = screen.getByRole('region', { name: 'Table 10' });
+      expect(within(table).getByText('Lucía Ortega')).toBeTruthy();
+      expect(screen.queryByRole('region', { name: /^Left out/u })).toBeNull();
+    },
+  );
+
   it('gives a companion a row when their guest already sits at the full table', async () => {
     await open('/list', inesAtFullTable9());
     paste('Table 9\nInês Duarte');

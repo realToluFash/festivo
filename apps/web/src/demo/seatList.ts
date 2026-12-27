@@ -329,6 +329,8 @@ export interface Check {
   left: readonly LeftOut[];
   splits: readonly Split[];
   listed: ReadonlySet<string>;
+  /** The table the list gives each person, before any move off a full one; null while two are written. */
+  given: ReadonlyMap<string, string | null>;
   usedTables: readonly string[];
 }
 
@@ -454,9 +456,12 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
       : null;
   };
 
-  for (const [pid, to] of at) {
+  const given = new Map(
+    [...at].map(([pid, to]) => [pid, to.length > 1 ? pickedOf(pid) : (to[0] ?? null)] as const),
+  );
+
+  for (const [pid, one] of given) {
     const name = nameOf(pid);
-    const one = to.length > 1 ? pickedOf(pid) : (to[0] ?? null);
     const move = choices.move[pid]?.to;
 
     if (one === OUT) leave({ key: `two-${pid}`, pid, name, why: 'twice' });
@@ -612,6 +617,40 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
     left: leftOnce,
     splits,
     listed,
+    given,
     usedTables: [...new Set(changed.map((pid) => places.get(pid)?.to ?? ''))],
   };
+}
+
+function backWithList(choices: Choices, check: Check, pids: readonly string[]): Choices {
+  const back = new Set(pids);
+
+  for (const { id, host } of check.people.values())
+    if (host != null && back.has(host) && !check.listed.has(id)) back.add(id);
+  return {
+    ...choices,
+    out: without(choices.out, [...back]),
+    move: without(choices.move, [...back]),
+  };
+}
+
+export function chooseTwice(choices: Choices, check: Check, pid: string, to: string): Choices {
+  return backWithList({ ...choices, twice: { ...choices.twice, [pid]: to } }, check, [pid]);
+}
+
+export function chooseHead(
+  choices: Choices,
+  check: Check,
+  key: string,
+  to: string | null,
+): Choices {
+  const was = choices.head[key] ?? null;
+  const under = (check.heads.get(key)?.names ?? []).flatMap(({ pid }) => {
+    const given = pid == null ? null : (check.given.get(pid) ?? null);
+
+    return pid != null && (given == null || given === was) ? [pid] : [];
+  });
+  const head = to == null ? without(choices.head, [key]) : { ...choices.head, [key]: to };
+
+  return backWithList({ ...choices, head }, check, under);
 }

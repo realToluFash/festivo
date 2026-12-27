@@ -17,6 +17,8 @@ import {
   peopleUnder,
   plain,
   without,
+  chooseHead,
+  chooseTwice,
 } from './seatList.ts';
 import { brokenByList, seatedFromList } from './seatListPlan.ts';
 import type { ListWords } from './seatListWords.ts';
@@ -635,11 +637,11 @@ function WhoIsIt({
 }
 
 function TwiceCard({ on, issue }: { on: Checking; issue: TwiceIssue }) {
-  const { L, choices, onSettle } = on;
+  const { L, check, choices, onSettle } = on;
   const W = L.words;
   const name = personOf(on, issue.pid);
   const pick = (to: string, focus: string | null, words?: string) =>
-    onSettle({ ...choices, twice: { ...choices.twice, [issue.pid]: to } }, focus, words);
+    onSettle(chooseTwice(choices, check, issue.pid, to), focus, words);
 
   return (
     <Frame on={on} issue={issue} title={name} why={W.twiceT}>
@@ -791,9 +793,9 @@ function HeadingCard({ on, issue }: { on: Checking; issue: HeadingIssue }) {
       (one) => one.pid != null && (one.pid === pid || check.places.get(pid)?.follows === one.pid),
     );
   const pick = (to: string, focus: string | null, words?: string) =>
-    onSettle({ ...choices, head: { ...choices.head, [head.key]: to } }, focus, words);
+    onSettle(chooseHead(choices, check, head.key, to), focus, words);
   const drop = (focus: string | null) =>
-    onSettle({ ...choices, head: without(choices.head, [head.key]) }, focus);
+    onSettle(chooseHead(choices, check, head.key, null), focus);
   const chosen = choices.head[head.key] ?? NONE_CHOSEN;
   const options = tableOptions(on, mine);
   const known = options.some((one) => one.value === chosen) ? chosen : NONE_CHOSEN;
@@ -873,9 +875,8 @@ function HeadingCard({ on, issue }: { on: Checking; issue: HeadingIssue }) {
                 onPress={() =>
                   onSettle(
                     {
-                      ...choices,
+                      ...chooseHead(choices, check, head.key, null),
                       asHead: without(choices.asHead, [head.from ?? '']),
-                      head: without(choices.head, [head.key]),
                     },
                     `sl-${head.from ?? ''}`,
                   )
