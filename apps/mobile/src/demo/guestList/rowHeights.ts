@@ -1,7 +1,20 @@
-/** A row as the list lays it out: rows of one shape are taken to be of one height until they are measured. */
-export interface Shaped {
-  key: string;
+export interface Shape {
+  /** What gives the row its height, apart from how its words wrap. */
   shape: string;
+  /** Its height until a row of that shape is measured. */
+  guess: number;
+}
+
+/** A row as the list lays it out: rows of one shape are taken to be of one height until they are measured. */
+export interface Shaped extends Shape {
+  key: string;
+}
+
+const FIXED = 17;
+
+/** A row's height at the usual text size, brought to another: its padding and its line stay as they are. */
+export function guessedAt(usual: number, scale: number): number {
+  return FIXED + (usual - FIXED) * scale;
 }
 
 export interface RowLayout {
@@ -16,21 +29,21 @@ export interface RowHeights {
   layout: (rows: readonly Shaped[], index: number) => RowLayout;
 }
 
-/** The heights a long list is laid out by. Left to itself, React Native guesses the rows it has not drawn from an average that moves with each row, and drawing one at the edge can move it out of reach again, without end (sc-190518). Here a row is measured once, and what is guessed for a shape does not change after its first row. */
-export function rowHeightsOf(guess: number): RowHeights {
+/** The heights a long list is laid out by, from `top`. Left to itself, React Native guesses the rows it has not drawn from an average that moves with each row, and drawing one at the edge can move it out of reach again, without end (sc-190518). Here a row is measured once, and what is guessed for a shape does not change after its first row. */
+export function rowHeightsOf(top: number): RowHeights {
   const known = new Map<string, number>();
   const typical = new Map<string, number>();
-  let head = 0;
+  let head = top;
   let wide = 0;
   let of: readonly Shaped[] | null = null;
   let tops: number[] = [];
   const nameOf = ({ key, shape }: Shaped) => `${key} ${shape}`;
-  const tallOf = (row: Shaped) => known.get(nameOf(row)) ?? typical.get(row.shape) ?? guess;
+  const tallOf = (row: Shaped) => known.get(nameOf(row)) ?? typical.get(row.shape) ?? row.guess;
 
   return {
     headed: (tall) => {
-      if (tall === head) return;
-      head = tall;
+      if (top + tall === head) return;
+      head = top + tall;
       of = null;
     },
     measured: (row, tall, across) => {
@@ -47,10 +60,10 @@ export function rowHeightsOf(guess: number): RowHeights {
     },
     layout: (rows, index) => {
       if (of !== rows) {
-        let top = head;
+        let next = head;
         tops = rows.map((row) => {
-          const at = top;
-          top += tallOf(row);
+          const at = next;
+          next += tallOf(row);
 
           return at;
         });

@@ -47,7 +47,7 @@ import {
 import { COLUMNS, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
 import { holdingOf, scrollsOf } from './holds.ts';
 import { useReturnsToRow } from './returnsToRow.ts';
-import { rowHeightsOf } from './rowHeights.ts';
+import { type Shape, guessedAt, rowHeightsOf } from './rowHeights.ts';
 import { useTurnKeepsRow } from './useTurnKeepsRow.tsx';
 
 const SECONDARY = tokens.colorInkSecondary;
@@ -257,16 +257,25 @@ function TableRow({
   );
 }
 
-const ROW_LEAST = 64;
 const LIST_TOP = tokens.spaceSm;
+const TALL = { row: 53, opened: 40, held: 34 };
 
-/** What gives a row of the table its height, apart from how its words wrap. */
-function shapeOf(row: Found, open: boolean, caps: Capabilities): string {
+function shapeOf(row: Found, open: boolean, caps: Capabilities): Shape {
   const { guest } = row;
-  if (!row.own) return `alone ${row.companions.length} ${standingOf(guest)}`;
+  const { length } = guest.companions;
+  const standing = standingOf(guest);
+  const each = standing === 'held' ? TALL.held : 0;
+  if (!row.own)
+    return {
+      shape: `alone ${row.companions.length} ${standing}`,
+      guess: row.companions.length * (TALL.row + each),
+    };
   const chips = caps.readsNeeds ? guest.allergies.length + guest.needs.length : 0;
 
-  return `own ${chips}${open ? ` open ${guest.companions.length} ${standingOf(guest)}` : ''}`;
+  return {
+    shape: `own ${chips}${open ? ` open ${length} ${standing}` : ''}`,
+    guess: TALL.row + (open ? length * (TALL.opened + each) : 0),
+  };
 }
 
 /** The table on an iPad: one run by name, with Find a guest, the filter and the column names staying as it scrolls. */
@@ -278,7 +287,8 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   const [y] = useState(() => new Animated.Value(0));
   const [tops, setTops] = useState<{ search: number; names: number } | null>(null);
   const [asked, setAsked] = useState(0);
-  const grown = useTextScale() >= 1.2;
+  const scale = useTextScale();
+  const grown = scale >= 1.2;
   const shares = useMemo(() => sharesOf(upright, caps, grown), [upright, caps, grown]);
   const frame = useRef<ViewInstance>(null);
   const target = useRef<ViewInstance | null>(null);
@@ -327,18 +337,14 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
   const shaped = useMemo(
     () =>
-      view.rows.map((row) => ({
-        key: row.guest.id,
-        shape: shapeOf(row, foldOpen(row, view.choice, pressed), caps),
-      })),
-    [view, pressed, caps],
-  );
-  const [heights] = useState(() => {
-    const start = rowHeightsOf(ROW_LEAST);
-    start.headed(LIST_TOP);
+      view.rows.map((row) => {
+        const { shape, guess } = shapeOf(row, foldOpen(row, view.choice, pressed), caps);
 
-    return start;
-  });
+        return { key: row.guest.id, shape, guess: guessedAt(guess, scale) };
+      }),
+    [view, pressed, caps, scale],
+  );
+  const [heights] = useState(() => rowHeightsOf(LIST_TOP));
   const { Cell: TurnedCell, onTouched: turnTouched } = useTurnKeepsRow(
     list,
     placing,
@@ -414,9 +420,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
 
   const head = (
     <View
-      onLayout={({ nativeEvent }: LayoutChangeEvent) =>
-        heights.headed(LIST_TOP + nativeEvent.layout.height)
-      }
+      onLayout={({ nativeEvent }: LayoutChangeEvent) => heights.headed(nativeEvent.layout.height)}
     >
       <GuestsTitle
         phone={false}
