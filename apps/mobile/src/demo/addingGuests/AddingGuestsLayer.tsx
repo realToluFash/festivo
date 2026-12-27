@@ -47,7 +47,6 @@ const DISMISS_PULL = 90;
 const GUTTER = 20;
 const SHEET_GUTTER = 24;
 
-/** The sheets of an iPad: the review's column, and the form's, which takes two columns on its side. */
 const SHEET = {
   review: { landscape: 600, portrait: 600, tallest: 1000 },
   form: { landscape: 920, portrait: 600, tallest: 1070 },
@@ -304,7 +303,6 @@ export function Foot({ children }: { children: ReactNode }) {
   );
 }
 
-/** A whole screen on a phone and a centred sheet on an iPad, laid over the page it was opened from. */
 export function Layer({
   size,
   covered,
@@ -363,7 +361,6 @@ export function Layer({
 
 const EDGE = 37;
 
-/** From the foot of a phone and centred on an iPad, over the review and closed by a swipe down. */
 export function SmallSheet({
   title,
   onClose,
