@@ -16,6 +16,7 @@ import { PillWords, WideButton } from './AddingGuestsParts.tsx';
 import type { Leaving } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
+import { story } from './addingGuestsWords.ts';
 
 /** Discard the picked people, or leave a save nobody has confirmed. Keep reviewing leads, and is what Back does. */
 export function LeaveAsk({
@@ -53,10 +54,10 @@ export function LeaveAsk({
             accessible
             accessibilityRole="header"
           >
-            {discards ? t(`${from}.discardTitle`, { count }) : t('adding.leaveTitle')}
+            {discards ? t(`${from}.discardTitle`, { count }) : story(t, 'leaveTitle')}
           </Words>
           <Words size={15} line={1.45} ink={tokens.colorInkSecondary} accessible>
-            {discards ? t(`${from}.discardLine`) : t('adding.leaveLine')}
+            {discards ? t(`${from}.discardLine`) : story(t, 'leaveLine')}
           </Words>
           <View style={styles.actions}>
             <WideButton
@@ -66,7 +67,7 @@ export function LeaveAsk({
               testID="demo.addingGuests.leave.keep"
             />
             <WideButton
-              label={discards ? t('fromContacts.discard') : t('adding.returnToGuests')}
+              label={discards ? t('fromContacts.discard') : story(t, 'returnToGuests')}
               kind="tint"
               onPress={onLeave}
               testID="demo.addingGuests.leave.leave"

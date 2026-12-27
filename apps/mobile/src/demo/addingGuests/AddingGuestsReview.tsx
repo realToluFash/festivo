@@ -25,7 +25,7 @@ import {
   visit,
 } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
-import { addLabel, introOf, peopleLine, summaryLine, titleOf } from './addingGuestsWords.ts';
+import { addLabel, introOf, peopleLine, story, summaryLine, titleOf } from './addingGuestsWords.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 const FOOT_CLEAR = 36;
@@ -271,11 +271,11 @@ function Opening({
       {frozen && (
         <Notice
           kind="heed"
-          title={t('adding.unconfirmed')}
+          title={story(t, 'unconfirmed')}
           words={
             retries
-              ? t('adding.retry', { addLabel: addLabel(t, summary.guests) })
-              : t('adding.noRetry')
+              ? story(t, 'retry', { addLabel: addLabel(t, summary.guests) })
+              : story(t, 'noRetry')
           }
           testID="demo.addingGuests.review.unconfirmed"
         />
@@ -285,7 +285,7 @@ function Opening({
           <Notice
             kind="heed"
             title={t('fromContacts.only250')}
-            words={t('adding.showing', { shown: MOST_PICKED, picked, left: over })}
+            words={story(t, 'showing', { shown: MOST_PICKED, picked, left: over })}
             testID="demo.addingGuests.review.over"
           />
         </View>
@@ -377,7 +377,7 @@ function ReviewFoot({
     return (
       <Foot>
         <WideButton
-          label={t('adding.returnToGuests')}
+          label={story(t, 'returnToGuests')}
           kind="tint"
           onPress={onLeave}
           testID="demo.addingGuests.review.return"
@@ -446,12 +446,12 @@ function FixBar({ fix, onNext }: { fix: number; onNext: () => void }) {
         onPress={onNext}
         style={({ pressed }) => [styles.next, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={t('adding.nextSaid')}
+        accessibilityLabel={story(t, 'nextSaid')}
         testID="demo.addingGuests.review.next"
       >
         <Mark name="down" size={chevron} ink={tokens.colorAccent} weight={2.4} />
         <PillWords size={16} line={1.25} weight="semibold" ink={tokens.colorAccent}>
-          {t('adding.next')}
+          {story(t, 'next')}
         </PillWords>
       </Pressable>
     </View>

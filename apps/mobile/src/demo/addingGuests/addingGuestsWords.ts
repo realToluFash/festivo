@@ -214,6 +214,17 @@ const APP = { en, es, fr, pt } as const;
 
 export type Say = (key: string, values?: Record<string, unknown>) => string;
 
+type Base<Key> = Key extends `${infer Name}_${'one' | 'many' | 'other'}` ? Name : Key;
+
+/** The words this demo brings. `t` is left for the app's own, so that a key asked of it is one the app has. */
+export function story(
+  t: Say,
+  key: Base<keyof (typeof STORY)['en']>,
+  values?: Record<string, unknown>,
+): string {
+  return t(`adding.${key}`, values);
+}
+
 export interface Speech {
   language: Language;
   i18n: i18n;
@@ -256,39 +267,39 @@ export function addLabel(t: Say, guests: number): string {
 }
 
 export function introOf(t: Say, source: Source, rows: number, guests: number): string {
-  const first = t(source === 'pasted' ? 'adding.fromPaste' : 'adding.fromContacts', {
+  const first = story(t, source === 'pasted' ? 'fromPaste' : 'fromContacts', {
     count: rows,
   });
 
   return guests === 0
     ? first
-    : `${first} ${t('adding.nothingUntil', { addLabel: addLabel(t, guests) })}`;
+    : `${first} ${story(t, 'nothingUntil', { addLabel: addLabel(t, guests) })}`;
 }
 
 export function peopleLine(t: Say, summary: Summary): string | null {
   return summary.places === 0
     ? null
-    : t('adding.people', {
-        people: t('adding.peopleCount', { count: summary.people }),
-        guests: t('adding.guestCount', { count: summary.guests }),
-        places: t('adding.placeCount', { count: summary.places }),
+    : story(t, 'people', {
+        people: story(t, 'peopleCount', { count: summary.people }),
+        guests: story(t, 'guestCount', { count: summary.guests }),
+        places: story(t, 'placeCount', { count: summary.places }),
       });
 }
 
 export function summaryLine(t: Say, summary: Summary): string | null {
   const parts = [
     summary.fix > 0 ? t('fromContacts.toFixCount', { count: summary.fix }) : null,
-    summary.listed > 0 ? t('adding.listedCount', { count: summary.listed }) : null,
-    summary.same > 0 ? t('adding.sameCount', { count: summary.same }) : null,
+    summary.listed > 0 ? story(t, 'listedCount', { count: summary.listed }) : null,
+    summary.same > 0 ? story(t, 'sameCount', { count: summary.same }) : null,
   ].filter((part) => part != null);
 
   return parts.length === 0 ? null : parts.join(' · ');
 }
 
 export function noticeOf(t: Say, match: Match, included: boolean): string {
-  if (match.kind === 'list') return t(included ? 'adding.listedIn' : 'adding.listedOut');
+  if (match.kind === 'list') return story(t, included ? 'listedIn' : 'listedOut');
 
-  return t(included ? 'adding.sameIn' : 'adding.sameOut', { row: match.firstRow });
+  return story(t, included ? 'sameIn' : 'sameOut', { row: match.firstRow });
 }
 
 /** A guest's entry is one line; a companion's is their name over whose companion they are. */
@@ -299,14 +310,14 @@ export function entryOf(t: Say, entry: ListEntry): { name: string | null; line: 
     .filter((part) => part != null)
     .join(' · ');
 
-  return { name: null, line: t('adding.onTheList', { details }) };
+  return { name: null, line: story(t, 'onTheList', { details }) };
 }
 
 export function removeWords(t: Say, said: RemoveSaid): string {
   if (said.kind === 'name') return t('fromContacts.removeRow', { name: said.name });
-  if (said.kind === 'row') return t('adding.removeRow', { row: said.row });
+  if (said.kind === 'row') return story(t, 'removeRow', { row: said.row });
 
-  return t('adding.removeNameAndRow', { name: said.name, row: said.row });
+  return story(t, 'removeNameAndRow', { name: said.name, row: said.row });
 }
 
 export function numberLabel(t: Say, source: Source, one: ContactNumber, at: number): string {

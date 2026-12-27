@@ -12,6 +12,7 @@ import {
   peopleLine,
   removeWords,
   speechIn,
+  story,
   summaryLine,
 } from './addingGuestsWords.ts';
 
@@ -152,7 +153,7 @@ describe('the words of the review', () => {
       inEach((language) => {
         const { t } = speechIn(language);
 
-        return t('adding.retry', { addLabel: addLabel(t, 5) });
+        return story(t, 'retry', { addLabel: addLabel(t, 5) });
       }),
     ).toEqual([
       'Tap ‘Add 5 guests’ again to retry the same save. Nobody will be added twice.',
@@ -165,7 +166,7 @@ describe('the words of the review', () => {
   it('gives the remainder past 250', () => {
     const over = { shown: 250, picked: 312, left: 62 };
 
-    expect(inEach((language) => speechIn(language).t('adding.showing', over))).toEqual([
+    expect(inEach((language) => story(speechIn(language).t, 'showing', over))).toEqual([
       'Showing the first 250 of 312. Still to pick: 62.',
       'Se muestran las primeras 250 de 312. Por elegir: 62.',
       `Les 250 premières sur 312 sont affichées. Reste à choisir${NB}: 62.`,

@@ -28,7 +28,14 @@ import {
   offeredAt,
 } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
-import { entryOf, noticeOf, numberLine, problemLines, removeWords } from './addingGuestsWords.ts';
+import {
+  entryOf,
+  noticeOf,
+  numberLine,
+  problemLines,
+  removeWords,
+  story,
+} from './addingGuestsWords.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 export interface RowHandle {
@@ -226,7 +233,7 @@ function Heading({ one, count, heading }: RowProps & { heading?: RefObject<TextH
   const { t, countryName } = useSpeech();
   const { row, match, fix, place } = one;
   const lines = problemLines(t, one.problems, countryName, row.country);
-  const pill = match == null ? null : match.kind === 'list' ? t('adding.onList') : t('adding.same');
+  const pill = match == null ? null : match.kind === 'list' ? story(t, 'onList') : story(t, 'same');
   const said = [
     t('fromContacts.rowSays', { name: row.name.trim(), index: place, count }),
     fix
@@ -292,8 +299,8 @@ function Include({ one, frozen, actions }: RowProps) {
   return (
     <Checkbox
       on={row.anyway}
-      label={t('adding.include')}
-      spoken={t('adding.includeSaid', { name: row.name.trim() })}
+      label={story(t, 'include')}
+      spoken={story(t, 'includeSaid', { name: row.name.trim() })}
       locked={frozen}
       onPress={() => actions.onRow(row.key, { anyway: !row.anyway })}
       testID={`demo.addingGuests.row.${one.place}.include`}
