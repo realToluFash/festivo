@@ -89,8 +89,10 @@ The owner writes each month's reading here, dated:
 `app:assistant-spend:check` adds up the current UTC day's spend from `assistant_interactions`,
 cached prompt tokens included, at the rates in `App\AI\Evaluation\Price`. When the day is above
 both **USD 100** and **three times the mean of the seven days before** (those with any use), it
-writes one `critical` line that day, `The assistant's spend today is far above normal.`, and
-Sentry emails the owner (`deploy/README.md`). It stops nothing and changes no limit. When the
+writes the `critical` line `The assistant's spend today is far above normal.`, and Sentry
+emails the owner (`deploy/README.md`). The line repeats every hour until the UTC day ends, also
+after the fault is fixed or the assistant is switched off, because the day's total does not go
+down (sc-215115). The check stops nothing and changes no limit. When the
 email comes, the owner compares the day on the production workspace's **Cost** page. If it is a
 fault, the owner has ops set `ASSISTANT_ENABLED=false` until it is fixed.
 
