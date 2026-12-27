@@ -183,7 +183,7 @@ describe('who a send reached', () => {
         return [went.day, reached, total];
       });
 
-    expect(reach('before-sent')[0]).toEqual(['2026-11-03', 12, 13]);
+    expect(reach('before-sent')[0]).toEqual(['2026-11-03', 12, 12]);
     expect(reach('example-nobody')).toEqual([
       ['2026-10-28', 25, 26],
       ['2026-11-01', 9, 9],

@@ -1,4 +1,4 @@
-import type { Channel } from '../writeToGuests/writeRules.ts';
+import { type Channel, CHANNELS } from '../writeToGuests/writeRules.ts';
 import {
   type Guest,
   type Message,
@@ -142,14 +142,25 @@ export interface Reach {
   total: number;
 }
 
+const broughtBy = (setup: Setup, { message, to, switches }: Went): Channel[][] =>
+  setup.guests
+    .filter((guest) => to.includes(guest.id))
+    .map((guest) => channelsTo({ ...setup, switches }, message, guest));
+
 export function reachOf(setup: Setup, went: Went): Reach {
-  const to = setup.guests.filter((guest) => went.to.includes(guest.id));
+  const all = broughtBy(setup, went);
 
   return {
     day: went.day,
-    reached: to.filter((guest) => channelsTo(setup, went.message, guest).length > 0).length,
-    total: to.length,
+    reached: all.filter((channels) => channels.length > 0).length,
+    total: all.length,
   };
+}
+
+export function channelsGone(setup: Setup, went: Went): Channel[] {
+  const used = new Set(broughtBy(setup, went).flat());
+
+  return CHANNELS.filter((channel) => used.has(channel));
 }
 
 export function beforeSent(setup: Setup): Reach | null {

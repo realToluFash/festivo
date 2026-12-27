@@ -137,8 +137,14 @@ const FIRST: Went = {
   message: 'reminders',
   day: '2026-10-28',
   to: [...OWED_A_REPLY, ...OWED_NAMES],
+  switches: BASE.switches,
 };
-const FOLLOW_UP: Went = { message: 'reminders', day: FOLLOW_UP_DAY, to: NOT_SURE };
+const FOLLOW_UP: Went = {
+  message: 'reminders',
+  day: FOLLOW_UP_DAY,
+  to: NOT_SURE,
+  switches: BASE.switches,
+};
 
 const SAID_COMING = ['folarin-bankole', 'helena-costa'];
 const SAID_NO = [
@@ -148,6 +154,7 @@ const SAID_NO = [
   'gabriel-santos',
   'giulia-conti',
   'joaquin-ruiz',
+  'nadia-haddad',
 ];
 
 /** The event's morning: replies have closed, and Before you come went the day before. */
@@ -163,11 +170,13 @@ const EVENT_MORNING: With = {
       message: 'reminders',
       day: '2026-11-03',
       to: OWED_A_REPLY.filter((id) => ![...SAID_COMING, ...SAID_NO].includes(id)),
+      switches: BASE.switches,
     },
     {
       message: 'before',
       day: '2026-11-04',
       to: [...idsWhere((guest) => guest.standing === 'coming'), ...SAID_COMING],
+      switches: BASE.switches,
     },
   ],
 };

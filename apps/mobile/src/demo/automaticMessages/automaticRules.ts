@@ -47,6 +47,8 @@ export interface Went {
   message: Message;
   day: string;
   to: readonly string[];
+  /** As they were that day: a switch turned since does not change who it reached. */
+  switches: Setup['switches'];
 }
 
 export type Refusal = 'notAllowed' | 'eventState';

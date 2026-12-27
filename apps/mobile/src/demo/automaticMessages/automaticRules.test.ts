@@ -93,6 +93,7 @@ describe('a guest', () => {
       message: 'reminders' as const,
       day,
       to,
+      switches: BASE.switches,
     }));
 
     expect(days({ ...setup('meals'), went }).map(([, count]) => count)).toEqual([12, 26, 20, 25]);
