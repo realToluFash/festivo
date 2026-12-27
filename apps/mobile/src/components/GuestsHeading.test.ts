@@ -77,7 +77,7 @@ vi.mock('react-i18next', () => {
 
   return { useTranslation: () => words };
 });
-vi.mock('expo-router', () => ({ router: {} }));
+vi.mock('expo-router', () => ({ router: {}, useIsFocused: () => true }));
 vi.mock('expo-clipboard', () => ({ setStringAsync: () => {} }));
 vi.mock('../api.ts', () => ({
   api: {
@@ -169,6 +169,11 @@ vi.mock('./useEdgeSwipeBack.ts', () => ({
   useEdgeSwipeBack: () => ({ dragging: false, taking: false, shift: 0 }),
 }));
 vi.mock('./useSystemBack.ts', () => none('useSystemBack'));
+vi.mock('./useLeaveAsk.ts', () => {
+  const leaves = { release: () => {} };
+
+  return { useLeaveAsk: () => leaves };
+});
 vi.mock('./GuestExport.tsx', () => ({
   ...none('ExportPanel', 'ExportSheet'),
   ExportButton: ({ measured = false, focusable = !measured }: Record<string, boolean>) =>
