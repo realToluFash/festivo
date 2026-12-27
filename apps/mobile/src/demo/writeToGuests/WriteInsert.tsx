@@ -6,7 +6,8 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import { Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
-import { LayerBody, Over, type Spot, useArrival } from './WriteLayer.tsx';
+import { useArrival } from '../layerHooks.ts';
+import { LayerBody, Over, type Spot } from './WriteLayer.tsx';
 import { Between, Card, HelpLine, SheetBar } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 

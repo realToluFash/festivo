@@ -12,7 +12,8 @@ import {
   useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
-import { type BodyHandle, LayerBody, Over, useArrival } from './WriteLayer.tsx';
+import { useArrival } from '../layerHooks.ts';
+import { type BodyHandle, LayerBody, Over } from './WriteLayer.tsx';
 import { Card, HelpLine, LinkButton, MessageMark, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Act, type Flow, checkFor, writtenTo } from './writeFlow.ts';

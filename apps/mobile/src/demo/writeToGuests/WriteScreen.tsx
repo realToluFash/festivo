@@ -37,20 +37,14 @@ import { EventsShell } from '../events/Route.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
+import { hiddenBehind } from '../layerHooks.ts';
 import { CheckSheet } from './WriteCheck.tsx';
 import { Composer, type Openers } from './WriteComposer.tsx';
 import { tokenNames } from './WriteField.tsx';
 import { type Area, WriteFrame, useFoot, useGutter } from './WriteFrame.tsx';
 import { GuestsTab } from './WriteGuestsTab.tsx';
 import { InsertMenu } from './WriteInsert.tsx';
-import {
-  type BodyHandle,
-  LayerBody,
-  Over,
-  type Spot,
-  hiddenBehind,
-  useSpot,
-} from './WriteLayer.tsx';
+import { type BodyHandle, LayerBody, Over, type Spot, useSpot } from './WriteLayer.tsx';
 import { type ListActs, MessagesList, StartCard } from './WriteList.tsx';
 import { MessagePage } from './WriteMessage.tsx';
 import { PreviewAs } from './WritePreview.tsx';

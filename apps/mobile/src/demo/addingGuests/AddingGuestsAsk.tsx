@@ -11,7 +11,7 @@ import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { useArrival } from './AddingGuestsLayer.tsx';
+import { useArrival } from '../layerHooks.ts';
 import { PillWords, WideButton } from './AddingGuestsParts.tsx';
 import type { Leaving } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';

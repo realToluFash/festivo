@@ -355,7 +355,7 @@ export function MessagesList({
                 <Words size={14} line={1.4} ink={INK2} accessible style={styles.ghostWords}>
                   {rest.join(' ')}
                 </Words>
-                {[0, 1, 2].map((at) => (
+                {[0, 1].map((at) => (
                   <Ghost key={at} faint={at > 0} />
                 ))}
               </>

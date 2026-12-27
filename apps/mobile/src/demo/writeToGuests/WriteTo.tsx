@@ -24,7 +24,8 @@ import { FieldBox, KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import { ReplyMark } from '../guestList/GuestListParts.tsx';
 import { Chevron, Dots, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { ChooseGuests } from './WriteChoose.tsx';
-import { type BodyHandle, LayerBody, Over, type Spot, useArrival } from './WriteLayer.tsx';
+import { useArrival } from '../layerHooks.ts';
+import { type BodyHandle, LayerBody, Over, type Spot } from './WriteLayer.tsx';
 import {
   BarPill,
   Between,

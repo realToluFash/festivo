@@ -9,9 +9,9 @@ import { type Guest, byName, startOf } from '../guestList/guestListRules.ts';
 import { SORTED } from '../guestList/guestListSample.ts';
 import { WORDS } from '../guestList/guestListWords.ts';
 import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
+import { hiddenBehind } from '../layerHooks.ts';
 import { AddedToast, LeaveAsk } from './AddingGuestsAsk.tsx';
 import { AddGuestForm } from './AddingGuestsForm.tsx';
-import { hiddenBehind } from './AddingGuestsLayer.tsx';
 import { ChoosePeople, NumberSheet, PickerStandIn } from './AddingGuestsPicks.tsx';
 import { Review } from './AddingGuestsReview.tsx';
 import {

@@ -15,14 +15,7 @@ import { Text } from '../../components/Text.tsx';
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
-import {
-  AtFirstLine,
-  BarWords,
-  Hairline,
-  Mark,
-  Words,
-  useMarkSize,
-} from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Hairline, Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import type { CheckRow } from './writeLines.ts';
 
 export const RULE = '#E3E3EA';
@@ -418,8 +411,6 @@ export function Between({ inset, end = 16 }: { inset: number; end?: number }) {
     </View>
   );
 }
-
-export { BarWords, Words };
 
 const styles = StyleSheet.create({
   fieldHint: { ...StyleSheet.absoluteFill, justifyContent: 'center' },

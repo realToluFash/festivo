@@ -1,18 +1,14 @@
 import {
   type ReactNode,
   type RefObject,
-  useEffect,
   useImperativeHandle,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
 import {
   Animated,
   Dimensions,
-  Keyboard,
-  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -25,27 +21,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
 import { useKeysUp, useWindowKeysCover } from '../../components/keyboardWatch.ts';
 import { fullWindow } from '../../components/messages/conversationScrollRules.ts';
-import {
-  SETTLED_MS,
-  ScreenScroll,
-  useBodyScreenScroll,
-  useWindowOrigin,
-} from '../../components/Screen.tsx';
-import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { ScreenScroll } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
-import type { TextHandle } from '../../components/Text.tsx';
-import { glide } from '../../motion.ts';
-import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { hiddenBehind, TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 
-const DISMISS_PULL = 90;
-const PULLS_FROM = 8;
-const TURNED_MS = 600;
 export const SHEET_TOP = 6;
 
 export interface Spot {
@@ -53,26 +37,6 @@ export interface Spot {
   y: number;
   width: number;
   height: number;
-}
-
-export function hiddenBehind(covered: boolean) {
-  return {
-    accessibilityElementsHidden: covered,
-    importantForAccessibility: covered ? 'no-hide-descendants' : 'auto',
-  } as const;
-}
-
-export function useArrival(covered: boolean): RefObject<TextHandle | null> {
-  const title = useRef<TextHandle>(null);
-
-  useEffect(() => {
-    if (covered) return undefined;
-    const move = setTimeout(() => moveScreenReaderFocus(title.current), SETTLED_MS);
-
-    return () => clearTimeout(move);
-  }, [covered]);
-
-  return title;
 }
 
 function sameSpot(one: Spot | null, other: Spot): boolean {
@@ -115,75 +79,8 @@ export function useSpot(
   return spot;
 }
 
-export function useRise(from: number): Animated.Value {
-  const reduced = useReducedMotion();
-  const [rise] = useState(() => new Animated.Value(reduced ? 0 : from));
-
-  useEffect(() => {
-    const run = glide(rise, 0, tokens.motionBase);
-    run.start();
-
-    return () => run.stop();
-  }, [rise]);
-
-  return rise;
-}
-
-export function usePullToClose(rise: Animated.Value, on: boolean, onClose: () => void) {
-  const pull = useMemo(() => {
-    const settle = () => glide(rise, 0, tokens.motionBase).start();
-
-    return PanResponder.create({
-      onMoveShouldSetPanResponder: (_, { dx, dy }) => on && dy > PULLS_FROM && dy > Math.abs(dx),
-      onPanResponderMove: (_, { dy }) => rise.setValue(Math.max(0, dy)),
-      onPanResponderRelease: (_, { dy, vy }) => {
-        if (dy > DISMISS_PULL || vy > 1) onClose();
-        settle();
-      },
-      onPanResponderTerminate: settle,
-    });
-  }, [rise, on, onClose]);
-
-  return pull.panHandlers;
-}
-
 export function Handle() {
   return <View style={[styles.handle, useShellLayout() !== 'phone' && styles.gone]} />;
-}
-
-/** Each way up goes back to where it was left, unless the body was touched since. */
-function usePlaceByLayout(
-  scroll: RefObject<ScrollViewInstance | null>,
-  offset: RefObject<number>,
-): { laidOut: () => void; touched: () => void } {
-  const layout = useShellLayout();
-  const left = useRef(new Map<string, number>());
-  const back = useRef<number | null>(null);
-
-  useLayoutEffect(() => {
-    const places = left.current;
-    const now = () => offset.current;
-    back.current = places.get(layout) ?? null;
-    const landed = setTimeout(() => {
-      back.current = null;
-    }, TURNED_MS);
-
-    return () => {
-      clearTimeout(landed);
-      places.set(layout, now());
-    };
-  }, [layout, offset]);
-
-  return {
-    laidOut: () => {
-      if (back.current == null || Keyboard.isVisible()) return;
-      scroll.current?.scrollTo({ y: back.current, animated: false });
-    },
-    touched: () => {
-      back.current = null;
-      left.current.clear();
-    },
-  };
 }
 
 /** Android's window stops short of the system bars this page is drawn under. */
@@ -257,12 +154,6 @@ export function LayerBody({
   testID?: string;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
-  const offset = useRef(0);
-  const windowOrigin = useWindowOrigin();
-  const origin = useRef(windowOrigin);
-  const screenScroll = useBodyScreenScroll(scroll, offset, origin);
-  const sight = useFocusedFieldInSight(scroll, offset, origin, screenScroll.answeringNow);
-  const place = usePlaceByLayout(scroll, offset);
   const toEnd = useRef(startsAtEnd);
   const blank = Math.max(1, foot - FOOT_KEPT);
   const seen = useRef({ content: 0, room: 0, more: false });
@@ -270,27 +161,32 @@ export function LayerBody({
   const [down] = useState(() => new Animated.Value(0));
   const look = () => {
     const { content, room, more } = seen.current;
-    const now = room > 0 && content - offset.current - room > blank;
+    const now = room > 0 && content - body.offset.current - room > blank;
     if (now === more) return;
     seen.current.more = now;
     onMore?.(now);
   };
-
-  useEffect(() => {
-    origin.current = windowOrigin;
-  }, [windowOrigin]);
+  const body = useLayerScroll(scroll, {
+    onTouched: () => {
+      toEnd.current = false;
+    },
+    onScrolled: (y) => {
+      down.setValue(y);
+      look();
+    },
+  });
 
   useImperativeHandle(handle, () => ({
     toEnd: () => scroll.current?.scrollToEnd({ animated: true }),
     show: (view) => {
-      const body = scroll.current as unknown as ViewInstance | null;
-      body?.measureInWindow((_x, top, _wide, room) => {
+      const all = scroll.current as unknown as ViewInstance | null;
+      all?.measureInWindow((_x, top, _wide, room) => {
         view?.measureInWindow((_left, y, _width, high) => {
           const under = y + high + CLEAR - (top + room);
           const over = top + CLEAR - y;
           const by = under > 0 ? under : over > 0 ? -over : 0;
           if (by === 0) return;
-          scroll.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: true });
+          scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + by), animated: true });
         });
       });
     },
@@ -310,7 +206,7 @@ export function LayerBody({
         onContentSizeChange={(_, content) => {
           seen.current.content = content;
           if (shows) setBar((was) => ({ ...was, content }));
-          place.laidOut();
+          body.laidOut();
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
           look();
         }}
@@ -318,33 +214,15 @@ export function LayerBody({
           const { y, height: room } = event.nativeEvent.layout;
           seen.current.room = room;
           if (shows) setBar((was) => ({ ...was, top: y, room }));
-          place.laidOut();
+          body.laidOut();
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
-          sight.resized();
-          screenScroll.resized.forEach((follow) => follow());
+          body.resized();
           look();
         }}
-        onScroll={(event) => {
-          offset.current = event.nativeEvent.contentOffset.y;
-          down.setValue(offset.current);
-          sight.scrolled();
-          screenScroll.scrolled.forEach((landed) => landed(offset.current));
-          look();
-        }}
-        onTouchStart={() => {
-          toEnd.current = false;
-          place.touched();
-          sight.touched(true);
-        }}
-        onTouchEnd={() => sight.touched(false)}
-        onTouchCancel={() => sight.touched(false)}
-        onScrollBeginDrag={() => sight.dragged(true)}
-        onScrollEndDrag={() => sight.dragged(false)}
-        onMomentumScrollBegin={() => sight.glided(true)}
-        onMomentumScrollEnd={() => sight.glided(false)}
+        {...body.handlers}
         testID={testID}
       >
-        <ScreenScroll.Provider value={screenScroll}>{children}</ScreenScroll.Provider>
+        <ScreenScroll.Provider value={body.screenScroll}>{children}</ScreenScroll.Provider>
       </ScrollView>
       {shows && Platform.OS !== 'android' && <StayingBar at={bar} blank={blank} down={down} />}
     </>

@@ -19,7 +19,8 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import type { StageGlyph } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { Bar, Layer, LayerBody, useArrival } from './AddingGuestsLayer.tsx';
+import { useArrival } from '../layerHooks.ts';
+import { Bar, Layer, LayerBody } from './AddingGuestsLayer.tsx';
 import {
   Box,
   Card,

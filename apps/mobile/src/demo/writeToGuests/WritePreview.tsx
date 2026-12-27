@@ -6,7 +6,8 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
-import { LayerBody, Over, type Spot, useArrival } from './WriteLayer.tsx';
+import { useArrival } from '../layerHooks.ts';
+import { LayerBody, Over, type Spot } from './WriteLayer.tsx';
 import { Between, Card, HelpLine, MessageMark, SheetBar } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Act, type Flow, writtenTo } from './writeFlow.ts';
@@ -92,8 +93,12 @@ export function MessagePreview({
               <GuestPage flow={flow} person={person} across={across} />
             </View>
             <View style={across && styles.grow}>
-              <Heading>{t('eventMessages.whatSoirelySends')}</Heading>
-              <WhatGoes person={person} what={what} />
+              {what.kind !== 'none' && (
+                <>
+                  <Heading>{t('eventMessages.whatSoirelySends')}</Heading>
+                  <WhatGoes person={person} what={what} />
+                </>
+              )}
               {what.kind === 'email' && (
                 <View style={styles.ours}>
                   <Words size={13} line={1.4} ink={INK2} accessible>
@@ -178,10 +183,15 @@ function GuestPage({ flow, person, across }: { flow: Flow; person: Person; acros
   );
 }
 
-function WhatGoes({ person, what }: { person: Person; what: Previewed }) {
+function WhatGoes({
+  person,
+  what,
+}: {
+  person: Person;
+  what: Exclude<Previewed, { kind: 'none' }>;
+}) {
   const { t } = useSpeech();
   const mark = useMarkSize(17);
-  if (what.kind === 'none') return null;
   if (what.kind === 'email') {
     const notice = noticeWords(person.language, greetingOf(person), ORGANISATION);
 
