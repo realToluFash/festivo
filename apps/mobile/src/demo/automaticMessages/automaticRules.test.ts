@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  type Guest,
   type Setup,
   aheadOf,
   cancelledBy,
@@ -28,6 +29,24 @@ describe('what waits', () => {
     ]);
     expect(waitingOf(setup('timeline'), 'reminders')).toBe(61);
     expect(days(setup('timeline'), 'before')).toEqual([['2026-11-04', 63, 'dayBefore']]);
+  });
+
+  it('counts for Before you come only the guests it can reach', () => {
+    const coming = GUESTS.filter(({ standing }) => standing === 'coming');
+    const byBoth = coming.find(({ email, mobile }) => email != null && mobile);
+    if (byBoth == null) throw new Error('nobody coming has both an email and a mobile');
+    const changed = (change: Partial<Guest>, beforeTexts = true): Setup => ({
+      ...BASE,
+      guests: withChanges(GUESTS, { [byBoth.id]: change }),
+      switches: { ...BASE.switches, beforeTexts },
+    });
+
+    expect([coming.length, waitingOf(BASE, 'before')]).toEqual([64, 63]);
+    expect(waitingOf(changed({}, false), 'before')).toBe(
+      waitingOf(changed({ email: null }, false), 'before') + 1,
+    );
+    expect(waitingOf(changed({ email: null }), 'before')).toBe(63);
+    expect(waitingOf(changed({ email: null, mobile: false }), 'before')).toBe(62);
   });
 
   it('is 12, 26, 21 and 26, 85 in all, with a course that closes on 2 November (board 20)', () => {
@@ -149,7 +168,7 @@ describe('turning a message off', () => {
     expect(savedAsksOf(setup('requested-off'))).toEqual([{ day: FOLLOW_UP_DAY, count: 1 }]);
   });
 
-  it('lists the 63 it can reach (board 40, before the ruling), and nobody as staying on (board 41)', () => {
+  it('lists the 63 coming it can reach (board 40), and nobody as staying on (board 41)', () => {
     expect(offQuestion(setup('turning-off-before'), 'before')).toEqual({
       message: 'before',
       sends: [{ day: '2026-11-04', count: 63, timings: ['dayBefore'] }],

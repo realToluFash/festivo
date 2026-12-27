@@ -225,6 +225,12 @@ export function channelsTo(setup: Setup, message: Message, guest: Guest): Channe
   return byInvitation.length === 0 && email ? ['email'] : byInvitation;
 }
 
+function reachedBefore(setup: Setup): readonly Guest[] {
+  return setup.guests.filter(
+    (guest) => guest.standing === 'coming' && channelsTo(setup, 'before', guest).length > 0,
+  );
+}
+
 function beforeAhead(setup: Setup): Point[] {
   const day = addDays(eventDay(setup), -1);
   if (!isOn(setup, 'before') || !isAhead(setup, day)) return [];
@@ -235,10 +241,7 @@ function beforeAhead(setup: Setup): Point[] {
       day,
       at: atTen(setup, day),
       timings: ['dayBefore'],
-      sends: setup.guests
-        .filter(({ standing }) => standing === 'coming')
-        .filter((guest) => channelsTo(setup, 'before', guest).length > 0)
-        .map((guest) => ({ guest, dues: [] })),
+      sends: reachedBefore(setup).map((guest) => ({ guest, dues: [] })),
     },
   ];
 }

@@ -106,6 +106,12 @@ describe('the host’s words', () => {
     expect(waitingWords(speechIn('es').t, 1_000_000)).toMatch(/ de envíos pendientes$/u);
   });
 
+  it('says how many a send reached, not how many it was for', () => {
+    expect(sentWords(speechIn('en'), { day: '2026-11-04', reached: 65, total: 66 })).toBe(
+      'Sent on Wed 4 Nov, to 65 guests.',
+    );
+  });
+
   it('names a requested follow-up with its count and day', () => {
     const line = { kind: 'requested', day: DAY, count: 1 } as const;
 
