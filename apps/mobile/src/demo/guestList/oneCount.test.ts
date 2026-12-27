@@ -9,7 +9,8 @@ import {
   listWords,
   repliesShown,
 } from '../overviewStages/overviewStagesRules.ts';
-import { TOLD, notGuestsOf, staged } from '../overviewStages/overviewStagesSample.ts';
+import { replyByAskCount } from '../events/ReplyBy.ts';
+import { TOLD, notGuestsOf, owedOf, staged } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
   type Visit,
@@ -135,6 +136,24 @@ describe('one event says one count, wherever it is drawn (sc-190518)', () => {
       'Replies: 96 coming, 10 not sure yet, 21 no reply, 9 not coming, of 136 invited. Opens the filter',
     );
     expect(guests.filter(isHeldMatch)).toHaveLength(6);
+  });
+
+  it('says in Reply by and Dates who has not replied, companions included, as the list has them', () => {
+    const asks = (state: StageState) => {
+      const visit = begun(state);
+      const waiting = guestsOf(visit, eventOf(state)).filter((one) => stateOf(one) === 'noReply');
+      const owed = owedOf(TOLD[state].guests);
+
+      expect(owed).toEqual({
+        guests: waiting.length,
+        companions: waiting.reduce((sum, one) => sum + one.companions.length, 0),
+      });
+
+      return replyByAskCount(owed);
+    };
+
+    expect(asks('planning')).toBe('25 haven’t replied (21 guests and 4 of their companions).');
+    expect([asks('day'), asks('dayLarge')]).toEqual(['14 haven’t replied.', '41 haven’t replied.']);
   });
 
   it.each(['day', 'dayLarge', 'small'] as const)('%s: nobody brings a companion', (state) => {

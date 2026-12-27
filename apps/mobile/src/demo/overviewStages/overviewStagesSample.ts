@@ -2,6 +2,7 @@ import { wallDay } from '@soirely/domain';
 
 import { type Shown, shownEvent } from '../events/EventsModel.ts';
 import { type SampleEvent, sampleEvent } from '../events/EventsSample.ts';
+import type { NoReply } from '../events/ReplyBy.ts';
 import type { RoomStateName } from '../service/ServiceRoomModel.ts';
 import { refusedWords } from '../whosHere/WhosHereModel.ts';
 import {
@@ -51,7 +52,14 @@ export interface GuestCounts {
   maybe: number;
   noReply: number;
   held: number;
+  /** Of the held, those whose guest has not replied. */
+  heldNoReply: number;
   notComing: number;
+}
+
+/** What Reply by and Dates say before replies close sooner: No reply, and who waits on them. */
+export function owedOf({ noReply, heldNoReply }: GuestCounts): NoReply {
+  return { guests: noReply, companions: heldNoReply };
 }
 
 /** What the page is told about one event at one moment; everything it draws is worked out from this. */
@@ -177,6 +185,7 @@ const ON_THE_LIST: GuestCounts = {
   maybe: 0,
   noReply: 0,
   held: 0,
+  heldNoReply: 0,
   notComing: 0,
 };
 
@@ -213,6 +222,7 @@ const PLANNING: Told = {
     maybe: 10,
     noReply: 21,
     held: 6,
+    heldNoReply: 4,
     notComing: 9,
   },
   unseated: 40,

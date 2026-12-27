@@ -50,6 +50,7 @@ import {
   type StageSample,
   VIEWER,
   VIEWER_LOOKING,
+  owedOf,
   retried,
   shownSample,
   staged,
@@ -223,6 +224,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
           onClose={closeForm}
           onSaved={saved}
           replyBy={told.replyBy}
+          noReply={owedOf(told.guests)}
           now={now}
           onReplyBy={savedReplyBy}
         />

@@ -29,6 +29,7 @@ const NOBODY: GuestCounts = {
   maybe: 0,
   noReply: 0,
   held: 0,
+  heldNoReply: 0,
   notComing: 0,
 };
 
@@ -42,8 +43,10 @@ export function peopleOf(guests: readonly Guest[]): GuestCounts {
     counts[standing] += 1;
   };
   for (const guest of guests) {
-    add(stateOf(guest));
+    const state = stateOf(guest);
+    add(state);
     counts.companions += guest.companions.length;
+    if (state === 'noReply') counts.heldNoReply += guest.companions.length;
     guest.companions.forEach(() => add(standingOf(guest)));
   }
 
@@ -117,7 +120,7 @@ export function guestsFrom({ id, type, counts, without }: Asked): readonly Guest
       ...another(),
     })),
   ]);
-  const accompanied = bringing(placed, counts.held, free);
+  const accompanied = bringing(placed, counts, free);
   const guests = placed.map(({ one, state }, at) =>
     asGuest(
       { ...one, companions: accompanied.has(at) ? [one.companions?.[0] ?? null] : [] },
@@ -130,19 +133,24 @@ export function guestsFrom({ id, type, counts, without }: Asked): readonly Guest
 }
 
 /** Who brings the companions, one each: those drawn with one first. The held come with a guest who owes an answer or gave another; the rest with a guest not invited yet. */
-function bringing(placed: readonly Placed[], held: number, free: number): ReadonlySet<number> {
+function bringing(
+  placed: readonly Placed[],
+  { held, heldNoReply }: GuestCounts,
+  free: number,
+): ReadonlySet<number> {
   const order = placed
     .map((one, at) => ({ ...one, at }))
     .sort((a, b) => rankOf(a) - rankOf(b) || a.at - b.at);
-  const first = (count: number, brings: (state: GuestState) => boolean) =>
+  const first = (count: number, ...states: readonly GuestState[]) =>
     order
-      .filter(({ state }) => brings(state))
+      .filter(({ state }) => states.includes(state))
       .slice(0, count)
       .map(({ at }) => at);
 
   return new Set([
-    ...first(held, (state) => state !== 'coming' && state !== 'notYetInvited'),
-    ...first(free, (state) => state === 'notYetInvited'),
+    ...first(heldNoReply, 'noReply'),
+    ...first(held - heldNoReply, 'maybe', 'notComing'),
+    ...first(free, 'notYetInvited'),
   ]);
 }
 
