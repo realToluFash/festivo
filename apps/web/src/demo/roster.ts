@@ -452,6 +452,10 @@ export interface RosterStart {
   staffErased: boolean;
   /** sc-210538: open since before that erasure, so a save is refused. */
   stale: boolean;
+  /** sc-213640: the demo offers to send this open page the update that says the staffing was erased. */
+  erasing: boolean;
+  /** sc-213640: that update has taken a changed Add a person draft, and says so until Close. */
+  draftLost: boolean;
   draft: Draft;
   pressed: boolean;
   warning: string | null;
@@ -488,6 +492,8 @@ function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): Ro
     erased: false,
     staffErased: false,
     stale: false,
+    erasing: false,
+    draftLost: false,
     draft: draftOf(null),
     pressed: false,
     warning: null,
@@ -564,6 +570,14 @@ export const LONG: Entry = entry(
   'none',
   'oluwatimilehin.oluwadamilare@example.com',
 );
+
+/** A year on, with the contact details already gone and the staffing about to follow. */
+const beforeUpdate = () => ({
+  entries: erasedSample(),
+  finished: true,
+  erased: true,
+  erasing: true,
+});
 
 const erasedSample = () => sample().map((one) => ({ ...one, mobile: null, email: null }));
 
@@ -1063,6 +1077,44 @@ const STATES = {
       panel: { kind: 'add' },
       draft: typed({ name: 'Funmi Bakare', job: 'Waiter' }),
     }),
+  staffErasedDraft: () =>
+    start({
+      name: 'The update arrives on a changed Add a person',
+      note: 'Send the update and put the focus back in the form: the notice takes the form’s place and the focus, no name is left on the page, and Close shows the erased page with focus on its heading.',
+      ...beforeUpdate(),
+      panel: { kind: 'add' },
+      draft: typed({
+        name: 'Funmi Bakare',
+        number: '07700 900599',
+        email: 'funmi@example.com',
+        job: 'Waiter',
+      }),
+      focus: 'rs-f-name',
+    }),
+  staffErasedUntouched: () =>
+    start({
+      name: 'The update arrives on an untouched Add a person',
+      note: 'Send the update: the erased page, with no notice. Type anything first and the notice shows.',
+      ...beforeUpdate(),
+      panel: { kind: 'add' },
+      focus: 'rs-f-name',
+    }),
+  staffErasedNoForm: () =>
+    start({
+      name: 'The update arrives with no form open',
+      note: 'Send the update: the erased page, with no notice.',
+      ...beforeUpdate(),
+    }),
+  staffErasedDraftLost: () =>
+    start({
+      name: 'The notice, before Close',
+      note: 'Only the notice and Close: no field, name or row. Add &locale=es-ES, fr-FR or pt-BR for the other languages.',
+      entries: [],
+      finished: true,
+      erased: true,
+      staffErased: true,
+      draftLost: true,
+    }),
   nobodyOnShift: () =>
     start({
       name: 'Nobody on a shift yet',
@@ -1425,6 +1477,17 @@ export const ROSTER_PAGES: readonly { name: string; states: readonly DemoLink[] 
   {
     name: 'Once the event’s staffing is erased (StaffRoster-Erased, sc-206777)',
     states: (['staffErased', 'staffErasedReadOnly', 'staffErasedStale'] as const).map(link),
+  },
+  {
+    name: 'Staffing erased while the Roster is open (sc-213640)',
+    states: (
+      [
+        'staffErasedDraft',
+        'staffErasedUntouched',
+        'staffErasedNoForm',
+        'staffErasedDraftLost',
+      ] as const
+    ).map(link),
   },
   {
     name: 'Adding a person',
