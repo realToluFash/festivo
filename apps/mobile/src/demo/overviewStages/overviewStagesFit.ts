@@ -45,8 +45,12 @@ export function assistantKeepsWord({
   return back + word + 2 * round + 3 * gap <= bar;
 }
 
-const NAME_TOP = tokens.spaceSm + tokens.spaceXl;
-const NAME_LINE = 24 * 1.15;
+export const PAGE_TOP = tokens.spaceSm;
+export const COVER_TOP = tokens.spaceXl;
+export const COVER_NAME = { size: 24, line: 1.15 } as const;
+
+const NAME_TOP = PAGE_TOP + COVER_TOP;
+const NAME_LINE = COVER_NAME.size * COVER_NAME.line;
 const NAME_GONE_AT_ACCESSIBILITY = 96;
 
 /** How far up the cover goes before its name takes the line under the bar: from where the name starts to be cut, and once its first line has gone. */

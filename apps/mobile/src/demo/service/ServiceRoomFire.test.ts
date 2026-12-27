@@ -21,7 +21,7 @@ import {
   scopeLine,
   tableLine,
 } from './ServiceFireModel.ts';
-import { NO_FIRING, fireApplied, fireOpened, roomFire } from './ServiceRoomFire.ts';
+import { NO_FIRING, NO_START, fireApplied, fireOpened, roomFire } from './ServiceRoomFire.ts';
 import { ROOM_STATES, type Room, roomSeed, stateWord, tableOf } from './ServiceRoomModel.ts';
 
 const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
@@ -179,9 +179,10 @@ describe('Fire in the event overview’s dinner room (sc-190512)', () => {
   });
 
   it('shows no story number and no path in the room or the sheet', () => {
-    const said = [NO_FIRING, NO_NEXT_COURSE, ...Object.values(lines(open)).flat()];
+    const said = [NO_FIRING, NO_START, NO_NEXT_COURSE, ...Object.values(lines(open)).flat()];
 
     for (const words of said) expect(words).not.toMatch(/sc-\d|\/demo\//);
+    expect(source('ServiceRoomScreen.tsx')).toContain('onPress={() => setNote(NO_START)}');
     expect(source('ServiceUprightParts.tsx')).toContain('onPress={() => press(NO_NEXT_COURSE)}');
     expect(source('ServiceFireScreen.tsx')).toContain('off={!s.online || outOfDemo(s, f.course)}');
   });

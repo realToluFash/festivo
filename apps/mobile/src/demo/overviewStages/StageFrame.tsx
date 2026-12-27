@@ -39,6 +39,7 @@ import {
 import {
   NAME_AS_TITLE,
   NO_ROOM_KEPT,
+  PAGE_TOP,
   capUnderName,
   entryScroll,
   nameLeaves,
@@ -222,7 +223,7 @@ export function StageFrame({
               ref={scroll}
               style={styles.grow}
               contentContainerStyle={{
-                paddingTop: tokens.spaceSm,
+                paddingTop: PAGE_TOP,
                 paddingHorizontal: side,
                 paddingBottom: held,
               }}

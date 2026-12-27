@@ -1385,6 +1385,11 @@ describe('the page at rest, and at the accessibility sizes', () => {
   it('shows the short title once the name’s first line has gone, at the reader’s size', () => {
     expect([1, 1.15, 1.353, 1.5].map((scale) => nameLeaves(scale).after)).toEqual([52, 56, 62, 66]);
     expect([1.786, 3.571].map((scale) => nameLeaves(scale).after)).toEqual([96, 96]);
+    expect(source('StageFrame.tsx')).toContain('paddingTop: PAGE_TOP,');
+    expect(source('StageCover.tsx')).toContain('phone: { paddingVertical: COVER_TOP,');
+    expect(source('StageCover.tsx')).toMatch(
+      /size=\{across \? 26 : COVER_NAME\.size\}\s+line=\{COVER_NAME\.line\}/,
+    );
     expect(source('StageFrame.tsx')).toContain(
       'setPast(nativeEvent.contentOffset.y > leaves.after);',
     );

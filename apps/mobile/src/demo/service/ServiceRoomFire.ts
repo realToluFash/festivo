@@ -8,6 +8,7 @@ import {
 import { type Room, type RoomTable, SECTIONS } from './ServiceRoomModel.ts';
 
 export const NO_FIRING = 'Firing a course is not part of this demo.';
+export const NO_START = 'Starting service is not part of this demo.';
 
 const COURSES = ['Starter', 'Main course', 'Dessert'];
 const STARTER_AT = '20:31';
