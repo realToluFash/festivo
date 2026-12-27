@@ -1,0 +1,44 @@
+# sc-3983: iPad on its side: the panel beside Guests, then a question, then turned upright (sheet), then back. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: land-closed
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.panel
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: land-open
+- tapOn:
+    id: assistant.input
+- eraseText: 40
+- inputText: 'typed then turned'
+- setOrientation: PORTRAIT
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    text: 'typed then turned'
+- takeScreenshot: port-sheet
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil:
+    visible:
+      id: assistant.panel
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    text: 'typed then turned'
+- takeScreenshot: land-back
+- setOrientation: PORTRAIT

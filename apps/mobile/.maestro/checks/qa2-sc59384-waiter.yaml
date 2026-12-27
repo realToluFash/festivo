@@ -1,0 +1,20 @@
+# sc-59384: the waiter's Next on ${EVENT_ID} with an item run out on the started tray: the plate at its stop, tapping its run-out row, and the held guests. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.next' }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'next.*' }, timeout: 20000 }
+- takeScreenshot: run-out-tray-${L}-top-product
+- scrollUntilVisible: { element: { id: 'next.runOut.*' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'next.runOut.*' }, timeout: 5000 }
+- takeScreenshot: run-out-tray-${L}-runOutAtStop-product
+- tapOn: { id: 'next.runOut.*' }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'next.*' }, timeout: 5000 }
+- takeScreenshot: run-out-tray-${L}-runOut-tapped-product
+- scrollUntilVisible: { element: { id: 'next.held.*' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'next.held.*' }, timeout: 5000 }
+- takeScreenshot: run-out-tray-${L}-runOutHeld-product

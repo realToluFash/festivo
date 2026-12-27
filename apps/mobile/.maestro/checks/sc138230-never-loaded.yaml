@@ -1,0 +1,40 @@
+# sc-138230: with the API already stopped, a message opened from the list shows "The messages did not load." with Try again; with the API back, Try again loads it. Needs EV, MSG, ORIENT, LAYOUT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.row\..*'
+    timeout: 30000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- tapOn:
+    id: messages.row.${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.reload
+    timeout: 20000
+- assertNotVisible:
+    id: messages.who
+- takeScreenshot: never-loaded-${LAYOUT}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- tapOn:
+    id: messages.reload
+- extendedWaitUntil:
+    visible:
+      id: messages.who
+    timeout: 20000
+- assertNotVisible:
+    id: messages.reload
+- takeScreenshot: retry-loaded-${LAYOUT}

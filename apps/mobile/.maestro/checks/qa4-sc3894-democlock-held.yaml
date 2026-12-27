@@ -1,0 +1,11 @@
+# sc-3894 (qa4): the app demo's night at move_clock_held, at ORIENT, alone in its check so the batch's reload starts it fresh. Shot P_demo_clock_held. Vars METRO_URL, ORIENT, TURN, P.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript: { file: ../batch/helper.js, env: { ASK: '/${TURN}' } }
+- openLink: ${METRO_URL}/--/demo/night?state=move_clock_held
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'night.move.confirm' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: ${P}_demo_clock_held

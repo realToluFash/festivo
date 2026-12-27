@@ -1,0 +1,35 @@
+# sc-169463: iPad up, an account in no organisation opens its one held event from the app's home (not a deep link), goes to All dates by the assistant's All dates →, and comes back with ‹ Back to event: the Overview it returns to has no ‹ it lacked before. Vars: METRO_URL, ASK.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: { text: '{{t:calendar.today}}' }, timeout: 40000 }
+- runFlow: ../developer-menu-close.yaml
+- tapOn: { text: '{{t:calendar.today}}' }
+- extendedWaitUntil: { visible: { text: '.*naming day.*' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: a-home
+- tapOn: { text: '.*naming day.*', index: 0 }
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: b-overview
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 20000 }
+- tapOn: { id: assistant.input }
+- inputText: ${ASK}
+- tapOn: { id: assistant.ask, retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: assistant.link.dates }, timeout: 15000, optional: true }
+- tapOn: { id: assistant.ask, optional: true }
+- extendedWaitUntil: { visible: { id: assistant.link.dates }, timeout: 40000 }
+- tapOn: { id: assistant.link.dates }
+- extendedWaitUntil: { visible: { id: timeline.allDates.page }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: c-all-dates
+- tapOn: { id: timeline.allDates.back }
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: d-back
+- tapOn: { id: frame.back, optional: true }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: e-after-frame-back

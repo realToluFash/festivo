@@ -1,0 +1,39 @@
+# Needs METRO_URL, E2, C2 (E2 is Tunde Bakare's open enquiry, with consultation C2 booked in person).
+# sc-164969 tablet on its side: Back over a booked consultation's docked Change acts as Cancel
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/enquiries/${E2}
+- extendedWaitUntil: { visible: { id: 'enquiry.reach' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'consultations.change.${C2}' }, direction: DOWN, timeout: 15000 }
+- assertVisible: { id: 'consultations.change.${C2}' }
+- takeScreenshot: change-0-page
+- tapOn: { id: 'consultations.change.${C2}' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.date' }, timeout: 5000 }
+- scrollUntilVisible:
+    { element: { id: 'consultations.form.where' }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: 'consultations.form.where' }
+- eraseText: 40
+- inputText: 'Changed place'
+- hideKeyboard
+- assertVisible: 'Changed place'
+- takeScreenshot: change-1-typed
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'consultations.form.go' }
+- assertVisible: 'Tunde Bakare'
+- takeScreenshot: change-2-after-back
+- scrollUntilVisible:
+    { element: { id: 'consultations.row.${C2}' }, direction: DOWN, timeout: 15000 }
+- assertVisible: { id: 'consultations.row.${C2}' }
+- assertNotVisible: 'Changed place'
+- takeScreenshot: change-2b-row-unchanged
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: 'Tunde Bakare'
+- takeScreenshot: change-3-after-back-page

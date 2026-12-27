@@ -1,0 +1,29 @@
+# sc-147449 (qa3): Seating's assistant reopened on a pending card, scrolled up to the card's first line (TEXT, a regex of a line under it). Pass EVENT, TEXT, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 40000
+- takeScreenshot: ${SHOT}-bar
+- tapOn:
+    id: seat.review
+- extendedWaitUntil:
+    visible:
+      id: seat.acceptAll
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: ${TEXT}
+    direction: UP
+    speed: 40
+    timeout: 90000
+- swipe:
+    start: 50%, 35%
+    end: 50%, 55%
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    text: ${TEXT}
+- takeScreenshot: ${SHOT}-top

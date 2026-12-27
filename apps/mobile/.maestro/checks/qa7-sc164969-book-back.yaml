@@ -1,0 +1,66 @@
+# Needs METRO_URL, E1 (E1 is an open enquiry whose client is Adaeze Okafor, with an email and no consultation).
+# sc-164969 tablet on its side: Back over the docked Book a consultation, its Time zone list and its pickers
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/enquiries/${E1}
+- extendedWaitUntil: { visible: { id: 'enquiry.reach' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'consultations.book' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'consultations.book' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.date' }, timeout: 5000 }
+- takeScreenshot: book-1-panel
+- scrollUntilVisible:
+    { element: { id: 'consultations.form.where' }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: 'consultations.form.where' }
+- inputText: 'Lekki studio'
+- hideKeyboard
+- scrollUntilVisible: { element: { id: 'consultations.form.zone' }, direction: UP, timeout: 8000 }
+- tapOn: { id: 'consultations.form.zone', index: 0 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: 'Zurich.*'
+- takeScreenshot: book-2-zones-open
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: 'Zurich.*'
+- assertVisible: { id: 'consultations.form.go' }
+- takeScreenshot: book-3-after-back-zones
+- scrollUntilVisible:
+    { element: { id: 'consultations.form.where' }, direction: DOWN, timeout: 8000 }
+- assertVisible: 'Lekki studio'
+- takeScreenshot: book-4-where-kept
+- scrollUntilVisible: { element: { id: 'consultations.form.date' }, direction: UP, timeout: 8000 }
+- tapOn: { id: 'consultations.form.date' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'android:id/button1' }
+- takeScreenshot: book-5-date-open
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'android:id/button1' }
+- assertVisible: { id: 'consultations.form.time' }
+- takeScreenshot: book-6-after-back-date
+- tapOn: { id: 'consultations.form.time' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'android:id/button1' }
+- takeScreenshot: book-7-time-open
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'android:id/button1' }
+- assertVisible: { id: 'consultations.form.time' }
+- assertVisible: 'Lekki studio'
+- takeScreenshot: book-8-after-back-time
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'consultations.form.go' }
+- assertVisible: 'Adaeze Okafor'
+- takeScreenshot: book-9-after-back-panel
+- scrollUntilVisible: { element: { id: 'consultations.book' }, direction: DOWN, timeout: 15000 }
+- assertVisible: { id: 'consultations.book' }
+- takeScreenshot: book-9b-book-still-offered
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: 'Adaeze Okafor'
+- takeScreenshot: book-10-after-back-page

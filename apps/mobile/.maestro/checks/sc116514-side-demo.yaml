@@ -1,0 +1,18 @@
+# sc-116514 side by side: the Design demo's New event at its top, keys down, then Arrival note tapped. Needs ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events?state=new
+- extendedWaitUntil: { visible: { id: 'events.new.name' }, timeout: 30000 }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=top
+- scrollUntilVisible: { element: { id: 'events.new.venue.note' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'events.new.venue.note' }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=note
