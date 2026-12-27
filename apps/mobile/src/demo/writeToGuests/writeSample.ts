@@ -108,11 +108,11 @@ Yaw Darko g 1
 `;
 
 const MAYBE = `
-Ayo Balogun g
+Ayo Balogun g w
 Chief Mrs Folasade Okonkwo-Williams b f 1
 Lucía Ortega s
 Mireille Fontaine e
-Segun Adebayo g
+Segun Adebayo g w
 Wole Adeyinka g 1
 Yetunde Afolabi b m 1
 Nuria Vidal s
@@ -130,7 +130,7 @@ Rita Amoah g
 `;
 
 const NO_REPLY = `
-Abimbola Lawal
+Abimbola Lawal w f
 Bolanle Okeke b m
 Dr Emeka Nwosu b f 1
 Farid Mansour k
