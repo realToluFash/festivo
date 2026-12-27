@@ -36,6 +36,7 @@ export function PeopleOfEvent({ id }: { id: string }) {
             event: shownEvent(told.event, now),
             now,
             onArea,
+            onDates: () => router.push(wayTo('allDates', told) as Href),
             more,
             onMore: setMore,
             without: told.reader.budget ? undefined : 'budget',
