@@ -27,7 +27,7 @@ import { useWords } from './AutomaticSpeech.tsx';
 
 export const INK2 = tokens.colorInkSecondary;
 export const HEED = tokens.colorAttentionText;
-export const CHOSEN = '#F7F5FE';
+export const CHOSEN = tokens.colorRowSelected;
 
 /** What a layer opens from, so that the focus and the place go back to it. */
 export type Way =
