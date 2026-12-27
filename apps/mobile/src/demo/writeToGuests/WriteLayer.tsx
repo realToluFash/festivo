@@ -189,8 +189,12 @@ export function useKeysAtFoot(short = 0): number {
   return Math.max(0, useWindowKeysCover(useWindowDimensions().height, useKeysUp()) - short);
 }
 
+const CLEAR = 48;
+
 export interface BodyHandle {
   toEnd: () => void;
+  /** Scrolls no further than it takes to have all of `view` in sight, clear of the fade. */
+  show: (view: ViewInstance | null) => void;
 }
 
 /** A body that keeps the field being typed in above the keys, as the app's own forms do. */
@@ -199,6 +203,7 @@ export function LayerBody({
   foot,
   hugs = false,
   startsAtEnd = false,
+  shows = false,
   onMore,
   children,
   testID,
@@ -208,6 +213,8 @@ export function LayerBody({
   /** As tall as what it holds, up to its sheet's most. */
   hugs?: boolean;
   startsAtEnd?: boolean;
+  /** Says that it scrolls, by its bar, as soon as something is out of sight. */
+  shows?: boolean;
   onMore?: (more: boolean) => void;
   children: ReactNode;
   testID?: string;
@@ -227,6 +234,7 @@ export function LayerBody({
     if (now === more) return;
     seen.current.more = now;
     onMore?.(now);
+    if (shows && now) scroll.current?.flashScrollIndicators();
   };
 
   useEffect(() => {
@@ -235,6 +243,18 @@ export function LayerBody({
 
   useImperativeHandle(handle, () => ({
     toEnd: () => scroll.current?.scrollToEnd({ animated: true }),
+    show: (view) => {
+      const body = scroll.current as unknown as ViewInstance | null;
+      body?.measureInWindow((_x, top, _wide, room) => {
+        view?.measureInWindow((_left, y, _width, high) => {
+          const under = y + high + CLEAR - (top + room);
+          const over = top + CLEAR - y;
+          const by = under > 0 ? under : over > 0 ? -over : 0;
+          if (by === 0) return;
+          scroll.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: true });
+        });
+      });
+    },
   }));
 
   return (
@@ -243,7 +263,8 @@ export function LayerBody({
       style={hugs ? styles.shrink : styles.fill}
       contentContainerStyle={{ paddingBottom: foot }}
       keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
+      showsVerticalScrollIndicator={shows}
+      persistentScrollbar={shows}
       scrollEventThrottle={16}
       bounces={!hugs}
       onContentSizeChange={(_, content) => {

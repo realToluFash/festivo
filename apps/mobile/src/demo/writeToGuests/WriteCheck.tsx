@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useShell } from '../../components/settingsShell.ts';
@@ -51,6 +51,9 @@ export function CheckSheet({
   const { bottom } = useSafeAreaInsets();
   const heading = useArrival(covered);
   const body = useRef<BodyHandle>(null);
+  const send = useRef<ViewInstance>(null);
+  const later = useRef<ViewInstance>(null);
+  const changes = useRef<ViewInstance>(null);
   const [more, setMore] = useState(false);
   const phone = layout === 'phone';
   const { written, scheduled } = flow;
@@ -71,33 +74,17 @@ export function CheckSheet({
   }, [flow.refused]);
 
   return (
-    <Over
-      form="panel"
-      drop={HIGHER}
-      covered={covered}
-      onClose={close}
-      head={
-        <View style={[styles.side, styles.head]}>
-          <LinkButton
-            label={change}
-            size={17}
-            weight="regular"
-            onPress={close}
-            testID="demo.write.check.change"
-          />
-        </View>
-      }
-      testID="demo.write.check"
-    >
+    <Over form="panel" drop={HIGHER} covered={covered} onClose={close} testID="demo.write.check">
       <LayerBody
         handle={body}
         hugs
         foot={phone ? bottom + 14 : 24}
         startsAtEnd={atEnd}
+        shows
         onMore={setMore}
         testID="demo.write.check.body"
       >
-        <View style={[styles.side, styles.body]}>
+        <View style={[styles.side, { paddingTop: phone ? 14 : 24 }]}>
           <Words
             size={13}
             line={1.35}
@@ -194,6 +181,8 @@ export function CheckSheet({
           )}
           <View style={styles.actions}>
             <WideButton
+              ref={send}
+              onFocus={() => body.current?.show(send.current)}
               label={story(t, 'sendTo', { count: check.people })}
               kind="main"
               tall
@@ -202,12 +191,23 @@ export function CheckSheet({
             />
             {at == null && (
               <WideButton
+                ref={later}
+                onFocus={() => body.current?.show(later.current)}
                 label={t('eventMessages.later')}
                 kind="tint"
                 onPress={() => act({ do: 'sheet', sheet: 'when' })}
                 testID="demo.write.check.later"
               />
             )}
+            <LinkButton
+              ref={changes}
+              onFocus={() => body.current?.show(changes.current)}
+              label={change}
+              size={16}
+              onPress={close}
+              style={styles.change}
+              testID="demo.write.check.change"
+            />
           </View>
           {flow.refused && (
             <View style={styles.refused}>
@@ -283,8 +283,6 @@ function Row({ row, names }: { row: CheckRow; names: readonly PageOnly[] }) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   side: { paddingHorizontal: 20 },
-  head: { minHeight: 55, paddingTop: 3, justifyContent: 'center' },
-  body: { paddingTop: 6 },
   heading: { marginTop: 3 },
   explains: { marginTop: 10 },
   card: { marginTop: 11, paddingRight: 16 },
@@ -310,6 +308,7 @@ const styles = StyleSheet.create({
   instead: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 11 },
   billing: { marginTop: 10, paddingHorizontal: 4 },
   actions: { gap: 11, marginTop: 13 },
+  change: { alignSelf: 'center', marginTop: -3 },
   refused: { marginTop: 12 },
   fade: {
     position: 'absolute',
