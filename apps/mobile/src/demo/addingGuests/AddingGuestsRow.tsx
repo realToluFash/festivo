@@ -354,6 +354,7 @@ function OpenRow(
   const lines = problemLines(t, included ? one.problems : NO_PROBLEMS, countryName, row.country);
   const several = row.numbers.length > 1;
   const placesNow = t('fromContacts.placesNow', { count: row.places });
+  const named = row.name.trim() === '' ? t('account.fullName') : row.name.trim();
   useReadOut(placesNow, { quietAtMount: true, interrupts: true });
   const change = (next: Partial<Omit<Row, 'key'>>) => actions.onRow(row.key, next);
 
@@ -478,7 +479,7 @@ function OpenRow(
           <View style={styles.stepper}>
             <Round
               glyph="minus"
-              label={t('fromContacts.fewer', { name: row.name.trim() })}
+              label={t('fromContacts.fewer', { name: named })}
               off={row.places === 0}
               onPress={() => change({ places: stepPlaces(row.places, -1) })}
               testID={`${id}.fewer`}
@@ -490,7 +491,7 @@ function OpenRow(
             </View>
             <Round
               glyph="plus"
-              label={t('fromContacts.more', { name: row.name.trim() })}
+              label={t('fromContacts.more', { name: named })}
               off={row.places >= MOST_COMPANIONS}
               onPress={() => change({ places: stepPlaces(row.places, 1) })}
               testID={`${id}.more`}
