@@ -300,3 +300,21 @@ it('keeps a deleted audience’s conditions on the messages that used it', () =>
     conditions: [{ type: 'inGroup', groupId: 'evening' }],
   });
 });
+
+it('cancels to the conditions of an audience deleted in the ten seconds', () => {
+  const flow = sending({ to: { kind: 'saved', id: 'evening' } });
+  const back = run(
+    flow,
+    { do: 'new' },
+    { do: 'forget', id: 'evening' },
+    { do: 'cancel', id: first(flow).id },
+  );
+
+  expect(back.written.to).toEqual({
+    kind: 'filter',
+    conditions: [{ type: 'inGroup', groupId: 'evening' }],
+  });
+  expect(writtenTo(back)).toHaveLength(
+    writtenTo(wrote({ to: { kind: 'saved', id: 'evening' } })).length,
+  );
+});

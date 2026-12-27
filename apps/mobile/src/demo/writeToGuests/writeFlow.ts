@@ -404,11 +404,25 @@ function forgotten(flow: Flow, id: string): Flow {
       ? { ...written, to: { kind: 'filter', conditions } }
       : written;
 
+  const freed = (message: Message): Message => {
+    const { written, draft, scheduled } = message.cameFrom;
+
+    return {
+      ...message,
+      written: without(message.written),
+      cameFrom: {
+        written: without(written),
+        draft,
+        scheduled: scheduled && freed(scheduled),
+      },
+    };
+  };
+
   return {
     ...flow,
     saved: flow.saved.filter((one) => one.id !== id),
     written: without(flow.written),
     drafts: flow.drafts.map((one) => ({ ...one, written: without(one.written) })),
-    messages: flow.messages.map((one) => ({ ...one, written: without(one.written) })),
+    messages: flow.messages.map(freed),
   };
 }
