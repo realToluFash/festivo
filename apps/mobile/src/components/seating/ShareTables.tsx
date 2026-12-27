@@ -49,6 +49,7 @@ export function ShareTablesCard({
   readOnly,
   offline,
   place,
+  locale = dateLocale(),
   arriving,
   onArrived,
   setAction,
@@ -65,6 +66,7 @@ export function ShareTablesCard({
   readOnly: boolean;
   offline: boolean;
   place: SharePlace;
+  locale?: string;
   /** Opened from Overview's row: a screen reader lands on the card. */
   arriving: boolean;
   onArrived: () => void;
@@ -83,20 +85,20 @@ export function ShareTablesCard({
   const [title, setTitle] = useState(0);
   const [act, setAct] = useState(0);
   const [checkWidth, setCheckWidth] = useState(0);
-  const roomy = !atAccessibilitySizes(useWindowDimensions().fontScale) && !phone;
+  const large = atAccessibilitySizes(useWindowDimensions().fontScale);
   const beside =
-    roomy &&
-    (known ||
-      readOnly ||
-      unsureBeside({
-        room: Math.max(0, card - AROUND[place]),
-        title,
-        act,
-        check: checkWidth,
-      }));
+    !phone &&
+    (known || readOnly
+      ? !large
+      : unsureBeside({
+          room: Math.max(0, card - AROUND[place]),
+          title,
+          act,
+          check: checkWidth,
+        }));
   const titleSize = phone ? 17 : 16;
   const on = sharedOn != null;
-  const day = (date: string) => dayWords(date, dateLocale(), SHARE_DAY);
+  const day = (date: string) => dayWords(date, locale, SHARE_DAY);
   const size = {
     full: phone,
     grows: true,

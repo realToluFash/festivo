@@ -157,11 +157,14 @@ it('holds the taller label’s height on a phone, whose button fills the card', 
   expect(draw('checking', 'phone')).toEqual(before);
 });
 
-it('keeps the actions below at the accessibility text sizes, whatever the room', () => {
-  native.card = 5000;
+it('lets the measured room alone decide at the accessibility text sizes while unconfirmed', () => {
   native.fontScale = 3;
+  native.card = 500;
+  expect(draw('unsure', 'upright').beside).toBe(false);
 
-  expect(draw('unsure', 'side').beside).toBe(false);
+  native.card = 5000;
+  expect(draw('unsure', 'upright').beside).toBe(true);
+  expect(draw('known', 'upright').beside).toBe(false);
 });
 
 it('leaves a confirmed state beside its action where the unconfirmed title would not fit', () => {
