@@ -91,7 +91,7 @@ export function areaOf(box: Size, upright: boolean, guests: boolean): Area {
 function whole(room: Room, { box, pad, rests }: Area): RoomView {
   const view = fitRoom(box, room, pad);
 
-  return rests === 'middle' ? view : { ...view, oy: Math.min(view.oy, pad[0]) };
+  return { ...view, oy: rests === 'top' ? pad[0] : Math.max(view.oy, pad[0]) };
 }
 
 function centred(s: number, [x, y]: Spot, { middle }: Area): RoomView {

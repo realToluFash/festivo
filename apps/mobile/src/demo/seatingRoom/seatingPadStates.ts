@@ -161,7 +161,7 @@ const DRAWN = {
   'list-chosen': [['Seating', 14], () => padPlayed(room(), view('list'), tapTable(TOP))],
   filter: [
     ['Seating', 15],
-    () => padPlayed(room(), view('tables'), { pad: 'toggle', what: 'filter' }),
+    () => padPlayed(room(), view('tables'), BY_THE_GARDEN, { pad: 'toggle', what: 'filter' }),
   ],
   'delete-ask': [
     ['SeatingMore', 1],
@@ -335,11 +335,16 @@ const DRAWN = {
     (language) => {
       const { written } = sizesIn(speechIn(language), 'metric');
 
-      return padPlayed(
-        shared('presets-closed')(language).pad,
-        { act: 'preset', preset: PRESETS[2], written },
-        { act: 'draft', draft: { length: '26' } },
-      );
+      const { pad, more } = shared('presets-closed')(language);
+
+      return {
+        pad: padPlayed(
+          pad,
+          { act: 'preset', preset: PRESETS[2], written },
+          { act: 'draft', draft: { length: '26' } },
+        ),
+        more: { start: { ...more.start, typing: 'length' } },
+      };
     },
   ],
   'settings-in-feet': [

@@ -29,6 +29,8 @@ export const PAD_ENGLISH = {
   shapeRectangular: 'Rectangular',
   shapeHead: 'Head',
   shapeCocktail: 'Cocktail',
+  freeOf_one: '{{count, number}} free',
+  freeOf_other: '{{count, number}} free',
   itemsOutside_one: '{{count, number}} item sits outside {{width}} × {{length}}. Move it first.',
   itemsOutside_other:
     '{{count, number}} items sit outside {{width}} × {{length}}. Move them first.',
@@ -51,6 +53,9 @@ const es = {
   shapeRectangular: 'Rectangular',
   shapeHead: 'Presidencial',
   shapeCocktail: 'Cóctel',
+  freeOf_one: '{{count, number}} libre',
+  freeOf_many: '{{count, number}} libres',
+  freeOf_other: '{{count, number}} libres',
   itemsOutside_one:
     '{{count, number}} elemento quedaría fuera de una sala de {{width}} × {{length}}. Muévalo primero.',
   itemsOutside_many:
@@ -79,6 +84,9 @@ const fr = {
   shapeRectangular: 'Rectangulaire',
   shapeHead: 'D’honneur',
   shapeCocktail: 'Mange-debout',
+  freeOf_one: '{{count, number}} libre',
+  freeOf_many: '{{count, number}} libres',
+  freeOf_other: '{{count, number}} libres',
   itemsOutside_one:
     '{{count, number}} élément se trouverait hors d’une salle de {{width}} × {{length}}. Déplacez-le d’abord.',
   itemsOutside_many:
@@ -107,6 +115,9 @@ const pt = {
   shapeRectangular: 'Retangular',
   shapeHead: 'De honra',
   shapeCocktail: 'Cocktail',
+  freeOf_one: '{{count, number}} livre',
+  freeOf_many: '{{count, number}} livres',
+  freeOf_other: '{{count, number}} livres',
   itemsOutside_one:
     '{{count, number}} elemento ficaria fora de uma sala de {{width}} × {{length}}. Mova-o primeiro.',
   itemsOutside_many:

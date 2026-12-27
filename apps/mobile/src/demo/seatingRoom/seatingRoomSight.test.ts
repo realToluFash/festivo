@@ -37,6 +37,20 @@ describe('the whole room', () => {
       [50, 117, 148],
     ]);
   });
+
+  it('starts at its first tables where even the smallest zoom cannot hold it', () => {
+    const plan = crowd(1000);
+    const views = [alone, beside, upright, above].map((area) => ({
+      area,
+      view: viewFor(WHOLE, plan, area),
+    }));
+    const over = views.filter(
+      ({ area, view }) => plan.lengthCm * view.s > area.box.h - area.pad[0] - area.pad[2],
+    );
+
+    expect(over.length).toBeGreaterThan(0);
+    for (const { area, view } of over) expect(view.oy).toBe(area.pad[0]);
+  });
 });
 
 describe('what is looked at', () => {

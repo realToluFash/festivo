@@ -4,7 +4,7 @@ import type { Pad } from './seatingPad.ts';
 import { type BarPress, PRESS_WORDS, barOf } from './seatingRoomBar.ts';
 import { type Speech, placeCalled, shortLine } from './seatingRoomWords.ts';
 
-export type PadPress = BarPress | 'just';
+export type PadPress = BarPress | 'just' | 'centre' | 'stop';
 
 export interface PadBar {
   stays: boolean;
@@ -33,20 +33,31 @@ function fits(words: string, press: string | undefined, { room, scale }: Across)
 
 const ON_TOP = new Set(['seated', 'swapped', 'undone', 'undoRefused', 'unseated']);
 
-function belongsOnTop({ floor, chairFirst }: Pad): boolean {
+function belongsOnTop({ floor, chairFirst, view }: Pad): boolean {
   const { said, failed, chair, picked } = floor;
-  if (failed != null || chair != null) return false;
+  if (view !== 'room' || failed != null || chair != null) return false;
   if (said == null) return picked != null;
 
   return ON_TOP.has(said.kind) && !(said.kind === 'seated' && chairFirst);
 }
 
-/** A line that fits beside its one press stands over the room, near where the finger just was. Anything longer goes to the foot, clear of the tables. */
+/** A short line with its one press stands over the room, near where the finger just was. The rest go to the foot, clear of the tables, and in Tables and List all of them do. */
 export function padBarOf(speech: Speech, pad: Pad, across: Across): PadBar | null {
   const { t } = speech;
   const { floor, placing } = pad;
   const { plan, short } = floor;
-  if (placing != null || plan == null) return null;
+  if (plan == null || floor.swap != null) return null;
+  if (placing != null && floor.said == null)
+    return {
+      stays: true,
+      words: t(`seating.placingTap.${placing}`),
+      detail: null,
+      presses: [
+        { press: 'centre', label: t('seating.placeCentre') },
+        { press: 'stop', label: t('seating.stopPlacing') },
+      ],
+      at: 'foot',
+    };
   const guest = short == null ? null : guestOf(plan, short.placement.guestId);
   if (short != null && guest != null) {
     const name = seatingName(t, guest);

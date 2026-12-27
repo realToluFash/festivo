@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { withOne } from '../../kit/seatingArrange.ts';
 import {
+  acrossAt,
   chairAt,
   frameCorners,
   itemBox,
@@ -74,6 +75,21 @@ describe('a chair in the page', () => {
   });
 });
 
+describe('a level line inside a table', () => {
+  const table = { widthCm: 560, lengthCm: 90, rotation: 0 };
+
+  it('is as long as the side it lies along', () => {
+    expect(acrossAt(table, 1, 0)).toBeCloseTo(560);
+    expect(acrossAt({ ...table, rotation: 90 }, 1, 20)).toBeCloseTo(90);
+  });
+
+  it('is short where the table slants, and shorter off its middle', () => {
+    const slanting = { ...table, rotation: 45 };
+    expect(acrossAt(slanting, 1, 0)).toBeCloseTo(90 * Math.SQRT2);
+    expect(acrossAt(slanting, 1, 20)).toBeCloseTo(90 * Math.SQRT2 - 40);
+  });
+});
+
 describe('a picture of an item', () => {
   it('stops where one gesture could not bring it into sight', () => {
     const long = withOne(at(ROW, WITH_ROW_AND_SEAT), { seats: 60 } as never);
@@ -86,7 +102,8 @@ describe('a picture of an item', () => {
   });
 
   it('writes the number when the name does not fit', () => {
-    expect(nameThatFits('Table 10', 70, 13)).toBe('Table 10');
+    expect(nameThatFits('Table 10', 80, 13)).toBe('Table 10');
+    expect(nameThatFits('Table 1', 60, 13)).toBe('1');
     expect(nameThatFits('Table 10', 40, 13)).toBe('10');
     expect(nameThatFits('Family and friends', 70, 13)).toBe('Family and…');
     expect(nameThatFits('Family', 10, 13)).toBe('');

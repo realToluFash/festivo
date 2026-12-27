@@ -65,7 +65,6 @@ export function turnsRound(item: FloorItem): boolean {
   return item.kind === 'row' || (item.kind === 'table' && item.one.shape !== 'round');
 }
 
-/** Where the handle that turns it stands: over the frame's middle. */
 export function turnAt(item: FloorItem, s: number): Point {
   const { x0, y0, x1 } = padded(outlineOf(item, s), FRAME_PAD);
 
@@ -139,11 +138,33 @@ export function wideOf(words: string, size: number): number {
   return ems * size;
 }
 
-/** A table's name where it fits, or the number it ends on; a name with neither is cut short. */
+/** How far a level line runs inside a table, `off` its middle: names stay level while a table turns under them. */
+export function acrossAt(
+  { widthCm, lengthCm, rotation }: { widthCm: number; lengthCm: number; rotation: number },
+  s: number,
+  off: number,
+): number {
+  const [cos, sin] = [Math.cos, Math.sin].map((of) => Math.abs(of((rotation * Math.PI) / 180)));
+  const reach = (half: number, by: number, away: number) =>
+    away < 0.01 ? Infinity : (half - off * by) / away;
+
+  return (
+    2 *
+    Math.max(
+      0,
+      Math.min(reach((widthCm * s) / 2, sin!, cos!), reach((lengthCm * s) / 2, cos!, sin!)),
+    )
+  );
+}
+
+const EASILY = 0.8;
+
+/** A table's name where it fits, or the number it ends on; a name with neither is cut short. Table 1 and Table 10 change together. */
 export function nameThatFits(name: string, across: number, size: number): string {
   const fits = (words: string) => wideOf(words, size) <= across;
-  if (fits(name)) return name;
   const number = /\d+$/u.exec(name)?.[0];
+  const easily = wideOf(name.replace(/\d+$/u, '00'), size) <= across * EASILY;
+  if (number == null ? fits(name) : easily) return name;
   if (number != null && fits(number)) return number;
   const letters = [...name];
   while (letters.length > 1 && !fits(`${letters.join('').trimEnd()}…`)) letters.pop();

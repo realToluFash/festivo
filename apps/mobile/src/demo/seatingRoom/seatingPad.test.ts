@@ -159,6 +159,18 @@ describe('arranging', () => {
     expect(placeAt(seat.floor.plan!, seat.chosen!)?.one).toMatchObject({ name: 'Seat 1' });
   });
 
+  it('says a copy found a free space only where one was free', () => {
+    const copy: Step = { pad: 'save', change: { kind: 'duplicate', id: TOP } };
+    const turned: Step = {
+      pad: 'save',
+      change: { kind: 'table', id: TOP, changes: { rotation: 45 } },
+    };
+    expect(padPlayed(room(), copy).floor.said).toMatchObject({ kind: 'added' });
+    const over = padPlayed(room(), turned, copy);
+    expect(over.floor.plan?.tables).toHaveLength(12);
+    expect(over.floor.said).toBeNull();
+  });
+
   it('says how many go back when a table is deleted or its seats are cleared', () => {
     const deleted = padStartOf('deleted', 'en').pad;
     expect(deleted.floor.said).toEqual({ kind: 'deleted', name: 'Table 3', guests: 8 });

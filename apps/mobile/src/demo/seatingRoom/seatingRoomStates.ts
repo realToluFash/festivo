@@ -409,7 +409,11 @@ export function stateKeyOf(value: string | undefined): StateKey {
   return STATE_KEYS.find((key) => key === value) ?? 'no-plan';
 }
 
-export function stateHref(state: StateKey): string {
+export function phoneHas(value: string | undefined): boolean {
+  return STATE_KEYS.some((key) => key === value);
+}
+
+export function stateHref(state: string): string {
   return `/demo/seating-room?state=${state}`;
 }
 

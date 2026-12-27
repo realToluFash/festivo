@@ -4,6 +4,7 @@ import { type ChairState, seatingName } from '@soirely/domain';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { placeName, placeOccupancySaid, sectionWords } from '../../kit/seatingWords.ts';
 import type { chairsIn } from './seatingRoomChairs.ts';
+import { chairsOf } from './seatingRoomRows.ts';
 import type { Say } from './seatingRoomWords.ts';
 
 export type ChairHere = ReturnType<typeof chairsIn>[number];
@@ -29,7 +30,8 @@ export function chairSaid(t: Say, row: ListRow, chair: ChairHere): string {
 
 /** With its section, which the room shows by colour alone. */
 export function placeSaid(t: Say, plan: SeatingPlan, row: ListRow): string {
-  const said = placeOccupancySaid(t, placeName(t, row), row);
+  const { taken } = row;
+  const said = placeOccupancySaid(t, placeName(t, row), { taken, seats: chairsOf(row) });
 
   return row.item.one.sectionId == null ? said : `${said}, ${sectionWords(t, plan, row)}`;
 }

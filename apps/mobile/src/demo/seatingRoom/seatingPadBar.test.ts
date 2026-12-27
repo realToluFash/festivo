@@ -51,6 +51,11 @@ describe('the bar', () => {
     ] as const)
       expect(barIn(key)?.at, key).toBe('foot');
     expect(barIn('picked', BESIDE, 2)?.at).toBe('foot');
+    const { pad } = padStartOf('picked', 'en');
+    for (const view of ['tables', 'list'] as const)
+      expect(padBarOf(speechIn('en'), { ...pad, view }, { room: ALONE, scale: 1 })?.at, view).toBe(
+        'foot',
+      );
   });
 
   it('says the board’s words', () => {

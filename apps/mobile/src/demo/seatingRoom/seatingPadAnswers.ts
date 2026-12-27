@@ -1,4 +1,5 @@
 import type { SeatingPlan } from '@soirely/api-client';
+import { overlappingIds } from '@soirely/domain';
 
 import { type Pad, type PadSave, near, padOf } from './seatingPad.ts';
 import { EVERYWHERE, placesShown } from './seatingRoomFilter.ts';
@@ -49,6 +50,11 @@ function nameAt(plan: SeatingPlan | null, id: string): string {
   return item == null ? '' : item.kind === 'row' ? item.one.label : item.one.name;
 }
 
+/** Where no space was free it stands over something, so it is not said to have found one. */
+function standsFree(plan: SeatingPlan, id: string | null): id is string {
+  return id != null && !overlappingIds(plan).has(id);
+}
+
 function landed(
   pad: Pad,
   save: Change,
@@ -69,7 +75,7 @@ function landed(
         floor: {
           ...floor,
           said:
-            save.at == null && answer.tableId != null
+            save.at == null && standsFree(floor.plan!, answer.tableId)
               ? { kind: 'added', tableId: answer.tableId }
               : null,
         },
@@ -89,7 +95,9 @@ function landed(
         chosen: pad.view === 'room' ? answer.tableId : null,
         floor: {
           ...floor,
-          said: answer.tableId == null ? null : { kind: 'added', tableId: answer.tableId },
+          said: standsFree(floor.plan!, answer.tableId)
+            ? { kind: 'added', tableId: answer.tableId }
+            : null,
         },
       };
     case 'clear':
