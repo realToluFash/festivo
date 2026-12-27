@@ -790,7 +790,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   stackedWarn: { flexGrow: 0, flexShrink: 1 },
-  stackedRoom: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', paddingVertical: tokens.spaceMd },
+  stackedRoom: { flex: 0, flexGrow: 1, paddingVertical: tokens.spaceMd },
   chip: { gap: 7, paddingLeft: tokens.spaceMd, paddingRight: 14 },
   hint: { paddingHorizontal: tokens.spaceLg },
   room: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: FINDER_GAP },
