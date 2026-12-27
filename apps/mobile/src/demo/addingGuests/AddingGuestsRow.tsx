@@ -7,7 +7,13 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Helper } from '../coverEditor/CoverEditorKit.tsx';
-import { Words, useMarkSize, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
+import {
+  PillWords,
+  Words,
+  useMarkSize,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import {
   Box,
   Card,
@@ -17,7 +23,6 @@ import {
   NumberFields,
   QUIET,
   Round,
-  PillWords,
   StatePill,
 } from './AddingGuestsParts.tsx';
 import {

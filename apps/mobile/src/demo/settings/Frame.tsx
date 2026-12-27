@@ -126,7 +126,10 @@ export function Landscape({
           </TodayShellProvider>
         ))}
       {band == null ? (
-        <View style={[styles.main, !upright && [side.card, fromNone != null && side.alone]]}>
+        <View
+          collapsable={false}
+          style={[styles.main, !upright && [side.card, fromNone != null && side.alone]]}
+        >
           {columns}
           {bandOverlay}
         </View>
