@@ -78,14 +78,11 @@ export function useTabletList(
     [view, pressed, caps, scale, shapeOf],
   );
   const [heights] = useState(() => rowHeightsOf(LIST_TOP));
-  const { Cell, onTouched: turnTouched } = useTurnKeepsRow(
-    list,
-    placing,
-    y,
-    upright,
-    scale,
-    starts.letsGo,
-  );
+  const {
+    Cell,
+    onTouched: turnTouched,
+    under,
+  } = useTurnKeepsRow(list, placing, y, upright, scale, starts.letsGo);
   const { row: back, onTouched: backTouched } = useReturnsToRow(
     list,
     placing,
@@ -104,7 +101,7 @@ export function useTabletList(
   useEffect(() => {
     const heard = y.addListener(({ value }) => {
       if (scrolled.scrolls.heard()) onTouched();
-      const at = heights.at(shaped, value + room.current);
+      const at = under() ?? heights.at(shaped, value + room.current);
       props.onPlace(at == null ? null : (shaped[at]?.key ?? null));
     });
 

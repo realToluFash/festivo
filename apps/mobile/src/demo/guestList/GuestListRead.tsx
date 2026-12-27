@@ -7,7 +7,8 @@ import { Refreshing } from '../../components/Refreshing.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { Words } from '../overviewStages/StageMarks.tsx';
+import { titleSize } from '../../layout/textSize.ts';
+import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { LOOK } from './GuestListParts.tsx';
 import { useListWords } from './GuestListSpeech.tsx';
@@ -33,11 +34,13 @@ export function GuestsTitle({
   titleRef: Ref<TextHandle> | undefined;
 }) {
   const { WORDS } = useListWords();
+  const scale = useTextScale();
+
   return (
     <View style={phone ? undefined : styles.titleRow}>
       <Words
         ref={titleRef}
-        size={size}
+        size={phone ? size : titleSize(size, scale) / scale}
         line={1.2}
         weight="bold"
         tracking={-0.02}
@@ -156,6 +159,7 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 /** What changed is read when it is chosen; where that fails the list stays as it was, under the app's words. */
 export function ChangedFailed({ onRetry }: { onRetry: () => void }) {
   const { WORDS } = useListWords();
+  const stacked = useStacked();
   useReadOut(WORDS.changedFailed);
 
   return (
@@ -164,8 +168,10 @@ export function ChangedFailed({ onRetry }: { onRetry: () => void }) {
       accessibilityRole="alert"
       testID="demo.guestList.changedFailed"
     >
-      <View style={styles.changedWords}>
-        <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
+      <View style={[styles.changedWords, stacked && styles.changedLines]}>
+        <AtFirstLine on={stacked} words={14} mark={15}>
+          <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
+        </AtFirstLine>
         <Words size={14} weight="medium" accessible style={styles.shrink}>
           {WORDS.changedFailed}
         </Words>
@@ -234,4 +240,5 @@ const styles = StyleSheet.create({
   failed: { gap: tokens.spaceSm, marginTop: tokens.spaceXl, paddingTop: tokens.spaceXs },
   changedFailed: { alignItems: 'flex-start', gap: tokens.spaceXxs, marginTop: tokens.spaceSm },
   changedWords: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  changedLines: { alignItems: 'flex-start' },
 });

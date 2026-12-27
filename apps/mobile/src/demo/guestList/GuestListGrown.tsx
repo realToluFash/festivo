@@ -556,9 +556,11 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
           <Words size={13} line={1.25} weight="semibold">
             {COLUMNS.group}
           </Words>
-          <Words size={13} line={1.25} weight="semibold">
-            {COLUMNS.needs}
-          </Words>
+          {caps.readsNeeds && (
+            <Words size={13} line={1.25} weight="semibold">
+              {COLUMNS.needs}
+            </Words>
+          )}
         </View>
         <View onLayout={widthOf('find')}>
           <Words size={FIND}>{WORDS.find}</Words>

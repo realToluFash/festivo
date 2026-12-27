@@ -367,16 +367,14 @@ export function Summary({
       testID="demo.guestList.summary"
     >
       <View style={styles.totals}>
-        <View style={styles.totalsFirst}>
-          <Words size={size} weight="semibold" figures testID="demo.guestList.totals">
-            {totalsWords(totals)}
-          </Words>
+        <Words size={size} weight="semibold" figures testID="demo.guestList.totals">
+          {totalsWords(totals)}
           {notYet != null && !onOwnLine && (
             <Words size={size} ink={SECONDARY}>
-              {' · '}
+              {'\u00a0·\u00a0'}
             </Words>
           )}
-        </View>
+        </Words>
         {notYet != null && (
           <Words size={size} ink={SECONDARY} figures testID="demo.guestList.notYet">
             {notYet}
@@ -1038,7 +1036,6 @@ const styles = StyleSheet.create({
   companion: { gap: 3, paddingVertical: 9, minHeight: 44, justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   summary: { alignSelf: 'stretch', gap: 6 },
-  totalsFirst: { flexDirection: 'row', alignItems: 'baseline', flexShrink: 1 },
   totals: { flexDirection: 'row', flexWrap: 'wrap' },
   bar: { height: 8, flexDirection: 'row', gap: 2 },
   share: { minWidth: 8, flexBasis: 0, borderRadius: 4 },

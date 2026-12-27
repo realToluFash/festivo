@@ -160,5 +160,5 @@ export function useTurnKeepsRow(
     held.current = null;
   }, []);
 
-  return { Cell: drawn.Cell, onTouched };
+  return { Cell: drawn.Cell, onTouched, under: drawn.grown };
 }
