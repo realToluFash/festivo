@@ -2779,7 +2779,9 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
 
   it('never draws the people back when an earlier press is answered after the erasure', async () => {
     let answer: (response: Response) => void = () => undefined;
+    let reread: () => Response | Promise<Response> = () => json(OPEN);
     const roster = await opened({
+      'GET /api/events/ev_1/staff': () => reread(),
       'PUT /api/events/ev_1/staff/kunle': () =>
         new Promise<Response>((resolve) => {
           answer = resolve;
@@ -2791,6 +2793,7 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
       panel('Edit Kunle Ajayi').querySelector('.mn-panel-foot .is-primary') as HTMLElement,
     );
     await waitFor(() => expect(roster.saves()).toHaveLength(1));
+    reread = () => new Promise<Response>(() => undefined);
     roster.push(GONE);
     await act(async () =>
       answer(json({ staff: { ...KUNLE, fullName: 'Kunle Bakare' }, member: null })),
