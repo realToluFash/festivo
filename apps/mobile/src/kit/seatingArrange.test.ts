@@ -17,6 +17,7 @@ import {
   refusedStepWords,
   snapper,
   tableSizeText,
+  tappedAt,
 } from './seatingArrange.ts';
 import { viewOf } from './seatingViewKept.ts';
 
@@ -140,6 +141,35 @@ describe('a step by finger or by field', () => {
   it('snaps to the grid only while Snap to grid is on', () => {
     expect(snapper('metric', true)(347)).toBe(350);
     expect(snapper('metric', false)(347)).toBe(347);
+  });
+});
+
+describe('where a tap puts a new table (sc-190526)', () => {
+  const feet = snapper('us', true);
+
+  it.each([
+    ['round', [142, 400], [140, 396]],
+    ['round', [1060, 758], [1060, 760]],
+    ['rectangular', [1109, 400], [1110, 396]],
+    ['head', [1079, 811], [1080, 808]],
+    ['cocktail', [1124, 400], [1124, 396]],
+  ] as const)('holds a %s table tapped at %j by the wall, at %j', (shape, at, [xCm, yCm]) => {
+    expect(tappedAt(plan, shape, at, feet)).toEqual({ xCm, yCm });
+  });
+
+  it('is the grid point away from the walls, and the point itself with no grid', () => {
+    expect(tappedAt(plan, 'round', [437.3, 391.2], snapper('metric', true))).toEqual({
+      xCm: 440,
+      yCm: 390,
+    });
+    expect(tappedAt(plan, 'round', [437.3, 391.2], snapper('metric', false))).toEqual({
+      xCm: 437,
+      yCm: 391,
+    });
+  });
+
+  it('does not move in a tap where the table does not fit', () => {
+    expect(tappedAt(plan, 'round', [60, 400], feet)).toEqual({ xCm: 61, yCm: 396 });
   });
 });
 
