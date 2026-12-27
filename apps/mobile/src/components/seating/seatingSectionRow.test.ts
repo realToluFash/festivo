@@ -40,4 +40,11 @@ describe('a section’s row at large text (sc-209767)', () => {
     );
     expect(panel).toContain('<RefusalInSight refusal={editing == null ? null : refusal}>');
   });
+
+  it('makes room above the keys for a name edited as for one added, on an Android tablet on its side', () => {
+    expect(tablet).toMatch(
+      /const fitSectionAboveKeys =\s*Platform\.OS === 'android' &&\s*\(addingSection \|\| \(kind === 'tabletLandscape' && panelKey === 'sectionEdit'\)\);/u,
+    );
+    expect(tablet).toContain('useSeatingKeyboard(seatingFrame, fitSectionAboveKeys)');
+  });
 });
