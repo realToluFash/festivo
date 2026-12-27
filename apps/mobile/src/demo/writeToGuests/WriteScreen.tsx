@@ -43,7 +43,14 @@ import { tokenNames } from './WriteField.tsx';
 import { type Area, WriteFrame, useFoot, useGutter } from './WriteFrame.tsx';
 import { GuestsTab } from './WriteGuestsTab.tsx';
 import { InsertMenu } from './WriteInsert.tsx';
-import { LayerBody, Over, type Spot, hiddenBehind, useSpot } from './WriteLayer.tsx';
+import {
+  type BodyHandle,
+  LayerBody,
+  Over,
+  type Spot,
+  hiddenBehind,
+  useSpot,
+} from './WriteLayer.tsx';
 import { type ListActs, MessagesList, StartCard } from './WriteList.tsx';
 import { MessagePage } from './WriteMessage.tsx';
 import { PreviewAs } from './WritePreview.tsx';
@@ -74,7 +81,7 @@ const OPENED_BY: Record<Sheet, keyof Openers> = {
 const TITLE = 28;
 
 /** An upright iPad's list is narrow, so its larger words stop short of the page's title. */
-const NARROW = 0.82;
+const NARROW = 0.72;
 
 export function WriteScreen({ state, language }: { state: StateKey; language: Language }) {
   const { fontScale } = useWindowDimensions();
@@ -116,6 +123,7 @@ function Page({ state }: { state: StateKey }) {
   const caretRef = useRef<{ at: number; next: number | null }>({ at: AT_THE_END, next: null });
   const title = useRef<TextHandle>(null);
   const newButton = useRef<ViewInstance>(null);
+  const detailBody = useRef<BodyHandle>(null);
   const phone = layout === 'phone';
   const listWidth = useSideListWidth(layout === 'portrait' ? 318 : 330);
   const { fontScale } = useWindowDimensions();
@@ -203,7 +211,14 @@ function Page({ state }: { state: StateKey }) {
         : null;
   const detail =
     message != null ? (
-      <MessagePage message={message} flow={flow} act={go} sends={start.sends} onElse={onElse} />
+      <MessagePage
+        message={message}
+        flow={flow}
+        act={go}
+        sends={start.sends}
+        onAsked={() => detailBody.current?.toEnd()}
+        onElse={onElse}
+      />
     ) : page.kind === 'waiting' ? (
       <WaitingPage flow={flow} />
     ) : phone ? null : (
@@ -290,7 +305,13 @@ function Page({ state }: { state: StateKey }) {
                       </View>
                     </ScrollView>
                   ) : (
-                    <Detail key={page.kind === 'message' ? page.id : page.kind}>{detail}</Detail>
+                    <Detail
+                      key={page.kind === 'message' ? page.id : page.kind}
+                      handle={detailBody}
+                      startsAtEnd={message?.state === 'counting'}
+                    >
+                      {detail}
+                    </Detail>
                   )}
                 </View>
               )}
@@ -349,7 +370,16 @@ function Page({ state }: { state: StateKey }) {
 }
 
 /** A page beside the list, or over it on a phone, at its own place each way up. */
-function Detail({ children }: { children: ReactNode }) {
+function Detail({
+  handle,
+  startsAtEnd,
+  children,
+}: {
+  handle: RefObject<BodyHandle | null>;
+  /** Cancel has ten seconds, so it is in sight from the first of them. */
+  startsAtEnd: boolean;
+  children: ReactNode;
+}) {
   const foot = useFoot();
   const { layout } = useShell();
   const gutter = useGutter();
@@ -359,7 +389,13 @@ function Detail({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <LayerBody foot={foot} onMore={setMore} testID="demo.write.detail">
+      <LayerBody
+        handle={handle}
+        foot={foot}
+        startsAtEnd={startsAtEnd}
+        onMore={setMore}
+        testID="demo.write.detail"
+      >
         <View style={{ paddingHorizontal: side, paddingTop: top }}>{children}</View>
       </LayerBody>
       <View

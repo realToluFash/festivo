@@ -27,12 +27,15 @@ export function MessagePage({
   flow,
   act,
   sends,
+  onAsked,
   onElse,
 }: {
   message: Message;
   flow: Flow;
   act: (one: Act) => void;
   sends: boolean;
+  /** Cancel… has put its question at the page's end. */
+  onAsked: () => void;
   onElse: (what: string) => void;
 }) {
   const speech = useSpeech();
@@ -77,7 +80,9 @@ export function MessagePage({
       {state === 'counting' && (
         <Countdown message={message} onCancel={() => act({ do: 'cancel', id: message.id })} />
       )}
-      {state === 'scheduled' && <Goes message={message} act={act} sends={sends} />}
+      {state === 'scheduled' && (
+        <Goes message={message} act={act} sends={sends} onAsked={onAsked} />
+      )}
       {state === 'sent' && <Reached message={message} act={act} onElse={onElse} />}
     </View>
   );
@@ -163,10 +168,12 @@ function Goes({
   message,
   act,
   sends,
+  onAsked,
 }: {
   message: Message;
   act: (one: Act) => void;
   sends: boolean;
+  onAsked: () => void;
 }) {
   const speech = useSpeech();
   const { t } = speech;
@@ -208,7 +215,10 @@ function Goes({
           <LinkButton
             label={t('eventMessages.cancelEllipsis')}
             size={15}
-            onPress={() => setAsking(true)}
+            onPress={() => {
+              setAsking(true);
+              setTimeout(onAsked, 80);
+            }}
             style={styles.atEnd}
             testID="demo.write.scheduled.cancel"
           />
