@@ -334,12 +334,11 @@ function Detail({ children }: { children: ReactNode }) {
   const { layout } = useShell();
   const gutter = useGutter();
   const side = layout === 'phone' ? gutter : layout === 'landscape' ? 38 : 20;
+  const top = layout === 'phone' ? 7 : layout === 'landscape' ? 13 : 21;
 
   return (
     <LayerBody foot={foot} testID="demo.write.detail">
-      <View style={{ paddingHorizontal: side, paddingTop: layout === 'phone' ? 7 : 13 }}>
-        {children}
-      </View>
+      <View style={{ paddingHorizontal: side, paddingTop: top }}>{children}</View>
     </LayerBody>
   );
 }
@@ -393,7 +392,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   columns: { flex: 1, flexDirection: 'row' },
   list: { width: 330 },
-  listUpright: { width: 318 },
+  listUpright: { width: 318, paddingTop: 8 },
   behind: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0 },
   pane: { borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
   centred: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
