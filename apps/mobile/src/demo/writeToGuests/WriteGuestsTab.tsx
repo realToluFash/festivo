@@ -89,6 +89,7 @@ export function GuestsTab({
     menuStartsOpen: false,
     startAt: null,
     startAtEnd: false,
+    onPlace: () => undefined,
     refreshing: false,
     pull: STILL,
     titleRef,

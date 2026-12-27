@@ -47,7 +47,7 @@ export function peopleOf(guests: readonly Guest[]): GuestCounts {
     add(state);
     counts.companions += guest.companions.length;
     if (state === 'noReply') counts.heldNoReply += guest.companions.length;
-    guest.companions.forEach(() => add(standingOf(guest)));
+    guest.companions.forEach((one) => add(standingOf(guest, one)));
   }
 
   return counts;

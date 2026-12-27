@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+
+import { type ListPlace, choiceOf, placeFor } from '../guestList/guestListRules.ts';
+import { longListAt } from '../guestList/longList.ts';
+import { guestsHref, pagesBack, rowHref, wayTo } from './overviewStagesLinks.ts';
+import { DESTINATIONS, type Destination, eventHref, hrefOf } from './overviewStagesRules.ts';
+import { TOLD } from './overviewStagesSample.ts';
+import {
+  begun,
+  eventOf,
+  guestsIn,
+  listedIn,
+  opened,
+  placeIn,
+  placed,
+} from './overviewStagesVisit.ts';
+
+const WEDDING = eventOf('day');
+const GALA = eventOf('dayLarge');
+const DRAFT = eventOf('setup');
+
+const asked = (href: string) => {
+  const { pathname, searchParams } = new URL(href, 'exp://demo');
+
+  return [
+    pathname,
+    searchParams.get('event'),
+    choiceOf(searchParams.get('filter') ?? undefined),
+  ] as const;
+};
+
+describe('the way from an event to its guests (sc-190518)', () => {
+  it('names the event and the filter, and the list reads both back', () => {
+    expect(guestsHref(WEDDING, 'noReply')).toBe('/demo/guest-list?event=evt-wed-4&filter=noreply');
+    for (const filter of [null, 'coming', 'noReply', 'notComing'] as const)
+      expect(asked(guestsHref(GALA, filter))).toEqual(['/demo/guest-list', GALA, filter]);
+  });
+
+  it('opens from the Overview’s figures and Guests, and leaves every other press as it was', () => {
+    const told = TOLD.planning;
+
+    expect(asked(wayTo('coming', told))).toEqual(['/demo/guest-list', WEDDING, 'coming']);
+    expect(asked(wayTo('noReply', told))).toEqual(['/demo/guest-list', WEDDING, 'noReply']);
+    expect(asked(wayTo('guests', TOLD.setup))).toEqual(['/demo/guest-list', DRAFT, null]);
+    for (const to of Object.keys(DESTINATIONS) as Destination[])
+      if (!['coming', 'noReply', 'guests'].includes(to))
+        expect(wayTo(to, told)).toBe(hrefOf(to, told.serviceDemo, WEDDING));
+  });
+
+  it('opens from the replies of a row on Events, and the rest of the row opens the Overview', () => {
+    for (const seen of listedIn(begun('day'))) {
+      const { id } = seen.told.event;
+
+      expect(asked(rowHref(seen, 'coming', true))).toEqual(['/demo/guest-list', id, 'coming']);
+      expect(rowHref(seen, null, false)).toBe(eventHref(id));
+    }
+    const long = longListAt('planning', 'manager');
+
+    expect(asked(rowHref(long, 'noReply', true))[1]).toBe(long.told.event.id);
+    expect(rowHref(long, null, false)).toBe(hrefOf('overview', null));
+  });
+
+  it('explains the guests of a finished event, whose list is not drawn', () => {
+    const seen = listedIn(begun('finished'))[0];
+    if (seen == null) throw new Error('nothing is listed');
+
+    expect(wayTo('coming', seen.told)).toBe(hrefOf('coming', null));
+    expect(rowHref(seen, 'coming', true)).toBe(hrefOf('guests', null));
+  });
+});
+
+describe('the way back (sc-190518)', () => {
+  const overview = (params: object) => ({ name: 'overview-stages', params });
+  const list = { name: 'guest-list', params: { event: WEDDING, filter: 'noreply' } };
+
+  it('goes back to the Overview behind the list, however it was opened', () => {
+    const events = { name: 'overview-stages-events' };
+
+    expect(pagesBack([events, overview({ event: WEDDING }), list], WEDDING)).toBe(1);
+    expect(pagesBack([overview({ state: 'planning' }), list], WEDDING)).toBe(1);
+    expect(pagesBack([overview({}), list], WEDDING)).toBe(1);
+    expect(
+      pagesBack([overview({ event: WEDDING }), { name: 'overview-stages-page' }, list], WEDDING),
+    ).toBe(2);
+  });
+
+  it('never takes another event’s Overview for this one’s', () => {
+    expect(pagesBack([overview({ event: GALA }), list], WEDDING)).toBeNull();
+    expect(pagesBack([{ name: 'overview-stages-events' }, list], WEDDING)).toBeNull();
+  });
+});
+
+describe('where each list was left (sc-190518)', () => {
+  const left: ListPlace = {
+    choice: 'noReply',
+    typed: 'ade',
+    pressed: new Map([['evt-wed-4.g3', true]]),
+    at: 'evt-wed-4.g3',
+  };
+
+  it('is kept for its own event: opening the gala between changes neither the event nor the place', () => {
+    const wedding = placed(begun('day'), WEDDING, left);
+    const gala = placed(opened(wedding, GALA), GALA, { ...left, typed: 'gala', at: null });
+    const back = opened(gala, WEDDING);
+
+    expect(placeFor(placeIn(back, WEDDING), null)).toBe(left);
+    expect(placeIn(back, GALA)?.typed).toBe('gala');
+    expect(back.events[WEDDING]).toBe(wedding.events[WEDDING]);
+    expect(guestsIn(back, WEDDING)).toBe(guestsIn(wedding, WEDDING));
+    expect(guestsIn(back, GALA)).not.toBe(guestsIn(back, WEDDING));
+  });
+
+  it('gives way to a link that names a filter, which opens the list on it from its top', () => {
+    expect(placeFor(left, 'coming')).toEqual({
+      choice: 'coming',
+      typed: '',
+      pressed: new Map(),
+      at: null,
+    });
+    expect(placeFor(null, null)).toBeNull();
+  });
+
+  it('is forgotten with the visit, and never begun for an event the visit has not opened', () => {
+    expect(placeIn(begun('day'), WEDDING)).toBeNull();
+    expect(placed(begun('day'), GALA, left)).toEqual(begun('day'));
+  });
+});

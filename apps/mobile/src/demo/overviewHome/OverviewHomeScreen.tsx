@@ -218,21 +218,28 @@ export interface Switches {
 
 const AS_SET: Switches = { guestsWrite: true, muted: false };
 
+/** Where a row goes in a demo that has drawn it, in place of the page that explains it. */
+export type Ways = Partial<Record<Destination | 'allDates', () => void>>;
+
+const NO_WAYS: Ways = {};
+
 /** One of the three pages the home links to, pushed inside the event; Back returns to Overview. */
 export function OverviewPageScreen({
   page,
   shown,
   switches = AS_SET,
+  ways = NO_WAYS,
 }: {
   page: OverviewPage;
   shown: PageShown;
   switches?: Switches;
+  ways?: Ways;
 }) {
   const { kind } = useLayout();
   const beside = kind !== 'phone';
   const { first, second } =
     page === 'people'
-      ? peopleCards(shown)
+      ? peopleCards(shown, ways)
       : page === 'about'
         ? aboutCards(shown)
         : settingsCards(shown, switches);
@@ -287,7 +294,7 @@ function Detail({
   );
 }
 
-function peopleCards({ event, listed, edits }: PageShown): Halves {
+function peopleCards({ event, listed, edits }: PageShown, ways: Ways): Halves {
   const guests =
     event.guests == null && listed != null ? (
       <SectionCard heading="Guests">
@@ -295,7 +302,7 @@ function peopleCards({ event, listed, edits }: PageShown): Halves {
           glyph="users"
           label="On the list"
           value={String(listed)}
-          onPress={open('people-listed')}
+          onPress={ways['people-listed'] ?? open('people-listed')}
           testID="demo.overviewHome.people.listed"
         />
       </SectionCard>
@@ -313,21 +320,21 @@ function peopleCards({ event, listed, edits }: PageShown): Halves {
           glyph="tick"
           label="Coming"
           value={String(event.guests.coming)}
-          onPress={open('people-coming')}
+          onPress={ways['people-coming'] ?? open('people-coming')}
           testID="demo.overviewHome.people.coming"
         />
         <TapRow
           glyph="hourglass"
           label="Not replied"
           value={String(event.guests.notReplied)}
-          onPress={open('people-not-replied')}
+          onPress={ways['people-not-replied'] ?? open('people-not-replied')}
           testID="demo.overviewHome.people.notReplied"
         />
         <TapRow
           glyph="userX"
           label="Can’t make it"
           value={String(event.guests.cantMake)}
-          onPress={open('people-cant-make')}
+          onPress={ways['people-cant-make'] ?? open('people-cant-make')}
           testID="demo.overviewHome.people.cantMake"
         />
       </SectionCard>

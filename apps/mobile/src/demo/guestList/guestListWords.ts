@@ -138,7 +138,7 @@ export function guestOf(host: string): string {
 
 /** A companion found by their own name: their guest's row is not there to say the allergy. */
 export function aloneSaid(guest: Guest, companion: Companion, readsNeeds: boolean): string {
-  const standing = standingOf(guest);
+  const standing = standingOf(guest, companion);
   const allergies =
     readsNeeds && companion.allergies.length > 0 ? ` ${companion.allergies.join(', ')}.` : '';
   const held = standing === 'held' ? ` ${WORDS.heldLine}` : '';

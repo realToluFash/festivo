@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react';
 
 import { EventsList, type ListFeed } from '../events/EventsList.tsx';
 import { EventsShell } from '../events/Route.tsx';
-import { eventHref, hrefOf } from './overviewStagesRules.ts';
+import { choiceOf } from '../guestList/guestListRules.ts';
+import { rowHref } from './overviewStagesLinks.ts';
 import { MANAGER, VIEWER, VIEWER_LOOKING } from './overviewStagesSample.ts';
 import {
   listGuests,
@@ -15,8 +16,9 @@ import {
 } from './overviewStagesVisit.ts';
 
 function openFrom(id: string, query?: Readonly<Record<string, string>>): void {
-  const page = visitNow().events[id]?.listOnly ? hrefOf('overview', null) : eventHref(id);
-  router.push((query?.area === 'guests' ? hrefOf('guests', null) : page) as Href);
+  const seen = listedIn(visitNow()).find((one) => one.told.event.id === id);
+  if (seen == null) return;
+  router.push(rowHref(seen, choiceOf(query?.filter), query?.area === 'guests') as Href);
 }
 
 /** Events as the visit has them: the app's own list, fed the staged events at the visit's minute, each opening its Overview as it was left. */

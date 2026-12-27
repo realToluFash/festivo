@@ -136,6 +136,8 @@ export interface ListProps {
   onReminder: (opener: RefObject<ViewInstance | null>) => void;
   onMakeLive: (opener: RefObject<ViewInstance | null>) => void;
   onElse: (what: string) => void;
+  /** Told who stands at the list's top as it scrolls, or null while its own head is there. */
+  onPlace: (guest: string | null) => void;
 }
 
 export function Filter({
@@ -343,7 +345,7 @@ function Alone({
   onOpen: ListProps['onOpen'];
 }) {
   const name = companionName(guest, companion);
-  const standing = standingOf(guest);
+  const standing = standingOf(guest, companion);
 
   return (
     <Pressable
@@ -990,6 +992,11 @@ export function PhoneList({
           onScroll={({ nativeEvent }) => {
             offset.current = nativeEvent.contentOffset.y;
             if (scrolls.heard()) onTouched();
+            if (!beside) {
+              const at = heights.at(items, nativeEvent.contentOffset.y + room.current);
+              const stands = at == null ? [] : items.slice(at, at + 2);
+              props.onPlace(stands.find((item) => item.kind === 'row')?.key ?? null);
+            }
             setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head);
             settle();
           }}

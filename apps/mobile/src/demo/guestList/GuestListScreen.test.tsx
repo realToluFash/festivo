@@ -5,16 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { coverPills } from '../overviewStages/overviewStagesRules.ts';
 import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
+import { begun, eventOf, keepVisit } from '../overviewStages/overviewStagesVisit.ts';
 import type { FrameProps } from './GuestListFrame.tsx';
 import type { ListProps } from './GuestListPhone.tsx';
 import { GuestListScreen } from './GuestListScreen.tsx';
-import type { Layout, StateKey } from './guestListRules.ts';
+import type { Choice, Layout, StateKey } from './guestListRules.ts';
 import { longListAt } from './longList.ts';
 
 const drawn = vi.hoisted(() => ({
   layout: 'phone' as Layout,
   frame: null as FrameProps | null,
   list: null as ListProps | null,
+  saw: null as ((list: ListProps) => void) | null,
 }));
 
 vi.mock('react-native', () => ({
@@ -24,6 +26,7 @@ vi.mock('react-native', () => ({
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   useWindowDimensions: () => ({ fontScale: 1 }),
 }));
+vi.mock('expo-router', () => ({ router: {}, useNavigation: () => ({}) }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -68,6 +71,7 @@ vi.mock('./GuestListRead.tsx', () => ({ NotRead: () => null }));
 vi.mock('./GuestListPhone.tsx', () => ({
   PhoneList: ({ props }: { props: ListProps }) => {
     drawn.list = props;
+    drawn.saw?.(props);
 
     return null;
   },
@@ -75,6 +79,7 @@ vi.mock('./GuestListPhone.tsx', () => ({
 vi.mock('./GuestListTable.tsx', () => ({
   GuestTable: ({ props }: { props: ListProps }) => {
     drawn.list = props;
+    drawn.saw?.(props);
 
     return null;
   },
@@ -98,7 +103,16 @@ afterEach(() => {
 
 const draw = (state: StateKey, layout: Layout) => {
   drawn.layout = layout;
-  act(() => root.render(<GuestListScreen state={state} event={null} />));
+  act(() => root.render(<GuestListScreen state={state} event={null} filter={null} />));
+};
+const link = (event: string, filter: Choice | null = null) => {
+  act(() =>
+    root.render(
+      <GuestListScreen key={`${event}.${filter}`} state="top" event={event} filter={filter} />,
+    ),
+  );
+
+  return seen();
 };
 const press = (testID: string) =>
   act(() => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`)?.click());
@@ -148,6 +162,85 @@ describe('Make live on the guest list (sc-190518)', () => {
 
     expect(after.frame.shown).toBe(before.frame.shown);
     expect([after.list.stage, after.list.totals]).toEqual(['draft', before.list.totals]);
+  });
+});
+
+describe('an event’s own list, opened and gone back to (sc-190518)', () => {
+  const WEDDING = eventOf('day');
+  const GALA = eventOf('dayLarge');
+  const stands = ({ frame, list }: ReturnType<typeof seen>) => ({
+    event: frame.shown.id,
+    choice: list.view.choice,
+    typed: list.view.typed,
+    top: list.startAt == null ? null : list.view.rows[list.startAt]?.guest.id,
+    folds: [...list.pressed],
+  });
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'keeps each event’s filter, search, folds and place, with the other opened between, %s',
+    (layout) => {
+      drawn.layout = layout;
+      keepVisit(begun('day'));
+      const list = () => seen().list;
+      link(WEDDING, 'noReply');
+      expect(stands(seen())).toMatchObject({ event: WEDDING, choice: 'noReply', top: null });
+      expect(list().view.rows).toHaveLength(14);
+      act(() => list().onTyped('a'));
+      const row = list().view.rows[4];
+      if (row == null) throw new Error('there are too few guests');
+      act(() => list().onFold(row, true));
+      act(() => list().onPlace(row.guest.id));
+      link(GALA);
+      expect(stands(seen())).toEqual({
+        event: GALA,
+        choice: 'all',
+        typed: '',
+        top: null,
+        folds: [],
+      });
+      act(() => list().onTyped('o'));
+      const back = {
+        event: WEDDING,
+        choice: 'noReply',
+        typed: 'a',
+        top: row.guest.id,
+        folds: [[row.guest.id, true]],
+      };
+      expect(stands(link(WEDDING))).toEqual(back);
+      expect(stands(link(GALA)).typed).toBe('o');
+      expect(stands(link(WEDDING, 'coming'))).toEqual({
+        ...back,
+        choice: 'coming',
+        typed: '',
+        top: null,
+        folds: [],
+      });
+    },
+  );
+
+  it('forgets the place once the list is narrowed again, as it then stands at its top', () => {
+    drawn.layout = 'phone';
+    keepVisit(begun('day'));
+    const { list } = link(WEDDING);
+    act(() => list.onPlace(list.view.rows[60]?.guest.id ?? null));
+    act(() => seen().list.onChoice('coming'));
+    link(GALA);
+
+    expect(stands(link(WEDDING))).toMatchObject({ choice: 'coming', top: null });
+  });
+
+  it('draws nothing of another event’s list on the way in', () => {
+    keepVisit(begun('day'));
+    link(GALA);
+    const first: string[] = [];
+    drawn.saw = ({ view }) => {
+      for (const one of view.rows) first.push(one.guest.id);
+    };
+    link(WEDDING);
+    drawn.saw = null;
+
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.every((id) => id.startsWith(`${WEDDING}.`))).toBe(true);
   });
 });
 

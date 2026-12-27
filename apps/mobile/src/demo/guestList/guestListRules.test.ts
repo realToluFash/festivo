@@ -198,8 +198,13 @@ describe('the filter', () => {
   });
 
   it('reads an unknown choice as All', () => {
-    expect(choiceOf('walkIn')).toBe('all');
+    expect(choiceOf('walkIn')).toBeNull();
     expect(choiceOf('held')).toBe('held');
+    expect(['coming', 'noreply', 'notcoming'].map(choiceOf)).toEqual([
+      'coming',
+      'noReply',
+      'notComing',
+    ]);
   });
 
   it('is narrowed by a filter or by a search, not by All alone', () => {

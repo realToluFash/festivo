@@ -41,12 +41,15 @@ import {
   guestsIn,
   keepVisit,
   kept,
+  keepPlace,
   openEvent,
+  placeIn,
   relisted,
   startVisit,
   useVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
+import { useEventWays } from '../overviewStages/useEventWays.ts';
 import { GuestListFrame, phoneFoot, sideOf } from './GuestListFrame.tsx';
 import { GuestStandIn, MessageStandIn } from './GuestListGuest.tsx';
 import { type InHand, type ListProps, PhoneList } from './GuestListPhone.tsx';
@@ -62,9 +65,11 @@ import {
   capabilitiesOf,
   countsOf,
   menuLines,
+  placeFor,
   pressedAfterNarrowing,
   reminderCount,
   rowAt,
+  rowOf,
   sectionsOf,
   startFor,
   startOf,
@@ -92,15 +97,34 @@ const SENDS_NOTHING: Reach = {
 };
 
 /** One of the long list's states, or, where an event is named, that event's own list as the visit has it. */
-export function GuestListScreen({ state, event }: { state: StateKey; event: string | null }) {
+export function GuestListScreen({
+  state,
+  event,
+  filter,
+}: {
+  state: StateKey;
+  event: string | null;
+  filter: Choice | null;
+}) {
   const [seen] = useState(() => (event == null ? null : openEvent(event)));
-  const page = <GuestListPage state={state} seen={seen} />;
+  const page =
+    seen == null ? (
+      <GuestListPage state={state} />
+    ) : (
+      <EventsGuests state={state} seen={seen} filter={filter} />
+    );
 
   return state === 'view' || seen?.told.reader === VIEWER ? (
     <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
   ) : (
     <EventsShell>{page}</EventsShell>
   );
+}
+
+function EventsGuests(props: { state: StateKey; seen: Seen; filter: Choice | null }) {
+  const ways = useEventWays(props.seen);
+
+  return <GuestListPage {...props} within={{ ways }} />;
 }
 
 function guestsOf(start: Start): readonly Guest[] {
@@ -124,8 +148,8 @@ export interface OpenGuest {
 
 /** What a demo that adds to this list gives it: who is on it, how it opens, and where its ways in go. */
 export interface Within {
-  start: Start;
-  guests: readonly Guest[];
+  start?: Start;
+  guests?: readonly Guest[];
   ways: Readonly<Record<string, () => void>>;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
   page?: {
@@ -143,10 +167,13 @@ export function GuestListPage({
   state,
   within,
   seen = null,
+  filter = null,
 }: {
   state: StateKey;
   within?: Within;
   seen?: Seen | null;
+  /** The filter a link asked for: the list then opens on it, and not as it was left. */
+  filter?: Choice | null;
 }) {
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
@@ -159,6 +186,7 @@ export function GuestListPage({
       seen ?? startVisit(longListAt(start.stage, start.member), within?.guests ?? guestsOf(start)),
   );
   const { id } = first.told.event;
+  const [left] = useState(() => placeFor(seen == null ? null : placeIn(visitNow(), id), filter));
   const visit = useVisit();
   const { told } = visit.events[id] ?? first;
   const guests = within?.guests ?? guestsIn(visit, id) ?? NOBODY;
@@ -167,12 +195,13 @@ export function GuestListPage({
     if (given != null) keepVisit(relisted(visitNow(), id, given));
   }, [id, given]);
   const [stage, setStage] = useState(start.stage);
-  const [choice, setChoice] = useState(start.choice);
-  const [typed, setTyped] = useState(start.typed);
+  const [choice, setChoice] = useState(left?.choice ?? start.choice);
+  const [typed, setTyped] = useState(left?.typed ?? start.typed);
   const [offlineAsOf, setOfflineAsOf] = useState(start.offlineAsOf);
   const [resets, setResets] = useState(0);
   const [pressed, setPressed] = useState<ReadonlyMap<string, boolean>>(
-    () => new Map(start.opened.map((name) => [named(name, guests)?.id ?? '', true])),
+    () =>
+      left?.pressed ?? new Map(start.opened.map((name) => [named(name, guests)?.id ?? '', true])),
   );
   const [inHand, setInHand] = useState<InHand | null>(() => {
     const guest =
@@ -240,8 +269,16 @@ export function GuestListPage({
   const view = useMemo(() => viewOf(guests, choice, typed), [guests, choice, typed]);
   const sections = useMemo(() => sectionsOf(view), [view]);
   const reminder = reminderCount(view, counts, caps.sending);
-  const [startView] = useState(view);
-  const startAt = rowAt(startView, start.at);
+  const [startAt] = useState(() => (left == null ? rowAt(view, start.at) : rowOf(view, left.at)));
+  const top = useRef(left?.at ?? null);
+  const place = (at: string | null) => {
+    top.current = at;
+    keepPlace(id, { choice, typed, pressed, at });
+  };
+  useEffect(
+    () => keepPlace(id, { choice, typed, pressed, at: top.current }),
+    [id, choice, typed, pressed],
+  );
   const [besideStart, setBesideStart] = useState(startAt);
   const shown = useMemo(() => shownSample(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
@@ -261,6 +298,7 @@ export function GuestListPage({
     [tell, ways],
   );
   const narrow = () => {
+    top.current = null;
     setPressed(pressedAfterNarrowing);
     setResets((times) => times + 1);
   };
@@ -338,6 +376,7 @@ export function GuestListPage({
       live.open(false);
     },
     onElse,
+    onPlace: place,
   };
 
   const phone = layout === 'phone';

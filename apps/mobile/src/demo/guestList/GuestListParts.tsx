@@ -304,16 +304,18 @@ export function CompanionLines({
   /** A table says the standing in its own column. */
   says: boolean;
 }) {
-  const held = standingOf(guest) === 'held';
+  const standing = standingOf(guest, companion);
+  const held = standing === 'held';
+  const apart = standing !== stateOf(guest);
 
   return (
     <View style={styles.companion}>
       <Words size={15} weight={marked ? 'semibold' : 'regular'}>
         {companionName(guest, companion)}
       </Words>
-      {((says && held) || (readsNeeds && companion.allergies.length > 0)) && (
+      {((says && apart) || (readsNeeds && companion.allergies.length > 0)) && (
         <View style={styles.chips}>
-          {says && held && <StatusWord standing="held" />}
+          {says && apart && <StatusWord standing={standing} />}
           {readsNeeds &&
             companion.allergies.map((allergy) => <AllergyChip key={allergy} word={allergy} />)}
         </View>
@@ -328,11 +330,12 @@ export function CompanionLines({
 }
 
 export function companionSaid(guest: Guest, companion: Companion, readsNeeds: boolean): string {
-  const held = standingOf(guest) === 'held';
+  const standing = standingOf(guest, companion);
+  const held = standing === 'held';
 
   return [
     companionName(guest, companion),
-    held ? STANDING.held : null,
+    standing === stateOf(guest) ? null : STANDING[standing],
     readsNeeds && companion.allergies.length > 0 ? companion.allergies.join(', ') : null,
     held ? WORDS.heldLine : null,
   ]

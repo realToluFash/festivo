@@ -11,6 +11,8 @@ export interface Companion {
   id: string;
   name: string | null;
   allergies: readonly string[];
+  /** Said not to come, by a guest who does. */
+  away?: true;
 }
 
 export interface Guest {
@@ -47,8 +49,9 @@ export const CHOICES = [
 ] as const;
 export type Choice = (typeof CHOICES)[number];
 
-export function choiceOf(value: string | undefined): Choice {
-  return CHOICES.find((choice) => choice === value) ?? 'all';
+/** A link writes a filter in small letters, as Events' own links do. */
+export function choiceOf(value: string | undefined): Choice | null {
+  return CHOICES.find((choice) => choice.toLowerCase() === value?.toLowerCase()) ?? null;
 }
 
 /** As the API's GuestStanding: nobody owes a reply until they are invited. */
@@ -57,8 +60,9 @@ export function stateOf(guest: Guest): GuestState {
 }
 
 /** A companion waits with their guest, and is Held until their guest is Coming. */
-export function standingOf(guest: Guest): Standing {
+export function standingOf(guest: Guest, companion?: Companion): Standing {
   const state = stateOf(guest);
+  if (state === 'coming' && companion?.away === true) return 'notComing';
 
   return state === 'coming' || state === 'notYetInvited' ? state : 'held';
 }
@@ -403,14 +407,29 @@ export const STARTS: Record<StateKey, Start> = {
 };
 
 /** An event's own list, for who the visit's reader is there and at the stage the event is in. */
-export function startFor({ event, now, reader }: Told): Start {
+export function startFor({ event, now, reader, offlineAsOf }: Told): Start {
   const at = stageOf({ draft: event.status === 'draft', ...event }, now);
 
   return {
     ...START,
     stage: at === 'setup' ? 'draft' : at === 'day' ? 'day' : 'planning',
     member: !reader.edits ? 'viewer' : reader.messages ? 'manager' : 'noMessages',
+    offlineAsOf,
   };
+}
+
+/** Where an event's list was left. */
+export interface ListPlace {
+  choice: Choice;
+  typed: string;
+  pressed: ReadonlyMap<string, boolean>;
+  /** The guest at its top, or null for the list's own top. */
+  at: string | null;
+}
+
+/** A link that names a filter opens the list on it from its top; any other opens the list as it was left. */
+export function placeFor(left: ListPlace | null, filter: Choice | null): ListPlace | null {
+  return filter == null ? left : { choice: filter, typed: '', pressed: new Map(), at: null };
 }
 
 export type Layout = 'phone' | 'portrait' | 'landscape';
@@ -442,6 +461,12 @@ export function startOf(state: StateKey, layout: Layout): Start {
 export function rowAt(view: View, name: string | null): number | null {
   if (name == null) return null;
   const at = view.rows.findIndex((row) => row.guest.name === name);
+
+  return at < 0 ? null : at;
+}
+
+export function rowOf(view: View, guest: string | null): number | null {
+  const at = view.rows.findIndex((row) => row.guest.id === guest);
 
   return at < 0 ? null : at;
 }

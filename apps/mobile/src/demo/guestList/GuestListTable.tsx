@@ -239,7 +239,7 @@ function TableRow({
               </View>
             </Cell>
             <Cell share={shares.status}>
-              <StatusWord standing={standingOf(guest)} />
+              <StatusWord standing={standingOf(guest, companion)} />
             </Cell>
             <Cell share={shares.group} />
             <Cell share={shares.needs}>
@@ -368,8 +368,10 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
     backTouched();
   };
   useEffect(() => {
-    const heard = y.addListener(() => {
+    const heard = y.addListener(({ value }) => {
       if (scrolled.scrolls.heard()) onTouched();
+      const at = heights.at(shaped, value + room.current);
+      props.onPlace(at == null ? null : (shaped[at]?.key ?? null));
     });
 
     return () => y.removeListener(heard);

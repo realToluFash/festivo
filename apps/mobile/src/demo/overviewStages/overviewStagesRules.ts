@@ -1008,7 +1008,7 @@ export function destinationOf(name: string | undefined): Destination | null {
   return name != null && Object.hasOwn(DESTINATIONS, name) ? (name as Destination) : null;
 }
 
-/** No other demo shows these events with these numbers, so a row opens the page that says what the product opens. The one exception is Service during dinner, which has this wedding's own state in the Service demo. */
+/** The page that says what the product opens, where no other demo shows these events with these numbers. Service during dinner has this wedding's own state in the Service demo. */
 export function hrefOf(to: Destination, service: string | null, event?: string): string {
   if (to !== 'floor' || service == null) return `/demo/overview-stages-to?what=${to}`;
   const kept = event == null ? '' : `&event=${encodeURIComponent(event)}`;

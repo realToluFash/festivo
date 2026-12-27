@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { Guests } from '../events/GuestCounts.ts';
 import { guestsAlone, guestsFrom, peopleOf } from '../guestList/eventGuests.ts';
-import type { Guest } from '../guestList/guestListRules.ts';
+import type { Guest, ListPlace } from '../guestList/guestListRules.ts';
 import type { Room, RoomTable } from '../service/ServiceRoomModel.ts';
 import type { Reader, StageState } from './overviewStagesRules.ts';
 import {
@@ -38,9 +38,17 @@ export interface Visit {
   service: Readonly<Record<string, readonly RoomTable[]>>;
   /** Only the lists somebody has changed: any other is made from its event's counts. */
   lists: Readonly<Record<string, readonly Guest[]>>;
+  places: Readonly<Record<string, ListPlace>>;
 }
 
-export const NO_VISIT: Visit = { now: null, events: {}, switches: {}, service: {}, lists: {} };
+export const NO_VISIT: Visit = {
+  now: null,
+  events: {},
+  switches: {},
+  service: {},
+  lists: {},
+  places: {},
+};
 
 const AS_SET: Switches = { guestsWrite: true, muted: [] };
 
@@ -139,12 +147,13 @@ export function served(visit: Visit, id: string, tables: readonly RoomTable[]): 
 
 const made = new WeakMap<Told, readonly Guest[]>();
 
-/** An event's own guests: as they were left, or as many as its counts say. */
+/** An event's own guests: as they were left, or as many as its counts say. What is saved on the event itself, its name or its hosts, changes nobody on it. */
 export function guestsIn(visit: Visit, id: string): readonly Guest[] | null {
   const left = visit.lists[id];
   if (left != null) return left;
-  const told = listedIn(visit).find((one) => one.told.event.id === id)?.told;
-  if (told == null) return null;
+  const seen = listedIn(visit).find((one) => one.told.event.id === id);
+  if (seen == null) return null;
+  const told = TOLD[seen.state];
   const guests =
     made.get(told) ??
     guestsFrom({
@@ -169,6 +178,14 @@ export function relisted(visit: Visit, id: string, guests: readonly Guest[]): Vi
     ...kept(first, id, { told: { ...seen.told, guests: counts } }),
     lists: { ...first.lists, [id]: guests },
   };
+}
+
+export function placeIn(visit: Visit, id: string): ListPlace | null {
+  return visit.places[id] ?? null;
+}
+
+export function placed(visit: Visit, id: string, place: ListPlace): Visit {
+  return visit.events[id] == null ? visit : { ...visit, places: { ...visit.places, [id]: place } };
 }
 
 export function roomAsLeft(seed: Room, tables: readonly RoomTable[] | null): Room {
@@ -201,6 +218,11 @@ export function keepVisit(next: Visit): void {
   if (next === visit) return;
   visit = next;
   listeners.forEach((heard) => heard());
+}
+
+/** Where a list stands is read only as the list opens, so nobody is told of it at every row that passes. */
+export function keepPlace(id: string, place: ListPlace): void {
+  visit = placed(visit, id, place);
 }
 
 export function visitOr(state: StageState): Visit {

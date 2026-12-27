@@ -41,7 +41,6 @@ import {
   type StageState,
   WORDS,
   doorHref,
-  hrefOf,
   largerTextGrowth,
 } from './overviewStagesRules.ts';
 import {
@@ -57,6 +56,7 @@ import {
   wentLive,
 } from './overviewStagesSample.ts';
 import { useCovering, useVisitEvent } from './StageCovering.tsx';
+import { wayTo } from './overviewStagesLinks.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 import { whosHereHref, whosHereView } from './overviewStagesWhosHere.ts';
 import { type Seen, arrive, keepVisit, kept, visitNow } from './overviewStagesVisit.ts';
@@ -143,9 +143,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
       live.open(told.event.hosts.length === 0);
     } else {
       const view = whosHereView(to, phone, told);
-      router.push(
-        (view == null ? hrefOf(to, told.serviceDemo, id) : whosHereHref(id, view)) as Href,
-      );
+      router.push((view == null ? wayTo(to, told) : whosHereHref(id, view)) as Href);
     }
   };
   const saved = (next: SampleEvent, moved?: string) => {
