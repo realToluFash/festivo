@@ -111,15 +111,25 @@ final class AssistantContextTest extends TestCase
         }
     }
 
-    /** The spend check prices a model with no rate as Opus 5.5 (sc-80909). */
+    /** The spend check prices a model with no rate at the dearest, so a dearer one in use would be under-counted (sc-80909). */
     #[Test]
-    public function everyModelAContextUsesHasARate(): void
+    public function everyModelAContextUsesHasARateNoneAboveTheDearest(): void
     {
+        $dearest = Price::ofOrDearest(null);
+
         foreach (AssistantContext::cases() as $context) {
             $models = $context->models();
 
             foreach ([$models['primary'][0], $models['fallback'][0]] as $model) {
-                self::assertNotNull(Price::of($model), "{$context->value} uses {$model}, which has no rate in Price");
+                $price = Price::of($model);
+                self::assertNotNull($price, "{$context->value} uses {$model}, which has no rate in Price");
+
+                foreach (Vec\filter_nulls([$price, $price->longPrompt]) as $rate) {
+                    self::assertGreaterThanOrEqual($rate->input, $dearest->input, "{$model}'s input rate is above the dearest");
+                    self::assertGreaterThanOrEqual($rate->cacheWrite, $dearest->cacheWrite, "{$model}'s cache write rate is above the dearest");
+                    self::assertGreaterThanOrEqual($rate->cacheRead, $dearest->cacheRead, "{$model}'s cache read rate is above the dearest");
+                    self::assertGreaterThanOrEqual($rate->output, $dearest->output, "{$model}'s output rate is above the dearest");
+                }
             }
         }
     }
