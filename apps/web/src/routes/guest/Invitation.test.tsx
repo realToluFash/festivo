@@ -13,12 +13,15 @@ import { routes } from '../index.tsx';
 const TOKEN = 'goJP8j72G8dKsdGysCtB7qA4o2SdVzDrjFodz60tDDc';
 const ADAEZE = 'Chief Mrs Adaeze Okonkwo-Williams';
 
-type Answer = { status: number; body?: unknown };
+type Answer = { status: number; body?: unknown; retryAfter?: string };
 
-function json({ status, body }: Answer): Response {
+function json({ status, body, retryAfter }: Answer): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
+    headers: {
+      'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json',
+      ...(retryAfter == null ? {} : { 'Retry-After': retryAfter }),
+    },
   });
 }
 
@@ -128,6 +131,240 @@ afterEach(async () => {
 });
 
 describe("a guest's own link", () => {
+  it.each([PAGE, answered('coming')])(
+    'lets the guest send first with no messages from the hosts',
+    async (page) => {
+      const { sent } = api({
+        '/api/guest-links/page': [
+          { status: 200, body: { ...page, canWrite: true, hostMessages: [] } },
+        ],
+        '/api/guest-links/messages': [
+          { status: 201, body: { receivedAt: '2026-12-10T10:00:00Z' } },
+        ],
+      });
+      open();
+
+      const messages = within(await screen.findByRole('region', { name: 'Messages' }));
+      const box = messages.getByRole('textbox', { name: /Write to Amara and Tobi/u });
+      const draft = 'Where should I park?';
+      fireEvent.change(box, { target: { value: draft } });
+      fireEvent.click(messages.getByRole('button', { name: 'Send' }));
+
+      expect(await messages.findByText(/^Sent ·/u)).toBeTruthy();
+      expect(messages.getAllByText(draft)).toHaveLength(1);
+      expect(box).toHaveProperty('value', '');
+      expect(sent).toContainEqual({
+        path: '/api/guest-links/messages',
+        body: { token: TOKEN, body: draft },
+      });
+    },
+  );
+
+  it('omits Messages when writing is unavailable and neither side has entries', async () => {
+    api({
+      '/api/guest-links/page': [
+        { status: 200, body: { ...PAGE, canWrite: false, hostMessages: [] } },
+      ],
+    });
+    open();
+
+    await screen.findByRole('heading', { name: 'You are invited' });
+    expect(screen.queryByRole('region', { name: 'Messages' })).toBeNull();
+  });
+
+  it('reopens the guest’s first question above the writing box', async () => {
+    api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...PAGE,
+            canWrite: true,
+            guestMessages: [
+              { id: 'question', at: '2026-12-10T10:00:00Z', text: 'Where should I park?' },
+            ],
+          },
+        },
+      ],
+    });
+    open();
+
+    const messages = within(await screen.findByRole('region', { name: 'Messages' }));
+    expect(messages.getAllByText('Where should I park?')).toHaveLength(1);
+    expect(messages.getByText(/^Sent ·/u)).toBeTruthy();
+    expect(messages.getByRole('textbox', { name: /Write to Amara and Tobi/u })).toHaveProperty(
+      'value',
+      '',
+    );
+  });
+
+  it.each([
+    { hostMessages: [] },
+    {
+      hostMessages: [
+        { id: 'answer', at: '2026-12-10T10:05:00Z', kind: 'answer', text: 'Use the side door' },
+      ],
+    },
+  ])(
+    'keeps saved guest history read-only when writing is unavailable with host entries %j',
+    async ({ hostMessages }) => {
+      api({
+        '/api/guest-links/page': [
+          {
+            status: 200,
+            body: {
+              ...PAGE,
+              canWrite: false,
+              guestMessages: [
+                { id: 'question', at: '2026-12-10T10:00:00Z', text: 'Where should I park?' },
+              ],
+              hostMessages,
+            },
+          },
+        ],
+      });
+      open();
+
+      const messages = await screen.findByRole('region', { name: 'Messages' });
+      expect(
+        Array.from(messages.querySelectorAll('.gp-bubble'), (entry) => entry.textContent),
+      ).toEqual(['Where should I park?', ...hostMessages.map(({ text }) => text)]);
+      expect(within(messages).getByText(/^Sent · .* · \d{2}:\d{2}$/u)).toBeTruthy();
+      expect(within(messages).queryByRole('textbox')).toBeNull();
+    },
+  );
+
+  it('shows the hosts’ messages without a writing box when the page disallows writing', async () => {
+    api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...PAGE,
+            canWrite: false,
+            hostMessages: [
+              { id: 'first', at: '2026-12-10T10:00:00Z', kind: 'message', text: 'First message' },
+            ],
+          },
+        },
+      ],
+    });
+    open();
+
+    expect(await screen.findByText('First message')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /Write to Amara and Tobi/u })).toBeNull();
+  });
+  it('keeps the draft when the hosts disable writing after the page opens', async () => {
+    api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...PAGE,
+            canWrite: true,
+            hostMessages: [
+              { id: 'first', at: '2026-12-10T10:00:00Z', kind: 'message', text: 'First message' },
+            ],
+          },
+        },
+      ],
+      '/api/guest-links/messages': [{ status: 403, body: { title: 'Forbidden' } }],
+    });
+    open();
+
+    const draft = 'Could I bring a friend?';
+    const box = await screen.findByRole('textbox', { name: /Write to Amara and Tobi/u });
+    fireEvent.change(box, { target: { value: draft } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(
+      await screen.findByText('Your message wasn’t sent. Your words are still here. Try again.'),
+    ).toBeTruthy();
+    expect(box).toHaveProperty('value', draft);
+  });
+
+  it.each([
+    [12, '120', /Try again at 12:02/u],
+    [23, '3600', /Try again on .* at 00:58/u],
+    [12, undefined, /Try again later/u],
+  ])('keeps the draft after a 429 with Retry-After %s / %s', async (hour, retryAfter, words) => {
+    const start = new Date(2026, 11, 16, hour, hour === 23 ? 58 : 0);
+    vi.setSystemTime(start);
+    const { sent } = api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...PAGE,
+            hostMessages: [
+              { id: 'first', at: '2026-12-10T10:00:00Z', kind: 'message', text: 'First message' },
+            ],
+          },
+        },
+      ],
+      '/api/guest-links/messages': [
+        {
+          status: 429,
+          body: {
+            type: 'https://soirely.com/errors/too_many_attempts',
+            title: 'Too many attempts',
+            status: 429,
+          },
+          ...(retryAfter != null ? { retryAfter } : {}),
+        },
+      ],
+    });
+    open();
+
+    const draft = '  Where should I park?';
+    const box = await screen.findByRole('textbox', { name: /Write to Amara and Tobi/u });
+    fireEvent.change(box, { target: { value: draft } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(box).toHaveProperty('value', draft);
+    expect(sent).toContainEqual({
+      path: '/api/guest-links/messages',
+      body: { token: TOKEN, body: draft.trim() },
+    });
+  });
+
+  it('shows the whole invitation note before answering and groups later follow-ups with their first message', async () => {
+    const note = `A line with https://example.test/guest\n\n${'x'.repeat(9900)}`;
+    api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...PAGE,
+            guestMessages: [
+              { id: 'question', at: '2026-12-11T11:00:00Z', text: 'A saved guest question' },
+            ],
+            hostMessages: [
+              { id: 'first', at: '2026-12-10T10:00:00Z', kind: 'message', text: 'First message' },
+              { id: 'note', at: '2026-12-11T10:00:00Z', kind: 'invitation', text: note },
+              {
+                id: 'follow',
+                at: '2026-12-12T10:00:00Z',
+                follows: 'first',
+                kind: 'message',
+                text: 'Follow-up text',
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    open();
+
+    const messages = await screen.findByRole('region', { name: 'Messages' });
+    expect(
+      Array.from(messages.querySelectorAll('.gp-bubble'), (entry) => entry.textContent),
+    ).toEqual([note, 'A saved guest question', 'First message', 'Follow-up text']);
+    expect(within(messages).getByText(/^A note from Amara and Tobi/)).toBeDefined();
+  });
+
   it('opens You are invited with their full name and the event, the token sent in the body only', async () => {
     const { sent } = api({ '/api/guest-links/page': [{ status: 200, body: PAGE }] });
     open();
@@ -303,6 +540,51 @@ describe("a guest's own link", () => {
     expect(
       (await screen.findByRole('img', { name: 'The couple under the arch' })).getAttribute('src'),
     ).toBe('https://storage.test/c/small.webp');
+  });
+
+  it('keeps every line in the shade, and the event’s own colour when its photo does not load', async () => {
+    const reply = answered('coming');
+    api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...reply,
+            event: {
+              ...PAGE.event,
+              cover: {
+                position: 30,
+                description: 'The couple under the arch',
+                sizes: [{ width: 640, url: 'https://storage.test/c/small.webp' }],
+              },
+            },
+          },
+        },
+      ],
+    });
+    open();
+    const photo = await screen.findByRole('img', { name: 'The couple under the arch' });
+    const cover = photo.closest('.gp-cover') as HTMLElement;
+    const lines = () =>
+      ['.gp-tag', '.gp-cover-h1', '.gp-cover-guest', '.gp-cover-name', '.gp-cover-line'].map(
+        (line) => cover.querySelector(`.gc-words ${line}`)?.textContent,
+      );
+    const before = lines();
+
+    expect(photo.style.objectPosition).toBe('50% 30%');
+    expect(before).toEqual([
+      'Coming',
+      'You are invited',
+      ADAEZE,
+      PAGE.event.name,
+      expect.stringContaining('The Civic Centre'),
+    ]);
+
+    fireEvent.error(photo);
+
+    expect(cover.classList.contains('is-photo')).toBe(false);
+    expect(cover.querySelectorAll('.gp-piece')).toHaveLength(7);
+    expect(lines()).toEqual(before);
   });
 
   it('opens This invitation link does not work for a token the API does not know', async () => {
@@ -1346,6 +1628,155 @@ describe('a page left open (sc-3591)', () => {
     expect(document.activeElement).toBe(tell);
   });
 
+  describe('when writing to the hosts is turned off (sc-211699)', () => {
+    const DRAFT = '  Could I bring a friend? ';
+    const FAILED = 'Your message wasn’t sent. Your words are still here. Try again.';
+    const WRITING_ON = { ...PAGE, canWrite: true, hostMessages: [] };
+    const WRITING_OFF = { ...WRITING_ON, canWrite: false };
+    const EARLIER = { id: 'earlier', text: 'See you there.', at: '2026-12-09T10:00:00Z' };
+    const box = () => screen.queryByRole<HTMLTextAreaElement>('textbox', { name: /Write to/u });
+    const sendButton = () => screen.getByRole('button', { name: 'Send' });
+
+    function writing(message: () => Promise<Response>) {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      let page: object = WRITING_ON;
+      const send = vi.fn(message);
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const path = new URL(typeof input === 'string' ? input : (input as Request).url).pathname;
+        if (path === '/api/guest-links/page') return json({ status: 200, body: page });
+        if (path === '/api/guest-links/messages') return send();
+        throw new TypeError('Failed to fetch');
+      });
+
+      return {
+        send,
+        async turn(next: object) {
+          page = next;
+          await later();
+        },
+      };
+    }
+
+    const refused = () => json({ status: 403, body: { title: 'Forbidden' } });
+
+    it('keeps an unsent draft that can be edited but not sent, until it is cleared', async () => {
+      const { send, turn } = writing(async () => refused());
+      open();
+      fireEvent.change(await screen.findByRole('textbox', { name: /Write to/u }), {
+        target: { value: DRAFT },
+      });
+
+      await turn(WRITING_OFF);
+
+      expect(box()?.value).toBe(DRAFT);
+      expect(box()?.readOnly).toBe(false);
+      expect(sendButton().getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(sendButton());
+      expect(send).not.toHaveBeenCalled();
+
+      fireEvent.change(box()!, { target: { value: '' } });
+      expect(box()).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Messages' })).toBeNull();
+    });
+
+    it.each([
+      { left: 'the Messages heading', guestMessages: [EARLIER], level: 2, name: 'Messages' },
+      { left: 'the page heading', guestMessages: [], level: 1, name: undefined },
+    ])('hands focus to $left when a kept draft is cleared', async (now) => {
+      const { turn } = writing(async () => refused());
+      open();
+      fireEvent.change(await screen.findByRole('textbox', { name: /Write to/u }), {
+        target: { value: DRAFT },
+      });
+      await turn({ ...WRITING_OFF, guestMessages: now.guestMessages });
+      box()!.focus();
+      expect(document.activeElement).toBe(box());
+
+      fireEvent.change(box()!, { target: { value: '' } });
+
+      expect(box()).toBeNull();
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: now.level, ...(now.name && { name: now.name }) }),
+      );
+    });
+
+    it('keeps a refused draft and its notice, never retries it, and sends once writing is back', async () => {
+      const { send, turn } = writing(async () => refused());
+      open();
+      fireEvent.change(await screen.findByRole('textbox', { name: /Write to/u }), {
+        target: { value: DRAFT },
+      });
+      fireEvent.click(sendButton());
+      await screen.findByText(FAILED);
+
+      await turn(WRITING_OFF);
+      await turn(WRITING_OFF);
+
+      expect(box()?.value).toBe(DRAFT);
+      expect(screen.getByText(FAILED)).toBeDefined();
+      expect(sendButton().getAttribute('aria-disabled')).toBe('true');
+
+      await turn(WRITING_ON);
+      expect(sendButton().getAttribute('aria-disabled')).toBe('false');
+      expect(send).toHaveBeenCalledTimes(1);
+      fireEvent.click(sendButton());
+      expect(send).toHaveBeenCalledTimes(2);
+      await screen.findByText(FAILED);
+    });
+
+    it.each([
+      { status: 403, body: { title: 'Forbidden' } },
+      { status: 201, body: { id: 'sent', receivedAt: '2026-12-10T10:00:00Z' } },
+    ])('settles a send in flight when the page learns, answered $status', async (answer) => {
+      let land: (response: Response) => void = () => undefined;
+      const { turn } = writing(
+        () =>
+          new Promise<Response>((resolve) => {
+            land = resolve;
+          }),
+      );
+      open();
+      fireEvent.change(await screen.findByRole('textbox', { name: /Write to/u }), {
+        target: { value: DRAFT },
+      });
+      fireEvent.click(sendButton());
+      box()!.focus();
+
+      await turn(WRITING_OFF);
+      expect(screen.getByText(DRAFT.trim())).toBeDefined();
+      await act(async () => land(json(answer)));
+
+      if (answer.status === 403) {
+        expect(await screen.findByText(FAILED)).toBeDefined();
+        expect(box()?.value).toBe(DRAFT);
+        expect(sendButton().getAttribute('aria-disabled')).toBe('true');
+        expect(document.activeElement).toBe(box());
+      } else {
+        expect(await screen.findByText(/^Sent ·/u)).toBeDefined();
+        expect(screen.getAllByText(DRAFT.trim())).toHaveLength(1);
+        expect(box()).toBeNull();
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Messages' }));
+      }
+    });
+
+    it('hides an empty box, and shows no box or draft after a reload', async () => {
+      const { turn } = writing(async () => refused());
+      const first = open();
+      await screen.findByRole('textbox', { name: /Write to/u });
+      await turn(WRITING_OFF);
+      expect(box()).toBeNull();
+
+      await turn(WRITING_ON);
+      fireEvent.change(box()!, { target: { value: DRAFT } });
+      await turn(WRITING_OFF);
+      expect(box()?.value).toBe(DRAFT);
+      first.unmount();
+      open();
+      await screen.findByRole('heading', { level: 1 });
+      expect(box()).toBeNull();
+    });
+  });
+
   it('opens This invitation link does not work once the event is deleted', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     api({
@@ -1700,7 +2131,7 @@ describe('Anything the kitchen must know? (sc-3778)', () => {
     const consent = document.getElementById(head.getAttribute('aria-describedby') ?? '');
     const peanuts = screen.getByRole('button', { name: 'Peanuts' });
     expect(consent?.textContent).toBe(
-      'Only Amara and Tobi and the people who cook and serve your meal will see this.',
+      'This helps Amara and Tobi plan your meal, where you sit and how you get in and around. It goes only to the people and services that help run the event.',
     );
     expect(consent?.compareDocumentPosition(peanuts)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByText('Choose anything that applies to you.')).toBeDefined();
@@ -3102,7 +3533,7 @@ describe("on the event's day (sc-24381)", () => {
 
     await screen.findByRole('heading', { level: 2, name: 'Your code' });
 
-    expect(headings()).toEqual(['Your code', 'Where', 'The day', 'Your answer']);
+    expect(headings()).toEqual(['Your code', 'Where', 'The day', 'Your answer', 'Messages']);
     expect(screen.getAllByText('The Civic Centre')).toHaveLength(1);
     expect(screen.getAllByText('Ozumba Mbadiwe Ave, Victoria Island, Lagos')).toHaveLength(1);
     expect(screen.getAllByText('Enter by the garden gate.')).toHaveLength(1);
@@ -3125,7 +3556,7 @@ describe("on the event's day (sc-24381)", () => {
 
     await screen.findByRole('heading', { level: 2, name: 'Your code' });
 
-    expect(headings()).toEqual(['Your code', 'Your answer']);
+    expect(headings()).toEqual(['Your code', 'Your answer', 'Messages']);
     expect(document.querySelector('.gp-cover-line')?.textContent).toMatch(/·/u);
   });
 
@@ -3191,7 +3622,14 @@ describe("on the event's day (sc-24381)", () => {
 
     await screen.findByRole('heading', { level: 2, name: 'Your code' });
 
-    expect(headings()).toEqual(['Your code', 'Where', 'Your table', 'The day', 'Your answer']);
+    expect(headings()).toEqual([
+      'Your code',
+      'Where',
+      'Your table',
+      'The day',
+      'Your answer',
+      'Messages',
+    ]);
   });
 
   it('drops the time from the head when Where shows', async () => {

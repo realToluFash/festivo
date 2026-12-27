@@ -22,4 +22,10 @@ final class GuestImportRepository extends ServiceEntityRepository
     {
         return $this->findOneBy(['event' => $event, 'importedBy' => $by, 'idempotencyKey' => $key]);
     }
+
+    /** @return list<GuestImport> newest first */
+    public function findOfEvent(Event $event): array
+    {
+        return $this->findBy(['event' => $event], ['importedAt' => 'DESC', 'id' => 'DESC']);
+    }
 }

@@ -40,7 +40,6 @@ const FORM = {
   organisation: { id: 'org_9', name: 'Ire Events' },
   currency: 'USD',
   catalogueVersion: '2026-10',
-  listPrice: 2_988_000,
   staff: 'Ana Lima',
 };
 
@@ -89,8 +88,10 @@ describe('The staff contract form (sc-613)', () => {
     const sent = answering(() => json({ id: 'c1', startsOn: '2027-10-01' }, 201));
     open();
 
-    expect(await screen.findByText('Put Ire Events on Enterprise')).toBeTruthy();
-    expect(screen.getByText('List price: $29,880 a year.')).toBeTruthy();
+    const heading = await screen.findByRole('heading', { name: 'Put Ire Events on Enterprise' });
+    const addContact = screen.getByRole('button', { name: 'Add another contact' });
+    expect(addContact.closest('.desk')).toBe(heading.closest('.ct-staff-page'));
+    expect(screen.getByText('The whole-term price before invoice tax.')).toBeTruthy();
     fill('Term starts', '2027-10-01');
     fill('Term ends', '2028-09-30');
     fill('Price for the term, in USD', '24,900');
@@ -115,6 +116,45 @@ describe('The staff contract form (sc-613)', () => {
       billingContacts: ['finance@ire.events'],
       reason: 'Renewal signed on 25 August 2027.',
     });
+  });
+
+  it('updates the founding guidance from the configured cutoff and local catalogue as the dates change', async () => {
+    signedIn();
+    answering(
+      () => json({}, 201),
+      () =>
+        json({
+          ...FORM,
+          currency: 'GBP',
+          foundingOffer: {
+            lastStart: '2027-05-16',
+            hadContract: false,
+            monthlyPrice: 19_900,
+            annualPrice: 199_000,
+          },
+        }),
+    );
+    open();
+
+    const offer = await screen.findByRole('region', { name: 'Founding offer' });
+    expect(offer.getAttribute('aria-live')).toBe('polite');
+    expect(offer.textContent).toContain('Enter when the term starts and ends');
+    fill('Term starts', '2027-05-16');
+    fill('Term ends', '2027-06-15');
+    expect(offer.textContent).toContain('Founding offer applies');
+    expect(offer.textContent).toContain('£199 for 1 month, before invoice tax.');
+    const price = screen.getByLabelText<HTMLInputElement>('Price for the term, in GBP');
+    expect(price.value).toBe('');
+    fill('Price for the term, in GBP', '2000');
+
+    fill('Term ends', '2028-05-15');
+    expect(offer.textContent).toContain('£1,990 for 12 months, before invoice tax.');
+    fill('Term starts', '2027-05-17');
+    expect(offer.textContent).toContain('No founding offer');
+    expect(offer.textContent).toContain(
+      'None for this term. Enter the approved whole-term standard price.',
+    );
+    expect(price.value).toBe('2000');
   });
 
   it('marks each field the API refused, and says Paddle’s reason when it refuses the invoice', async () => {
@@ -290,5 +330,43 @@ describe('The staff contract form (sc-613)', () => {
     fill('Purchase order number', `Ìrè-${'0'.repeat(98)}`);
 
     expect(screen.getByText('102 of 100 characters · 2 too many')).toBeTruthy();
+  });
+
+  it('takes a removed contact’s error away with it and leaves the next contact its own', async () => {
+    signedIn();
+    answering(() =>
+      json(
+        {
+          type: 'https://soirely.com/errors/validation_failed',
+          title: 'Check the form.',
+          status: 422,
+          violations: [
+            { propertyPath: 'billingContacts[1]', message: 'The second address is wrong.' },
+            { propertyPath: 'billingContacts[3]', message: 'The fourth address is wrong.' },
+          ],
+        },
+        422,
+      ),
+    );
+    open();
+
+    const add = await screen.findByRole('button', { name: 'Add another contact' });
+    for (const [at, address] of ['second', 'third@ire.events', 'fourth'].entries()) {
+      fireEvent.click(add);
+      fill(`Email address ${String(at + 2)}`, address);
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Save the contract' }));
+    await screen.findByText('The second address is wrong.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove email address 2' }));
+
+    expect(screen.queryByText('The second address is wrong.')).toBeNull();
+    const third = screen.getByLabelText<HTMLInputElement>('Email address 2');
+    expect(third.value).toBe('third@ire.events');
+    expect(third.getAttribute('aria-invalid')).toBe('false');
+    const fourth = screen.getByLabelText<HTMLInputElement>('Email address 3');
+    expect(fourth.value).toBe('fourth');
+    expect(fourth.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('The fourth address is wrong.')).toBeTruthy();
   });
 });

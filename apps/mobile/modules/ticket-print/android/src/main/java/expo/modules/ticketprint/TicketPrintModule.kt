@@ -23,7 +23,7 @@ class TicketPrintModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("TicketPrint")
 
-    AsyncFunction("print") { html: String, widthMm: Double, jobName: String, promise: Promise ->
+    AsyncFunction("print") { pages: List<String>, widthMm: Double, jobName: String, promise: Promise ->
       val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(false)
       val view = WebView(activity)
       page = view
@@ -38,7 +38,7 @@ class TicketPrintModule : Module() {
           job = manager.print(jobName, adapter, attributes(widthMm))
         }
       }
-      view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+      view.loadDataWithBaseURL(null, oneDocument(pages), "text/html", "UTF-8", null)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("pickPrinter") { promise: Promise -> promise.resolve(null) }
@@ -46,6 +46,14 @@ class TicketPrintModule : Module() {
     AsyncFunction("printTo") { _: String, _: String, _: Double, _: String, promise: Promise ->
       promise.resolve(false)
     }
+  }
+
+  /** Each ticket arrives as its own document with the same style; Android's WebView paginates them as one. */
+  private fun oneDocument(pages: List<String>): String {
+    val head = pages.firstOrNull()?.substringBefore("<body>") ?: return ""
+    val bodies = pages.map { it.substringAfter("<body>").substringBefore("</body>") }
+    val pageBreak = "<div style=\"break-after:page;page-break-after:always\"></div>"
+    return head + "<body>" + bodies.joinToString(pageBreak) + "</body></html>"
   }
 
   private fun attributes(widthMm: Double): PrintAttributes {

@@ -1,5 +1,5 @@
 import { ApiError, type OrganisationEvent, type StaffReminder } from '@soirely/api-client';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -18,6 +18,7 @@ export function ReminderCard({
   manage,
   roster,
   onOver,
+  onConcluded,
   announce,
 }: {
   event: OrganisationEvent;
@@ -26,6 +27,7 @@ export function ReminderCard({
   roster: unknown;
   /** The switch was refused because the event is over; the caller shows the line, as it does for a refused send. */
   onOver: () => void;
+  onConcluded: () => void;
   announce: (text: string) => void;
 }) {
   const { t } = useTranslation();
@@ -52,6 +54,12 @@ export function ReminderCard({
       live = false;
     };
   }, [event.id, roster]);
+
+  const refreshEvent = useEffectEvent(onConcluded);
+  const concluded = card?.concluded != null;
+  useEffect(() => {
+    if (concluded && event.phase !== 'finished') refreshEvent();
+  }, [concluded, event.phase]);
 
   if (card == null) return null;
   const lines = reminderLines(card, dateLocale(), t);
@@ -102,7 +110,7 @@ export function ReminderCard({
         ) : (
           <>
             <p id="sv-does" className="mn-sub">
-              {t('notices.does', { time: card.time })}
+              {t('notices.does', { time: card.time })} {t('notices.doesAtEnd')}
             </p>
             {notSaved && (
               <p className="rs-missed" role="alert">
@@ -110,7 +118,7 @@ export function ReminderCard({
                 {card.on ? t('notices.notSavedOn') : t('notices.notSavedOff')}
               </p>
             )}
-            {(lines.top != null || lines.left.length > 0) && (
+            {(lines.top != null || lines.ceiling != null || lines.left.length > 0) && (
               <div className="sv-lines">
                 {lines.top != null && <p className="sv-next">{lines.top}</p>}
                 {lines.cost != null && <p className="sv-line">{lines.cost}</p>}
@@ -132,6 +140,7 @@ export function ReminderCard({
                     )}
                   </div>
                 )}
+                {lines.ceiling != null && <p className="sv-line">{lines.ceiling}</p>}
                 {lines.left.map((line) => (
                   <p key={line} className="sv-line">
                     {line}

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { tokens } from '../theme/tokens.ts';
@@ -5,8 +6,8 @@ import {
   layerSheetFoot,
   sheetDragCloses,
   sheetDragSpeed,
+  sheetDragRises,
   sheetDragStarts,
-  sheetAvoidsKeys,
   sheetKeysCover,
   sheetPadding,
   sheetStripHas,
@@ -18,33 +19,36 @@ import {
 const notched = { top: 59, bottom: 34, left: 0, right: 0 };
 const sideways = { top: 0, bottom: 21, left: 59, right: 59 };
 const keys = { keysUp: true, windowHeight: 800, keysTop: 509 };
+const dragSpeedCases = readFileSync(
+  new URL(
+    '../../modules/sheet-drag-guard/android/src/test/resources/sheet-drag-speed.csv',
+    import.meta.url,
+  ),
+  'utf8',
+)
+  .trim()
+  .split(/\r?\n/u)
+  .slice(1)
+  .map((line) => {
+    const [name, speed, ...positions] = line.split(',');
+    const samples = positions.map((position) => {
+      const [time, y] = position.split(':');
+      return { t: Number(time), y: Number(y) };
+    });
+    return { name, speed: Number(speed), samples };
+  });
 
 describe('a sheet and the keys', () => {
-  it('lifts with the avoiding view only on an iPhone', () => {
-    expect(sheetAvoidsKeys('ios', true)).toBe(true);
-    expect(sheetAvoidsKeys('android', true)).toBe(false);
-    expect(sheetAvoidsKeys('ios', false)).toBe(false);
-    expect(sheetAvoidsKeys('android', false)).toBe(false);
-  });
-
-  it('pads an Android phone sheet by as much of its window as the keys cover', () => {
-    expect(sheetKeysCover({ avoids: sheetAvoidsKeys('android', true), ...keys })).toBe(291);
-  });
-
-  it('pads an iPad card by as much of its window as the keys cover, with no avoiding view to animate it (sc-103134)', () => {
-    expect(sheetKeysCover({ avoids: sheetAvoidsKeys('ios', false), ...keys })).toBe(291);
-  });
-
-  it('pads an iPhone sheet nothing for the keys, which the avoiding view clears', () => {
-    expect(sheetKeysCover({ avoids: sheetAvoidsKeys('ios', true), ...keys })).toBe(0);
+  it('pads a phone sheet by as much of its window as the keys cover, an iPhone with no avoiding view to replay its layout animation (sc-138190)', () => {
+    expect(sheetKeysCover(keys)).toBe(291);
   });
 
   it('pads nothing for keys that stop short of its window', () => {
-    expect(sheetKeysCover({ avoids: false, ...keys, keysTop: 801 })).toBe(0);
+    expect(sheetKeysCover({ ...keys, keysTop: 801 })).toBe(0);
   });
 
   it('has no cover while the keys are down', () => {
-    expect(sheetKeysCover({ avoids: false, ...keys, keysUp: false })).toBeNull();
+    expect(sheetKeysCover({ ...keys, keysUp: false })).toBeNull();
   });
 });
 
@@ -204,9 +208,10 @@ describe('one sheet window at a time', () => {
 });
 
 describe('dragging a sheet down', () => {
-  it('starts only in the strip at its top, and only down or up', () => {
+  it('starts only in the strip at its top, and only down', () => {
     expect(sheetDragStarts({ from: 10, dx: 0, dy: 20 })).toBe(true);
-    expect(sheetDragStarts({ from: 44, dx: 2, dy: -20 })).toBe(true);
+    expect(sheetDragStarts({ from: 44, dx: 2, dy: 20 })).toBe(true);
+    expect(sheetDragStarts({ from: 44, dx: 2, dy: -20 })).toBe(false);
     expect(sheetDragStarts({ from: 45, dx: 0, dy: 20 })).toBe(false);
     expect(sheetDragStarts({ from: -10, dx: 0, dy: 20 })).toBe(false);
     expect(sheetDragStarts({ from: 10, dx: 30, dy: 20 })).toBe(false);
@@ -253,6 +258,16 @@ describe('dragging a sheet down', () => {
     expect(sheetDragSpeed([], { y: 5, t: 0 })).toBe(0);
   });
 
+  it.each(dragSpeedCases)('$name', ({ speed, samples }) => {
+    const lift = samples.at(-1);
+    if (!lift) throw new Error('A drag speed case needs a lift sample.');
+    const vy = sheetDragSpeed(samples.slice(0, -1), lift);
+    expect(vy).toBeCloseTo(speed, 3);
+    expect(sheetDragCloses({ dy: 0, vy, height: 400, keysCover: null, held: false })).toBe(
+      speed >= 1,
+    );
+  });
+
   it('closes at half the height or on a 1,000 pt/s flick, and springs back short of both', () => {
     const sheet = { height: 400, keysCover: null, held: false };
     expect(sheetDragCloses({ ...sheet, dy: 200, vy: 0 })).toBe(true);
@@ -271,6 +286,19 @@ describe('dragging a sheet down', () => {
     expect(sheetDragCloses({ ...sheet, dy: 125 })).toBe(true);
     expect(sheetDragCloses({ ...sheet, dy: 124 })).toBe(false);
   });
+
+  it('recognises a short flick with the keys up when intermediate moves are coalesced', () => {
+    const start = { y: 20, t: 0 };
+    const end = { y: 134, t: 80 };
+    const dy = end.y - start.y;
+    const sheet = { height: 550, keysCover: 300, held: false };
+
+    expect(sheetDragStarts({ from: 20, dx: 0, dy })).toBe(true);
+    expect(sheetDragCloses({ ...sheet, dy, vy: sheetDragSpeed([start], end) })).toBe(true);
+    expect(sheetDragCloses({ ...sheet, dy, vy: sheetDragSpeed([start], { ...end, t: 800 }) })).toBe(
+      false,
+    );
+  });
 });
 
 describe('the space under a layer sheet’s last control (sc-108769)', () => {
@@ -283,5 +311,18 @@ describe('the space under a layer sheet’s last control (sc-108769)', () => {
   it('is 34 on iOS and on a tablet', () => {
     expect(layerSheetFoot({ os: 'ios', phone: true, bottomInset: 48 })).toBe(34);
     expect(layerSheetFoot({ os: 'android', phone: false, bottomInset: 48 })).toBe(34);
+  });
+});
+
+describe('a drag up from the strip (sc-138190)', () => {
+  it('lets the content scroll once it moves more up than across', () => {
+    expect(sheetDragRises({ dx: 0, dy: -20 })).toBe(true);
+    expect(sheetDragRises({ dx: 4, dy: -9 })).toBe(true);
+  });
+
+  it('keeps the hold for a drag down, across or not yet moved', () => {
+    expect(sheetDragRises({ dx: 0, dy: 20 })).toBe(false);
+    expect(sheetDragRises({ dx: 30, dy: -20 })).toBe(false);
+    expect(sheetDragRises({ dx: 0, dy: -4 })).toBe(false);
   });
 });

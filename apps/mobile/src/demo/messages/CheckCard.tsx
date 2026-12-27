@@ -1,5 +1,5 @@
 import { type ReactNode, type Ref, useEffect, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
@@ -9,58 +9,18 @@ import { tokens } from '../../theme/tokens.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
 import { OWNER, type Waits, toldLineOf, waitsCheckOf } from './CheckWaits.ts';
+import { BigButton } from '../../components/messages/BigButton.tsx';
 import { ChannelTick } from './Composers.tsx';
+import { UnconfirmedSend } from '../../components/messages/UnconfirmedSend.tsx';
+import { UNSURE_SEND_WORDS, unsureLine } from './UnsureSend.ts';
 import { MessageGlyph } from './MessageMarks.tsx';
-import { type Draft, dayWords, shownCheckOf } from './MessagesModel.ts';
-import { RESEND, formatCount, BALANCE, MOBILES } from './MessagesSample.ts';
-import type { ResendView } from './Reach.ts';
+import { type Draft, dayWords, quietOf, shownCheckOf } from './MessagesModel.ts';
+import { BALANCE } from './MessagesSample.ts';
+import { type ResendTicks, type ResendView, resendSaysOf } from './Reach.ts';
 import { QuietLine } from '../../components/messages/QuietLine.tsx';
-import { quietLineOf } from './Sms.ts';
-import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
+import { ChannelReach, InsteadLine, SmsNames } from './WhatsAppParts.tsx';
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
-import { WaitBlock } from './WaitBlock.tsx';
-
-/** The one filled button in the check: 48 tall, growing with its words. */
-export function BigButton({
-  label,
-  onPress,
-  why = null,
-  dim = false,
-  ref,
-  testID,
-}: {
-  label: string;
-  onPress: () => void;
-  why?: string | null | undefined;
-  /** sc-134137: greyed while Soirely answers, with nothing more to say than the label. */
-  dim?: boolean;
-  ref?: Ref<ViewInstance> | undefined;
-  testID: string;
-}) {
-  const off = why != null || dim;
-
-  return (
-    <Pressable
-      ref={ref}
-      onPress={off ? undefined : onPress}
-      disabled={off}
-      style={({ pressed }) => [styles.big, off && styles.bigOff, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={why != null ? `${label}, ${why}` : label}
-      accessibilityState={{ disabled: off }}
-      testID={testID}
-    >
-      <Text
-        size={16}
-        weight="semibold"
-        accessible={false}
-        style={off ? styles.offInk : styles.onAccent}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
+import { WaitBlock, WaysPastFor } from './WaitBlock.tsx';
 
 export function ChannelPill({ channel, count }: { channel: ChannelKey; count: number }) {
   return (
@@ -125,6 +85,8 @@ export function CheckCard({
   waits,
   clock,
   onWithout,
+  statusRef,
+  onCheckStatus,
 }: {
   draft: Draft;
   locale: string;
@@ -134,6 +96,8 @@ export function CheckCard({
   onWithout?: (drops: readonly ChannelKey[]) => void;
   headRef?: Ref<TextHandle>;
   goRef?: Ref<ViewInstance> | undefined;
+  statusRef?: Ref<ViewInstance> | undefined;
+  onCheckStatus?: () => void;
   onGo: () => void;
   onLater: () => void;
   onChange: () => void;
@@ -144,8 +108,11 @@ export function CheckCard({
   const waiting = draft.at == null ? waitsCheckOf(draft, balance, locale) : null;
   const check = shownCheckOf(draft, waiting);
   const at = draft.at;
-  const quiet = quietLineOf(MOBILES[draft.to], draft.channels, clock);
+  const quiet = quietOf(draft, clock);
   const answering = draft.going === 'waiting';
+  const unsure = draft.unsure;
+  // An unconfirmed send may already have spent, so the check stops saying what one will cost.
+  const costs = unsure == null && check.told.length > 0 && check.nobody !== true;
   const notSent =
     draft.going === 'offline' ? W.sendOffline : draft.going === 'refused' ? W.sendRefused : null;
 
@@ -162,7 +129,8 @@ export function CheckCard({
       </Text>
       <Text size={14} weight="medium" style={[styles.secondary, styles.line]}>
         {at == null
-          ? (waiting?.told ?? toldLineOf(draft.channels, locale))
+          ? (waiting?.told ??
+            (check.nobody === true ? W.nobodyTold : toldLineOf(draft.channels, locale)))
           : say.instead(dayWords(at.date, locale), at.time)}
       </Text>
       {at == null && (
@@ -173,7 +141,7 @@ export function CheckCard({
               channel={key}
               on={draft.channels[key]}
               onPress={() => onChannel(key)}
-              off={answering}
+              off={answering || unsure != null}
               testID={`messages.check.${key}`}
             />
           ))}
@@ -187,6 +155,7 @@ export function CheckCard({
         </View>
       )}
       {check.smsReach != null && <ChannelReach channel="sms" line={check.smsReach} />}
+      {check.smsNames != null && <SmsNames names={check.smsNames} />}
       {check.reach != null && <ChannelReach channel="wa" line={check.reach} />}
       {check.instead != null && <InsteadLine line={check.instead} />}
       {check.smsOff > 0 && (
@@ -213,7 +182,7 @@ export function CheckCard({
           )}
         </View>
       )}
-      {check.told.length === 0 ? null : waiting == null ? (
+      {!costs ? null : waiting == null ? (
         <Text size={13.5} weight="medium" style={[styles.small, styles.figures]}>
           {check.credits > 0
             ? say.credits(check.credits, check.after, check.whatsApp)
@@ -228,38 +197,48 @@ export function CheckCard({
         />
       )}
       {quiet != null && <QuietLine line={quiet} testID="messages.check.quiet" />}
-      <View style={styles.actions}>
-        <BigButton
-          ref={goRef}
-          label={say.sendTo(check.count)}
-          onPress={onGo}
-          dim={answering}
-          testID="messages.check.go"
+      {unsure != null ? (
+        <UnconfirmedSend
+          line={unsureLine(unsure)}
+          label={UNSURE_SEND_WORDS[unsure.language].check}
+          looking={unsure.lookIn != null}
+          statusRef={statusRef}
+          onCheck={() => onCheckStatus?.()}
         />
-        {at == null ? (
-          <>
-            <TextAction
-              label={W.later}
-              onPress={onLater}
-              off={answering}
-              testID="messages.check.later"
-            />
-            <TextAction
-              label={W.changeIt}
-              onPress={onChange}
-              off={answering}
-              testID="messages.check.change"
-            />
-          </>
-        ) : (
-          <TextAction
-            label={W.keepScheduled}
-            onPress={onKeep}
-            off={answering}
-            testID="messages.check.keep"
+      ) : (
+        <View style={styles.actions}>
+          <BigButton
+            ref={goRef}
+            label={say.sendTo(check.count)}
+            onPress={onGo}
+            dim={answering}
+            testID="messages.check.go"
           />
-        )}
-      </View>
+          {at == null ? (
+            <>
+              <TextAction
+                label={W.later}
+                onPress={onLater}
+                off={answering}
+                testID="messages.check.later"
+              />
+              <TextAction
+                label={W.changeIt}
+                onPress={onChange}
+                off={answering}
+                testID="messages.check.change"
+              />
+            </>
+          ) : (
+            <TextAction
+              label={W.keepScheduled}
+              onPress={onKeep}
+              off={answering}
+              testID="messages.check.keep"
+            />
+          )}
+        </View>
+      )}
       {notSent != null && (
         <ReadOutAlertLine key={notSent} text={notSent} testID="messages.check.notSent" />
       )}
@@ -310,67 +289,32 @@ export function CancelAsk({
 
 /** Resend to those not reached: the message is on their page already, so only Soirely's notice goes again. */
 export function ResendCheck({
-  check,
+  opensWith,
+  checkOf,
+  balance = BALANCE,
+  waits = OWNER,
   headRef,
   onGo,
   onChange,
   onSeeAll,
   onBack,
 }: {
-  check: ResendView;
+  opensWith: ResendTicks;
+  /** Counted again on every tick: who can be told follows the channels ticked. */
+  checkOf: (ticks: ResendTicks) => ResendView;
+  balance?: number;
+  /** Who reads it: short of credits, the app's line with billing.manage, Ask an owner without it; no Send without (pm, 14 Dec). */
+  waits?: Waits | undefined;
   headRef?: Ref<TextHandle>;
-  onGo: () => void;
+  onGo: (count: number, ticks: ResendTicks) => void;
   onChange: () => void;
-  onSeeAll: () => void;
+  onSeeAll: (still: number) => void;
   onBack: () => void;
 }) {
-  const [ticks, setTicks] = useState<Record<ChannelKey, boolean>>({
-    email: true,
-    sms: true,
-    wa: false,
-  });
-  const credits = ticks.sms ? RESEND.credits : 0;
-  const stillCant = (
-    <View style={styles.cant}>
-      <Text size={14} weight="semibold" style={styles.figures}>
-        {say.stillCantTell(check.still)}
-      </Text>
-      {check.names.map((name) => (
-        <Text key={name} size={13.5} weight="medium" style={[styles.secondary, styles.small]}>
-          {name}
-        </Text>
-      ))}
-      {check.still > check.names.length && (
-        <TextAction
-          label={say.seeAll(check.still)}
-          onPress={onSeeAll}
-          testID="messages.resend.seeAll"
-        />
-      )}
-    </View>
-  );
-
-  if (check.count === 0)
-    return (
-      <Rising>
-        <Text
-          ref={headRef}
-          size={18}
-          weight="bold"
-          accessibilityRole="header"
-          style={styles.sentence}
-        >
-          {say.noneCanBeTold(check.n)}
-        </Text>
-        <Text size={14} weight="medium" style={[styles.secondary, styles.line]}>
-          {W.noneCanBeToldLine}
-        </Text>
-        {stillCant}
-        <View style={styles.actions}>
-          <TextAction label={W.backToWho} onPress={onBack} testID="messages.resend.back" />
-        </View>
-      </Rising>
-    );
+  const [ticks, setTicks] = useState<ResendTicks>(opensWith);
+  const [asked, setAsked] = useState(false);
+  const check = checkOf(ticks);
+  const says = resendSaysOf(check, ticks, balance);
 
   return (
     <Rising>
@@ -381,36 +325,78 @@ export function ResendCheck({
         accessibilityRole="header"
         style={styles.sentence}
       >
-        {say.cannotUndo(check.count)}
+        {says.head}
       </Text>
       <Text size={14} weight="medium" style={[styles.secondary, styles.line]}>
-        {W.alreadyOnPage}
+        {says.line}
       </Text>
       <View style={styles.pills}>
         {(['email', 'sms', 'wa'] as const).map((key) => (
           <ChannelTick
             key={key}
             channel={key}
-            on={ticks[key]}
+            on={says.ticks[key]}
             onPress={() => setTicks((now) => ({ ...now, [key]: !now[key] }))}
             testID={`messages.resend.${key}`}
           />
         ))}
       </View>
-      {check.unconfirmed > 0 && (
-        <Text size={14} weight="medium" style={styles.line}>
-          {say.includesUnconfirmed(check.unconfirmed)}
+      {says.notes.map((note) => (
+        <Text key={note} size={14} weight="medium" style={styles.line}>
+          {note}
         </Text>
+      ))}
+      {check.still > 0 && (
+        <View style={styles.cant}>
+          <Text size={14} weight="semibold" style={styles.figures}>
+            {say.stillCantTell(check.still)}
+          </Text>
+          {check.names.map((name) => (
+            <Text key={name} size={13.5} weight="medium" style={[styles.secondary, styles.small]}>
+              {name}
+            </Text>
+          ))}
+          {check.still > check.names.length && (
+            <TextAction
+              label={say.seeAll(check.still)}
+              onPress={() => onSeeAll(check.still)}
+              testID="messages.resend.seeAll"
+            />
+          )}
+        </View>
       )}
-      {check.still > 0 && stillCant}
-      {credits > 0 && (
+      {says.waits.length > 0 && (
+        <View style={styles.waits} testID="messages.resend.waits">
+          {says.waits.map((wait) => (
+            <Text key={wait} size={14} weight="medium" style={styles.line}>
+              {wait}
+            </Text>
+          ))}
+          <WaysPastFor
+            waits={asked ? { ...waits, ask: 'sent' } : waits}
+            testID="messages.resend"
+            onAsked={() => setAsked(true)}
+          />
+        </View>
+      )}
+      {says.credits != null && (
         <Text size={13.5} weight="medium" style={[styles.small, styles.figures]}>
-          {say.credits(credits, formatCount(BALANCE - credits), false)}
+          {says.credits}
         </Text>
       )}
       <View style={styles.actions}>
-        <BigButton label={say.sendTo(check.count)} onPress={onGo} testID="messages.resend.go" />
-        <TextAction label={W.changeIt} onPress={onChange} testID="messages.resend.change" />
+        {says.go != null && (
+          <BigButton
+            label={says.go}
+            onPress={() => onGo(check.count, ticks)}
+            testID="messages.resend.go"
+          />
+        )}
+        <TextAction
+          label={says.away}
+          onPress={says.go == null ? onBack : onChange}
+          testID={says.go == null ? 'messages.resend.back' : 'messages.resend.change'}
+        />
       </View>
     </Rising>
   );
@@ -418,9 +404,7 @@ export function ResendCheck({
 
 const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
-  onAccent: { color: tokens.colorInkOnDark, textAlign: 'center' },
   figures: { fontVariant: ['tabular-nums'] },
-  pressed: { opacity: tokens.opacityPressed },
   card: {
     width: '100%',
     maxWidth: 520,
@@ -450,6 +434,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   cant: { gap: 3 },
+  waits: { gap: tokens.spaceXs },
   ask: {
     width: '100%',
     maxWidth: 520,
@@ -470,15 +455,4 @@ const styles = StyleSheet.create({
     columnGap: 18,
   },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 18 },
-  bigOff: { backgroundColor: tokens.colorInsetBorder },
-  offInk: { color: tokens.colorInkSecondary, textAlign: 'center' },
-  big: {
-    minHeight: tokens.sizeHitPhonePrimary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 22,
-    paddingVertical: tokens.spaceXs,
-    borderRadius: tokens.space3xl,
-    backgroundColor: tokens.colorAccent,
-  },
 });

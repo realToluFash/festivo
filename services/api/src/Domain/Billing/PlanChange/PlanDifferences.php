@@ -51,7 +51,7 @@ final readonly class PlanDifferences
 
             return [
                 $down && null !== $will && $have > $will ? ['have' => $have, 'allowed' => $will] : null,
-                !$down && null === $will && null !== $was && $have >= $was
+                !$down && null !== $was && $have >= $was && (null === $will || $will > $was)
                     ? ['have' => $have, 'allowed' => $was]
                     : null,
             ];
@@ -83,10 +83,12 @@ final readonly class PlanDifferences
             self::monthly($current),
             $down ? $configured : [],
             $down ? [] : $configured,
-            Vec\filter(
+            $down ? [] : Vec\filter(
                 $target->features(),
                 static fn (PlanFeature $feature): bool => !$current->unlocks($feature) && !Iter\contains($configured, $feature),
             ),
+            $allowed($target, CatalogueLimit::LiveEvents),
+            $allowed($target, CatalogueLimit::TeamSeats),
         );
     }
 

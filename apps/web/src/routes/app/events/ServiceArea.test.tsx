@@ -392,6 +392,69 @@ describe('Service on the web (sc-4009)', () => {
     expect(await screen.findByRole('button', { name: 'Fire main' })).toBeDefined();
   });
 
+  it('turns its strip to No connection when the floor’s read fails, heartbeats still arriving', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    signedIn();
+    let down = false;
+    const floor = () =>
+      down
+        ? json({ title: 'down' }, 503)
+        : json({ event: EVENT.name, courses: [], yours: [], floorLead: null, manage: true });
+    await onService({
+      'GET /api/events/ev_1/service': () =>
+        down ? json({ title: 'down' }, 503) : json({ room: room() }),
+      'GET /api/events/ev_1/service/floor': floor,
+    });
+    await connected();
+    expect(await screen.findByText(/^Connected · up to date at/u)).toBeDefined();
+
+    down = true;
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    act(() => hub.message({ type: 'heartbeat' }));
+
+    expect(await screen.findByText(/^No connection · as of/u)).toBeDefined();
+    expect(screen.queryByText(/^Connected/u)).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('keeps Not started yet on an event with no menu, its floor silent with no course', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    signedIn();
+    await onService({
+      'GET /api/events/ev_1/service': () =>
+        json({
+          room: room({ phase: 'notStarted', course: null, startedAt: null, courses: [] }),
+        }),
+      'GET /api/events/ev_1/service/floor': () =>
+        json({ event: EVENT.name, courses: [], yours: [], floorLead: null, manage: true }),
+    });
+    expect(await screen.findByText('Not started yet')).toBeDefined();
+
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+    expect(screen.getByText('Not started yet')).toBeDefined();
+    expect(screen.queryByText(/^No connection/u)).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('turns its strip to No connection when its own read again fails on the server', async () => {
+    signedIn();
+    let down = false;
+    await onService({
+      'GET /api/events/ev_1/service': () =>
+        down ? json({ title: 'down' }, 503) : json({ room: room() }),
+      'POST /api/events/ev_1/service/fires': () => json({ title: 'down' }, 503),
+    });
+    await connected();
+    down = true;
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Fire starter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fire starter at 1 table' }));
+    act(() => hub.message({ type: 'heartbeat' }));
+
+    expect(await screen.findByText(/^No connection · as of/u)).toBeDefined();
+  });
+
   it('shows the service line only without service.manage', async () => {
     signedIn();
     await onService(

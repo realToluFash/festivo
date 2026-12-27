@@ -27,6 +27,7 @@ import { dropRegistration, heldRegistration } from '../src/pendingRegistration.t
 import { timedOutRoute } from '../src/resumeSignUp.ts';
 import { rereadAccount, signOutHere } from '../src/signedIn.ts';
 import { CodeStep, type CodeStepStatus, NEXT_STEP_MS } from '../src/steps/CodeStep.tsx';
+import { isSignupClosed, replaceWithClosedSignup } from '../src/signupClosed.ts';
 import { signInOver } from '../src/steps/signInOver.ts';
 import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
 import { useCodeCheck } from '../src/steps/useCodeCheck.ts';
@@ -63,8 +64,12 @@ function SignUpCode() {
         if (!live) return;
         setPending(held);
         setAddress(held.email);
-        const opening = await api.registrationOpening(held.registration).catch(() => null);
-        if (live && opening != null) opened(opening);
+        try {
+          const opening = await api.registrationOpening(held.registration);
+          if (live) opened(opening);
+        } catch (error) {
+          if (live && isSignupClosed(error)) await replaceWithClosedSignup(true);
+        }
 
         return;
       }
@@ -126,6 +131,11 @@ function SignUpCode() {
       setStatus({ kind: 'verified' });
       setTimeout(() => router.replace(next), NEXT_STEP_MS);
     } catch (error) {
+      if (isSignupClosed(error)) {
+        await replaceWithClosedSignup(true);
+        return;
+      }
+
       if (error instanceof ApiError && error.is('registration_expired')) {
         await timedOut();
         return;
@@ -136,6 +146,7 @@ function SignUpCode() {
   }
 
   async function resend(): Promise<void> {
+    keysStayDown();
     try {
       setCooldown(
         await (pending == null
@@ -144,6 +155,11 @@ function SignUpCode() {
       );
       setStatus({ kind: 'entering' });
     } catch (error) {
+      if (isSignupClosed(error)) {
+        await replaceWithClosedSignup(true);
+        return;
+      }
+
       if (error instanceof ApiError && error.is('registration_expired')) {
         await timedOut();
         return;
@@ -230,14 +246,14 @@ function AddedAddress({ alternative }: { alternative: string }) {
     };
   }, [alternative, setStatus]);
 
-  async function verify(typed: string): Promise<void> {
+  async function verify(typed: string, sendingSaid: () => Promise<void>): Promise<void> {
     // Neither an empty code nor a short one is sent, so neither costs an attempt.
     if (!checks.passes({ code: typed })) return;
 
     keysStayDown();
     setStatus({ kind: 'verifying' });
 
-    const checked = await check.verify(cleanCode(typed));
+    const checked = await check.verify(cleanCode(typed), sendingSaid);
     // Account, under this screen, shows the row verified however it is reached.
     if (checked.verified) void rereadAccount().catch(() => {});
   }
@@ -271,10 +287,11 @@ function AddedAddress({ alternative }: { alternative: string }) {
           status={status}
           cooldown={cooldown}
           error={checks.errors.code ?? (status.kind === 'wrong' ? t('verifyEmail.wrong') : null)}
+          errorAttempt={checks.errors.code != null ? checks.attempt : undefined}
           onTyped={(code) => checks.edited('code', code)}
           onLeft={(code) => checks.left('code', code)}
           inputRef={codeInput}
-          onVerify={(code) => void verify(code)}
+          onVerify={(code, sendingSaid) => void verify(code, sendingSaid)}
           onResend={() => void check.resend()}
         >
           <RemoveInAccount kind="email" />

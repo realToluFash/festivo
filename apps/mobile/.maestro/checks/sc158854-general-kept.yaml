@@ -1,0 +1,18 @@
+# sc-158854: General for an organisation already in Cuba: no line on opening, and its name saves. Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.country' }, timeout: 15000 }
+- assertNotVisible: '{{t:forms.countryNotReleased}}'
+- takeScreenshot: general-${LAYOUT}-kept-product
+- tapOn: { id: 'organisation.name' }
+- eraseText: 80
+- inputText: 'Kept in Cuba app'
+- hideKeyboard:
+    optional: true
+- tapOn: { id: 'organisation.details.save' }
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 15000 }
+- assertVisible: 'Kept in Cuba app'
+- takeScreenshot: general-${LAYOUT}-kept-after-save

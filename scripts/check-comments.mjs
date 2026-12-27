@@ -20,6 +20,10 @@ export const EXEMPT = [
     path: 'packages/api-client/src/schema.d.ts',
     because: 'generated from the API’s OpenAPI document',
   },
+  {
+    path: 'tools/queue/soirely_queue/static/xterm/xterm.css',
+    because: 'xterm.js as published, with its licence header',
+  },
 ];
 
 export function isChecked(file) {

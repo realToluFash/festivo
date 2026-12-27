@@ -8,8 +8,9 @@ import { tokens } from '../../theme/tokens.ts';
 import { CardBackdrop } from '../../components/EventCard.tsx';
 import { Glass } from '../../components/TodayCover.tsx';
 import type { Shown } from '../events/EventsModel.ts';
-import type { CeilingState } from './BudgetModel.ts';
+import { figureLine, type CeilingState } from './BudgetModel.ts';
 import { CeilingMark, RingMark } from './BudgetParts.tsx';
+import { STAFF_ERASED } from '../staffingErased.ts';
 import { W, say } from './BudgetWords.ts';
 
 const FIGURE = { phone: 30, portrait: 32, landscape: 34 } as const;
@@ -54,12 +55,15 @@ function Card({
   );
 }
 
-/** A's card: the ceiling's state and the count as glass tags, the range, its sentence, and the one thing that needs you. */
+/** A's card: the ceiling's state and the count as glass tags, the figures and what they mean, and the one thing that needs you. */
 export function BudgetCard({
   event,
   state,
   notPriced,
-  range,
+  excludes = null,
+  none = false,
+  low,
+  high,
   says,
   step,
 }: {
@@ -67,7 +71,13 @@ export function BudgetCard({
   /** None while the event has no ceiling of its own (sc-90). */
   state: CeilingState | null;
   notPriced: number;
-  range: string;
+  /** What the figure leaves out, as staff pay once it is erased (sc-206777). */
+  excludes?: string | null;
+  /** Nothing is counted once erased staff pay is the only cost. */
+  none?: boolean;
+  /** Settled and if everybody comes, as printed: equal, the card reads one figure (sc-149071). */
+  low: string;
+  high: string;
   says: string | null;
   step: { label: string; onPress: () => void; ref?: Ref<ViewInstance> } | null;
 }) {
@@ -89,8 +99,13 @@ export function BudgetCard({
           />
         )}
       </View>
-      <CardSays text={range} size={FIGURE[layout]} heading />
-      <OnCard text={W.rangeLine} />
+      <CardSays
+        text={none ? STAFF_ERASED.notCounted : say.range(low, high)}
+        size={FIGURE[layout]}
+        heading
+      />
+      {!none && <OnCard text={figureLine(low, high)} />}
+      {excludes != null && <OnCard text={excludes} />}
       {says != null && <OnCard text={says} strong />}
     </Card>
   );
@@ -111,11 +126,13 @@ export function PayersCard({
   count,
   has,
   line,
+  excludes = null,
 }: {
   event: Shown;
   count: string;
   has: string;
-  line: string;
+  line: string | null;
+  excludes?: string | null;
 }) {
   return (
     <Card event={event} testID="budget.payers.card">
@@ -124,7 +141,8 @@ export function PayersCard({
       </View>
       <OnCard text={W.hasAPayer} />
       <CardSays text={has} size={28} heading />
-      <OnCard text={line} />
+      {line != null && <OnCard text={line} />}
+      {excludes != null && <OnCard text={excludes} />}
     </Card>
   );
 }
@@ -135,12 +153,14 @@ export function PayerCard({
   share,
   line,
   notPriced = 0,
+  excludes = null,
 }: {
   event: Shown;
   note: string;
   share: string;
-  line: string;
+  line: string | null;
   notPriced?: number;
+  excludes?: string | null;
 }) {
   return (
     <Card event={event} height={180} testID="budget.payer.card">
@@ -150,7 +170,8 @@ export function PayerCard({
       <OnCard text={W.theirShare} />
       <CardSays text={share} size={28} heading />
       {notPriced > 0 && <OnCard text={say.notPriced(notPriced)} strong />}
-      <OnCard text={line} />
+      {line != null && <OnCard text={line} />}
+      {excludes != null && <OnCard text={excludes} />}
     </Card>
   );
 }

@@ -28,9 +28,11 @@ use App\Entity\User;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\PushTargetKind;
+use App\Enum\RealtimeTopic;
 use App\Enum\WhatsAppConsentHow;
 use App\Repository\StaffLinkTokenRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Double\Messaging\RecordingPushSender;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
@@ -227,6 +229,20 @@ final class ShiftNoticesTest extends ApiTestCase
         $this->as($this->owner, 'DELETE', $this->path('shifts/' . $this->evening . '/people/' . $this->ada));
         $this->briefed($this->ada);
         $this->editEvent(['startsAt' => '2027-03-13T16:00', 'endsAt' => '2027-03-14T02:00']);
+        $this->at('2027-03-01T10:15:00Z');
+
+        self::assertSame(['The date is now Saturday 13 Mar (was Saturday 6 Mar).'], $this->pushes()[0][1] ?? null);
+    }
+
+    #[Test]
+    public function aUtcEndEditSendsNoShiftNoticeAndAStartMovedToAnotherDayDoes(): void
+    {
+        $this->as($this->owner, 'DELETE', $this->path('shifts/' . $this->evening . '/people/' . $this->ada));
+        $this->briefed($this->ada);
+        $this->editEvent(['endsAt' => '2027-03-07T02:00Z']);
+        self::assertSame(['notice' => null, 'briefing' => 'sent'], $this->row($this->ada));
+
+        $this->editEvent(['startsAt' => '2027-03-13T15:00Z', 'endsAt' => '2027-03-14T01:00Z']);
         $this->at('2027-03-01T10:15:00Z');
 
         self::assertSame(['The date is now Saturday 13 Mar (was Saturday 6 Mar).'], $this->pushes()[0][1] ?? null);
@@ -533,6 +549,25 @@ final class ShiftNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function endPublishesThePrivateRosterEvenWhenNobodyHasBeenBriefed(): void
+    {
+        $this->live();
+        self::mockTime(new DateTimeImmutable('2027-03-06T16:00:00Z'));
+        $hub = self::service(RecordingHub::class);
+        $hub->published = [];
+
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/end');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $topic = RealtimeTopic::EventStaff->for($this->eventId);
+        $update = $hub->lastOn($topic) ?? self::fail('End did not publish the roster');
+        self::assertTrue($update->isPrivate());
+        $roster = $this->as($this->owner, 'GET', $this->path(''));
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($roster, Json\decode($update->getData()));
+    }
+
+    #[Test]
     public function theReminderGoesAtTenTheDayBeforeOnlyToThoseWhoseBriefingWent(): void
     {
         $bisi = $this->person('Bisi Ola', '0803 111 0010');
@@ -595,7 +630,7 @@ final class ShiftNoticesTest extends ApiTestCase
         $this->withoutNumber($chidi);
 
         self::assertSame(
-            ['on' => true, 'time' => '10:00', 'next' => ['date' => '2027-03-05', 'count' => 1], 'notBriefed' => 2, 'unreachable' => 1, 'texts' => null, 'sent' => null, 'concluded' => null],
+            ['on' => true, 'time' => '10:00', 'next' => ['date' => '2027-03-05', 'count' => 1], 'notBriefed' => 2, 'unreachable' => 1, 'texts' => null, 'sent' => null, 'clockOutTexts' => 2, 'concluded' => null],
             $this->as($this->owner, 'GET', $this->path('reminder')),
         );
 
@@ -830,6 +865,43 @@ final class ShiftNoticesTest extends ApiTestCase
         $this->at('2027-03-01T20:15:00Z');
 
         self::assertSame(['notice' => ['state' => 'quiet', 'goesAt' => '2027-03-02T09:00:00+06:30'], 'briefing' => 'changed'], $this->row($kim));
+    }
+
+    #[Test]
+    public function aChangeTextedToAustraliaIsPricedByTheFormulaAndTheReminderCardCountsItsCost(): void
+    {
+        $this->setCredits(100000);
+        $this->withoutNumber($this->ada);
+        $this->texted('Jack Murray', '0412 345 678', country: 'AU');
+        $card = Type\shape(['texts' => Type\shape(['count' => Type\int(), 'credits' => Type\int()], true)], true)->coerce($this->as($this->owner, 'GET', $this->path('reminder')));
+        self::assertSame(1, $card['texts']['count']);
+        self::assertSame([0, true], [$card['texts']['credits'] % 10, $card['texts']['credits'] > 0]);
+        self::mockTime(new DateTimeImmutable('2027-03-02T03:00:00Z'));
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-02T03:15:00Z');
+
+        self::assertCount(1, $this->texts());
+        self::assertSame(['AU', 10], self::em()->getConnection()->fetchNumeric('SELECT country, credits_per_unit FROM usage_records'));
+    }
+
+    #[Test]
+    #[TestWith(['CU', '+53 5 1234567', 'no_country_price'])]
+    #[TestWith(['IS', '+354 611 2345', 'no_reason_given'])]
+    public function aChangeToANumberWithNoPriceReadsNotDeliveredAndTheReminderCardCantReachThem(string $country, string $mobile, string $reason): void
+    {
+        $this->setCredits(100000);
+        $yoel = $this->texted('Yoel Cruz', $mobile, country: $country);
+        $card = $this->as($this->owner, 'GET', $this->path('reminder'));
+        self::assertSame([1, null], [$card['unreachable'] ?? null, $card['texts'] ?? null]);
+
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-02T14:15:00Z');
+        $this->at('2027-03-03T14:15:00Z');
+
+        self::assertSame(['notice' => ['state' => 'failed', 'reason' => $reason, 'code' => null], 'briefing' => 'changed'], $this->row($yoel));
+        self::assertSame([], $this->texts());
+        self::assertSame([], $this->metered());
+        self::assertSame(0, self::em()->getConnection()->fetchOne('SELECT credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)', [$this->organisation->getId()->toRfc4122()]));
     }
 
     #[Test]

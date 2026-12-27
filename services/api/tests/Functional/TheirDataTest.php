@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Guest\Export\CsvFile;
 use App\Domain\Guest\Headcount\HeadcountCalculator;
 use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Guest\TheirData\Model\RequestStart;
+use App\Domain\Guest\TheirData\TheirDataExports;
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
+use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AssistantInteraction;
@@ -26,6 +29,8 @@ use App\Entity\SeatingTable;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\EventRole;
+use App\Enum\GuestChannel;
+use App\Enum\GuestSuppressionReason;
 use App\Enum\MealAnswerKind;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
@@ -65,6 +70,8 @@ final class TheirDataTest extends ApiTestCase
     private const string EMAIL = 'adaeze@example.com';
 
     private const string MOBILE = '+2348031234567';
+
+    private const array AGREEMENT_COLUMNS = ['guest_id', 'recorded_at', 'source', 'how', 'label', 'line', 'language'];
 
     private User $owner;
 
@@ -230,6 +237,8 @@ final class TheirDataTest extends ApiTestCase
         $this->add($this->party, 'Adaeze O.', self::EMAIL, null);
         $this->add($this->party, 'Not covered', 'someone@example.com', null);
 
+        self::em()->getConnection()->executeStatement("INSERT INTO whatsapp_identities (portfolio, user_id, number, verified_sent_at) VALUES ('portfolio:soirely', 'NG.13491208655302741918', ?, NOW())", [self::MOBILE]);
+
         $export = $this->exportOf($this->ask($adaeze));
         self::assertSame('ready', $export['state']);
         $zip = $this->download($this->owner, Type\string()->coerce($export['id']));
@@ -241,11 +250,69 @@ final class TheirDataTest extends ApiTestCase
         self::assertContains(self::MOBILE, Vec\map($json['guests'], static fn (array $guest): mixed => $guest['mobile']));
         self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', Type\string()->coerce($json['guests'][0]['added_at']));
         self::assertStringContainsString(self::ADAEZE, $zip['guests.csv'] ?? '');
+        self::assertStringContainsString(self::MOBILE . ',NG.13491208655302741918,', $zip['guests.csv'] ?? '');
+        self::assertContains('NG.13491208655302741918', Vec\map($json['guests'], static fn (array $guest): mixed => $guest['whatsapp_id']));
         self::assertStringNotContainsString('Not covered', $zip['guests.csv'] ?? '');
         self::assertStringContainsString('Sits near the door', $zip['guests.csv'] ?? '');
         self::assertStringContainsString($adaeze . ',allergen,peanuts', $zip['needs.csv'] ?? '');
         self::assertArrayHasKey('messages.csv', $zip);
         self::assertArrayHasKey('opt_outs.csv', $zip);
+    }
+
+    #[Test]
+    public function anExportHoldsEachWhatsAppAgreementOfTheCoveredGuestsEvenAfterAnOptOut(): void
+    {
+        $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, '0803 123 4567');
+        $this->agreement($adaeze, '2026-09-01 08:00:00', 'checkAndSend', null, 'WhatsApp me, please', 'Ìrè Events may write, "now and then"', 'en');
+        $this->agreement($adaeze, '2026-10-01 09:30:00', 'host', 'inWriting');
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::WhatsApp, self::MOBILE, GuestSuppressionReason::OptedOut);
+
+        $zip = $this->archive($adaeze);
+
+        self::assertSame([
+            ['guest_id' => $adaeze, 'recorded_at' => '2026-09-01T08:00:00Z', 'source' => 'checkAndSend', 'how' => null, 'label' => 'WhatsApp me, please', 'line' => 'Ìrè Events may write, "now and then"', 'language' => 'en'],
+            ['guest_id' => $adaeze, 'recorded_at' => '2026-10-01T09:30:00Z', 'source' => 'host', 'how' => 'inWriting', 'label' => null, 'line' => null, 'language' => null],
+        ], $this->agreements($zip));
+        self::assertSame(CsvFile::of([
+            self::AGREEMENT_COLUMNS,
+            [$adaeze, '2026-09-01T08:00:00Z', 'checkAndSend', '', 'WhatsApp me, please', 'Ìrè Events may write, "now and then"', 'en'],
+            [$adaeze, '2026-10-01T09:30:00Z', 'host', 'inWriting', '', '', ''],
+        ]), $zip['whatsapp_consents.csv'] ?? null);
+        self::assertStringContainsString("whatsapp,'" . self::MOBILE . ',', $zip['opt_outs.csv'] ?? '');
+    }
+
+    #[Test]
+    public function anAgreementOnASharedNumberIsExportedOnlyWhileItsOwnGuestIsCovered(): void
+    {
+        $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, '0803 123 4567');
+        $bisi = $this->add($this->party, 'Bisi Adewale', 'bisi@example.com', '0803 123 4567');
+        $this->agreement($adaeze, '2026-09-01 08:00:00', 'host', 'inPerson');
+        $this->agreement($bisi, '2026-09-02 08:00:00', 'host', 'byPhone');
+
+        self::assertSame([$adaeze, $bisi], $this->agreementGuests($this->archive($adaeze)));
+
+        self::service(Connection::class)->executeStatement("UPDATE guests SET mobile = '+2348099999999' WHERE id = :id", ['id' => $bisi]);
+
+        self::assertSame([$adaeze], $this->agreementGuests($this->archive($adaeze)));
+    }
+
+    #[Test]
+    public function aMatchingNumberElsewhereOrOnADetachedAgreementExportsNoRow(): void
+    {
+        $founder = $this->account('other@example.com');
+        $other = self::service(OrganisationFounder::class)->found($founder, 'Elsewhere', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $removed = $this->add($this->wedding, self::ADAEZE, self::EMAIL, '0803 123 4567');
+        $this->agreement($removed, '2026-09-01 08:00:00', 'host', 'inPerson');
+        self::service(Connection::class)->executeStatement('DELETE FROM guests WHERE id = :id', ['id' => $removed]);
+        $again = $this->add($this->wedding, self::ADAEZE, self::EMAIL, '0803 123 4567');
+        $this->agreement($again, '2026-09-02 08:00:00', 'host', 'inPerson', organisation: $other);
+        self::assertSame(1, $this->rows('guest_whatsapp_consents WHERE guest_id IS NULL'));
+
+        $zip = $this->archive($again);
+
+        self::assertSame([], $this->agreements($zip));
+        self::assertSame(CsvFile::of([self::AGREEMENT_COLUMNS]), $zip['whatsapp_consents.csv'] ?? null);
     }
 
     #[Test]
@@ -263,6 +330,9 @@ final class TheirDataTest extends ApiTestCase
         self::assertSame(200, $this->statusCode());
         $this->download($this->owner, $id);
         self::assertSame(410, $this->statusCode());
+        self::service(TheirDataExports::class)->prepareDue();
+        $this->download($this->owner, $id);
+        self::assertSame(410, $this->statusCode(), 'and still used once its file is cleaned up');
         self::assertSame('used', $this->exportOf($this->page('guest', $adaeze))['state']);
         self::assertSame(0, $this->rows('guest_data_exports WHERE archive_key IS NOT NULL AND ended_at IS NULL AND downloaded_at IS NULL'));
 
@@ -282,15 +352,21 @@ final class TheirDataTest extends ApiTestCase
         $this->download($this->owner, $id);
 
         self::assertSame(410, $this->statusCode());
+        self::service(TheirDataExports::class)->prepareDue();
+        $this->download($this->owner, $id);
+        self::assertSame(410, $this->statusCode(), 'and still expired once its file is cleaned up');
         self::assertSame('expired', $this->exportOf($this->page('guest', $adaeze))['state']);
     }
 
     #[Test]
     public function anErasureTakesTheirNamesAndContactsFromEveryCoveredEventAndKeepsWhatHappened(): void
     {
-        $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, '0803 123 4567', ['Obi Okonkwo']);
+        $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, '0803 123 4567', ['Obi Okonkwo'], key: 'their-data-add');
         $kemi = $this->add($this->party, 'Adaeze O.', self::EMAIL, null);
         $other = $this->add($this->party, 'Bisi Adewale', 'bisi@example.com', null);
+        $retryData = self::service(Connection::class)->fetchAssociative('SELECT add_key, add_fingerprint FROM guests WHERE id = :id', ['id' => $adaeze]) ?: self::fail('no guest');
+        self::assertSame('their-data-add', $retryData['add_key']);
+        self::assertNotNull($retryData['add_fingerprint']);
         $token = $this->token($this->wedding, $adaeze);
         $this->reply($token, 'coming');
         $delivery = $this->delivery($adaeze, self::EMAIL);
@@ -304,7 +380,7 @@ final class TheirDataTest extends ApiTestCase
         self::assertSame([self::ADAEZE, 'Obi Okonkwo', 'Adaeze O.'], Vec\map($this->records($page), static fn (array $record): mixed => $record['name']));
         $after = $this->page('guest', $adaeze);
         self::assertSame([true, false, '2026-11-05T14:20:07+00:00', []], [$after['erased'] ?? null, $after['erasing'] ?? null, $after['erasedAt'] ?? null, $after['records'] ?? null]);
-        $erased = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce(self::service(Connection::class)->fetchAllAssociative('SELECT full_name, email, mobile, link_token, erased_at, reply FROM guests WHERE id IN (:ids) OR host_id = :host', ['ids' => [$adaeze, $kemi], 'host' => $adaeze], ['ids' => ArrayParameterType::STRING]));
+        $erased = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce(self::service(Connection::class)->fetchAllAssociative('SELECT full_name, email, mobile, link_token, erased_at, reply, add_key, add_fingerprint FROM guests WHERE id IN (:ids) OR host_id = :host', ['ids' => [$adaeze, $kemi], 'host' => $adaeze], ['ids' => ArrayParameterType::STRING]));
         self::assertCount(3, $erased);
 
         foreach ($erased as $row) {
@@ -312,6 +388,8 @@ final class TheirDataTest extends ApiTestCase
             self::assertNull($row['email']);
             self::assertNull($row['mobile']);
             self::assertNull($row['link_token']);
+            self::assertNull($row['add_key']);
+            self::assertNull($row['add_fingerprint']);
             self::assertNotNull($row['erased_at']);
         }
 
@@ -332,6 +410,18 @@ final class TheirDataTest extends ApiTestCase
         self::assertSame(1, $this->rows('guest_erasures WHERE finished_at IS NOT NULL'));
         self::assertSame([], self::service(Connection::class)->fetchFirstColumn("SELECT id FROM audit_entries WHERE CAST(changes AS TEXT) ILIKE '%adaeze%' OR target ILIKE '%adaeze%'"));
         self::assertSame(1, $this->rows("audit_entries WHERE action = '" . GuestErasures::ERASED . "'"));
+    }
+
+    #[Test]
+    public function erasingOnlyACompanionAlsoClearsTheHostsAddFingerprint(): void
+    {
+        $host = $this->add($this->wedding, self::ADAEZE, self::EMAIL, null, ['Obi Okonkwo'], key: 'with-companion');
+        $connection = self::service(Connection::class);
+        $companion = Type\string()->coerce($connection->fetchOne('SELECT id FROM guests WHERE host_id = :host', ['host' => $host]));
+
+        $this->as($this->owner, 'POST', $this->path() . '/erasures', ['guest' => $companion, 'records' => $this->ids($this->page('guest', $companion))]);
+        self::assertSame(202, $this->statusCode());
+        self::assertSame(['full_name' => self::ADAEZE, 'add_key' => null, 'add_fingerprint' => null], $connection->fetchAssociative('SELECT full_name, add_key, add_fingerprint FROM guests WHERE id = :id', ['id' => $host]));
     }
 
     #[Test]
@@ -430,6 +520,47 @@ final class TheirDataTest extends ApiTestCase
     }
 
     #[Test]
+    public function editingAnInvitationKeepsAnErasedPlaceEvenWhenAnotherPlaceIsRemoved(): void
+    {
+        $holder = $this->add($this->wedding, self::ADAEZE, self::EMAIL, null, ['Obi Okonkwo', 'Bisi Adewale']);
+        $places = Type\vec(Type\shape(['id' => Type\string()], true))->coerce($this->details($this->wedding, $holder)['companions'] ?? null);
+        $erased = $places[1]['id'];
+        $path = '/api/events/' . $this->wedding . '/guests/' . $holder;
+        $tag = $this->client->getResponse()->headers->get('ETag');
+        self::assertNotNull($tag);
+
+        $this->as($this->owner, 'POST', $this->path() . '/erasures', ['guest' => $erased, 'records' => $this->ids($this->page('guest', $erased))]);
+        self::assertSame(202, $this->statusCode(), Json\encode($this->last()));
+
+        $headers = [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create(self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user')),
+            'HTTP_IF_MATCH' => $tag,
+        ];
+        $this->client->request('PUT', $path, server: $headers, content: Json\encode([
+            'fullName' => 'Adaeze N. Okonkwo',
+            'email' => self::EMAIL,
+            'companions' => [['id' => $places[0]['id'], 'fullName' => 'Obi Okonkwo']],
+            'erasedCompanionIds' => [],
+        ]));
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('guest_erased', $this->code());
+        self::assertSame(self::ADAEZE, $this->details($this->wedding, $holder)['fullName'] ?? null);
+
+        $this->client->request('PUT', $path, server: $headers, content: Json\encode([
+            'fullName' => 'Adaeze N. Okonkwo',
+            'email' => self::EMAIL,
+            'companions' => [['id' => $erased]],
+            'erasedCompanionIds' => [$erased],
+        ]));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $saved = $this->details($this->wedding, $holder);
+        $remaining = Type\vec(Type\shape(['id' => Type\string(), 'erased' => Type\bool()], true))->coerce($saved['companions'] ?? null);
+        self::assertSame([[$erased, true]], Vec\map($remaining, static fn (array $one): array => [$one['id'], $one['erased']]));
+        self::assertSame('Adaeze N. Okonkwo', $saved['fullName'] ?? null);
+    }
+
+    #[Test]
     public function anActionOnManyGuestsLeavesAnErasedGuestOutAndStillActsOnTheRest(): void
     {
         $group = Type\shape(['id' => Type\string()], true)->coerce($this->as($this->owner, 'POST', '/api/events/' . $this->wedding . '/guest-groups', ['name' => 'Bride’s family'])['group'] ?? null)['id'];
@@ -455,7 +586,7 @@ final class TheirDataTest extends ApiTestCase
     public function anExportOfACoveredGuestEndsWhenTheErasureIsConfirmedBeforeItHasRun(): void
     {
         $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, null);
-        $this->ask($adaeze);
+        $id = Type\string()->coerce($this->exportOf($this->ask($adaeze))['id']);
         $shown = $this->ids($this->page('guest', $adaeze));
         $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
         $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
@@ -464,6 +595,9 @@ final class TheirDataTest extends ApiTestCase
 
         self::assertFalse($erasure->isFinished());
         self::assertSame(0, $this->rows('guest_data_exports WHERE ended_at IS NULL'));
+
+        $this->download($this->owner, $id);
+        self::assertSame(410, $this->statusCode());
     }
 
     #[Test]
@@ -493,6 +627,44 @@ final class TheirDataTest extends ApiTestCase
         self::assertSame(2, $this->rows("guests WHERE erased_at IS NOT NULL AND (id = '" . $adaeze . "' OR host_id = '" . $adaeze . "')"));
     }
 
+    /** @return iterable<string, array{?string, ?string}> */
+    public static function restoredAddData(): iterable
+    {
+        yield 'key and fingerprint' => ['restored-key', 'restored-fingerprint'];
+        yield 'key only' => ['restored-key', null];
+        yield 'fingerprint only' => [null, 'restored-fingerprint'];
+    }
+
+    #[Test]
+    #[DataProvider('restoredAddData')]
+    public function replayClearsRestoredAddDataFromAnOtherwiseErasedHost(?string $key, ?string $fingerprint): void
+    {
+        $host = $this->add($this->wedding, self::ADAEZE, self::EMAIL, null);
+        $this->as($this->owner, 'POST', $this->path() . '/erasures', ['guest' => $host, 'records' => $this->ids($this->page('guest', $host))]);
+        self::assertSame(202, $this->statusCode());
+        $connection = self::service(Connection::class);
+        $connection->executeStatement('UPDATE guests SET add_key = :key, add_fingerprint = :fingerprint WHERE id = :id', ['key' => $key, 'fingerprint' => $fingerprint, 'id' => $host]);
+
+        self::service(GuestErasures::class)->replayKept();
+
+        self::assertSame(['add_key' => null, 'add_fingerprint' => null], $connection->fetchAssociative('SELECT add_key, add_fingerprint FROM guests WHERE id = :id', ['id' => $host]));
+    }
+
+    #[Test]
+    public function replayingACompanionsErasureClearsRestoredHostAddDataAndKeepsTheHost(): void
+    {
+        $host = $this->add($this->wedding, self::ADAEZE, self::EMAIL, null, ['Obi Okonkwo']);
+        $connection = self::service(Connection::class);
+        $companion = Type\string()->coerce($connection->fetchOne('SELECT id FROM guests WHERE host_id = :host', ['host' => $host]));
+        $this->as($this->owner, 'POST', $this->path() . '/erasures', ['guest' => $companion, 'records' => $this->ids($this->page('guest', $companion))]);
+        self::assertSame(202, $this->statusCode());
+        $connection->executeStatement("UPDATE guests SET add_key = 'restored-key', add_fingerprint = 'restored-fingerprint' WHERE id = :id", ['id' => $host]);
+
+        self::service(GuestErasures::class)->replayKept();
+
+        self::assertSame(['full_name' => self::ADAEZE, 'add_key' => null, 'add_fingerprint' => null], $connection->fetchAssociative('SELECT full_name, add_key, add_fingerprint FROM guests WHERE id = :id', ['id' => $host]));
+    }
+
     /** @return array<string, mixed> */
     private function page(string $by, string $value, ?User $as = null): array
     {
@@ -506,6 +678,52 @@ final class TheirDataTest extends ApiTestCase
         self::assertSame(202, $this->statusCode(), Json\encode($body));
 
         return $this->page('guest', $guest, $as);
+    }
+
+    /** @return array<string, string> */
+    private function archive(string $guest): array
+    {
+        $zip = $this->download($this->owner, Type\string()->coerce($this->exportOf($this->ask($guest))['id']));
+        self::assertSame(200, $this->statusCode());
+
+        return $zip;
+    }
+
+    /**
+     * @param array<string, string> $zip
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function agreements(array $zip): array
+    {
+        return Type\shape(['whatsapp_consents' => Type\vec(Type\dict(Type\string(), Type\mixed()))], true)->coerce(Json\decode($zip['their-data.json'] ?? ''))['whatsapp_consents'];
+    }
+
+    /**
+     * @param array<string, string> $zip
+     *
+     * @return list<mixed>
+     */
+    private function agreementGuests(array $zip): array
+    {
+        return Vec\map($this->agreements($zip), static fn (array $row): mixed => $row['guest_id']);
+    }
+
+    private function agreement(string $guest, string $at, string $source, ?string $how, ?string $label = null, ?string $line = null, ?string $language = null, ?Organisation $organisation = null): void
+    {
+        self::service(Connection::class)->insert('guest_whatsapp_consents', [
+            'id' => Uuid::v7()->toRfc4122(),
+            'organisation_id' => ($organisation ?? $this->organisation)->getId()->toRfc4122(),
+            'number_hash' => self::service(GuestSuppressions::class)->hashOf(self::MOBILE),
+            'guest_id' => $guest,
+            'source' => $source,
+            'how' => $how,
+            'recorded_by_name' => 'host' === $source ? 'Person' : null,
+            'label' => $label,
+            'line' => $line,
+            'language' => $language,
+            'recorded_at' => $at,
+        ]);
     }
 
     /** @return array<string, mixed> */
@@ -560,7 +778,7 @@ final class TheirDataTest extends ApiTestCase
      * @param list<string>         $companions
      * @param array<string, mixed> $needs
      */
-    private function add(string $event, string $name, ?string $email, ?string $mobile, array $companions = [], array $needs = []): string
+    private function add(string $event, string $name, ?string $email, ?string $mobile, array $companions = [], array $needs = [], ?string $key = null): string
     {
         $body = $this->as($this->owner, 'POST', '/api/events/' . $event . '/guests', [
             'fullName' => $name,
@@ -568,7 +786,7 @@ final class TheirDataTest extends ApiTestCase
             'mobile' => ['countryCode' => 'NG', 'number' => $mobile ?? ''],
             'companions' => Vec\map($companions, static fn (string $companion): array => ['fullName' => $companion]),
             ...[] === $needs ? [] : ['needs' => $needs],
-        ]);
+        ], key: $key);
         self::assertSame(201, $this->statusCode(), Json\encode($body));
 
         return Type\shape(['id' => Type\string()], true)->coerce($body['guest'] ?? null)['id'];
@@ -761,14 +979,14 @@ final class TheirDataTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function as(User $user, string $method, string $path, mixed $body = null): array
+    private function as(User $user, string $method, string $path, mixed $body = null, ?string $key = null): array
     {
         $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
             'HTTP_ACCEPT_LANGUAGE' => 'en',
-        ], content: null === $body ? null : Json\encode($body));
+        ] + (null === $key ? [] : ['HTTP_IDEMPOTENCY_KEY' => $key]), content: null === $body ? null : Json\encode($body));
 
         return $this->last();
     }

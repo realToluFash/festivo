@@ -32,6 +32,8 @@ import { meshFor } from '../../mesh.ts';
 import { rereadOutsideEvents, useSession } from '../../session.ts';
 import { useSignOut } from '../../signOut.ts';
 import { MenuGroup, OrganisationRow, OutsideEventRow } from '../../components/OutsideRows.tsx';
+import { DeskTopContext } from '../../deskTop.ts';
+import { AssistantPanel, AssistantProvider, AssistantTop } from './events/AssistantPanel.tsx';
 import { EventNav, eventAreaPath, useInsideEvent } from './events/EventNav.tsx';
 import { openedFrom, useRoutedEventId } from './outsideRoute.ts';
 import '../../components/SettingsParts.css';
@@ -101,49 +103,56 @@ export function OutsideShell({
 
   return (
     <OfflineProvider>
-      <div className="shell is-bandless">
-        <SkipLink />
-        <aside className="shell-sidebar">
-          <DeskSidebar
-            label={t('app.name')}
-            pill={null}
-            foot={
-              <OutsidePerson
-                role={t(`eventPeople.role.${event.role}`)}
-                groups={
-                  member == null && events.length < 2
-                    ? null
-                    : { events, member, here: held?.id ?? null, now }
-                }
-              />
-            }
-          >
-            <div className="shell-links">
-              <EventNav
-                inside={
-                  !gone && routed != null
-                    ? routed
-                    : { eventId: event.id, area: null, onPage: false }
-                }
-                onFollow={undefined}
-                areas={areas}
-                back={false}
-                card={gone ? <OutsideSideCard event={event} now={now} /> : null}
-              />
-            </div>
-          </DeskSidebar>
-        </aside>
-        <main id="content" className="shell-content is-card">
-          {atAccount ? <OfflineBand /> : <OfflineBox />}
-          <LinkedNotice />
-          <ErrorBoundary>
-            {gone ? <OutsideGone eventId={routedId} /> : <Outlet context={null} />}
-          </ErrorBoundary>
-        </main>
-      </div>
+      <AssistantProvider eventId={gone || atAccount ? null : (routed?.eventId ?? null)}>
+        <div className="shell is-bandless">
+          <SkipLink />
+          <aside className="shell-sidebar">
+            <DeskSidebar
+              label={t('app.name')}
+              pill={null}
+              foot={
+                <OutsidePerson
+                  role={t(`eventPeople.role.${event.role}`)}
+                  groups={
+                    member == null && events.length < 2
+                      ? null
+                      : { events, member, here: held?.id ?? null, now }
+                  }
+                />
+              }
+            >
+              <div className="shell-links">
+                <EventNav
+                  inside={
+                    !gone && routed != null
+                      ? routed
+                      : { eventId: event.id, area: null, onPage: false }
+                  }
+                  onFollow={undefined}
+                  areas={areas}
+                  back={false}
+                  card={gone ? <OutsideSideCard event={event} now={now} /> : null}
+                />
+              </div>
+            </DeskSidebar>
+          </aside>
+          <main id="content" className="shell-content is-card">
+            {atAccount ? <OfflineBand /> : <OfflineBox />}
+            <LinkedNotice />
+            <DeskTopContext value={OUTSIDE_TOP}>
+              <ErrorBoundary>
+                {gone ? <OutsideGone eventId={routedId} /> : <Outlet context={null} />}
+              </ErrorBoundary>
+            </DeskTopContext>
+          </main>
+          {!gone && !atAccount && routed != null && <AssistantPanel area={routed.area} />}
+        </div>
+      </AssistantProvider>
     </OfflineProvider>
   );
 }
+
+const OUTSIDE_TOP = { bell: <AssistantTop bell={null} />, said: null, above: null };
 
 /** The event a not-found stands in, at the head of the sidebar as the demo keeps it: its tile, its name, and under way until its end or its date and start. */
 function OutsideSideCard({ event, now }: { event: OutsideEvent; now: Date }) {

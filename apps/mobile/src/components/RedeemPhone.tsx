@@ -14,6 +14,7 @@ import { useCountdown } from '../steps/useCountdown.ts';
 import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { QuietButton } from './Buttons.tsx';
+import { keysStayDown } from './Field.tsx';
 import { CountryPicker } from './CountryPicker.tsx';
 
 /** "+351 912 345 412", the number the code went to as it was typed. */
@@ -107,6 +108,7 @@ export function PhoneCodeScreen({
   const [status, setStatus] = useState<CodeStepStatus>({ kind: 'entering' });
   const [route, setRoute] = useState<PhoneCodeRoute | null>('whatsapp');
   const { left, restart } = useCountdown(0);
+  const [textFailed, setTextFailed] = useState(false);
   const wording = codeWording(route);
   const texted = !wording.fromWhatsApp;
 
@@ -164,6 +166,7 @@ export function PhoneCodeScreen({
   }
 
   async function sendNew(): Promise<void> {
+    keysStayDown();
     try {
       restart(await api.resendPhoneSignIn(handle));
       setStatus({ kind: 'entering' });
@@ -175,12 +178,14 @@ export function PhoneCodeScreen({
   }
 
   async function textInstead(): Promise<void> {
+    keysStayDown();
+    setTextFailed(false);
     try {
       await api.textPhoneSignInInstead(handle);
       setRoute('sms_chosen');
       setStatus({ kind: 'entering' });
     } catch {
-      setStatus({ kind: 'failed' });
+      setTextFailed(true);
     }
   }
 
@@ -198,6 +203,7 @@ export function PhoneCodeScreen({
       pastes
       onCode={(full) => void check(full)}
       onResend={() => void sendNew()}
+      note={textFailed && !texted ? t('verifyPhone.textInsteadFailed') : null}
       testID="redeem.code"
     >
       {wording.offerText && status.kind !== 'exhausted' && (

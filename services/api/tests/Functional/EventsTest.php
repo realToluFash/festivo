@@ -28,6 +28,7 @@ use App\Tests\Double\ScriptedHardLimits;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -90,6 +91,7 @@ final class EventsTest extends ApiTestCase
         self::assertSame('NGN', $event['currency']);
         self::assertSame(2, $event['dayCount']);
         self::assertSame($this->organisation->getId()->toRfc4122(), $event['organisationId']);
+        self::assertSame($this->organisation->getCountryCode(), $event['organisationCountry']);
 
         self::assertSame($event, $this->event($this->as($this->owner, 'GET', '/api/events/' . $event['id'])));
     }
@@ -121,7 +123,7 @@ final class EventsTest extends ApiTestCase
         yield 'no end' => [['endsAt' => ''], 'endsAt', 'Choose when the event ends.'];
         yield 'an end before the start' => [['endsAt' => '2026-11-14T15:59'], 'endsAt', 'The end is before the start. Choose a later end.'];
         yield 'a start with an offset' => [['startsAt' => '2026-11-14T16:00+01:00'], 'startsAt', 'Enter a date and a time with no time zone offset.'];
-        yield 'a start in UTC' => [['startsAt' => '2026-11-14T16:00:00Z'], 'startsAt', 'Enter a date and a time with no time zone offset.'];
+        yield 'a start in UTC with a zone supplied' => [['startsAt' => '2026-11-14T16:00:00Z', 'timeZone' => 'Africa/Lagos'], 'startsAt', 'Enter a date and a time with no time zone offset.'];
         yield 'a date that does not exist' => [['startsAt' => '2026-02-30T16:00'], 'startsAt', 'Enter a date and a time with no time zone offset.'];
         yield 'a zone that is not IANA' => [['timeZone' => 'Lagos Time'], 'timeZone', 'Choose a time zone.'];
         yield 'a currency that is not ISO 4217' => [['currency' => 'NAI'], 'currency', 'Choose a currency.'];
@@ -551,6 +553,22 @@ final class EventsTest extends ApiTestCase
         $edited = $this->event($this->edit($id, ['name' => 'Owambe at night'], $this->tagOf($id)));
 
         self::assertSame(['Owambe at night', '2026-11-14T16:00:00+01:00', 'NGN'], [$edited['name'], $edited['startsAt'], $edited['currency']]);
+    }
+
+    #[Test]
+    public function utcDatesKeepTheSavedZoneAndTheInstantOfAnOmittedEndpoint(): void
+    {
+        $id = $this->event($this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'startsAt' => '2027-11-06T23:00', 'endsAt' => '2027-11-07T03:00', 'timeZone' => 'America/New_York']))['id'];
+
+        $this->edit($id, ['startsAt' => '2027-11-07T06:30:27Z', 'endsAt' => '2027-11-07T09:00:00Z'], $this->tagOf($id));
+        self::assertSame(200, $this->statusCode());
+
+        $this->edit($id, ['endsAt' => '2027-11-07T10:00Z', 'replyBy' => '2027-11-06'], $this->tagOf($id));
+        self::assertSame(200, $this->statusCode());
+
+        $stored = $this->event($this->as($this->owner, 'GET', '/api/events/' . $id));
+        self::assertSame(['2027-11-07T01:30:27-05:00', '2027-11-07T05:00:00-05:00', 'America/New_York'], [$stored['startsAt'], $stored['endsAt'], $stored['timeZone']]);
+        self::assertSame('2027-11-06T23:59:59-04:00', $stored['repliesCloseAt']);
     }
 
     /** @param array<string, string> $change */
@@ -1354,6 +1372,60 @@ final class EventsTest extends ApiTestCase
         self::assertSame(404, $this->statusCode());
     }
 
+    /** @return iterable<string, array{string, string, string, string, string}> */
+    public static function savedZones(): iterable
+    {
+        yield 'New York' => ['America/New_York', '2027-03-20T14:00', '2027-03-20T22:00', '2027-03-20T18:00:00+00:00', '2027-03-21T03:00:00+00:00'];
+        yield 'UTC' => ['UTC', '2027-03-20T14:00', '2027-03-20T22:00', '2027-03-20T14:00:00+00:00', '2027-03-20T23:00:00+00:00'];
+    }
+
+    /** The saved zone is served as saved, and an end-only edit is read in it (sc-189553). */
+    #[Test]
+    #[DataProvider('savedZones')]
+    public function aSavedZoneIsServedOnReadAndThroughAnEndOnlyEdit(string $zone, string $startsAt, string $endsAt, string $startInstant, string $endInstant): void
+    {
+        $id = $this->event($this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'startsAt' => $startsAt, 'endsAt' => $endsAt, 'timeZone' => $zone]))['id'];
+        self::em()->clear();
+
+        $read = $this->event($this->as($this->owner, 'GET', '/api/events/' . $id));
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($zone, $read['timeZone']);
+        self::assertSame($startInstant, self::instant($read['startsAt']));
+
+        $edited = $this->event($this->edit($id, ['endsAt' => '2027-03-20T23:00:00'], $this->tag()));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
+        $reread = $this->event($this->as($this->owner, 'GET', '/api/events/' . $id));
+        self::assertSame(200, $this->statusCode());
+
+        foreach (['PATCH' => $edited, 'GET after the edit' => $reread] as $which => $served) {
+            self::assertSame([$zone, $startInstant, $endInstant], [$served['timeZone'], self::instant($served['startsAt']), self::instant($served['endsAt'])], $which);
+        }
+    }
+
+    #[Test]
+    public function aSavedZoneIsServedOnlyToThoseTheEventIsOpenTo(): void
+    {
+        $id = $this->event($this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'startsAt' => '2027-03-20T14:00', 'endsAt' => '2027-03-20T22:00', 'timeZone' => 'America/New_York']))['id'];
+        $viewer = $this->member('viewer@ire.events', SeededRole::Member, $id, EventRole::CanView);
+        $stranger = $this->account('stranger@elsewhere.events');
+        self::service(OrganisationFounder::class)->found($stranger, 'Elsewhere', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $tag = $this->tagOf($id);
+
+        $this->as($stranger, 'GET', '/api/events/' . $id);
+        self::assertSame(404, $this->statusCode());
+        $this->as($stranger, 'PATCH', '/api/events/' . $id, ['endsAt' => '2027-03-20T23:00:00'], $tag);
+        self::assertSame(404, $this->statusCode());
+
+        self::assertSame('America/New_York', $this->event($this->as($viewer, 'GET', '/api/events/' . $id))['timeZone']);
+        self::assertSame(200, $this->statusCode());
+        $this->as($viewer, 'PATCH', '/api/events/' . $id, ['endsAt' => '2027-03-20T23:00:00'], $this->tag());
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::PermissionRequired->type(), $this->last()['type'] ?? null);
+        self::assertSame($tag, $this->tagOf($id));
+    }
+
     #[Test]
     public function anEditIsAuditedWithWhatChangedFromWhatToWhat(): void
     {
@@ -2101,7 +2173,7 @@ final class EventsTest extends ApiTestCase
     /**
      * Made live while its end is ahead, then moved to `$startsAt` and `$endsAt` in the database, as time would.
      *
-     * @return array{id: string, organisationId: string, name: string, type: string, status: string, startsAt: string, endsAt: string, timeZone: string, dayCount: int, currency: string, cover: null, venue: mixed, arrivalNote: ?string, replyBy: ?string, repliesCloseAt: ?string, repliesClosedOn: ?string, hosts: list<string>, thankYou: ?string, madeLiveAt: ?string, pausedAt: ?string, phase: string, concludedAt: ?string, deleteRefusedBecause: ?string, createdAt: string, permissions: list<string>, roleOnEvent: ?string}
+     * @return array{id: string, organisationId: string, organisationCountry: string, name: string, type: string, status: string, startsAt: string, endsAt: string, timeZone: string, dayCount: int, currency: string, cover: null, venue: mixed, arrivalNote: ?string, guestsCanWrite: bool, replyBy: ?string, repliesCloseAt: ?string, repliesClosedOn: ?string, hosts: list<string>, thankYou: ?string, madeLiveAt: ?string, pausedAt: ?string, phase: string, concludedAt: ?string, deleteRefusedBecause: ?string, createdAt: string, permissions: list<string>, roleOnEvent: ?string}
      */
     private function live(string $startsAt, string $endsAt): array
     {
@@ -2157,13 +2229,14 @@ final class EventsTest extends ApiTestCase
     /**
      * @param array<string, mixed> $body
      *
-     * @return array{id: string, organisationId: string, name: string, type: string, status: string, startsAt: string, endsAt: string, timeZone: string, dayCount: int, currency: string, cover: null, venue: mixed, arrivalNote: ?string, replyBy: ?string, repliesCloseAt: ?string, repliesClosedOn: ?string, hosts: list<string>, thankYou: ?string, madeLiveAt: ?string, pausedAt: ?string, phase: string, concludedAt: ?string, deleteRefusedBecause: ?string, createdAt: string, permissions: list<string>, roleOnEvent: ?string}
+     * @return array{id: string, organisationId: string, organisationCountry: string, name: string, type: string, status: string, startsAt: string, endsAt: string, timeZone: string, dayCount: int, currency: string, cover: null, venue: mixed, arrivalNote: ?string, guestsCanWrite: bool, replyBy: ?string, repliesCloseAt: ?string, repliesClosedOn: ?string, hosts: list<string>, thankYou: ?string, madeLiveAt: ?string, pausedAt: ?string, phase: string, concludedAt: ?string, deleteRefusedBecause: ?string, createdAt: string, permissions: list<string>, roleOnEvent: ?string}
      */
     private function event(array $body): array
     {
         return Type\shape([
             'id' => Type\string(),
             'organisationId' => Type\string(),
+            'organisationCountry' => Type\string(),
             'name' => Type\string(),
             'type' => Type\string(),
             'status' => Type\string(),
@@ -2175,6 +2248,7 @@ final class EventsTest extends ApiTestCase
             'cover' => Type\null(),
             'venue' => Type\mixed(),
             'arrivalNote' => Type\nullable(Type\string()),
+            'guestsCanWrite' => Type\bool(),
             'replyBy' => Type\nullable(Type\string()),
             'repliesCloseAt' => Type\nullable(Type\string()),
             'repliesClosedOn' => Type\nullable(Type\string()),
@@ -2266,6 +2340,11 @@ final class EventsTest extends ApiTestCase
         $raw = (string) $this->client->getResponse()->getContent();
 
         return '' === $raw ? [] : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($raw));
+    }
+
+    private static function instant(string $served): string
+    {
+        return new DateTimeImmutable($served)->setTimezone(new DateTimeZone('UTC'))->format(\DATE_ATOM);
     }
 
     private function statusCode(): int

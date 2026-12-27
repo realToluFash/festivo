@@ -1,3 +1,4 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { keyInGroups } from '@soirely/domain';
 import { setStringAsync } from 'expo-clipboard';
 import { type ReactNode, type Ref, type RefObject, useRef, useState } from 'react';
@@ -41,10 +42,10 @@ import {
 import { Text } from './Text.tsx';
 
 /** The app's checkbox; its state is read by the control it sits in. */
-export function CheckMark({ on }: { on: boolean }) {
+export function CheckMark({ on, wrong = false }: { on: boolean; wrong?: boolean }) {
   return (
     <View
-      style={[styles.box, on && styles.boxOn]}
+      style={[styles.box, on && styles.boxOn, wrong && styles.boxWrong]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -61,6 +62,7 @@ export function TwoFactorSection({
   rules,
   opened,
   error,
+  errorAttempt,
   setupRef,
   turnOffRef,
   newCodesRef,
@@ -77,6 +79,7 @@ export function TwoFactorSection({
   opened: string | null;
   /** What the server said to the opened row's offer. */
   error: string | null;
+  errorAttempt?: unknown;
   setupRef: Ref<ViewInstance>;
   turnOffRef: Ref<ViewInstance>;
   newCodesRef: Ref<ViewInstance>;
@@ -124,7 +127,7 @@ export function TwoFactorSection({
           testID={`security.${id}`}
         >
           {offer}
-          {opened === id && error != null && <FieldError message={error} />}
+          {opened === id && error != null && <FieldError message={error} attempt={errorAttempt} />}
         </OpenRow>
       </View>
     ),
@@ -199,8 +202,11 @@ export function TwoFactorScreen({
   onTurnOn,
   onFinished,
   takesLinks,
+  adding = false,
 }: {
   open: boolean;
+  /** Two-factor is already on with passkeys: the same step, worded as adding the app (sc-86888). */
+  adding?: boolean;
   /** Null while it is fetched; once it could not be, its failure takes the key's and the field's place. */
   enrolment: Enrolment | { retry: () => void } | null;
   /** New codes already made: the screen starts at them. */
@@ -218,13 +224,15 @@ export function TwoFactorScreen({
   const [saved, setSaved] = useState(false);
   const code = useRef('');
   const field = useRef<TextInputInstance>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
+  const [refusal, setRefusal] = useState<object | null>(null);
   const [checking, setChecking] = useState(false);
 
   async function turnOn(): Promise<void> {
     if (checking) return;
     const problem = typedCodeProblem('app', code.current);
     if (problem != null) {
+      setRefusal(null);
       setError(t(problem));
       focusChecked(field);
       return;
@@ -234,10 +242,12 @@ export function TwoFactorScreen({
     const answer = await onTurnOn(code.current);
     setChecking(false);
     if ('codes' in answer) {
-      setCodes(answer.codes);
+      // Added beside passkeys: the caller closes the step, and no recovery codes are shown.
+      if (!adding) setCodes(answer.codes);
       return;
     }
     setError(answer.error);
+    setRefusal(answer);
     focusRefused(field);
   }
 
@@ -266,9 +276,9 @@ export function TwoFactorScreen({
   return (
     <FocusedScreen
       open={open}
-      title={t('security.setupTitle')}
+      title={adding ? t('passkey.addApp') : t('security.setupTitle')}
       verb={{
-        label: t('security.setupVerb'),
+        label: adding ? t('passkey.addAppVerb') : t('security.setupVerb'),
         on: ready != null,
         busy: checking,
         onPress: () => void turnOn(),
@@ -324,7 +334,9 @@ export function TwoFactorScreen({
           <Field
             label={t('twoFactorCard.enterCode')}
             error={error}
-            help={t('twoFactorCard.staysOff')}
+            errorAttempt={errorAttempt}
+            refusal={refusal}
+            help={adding ? t('passkey.addAppHelp') : t('twoFactorCard.staysOff')}
           >
             <CodeField
               ref={field}
@@ -466,4 +478,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   boxOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccent },
+  boxWrong: { borderColor: tokens.colorBroken },
 });

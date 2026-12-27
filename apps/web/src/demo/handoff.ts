@@ -1,4 +1,6 @@
-import { AREAS, type Area, sampleEvent } from './events.ts';
+import { NAV_AREAS, type NavArea } from '../components/eventSideAreas.ts';
+import { AREA_NAMES } from './assistantPanel.ts';
+import { type Area, sampleEvent } from './events.ts';
 import { guestsAt, hasGuests } from './guests.ts';
 import { SCHEDULE_EVENT } from './schedule.ts';
 import { STATIONS_EVENT } from './stations.ts';
@@ -24,7 +26,7 @@ export const LONGEST_NAME =
 
 export type Handoff =
   | { kind: 'new' }
-  | { kind: 'event'; eventId: string; name: string; area: Area | null; page: string };
+  | { kind: 'event'; eventId: string; name: string; area: NavArea | null; page: string };
 
 /** What `/demo/handoff` stands in for: `?state=new`, `no_area` (the run page, which marks no area), `long`, or an area of an event. */
 export function handoffOf(params: URLSearchParams): Handoff | null {
@@ -38,13 +40,13 @@ export function handoffOf(params: URLSearchParams): Handoff | null {
   const name = state === 'long' ? LONGEST_NAME : event.name;
   if (state === 'no_area') return { kind: 'event', eventId, name, area: null, page: 'run' };
 
-  const area = AREAS.find((one) => one.area === params.get('area'))?.area ?? 'overview';
+  const area = NAV_AREAS.find((one) => one === params.get('area')) ?? 'overview';
 
   return { kind: 'event', eventId, name, area, page: area };
 }
 
-export function areaName(area: Area): string {
-  return AREAS.find((one) => one.area === area)?.name ?? '';
+export function areaName(area: NavArea): string {
+  return AREA_NAMES[area];
 }
 
 /** Where an area opens in the demo, as the event's sidebar links it. */
@@ -67,12 +69,13 @@ export function areaPath(eventId: string, area: Area): string {
 export function pageOf(handoff: Handoff): string {
   if (handoff.kind === 'new') return '/demo/events/new';
   if (handoff.area == null) return `/demo/events/${handoff.eventId}/${handoff.page}`;
+  if (handoff.area === 'service') return `/demo/events/${handoff.eventId}/service`;
 
   return areaPath(handoff.eventId, handoff.area);
 }
 
 /** The handoff of another area of the same event, as Menu opens it; a long name stays long. */
-export function handoffAt(handoff: Handoff, area: Area, params: URLSearchParams): string {
+export function handoffAt(handoff: Handoff, area: NavArea, params: URLSearchParams): string {
   const query = new URLSearchParams();
   if (handoff.kind === 'event' && handoff.eventId !== HANDOFF_EVENT)
     query.set('event', handoff.eventId);

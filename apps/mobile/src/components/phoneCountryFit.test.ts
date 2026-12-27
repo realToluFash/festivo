@@ -18,6 +18,13 @@ describe('the country over the number once its name does not fit beside it (sc-7
     expect(countryOverNumber(false, 80, 328)).toBe(false);
   });
 
+  it('renders the width used to decide whether the country label fits', () => {
+    const row = readFileSync(join('src', 'components', 'PhoneCountryRow.tsx'), 'utf8');
+    expect(row).toContain('width: countryBoxBeside(rowWidth)');
+    expect(row).toContain('style={over ? styles.whole : countryStyle}');
+    expect(countryBoxBeside(372)).toBeCloseTo(154.67);
+  });
+
   it('puts it over the number as soon as its name would break, as "+44 Royaume-Uni" did', () => {
     expect(countryOverNumber(false, 140 - COUNTRY_CHROME + 0.5, 328)).toBe(true);
     expect(countryOverNumber(false, 121, 328)).toBe(true);

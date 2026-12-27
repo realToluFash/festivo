@@ -1,5 +1,5 @@
 import { initials } from '@soirely/domain';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type GestureResponderEvent,
   PanResponder,
@@ -56,6 +56,8 @@ import {
   roomWords,
   platedNames,
   plateLabels,
+  tipPlace,
+  tipArea,
 } from './SeatingGeometry.ts';
 import {
   type Choice,
@@ -68,6 +70,7 @@ import {
   hexOf,
   itemOf,
   length,
+  litNow,
   ofWords,
   ringsOf,
   roomLine,
@@ -75,7 +78,9 @@ import {
 } from './SeatingModel.ts';
 import { NO_SECTION_EDGE, type Item } from './SeatingSample.ts';
 import { EMPTY_EDGE, OFF_EDGE, OFF_FILL, SUNK, TAKEN_FILL } from './SeatingParts.tsx';
-import { PROPOSED } from './SeatingTokens.ts';
+import { PROPOSED, VIEWS_HEIGHT } from './SeatingTokens.ts';
+import { type CaptionSize, besideLeft, rowPlace } from '../../kit/seatingCaption.ts';
+import { SP, isProposed, markedOn, proposedIn } from '../assistant/seatProposal.ts';
 import { say } from './SeatingWords.ts';
 
 const hidden = {
@@ -85,8 +90,9 @@ const hidden = {
 const TINT = tokens.colorAccentTint;
 const VIOLET = tokens.colorAccent;
 const AMBER = tokens.colorAttention;
-const VIEWS_BAND = tokens.spaceXl + 48;
+const VIEWS_BAND = tokens.spaceXl + VIEWS_HEIGHT;
 const NAME_LINE = 18;
+const NAME_BESIDE_VIEWS = tokens.spaceXl + (VIEWS_HEIGHT - NAME_LINE) / 2 - tokens.spaceXxs;
 
 export interface Look {
   lit?: boolean;
@@ -274,25 +280,59 @@ function itemShape({
           x={x}
           y={y}
           r={r}
-          state={chair.state}
+          state={isProposed(chair) ? 'proposed' : chair.state}
           square={it.kind === 'cocktail'}
           near={detail === 'near'}
         />,
       );
       if (detail === 'near' && chair.state !== 'held' && chair.state !== 'unusable') {
         const taken = chair.state === 'taken' && chair.who != null;
+        const proposed = isProposed(chair);
         labels.push({
           key: `${it.id}.${i}`,
           x,
           y,
-          words: taken ? initials(chair.who ?? '') : String(i + 1),
+          words: taken ? initials(chair.who ?? '') : proposed ? '?' : String(i + 1),
           size: 13,
-          bold: taken,
-          ink: taken ? tokens.colorInkOnDark : tokens.colorInkSecondary,
+          bold: taken || proposed,
+          ink: taken
+            ? tokens.colorInkOnDark
+            : proposed
+              ? tokens.colorAttentionText
+              : tokens.colorInkSecondary,
         });
       }
     });
   }
+  if (proposedIn(it) > 0 && it.kind !== 'single')
+    out.push(
+      circle ? (
+        <Circle
+          key="proposed"
+          cx={cx}
+          cy={cy}
+          r={e.x * s + 4}
+          fill="none"
+          stroke={AMBER}
+          strokeWidth={1.6}
+          strokeDasharray="5 4"
+        />
+      ) : (
+        <Rect
+          key="proposed"
+          x={-e.x * s - 4}
+          y={-e.y * s - 4}
+          width={2 * e.x * s + 8}
+          height={2 * e.y * s + 8}
+          rx={8}
+          fill="none"
+          stroke={AMBER}
+          strokeWidth={1.6}
+          strokeDasharray="5 4"
+          transform={`translate(${cx} ${cy}) rotate(${it.rot})`}
+        />
+      ),
+    );
   out.push(
     <G key="body" opacity={look.faint === true ? 0.45 : 1}>
       {body}
@@ -517,6 +557,30 @@ function ChairShape({
       <Circle cx={x} cy={y} r={r} fill={fill} stroke={stroke} strokeWidth={sw} />
     );
   if (state === 'taken') return shape(TAKEN_FILL, TAKEN_FILL);
+  if (state === 'proposed')
+    return square ? (
+      <Rect
+        x={x - r}
+        y={y - r}
+        width={2 * r}
+        height={2 * r}
+        rx={r * 0.35}
+        fill={tokens.colorAttentionWash}
+        stroke={AMBER}
+        strokeWidth={sw}
+        strokeDasharray="3 2"
+      />
+    ) : (
+      <Circle
+        cx={x}
+        cy={y}
+        r={r}
+        fill={tokens.colorAttentionWash}
+        stroke={AMBER}
+        strokeWidth={sw}
+        strokeDasharray="3 2"
+      />
+    );
   if (state === 'held')
     return (
       <>
@@ -845,7 +909,7 @@ export function looksOf(
 ): Record<string, Look> {
   const looks: Record<string, Look> = {};
   const add = (id: string, look: Look) => (looks[id] = { ...looks[id], ...look });
-  m.lit.forEach((id) => add(id, { lit: true }));
+  litNow(m).forEach((id) => add(id, { lit: true }));
   if (hover != null) add(hover, { lit: true });
   if (m.chosen != null)
     add(m.chosen, {
@@ -1024,7 +1088,10 @@ function roomGestures(dispatch: (action: Action) => void, show: (live: Live | nu
     const across = round ? next.d : next.w;
     setLive({
       item: next,
-      tip: { words: say.widthTip(sizeOf(mm, across)), at: { x: it.x + across / 2, y: it.y } },
+      tip: {
+        words: (round ? say.diameterTip : say.widthTip)(sizeOf(mm, across)),
+        at: { x: it.x + across / 2, y: it.y },
+      },
     });
   };
   const end = (_: GestureResponderEvent, g: PanResponderGestureState) => {
@@ -1086,7 +1153,11 @@ export function RoomSurface({
   viewsEnd = 0,
   printStart = 0,
   bar = null,
+  foot = null,
   caption: drawCaption = true,
+  captionSize = null,
+  captionRow = null,
+  onHold,
 }: {
   m: Seating;
   dispatch: (action: Action) => void;
@@ -1095,7 +1166,14 @@ export function RoomSurface({
   viewsEnd?: number;
   printStart?: number;
   bar?: BarBox | null;
+  /** The top of the controls at the room's foot, the label's lowest edge (sc-150266). */
+  foot?: number | null;
   caption?: boolean;
+  captionSize?: CaptionSize | null;
+  /** The room's name and dimensions, when they take their own row under the view switch and Print (sc-208108). */
+  captionRow?: CaptionSize | null;
+  /** Whether a finger is on the plan, so what scrolls around it stays still while the plan moves (sc-204115). */
+  onHold?: (held: boolean) => void;
 }) {
   const box = useRef<ViewInstance>(null);
   const [live, setLive] = useState<Live | null>(null);
@@ -1103,6 +1181,12 @@ export function RoomSurface({
   const [gestures] = useState(() => roomGestures(dispatch, setLive));
   useEffect(() => gestures.sync(m), [gestures, m]);
   const measure = () => box.current?.measure((_x, _y, _w, _h, x, y) => gestures.place({ x, y }));
+  const [fingers] = useState(() => new Set<number>());
+  const lift = (e: GestureResponderEvent) => {
+    e.nativeEvent.changedTouches.forEach(({ identifier }) => fingers.delete(identifier));
+    onHold?.(fingers.size > 0);
+  };
+  useEffect(() => () => onHold?.(false), [onHold]);
   const v = live?.view ?? m.shown;
 
   if (v == null) return <View ref={box} style={styles.fill} onLayout={measure} />;
@@ -1116,23 +1200,40 @@ export function RoomSurface({
   if (ghost != null) looks[ghost.id] = { faint: true };
   const tip = live?.tip ?? m.tip;
   const detail = detailOf(v.s);
-  const beside = viewsEnd > 0 && v.oy - 26 < VIEWS_BAND + 4 && v.ox < viewsEnd + tokens.spaceMd;
   const nameTop = v.oy - 26;
+  const beside = viewsEnd > 0 && nameTop < VIEWS_BAND + 4;
+  const toolsEnd = printStart > 0 ? printStart : width;
   const under =
     !beside &&
     bar != null &&
     v.ox < bar.right &&
     nameTop + NAME_LINE > bar.top &&
     nameTop < bar.bottom + tokens.spaceXxs;
+  const row = captionRow == null ? null : rowPlace(captionRow, v, width, bar);
   const caption = beside
     ? {
-        left: viewsEnd + tokens.spaceMd,
-        top: tokens.spaceXl + 14 - tokens.spaceXxs,
-        maxWidth: (printStart > 0 ? printStart : width) - viewsEnd - 2 * tokens.spaceMd,
+        left: besideLeft(captionSize, v.ox, viewsEnd, toolsEnd),
+        top: NAME_BESIDE_VIEWS,
+        maxWidth: toolsEnd - viewsEnd - 2 * tokens.spaceMd,
       }
     : { left: v.ox, top: under && bar != null ? bar.bottom + tokens.spaceXxs : nameTop };
   return (
-    <View ref={box} style={styles.fill} onLayout={measure} {...gestures.panHandlers}>
+    <View
+      ref={box}
+      style={styles.fill}
+      onLayout={measure}
+      {...gestures.panHandlers}
+      onStartShouldSetResponderCapture={(e) => {
+        measure();
+        return gestures.panHandlers.onStartShouldSetResponderCapture?.(e) ?? false;
+      }}
+      onTouchStart={(e) => {
+        e.nativeEvent.changedTouches.forEach(({ identifier }) => fingers.add(identifier));
+        onHold?.(true);
+      }}
+      onTouchEnd={lift}
+      onTouchCancel={lift}
+    >
       <RoomDrawing
         m={m}
         v={v}
@@ -1152,8 +1253,13 @@ export function RoomSurface({
               length(m, m.room.w),
               length(m, m.room.l),
             )}
-            numberOfLines={1}
-            style={[styles.roomLine, caption, (beside || under) && styles.roomLineOver]}
+            numberOfLines={row == null ? 1 : undefined}
+            style={[
+              styles.roomLine,
+              row == null ? caption : { left: row.left, top: row.top, maxWidth: row.maxWidth },
+              (row == null ? beside || under : row.over) && styles.roomLineOver,
+            ]}
+            testID="seating.roomCaption"
           >
             {roomLine(m)}
           </Text>
@@ -1179,7 +1285,10 @@ export function RoomSurface({
               ]}
               accessibilityRole="button"
               accessibilityState={{ selected: m.chosen === it.id }}
-              accessibilityLabel={accName(m, it)}
+              accessibilityLabel={
+                accName(m, it) +
+                (detail === 'near' || proposedIn(it) === 0 ? '' : SP.tableProposed(proposedIn(it)))
+              }
               testID={`seating.item.${it.id}`}
             />
           );
@@ -1208,25 +1317,35 @@ export function RoomSurface({
             }),
           )}
         {tip != null && (
-          <View
-            pointerEvents="none"
-            {...hidden}
-            style={[
-              styles.tip,
-              { left: v.ox + tip.at.x * v.s + 26, top: v.oy + tip.at.y * v.s + 30 },
-            ]}
-          >
-            <Text
-              size={13}
-              weight="semibold"
-              accessible={false}
-              style={[styles.tipText, styles.figures]}
-            >
-              {tip.words}
-            </Text>
-          </View>
+          <DragTip
+            words={tip.words}
+            at={{ x: v.ox + tip.at.x * v.s, y: v.oy + tip.at.y * v.s }}
+            area={tipArea(width, height, bar, foot)}
+          />
         )}
       </RoomDrawing>
+    </View>
+  );
+}
+
+function DragTip({ words, at, area }: { words: string; at: Point; area: Box }) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const place = tipPlace(at, size?.w ?? 0, size?.h ?? 0, area);
+  return (
+    <View
+      pointerEvents="none"
+      {...hidden}
+      onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      style={[
+        styles.tip,
+        size == null && styles.unmeasured,
+        { transform: [{ translateX: place.x }, { translateY: place.y }] },
+      ]}
+      testID="seating.dragTip"
+    >
+      <Text size={13} weight="semibold" accessible={false} style={[styles.tipText, styles.figures]}>
+        {words}
+      </Text>
     </View>
   );
 }
@@ -1313,6 +1432,7 @@ export function RoomCard({ m, lit }: { m: Seating; lit: readonly string[] }) {
   const looks: Record<string, Look> = {};
   lit.forEach((id) => (looks[id] = { lit: true }));
   const freeTables = m.items.filter((it) => lit.includes(it.id)).map((it) => it.name);
+  const unproposed = useMemo(() => markedOn(m.items, []), [m.items]);
   return (
     <View
       accessible
@@ -1327,7 +1447,7 @@ export function RoomCard({ m, lit }: { m: Seating; lit: readonly string[] }) {
           v={{ s, ox: 6, oy: 6 }}
           width={inner}
           height={height}
-          items={m.items}
+          items={unproposed}
           looks={looks}
           grid={false}
           names={cardNames(m.items, { s, ox: 6, oy: 6 }, m.room)}
@@ -1360,12 +1480,15 @@ const styles = StyleSheet.create({
   chair: { width: CHAIR_HIT, height: CHAIR_HIT, borderRadius: CHAIR_HIT / 2 },
   tip: {
     position: 'absolute',
+    left: 0,
+    top: 0,
     paddingHorizontal: tokens.spaceMd,
     paddingVertical: tokens.spaceXs,
     borderRadius: tokens.spaceMd,
     backgroundColor: tokens.colorInk,
   },
   tipText: { color: tokens.colorInkOnDark },
+  unmeasured: { opacity: 0 },
   minimap: {
     padding: tokens.spaceXs,
     borderRadius: 14,

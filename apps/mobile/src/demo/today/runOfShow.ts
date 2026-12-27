@@ -29,7 +29,7 @@ export const RUN_STATES = [
 export type RunState = (typeof RUN_STATES)[number];
 
 export const LONG_TITLE =
-  'Drinks reception on the garden terrace with the string quartet, canapés from the Lagos kitchen and the first photographs';
+  'Drinks reception on the garden terrace with the string quartet, canapés from the house kitchen and the first photographs';
 
 /** sc-3895's event day runs 05:00 to 05:00, so 00:30 comes after 22:00 on the same track. */
 const DAY_STARTS = 5 * 60;

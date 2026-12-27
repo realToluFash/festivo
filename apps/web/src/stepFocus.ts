@@ -34,6 +34,18 @@ export function useStepFocus<T extends HTMLElement = HTMLHeadingElement>({
   return [ref, arrive];
 }
 
+/** A refused field's line renders after focus has moved to it, so focus alone does not bring the line into view. */
+export function useRefusalInView(
+  input: RefObject<HTMLElement | null>,
+  refusal: string | undefined,
+): void {
+  useLayoutEffect(() => {
+    if (refusal == null) return;
+
+    input.current?.closest('.desk-field, .field')?.scrollIntoView?.({ block: 'nearest' });
+  }, [input, refusal]);
+}
+
 type Find = () => HTMLElement | null | undefined;
 
 /** Call `land(find)` as a step closes; focus goes to what `find` returns at the first render that has it. */
@@ -53,6 +65,20 @@ export function useFocusOnceShown(): (find: Find) => void {
     pending.current = find;
     setRequests((count) => count + 1);
   }, []);
+}
+
+/** A control that goes while it holds focus hands it to what `find` returns, never to the page's body. */
+export function useFocusWhenGone(shown: boolean, find: Find): void {
+  const was = useRef(shown);
+
+  useLayoutEffect(() => {
+    const went = was.current && !shown;
+    was.current = shown;
+    if (!went) return;
+
+    const held = document.activeElement;
+    if (held == null || held === document.body) find()?.focus();
+  });
 }
 
 /** The next notice's words, or else the page's heading: what a person reads on to once `notice` closes. */

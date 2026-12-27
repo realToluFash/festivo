@@ -18,6 +18,7 @@ import { ActionPair } from './ActionPair.tsx';
 import { useDeskTop } from '../deskTop.ts';
 import { useTitleUnder } from '../deskNavForm.ts';
 import { offButton } from '../offButton.ts';
+import { entersVerb } from '../entersVerb.ts';
 import { Glyph } from './Glyph.tsx';
 import { LayersContext, useDeskDialog, type useDeskLayers } from '../layers.ts';
 
@@ -377,6 +378,8 @@ export function TextAction({
   before,
   after,
   checking = false,
+  off = false,
+  heard,
   onClick,
   ref,
 }: {
@@ -385,6 +388,10 @@ export function TextAction({
   before?: 'plus' | 'copy' | 'tick';
   after?: 'chevron';
   checking?: boolean;
+  /** Takes no press for now, such as a new code before its wait is over. */
+  off?: boolean;
+  /** Its name read out, where the same words sit in several rows. */
+  heard?: string;
   onClick: () => void;
   ref?: Ref<HTMLButtonElement>;
 }) {
@@ -395,8 +402,9 @@ export function TextAction({
       className={['desk-text', red && 'is-red', checking && 'is-checking']
         .filter(Boolean)
         .join(' ')}
+      aria-label={heard}
       aria-busy={checking || undefined}
-      {...(checking && offButton(true, { dim: false }))}
+      {...((checking || off) && offButton(true, { dim: off }))}
       onClick={onClick}
     >
       {before != null && <Glyph name={before} size={17} weight={2.3} />}
@@ -641,33 +649,6 @@ export function Choices({
   );
 }
 
-const TYPED_INPUTS = new Set([
-  'text',
-  'email',
-  'tel',
-  'number',
-  'password',
-  'search',
-  'url',
-  'date',
-  'time',
-  'datetime-local',
-  'month',
-  'week',
-]);
-
-/** Enter in a single-line field the person types in, with no suggestion list open to take it, is the dialog's verb pressed. */
-function entersVerb(event: ReactKeyboardEvent<HTMLElement>): boolean {
-  const target = event.target;
-
-  if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing)
-    return false;
-  if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false;
-  if (!(target instanceof HTMLInputElement) || !TYPED_INPUTS.has(target.type)) return false;
-
-  return target.getAttribute('aria-expanded') !== 'true';
-}
-
 /** A centred 540 dialog over the dimmed desk: Cancel, the title, and the verb, then its body, which scrolls. */
 export function Dialog(props: DialogProps) {
   const { host } = useContext(LayersContext);
@@ -685,6 +666,8 @@ interface DialogProps {
   on?: boolean;
   red?: boolean;
   locked?: boolean;
+  /** The verb's words while its answer is on its way, as Adding… is (sc-149967). */
+  busy?: string | undefined;
   first?: RefObject<HTMLElement | null> | undefined;
   onDismiss: () => void;
   onConfirm: () => void;
@@ -699,6 +682,7 @@ function DialogBox({
   on = true,
   red = false,
   locked = false,
+  busy,
   first,
   onDismiss,
   onConfirm,
@@ -762,10 +746,11 @@ function DialogBox({
                 ref={verbButton}
                 type="button"
                 className={verbClass}
+                aria-busy={busy != null || undefined}
                 {...offButton(!on || locked, { dim: false })}
                 onClick={onConfirm}
               >
-                {verb}
+                {busy ?? verb}
               </button>
             )
           }
@@ -981,10 +966,11 @@ export interface MenuItem {
   count: number;
 }
 
-/** A menu that drops from its button, its right edge on the button's: a tick on the one in use. */
+/** A menu that drops from its button, its right edge on the button's: a tick on the one in use. The button reads the one in use, or `label` when given. */
 export function Menu({
   items,
   picked,
+  label,
   open,
   onOpen,
   onClose,
@@ -992,6 +978,7 @@ export function Menu({
 }: {
   items: readonly MenuItem[];
   picked: string;
+  label?: string;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -1070,7 +1057,7 @@ export function Menu({
           }
         }}
       >
-        {word?.word} · {word == null ? null : figure.format(word.count)}
+        {label ?? `${word?.word ?? ''} · ${word == null ? '' : figure.format(word.count)}`}
         <Glyph name={open ? 'chevup' : 'chevdown'} size={16} weight={2.4} />
       </button>
       {open && (

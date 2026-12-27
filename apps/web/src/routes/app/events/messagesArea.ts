@@ -1,23 +1,11 @@
-import {
-  ApiError,
-  type AutomaticSendRow,
-  type GuestCondition,
-  type GuestMessageState,
-  type PickableGuest,
-  type SavedAudience,
-  type ShownCondition,
+import type {
+  AutomaticSendRow,
+  GuestMessageDetails,
+  GuestMessageRow,
+  GuestMessageState,
 } from '@soirely/api-client';
-import { foldedName, groupNameLength, overLimits, sameGroup } from '@soirely/domain';
-
-export type Quick = 'coming' | 'notReplied';
-export type Picked = Quick | 'notInvited' | 'who' | `saved:${string}`;
-
-export type Who =
-  | { kind: 'all' }
-  | { kind: 'chosen'; ids: readonly string[] }
-  | { kind: 'conditions'; conditions: readonly GuestCondition[]; pick: Picked };
-
-export const QUICKS: readonly Quick[] = ['coming', 'notReplied'];
+import { type Who, byGuest, overLimits } from '@soirely/domain';
+import type { TFunction } from 'i18next';
 
 export const NOT_REPLIED: Who = {
   kind: 'conditions',
@@ -47,6 +35,54 @@ export function writingToGuests(eventId: string, ids: readonly string[]) {
   } as const;
 }
 
+/** Who Send reminder left out of the selection, by reason (sc-3981). */
+export interface LeftOut {
+  replied: number;
+  notInvited: number;
+}
+
+/** Send reminder (sc-3981) opens New message to the guests it chose, carrying who it left out for the line under To. */
+export function remindingGuests(eventId: string, ids: readonly string[], left: LeftOut) {
+  const write = writingToGuests(eventId, ids);
+
+  return {
+    to: write.to,
+    state: { ...write.state, leftOut: { replied: left.replied, notInvited: left.notInvited } },
+  } as const;
+}
+
+function count(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+/** Who Send reminder left out, or null when New message was not opened by it or it left nobody out. */
+export function leftOutOf(state: unknown): LeftOut | null {
+  if (typeof state !== 'object' || state == null || !('leftOut' in state)) return null;
+  const left = state.leftOut;
+
+  if (typeof left !== 'object' || left == null) return null;
+  const replied = count('replied' in left ? left.replied : 0);
+  const notInvited = count('notInvited' in left ? left.notInvited : 0);
+
+  return replied + notInvited === 0 ? null : { replied, notInvited };
+}
+
+/** One sentence per reason that applies, each with its own count, joined by a space. */
+export function leftOutWords(t: TFunction, { replied, notInvited }: LeftOut): string | null {
+  const sentences = [
+    ...(replied > 0 ? [t('eventMessages.leftOutReplied', { count: replied })] : []),
+    ...(notInvited > 0 ? [t('eventMessages.leftOutNotInvited', { count: notInvited })] : []),
+  ];
+
+  return sentences.length === 0 ? null : sentences.join(' ');
+}
+
+export function sameIds(one: readonly string[], other: readonly string[]): boolean {
+  const others = new Set(other);
+
+  return one.length === other.length && one.every((id) => others.has(id));
+}
+
 export function writesToGuests(state: unknown): Who | null {
   if (typeof state !== 'object' || state == null || !('write' in state) || !('ids' in state))
     return null;
@@ -72,138 +108,36 @@ export function sendingInvitations(eventId: string, guestId: string | null = nul
   } as const;
 }
 
+/** The selection bar's Send invitations (sc-166734) opens New message on the invitation to exactly the guests it holds. */
+export function invitingGuests(eventId: string, ids: readonly string[]) {
+  return {
+    to: `/app/events/${encodeURIComponent(eventId)}/messages`,
+    state: { invite: 'chosen', ids: [...ids] },
+  } as const;
+}
+
 /** Who an invitation arriving from Guests is to, or null when the composer was not opened on one. */
 export function invitationTo(state: unknown): Who | null {
   if (typeof state !== 'object' || state == null || !('invite' in state)) return null;
 
   const invite = state.invite;
   if (typeof invite !== 'string' || invite === '') return null;
+  if (invite === 'notInvited') return NOT_YET_INVITED;
+  if (invite !== 'chosen') return { kind: 'chosen', ids: [invite] };
 
-  return invite === 'notInvited' ? NOT_YET_INVITED : { kind: 'chosen', ids: [invite] };
+  return writesToGuests({ write: 'chosen', ids: 'ids' in state ? state.ids : [] });
+}
+
+/** Whether the invitation came from the bar, whose Who gets it lists the chosen as chips even for one, as Send reminder's does. */
+export function invitesChosen(state: unknown): boolean {
+  return (
+    typeof state === 'object' && state != null && 'invite' in state && state.invite === 'chosen'
+  );
 }
 
 /** An invitation's note: optional, and never over the message's limit, counted as the API counts it. */
 export function noteTooLong(note: string): boolean {
   return overLimits('', note).message != null;
-}
-
-export type Addable = GuestCondition['type'];
-
-/** Add a condition's menu, in the drawing's order. */
-export const ADDABLE: readonly Addable[] = [
-  'replied',
-  'notReplied',
-  'coming',
-  'notComing',
-  'notSure',
-  'inGroup',
-  'invited',
-  'notInvited',
-  'hasEmail',
-  'hasMobile',
-];
-
-export const AUDIENCE_NAME_MAXIMUM = 60;
-export const AUDIENCES_MOST = 20;
-
-export function conditionKey(condition: GuestCondition): string {
-  return condition.type === 'inGroup' ? `inGroup:${condition.groupId ?? ''}` : condition.type;
-}
-
-export function asCondition(shown: ShownCondition): GuestCondition {
-  return shown.type === 'inGroup'
-    ? { type: 'inGroup', groupId: shown.groupId }
-    : { type: shown.type };
-}
-
-function sameConditions(a: readonly GuestCondition[], b: readonly GuestCondition[]): boolean {
-  const keys = new Set(a.map(conditionKey));
-
-  return a.length === b.length && b.every((one) => keys.has(conditionKey(one)));
-}
-
-export function savedOf(
-  saved: readonly SavedAudience[],
-  pick: Picked | null,
-): SavedAudience | null {
-  return pick?.startsWith('saved:') === true
-    ? (saved.find((one) => `saved:${one.id}` === pick) ?? null)
-    : null;
-}
-
-/** The message's own copy differs from the quick pick or saved audience it was picked from: this message only. */
-export function changedFrom(who: Who, saved: readonly SavedAudience[]): boolean {
-  if (who.kind !== 'conditions' || who.pick === 'who') return false;
-
-  const from =
-    who.pick === 'coming' || who.pick === 'notReplied' || who.pick === 'notInvited'
-      ? [{ type: who.pick }]
-      : savedOf(saved, who.pick)?.conditions.map(asCondition);
-
-  return from != null && !sameConditions(from, who.conditions);
-}
-
-export type NameProblem = 'nameBlank' | 'nameLong' | 'nameTaken' | 'audiencesFull';
-
-/** A group name's rules (sc-3775): required, at most 60, no other saved audience's name, case and accents aside; then 20 when saving a new one. */
-export function audienceNameProblem(
-  saved: readonly SavedAudience[],
-  name: string,
-  renaming: string | null = null,
-): NameProblem | null {
-  if (name.trim() === '') return 'nameBlank';
-  if (groupNameLength(name) > AUDIENCE_NAME_MAXIMUM) return 'nameLong';
-  if (sameGroup(saved, name, renaming) != null) return 'nameTaken';
-  if (renaming == null && saved.length >= AUDIENCES_MOST) return 'audiencesFull';
-
-  return null;
-}
-
-const NAME_CODES: Record<string, NameProblem> = {
-  audience_name_required: 'nameBlank',
-  audience_name_too_long: 'nameLong',
-  audience_name_taken: 'nameTaken',
-  audiences_full: 'audiencesFull',
-};
-
-export function nameProblemOf(error: unknown): NameProblem | null {
-  if (!(error instanceof ApiError)) return null;
-
-  const code = [error.code, ...(error.problem.violations ?? []).map((one) => one.code)].find(
-    (one) => one in NAME_CODES,
-  );
-
-  return code == null ? null : (NAME_CODES[code] ?? null);
-}
-
-export type AudienceRefusal =
-  { kind: 'noCondition' } | { kind: 'deleted'; group: string } | { kind: 'nobody' };
-
-/** Why Guests who… can't be sent: no condition, a deleted group's, or nobody matching when last counted. */
-export function audienceRefusal(
-  who: Who,
-  deletedGroups: readonly string[],
-  count: number | null,
-): AudienceRefusal | null {
-  if (who.kind !== 'conditions') return null;
-  if (who.conditions.length === 0) return { kind: 'noCondition' };
-
-  const gone = deletedGroups[0];
-  if (gone != null) return { kind: 'deleted', group: gone };
-
-  return count === 0 ? { kind: 'nobody' } : null;
-}
-
-/** The API's 422 for Guests who…: none added, or nobody matching as it goes. */
-export function audienceRefusalOf(error: unknown): AudienceRefusal | null {
-  if (!(error instanceof ApiError) || error.status !== 422) return null;
-
-  const codes = (error.problem.violations ?? []).map((one) => one.code);
-
-  if (codes.includes('conditions_required')) return { kind: 'noCondition' };
-  if (codes.includes('nobody_matches')) return { kind: 'nobody' };
-
-  return null;
 }
 
 export type Field = 'who' | 'subject' | 'message';
@@ -237,23 +171,6 @@ export function fieldOfPath(path: string): Field | null {
   return null;
 }
 
-/** Find a guest, as sc-3772's search: any part of the name, case and accents aside; the address too only with guests.manage (sc-3773). */
-export function matching(
-  guests: readonly PickableGuest[],
-  typed: string,
-  addresses: boolean,
-): PickableGuest[] {
-  const sought = foldedName(typed);
-
-  if (sought === '') return [...guests];
-
-  return guests.filter(
-    (guest) =>
-      foldedName(guest.name).includes(sought) ||
-      (addresses && guest.email != null && guest.email.toLowerCase().includes(sought)),
-  );
-}
-
 export type ListItem<C> =
   | { kind: 'conversation'; at: string; conversation: C }
   | { kind: 'automatic'; at: string; row: AutomaticSendRow };
@@ -285,13 +202,59 @@ export function unsent(state: GuestMessageState): boolean {
   );
 }
 
-/** Where a conversation sits in the list, by its latest message (sc-3963): in its ten seconds or still going out, Scheduled, or Done. */
-export function listSection(
-  message: { state: GuestMessageState; sending: boolean } | undefined,
-): 'sending' | 'scheduled' | 'done' {
-  if (message == null) return 'done';
-  if (message.state === 'scheduled') return 'scheduled';
-  if (message.state === 'countdown' || message.sending) return 'sending';
+/** A message as one read found it, and when that read started, so of two reads of it the one started later wins. */
+export type MessageRead = { message: GuestMessageDetails; at: number };
 
-  return 'done';
+export function peopleOf(message: Pick<GuestMessageDetails, 'deliveries' | 'untold'>): number {
+  return new Set([
+    ...byGuest(message.deliveries).map((lines) => lines[0]?.guestId),
+    ...(message.untold ?? []).map((one) => one.guestId),
+  ]).size;
+}
+
+function summaryOf(message: GuestMessageDetails): GuestMessageRow {
+  const { message: _message, guestIds: _guestIds, deliveries: _deliveries, ...summary } = message;
+
+  return { ...summary, deliveries: peopleOf(message) };
+}
+
+/** Each message in its row's place, or, when the list no longer holds it, among the rest by when it was sent. */
+export function withMessages(
+  rows: readonly GuestMessageRow[],
+  messages: readonly GuestMessageDetails[],
+): GuestMessageRow[] {
+  const all = [...rows];
+
+  for (const message of messages) {
+    const row = summaryOf(message);
+    const at = all.findIndex((one) => one.id === message.id);
+    const older = all.findIndex((one) => Date.parse(one.sentAt) <= Date.parse(message.sentAt));
+
+    if (at !== -1) all[at] = row;
+    else all.splice(older === -1 ? all.length : older, 0, row);
+  }
+
+  return all;
+}
+
+/** The list as its read started at `readAt` found it, each message a conversation has read since standing in for its row, and one the list has yet to hold above the rest, newest first, of two sent in the same second the one heard later: a row counts down, goes back to Scheduled or out of the list with its stream, however long the list's own read waits (lead's review of #6741 on sc-134137). */
+export function withStream(
+  rows: readonly GuestMessageRow[],
+  readAt: number,
+  stream: ReadonlyMap<string, MessageRead>,
+): GuestMessageRow[] {
+  const newer = new Map<string, GuestMessageRow>();
+
+  for (const { message, at } of stream.values())
+    if (at > readAt) newer.set(message.id, summaryOf(message));
+
+  const listed = new Set(rows.map((row) => row.id));
+
+  return [
+    ...[...newer.values()]
+      .reverse()
+      .filter((row) => !listed.has(row.id))
+      .sort((one, other) => Date.parse(other.sentAt) - Date.parse(one.sentAt)),
+    ...rows.map((row) => newer.get(row.id) ?? row),
+  ];
 }

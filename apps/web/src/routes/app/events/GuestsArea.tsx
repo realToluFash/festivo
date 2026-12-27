@@ -48,6 +48,7 @@ import {
   withGuest as listedWith,
   withGuestAt,
   withoutGuest,
+  companionFieldWords,
   companionShown,
   listFormat,
   NO_NEEDS,
@@ -70,6 +71,7 @@ import {
   readerZoneOf,
   GREET_AS_MAXIMUM,
   GROUPS,
+  closedOf,
 } from '@soirely/domain';
 import {
   type ReactNode,
@@ -79,6 +81,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -105,7 +108,7 @@ import {
 } from '../../../components/SettingsParts.tsx';
 import { Toast } from '../../../components/Toast.tsx';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
-import { LayersContext, focusWhenFree, useDeskLayers } from '../../../layers.ts';
+import { LayersContext, focusWhenFree, useDeskLayers, useHandOver } from '../../../layers.ts';
 import { type Mesh, meshFor } from '../../../mesh.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { phoneProblemMessage } from '../../../phoneProblem.ts';
@@ -113,7 +116,13 @@ import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { useMakeLive } from './MakeLive.tsx';
 import { inPlace } from './openInPlace.ts';
-import { sendingInvitations, writingToNotReplied } from './messagesArea.ts';
+import {
+  type LeftOut,
+  invitingGuests,
+  remindingGuests,
+  sendingInvitations,
+  writingToNotReplied,
+} from './messagesArea.ts';
 import { ExportDialog } from './GuestExport.tsx';
 import { GroupChips, GroupField, GroupTag, GroupsColumn } from './GuestGroups.tsx';
 import {
@@ -124,6 +133,7 @@ import {
   SelectBar,
   SelectedSaid,
 } from './GuestSelect.tsx';
+import { useGuestDockFocus, useRevealAfterRemoval } from './guestDockFocus.ts';
 import { SeatChooser, SeatResultLine, SeatSection, SeatTools } from './GuestSeating.tsx';
 import {
   type SeatedResult,
@@ -141,18 +151,24 @@ import {
   type Action,
   type Line,
   type MarkQuestion,
+  type RemoveQuestion,
   companionsWith,
   markQuestion,
   onlyCompanions,
   nothingRemoved,
+  inviteesOf,
+  reminderOf,
   removeQuestion,
   shownGuests,
+  staysInRowOrder,
 } from './guestSelect.ts';
 import { choiceLine, groupChipsOf, groupRefusal, listOpen, refusedLine } from './guestGroups.ts';
+import { GuestConversationRow } from './GuestConversationRow.tsx';
 import { GuestColumn, ReplyMark, guestAddress } from './GuestColumn.tsx';
 import { askAgainRow, decideRow, repliesOf } from './guestReplyBy.ts';
 import {
   CompanionField,
+  HouseholdSwitch,
   GreetAsField,
   GuestField,
   LanguageField,
@@ -300,7 +316,11 @@ export function GuestsArea({
   const replies = repliesOf(event, now);
   const invites = eventAllows(phase, 'invite');
   const root = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
+  const resultRegion = useRef<HTMLDivElement>(null);
   const focus = useFocusKeys(root);
+  const handOver = useHandOver();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const answeredAgain = useAnsweredAgain();
@@ -343,11 +363,18 @@ export function GuestsArea({
   const [selected, setSelected] = useState<ReadonlySet<string>>(NONE);
   const [selectionCleared, setSelectionCleared] = useState(false);
   const [sheet, setSheet] = useState<{ refused: string | null } | null>(null);
-  const [removing, setRemoving] = useState<{ busy: boolean } | null>(null);
+  const [removing, setRemoving] = useState<
+    { busy: false } | { busy: true; asked: RemoveQuestion } | null
+  >(null);
   // The guests selected as the dialog opened: one removed meanwhile is still sent, so the line counts it (sc-46880).
   const [marking, setMarking] = useState<{ ids: string[]; asked: MarkQuestion } | null>(null);
   const [notLiveAt, setNotLiveAt] = useState<string | null>(null);
   const [line, setLine] = useState<Line | null>(null);
+  useLayoutEffect(() => {
+    if (line?.kind === 'removed' && line.removed.removal == null) {
+      handOver(() => resultRegion.current, { committed: true });
+    }
+  }, [handOver, line]);
   const [removal, setRemoval] = useState<string | null>(null);
   const [emptied, setEmptied] = useState(false);
   const addingOnEmptied = useRef(false);
@@ -859,8 +886,23 @@ export function GuestsArea({
   }, [selected, shownIds]);
   const everyone = shownIds.length > 0 && shownIds.every((id) => picked.has(id));
   const companionsPicked = companionsWith(guests, picked);
+  const removalQuestion =
+    removing == null || picked.size === 0
+      ? null
+      : removing.busy
+        ? removing.asked
+        : removeQuestion(guests, picked, shownIds);
+  if (removing?.busy === false && removalQuestion?.goes === 0) {
+    setAssigned(null);
+    setLine({ kind: 'removed', removed: nothingRemoved(removalQuestion.stays) });
+    setSheet(null);
+    setRemoving(null);
+    setMarking(null);
+  }
   const undoing = line?.kind === 'removed' && removal != null;
   const bar = manages && picked.size > 0 && (line == null || line.kind === 'undone');
+  useGuestDockFocus(page, dock, bar || line != null || assigned != null);
+  useRevealAfterRemoval(page, dock, line?.kind === 'removed' ? line.removed : null);
   // sc-50772: a removal that took everyone off reads as the empty event, its line above the card until Undo or its end.
   const showsList = guests.length > 0 || (line != null && !emptied);
 
@@ -884,7 +926,7 @@ export function GuestsArea({
     setSheet(null);
     setRemoving(null);
     setMarking(null);
-    focus('many-line');
+    if (next.kind !== 'removed' || next.removed.removal != null) focus('many-line');
   }
 
   /** A removal still inside its Undo is erased once another action ends it, since one line shows at a time. */
@@ -997,15 +1039,15 @@ export function GuestsArea({
     );
   }
 
-  function removeMany(ids: readonly string[] = [...picked]): void {
-    const stays = removeQuestion(guests, new Set(ids)).stays;
+  function removeMany(): void {
+    const ids = [...picked];
+    const asked = removeQuestion(guests, picked, shownIds);
 
-    if (stays.length === ids.length) {
-      setSelected(NONE);
-      ended({ kind: 'removed', removed: nothingRemoved(stays) });
+    if (asked.goes === 0) {
+      ended({ kind: 'removed', removed: nothingRemoved(asked.stays) });
       return;
     }
-    setRemoving({ busy: true });
+    setRemoving({ busy: true, asked });
     api.removeGuests(event.id, ids).then(
       (removed) => {
         endUndo();
@@ -1020,18 +1062,23 @@ export function GuestsArea({
               }
             : was,
         );
-        setSelected(NONE);
+        if (removed.guests > 0) setSelected(NONE);
         setRecount((n) => n + 1);
         setRemoval(removed.removal);
         setEmptied(guests.every((one) => gone.has(one.id)));
         if (open != null && gone.has(open)) setParams(withGuest(null));
-        ended({ kind: 'removed', removed });
+        ended({
+          kind: 'removed',
+          removed: { ...removed, stayed: staysInRowOrder(removed.stayed, shownIds) },
+        });
       },
       (error: unknown) => {
         if (error instanceof ApiError && error.is('guest_arrived')) {
-          setSelected(NONE);
           setRecount((n) => n + 1);
-          ended({ kind: 'removed', removed: nothingRemoved(stayedOf(error.problem)) });
+          ended({
+            kind: 'removed',
+            removed: nothingRemoved(staysInRowOrder(stayedOf(error.problem), shownIds)),
+          });
           return;
         }
         ended({ kind: 'failed', action: { kind: 'remove' } });
@@ -1052,8 +1099,9 @@ export function GuestsArea({
 
   function pressRemove(): void {
     if (picked.size > GUESTS_TOGETHER_MOST) return;
-    if (removeQuestion(guests, picked).stays.length === picked.size) {
-      removeMany();
+    const asked = removeQuestion(guests, picked, shownIds);
+    if (asked.goes === 0) {
+      ended({ kind: 'removed', removed: nothingRemoved(asked.stays) });
       return;
     }
     setRemoving({ busy: false });
@@ -1078,6 +1126,11 @@ export function GuestsArea({
         setAttempt((n) => n + 1);
       },
     );
+  }
+
+  function backToSelection(): void {
+    setLine(null);
+    focus('many-all', 'title');
   }
 
   function lineGone(): void {
@@ -1179,12 +1232,40 @@ export function GuestsArea({
   const sendsInvitations =
     sendsMessages && invites && guests.some((guest) => shownReply(guest) === 'notYetInvited');
 
+  // sc-3981: a reminder is an ordinary message, offered only while New message can send (sc-3942).
+  const reminds = sendsMessages && closedOf({ ...event, phase }, now) == null;
+
+  function remind(ids: readonly string[], left: LeftOut = { replied: 0, notInvited: 0 }): void {
+    const write = remindingGuests(event.id, ids, left);
+    void navigate(write.to, { state: write.state });
+  }
+
+  function pressRemind(): void {
+    if (picked.size > GUESTS_TOGETHER_MOST) return;
+    const reminder = reminderOf(guests, picked);
+
+    if (reminder.chosen.length === 0) {
+      ended({ kind: 'nobody', replied: reminder.replied, notInvited: reminder.notInvited });
+      return;
+    }
+    remind(reminder.chosen, reminder);
+  }
+
+  // sc-166734: the bar's Send invitations holds exactly the selected guests but walk-ins, while the event can invite.
+  const invitees = sendsMessages && invites ? inviteesOf(guests, picked) : [];
+
+  function pressInvite(): void {
+    if (picked.size > GUESTS_TOGETHER_MOST) return;
+    const write = invitingGuests(event.id, invitees);
+    void navigate(write.to, { state: write.state });
+  }
+
   function sendInvitations(guestId: string | null): void {
     const send = sendingInvitations(event.id, guestId);
     void navigate(send.to, { state: send.state });
   }
   const said = (
-    <div className="gm-said" data-focus="many-line" tabIndex={-1} role="status">
+    <div ref={resultRegion} className="gm-said" data-focus="many-line" tabIndex={-1} role="status">
       {assigned != null && (
         <SeatResultLine
           result={assigned.result}
@@ -1201,11 +1282,13 @@ export function GuestsArea({
       {line != null && (
         <ResultLine
           key={line.kind === 'removed' ? line.removed.removal : line.kind}
+          region={resultRegion}
           line={line}
           undo={undoing}
           onUndo={undoMany}
           onGone={lineGone}
           onRetry={retry}
+          onBackToSelection={picked.size > 0 ? backToSelection : null}
         />
       )}
     </div>
@@ -1214,7 +1297,7 @@ export function GuestsArea({
   return (
     <LayersContext value={layers}>
       <div ref={root} className="desk ev gs">
-        <div className="ev-wide gs-page" inert={covered}>
+        <div ref={page} className="ev-wide gs-page" inert={covered}>
           <div className="ev-crumb-row">
             <nav className="ev-crumb" aria-label={t('eventPage.crumb')}>
               <ol>
@@ -1324,7 +1407,11 @@ export function GuestsArea({
           )}
           {shows === 'loaded' && (
             <>
-              {emptied && <div className="gm-dock">{said}</div>}
+              {emptied && (
+                <div ref={dock} className="gm-dock">
+                  {said}
+                </div>
+              )}
               {card != null && (
                 <GuestsCover
                   mesh={meshFor(event.id)}
@@ -1433,13 +1520,15 @@ export function GuestsArea({
                           <p className="desk-note gb-note">{t('guestSelect.heldNote')}</p>
                         )}
                         {manages && (
-                          <div className="gm-dock">
+                          <div ref={emptied ? null : dock} className="gm-dock">
                             {!emptied && said}
                             {bar && (
                               <SelectBar
                                 count={picked.size}
                                 companions={companionsPicked}
                                 onMark={invites && notLiveAt !== tag ? pressMark : null}
+                                onInvite={invitees.length > 0 ? pressInvite : null}
+                                onRemind={reminds ? pressRemind : null}
                                 onAdd={pressAdd}
                                 onAssign={seats && seatPlan != null ? pressAssign : null}
                                 onRemove={pressRemove}
@@ -1562,6 +1651,11 @@ export function GuestsArea({
                           invites={invites}
                           draft={phase === 'draft'}
                           flagged={flagged.has(open)}
+                          conversationSection={
+                            manages && canOn(event, 'messages.read') ? (
+                              <GuestConversationRow key={open} eventId={event.id} guestId={open} />
+                            ) : null
+                          }
                           seatSection={
                             seatPlan == null ? null : (
                               <SeatSection
@@ -1589,6 +1683,7 @@ export function GuestsArea({
                                 }
                           }
                           onSendInvitation={sendsMessages ? () => sendInvitations(open) : null}
+                          onSendReminder={reminds ? () => remind([open]) : null}
                           onCopy={() => api.guestLink(event.id, open).catch(phaseRefused)}
                           onLink={() => api.guestLink(event.id, open)}
                           onMark={(how) => api.markInvited(event.id, open, how).catch(phaseRefused)}
@@ -1729,9 +1824,9 @@ export function GuestsArea({
             onMark={(how) => mark(how, marking.ids)}
           />
         )}
-        {removing != null && picked.size > 0 && (
+        {removing != null && removalQuestion != null && (
           <RemoveMany
-            asked={removeQuestion(guests, picked)}
+            asked={removalQuestion}
             busy={removing.busy}
             onKeep={() => {
               setRemoving(null);
@@ -2231,6 +2326,7 @@ function fieldOf(key: string, problems: Problems): string {
 interface AddTyped extends Omit<Typed, 'country' | 'companions'> {
   companions: readonly { name: string; needs: NeedsTyped }[];
   needs: NeedsTyped;
+  household: boolean;
 }
 
 const EMPTY: AddTyped = {
@@ -2241,6 +2337,7 @@ const EMPTY: AddTyped = {
   language: null,
   greetAs: '',
   needs: NO_NEEDS,
+  household: false,
 };
 
 function needsByWho(typed: AddTyped): Record<string, NeedsProblems> {
@@ -2298,7 +2395,11 @@ function AddForm({
   };
 
   function change(next: Partial<AddTyped>): void {
-    setTyped((was) => ({ ...was, ...next }));
+    setTyped((was) => {
+      const now = { ...was, ...next };
+
+      return now.companions.length === 0 ? { ...now, household: false } : now;
+    });
     setRefused({});
     setNeedsRefused({});
     if (next.fullName != null) setDuplicate(false);
@@ -2364,6 +2465,7 @@ function AddForm({
           ...one,
           needs: needsInputOf(typed.companions[at]?.needs ?? NO_NEEDS),
         })),
+        ...(typed.household && typed.companions.length > 0 ? { invitedAsHousehold: true } : {}),
       });
 
       onAdded(guest);
@@ -2540,9 +2642,11 @@ function AddForm({
         <CompanionFields
           host={values.fullName.trim()}
           companions={typed.companions}
+          household={typed.household}
           words={words}
           needs={{ problems: needsProblems, open: opened.open, toggle: opened.toggle }}
           focus={focus}
+          onHousehold={(household) => change({ household })}
           onChange={(companions) => change({ companions })}
         />
       </div>
@@ -2574,27 +2678,32 @@ function AddForm({
 function CompanionFields({
   host,
   companions,
+  household,
   words,
   needs,
   focus,
+  onHousehold,
   onChange,
 }: {
   host: string;
   companions: AddTyped['companions'];
+  household: boolean;
   words: (key: string) => string | undefined;
   needs: CompanionNeeds;
   focus: (...keys: string[]) => void;
+  onHousehold: (household: boolean) => void;
   onChange: (companions: AddTyped['companions']) => void;
 }) {
   const { t } = useTranslation();
   const count = companions.length;
+  const names = companions.map((one) => one.name);
 
   return (
     <fieldset className="gs-fieldset gs-companions">
       <legend className="gs-legend">{t('guestList.companionsTitle')}</legend>
       <PlacesStepper
         host={host}
-        names={companions.map((one) => one.name)}
+        names={names}
         onStep={(kept, added) =>
           onChange([
             ...kept.flatMap((at) => companions[at] ?? []),
@@ -2602,14 +2711,10 @@ function CompanionFields({
           ])
         }
       />
+      {count > 0 && <HouseholdSwitch on={household} onPress={() => onHousehold(!household)} />}
       {companions.map(({ name, needs: theirs }, at) => {
-        const placeholder =
-          host === ''
-            ? ''
-            : at === 0
-              ? t('guestList.guestOf', { host })
-              : t('guestList.guestOfNth', { host, nth: at + 1 });
         const label = t('guestList.companionName', { nth: at + 1, total: count });
+        const { placeholder, removeLabel } = companionFieldWords(t, host, names, at, label);
         const error = words(`companion-${at}`);
 
         return (
@@ -2617,9 +2722,9 @@ function CompanionFields({
             <CompanionField
               at={at}
               name={name}
-              host={host}
               label={label}
               placeholder={placeholder}
+              removeLabel={removeLabel}
               error={error}
               onChange={(typed) =>
                 onChange(

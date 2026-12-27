@@ -13,6 +13,7 @@ import {
   ITEM,
   MARKED,
   type RunOut,
+  UNLOADED_LINE,
   answer,
   answerOf,
   askBulk,
@@ -104,7 +105,7 @@ export function RunOutPanel({
               <Glyph paths={BAN_GLYPH} size={22} />
               {ITEM} has run out
             </h2>
-            <p className="hig-meta">{MARKED}</p>
+            {ro.unloaded !== true && <p className="hig-meta">{MARKED}</p>}
           </div>
           <button className="rout-close" type="button" aria-label="Close" onClick={close}>
             <Glyph paths={CLOSE_GLYPH} size={20} />
@@ -126,113 +127,127 @@ export function RunOutPanel({
             </div>
           )}
 
-          <AskCount ro={ro} />
+          {ro.unloaded === true ? (
+            <section className="rout-part" aria-labelledby="rout-unloaded">
+              <h3 id="rout-unloaded" className="rout-part-title rout-now">
+                <Glyph paths={BAN_GLYPH} size={16} />
+                {rows.length} waiting for a choice
+              </h3>
+              <p className="hig-meta">{UNLOADED_LINE}</p>
+            </section>
+          ) : (
+            <>
+              <AskCount ro={ro} />
 
-          <section className="rout-part" aria-labelledby="rout-bulk">
-            <h3 id="rout-bulk" className="rout-part-title">
-              Everyone at once
-            </h3>
-            <ul className="rout-bulk-list">
-              {bulkRows(ro).map((b) => (
-                <li key={b.key}>
-                  {b.stands ? (
-                    <div className="rout-stands">
-                      <Glyph paths={ARROW_GLYPH} size={18} />
-                      <span className="rout-stands-words">
-                        <strong>{b.label}</strong>
-                        <span>Applies to guests still to come</span>
-                      </span>
-                      {b.bulk.kind === 'ask' && <NotBuilt />}
-                    </div>
-                  ) : (
-                    <button
-                      className="rout-bulk"
-                      type="button"
-                      data-bulk={b.key}
-                      onClick={() => act(askBulk(ro, b.bulk, access))}
-                    >
-                      {b.label}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="rout-part" aria-labelledby="rout-waiting">
-            <h3 id="rout-waiting" className="rout-part-title">
-              Waiting for a choice · {rows.length}
-            </h3>
-            {rows.length === 0 ? (
-              <p className="hig-meta">Nobody is waiting for a choice now.</p>
-            ) : (
-              <ul className="rout-guests">
-                {rows.map((x) => (
-                  <li key={x.id} className="rout-guest">
-                    <GuestWords x={x} />
-                    <span className="rout-guest-acts">
-                      <button
-                        className="button rout-choose-for"
-                        type="button"
-                        data-choose-for={x.id}
-                        onClick={() => act(openChoose(ro, x.id, access))}
-                      >
-                        Choose for {x.name}
-                      </button>
-                      {isAsked(ro, x) ? (
-                        <span className="rout-asking">
-                          <Glyph paths={BUBBLE_GLYPH} size={16} />
-                          {ASKING}
-                        </span>
+              <section className="rout-part" aria-labelledby="rout-bulk">
+                <h3 id="rout-bulk" className="rout-part-title">
+                  Everyone at once
+                </h3>
+                <ul className="rout-bulk-list">
+                  {bulkRows(ro).map((b) => (
+                    <li key={b.key}>
+                      {b.stands ? (
+                        <div className="rout-stands">
+                          <Glyph paths={ARROW_GLYPH} size={18} />
+                          <span className="rout-stands-words">
+                            <strong>{b.label}</strong>
+                            <span>Applies to guests still to come</span>
+                          </span>
+                          {b.bulk.kind === 'ask' && <NotBuilt />}
+                        </div>
                       ) : (
                         <button
-                          className="button"
+                          className="rout-bulk"
                           type="button"
-                          data-ask={x.id}
-                          onClick={() =>
-                            then(askOne(ro, x.id, access), `[data-choose-for="${x.id}"]`)
-                          }
+                          data-bulk={b.key}
+                          onClick={() => act(askBulk(ro, b.bulk, access))}
                         >
-                          Ask {x.name}
+                          {b.label}
                         </button>
                       )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+                    </li>
+                  ))}
+                </ul>
+              </section>
 
-          {done.length > 0 && (
-            <section className="rout-part" aria-labelledby="rout-changed">
-              <h3 id="rout-changed" className="rout-part-title">
-                Already changed
-              </h3>
-              <ul className="rout-guests">
-                {done.map((x) => (
-                  <li key={x.id} className="rout-guest rout-changed">
-                    <span className="rout-guest-words">
-                      <strong>{x.name}</strong>
-                      <span className="hig-meta">{whereLine(x)}</span>
-                      <span className="rout-now">
-                        <Glyph paths={CHECK_GLYPH} size={16} />
-                        {nowLine(ro, x)}
-                      </span>
-                    </span>
-                    {canChooseAgain(ro, x) && (
-                      <button
-                        className="hig-text-button"
-                        type="button"
-                        data-choose-for={x.id}
-                        onClick={() => act(openChoose(ro, x.id, access))}
-                      >
-                        Choose for {x.name}
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
+              <section className="rout-part" aria-labelledby="rout-waiting">
+                <h3 id="rout-waiting" className="rout-part-title">
+                  {rows.length === 0
+                    ? 'Waiting for a choice'
+                    : `Waiting for a choice · ${rows.length}`}
+                </h3>
+                {rows.length === 0 ? (
+                  <p className="hig-meta">Nobody is waiting for a choice now.</p>
+                ) : (
+                  <ul className="rout-guests">
+                    {rows.map((x) => (
+                      <li key={x.id} className="rout-guest">
+                        <GuestWords x={x} />
+                        <span className="rout-guest-acts">
+                          <button
+                            className="button rout-choose-for"
+                            type="button"
+                            data-choose-for={x.id}
+                            onClick={() => act(openChoose(ro, x.id, access))}
+                          >
+                            Choose for {x.name}
+                          </button>
+                          {isAsked(ro, x) ? (
+                            <span className="rout-asking">
+                              <Glyph paths={BUBBLE_GLYPH} size={16} />
+                              {ASKING}
+                            </span>
+                          ) : (
+                            <button
+                              className="button"
+                              type="button"
+                              data-ask={x.id}
+                              onClick={() =>
+                                then(askOne(ro, x.id, access), `[data-choose-for="${x.id}"]`)
+                              }
+                            >
+                              Ask {x.name}
+                            </button>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              {done.length > 0 && (
+                <section className="rout-part" aria-labelledby="rout-changed">
+                  <h3 id="rout-changed" className="rout-part-title">
+                    Already changed
+                  </h3>
+                  <ul className="rout-guests">
+                    {done.map((x) => (
+                      <li key={x.id} className="rout-guest rout-changed">
+                        <span className="rout-guest-words">
+                          <strong>{x.name}</strong>
+                          <span className="hig-meta">{whereLine(x)}</span>
+                          <span className="rout-now">
+                            <Glyph paths={CHECK_GLYPH} size={16} />
+                            {nowLine(ro, x)}
+                          </span>
+                        </span>
+                        {canChooseAgain(ro, x) && (
+                          <button
+                            className="hig-text-button"
+                            type="button"
+                            data-choose-for={x.id}
+                            onClick={() => act(openChoose(ro, x.id, access))}
+                          >
+                            Choose for {x.name}
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
           )}
 
           <div className="rout-foot">

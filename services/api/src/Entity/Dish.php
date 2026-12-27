@@ -47,7 +47,7 @@ class Dish
 
     /** In the currency's ISO 4217 minor unit. */
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $lastPriceMinor = null;
+    private ?int $lastPriceMinor = null;
 
     #[ORM\Column(type: Types::STRING, length: 3, nullable: true)]
     private ?string $lastPriceCurrency = null;
@@ -129,7 +129,7 @@ class Dish
 
     public function getLastPriceMinor(): ?int
     {
-        return null === $this->lastPriceMinor ? null : (int) $this->lastPriceMinor;
+        return $this->lastPriceMinor;
     }
 
     public function getLastPriceCurrency(): ?string
@@ -139,7 +139,7 @@ class Dish
 
     public function setLastPrice(?int $minor, ?string $currency): void
     {
-        $this->lastPriceMinor = null === $minor ? null : (string) $minor;
+        $this->lastPriceMinor = $minor;
         $this->lastPriceCurrency = null === $minor ? null : $currency;
     }
 

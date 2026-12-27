@@ -12,6 +12,11 @@ const REFLOW = 'deskReflow.css';
 const SHARED: readonly Family[] = [
   { prefix: 'is', sheets: 'all', part: 'a state on any part (is-open, is-side)' },
   {
+    prefix: 'ap',
+    sheets: ['assistantPanel.css', 'messages.css'],
+    part: 'the Assistant button (AssistantButton), which New message’s To row lets give way at 1024 px',
+  },
+  {
     prefix: 'bud',
     sheets: [
       'budget.css',
@@ -20,8 +25,9 @@ const SHARED: readonly Family[] = [
       'payers.css',
       'payments.css',
       'plan.css',
+      'whatItCosts.css',
     ],
-    part: 'the Budget (BudgetParts) on its home, Plan, Payers, Payments and Decide',
+    part: 'the Budget (BudgetParts) on its home, Plan, Payers, Payments, Decide and What it costs',
   },
   {
     prefix: 'button',
@@ -40,8 +46,8 @@ const SHARED: readonly Family[] = [
   },
   {
     prefix: 'demo',
-    sheets: ['demo.css', 'legal.css', 'unsubscribe.css'],
-    part: 'the demo page (demo-page) that Legal and Unsubscribe sit in',
+    sheets: ['deleteAccount.css', 'demo.css', 'legal.css', 'textMe.css', 'unsubscribe.css'],
+    part: 'the demo page (demo-page) that Legal, Unsubscribe and Delete your account sit in, and the fields and resend line (demo-input, demo-resend) the Text me card sizes up',
   },
   {
     prefix: 'desk',
@@ -53,6 +59,7 @@ const SHARED: readonly Family[] = [
       'budget.css',
       'budgetHome.css',
       'comparePlans.css',
+      'creditsWarning.css',
       'dataControl.css',
       'dataSettings.css',
       'decide.css',
@@ -75,6 +82,7 @@ const SHARED: readonly Family[] = [
       'messages.css',
       'messagesChoose.css',
       'messagesStop.css',
+      'messagesWaits.css',
       NARROW,
       'overviewReflow.css',
       'payers.css',
@@ -88,7 +96,9 @@ const SHARED: readonly Family[] = [
       'share.css',
       'shareTables.css',
       'singleSignOn.css',
+      'startSchedule.css',
       'stations.css',
+      'switchToMenu.css',
       'thankYou.css',
       WIDE,
       'zonePicker.css',
@@ -136,11 +146,14 @@ const SHARED: readonly Family[] = [
       'guest.css',
       'guestAsk.css',
       'guestCompanions.css',
+      'guestCover.css',
       'guestDay.css',
+      'guestHouseholdAnswer.css',
       'guestKitchen.css',
       'guestLink.css',
       'guestProgramme.css',
       'guestTable.css',
+      'invitationCard.css',
       'share.css',
       'thanks.css',
     ],
@@ -163,10 +176,16 @@ const SHARED: readonly Family[] = [
       'roster.css',
       'schedule.css',
       'showOnScreen.css',
+      'startSchedule.css',
       'stations.css',
       WIDE,
     ],
     part: 'the guest list (Guests, GuestsParts), whose rows and pills other lists reuse',
+  },
+  {
+    prefix: 'hig',
+    sheets: ['howItsGoing.css', 'serviceInEvent.css'],
+    part: 'the floor lead page (HowItsGoing, FloorMain), which Service inside the event insets as the product does',
   },
   {
     prefix: 'lib',
@@ -184,6 +203,7 @@ const SHARED: readonly Family[] = [
     prefix: 'mg',
     sheets: [
       REFLOW,
+      'deliveryMark.css',
       'makeLive.css',
       'messages.css',
       'messagesChoose.css',
@@ -193,11 +213,15 @@ const SHARED: readonly Family[] = [
       'messagesPreview.css',
       'messagesScheduled.css',
       'messagesSms.css',
-      'messagesTap.css',
       'messagesTo.css',
       'messagesWaits.css',
     ],
     part: 'Messages (MessagesParts), and its waits on Make live (EventMakeLive)',
+  },
+  {
+    prefix: 'mgc',
+    sheets: [REFLOW, 'messagesChoose.css'],
+    part: 'who Send reminder left out (LeftOutLine), which steps down at 320 px',
   },
   {
     prefix: 'mgt',
@@ -233,6 +257,11 @@ const SHARED: readonly Family[] = [
     part: 'the initials of the Queue, which Team reuses',
   },
   {
+    prefix: 'queue',
+    sheets: ['howItsGoing.css', 'queue.css'],
+    part: 'the Queue (QueueBody), which How it’s going shows beside its own Sections once service has started',
+  },
+  {
     prefix: 'rd',
     sheets: ['redeem.css', 'staffSignIn.css'],
     part: 'the redeem page (Redeem), whose column and fields the staff link reuses',
@@ -261,6 +290,11 @@ const SHARED: readonly Family[] = [
     prefix: 'sw',
     sheets: ['phone.css', 'switcher.css'],
     part: 'the organisation switcher (OrgSwitcher) on a phone',
+  },
+  {
+    prefix: 'tpl',
+    sheets: ['startSchedule.css', 'templates.css'],
+    part: 'the templates (Templates), whose list and preview Start from an earlier schedule reuses',
   },
   {
     prefix: 'vd-tools',

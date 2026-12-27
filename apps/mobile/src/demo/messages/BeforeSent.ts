@@ -1,11 +1,14 @@
 import { listFormat } from '@soirely/domain';
 
-import { PART_CREDITS, smsParts } from '../events/MakeLive.ts';
+import { PART_CREDITS, type PartCountry, smsParts } from '../events/MakeLive.ts';
 import { AW, type Phone, WHATSAPP_CREDITS, beforeSms, seed } from './AutomaticModel.ts';
 import {
-  type AutoGroup,
+  type GroupKey,
+  type Mobile,
+  type NotReached,
+  type PersonKey,
+  type ReachGroup,
   type ReachLine,
-  type ReachPart,
   byName,
   initialsOf,
 } from './MessagesSample.ts';
@@ -16,6 +19,8 @@ export const BEFORE_SENT_STATES = [
   'beforeSentTooLate',
   'beforeSentEmailOnly',
   'beforeSentPartial',
+  'beforeSentOff',
+  'beforeSentOffStale',
 ] as const;
 
 export type BeforeSentState = (typeof BEFORE_SENT_STATES)[number];
@@ -27,7 +32,15 @@ export const BEFORE_CASE: Record<BeforeSentState, BeforeCase> = {
   beforeSentTooLate: 'tooLate',
   beforeSentEmailOnly: 'emailOnly',
   beforeSentPartial: 'partial',
+  beforeSentOff: 'emailOnly',
+  beforeSentOffStale: 'emailOnly',
 };
+
+/** Before you come switched off after its send and before the event starts (sc-172092, Decided 14 Dec on #172558): nothing is sent from its Who it reached. */
+export const BEFORE_OFF_STATES: readonly BeforeSentState[] = [
+  'beforeSentOff',
+  'beforeSentOffStale',
+];
 
 export function isBeforeSentState(state: string | null): state is BeforeSentState {
   return BEFORE_SENT_STATES.some((one) => one === state);
@@ -44,11 +57,19 @@ export const BEFORE_SENT_BOARDS: Record<BeforeSentState, readonly [string, strin
   ],
   beforeSentEmailOnly: [
     'Before you come sent by email only',
-    'Reached 9 of 12 · 3 with no email address, no SMS or WhatsApp lines',
+    'Reached 9 of 12 · 3 with no email address: the Filter on Everyone, each row’s actions and the resend',
   ],
   beforeSentPartial: [
     'Before you come sent, credits ran out',
     'Reached 12 of 12: 34 credits went to the phone-only guests, two texts held',
+  ],
+  beforeSentOff: [
+    'Before you come by email only, switched off',
+    'Switched off before the event starts: no sends, Mark as told in person and Add an email address stay',
+  ],
+  beforeSentOffStale: [
+    'Before you come switched off, check open',
+    'Switched off while its resend check was open: Send is refused, nothing sent',
   ],
 };
 
@@ -59,7 +80,7 @@ export const BW = {
   noEmailGroup: 'No email address',
   noEmailCount: (count: number) =>
     count === 1 ? '1 with no email address' : `${count} with no email address`,
-  notSentCount: (count: number) => `${count} not sent`,
+  notSentCount: (count: number) => `${count} not sent: too late`,
   day: 'Fri, Dec 18',
   row: 'Dec 18',
   at: '10:00',
@@ -108,12 +129,6 @@ export type BeforeSent = {
   head: string;
   when: string;
   row: string;
-  line: string;
-  sum: string;
-  reached: number;
-  of: number;
-  parts: readonly ReachPart[];
-  groups: readonly AutoGroup[];
   inset: BeforeInset | null;
 };
 
@@ -153,40 +168,13 @@ function people(kind: BeforeCase): Person[] {
   });
 }
 
-const groupOf = (word: string, list: readonly Person[]): AutoGroup => ({
-  word,
-  people: [...list]
-    .sort((a, b) => byName(a.name, b.name))
-    .map((one) => ({ initials: initialsOf(one.name), name: one.name, lines: one.lines })),
-});
-
-const NOT_REACHED: Record<BeforeCase, { word: string; group: string; mark: ReachPart['mark'] }> = {
-  held: { word: W.held, group: W.held, mark: 'sending' },
-  tooLate: { word: W.notSent, group: W.notSent, mark: 'none' },
-  emailOnly: { word: W.notReachedWord, group: BW.noEmailGroup, mark: 'none' },
-  partial: { word: W.held, group: W.held, mark: 'sending' },
-};
-
-const tail = (kind: BeforeCase, count: number): string => {
-  if (kind === 'tooLate') return BW.notSentCount(count);
-  if (kind === 'emailOnly') return BW.noEmailCount(count);
-
-  return say.heldCount(count);
-};
-
-/** Who it reached for the day's Before you come (sc-4329, sc-3966): each guest's email, and their SMS or WhatsApp while it is on; reached when any channel delivered. */
+/** Before you come's head over its Who it reached (sc-4329): what it is, when it went, and why SMS and WhatsApp waited or went too late. */
 export function beforeSentOf(kind: BeforeCase): BeforeSent {
   const list = people(kind);
-  const reached = list.filter((one) => one.reached);
-  const missed = list.filter((one) => !one.reached);
   const keys: ChannelKey[] = kind === 'emailOnly' ? ['email'] : ['email', 'sms', 'wa'];
   const channels = listFormat('en-US', { style: 'long', type: 'conjunction' }).format(
     keys.map((key) => CHANNEL_WORD[key]),
   );
-  const of = list.length;
-  const base = say.reached(reached.length, of);
-  const sum = missed.length === 0 ? base : `${base} · ${tail(kind, missed.length)}`;
-  const not = NOT_REACHED[kind];
   const heldHere = list.some((one) => one.lines.some((line) => line.held === true));
 
   return {
@@ -195,20 +183,6 @@ export function beforeSentOf(kind: BeforeCase): BeforeSent {
     head: `${channels} · ${BW.day}, ${BW.at}`,
     when: AW.beforeWhen,
     row: BW.row,
-    line: `${channels} · ${base}`,
-    sum,
-    reached: reached.length,
-    of,
-    parts: [
-      { mark: 'delivered', word: W.reachedWord, count: reached.length },
-      ...(missed.length > 0
-        ? [{ mark: not.mark, word: not.word, count: missed.length, held: kind === 'held' }]
-        : []),
-    ],
-    groups: [
-      ...(missed.length > 0 ? [groupOf(not.group, missed)] : []),
-      groupOf(W.reachedWord, reached),
-    ],
     inset:
       kind === 'tooLate'
         ? { kind: 'tooLate', word: W.tooLate, line: BW.tooLateLine }
@@ -216,4 +190,96 @@ export function beforeSentOf(kind: BeforeCase): BeforeSent {
           ? { kind: 'held', word: W.held, line: BW.heldLine }
           : null,
   };
+}
+
+/** Each country's time at the demo's 09:41 UTC, so Try SMS instead can time a text as the web's does (sc-159881). */
+const THEIR_TIME: Partial<Record<string, string>> = {
+  ES: '10:41',
+  NG: '10:41',
+  US: '04:41',
+  GB: '09:41',
+};
+
+const partCountry = (country: string): country is PartCountry => country in PART_CREDITS;
+
+function mobileOf(phone: Phone | undefined): Mobile | undefined {
+  const theirTime = phone == null ? undefined : THEIR_TIME[phone.country];
+  if (phone == null || theirTime == null || !partCountry(phone.country)) return undefined;
+
+  return { perPart: PART_CREDITS[phone.country], theirTime };
+}
+
+const beforeKey = (index: number): PersonKey => `before${index}`;
+
+/** Before you come's guests who agreed to WhatsApp, each at their country's WhatsApp credits, so a resend tells them there in place of a text, as the web's `BEFORE_WHATSAPP` (sc-159881). */
+const BEFORE_WHATSAPP: ReadonlyMap<PersonKey, number> = new Map(
+  BEFORE_COMING.flatMap(({ phone }, index) =>
+    phone?.by === 'whatsApp' ? [[beforeKey(index), costOf(phone)] as const] : [],
+  ),
+);
+
+export function beforeWhatsApp(key: PersonKey): number | undefined {
+  return BEFORE_WHATSAPP.get(key);
+}
+
+/** The group sc-3966 counts each case's not reached in (sc-159881): No email address, Held, or Not sent: too late. */
+const MISSED: Record<BeforeCase, { key: GroupKey; mark: ReachGroup['mark']; word: string }> = {
+  emailOnly: { key: 'noEmail', mark: 'none', word: BW.noEmailGroup },
+  held: { key: 'held', mark: 'sending', word: W.held },
+  partial: { key: 'held', mark: 'sending', word: W.held },
+  tooLate: { key: 'tooLate', mark: 'none', word: W.tooLate },
+};
+
+export interface BeforeReach {
+  reached: number;
+  of: number;
+  groups: readonly ReachGroup[];
+  reachedRows: readonly NotReached[];
+}
+
+/** Before you come listed as sc-3966 lists any send, so its rows take the same actions by the same rules (sc-159881): Add an email address and Mark as told in person for no email address, Mark as told in person alone for Held and too late. */
+export function beforeReachOf(kind: BeforeCase): BeforeReach {
+  const missed = MISSED[kind];
+  const rows = people(kind).map((one, index): NotReached & { reached: boolean } => {
+    const mobile = mobileOf(BEFORE_COMING[index]?.phone);
+
+    return {
+      key: beforeKey(index),
+      initials: initialsOf(one.name),
+      name: one.name,
+      lines: one.lines,
+      fixes: one.reached
+        ? []
+        : missed.key === 'noEmail'
+          ? [W.addEmail, W.toldInPerson]
+          : [W.toldInPerson],
+      tellable: true,
+      reached: one.reached,
+      ...(mobile == null ? {} : { mobile }),
+    };
+  });
+  const sorted = (list: typeof rows) =>
+    [...list].sort((a, b) => byName(a.name, b.name)).map(({ reached: _reached, ...row }) => row);
+  const notReached = sorted(rows.filter((one) => !one.reached));
+
+  return {
+    reached: rows.length - notReached.length,
+    of: rows.length,
+    groups:
+      notReached.length === 0
+        ? []
+        : [{ key: missed.key, mark: missed.mark, word: missed.word, people: notReached }],
+    reachedRows: sorted(rows.filter((one) => one.reached)),
+  };
+}
+
+/** One of Before you come's not reached, by key, for Send by SMS to find their mobile. */
+export function beforePerson(kind: BeforeCase | undefined, key: PersonKey): NotReached | null {
+  if (kind == null) return null;
+
+  return (
+    beforeReachOf(kind)
+      .groups.flatMap((group) => group.people)
+      .find((one) => one.key === key) ?? null
+  );
 }

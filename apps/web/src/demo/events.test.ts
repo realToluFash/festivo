@@ -5,6 +5,7 @@ import {
   CLOCKS,
   EVENTS_PAGES,
   EVENT_STATES,
+  UTC_FALLBACK,
   type EventStateName,
   type SampleEvent,
   cardOf,
@@ -20,6 +21,7 @@ import {
   sampleEvents,
   stateFits,
   suggestionsFor,
+  usableZone,
   wallOf,
 } from './events.ts';
 import { meshFor } from '../mesh.ts';
@@ -165,6 +167,24 @@ describe('Events in A at a desk, the model (sc-30304)', () => {
     expect(links).toContain('/demo/events/evt-shower-2?state=dates');
   });
 
+  it('shows and edits the draft whose response has no usable zone in UTC, off the list (sc-189079)', () => {
+    const utc = event('evt-utc-1');
+
+    expect(['Invalid/Zone', null, undefined, ''].map(usableZone)).toEqual([
+      'UTC',
+      'UTC',
+      'UTC',
+      'UTC',
+    ]);
+    expect(usableZone('America/New_York')).toBe('America/New_York');
+    expect(UTC_FALLBACK.timeZone).toBe('Invalid/Zone');
+    expect(utc.timeZone).toBe('UTC');
+    expect(wallOf(utc.startsAt, utc.timeZone)).toEqual({ date: '2027-03-20', time: '18:00' });
+    expect(wallOf(utc.endsAt, utc.timeZone)).toEqual({ date: '2027-03-21', time: '02:00' });
+    expect(stateFits('datesUtc', utc)).toBe(true);
+    expect(sampleEvents().some((one) => one.id === utc.id)).toBe(false);
+  });
+
   it.each(['manyFilters', 'manyFiltersOpen', 'longHost'] as const)(
     'opens %s on results this week, not on no match',
     (state) => {
@@ -205,11 +225,11 @@ describe('Events in A at a desk, the model (sc-30304)', () => {
   });
 
   it('suggests a venue from three characters, and reads times in the event’s own zone', () => {
-    expect(suggestionsFor('Ek')).toEqual([]);
-    expect(suggestionsFor('Eko Hot').map((one) => one.name)).toEqual([
-      'Eko Hotel',
-      'Eko Hotel Convention Centre',
-      'Eko Signature',
+    expect(suggestionsFor('Sa')).toEqual([]);
+    expect(suggestionsFor('Savoy Pl').map((one) => one.name)).toEqual([
+      'The Savoy',
+      'Savoy Place',
+      'Savoy Theatre',
     ]);
     expect(wallOf('2026-11-14T18:30:00Z', 'Europe/Madrid')).toEqual({
       date: '2026-11-14',

@@ -285,7 +285,8 @@ describe('A screen in the room (sc-3897)', () => {
 
     await screen.findByText('This screen link has been replaced');
     expect(screen.queryByText('Owambe')).toBeNull();
-    expect(StubSource.made[0]!.readyState).toBe(StubSource.CLOSED);
+    await waitFor(() => expect(StubSource.made[0]!.readyState).toBe(StubSource.CLOSED));
+    expect(StubSource.made).toHaveLength(1);
   });
 
   it('thanks the room as soon as End now signals, without waiting to ask again', async () => {

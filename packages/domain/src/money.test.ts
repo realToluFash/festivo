@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { amountExample, readAmount, typedAmount } from './money.ts';
+import { amountExample, moneyLanguage, readAmount, readWhole, typedAmount } from './money.ts';
 
 describe('readAmount', () => {
   it.each([
@@ -59,5 +59,61 @@ describe('amountExample', () => {
   it('writes a stored price back in the language', () => {
     expect(typedAmount('4500.00', 'fr', 'EUR')).toBe('4 500,00');
     expect(typedAmount('3500', 'en', 'JPY')).toBe('3,500');
+  });
+});
+
+describe('readWhole (sc-169217)', () => {
+  it('reads en grouping, spaces and the plain number alike', () => {
+    for (const raw of ['4,000', '4 000', '4000', ' 4,000 ', '12,000', '1,234,567'])
+      expect(readWhole(raw, 'en')).toBe(Number(raw.replace(/[ ,]/gu, '')));
+  });
+
+  it('reads es and pt grouping with a point', () => {
+    for (const language of ['es', 'pt'] as const) {
+      expect(readWhole('4.000', language)).toBe(4000);
+      expect(readWhole('4 000', language)).toBe(4000);
+      expect(readWhole('4000', language)).toBe(4000);
+    }
+  });
+
+  it('reads fr grouping with a space, a no-break space or a narrow no-break space', () => {
+    for (const raw of ['4 000', '4\u00A0000', '4\u202F000', '4000'])
+      expect(readWhole(raw, 'fr')).toBe(4000);
+  });
+
+  it('refuses a decimal, the other languages’ separator, a misplaced separator and any other character', () => {
+    for (const raw of ['4.5', '4.000', '40,00', '4,0000', ',400', '4,,000', '4,000 000'])
+      expect(readWhole(raw, 'en')).toBeNull();
+    for (const language of ['es', 'pt', 'fr'] as const) {
+      expect(readWhole('4,5', language)).toBeNull();
+      expect(readWhole('4,000', language)).toBeNull();
+    }
+    expect(readWhole('40.00', 'es')).toBeNull();
+    expect(readWhole('4.000', 'fr')).toBeNull();
+    for (const raw of ['-4000', '4000a', '4k', '', '+4000'])
+      expect(readWhole(raw, 'en')).toBeNull();
+  });
+
+  it('reads a leading zero as the API does', () => {
+    expect(readWhole('0400', 'en')).toBe(400);
+    expect(readWhole('007', 'en')).toBe(7);
+    expect(readWhole('0,400', 'en')).toBe(400);
+  });
+
+  it('reads a no-break or narrow no-break space in every language', () => {
+    for (const language of ['en', 'es', 'pt'] as const)
+      for (const raw of ['4\u00A0000', '4\u202F000']) expect(readWhole(raw, language)).toBe(4000);
+  });
+
+  it('refuses two kinds of space in one number', () => {
+    for (const language of ['en', 'fr'] as const)
+      for (const raw of ['4 000\u00A0000', '4\u00A0000\u202F000', '4\u202F000 000'])
+        expect(readWhole(raw, language)).toBeNull();
+  });
+
+  it('reads a language the console does not offer as English', () => {
+    expect(readWhole('4,000', moneyLanguage('de-DE'))).toBe(4000);
+    expect(readWhole('4 000', moneyLanguage('de-DE'))).toBe(4000);
+    expect(readWhole('4.000', moneyLanguage('de-DE'))).toBeNull();
   });
 });

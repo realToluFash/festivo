@@ -5,7 +5,7 @@ import {
   chairChosenBy,
   chosenBy,
 } from '@soirely/api-client';
-import { type FloorItem, chairStateOf, initialsOf } from '@soirely/domain';
+import { type FloorItem, chairStateOf, initialsOf, isRoundShape } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -16,20 +16,27 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 import Svg, { G, Line, Rect } from 'react-native-svg';
 
+import { SeatingPlanHoldView } from '../../../modules/seating-plan-hold/index.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { fieldText, sizeText } from '../../kit/seatingArrange.ts';
+import { type CaptionSize, besideLeft, rowPlace } from '../../kit/seatingCaption.ts';
 import { CARD_NAME_SIZE, clearStack, nameWidth, stackPlaces } from '../../kit/seatingCard.ts';
+import { fingersAfterDown, fingersAfterUp } from '../../kit/seatingHold.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { colleagueReach } from '../../kit/seatingRing.ts';
 import { sayChosen, stackOn } from '../../kit/seatingPresence.ts';
 import {
   CHAIRS_FROM_SCALE,
+  type Floor,
   HANDLE_DRAWN,
+  type Point,
   type RoomView,
   TARGET,
+  type TipArea,
   chairPoints,
   detailOf,
   draggedTo,
@@ -38,15 +45,25 @@ import {
   itemAt,
   itemTarget,
   resizedBy,
+  tipArea,
+  tipPlace,
   toRoom,
   twisted,
   zoomAbout,
 } from '../../kit/seatingRoom.ts';
 import { BAR_HEIGHT, BAR_WIDTH, type ShapeLabel, roomWords } from '../../kit/seatingRoomWords.ts';
-import { placeName } from '../../kit/seatingWords.ts';
+import {
+  type ProposedSeats,
+  proposedChairWord,
+  proposedPlaceSaid,
+  proposedSeatsAt,
+} from '../../kit/seatingProposed.ts';
+import { placeName, placeOccupancySaid } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 import { presenceInk } from './SeatingMarks.tsx';
+import { SEATING_SEGMENTS_MIN_HEIGHT } from './SeatingSegments.tsx';
+import { useProposedSeats } from './proposedSeats.ts';
 import {
   PILL_HEIGHT,
   PILL_WIDTH,
@@ -65,8 +82,6 @@ const MOVE_FROM = 8;
 const TWIST_FROM = 10;
 const PINCH_STILL = 0.15;
 const CHAIR_WORDS = 12;
-const TIP_RIGHT = 26;
-const TIP_DOWN = 30;
 
 export interface Moved {
   id: string;
@@ -87,7 +102,7 @@ export interface RoomTouch {
 type Gesture =
   | { kind: 'pan'; view: RoomView; start: [number, number] }
   | { kind: 'move'; row: ListRow }
-  | { kind: 'resize'; row: ListRow; handle: number }
+  | { kind: 'resize'; row: ListRow; handle: number; at: Point }
   | {
       kind: 'pinch';
       view: RoomView;
@@ -97,7 +112,9 @@ type Gesture =
       turns: ListRow | null;
     };
 
-type Tip = { at: [number, number] } & ({ where: [number, number] } | { width: number });
+type Tip = { at: [number, number] } & (
+  { where: [number, number] } | { width: number; round: boolean }
+);
 
 interface Live {
   view?: RoomView;
@@ -125,6 +142,7 @@ function roomGestures(show: (live: Live | null) => void) {
   let origin: [number, number] = [0, 0];
   let gesture: Gesture | null = null;
   let live: Live | null = null;
+  let down: [number, number] = [0, 0];
   const setLive = (next: Live | null) => {
     live = next;
     show(next);
@@ -148,12 +166,15 @@ function roomGestures(show: (live: Live | null) => void) {
   };
   const chosenRow = () =>
     now == null || now.chosen == null ? null : (now.rows.find((r) => r.id === now?.chosen) ?? null);
+  const floorOf = (at: Now): Floor => ({ room: at.room, items: at.rows.map((r) => r.item) });
   const handleUnder = (p: [number, number]) => {
     const row = chosenRow();
     if (now == null || row == null || !now.arranging) return null;
-    const at = handleAt(row.item, now.view, p[0], p[1]);
+    const floor = floorOf(now);
+    const at = handleAt(row.item, now.view, floor, p[0], p[1]);
+    const point = at == null ? undefined : handlePoints(row.item, now.view, floor)[at];
 
-    return at == null ? null : { row, at };
+    return at == null || point == null ? null : { row, at, point };
   };
   const begin = (e: GestureResponderEvent) => {
     if (now == null) return;
@@ -171,10 +192,10 @@ function roomGestures(show: (live: Live | null) => void) {
       gesture = { kind: 'pinch', view, d0: two.d, a0: two.a, mid: two.mid, turns };
       return;
     }
-    const p = local(e);
+    const p = down;
     const handle = handleUnder(p);
     if (handle != null) {
-      gesture = { kind: 'resize', row: handle.row, handle: handle.at };
+      gesture = { kind: 'resize', row: handle.row, handle: handle.at, at: handle.point };
       return;
     }
     const item = now.arranging
@@ -226,13 +247,17 @@ function roomGestures(show: (live: Live | null) => void) {
       return;
     }
     const [x, y] = local(e);
-    const size = resizedBy(cur.row.item, cur.handle, now.view, x, y);
+    const size = resizedBy(cur.row.item, cur.handle, cur.at, now.view, x, y);
     if (size != null) {
       const widthCm = now.snap(size.widthCm);
       const { xCm, yCm } = cur.row.item.one;
       setLive({
         item: withOne(cur.row.item, { widthCm, lengthCm: now.snap(size.lengthCm) }),
-        tip: { at: [xCm + widthCm / 2, yCm], width: widthCm },
+        tip: {
+          at: [xCm + widthCm / 2, yCm],
+          width: widthCm,
+          round: cur.row.item.kind === 'table' && isRoundShape(cur.row.item.one.shape),
+        },
       });
     }
   };
@@ -262,8 +287,11 @@ function roomGestures(show: (live: Live | null) => void) {
       touch.onResized(cur.row, { widthCm: item.one.widthCm, lengthCm: item.one.lengthCm });
   };
   const { panHandlers } = PanResponder.create({
-    onStartShouldSetPanResponderCapture: (e) =>
-      e.nativeEvent.touches.length >= 2 || handleUnder(local(e)) != null,
+    onStartShouldSetPanResponderCapture: (e) => {
+      down = local(e);
+
+      return e.nativeEvent.touches.length >= 2 || handleUnder(down) != null;
+    },
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponderCapture: (e, g) =>
       e.nativeEvent.touches.length >= 2 || Math.hypot(g.dx, g.dy) > MOVE_FROM,
@@ -291,11 +319,15 @@ function chairWords(
   plan: SeatingPlan,
   row: ListRow,
   seat: number,
+  proposed: ProposedSeats,
 ): { said: string; drawn: string; dark: boolean } {
   const unusable =
     row.item.kind === 'seat' ? row.item.one.unusable : row.item.one.unusableSeats.includes(seat);
   const { state, guest } = chairStateOf(plan, row.id, seat, unusable);
   const name = guest?.fullName ?? '';
+  const proposal = proposedChairWord(t, proposed, row.id, seat, state);
+  if (proposal != null)
+    return { said: t('seating.seatSaid', { seat, state: proposal }), drawn: '?', dark: false };
   const word =
     state === 'taken'
       ? name
@@ -316,34 +348,47 @@ export type RoomCaption = {
   line: string;
   said: string;
   viewsEnd: number;
+  /** Where Print starts at the room's top right, 0 before it is measured (sc-5034). */
+  printStart: number;
+  /** The line at its full size, null before it is measured. */
+  size: CaptionSize | null;
+  /** Its size again when it takes its own row under the view switch and Print (sc-208108). */
+  row: CaptionSize | null;
   bar: { top: number; bottom: number; right: number } | null;
 };
 
-const VIEWS_BAND = tokens.spaceXl + 48;
+const VIEWS_BAND = tokens.spaceXl + SEATING_SEGMENTS_MIN_HEIGHT;
 const NAME_LINE = 18;
-const NAME_ABOVE = 26;
+const NAME_GAP = 8;
+const NAME_BESIDE_VIEWS =
+  tokens.spaceXl + (SEATING_SEGMENTS_MIN_HEIGHT - NAME_LINE) / 2 - tokens.spaceXxs;
 
 function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; width: number }) {
-  const { viewsEnd, bar } = caption;
-  const nameTop = v.oy - NAME_ABOVE;
-  const beside = viewsEnd > 0 && nameTop < VIEWS_BAND + 4 && v.ox < viewsEnd + tokens.spaceMd;
+  const { viewsEnd, printStart, size, bar } = caption;
+  const nameLine = NAME_LINE * useWindowDimensions().fontScale;
+  const end = printStart > 0 ? printStart : width;
+  const nameTop = v.oy - NAME_GAP - nameLine;
+  const beside = viewsEnd > 0 && nameTop < VIEWS_BAND + 4;
   const under =
     !beside &&
     bar != null &&
     v.ox < bar.right &&
-    nameTop + NAME_LINE > bar.top &&
+    nameTop + nameLine > bar.top &&
     nameTop < bar.bottom + tokens.spaceXxs;
-  const at = beside
+  const row = caption.row == null ? null : rowPlace(caption.row, v, width, bar);
+  const tools = beside
     ? {
-        left: viewsEnd + tokens.spaceMd,
-        top: tokens.spaceXl + 14 - tokens.spaceXxs,
-        maxWidth: width - viewsEnd - 2 * tokens.spaceMd,
+        left: besideLeft(size, v.ox, viewsEnd, end),
+        top: NAME_BESIDE_VIEWS,
+        maxWidth: end - viewsEnd - 2 * tokens.spaceMd,
       }
     : {
         left: v.ox,
         top: under && bar != null ? bar.bottom + tokens.spaceXxs : nameTop,
         maxWidth: width - v.ox - tokens.spaceMd,
       };
+  const at = row == null ? tools : { left: row.left, top: row.top, maxWidth: row.maxWidth };
+  const over = row == null ? beside || under : row.over;
 
   return (
     <Text
@@ -351,8 +396,8 @@ function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; wid
       weight="semibold"
       accessibilityRole="header"
       accessibilityLabel={caption.said}
-      numberOfLines={1}
-      style={[styles.caption, at, (beside || under) && styles.captionOver]}
+      numberOfLines={row == null ? 1 : undefined}
+      style={[styles.caption, at, over && styles.captionOver]}
       testID="seating.roomCaption"
     >
       {caption.line}
@@ -378,8 +423,10 @@ export function SeatingRoomSurface({
   snap,
   system,
   touch,
+  footTops,
   caption = null,
   rings = NO_RINGS,
+  onHold,
 }: {
   plan: SeatingPlan;
   rows: readonly ListRow[];
@@ -394,12 +441,18 @@ export function SeatingRoomSurface({
   snap: (cm: number) => number;
   system: MeasurementSystem;
   touch: RoomTouch;
+  /** The tops of the controls over the room's foot, which the drag label stays above (sc-150266). */
+  footTops: readonly number[];
   caption?: RoomCaption | null;
   rings?: Readonly<Record<string, readonly ColleagueRing[]>>;
+  /** Whether a finger is on the plan, so the page around it stays still while the plan moves. */
+  onHold: (held: boolean) => void;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
+  const proposed = useProposedSeats();
   const box = useRef<ViewInstance>(null);
+  const fingers = useRef<unknown[]>([]);
   const [live, setLive] = useState<Live | null>(null);
   const [gestures] = useState(() => roomGestures(setLive));
 
@@ -416,6 +469,15 @@ export function SeatingRoomSurface({
       }),
     [gestures, view, rows, plan.widthCm, plan.lengthCm, chosen, arranging, snap, touch],
   );
+
+  useEffect(() => () => onHold(false), [onHold]);
+
+  const holdWith = (now: unknown[]) => {
+    fingers.current = now;
+    onHold(now.length > 0);
+  };
+  const lifted = (e: GestureResponderEvent) =>
+    holdWith(fingersAfterUp(fingers.current, e.nativeEvent));
 
   const measure = () =>
     box.current?.measure((_x, _y, _w, _h, pageX, pageY) => gestures.place([pageX, pageY]));
@@ -450,7 +512,9 @@ export function SeatingRoomSurface({
             across: fieldText(t, locale, 'position', tip.where[0], system),
             down: fieldText(t, locale, 'position', tip.where[1], system),
           })
-        : t('seating.dragWidth', { size: sizeText(t, locale, tip.width, system) });
+        : t(tip.round ? 'seating.dragDiameter' : 'seating.dragWidth', {
+            size: sizeText(t, locale, tip.width, system),
+          });
   const shapes = shownRows.map((row) => {
     const on = rings[row.id] ?? NO_RING;
     const onChairs: Record<number, ReturnType<typeof markOf>[]> = {};
@@ -463,6 +527,7 @@ export function SeatingRoomSurface({
       overlap: overlaps.includes(row.id),
       colleagues: stackOn(on, chairs).map(markOf),
       chairs: onChairs,
+      proposed: proposedSeatsAt(proposed, row.id),
     };
 
     return placeShape({ plan, item: row.item, v, look, labels: tabs, pills });
@@ -479,7 +544,7 @@ export function SeatingRoomSurface({
       ? shownRows.flatMap((row) =>
           chairPoints(row.item, v).map((p) => ({
             ...p,
-            words: chairWords(t, plan, row, p.seat).drawn,
+            words: chairWords(t, plan, row, p.seat, proposed).drawn,
           })),
         )
       : [];
@@ -489,8 +554,19 @@ export function SeatingRoomSurface({
     return { x: one.x - w / 2, y: one.y - LABEL_HEIGHT / 2, w, h: LABEL_HEIGHT };
   });
   const viewsEnd = caption?.viewsEnd ?? 0;
+  const printStart = caption?.printStart ?? 0;
   const taken = [
     ...(viewsEnd > 0 ? [{ x: 0, y: 0, w: viewsEnd + tokens.spaceXs, h: VIEWS_BAND }] : []),
+    ...(printStart > 0
+      ? [
+          {
+            x: printStart - tokens.spaceXs,
+            y: 0,
+            w: width - printStart + tokens.spaceXs,
+            h: VIEWS_BAND,
+          },
+        ]
+      : []),
     ...wordBoxes,
   ];
   const canvas = { x: 0, y: 0, w: width, h: height };
@@ -511,7 +587,15 @@ export function SeatingRoomSurface({
     });
   });
   const chosenRow = shownRows.find((row) => row.id === chosen);
-  const handles = arranging && chosenRow != null ? handlePoints(chosenRow.item, v) : [];
+  const handles =
+    arranging && chosenRow != null
+      ? handlePoints(chosenRow.item, v, {
+          room: { widthCm: plan.widthCm, lengthCm: plan.lengthCm },
+          items: shownRows.map((row) => row.item),
+        })
+      : [];
+  const framed = chosenRow?.item.kind === 'table' && isRoundShape(chosenRow.item.one.shape);
+  const [from, , to] = framed ? handles : [];
   const lines = [];
   for (let i = 1; i < plan.widthCm / 100; i += 1)
     lines.push(
@@ -538,12 +622,19 @@ export function SeatingRoomSurface({
       />,
     );
 
-  return (
+  const surface = (
     <View
       ref={box}
       style={styles.fill}
       onLayout={measure}
       {...gestures.panHandlers}
+      onStartShouldSetResponderCapture={(e) => {
+        measure();
+        return gestures.panHandlers.onStartShouldSetResponderCapture?.(e) ?? false;
+      }}
+      onTouchStart={(e) => holdWith(fingersAfterDown(fingers.current, e.nativeEvent))}
+      onTouchEnd={lifted}
+      onTouchCancel={lifted}
       testID="seating.roomSurface"
     >
       <Svg width={width} height={height} style={StyleSheet.absoluteFill} {...hidden}>
@@ -586,6 +677,17 @@ export function SeatingRoomSurface({
           stroke={tokens.colorInk}
           strokeWidth={WALL}
         />
+        {from != null && to != null && (
+          <Rect
+            x={from.x}
+            y={from.y}
+            width={to.x - from.x}
+            height={to.y - from.y}
+            fill="none"
+            stroke={tokens.colorAccent}
+            strokeWidth={1.5}
+          />
+        )}
         {handles.map((h, i) => (
           <Rect
             key={`h${i}`}
@@ -600,7 +702,6 @@ export function SeatingRoomSurface({
           />
         ))}
       </Svg>
-      {caption != null && <Caption caption={caption} v={v} width={width} />}
       <View pointerEvents="none" style={StyleSheet.absoluteFill} {...hidden}>
         {pillsAt.map((one) => (
           <View
@@ -649,7 +750,7 @@ export function SeatingRoomSurface({
         {detail === 'near' &&
           shownRows.flatMap((row) =>
             chairPoints(row.item, v).map((p) => {
-              const words = chairWords(t, plan, row, p.seat);
+              const words = chairWords(t, plan, row, p.seat, proposed);
 
               return (
                 <View
@@ -674,9 +775,13 @@ export function SeatingRoomSurface({
             }),
           )}
       </View>
+      {caption != null && <Caption caption={caption} v={v} width={width} />}
       {rows.map((row) => {
         const at = itemTarget(row.item, v);
-        const name = placeName(t, row);
+        const name =
+          detail === 'near'
+            ? placeName(t, row)
+            : proposedPlaceSaid(t, proposed, row.id, placeName(t, row));
 
         return (
           <Pressable
@@ -685,11 +790,11 @@ export function SeatingRoomSurface({
             style={[styles.hit, at]}
             accessibilityRole="button"
             accessibilityState={{ selected: chosen === row.id || lit.includes(row.id) }}
-            accessibilityLabel={t('seating.placeSaid', {
-              name: chosenBy(sayChosen(t), locale, name, rings[row.id] ?? NO_RING),
-              taken: row.taken,
-              seats: row.seats,
-            })}
+            accessibilityLabel={placeOccupancySaid(
+              t,
+              chosenBy(sayChosen(t), locale, name, rings[row.id] ?? NO_RING),
+              row,
+            )}
             accessibilityHint={picking ? t('seating.seatHere') : undefined}
             testID={`seating.item.${row.id}`}
           />
@@ -706,7 +811,7 @@ export function SeatingRoomSurface({
               accessibilityLabel={chairChosenBy(
                 sayChosen(t),
                 locale,
-                `${placeName(t, row)}, ${chairWords(t, plan, row, p.seat).said}`,
+                `${placeName(t, row)}, ${chairWords(t, plan, row, p.seat, proposed).said}`,
                 rings[row.id] ?? NO_RING,
                 p.seat,
               )}
@@ -715,23 +820,41 @@ export function SeatingRoomSurface({
           )),
         )}
       {tip != null && tipWords != null && (
-        <View
-          pointerEvents="none"
-          {...hidden}
-          style={[
-            styles.tip,
-            {
-              left: v.ox + tip.at[0] * v.s + TIP_RIGHT,
-              top: v.oy + tip.at[1] * v.s + TIP_DOWN,
-            },
-          ]}
-          testID="seating.dragTip"
-        >
-          <Text size={13} weight="semibold" accessible={false} style={styles.tipText}>
-            {tipWords}
-          </Text>
-        </View>
+        <DragTip
+          words={tipWords}
+          at={{ x: v.ox + tip.at[0] * v.s, y: v.oy + tip.at[1] * v.s }}
+          area={tipArea({ w: width, h: height }, caption?.bar?.bottom ?? 0, footTops)}
+        />
       )}
+    </View>
+  );
+
+  return SeatingPlanHoldView == null ? (
+    surface
+  ) : (
+    <SeatingPlanHoldView style={StyleSheet.absoluteFill}>{surface}</SeatingPlanHoldView>
+  );
+}
+
+function DragTip({ words, at, area }: { words: string; at: Point; area: TipArea }) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const place = tipPlace(at, size ?? { w: 0, h: 0 }, area);
+
+  return (
+    <View
+      pointerEvents="none"
+      {...hidden}
+      onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      style={[
+        styles.tip,
+        size == null && styles.unmeasured,
+        { transform: [{ translateX: place.x }, { translateY: place.y }] },
+      ]}
+      testID="seating.dragTip"
+    >
+      <Text size={13} weight="semibold" accessible={false} style={styles.tipText}>
+        {words}
+      </Text>
     </View>
   );
 }
@@ -771,10 +894,13 @@ const styles = StyleSheet.create({
   chair: { width: TARGET, height: TARGET, borderRadius: TARGET / 2 },
   tip: {
     position: 'absolute',
+    left: 0,
+    top: 0,
     paddingHorizontal: tokens.spaceMd,
     paddingVertical: tokens.spaceXs,
     borderRadius: tokens.spaceMd,
     backgroundColor: tokens.colorInk,
   },
   tipText: { color: tokens.colorInkOnDark, fontVariant: ['tabular-nums'] },
+  unmeasured: { opacity: 0 },
 });

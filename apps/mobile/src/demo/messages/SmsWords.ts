@@ -3,10 +3,14 @@ import type { Encoding } from './Sms.ts';
 /** sc-3946's English, settled by pm and l10n on 13 Nov. */
 export const SMSW = {
   noReason: 'No reason given',
+  noCountryPrice: 'Texts cannot be sent to this country',
   demoTitle: 'Demo only: the time it is',
   happeningNow:
     'Thu, Nov 5 at 23:00 London time. The wedding is Happening now, so no text waits for morning.',
 } as const;
+
+/** sc-148721: Twilio publishes no SMS price for the number's country, so the text was never handed to Twilio. */
+export const NO_COUNTRY_PRICE = 'no-country-price';
 
 export const FAILED_REASON: Record<string, (code: string) => string> = {
   '30003': (code) => `Phone off or out of signal (${code})`,

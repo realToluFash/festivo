@@ -1,4 +1,4 @@
-import type { Arrival, CheckIn, CheckInGuest, GuestSeat } from '@soirely/api-client';
+import type { Arrival, CheckIn, CheckInGuest, CheckInSeat, GuestSeat } from '@soirely/api-client';
 
 import { type Translate } from './eventWords.ts';
 import { type ReplyWord } from './guestForm.ts';
@@ -9,6 +9,8 @@ import { visibleLength } from './visibleText.ts';
 export interface DoorRow {
   id: string;
   name: string;
+  /** Named only by the API's Erased guest: no search finds them and no arrival of theirs changes (sc-212911). */
+  erased: boolean;
   hostId: string;
   companion: boolean;
   reply: ReplyWord;
@@ -17,25 +19,33 @@ export interface DoorRow {
   seat: string | null;
 }
 
-/** "Table 4 · Main hall", "Row C, seat 14 · Balcony", "Seat 12": the host's own names, never translated, in sc-4022's words, so the door and the guest's page word one seat one way; a place in no section, or a companion's line on the guest's page, drops it. */
 export function seatWords(t: Translate, seat: GuestSeat, withSection = true): string {
   const place =
     seat.kind === 'row' ? t('guest.table.row', { row: seat.name, seat: seat.seat }) : seat.name;
 
-  return !withSection || seat.section == null
-    ? place
-    : t('guest.table.placed', { place, section: seat.section });
+  return placeInSection(t, place, withSection ? seat.section : null);
 }
 
-/** The line under a name at the door: null on a list nobody is seated on yet, otherwise the seat or "No seat yet". */
+function placeInSection(t: Translate, place: string, section: string | null): string {
+  return section == null ? place : t('guest.table.placed', { place, section });
+}
+
 export function doorSeatLine(
   t: Translate,
   checkIn: Pick<CheckIn, 'seated'>,
-  seat: GuestSeat | null,
+  seat: CheckInSeat | null,
 ): string | null {
   if (!checkIn.seated) return null;
+  if (seat == null) return t('checkIn.noSeat');
+  if (seat.kind === 'table' && seat.seat != null) {
+    return placeInSection(
+      t,
+      t('seating.tableSeat', { table: seat.name, seat: seat.seat }),
+      seat.section,
+    );
+  }
 
-  return seat == null ? t('checkIn.noSeat') : seatWords(t, seat);
+  return seatWords(t, seat);
 }
 
 const words = (name: string) =>
@@ -70,6 +80,7 @@ function rowsOf(t: Translate, checkIn: CheckIn, guest: CheckInGuest): DoorRow[] 
     {
       id: guest.id,
       name: guest.fullName,
+      erased: guest.erased === true,
       hostId: guest.id,
       companion: false,
       reply: guest.walkIn ? 'walkIn' : guest.reply,
@@ -79,6 +90,7 @@ function rowsOf(t: Translate, checkIn: CheckIn, guest: CheckInGuest): DoorRow[] 
     ...guest.companions.map((one, at) => ({
       id: one.id,
       name: companionShown(t, guest.fullName, names, at),
+      erased: one.erased === true,
       hostId: guest.id,
       companion: true,
       reply: one.state,
@@ -86,6 +98,18 @@ function rowsOf(t: Translate, checkIn: CheckIn, guest: CheckInGuest): DoorRow[] 
       seat: doorSeatLine(t, checkIn, one.seat),
     })),
   ];
+}
+
+/** doorMatch, except that Erased guest is a label and not a name, so only an empty search lists it. */
+function personMatch(
+  person: { fullName: string | null; erased?: boolean },
+  typed: string,
+): DoorMatch | null {
+  if (person.fullName == null) return null;
+
+  return person.erased === true && words(typed).length > 0
+    ? null
+    : doorMatch(person.fullName, typed);
 }
 
 interface DoorBlock {
@@ -103,13 +127,13 @@ function blockOf(
 ): DoorBlock | null {
   const [host, ...companions] = rowsOf(t, checkIn, guest);
   if (host == null) return null;
-  const own = doorMatch(guest.fullName, typed);
+  const own = personMatch(guest, typed);
   const hits = companions.flatMap((row, at) => {
-    const name = guest.companions[at]?.fullName;
-    if (name == null) return [];
-    const match = doorMatch(name, typed);
+    const one = guest.companions[at];
+    if (one?.fullName == null) return [];
+    const match = personMatch(one, typed);
 
-    return match == null ? [] : [{ row, name, match }];
+    return match == null ? [] : [{ row, name: one.fullName, match }];
   });
   const matches = [own, ...hits.map((hit) => hit.match)];
   const match = matches.includes('start') ? 'start' : matches.includes('inside') ? 'inside' : null;
@@ -172,10 +196,11 @@ export function listedAs(
 export function sameName(t: Translate, checkIn: CheckIn, name: string): DoorRow | null {
   const wanted = nameKey(name);
   for (const guest of checkIn.guests) {
-    if (nameKey(guest.fullName) === wanted)
+    if (guest.erased !== true && nameKey(guest.fullName) === wanted)
       return {
         id: guest.id,
         name: guest.fullName,
+        erased: false,
         hostId: guest.id,
         companion: false,
         reply: guest.walkIn ? 'walkIn' : guest.reply,
@@ -183,10 +208,11 @@ export function sameName(t: Translate, checkIn: CheckIn, name: string): DoorRow 
         seat: doorSeatLine(t, checkIn, guest.seat),
       };
     for (const one of guest.companions)
-      if (one.fullName != null && nameKey(one.fullName) === wanted)
+      if (one.erased !== true && one.fullName != null && nameKey(one.fullName) === wanted)
         return {
           id: one.id,
           name: one.fullName,
+          erased: false,
           hostId: guest.id,
           companion: true,
           reply: one.state,

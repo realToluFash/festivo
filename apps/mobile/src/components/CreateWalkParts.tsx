@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Animated,
   Easing,
+  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -18,6 +19,7 @@ import { Text, type TextHandle } from './Text.tsx';
 import { glide } from '../motion.ts';
 import { tokens } from '../theme/tokens.ts';
 import { type Fact, STEPS, type Step } from '../kit/createWalk.ts';
+import { sendingName } from '../kit/readOut.ts';
 
 export const TWICE = 2;
 
@@ -192,6 +194,7 @@ function Ring({ reduced }: { reduced: boolean }) {
 /** B's pill for the walk's foot; busy keeps its place with a ring and its words, and takes no tap. */
 export function WalkButton({
   label,
+  busyLabel,
   kind = 'primary',
   busy = false,
   reduced,
@@ -204,6 +207,8 @@ export function WalkButton({
   testID,
 }: {
   label: string;
+  /** Shown while busy; the caller reads them out (useSendingWords), as TalkBack is not told them (sc-162335). */
+  busyLabel?: string | undefined;
   kind?: 'primary' | 'secondary';
   busy?: boolean;
   reduced: boolean;
@@ -216,6 +221,7 @@ export function WalkButton({
   testID: string;
 }) {
   const primary = kind === 'primary';
+  const sending = busy ? busyLabel : undefined;
 
   return (
     <Pressable
@@ -230,7 +236,7 @@ export function WalkButton({
         pressed && !busy && styles.pressed,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={sendingName(Platform.OS, label, sending)}
       accessibilityState={{ disabled: busy, busy }}
       testID={testID}
     >
@@ -243,18 +249,30 @@ export function WalkButton({
         numberOfLines={2}
         style={primary ? styles.onAccent : styles.ink}
       >
-        {label}
+        {sending ?? label}
       </Text>
     </Pressable>
   );
 }
 
-/** A refusal in the help's place: the alert mark and main's words, said at once and again with each `answer`. */
-export function Refusal({ words, size, answer }: { words: string; size: number; answer: unknown }) {
-  useReadOut(words, { interrupts: true, answer });
+/** A refusal in the help's place: the alert mark and main's words, said at once and again with each `answer`; not `announce`d, it is plain text, read with the field it describes. */
+export function Refusal({
+  words,
+  size,
+  answer,
+  announce = true,
+  testID,
+}: {
+  words: string;
+  size: number;
+  answer: unknown;
+  announce?: boolean;
+  testID?: string;
+}) {
+  useReadOut(announce ? words : null, { interrupts: true, answer });
 
   return (
-    <View style={styles.refusal} {...hidden}>
+    <View style={styles.refusal} {...hidden} testID={testID}>
       <View style={styles.refusalMark}>
         <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
       </View>

@@ -1,3 +1,6 @@
+import { join } from 'node:path';
+
+import i18next from 'i18next';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { rememberedFor } from '@soirely/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -5,6 +8,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../session.ts';
 import { membership } from '../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../test-styles.ts';
 import { breaksAnywhere } from '../../test-wrapping.ts';
 import { routes } from '../index.tsx';
 
@@ -157,6 +161,8 @@ describe('a few details', () => {
     fireEvent.change(screen.getByLabelText('Organisation name'), {
       target: { value: 'Ìrè Events' },
     });
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'GB' } });
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'NG' } });
     fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: '803 555 0142' } });
     const name = screen.getByLabelText<HTMLInputElement>('Full name');
     name.focus();
@@ -184,6 +190,45 @@ describe('a few details', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('Country'));
   });
 
+  it('opens on Venezuela from an English (Venezuela) browser with its line, plain, and saves nothing (sc-158854)', () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-VE']);
+    const sent = answering({});
+    at('/complete-profile');
+
+    const country = screen.getByLabelText<HTMLSelectElement>('Country');
+    const line = document.getElementById('country-error');
+    expect(country.value).toBe('VE');
+    expect(line?.textContent).toBe('Soirely isn’t available in this country.');
+    expect(line?.querySelector('svg')).not.toBeNull();
+    expect(line?.getAttribute('role')).toBeNull();
+    expect(country.closest('.field')?.className).toBe('field field-wrong');
+    expect(country.getAttribute('aria-describedby')).toBe('country-error');
+    expect(country.getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(screen.getByLabelText('Organisation name'), {
+      target: { value: 'Ìrè Events' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+    expect(document.activeElement).toBe(country);
+    expect(screen.getByLabelText<HTMLInputElement>('Organisation name').value).toBe('Ìrè Events');
+    expect(sent.filter((request) => request.method !== 'GET')).toEqual([]);
+  });
+
+  it('shows the line as an alert on choosing a country not sold, and takes it away on Nigeria (sc-158854)', () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+    answering({});
+    at('/complete-profile');
+
+    expect(document.getElementById('country-error')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'CU' } });
+    expect(screen.getByRole('alert').textContent).toBe('Soirely isn’t available in this country.');
+
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'NG' } });
+    expect(document.getElementById('country-error')).toBeNull();
+    expect(screen.getByLabelText('Country').closest('.field')?.className).toBe('field');
+  });
+
   it('does not ask an invited account for an organisation', () => {
     at('/complete-profile', { ...FOLAKE, needsOrganisation: false });
 
@@ -202,7 +247,7 @@ describe('a few details', () => {
     expect(screen.getByText('Add your organisation’s name to carry on.')).toBeDefined();
     expect(screen.getByLabelText('Full name').getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(screen.getByLabelText('Full name'));
-    expect(sent).toEqual([]);
+    expect(sent.filter((request) => request.path !== '/api/terms')).toEqual([]);
   });
 
   it('saves the name and founds the organisation, then opens the product', async () => {
@@ -216,7 +261,7 @@ describe('a few details', () => {
     fireEvent.change(screen.getByLabelText('Organisation name'), {
       target: { value: ' Ìrè Events ' },
     });
-    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'NG' } });
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'GH' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
 
     await waitFor(() => expect(screen.getByRole('link', { name: 'Events' })).toBeDefined());
@@ -225,7 +270,7 @@ describe('a few details', () => {
     expect(saved?.body).toMatchObject({
       name: 'Folake Adeyemi',
       organisationName: 'Ìrè Events',
-      countryCode: 'NG',
+      countryCode: 'GH',
       phoneNumber: '',
     });
     expect(typeof (saved?.body as { timezone?: unknown }).timezone).toBe('string');
@@ -268,7 +313,7 @@ describe('a few details', () => {
       screen.getByText('That number looks too short for Nigeria. Check it and try again.'),
     ).toBeDefined();
     expect(document.activeElement).toBe(screen.getByLabelText(/Mobile number/));
-    expect(sent).toEqual([]);
+    expect(sent.filter((request) => request.path !== '/api/terms')).toEqual([]);
   });
 
   it('saves a typed mobile and opens Verify phone for it', async () => {
@@ -321,6 +366,71 @@ describe('a few details', () => {
       expect(screen.getByText(/already linked to another account/)).toBeDefined(),
     );
     expect(screen.getByLabelText(/Mobile number/).getAttribute('aria-invalid')).toBe('true');
+  });
+
+  describe('a mobile no code can reach (sc-201615)', () => {
+    const NO_TEXT = i18next.t('verifyPhone.noText', { country: 'the United States' });
+
+    function refusing(): ReturnType<typeof answering> {
+      const sent = answering({
+        'PATCH /api/auth/complete-profile': (body) =>
+          (body as { phoneNumber: string }).phoneNumber === ''
+            ? json({ account: ACCOUNT, verificationNeeded: false })
+            : json(
+                {
+                  type: 'https://soirely.com/errors/phone_code_undeliverable',
+                  title: 'No.',
+                  status: 422,
+                },
+                422,
+              ),
+        'GET /api/orgs': () => json({ organisations: [] }),
+        'GET /api/auth/me': () => json(ACCOUNT),
+      });
+      at('/complete-profile', { ...FOLAKE, needsOrganisation: false });
+      fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Folake A.' } });
+      fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'US' } });
+      fireEvent.change(screen.getByLabelText(/Mobile number/), {
+        target: { value: '202 555 0148' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      return sent;
+    }
+
+    it('says so in place of the help, with every entry kept, until the number changes', async () => {
+      refusing();
+
+      expect(await screen.findByText(NO_TEXT)).toBeDefined();
+      const field = screen.getByLabelText(/Mobile number/);
+      expect(document.activeElement).toBe(field);
+      expect(field).toHaveProperty('value', '202 555 0148');
+      expect(screen.getByLabelText('Full name')).toHaveProperty('value', 'Folake A.');
+      expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toMatch(
+        NO_TEXT,
+      );
+      expect(screen.getByRole('heading', { name: 'A few details' })).toBeDefined();
+
+      fireEvent.change(field, { target: { value: '416 555 0134' } });
+      expect(screen.queryByText(NO_TEXT)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Carry on without it' })).toBeNull();
+      expect(document.getElementById('phone-help')).not.toBeNull();
+    });
+
+    it('finishes with the other details and no phone from Carry on without it', async () => {
+      const sent = refusing();
+      fireEvent.click(await screen.findByRole('button', { name: 'Carry on without it' }));
+
+      await waitFor(() =>
+        expect(sent.filter((one) => one.method === 'PATCH').at(-1)?.body).toMatchObject({
+          name: 'Folake A.',
+          phoneNumber: '',
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('heading', { name: 'A few details' })).toBeNull(),
+      );
+    });
   });
 
   it('sends an unverified account to verify first', async () => {
@@ -441,6 +551,32 @@ describe('an organisation at the domain of the address (sc-561)', () => {
       screen.getByRole('button', { name: 'Ask to join an organisation at ire.events instead' }),
     );
     expect(screen.getByText('Ìrè Events uses Soirely')).toBeDefined();
+  });
+
+  it('sends no number typed before going back to ask, since its field is hidden (sc-201615)', async () => {
+    const sent = answering({
+      'GET /api/join-offers': () => json(OFFERS),
+      'PATCH /api/auth/complete-profile': () =>
+        json({
+          account: { ...ACCOUNT, name: 'Ada Okeke', waitingFor: REQUEST },
+          verificationNeeded: false,
+        }),
+      'GET /api/orgs': () => json({ organisations: [] }),
+    });
+    at('/complete-profile', ADA);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start my own organisation' }));
+    fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: '202 555 0148' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Ask to join an organisation at ire.events instead' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ask to join Ìrè Events' }));
+
+    await waitFor(() =>
+      expect(sent.find((request) => request.method === 'PATCH')?.body).toMatchObject({
+        askToJoin: 'org_ire',
+        phoneNumber: '',
+      }),
+    );
   });
 
   it('checks the name before asking, and sends nothing without it', async () => {
@@ -1018,5 +1154,138 @@ describe('where focus goes on a few details (sc-11369)', () => {
     const answered = (await screen.findByText(said)).closest<HTMLElement>('[tabindex="-1"]');
     await waitFor(() => expect(document.activeElement).toBe(answered));
     expect(answered?.closest('[role="status"]')).toBeNull();
+  });
+});
+
+describe('the Terms at founding (sc-150522)', () => {
+  const LINE =
+    'By creating your organisation, you accept Soirely’s Terms (opens in a new tab) for it, including their Data Processing Agreement.';
+
+  function saving(effectiveOn: string | null) {
+    return answering({
+      'GET /api/terms': () => json({ effectiveOn }),
+      'PATCH /api/auth/complete-profile': () =>
+        json({ account: ACCOUNT, verificationNeeded: false }),
+      'GET /api/orgs': () => json({ organisations: [membership({ name: 'Ìrè Events' })] }),
+    });
+  }
+
+  it('says over Save and continue that founding accepts the Terms, never naming the organisation', async () => {
+    saving('2027-01-15');
+    at('/complete-profile');
+
+    const line = await screen.findByText(/you accept Soirely’s/);
+    expect(line.textContent).toBe(LINE);
+    expect(
+      within(line).getByRole('link', { name: 'Terms (opens in a new tab)' }).getAttribute('href'),
+    ).toBe('/terms');
+    const save = screen.getByRole('button', { name: 'Save and continue' });
+    expect(save.getAttribute('aria-describedby')).toBe(line.id);
+    expect(line.nextElementSibling).toBe(save);
+
+    fireEvent.change(screen.getByLabelText('Organisation name'), { target: { value: 'Ìrè Ev' } });
+    expect(line.textContent).toBe(LINE);
+  });
+
+  it('sends the Terms it showed with the organisation it founds', async () => {
+    const sent = saving('2027-01-15');
+    at('/complete-profile');
+    await screen.findByText(/you accept Soirely’s/);
+
+    fireEvent.change(screen.getByLabelText('Organisation name'), {
+      target: { value: 'Ìrè Events' },
+    });
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'GH' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Events' })).toBeDefined());
+    expect(sent.find((request) => request.method === 'PATCH')?.body).toMatchObject({
+      organisationName: 'Ìrè Events',
+      termsAccepted: '2027-01-15',
+    });
+  });
+
+  it('shows no line while the Terms are not published, and accepts none', async () => {
+    const sent = saving(null);
+    at('/complete-profile');
+    await waitFor(() => expect(sent.some((request) => request.path === '/api/terms')).toBe(true));
+
+    expect(screen.queryByText(/you accept Soirely’s/)).toBeNull();
+  });
+
+  it('keeps Save and continue full width with no line, in the column that stretches it', async () => {
+    const sent = saving(null);
+    at('/complete-profile');
+    await waitFor(() => expect(sent.some((request) => request.path === '/api/terms')).toBe(true));
+
+    const save = screen.getByRole('button', { name: 'Save and continue' });
+    expect(save.parentElement?.className).toBe('tf-close');
+    expect(
+      cssRule(
+        '.tf-close',
+        stylesheet(join(import.meta.dirname, '../../components'), 'termsLine.css'),
+      ),
+    ).toMatch(/flex-direction: column;/u);
+  });
+
+  it('founds nothing when the Terms did not load, then shows the line they name and founds on the next press (sc-158263)', async () => {
+    let presses = 0;
+    const sent = answering({
+      'GET /api/terms': () => json({}, 500),
+      'PATCH /api/auth/complete-profile': () =>
+        ++presses === 1
+          ? json(
+              {
+                type: 'https://soirely.com/errors/terms_not_accepted',
+                title: 'The Terms in force were not accepted.',
+                status: 409,
+                termsInForce: '2027-01-15',
+              },
+              409,
+            )
+          : json({ account: ACCOUNT, verificationNeeded: false }),
+      'GET /api/orgs': () => json({ organisations: [membership({ name: 'Ìrè Events' })] }),
+    });
+    at('/complete-profile');
+    await waitFor(() => expect(sent.some((request) => request.path === '/api/terms')).toBe(true));
+    expect(screen.queryByText(/you accept Soirely’s/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Organisation name'), {
+      target: { value: 'Ìrè Events' },
+    });
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'GB' } });
+    const save = screen.getByRole('button', { name: 'Save and continue' });
+    save.focus();
+    fireEvent.click(save);
+
+    const told = await screen.findByText(
+      'Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again.',
+    );
+    const line = screen.getByText(/you accept Soirely’s/);
+    expect(told.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.nextElementSibling).toBe(screen.getByRole('button', { name: 'Save and continue' }));
+    expect((screen.getByLabelText('Organisation name') as HTMLInputElement).value).toBe(
+      'Ìrè Events',
+    );
+    expect(screen.queryByText(/did not work/)).toBeNull();
+    expect(sent.find((request) => request.method === 'PATCH')?.body).toMatchObject({
+      termsAccepted: null,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Events' })).toBeDefined());
+    expect(sent.filter((request) => request.method === 'PATCH')[1]?.body).toMatchObject({
+      organisationName: 'Ìrè Events',
+      termsAccepted: '2027-01-15',
+    });
+  });
+
+  it('shows no line for an account that founds nothing', async () => {
+    saving('2027-01-15');
+    at('/complete-profile', { ...FOLAKE, needsOrganisation: false });
+
+    await screen.findByRole('button', { name: 'Save and continue' });
+    expect(screen.queryByText(/you accept Soirely’s/)).toBeNull();
   });
 });

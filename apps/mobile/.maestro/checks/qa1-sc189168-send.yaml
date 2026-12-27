@@ -1,0 +1,60 @@
+# sc-189168 (qa1): Dinner starts at seven, follow-up countdown left for the list (send). LAYOUT names the screenshots.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=newCancelledInFollowUp
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 60000
+- takeScreenshot: ${LAYOUT}-typed
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 20000
+- takeScreenshot: ${LAYOUT}-countdown-open
+- tapOn:
+    id: messages.conversation.back
+    waitToSettleTimeoutMs: 500
+- assertVisible:
+    id: messages.row.new-1
+- takeScreenshot: ${LAYOUT}-send-list-after-back
+- extendedWaitUntil:
+    visible:
+      id: qa1.never
+    timeout: 3000
+    optional: true
+- takeScreenshot: ${LAYOUT}-send-list-near-zero
+- extendedWaitUntil:
+    visible:
+      id: qa1.never
+    timeout: 12000
+    optional: true
+- assertVisible:
+    id: messages.row.new-1
+- takeScreenshot: ${LAYOUT}-send-list-zero
+- waitForAnimationToEnd:
+    timeout: 8000
+- assertVisible:
+    id: messages.row.new-1
+- takeScreenshot: ${LAYOUT}-send-list-settled
+- scrollUntilVisible:
+    element: '{{t:eventMessages.doneHeading}}'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- assertVisible: '{{t:eventMessages.doneHeading}}'
+- takeScreenshot: ${LAYOUT}-send-done-row
+- tapOn: 'Dinner starts at seven.*'
+- extendedWaitUntil:
+    visible:
+      id: messages.conversation.back
+    timeout: 5000
+- takeScreenshot: ${LAYOUT}-send-reopened

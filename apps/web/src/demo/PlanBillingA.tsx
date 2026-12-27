@@ -1,7 +1,7 @@
-import { formattingLocale } from '@soirely/domain';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { formatLongDate, formattingLocale } from '@soirely/domain';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import {
@@ -19,7 +19,20 @@ import { bannerWords, contractStart, standingOf } from './contract.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { type AddPlace, BillingAccount } from './BillingAccount.tsx';
 import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
+import type { Talk } from './ComparePlans.tsx';
+import { COMPARE_WORDS, answerTalk, moveClockOf, renewsOn, sentWhen } from './comparePlans.ts';
 import { DemoBell } from './DemoBell.tsx';
+import { MessageRates } from './MessageRates.tsx';
+import {
+  ORG_COUNTRY,
+  RATES_WORDS,
+  type RatesStart,
+  type World,
+  ORG_ZONE,
+  ratesStartOf,
+  whatsAppRiseDay,
+  worldOf,
+} from './messageRates.ts';
 import {
   A_WORDS,
   ALLOWANCE,
@@ -33,7 +46,6 @@ import {
   riseLines,
   rowsOf,
   sampleOf,
-  shortDate,
 } from './planBillingA.ts';
 import { PlanChange } from './PlanChange.tsx';
 import type { PlanChangeStart } from './planChange.ts';
@@ -42,6 +54,7 @@ import { RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
 import { TaxInvoices } from './TaxInvoices.tsx';
 import { tiStartOf, tiStateOf } from './taxInvoices.ts';
 import '../routes/app/settings/planAndBilling.css';
+import './supportTrial.css';
 
 const LOAD_MS = 900;
 
@@ -77,6 +90,9 @@ export function PlanBillingA({
   const [account] = useState(() => baStartOf(state));
   const [shared, setShared] = useState(() => paidFor(account.rows));
   const sharedLine = shared > 1 ? BA_WORDS[lang].shared(shared, locale) : null;
+  const [world] = useState(() => worldOf(state));
+  const [rates, setRates] = useState<RatesStart | null>(() => ratesStartOf(state));
+  const ratesButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -245,6 +261,21 @@ export function PlanBillingA({
                         )}
                   </p>
                   {sample.rise && <Rise lang={lang} locale={locale} />}
+                  <RatesOnCard
+                    world={world}
+                    lang={lang}
+                    locale={locale}
+                    buttonRef={ratesButton}
+                    onOpen={() =>
+                      setRates({
+                        world,
+                        country: ORG_COUNTRY,
+                        load: 'loaded',
+                        typed: null,
+                        focus: 'picker',
+                      })
+                    }
+                  />
                   {manages && sample.sold && (
                     <button
                       type="button"
@@ -294,6 +325,18 @@ export function PlanBillingA({
                 </>
               )}
             </section>
+
+            {rates != null && (
+              <MessageRates
+                start={rates}
+                lang={lang}
+                locale={locale}
+                onClose={() => {
+                  setRates(null);
+                  requestAnimationFrame(() => ratesButton.current?.focus());
+                }}
+              />
+            )}
 
             {tax != null && (
               <TaxInvoices
@@ -362,19 +405,38 @@ function PlanCard({
   const buyerAt = (state: 'compare' | 'compare_enterprise' | 'yearly_ask') =>
     `${billingAt(state)}${taxId ? '&taxid=1' : ''}`;
   const contract = sample.source === 'invoice';
+  const trial = sample.trialEnds;
   const status = statusOf(sample, lang);
-  const talk = () => tell('Talk to us sends a request to Soirely (sc-3935).');
+  const [params] = useSearchParams();
+  const clock = moveClockOf(params.get('zone'), params.get('renewal'));
+  const [talked, setTalked] = useState<Talk>({ lastAt: null, say: null });
+  const talk = () => {
+    if (trial == null) {
+      tell('Talk to us sends a request to Soirely (sc-3935).');
+      return;
+    }
+    const at = Date.now();
+    const answer = answerTalk(talked.lastAt, at);
+    setTalked(
+      'sent' in answer
+        ? { lastAt: answer.sent, say: 'thanks' }
+        : { lastAt: talked.lastAt, say: { already: answer.already, at } },
+    );
+  };
+  const said = talked.say;
   const line =
     sample.plan === 'free'
       ? sample.sold
         ? null
         : w.notSold
-      : contract
-        ? w.contractUntil(shortDate(sample.renews, locale))
-        : (sample.period === 'year' ? w.yearly : w.monthly)(
-            money(PRICE[sample.period], 'USD', locale),
-            shortDate(sample.renews, locale),
-          );
+      : trial != null
+        ? w.trialEnds(renewsOn(trial, locale, clock))
+        : contract
+          ? w.contractUntil(renewsOn(sample.renews, locale, clock))
+          : (sample.period === 'year' ? w.yearly : w.monthly)(
+              money(PRICE[sample.period], 'USD', locale),
+              renewsOn(sample.renews, locale, clock),
+            );
 
   return (
     <Card>
@@ -382,9 +444,9 @@ function PlanCard({
       <div className="pb-plan-name">
         <Says>{sample.plan === 'free' ? w.free : w.enterprise}</Says>
         {status != null && (
-          <span className="pb-status">
-            {status.shape === 'lock' ? (
-              <Glyph name="lock" size={13} weight={2.4} />
+          <span className={status.shape === 'hourglass' ? 'pb-status is-trial' : 'pb-status'}>
+            {status.shape === 'lock' || status.shape === 'hourglass' ? (
+              <Glyph name={status.shape} size={13} weight={2.4} />
             ) : (
               <span className="pb-diamond" aria-hidden="true" />
             )}
@@ -393,10 +455,12 @@ function PlanCard({
         )}
       </div>
       {line != null && <OnCard>{line}</OnCard>}
+      {trial != null && <OnCard>{w.trialAfter}</OnCard>}
       {contract && manages && <OnCard>{w.contractTalk}</OnCard>}
+      {trial != null && manages && <OnCard>{w.trialTalk}</OnCard>}
       {manages && (
         <div className="pb-steps">
-          {contract || !sample.sold ? (
+          {contract || !sample.sold || trial != null ? (
             <button type="button" className="desk-step" onClick={talk}>
               {w.talk}
             </button>
@@ -423,15 +487,30 @@ function PlanCard({
           )}
         </div>
       )}
+      {trial != null && manages && (
+        <div role="status" aria-live="polite">
+          {said != null && (
+            <OnCard>
+              {said === 'thanks'
+                ? COMPARE_WORDS[lang].thanks
+                : COMPARE_WORDS[lang].already(sentWhen(said.already, said.at, locale, lang))}
+            </OnCard>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
 
-function statusOf(sample: Sample, lang: Lang): { shape: 'diamond' | 'lock'; word: string } | null {
+function statusOf(
+  sample: Sample,
+  lang: Lang,
+): { shape: 'diamond' | 'lock' | 'hourglass'; word: string } | null {
   const words = A_WORDS[lang].status;
   if (sample.standing === 'read_only') return { shape: 'lock', word: words.readOnly };
   if (sample.standing === 'past_due')
     return { shape: 'diamond', word: sample.source === 'invoice' ? words.overdue : words.failed };
+  if (sample.trialEnds != null) return { shape: 'hourglass', word: words.trial };
 
   return null;
 }
@@ -511,6 +590,33 @@ function Rise({ lang, locale }: { lang: Lang; locale: string }) {
   );
 }
 
+/** sc-149077: Message rates for anyone who can read the page, beside the line while a loaded card raises a WhatsApp rate a send would be charged. */
+function RatesOnCard({
+  world,
+  lang,
+  locale,
+  buttonRef,
+  onOpen,
+}: {
+  world: World;
+  lang: Lang;
+  locale: string;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  onOpen: () => void;
+}) {
+  const w = RATES_WORDS[lang];
+  const day = whatsAppRiseDay(world);
+
+  return (
+    <div className={day == null ? 'mr-on-card' : 'mr-on-card is-line'}>
+      {day != null && <p>{w.whatsAppRise(formatLongDate(day, locale, ORG_ZONE))}</p>}
+      <button ref={buttonRef} type="button" className="desk-text" onClick={onOpen}>
+        {w.open}
+      </button>
+    </div>
+  );
+}
+
 function MethodLines({ sample, lang }: { sample: Sample; lang: Lang }) {
   const w = A_WORDS[lang];
   if (sample.source === 'invoice')
@@ -521,6 +627,7 @@ function MethodLines({ sample, lang }: { sample: Sample; lang: Lang }) {
       </>
     );
   if (!sample.sold) return <p className="desk-line">{w.freeNeedsNone}</p>;
+  if (sample.trialEnds != null) return <p className="desk-line">{w.trialNeedsNone}</p>;
   if (sample.method == null) return <p className="desk-line">{w.noMethod}</p>;
   const line = methodLine(sample.method, lang);
 

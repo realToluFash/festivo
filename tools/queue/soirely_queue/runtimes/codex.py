@@ -34,8 +34,9 @@ def command(values, home, cwd, scratch, writable=()):
     return argv, machine.codex_env(machine.expand(home))
 
 
-def rules(sq):
-    """What no worker may run, as Codex's rules write it: the commands that start, stop and
+def rules(sq, allowed=()):
+    """What no worker may run, as Codex's rules write it, and then what the owner granted Codex
+    outside its sandbox (`permissions.for_codex`). Held are the commands that start, stop and
     set up the agents, which need the owner at a keyboard. No path is ruled: the sandbox holds
     writes outside the checkout and the folders `command` names, but `--approve-for-me` lets
     Codex's reviewer let one through, so the owner's config is not guarded here."""
@@ -44,13 +45,15 @@ def rules(sq):
             for start in (["python3", str(sq)], [str(sq)], ["sq"])]
     held += [["just", "agents"], ["systemctl", "--user"], ["launchctl"]]
     return "".join(f'prefix_rule(pattern={json.dumps(words)}, decision="forbidden")\n'
-                   for words in held)
+                   for words in held) \
+        + "".join(f'prefix_rule(pattern={json.dumps(words)}, decision="allow")\n'
+                  for words in allowed)
 
 
-def install_rules(home, sq):
+def install_rules(home, sq, allowed=()):
     """Keeps the home's rules file as `rules` writes it, rewriting it only when it differs."""
     path = machine.expand(home) / "rules" / RULES
-    text = rules(sq)
+    text = rules(sq, allowed)
     try:
         if path.read_text() == text:
             return path
@@ -75,6 +78,12 @@ def events(stdout):
         if isinstance(event, dict) and isinstance(event.get("type"), str):
             found.append(event)
     return found
+
+
+def thread(found):
+    """The session's id from its opening event, or None until Codex has written it."""
+    return next((event.get("thread_id") for event in found
+                 if event["type"] == "thread.started"), None)
 
 
 def answered(lines):
@@ -134,8 +143,7 @@ def summary(stdout, stderr, last, model, known=None):
     if not report:
         report = failed or (stdout or stderr or "")[-REPORT_CHARS:] or None
     used = usage(turns)
-    session = next((event.get("thread_id") for event in found
-                    if event["type"] == "thread.started"), None)
+    session = thread(found)
     return {"result": report, "usage": used, "num_turns": len(turns), "duration_ms": None,
             "total_cost_usd": cost(used, model, known),
             "is_error": bool(failed) or not turns, "session": session}

@@ -41,6 +41,11 @@ def current(db, name):
     return store.get_meta(db, key(name))
 
 
+def drawing_now(db, session_id):
+    """Whether this is the session the manager draws in, not yet settled."""
+    return (store.get_meta(db, "drawing") or {}).get("session_id") == session_id
+
+
 def recorded(db, home, session_id):
     """The run that started `session_id` on this machine, or None: a worker's current
     session, then the run log."""
@@ -207,8 +212,8 @@ def view(db, home, platform, session_id, load=machine.load):
         return None
     entry = ended(home, run)
     name = run.get("worker") or run.get("role")
-    live = entry is None and platform.worker_active(name) and \
-        (current(db, name) or {}).get("session") == session_id
+    live = entry is None and (drawing_now(db, session_id) or platform.worker_active(name)
+                              and (current(db, name) or {}).get("session") == session_id)
     try:
         runtime = machine.settings(load(), run.get("role")).get("maxRuntime")
     except machine.ConfigError:
@@ -223,6 +228,8 @@ def view(db, home, platform, session_id, load=machine.load):
              "main": run.get("main"),
              "story": story_view(db, run.get("story")),
              "prs": pr_view(db, item["pr"] if item else None, run.get("story")),
+             "attach": bool(live and run.get("bg") and run.get("folder")
+                            and run.get("runtime") != runtimes.CODEX),
              "resume": None, "resume_gone": None,
              "ended": None, "steps": [], "tokens": None, "transcript": None}
     on_codex = run.get("runtime") == runtimes.CODEX

@@ -10,14 +10,21 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../api.ts';
+import { config } from '../../config.ts';
+import { HaveAccount } from '../../components/Onboarding.tsx';
+import { SignupClosedContent } from '../../components/SignupClosedContent.tsx';
+import { goToClosedSignup, isSignupClosed } from '../../signupClosed.ts';
+import { inPreview } from '../../sitePreview.ts';
 import { AuthPage } from '../../components/AuthPage.tsx';
 import { PasswordField } from '../../components/PasswordField.tsx';
 import { PasswordRuleLine } from '../../components/PasswordRule.tsx';
+import { FormPrivacyLink } from '../../components/PrivacyLink.tsx';
 import { ProviderSignIn } from '../../components/ProviderSignIn.tsx';
 import { offButton } from '../../offButton.ts';
 import { focusWhereSent, offField } from '../../offField.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { emailMessage, useFormChecks } from '../../formChecks.ts';
+import { useRegistrationSource } from '../../registrationSource.ts';
 import { holdRegistration } from '../../pendingRegistration.ts';
 import { useShownAfter } from '../../shownAfter.ts';
 
@@ -41,6 +48,19 @@ export type Carried = {
 };
 
 export function Register() {
+  const { state } = useLocation();
+  if (inPreview() || state?.signupClosed === true) {
+    return (
+      <AuthPage bare end={<HaveAccount />}>
+        <SignupClosedContent pricing="/pricing" address={config().supportAddress} />
+      </AuthPage>
+    );
+  }
+
+  return <RegistrationForm />;
+}
+
+function RegistrationForm() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [status, setStatus] = useState<Status>({ kind: 'ready' });
@@ -48,6 +68,7 @@ export function Register() {
   const [short, setShort] = useState(false);
   const passwordInput = useRef<HTMLInputElement>(null);
   const location = useLocation();
+  const source = useRegistrationSource();
   const carried = location.state as Carried | null;
   const timedOut = carried?.timedOut === true;
 
@@ -123,9 +144,16 @@ export function Register() {
 
     try {
       // Every address gets this same answer, so where it goes next says nothing either.
-      holdRegistration(await api.register(values.email.trim(), values.name.trim(), password));
+      holdRegistration(
+        await api.register(values.email.trim(), values.name.trim(), password, source),
+      );
       navigate('/verify-email', { state: { name: values.name } satisfies Carried });
     } catch (error) {
+      if (isSignupClosed(error)) {
+        goToClosedSignup(navigate);
+        return;
+      }
+
       const refusal = refusalFrom(error);
       setStatus(refusal);
 
@@ -225,6 +253,8 @@ export function Register() {
             <PasswordRuleLine met={lengthMet} id="password-rule" />
           </div>
         </div>
+
+        <FormPrivacyLink />
 
         <button
           className="button button-primary"

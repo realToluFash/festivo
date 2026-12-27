@@ -31,6 +31,13 @@ export interface Surface {
   sources: readonly string[];
 }
 
+export const PLAN_NAMES_CATALOGUE: Surface = {
+  name: 'services/api (plan names)',
+  catalogues: 'services/api/translations',
+  file: (locale) => `plan.${locale}.json`,
+  sources: [],
+};
+
 export const SURFACES: readonly Surface[] = [
   {
     name: 'apps/web',
@@ -46,6 +53,7 @@ export const SURFACES: readonly Surface[] = [
     // where most user-facing text lives.
     sources: ['apps/mobile/src', 'apps/mobile/app'],
   },
+  PLAN_NAMES_CATALOGUE,
   {
     name: 'services/api (errors)',
     catalogues: 'services/api/translations',
@@ -108,6 +116,7 @@ export const SMS_BODIES: readonly string[] = [
   '*.sms*',
   '*_text.*',
   'cue_texts.text*',
+  'cue_texts.later',
   'verification.text',
 ];
 

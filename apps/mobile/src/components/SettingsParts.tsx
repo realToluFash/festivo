@@ -26,6 +26,8 @@ import {
   nameOrBack,
   pillBack,
 } from '../layout/focusedHeader.ts';
+import { sendingName } from '../kit/readOut.ts';
+import { TURNING_SIDE, heldWidth, markRoom } from '../kit/heldWidth.ts';
 import type { Family, WeightName } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import {
@@ -40,8 +42,10 @@ import {
 } from '../layout/textSize.ts';
 import { useWindowFrame } from '../layout/useLayout.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
+import { Initials } from './Initials.tsx';
 import type { ShellSection } from './settingsShell.ts';
 import { TurningMark } from './SummaryRows.tsx';
+import { useTurningWords } from './ReadOut.tsx';
 import { MeasuredWords } from './Title.tsx';
 import type { CoverLayout } from './TodayCover.tsx';
 
@@ -63,12 +67,18 @@ export function Card({
   children,
   gap = 14,
   style,
+  testID,
 }: {
   children: ReactNode;
   gap?: number;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }) {
-  return <View style={[styles.card, { gap }, style]}>{children}</View>;
+  return (
+    <View style={[styles.card, { gap }, style]} testID={testID}>
+      {children}
+    </View>
+  );
 }
 
 export function CardHead({
@@ -124,6 +134,7 @@ const PILL: Record<PillKind, { fill: string; ink: string; ring?: string }> = {
 /** B's buttons: a pill, filled for the one thing to do, outlined in red to open something that cannot be undone. */
 export function Pill({
   label,
+  busyLabel,
   kind = 'primary',
   onPress,
   glyph,
@@ -131,11 +142,18 @@ export function Pill({
   full = true,
   height = tokens.sizeHitPhoneHero,
   grows = false,
+  fitWidth,
+  sides,
+  focusable = true,
+  steady = false,
+  onWidth,
   accessibilityLabel,
   testID,
   ref,
 }: {
   label: string;
+  /** Shown while busy; the caller reads them out (useSendingWords), as TalkBack is not told them (sc-162335). */
+  busyLabel?: string | undefined;
   kind?: PillKind;
   onPress?: () => void;
   glyph?: GlyphName;
@@ -144,23 +162,65 @@ export function Pill({
   height?: number;
   /** At least `height`, and as tall as its words: the label grows with the text size, each word whole (sc-66900). */
   grows?: boolean;
+  /** The available width for a growing pill, or null to draw at its natural size. */
+  fitWidth?: number | null | undefined;
+  /** The padding at its left and right, instead of its shape's own. */
+  sides?: number;
+  /** False for one drawn unseen, which a keyboard's Tab must pass by (sc-213938). */
+  focusable?: boolean | undefined;
+  /** A growing pill as wide and as tall as the larger of its two labels, so going busy moves nothing around it (sc-213753). */
+  steady?: boolean;
+  onWidth?: (width: number) => void;
   accessibilityLabel?: string;
   testID?: string;
   ref?: Ref<ViewInstance> | undefined;
 }) {
   const look = PILL[busy ? 'off' : kind];
+  const sending = busy ? busyLabel : undefined;
+  const shown = sending ?? label;
+  useTurningWords(busy, busyLabel);
   const off = busy || kind === 'off';
   const textSize = height >= tokens.sizeHitPhonePrimary ? 16 : TYPE.body;
   const ring = look.ring == null ? 0 : 1.5;
-  const grown = useGrownLabel({
-    on: grows,
-    label,
+  const shape = full ? styles.pillFull : styles.pillFit;
+  const quiet = kind === 'quiet' ? styles.pillQuiet : undefined;
+  const holds = grows && steady && busyLabel != null;
+  const turning = busy && !holds;
+  const side = sides ?? (quiet ?? shape).paddingHorizontal;
+  const pad = grownPad(height, textSize, ring);
+  const fits = {
     size: textSize,
-    glyph: busy || glyph == null ? 0 : PILL_GLYPH_SIZE / textSize,
-    beside: busy ? TURNING_SIDE + tokens.spaceSm : glyph == null ? 0 : tokens.spaceSm,
-    chrome: 2 * (tokens.spaceXxl + ring),
-    pad: grownPad(height, textSize, ring) + ring,
+    chrome: 2 * (side + ring),
+    pad: pad + ring,
     ring,
+    fitWidth,
+  };
+  const grown = useGrownLabel({
+    ...fits,
+    on: grows,
+    label: holds ? label : shown,
+    glyph: turning || glyph == null ? 0 : PILL_GLYPH_SIZE / textSize,
+    beside: turning ? markRoom(TURNING_SIDE) : glyph == null ? 0 : tokens.spaceSm,
+  });
+  const grownBusy = useGrownLabel({
+    ...fits,
+    on: holds,
+    label: holds ? busyLabel : '',
+    glyph: 0,
+    beside: markRoom(TURNING_SIDE),
+  });
+  const multiplier = holds ? Math.min(grown.multiplier, grownBusy.multiplier) : grown.multiplier;
+  const held = useHeldSize({
+    faces: holds
+      ? [
+          { words: label, mark: glyph == null ? 0 : PILL_GLYPH_SIZE * grown.glyphScale },
+          { words: busyLabel, mark: TURNING_SIDE },
+        ]
+      : [],
+    size: textSize,
+    multiplier,
+    side,
+    full,
   });
 
   return (
@@ -168,26 +228,47 @@ export function Pill({
       ref={ref}
       onPress={off ? undefined : onPress}
       disabled={off}
-      onLayout={grows ? (event) => grown.room(event.nativeEvent.layout.width) : undefined}
+      onLayout={
+        (grows && fitWidth === undefined) || onWidth != null
+          ? (event) => {
+              const { width } = event.nativeEvent.layout;
+              if (grows && fitWidth === undefined) {
+                grown.room(width);
+                grownBusy.room(width);
+              }
+              if (!holds || full || held.width != null) onWidth?.(width);
+            }
+          : undefined
+      }
       style={({ pressed }) => [
         styles.pill,
         grows
           ? [
               styles.pillGrows,
-              { minHeight: height, paddingVertical: grownPad(height, textSize, ring) },
+              {
+                minHeight: Math.max(height, held.height + 2 * (pad + ring)),
+                paddingVertical: pad,
+              },
+              held.width != null && { width: held.width + 2 * (side + ring), maxWidth: '100%' },
             ]
           : { height, borderRadius: height / 2 },
         { backgroundColor: look.fill, borderWidth: ring, borderColor: look.ring },
-        full ? styles.pillFull : styles.pillFit,
-        kind === 'quiet' && styles.pillQuiet,
+        shape,
+        quiet,
+        sides != null && { paddingHorizontal: sides },
         pressed && styles.pressed,
       ]}
+      // Android needs both: `focusable` alone leaves the view a Tab stop (sc-213938).
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityState={{ disabled: off, busy }}
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? sendingName(Platform.OS, label, sending)}
       testID={testID}
     >
       {grown.measure}
+      {grownBusy.measure}
+      {held.measure}
       {busy && <TurningMark side={TURNING_SIDE} />}
       {!busy && glyph != null && (
         <Glyph name={glyph} size={PILL_GLYPH_SIZE * grown.glyphScale} ink={look.ink} weight={2.1} />
@@ -196,18 +277,91 @@ export function Pill({
         size={textSize}
         weight="semibold"
         numberOfLines={grows ? undefined : 1}
-        maxFontSizeMultiplier={grows ? grown.multiplier : undefined}
+        maxFontSizeMultiplier={grows ? multiplier : undefined}
         accessible={false}
         style={[{ color: look.ink }, grows && styles.pillWords]}
       >
-        {label}
+        {shown}
       </Text>
     </Pressable>
   );
 }
 
 const PILL_GLYPH_SIZE = 18;
-const TURNING_SIDE = 16;
+
+/** The room the larger of a pill's faces takes, each drawn hidden: its width on one line when the pill is not full, then its height once laid out at that width. */
+function useHeldSize({
+  faces,
+  size,
+  multiplier,
+  side,
+  full,
+}: {
+  faces: readonly { words: string; mark: number }[];
+  size: number;
+  multiplier: number;
+  side: number;
+  full: boolean;
+}) {
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  const [heights, setHeights] = useState<Record<string, number>>({});
+  const key = (words: string) => `${multiplier}|${words}`;
+  const natural = full ? null : heldWidth(faces, (words) => widths[key(words)]);
+  const laid = full || natural != null;
+
+  return {
+    width: natural,
+    height: laid ? Math.max(0, ...faces.map(({ words }) => heights[key(words)] ?? 0)) : 0,
+    measure:
+      faces.length === 0 ? null : (
+        <>
+          {!full && (
+            <MeasuredWords
+              words={faces.map(({ words }) => words)}
+              size={size}
+              weight="semibold"
+              maxFontSizeMultiplier={multiplier}
+              onWidth={(words, width) => setWidths((now) => filed(now, key(words), width))}
+            />
+          )}
+          {laid && (
+            <View
+              style={[styles.heldFaces, { left: side, right: side }]}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              {faces.map(({ words, mark }) => (
+                <View
+                  key={key(words)}
+                  style={styles.pill}
+                  onLayout={(event) => {
+                    const { height } = event.nativeEvent.layout;
+                    setHeights((now) => filed(now, key(words), height));
+                  }}
+                >
+                  {mark > 0 && <View style={{ width: mark, height: mark }} />}
+                  <Text
+                    size={size}
+                    weight="semibold"
+                    maxFontSizeMultiplier={multiplier}
+                    accessible={false}
+                    style={styles.pillWords}
+                  >
+                    {words}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </>
+      ),
+  };
+}
+
+function filed(now: Record<string, number>, key: string, value: number): Record<string, number> {
+  return now[key] === value ? now : { ...now, [key]: value };
+}
 
 /** A growing pill's label: its full size while its widest word fits beside the glyph, which grows with it; else the largest that fits, never under `size` (sc-13496). */
 export function useGrownLabel({
@@ -221,6 +375,7 @@ export function useGrownLabel({
   chrome,
   pad,
   ring,
+  fitWidth,
 }: {
   on: boolean;
   label: string;
@@ -236,6 +391,7 @@ export function useGrownLabel({
   /** Its padding and ring above and below the words. */
   pad: number;
   ring: number;
+  fitWidth?: number | null | undefined;
 }) {
   const { fontScale } = useWindowDimensions();
   const cap = useContext(TitleCap);
@@ -247,6 +403,7 @@ export function useGrownLabel({
     widths: {},
   });
   const [width, setWidth] = useState<number | null>(null);
+  const available = fitWidth === undefined ? width : fitWidth;
   const widths = measured.key === key ? measured.widths : {};
   const whole = widths[`\n${label}`];
   const known = whole != null && words.every((word) => widths[word] != null);
@@ -259,7 +416,7 @@ export function useGrownLabel({
         : { key, widths: { ...kept, [name]: measuredWidth } };
     });
   const drawn =
-    !on || width == null || !known
+    !on || available == null || !known
       ? start
       : besideGlyphInPill({
           size,
@@ -267,33 +424,34 @@ export function useGrownLabel({
           wrap: wrapOf(label, widths, whole, Platform.OS),
           glyph,
           beside,
-          width,
+          width: available,
           sides: chrome / 2,
           pad,
           ring,
         });
 
   return {
-    measure: on ? (
-      <>
-        <MeasuredWords
-          words={words.filter((word) => widths[word] == null)}
-          size={size}
-          weight={weight}
-          family={family}
-          maxFontSizeMultiplier={start / size}
-          onWidth={keep}
-        />
-        <MeasuredWords
-          words={whole == null ? [label] : []}
-          size={size}
-          weight={weight}
-          family={family}
-          maxFontSizeMultiplier={start / size}
-          onWidth={(_, measuredWidth) => keep(`\n${label}`, measuredWidth)}
-        />
-      </>
-    ) : null,
+    measure:
+      on && fitWidth !== null ? (
+        <>
+          <MeasuredWords
+            words={words.filter((word) => widths[word] == null)}
+            size={size}
+            weight={weight}
+            family={family}
+            maxFontSizeMultiplier={start / size}
+            onWidth={keep}
+          />
+          <MeasuredWords
+            words={whole == null ? [label] : []}
+            size={size}
+            weight={weight}
+            family={family}
+            maxFontSizeMultiplier={start / size}
+            onWidth={(_, measuredWidth) => keep(`\n${label}`, measuredWidth)}
+          />
+        </>
+      ) : null,
     multiplier: drawn / size,
     glyphScale: on ? Math.max(1, Math.min(drawn / size, fontScale)) : 1,
     room: (next: number) => setWidth((now) => (now === next ? now : next)),
@@ -327,7 +485,12 @@ export function Pair({
 }
 
 /** A back's word sized by `backWordSize`, measured; the room is relearned when Refreshing… comes or goes beside it (sc-68778) or a turn changes the window or its frame (sc-90463), and a room learned stepped down is dropped once the word is remeasured (sc-74113). */
-export function useBackWord(word: string, back: BackSizing, besideShown = false) {
+export function useBackWord(
+  word: string,
+  back: BackSizing,
+  besideShown = false,
+  { fullSize = false } = {},
+) {
   const { width: windowWidth } = useWindowDimensions();
   const key = `${back.full}|${word}`;
   const [width, setWidth] = useState<{ key: string; width: number } | null>(null);
@@ -340,7 +503,8 @@ export function useBackWord(word: string, back: BackSizing, besideShown = false)
   } | null>(null);
   const measured = width?.key === key ? width.width : null;
   const known = room?.key === roomKey && backRoomStands(back, room, measured) ? room.width : null;
-  const size = measured == null || known == null ? back.full : backWordSize(back, measured, known);
+  const size =
+    fullSize || measured == null || known == null ? back.full : backWordSize(back, measured, known);
 
   return {
     size,
@@ -370,12 +534,16 @@ export function Back({
   onPress,
   off = false,
   besideShown = false,
+  focusable,
+  nativeID,
   testID,
 }: {
   label?: string;
   onPress: () => void;
   off?: boolean | undefined;
   besideShown?: boolean;
+  focusable?: boolean | undefined;
+  nativeID?: string | undefined;
   testID?: string;
 }) {
   const { t } = useTranslation();
@@ -395,6 +563,8 @@ export function Back({
         onPress={onPress}
         onLayout={word.onLayout}
         off={off}
+        nativeID={nativeID}
+        focusable={focusable}
         testID={testID}
       />
     </>
@@ -406,46 +576,43 @@ export function NameOrBack({
   place,
   plain,
   onPress,
+  off,
+  fullSize = false,
   besideShown = false,
+  focusable,
   testID,
 }: {
   place: string | null;
   plain: string;
   onPress: () => void;
+  off?: boolean | undefined;
+  fullSize?: boolean;
   besideShown?: boolean;
+  focusable?: boolean | undefined;
   testID?: string;
 }) {
+  const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const back = pillBack(backScale(fontScale, useContext(TitleCap)));
-  const name = useBackWord(place ?? plain, back, besideShown);
-  const short = useBackWord(plain, back, besideShown);
+  const name = useBackWord(place ?? plain, back, besideShown, { fullSize: true });
+  const short = useBackWord(plain, back, besideShown, { fullSize });
 
-  if (place != null && nameOrBack(back, name.word, name.room) === 'name')
-    return (
-      <>
-        {name.measure}
-        <BackPill
-          place={place}
-          back={back}
-          size={back.full}
-          onPress={onPress}
-          onLayout={name.onLayout}
-          testID={testID}
-        />
-      </>
-    );
+  const shown = place != null && nameOrBack(back, name.word, name.room) === 'name';
+  const heard = fullSize && place != null ? t('frame.backTo', { place }) : plain;
 
   return (
     <>
       {place != null && name.measure}
-      {short.measure}
+      {!shown && !fullSize && short.measure}
       <BackPill
-        place={plain}
-        heard={plain}
+        place={shown ? place : plain}
+        heard={shown ? undefined : heard}
+        off={off}
         back={back}
-        size={short.size}
+        size={shown || fullSize ? back.full : short.size}
         onPress={onPress}
-        onLayout={short.onLayout}
+        onLayout={shown ? name.onLayout : fullSize ? undefined : short.onLayout}
+        focusable={focusable}
         testID={testID}
       />
     </>
@@ -461,6 +628,8 @@ export function BackPill({
   onPress,
   onLayout,
   off = false,
+  focusable = true,
+  nativeID,
   testID,
 }: {
   place: string;
@@ -470,16 +639,22 @@ export function BackPill({
   onPress: () => void;
   onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
   off?: boolean | undefined;
+  /** False for one drawn unseen, as `Pill`'s. */
+  focusable?: boolean | undefined;
+  nativeID?: string | undefined;
   testID?: string | undefined;
 }) {
   const { t } = useTranslation();
 
   return (
     <Pressable
+      nativeID={nativeID}
       onPress={onPress}
       onLayout={onLayout}
       disabled={off}
       style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityLabel={heard ?? t('frame.backTo', { place })}
       accessibilityState={{ disabled: off }}
@@ -492,6 +667,7 @@ export function BackPill({
         weight={2.4}
       />
       <Text
+        key={size}
         size={size}
         weight="semibold"
         muted={off}
@@ -604,11 +780,11 @@ const AVATAR_TONES = [
 /** A person's initials in a soft disc, toned by their place in the list, or a glyph when there are none; always beside their name. */
 export function Avatar({
   initials,
+  name,
   side = 40,
   tone = 0,
   glyph,
-}: {
-  initials: string;
+}: ({ initials: string; name?: never } | { name: string; initials?: never }) & {
   side?: number;
   tone?: number;
   glyph?: GlyphName | undefined;
@@ -625,7 +801,9 @@ export function Avatar({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {glyph == null ? (
+      {glyph == null && name != null ? (
+        <Initials name={name} size={size} weight="bold" style={{ color: look.ink }} />
+      ) : glyph == null ? (
         <Text
           size={size}
           weight="bold"
@@ -738,6 +916,7 @@ const styles = StyleSheet.create({
   pillQuiet: { paddingHorizontal: tokens.spaceXxs, minHeight: tokens.sizeHit },
   pillGrows: { borderRadius: tokens.radiusPill },
   pillWords: { textAlign: 'center' },
+  heldFaces: { position: 'absolute', top: 0, opacity: 0 },
   pressed: { opacity: tokens.opacityPressed },
   stack: { gap: tokens.spaceMd },
   pairRow: {

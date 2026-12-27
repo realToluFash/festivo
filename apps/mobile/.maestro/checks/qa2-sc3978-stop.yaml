@@ -1,0 +1,34 @@
+# sc-3978: on GUEST's (a first name, no spaces) conversation in EV's Messages, More actions, the stop's ask, Stop, the stopped line, then Let them write again. Needs ${EV}, ${GUEST}, ${ORIENT}, ${LAYOUT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '${GUEST}.*'
+    timeout: 30000
+- tapOn: '${GUEST}.*'
+- extendedWaitUntil:
+    visible: '{{t:guestPageWriting.more}}'
+    timeout: 15000
+- takeScreenshot: conv-${LAYOUT}-stopAction-before-product
+- tapOn: '{{t:guestPageWriting.more}}'
+- extendedWaitUntil:
+    visible: '(?:Stop ${GUEST}.* writing|Impedir que ${GUEST}.* escriba|Empêcher ${GUEST}.* d’écrire|Impedir ${GUEST}.* de escrever).*…'
+    timeout: 10000
+- takeScreenshot: conv-${LAYOUT}-stopAction-product
+- tapOn: '(?:Stop ${GUEST}.* writing|Impedir que ${GUEST}.* escriba|Empêcher ${GUEST}.* d’écrire|Impedir ${GUEST}.* de escrever).*…'
+- extendedWaitUntil:
+    visible: '(?:¿)?(?:Stop ${GUEST}.* writing|Impedir que ${GUEST}.* escriba|Empêcher ${GUEST}.* d’écrire|Impedir ${GUEST}.* de escrever).*\?'
+    timeout: 10000
+- takeScreenshot: conv-${LAYOUT}-stopAsk-product
+- tapOn: '{{t:guestPageWriting.stop}}'
+- extendedWaitUntil:
+    visible: '(?:You stopped them|Usted desactivó|Vous avez désactivé|Desativou o envio).*'
+    timeout: 10000
+- takeScreenshot: conv-${LAYOUT}-stopped-product
+- tapOn: '{{t:guestPageWriting.letAgain}}'
+- extendedWaitUntil:
+    notVisible: '(?:You stopped them|Usted desactivó|Vous avez désactivé|Desativou o envio).*'
+    timeout: 10000
+- assertVisible: '{{t:guestPageWriting.more}}'
+- takeScreenshot: conv-${LAYOUT}-letAgain-product

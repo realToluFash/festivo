@@ -62,7 +62,7 @@ final readonly class JoinRequestMailer
                 $this->userMailer->line('joinRequest.waiting.answer', $locale, ['{link}' => $origin . '/app/settings/members']),
                 '--',
                 $this->userMailer->line('joinRequest.waiting.footer', $locale, $named),
-            ], $named);
+            ], $named, naming: Vec\map($requests, static fn (Membership $request): User => $request->getUser()));
         }
     }
 

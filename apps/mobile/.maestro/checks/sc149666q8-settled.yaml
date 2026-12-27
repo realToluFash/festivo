@@ -1,0 +1,39 @@
+# sc-149666 retest: from the switcher on the iPad upright, name typed, wait for the card to settle, then Continue; stops on step 2.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- tapOn:
+    id: 'tab-today|frame.home'
+    optional: true
+- tapOn:
+    id: 'frame.organisation|home.switchOrganisation'
+- extendedWaitUntil:
+    visible:
+      id: 'switcher.heading'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: 'switcher.tile.create'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'switcher.tile.create'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.name'
+- inputText: Delta
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.back'
+    timeout: 5000
+- assertNotVisible:
+    id: 'createWalk.discard'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: step2

@@ -1,7 +1,8 @@
 import type { Finished, Reach, ShiftNotice } from '../shiftNotices/shiftNoticesModel.ts';
-import type { LinkStatus, Trail } from '../staffLink/StaffLinkModel.ts';
+import { type LinkStatus, type Trail, W as LW } from '../staffLink/StaffLinkModel.ts';
 import { type OnRoster, rosterOrder, sampleRoster } from '../staffLink/StaffRosterModel.ts';
-import { TW } from '../staffLink/StaffTextModel.ts';
+import { OWED_LINK, TW, textedOn } from '../staffLink/StaffTextModel.ts';
+import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
 
 /** The briefing on the event's Staff page on every layout (sc-3917, sc-138190, Staffing.dc.html › Tweaks › Briefing, rows two and four), the web's demo rules on the app's roster sample. */
 export type Brief = 'read' | 'sent' | 'none' | 'changed';
@@ -55,13 +56,13 @@ export const BW = {
   previewAs: 'Preview as',
   noMobile: 'No mobile number',
   noShift: 'No shift, so nothing to send',
-  held: 'Held: no credits',
+  held: TW.held,
   stopped: TW.stopped,
   waits: TW.waits,
   copyTitle: 'Copy a person’s link',
   copyLine: 'Everyone with a shift. Copy a link to send it yourself, by any app.',
   copied: 'Link copied.',
-  notCopied: '[Not copied. That did not work. Try again in a moment.]',
+  notCopied: LW.notIssued,
   refused: 'The link could not be copied. Copy it from the link field.',
   linkFor: (name: string) => `Link for ${name}`,
   copiedBy: (trail: Trail) => `Copied by ${trail.by} · ${trail.at} · not marked as sent`,
@@ -81,6 +82,7 @@ export const BW = {
   count: (n: number) => `[${n0(n)} of ${n0(RULES_MAX)} characters]`,
   atLimit: `[${n0(RULES_MAX)} of ${n0(RULES_MAX)} characters. That is the limit.]`,
   cut: `That was longer than ${n0(RULES_MAX)} characters, so the end was left out.`,
+  notSaved: 'The rules were not saved. Try again in a moment.',
   saved: '[Saved. The rules are on everyone’s shift page now.]',
   previewWho: 'Whose page',
   previewSearch: '[Search the staff]',
@@ -89,8 +91,6 @@ export const BW = {
   onTonight: 'Tonight you’re on',
   yourShift: 'Your shift',
   yourLead: 'Your lead',
-  noLead: 'No lead named yet',
-  floorLead: 'Floor lead',
   beforeYouStart: 'Before you start',
   checkTitle: 'Check it before it goes',
   people: (n: number) => plural(n, '{n} person', '{n} people'),
@@ -182,8 +182,12 @@ export function dueAll(people: readonly Person[]): Person[] {
   return people.filter((one) => textable(one) && one.shift != null && one.brief === 'none');
 }
 
+/** Send again, and Send to {n} changed, text nobody with no shift left: there is nothing to send (staffRules' sendsAgain). */
+export const sendsAgain = (one: Person) =>
+  one.brief === 'changed' && one.shift != null && textable(one);
+
 export function dueChanged(people: readonly Person[]): Person[] {
-  return people.filter((one) => textable(one) && one.brief === 'changed');
+  return people.filter(sendsAgain);
 }
 
 export function tallyOf(people: readonly Person[]): Record<Brief, number> {
@@ -249,13 +253,26 @@ const cost = (one: Person) => (one.channel === 'whatsApp' ? WHATSAPP_CREDITS : S
 
 export type Target = 'all' | 'changed' | string;
 
+/** Send the briefing, Send to changed and Send again: refused while stopped, so no check opens, and the refusal goes under the button pressed: the card's two, or that person's row. */
+export function pressBriefingSend(
+  stop: SoirelyStop | null,
+  target: Target,
+): { check: Target | null; soirelyStop: SoirelyStop | null; refusedAt: Target | null } {
+  if (stop != null && onSendPress(stop) === 'refuse')
+    return { check: null, soirelyStop: refusedNow(stop), refusedAt: target };
+
+  return { check: target, soirelyStop: stop, refusedAt: null };
+}
+
 /** Who the send is for and has no number: Not sent people with a shift for Send the briefing to {n}, changed people for Send to {n} changed, and nobody for one row's Send again. */
 export function noMobileFor(people: readonly Person[], target: Target): number {
   if (target === 'all')
     return people.filter((one) => one.shift != null && one.mobile == null && one.brief === 'none')
       .length;
   if (target === 'changed')
-    return people.filter((one) => one.brief === 'changed' && one.mobile == null).length;
+    return people.filter(
+      (one) => one.shift != null && one.brief === 'changed' && one.mobile == null,
+    ).length;
 
   return 0;
 }
@@ -266,7 +283,8 @@ export function stoppedFor(people: readonly Person[], target: Target): number {
   );
   if (target === 'all')
     return stopped.filter((one) => one.shift != null && one.brief === 'none').length;
-  if (target === 'changed') return stopped.filter((one) => one.brief === 'changed').length;
+  if (target === 'changed')
+    return stopped.filter((one) => one.shift != null && one.brief === 'changed').length;
 
   return 0;
 }
@@ -408,6 +426,8 @@ export interface BriefingStart {
   draft: string | null;
   cut: boolean;
   saved: boolean;
+  /** Save changes is refused, so the failed save's line can be seen: under the box, or above Save changes on a phone on its side with the keys up (sc-138190). */
+  saveFails: boolean;
   copy: 'works' | 'notIssued' | 'refused' | 'slow';
   busy: string | null;
   missed: string | null;
@@ -420,6 +440,7 @@ export interface BriefingStart {
   /** 22:40 the night before (sc-3946): every shift starts after 09:00 and the event is not Happening now, so texts wait. */
   quiet: boolean;
   result: { lines: string[]; held: string[] } | null;
+  soirelyStop: SoirelyStop | null;
 }
 
 function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'title' | 'what'>): BriefingStart {
@@ -433,6 +454,7 @@ function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'title' | 'what'>
     draft: null,
     cut: false,
     saved: false,
+    saveFails: false,
     copy: 'works',
     busy: null,
     missed: null,
@@ -444,6 +466,7 @@ function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'title' | 'what'>
     sendFails: false,
     quiet: false,
     result: null,
+    soirelyStop: null,
     ...o,
   };
 }
@@ -469,6 +492,11 @@ function afterSendAt(list: Person[], quiet: boolean): Person[] {
 
   return sendTo(list, due, check).people;
 }
+/** sc-194008: every link owed went by text, but one. */
+const linksSentBut = (id: string | null) =>
+  people().map((one): Person =>
+    OWED_LINK.has(one.id) && one.id !== id ? { ...one, ...textedOn(one) } : one,
+  );
 const allSms = () => people().map((one): Person => ({ ...one, channel: 'sms' }));
 
 const STATES = {
@@ -543,6 +571,14 @@ const STATES = {
       side: { kind: 'rules', editing: true },
       draft: FULL_RULES,
       cut: true,
+    }),
+  rulesFailed: () =>
+    start({
+      title: 'Save changes fails',
+      what: 'Press Save changes: the line under the box; on a phone on its side with the keys up, above Save changes',
+      side: { kind: 'rules', editing: true },
+      draft: RULES,
+      saveFails: true,
     }),
   rulesSaved: () =>
     start({
@@ -694,6 +730,22 @@ const STATES = {
       what: 'Amina reads Not sent · Text waits until 09:00, their time; out of Send the briefing to 2',
       people: people().map((one) => (one.id === 'amina' ? { ...one, waitText: true } : one)),
     }),
+  waitingRowAllSent: () =>
+    start({
+      title: 'A link text waits, nobody else to text',
+      what: 'Everyone else with a number has their link; Amina’s waits until 09:00: no Text links to, and Staff link texts are pending.',
+      people: linksSentBut('amina').map((one) =>
+        one.id === 'amina' ? { ...one, waitText: true } : one,
+      ),
+    }),
+  resendWaits: () =>
+    start({
+      title: 'A resend waits, everyone has a link',
+      what: 'Sade’s changed briefing waits until 09:00 and her link was sent: the sent summary stays',
+      people: linksSentBut(null).map((one) =>
+        one.id === 'sade' ? { ...one, waitText: true } : one,
+      ),
+    }),
   checkQuiet: () =>
     start({
       title: 'The check at 22:40',
@@ -723,6 +775,12 @@ const STATES = {
       side: { kind: 'check', target: 'all' },
       sendFails: true,
     }),
+  messagesStopped: () =>
+    start({
+      title: 'Messages stopped by Soirely',
+      what: 'Messages are stopped above the send buttons; each refuses with no check, and so does Text links to on the roster; Copy link still works',
+      soirelyStop: STOP_SEEN,
+    }),
 } satisfies Record<string, () => BriefingStart>;
 
 export type BriefingState = keyof typeof STATES;
@@ -744,8 +802,14 @@ export function rosterUnder(state: BriefingState): 'populated' | 'smsReadOnly' |
   return state === 'readOnly' ? 'smsReadOnly' : 'smsOn';
 }
 
-export const BRIEFING_BOARDS = BRIEFING_STATES.map((state) => ({
+const boardOf = (state: BriefingState) => ({
   title: `Briefing · ${STATES[state]().title}`,
   what: STATES[state]().what,
   href: `/demo/events/evt-wed-4?area=staff&staff=${rosterUnder(state)}&briefing=${state}`,
-}));
+});
+
+export const BRIEFING_BOARDS = BRIEFING_STATES.filter((state) => state !== 'messagesStopped').map(
+  boardOf,
+);
+
+export const BRIEFING_STOP_BOARDS = [boardOf('messagesStopped')];

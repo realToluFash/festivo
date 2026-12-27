@@ -35,7 +35,9 @@ export type ReturnPurpose =
       to: { email: string; again: string | null } | { member: string };
     }
   /** General's Transfer ownership (sc-18959): the organisation, and the member chosen to own it. */
-  | { kind: 'transfer'; organisation: string; owner: string };
+  | { kind: 'transfer'; organisation: string; owner: string }
+  /** Deleting the account (sc-206806), from Your account or /delete-account. */
+  | { kind: 'deleteAccount' };
 
 /** What Security finds on its return: the provider's code to send on, or that it did not finish. */
 export type ProviderReturn = { provider: Provider; purpose: ReturnPurpose } & (
@@ -80,6 +82,7 @@ function redirectUri(provider: Provider): string {
 export async function startProviderSignIn(
   provider: Provider,
   purpose?: ReturnPurpose,
+  source?: string,
 ): Promise<void> {
   const endpoints = config()[provider];
   if (endpoints == null) throw new ProviderFailed('not configured');
@@ -91,6 +94,14 @@ export async function startProviderSignIn(
     ...(purpose == null ? {} : { purpose }),
   };
   sessionStorage.setItem(attemptKey(provider), JSON.stringify(attempt));
+
+  if (source != null) {
+    try {
+      await api.holdProviderRegistrationSource(provider, attempt.state, source);
+    } catch {
+      // An attribution request must never stop sign-in.
+    }
+  }
 
   browser.leaveFor(
     authorizationUrl(endpoints, {
@@ -123,6 +134,7 @@ export async function finishProviderSignIn(
 
   const outcome = await api.signInWithProviderCode(provider, {
     code: codeFromCallback(callbackUrl, attempt.state),
+    state: attempt.state,
     codeVerifier: attempt.codeVerifier,
     redirectUri: redirectUri(provider),
     nonce: attempt.nonce,

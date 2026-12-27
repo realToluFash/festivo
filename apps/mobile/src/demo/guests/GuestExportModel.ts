@@ -1,5 +1,7 @@
 import { type Translate, exportColumns } from '@soirely/domain';
 
+import type { FrameIn } from '../assistant/assistantModel.ts';
+
 /** sc-3784's Export in the app: the dialog's choices, the file it names, and what it says while the file is made. */
 export type Scope = 'view' | 'all';
 export type Format = 'xlsx' | 'csv';
@@ -137,6 +139,16 @@ export function exportWordsIn(
   t: (key: 'guestExport.export' | 'guestExport.needsConnection') => string,
 ) {
   return { export: t('guestExport.export'), needsConnection: t('guestExport.needsConnection') };
+}
+
+/** Export's words in the language the Guests header is drawn in: English as written here, else the locale's (sc-3983, qa3's #194481). */
+export function exportWordsFor(
+  headerIn: FrameIn,
+  tIn: (
+    lng: Exclude<FrameIn, 'en'>,
+  ) => (key: 'guestExport.export' | 'guestExport.needsConnection') => string,
+) {
+  return headerIn === 'en' ? undefined : exportWordsIn(tIn(headerIn));
 }
 
 export const XW = {

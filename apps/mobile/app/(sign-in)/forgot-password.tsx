@@ -9,6 +9,7 @@ import { api } from '../../src/api.ts';
 import { closeReset } from '../../src/closeReset.ts';
 import { PrimaryButton, QuietButton } from '../../src/components/Buttons.tsx';
 import { focusChecked, keysStayDown } from '../../src/components/Field.tsx';
+import { useSendingWords } from '../../src/components/ReadOut.tsx';
 import { dateLocale } from '../../src/i18n/index.ts';
 import { emailMessage, useFormChecks } from '../../src/kit/formChecks.ts';
 import { mailAppOpens, openMailApp } from '../../src/mailApp.ts';
@@ -39,9 +40,12 @@ export default function ForgotPassword() {
   const { left: cooldown, restart: setCooldown } = useCountdown(0);
   // Uncontrolled: a `value` prop re-renders between keystrokes and drops characters.
   const typed = useRef(carried ?? '');
-  // What the field remounts with after Check your email, as it was typed; at first, the address sign-in carried.
-  const [kept, setKept] = useState(carried ?? '');
+  // Changing the default while the field is mounted makes TalkBack read the address as replaced.
+  const [initialEmail, setInitialEmail] = useState(carried ?? '');
   const emailInput = useRef<TextInputInstance>(null);
+  const sendingSaid = useSendingWords(
+    status.kind === 'sending' ? t('recovery.sending') : undefined,
+  );
   const checks = useFormChecks(
     ['email'] as const,
     (_field, value) => emailMessage(value, t),
@@ -60,13 +64,17 @@ export default function ForgotPassword() {
   }, []);
 
   async function send(email: string, again: boolean): Promise<void> {
+    const submitted = typed.current;
     setStatus({ kind: 'sending' });
 
     try {
       await api.forgotPassword(email);
+      await sendingSaid();
       setStatus({ kind: 'sent', email, again });
+      setInitialEmail(submitted);
       if (again) setCooldown(RESEND_SECONDS);
     } catch (error) {
+      await sendingSaid();
       setStatus(refusalFrom(error));
     }
   }
@@ -77,7 +85,6 @@ export default function ForgotPassword() {
     const email = typed.current.trim();
     if (!checks.passes({ email })) return;
 
-    setKept(typed.current);
     keysStayDown();
     void send(email, false);
   }
@@ -145,7 +152,8 @@ export default function ForgotPassword() {
       nav={<NavBar left={from === 'link' ? 'close' : 'back'} onLeft={back} testID="recovery" />}
       foot={
         <PrimaryButton
-          label={sending ? t('recovery.sending') : t('recovery.send')}
+          label={t('recovery.send')}
+          busyLabel={t('recovery.sending')}
           onPress={submit}
           busy={sending}
           testID="recovery.send"
@@ -161,7 +169,7 @@ export default function ForgotPassword() {
         <InsideField
           ref={emailInput}
           label={t('recovery.email')}
-          defaultValue={kept}
+          defaultValue={initialEmail}
           onChangeText={(text) => {
             typed.current = text;
             checks.edited('email', text);
@@ -177,10 +185,12 @@ export default function ForgotPassword() {
           returnKeyType="send"
           submitBehavior="submit"
           onSubmitEditing={submit}
-          autoFocus={kept === ''}
+          autoFocus={initialEmail === ''}
           testID="recovery.email"
         />
-        {checks.errors.email != null && <Says words={checks.errors.email} />}
+        {checks.errors.email != null && (
+          <Says words={checks.errors.email} attempt={checks.attempt} />
+        )}
       </View>
     </StepScreen>
   );

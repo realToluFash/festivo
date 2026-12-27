@@ -1,8 +1,9 @@
 import type { SeatingPlan, SeatingTable } from '@soirely/api-client';
 import type { FloorItem } from '@soirely/domain';
-import type { TFunction } from 'i18next';
+import { type TFunction, createInstance } from 'i18next';
 import { describe, expect, it, vi } from 'vitest';
 
+import en from '../i18n/locales/en.json';
 import {
   arranged,
   barOnSave,
@@ -13,6 +14,7 @@ import {
   metricUnit,
   readField,
   readWhole,
+  refusedStepWords,
   snapper,
   tableSizeText,
 } from './seatingArrange.ts';
@@ -197,5 +199,26 @@ describe('savingListener', () => {
     for (const line of ['saved', 'retrying', 'notSaved'] as const) listen(line);
     expect(onSaving).toHaveBeenCalledTimes(1);
     expect(setSave).toHaveBeenLastCalledWith('notSaved');
+  });
+});
+
+describe('refusedStepWords', () => {
+  const english = createInstance();
+  void english.init({ lng: 'en', resources: { en: { translation: en } } });
+  const say = english.t.bind(english) as TFunction;
+  const row = { kind: 'row', one: { label: 'A' } } as unknown as FloorItem;
+
+  it("names who moved which item, as the demo's stepRefused reads", () => {
+    expect(refusedStepWords(say, 'Priya Shah', table({ name: 'Table 8' }))).toBe(
+      'Priya Shah just moved Table 8. Your change was not saved.',
+    );
+    expect(refusedStepWords(say, 'Priya Shah', row)).toBe(
+      'Priya Shah just moved Row A. Your change was not saved.',
+    );
+  });
+
+  it('says only that the change was not saved when nobody or nothing is named', () => {
+    expect(refusedStepWords(say, null, table({ name: 'Table 8' }))).toBe(say('seating.notSaved'));
+    expect(refusedStepWords(say, 'Priya Shah', null)).toBe(say('seating.notSaved'));
   });
 });

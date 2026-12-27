@@ -99,6 +99,16 @@ a.sn-tab:hover {
   align-items: center;
 }
 
+@media (width <= 720px) {
+  .sn-floor {
+    flex-wrap: wrap;
+  }
+
+  .sn-floor > .sn-card-names {
+    flex-basis: 12rem;
+  }
+}
+
 .sn-card h2.sn-eyebrow,
 .sn-eyebrow {
   color: var(--colorInkSecondary);

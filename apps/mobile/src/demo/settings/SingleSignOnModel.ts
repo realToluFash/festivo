@@ -21,7 +21,8 @@ export interface Provider {
   source: string;
 }
 
-export type Test = 'untested' | 'running' | 'passed' | 'failed' | 'checksFailed';
+export type Test =
+  'untested' | 'running' | 'reading' | 'unread' | 'passed' | 'failed' | 'checksFailed';
 
 export type Came = 'worked' | 'failed' | 'checksFailed';
 
@@ -44,6 +45,8 @@ export interface SsoModel {
   previous: Provider | null;
   test: Test;
   testedAt: string | null;
+  /** What the finished sign-in recorded, while the page reads it back; `fails` is the demo's read that does not answer. */
+  pending: { came: Came; fails: boolean } | null;
   on: boolean;
   required: boolean;
   setup: Setup | null;
@@ -85,7 +88,7 @@ const OIDC_TYPED: Typed = {
   clientId: OIDC_CLIENT,
   secret: OIDC_SECRET,
 };
-const TOO_LONG = 'Okta single sign-on for the Ire Events Lagos office';
+const TOO_LONG = 'Okta single sign-on for the Ire Events London office';
 
 export const FIELDS: Record<Protocol, readonly FieldKey[]> = {
   saml: ['name', 'metadata'],
@@ -241,12 +244,33 @@ export function testCame(model: SsoModel, came: Came, at: string): SsoModel {
     : { ...model, test: came, testedAt: null };
 }
 
+/** The browser closed on a finished sign-in: the card waits for the new read and never shows the last result (sc-177136). */
+export function testReading(model: SsoModel, came: Came, fails = false): SsoModel {
+  if (model.test !== 'running') return model;
+
+  return { ...model, test: 'reading', pending: { came, fails } };
+}
+
+/** The read answers with what the test recorded, or fails onto the page's load-failed state. */
+export function readSettled(model: SsoModel, at: string): SsoModel {
+  const pending = model.pending;
+  if (pending == null || (model.test !== 'reading' && model.test !== 'unread')) return model;
+  if (pending.fails) return { ...model, test: 'unread', pending: { ...pending, fails: false } };
+
+  return testCame({ ...model, pending: null }, pending.came, at);
+}
+
+export function waitsForTest(model: SsoModel): boolean {
+  return model.test === 'running' || model.test === 'reading';
+}
+
 export function testStopped(model: SsoModel): SsoModel {
   return { ...model, test: 'untested' };
 }
 
 /** The switch is never disabled: pressed before a test worked, it stays off and says why. */
 export function switched(model: SsoModel, next: boolean): SsoModel {
+  if (waitsForTest(model)) return model;
   if (next) {
     if (model.test !== 'passed') return { ...model, refusal: 'untested' };
 
@@ -378,6 +402,9 @@ export function ssoCard(model: SsoModel): SsoCard | null {
         lines: lines([W.testingLine(name)]),
         step: null,
       };
+    case 'reading':
+    case 'unread':
+      return { mark: 'turning', word: W.testing, says, lines: lines([]), step: null };
     case 'passed':
       return {
         mark: 'yes',
@@ -469,6 +496,9 @@ export const SSO_STATES = [
   'oidc_discovery_failed',
   'saved',
   'test_running',
+  'test_reading',
+  'test_again_reading',
+  'test_read_failed',
   'test_passed',
   'test_failed',
   'test_failed_checks',
@@ -518,6 +548,7 @@ export function ssoStart(
     previous: null,
     test: 'untested',
     testedAt: null,
+    pending: null,
     on: false,
     required: false,
     setup: setupOf(null, EMPTY),
@@ -574,6 +605,12 @@ export function ssoStart(
       return start(saved);
     case 'test_running':
       return start({ ...saved, test: 'running' });
+    case 'test_reading':
+      return start({ ...saved, test: 'reading' });
+    case 'test_again_reading':
+      return start({ ...saved, test: 'reading', testedAt: at });
+    case 'test_read_failed':
+      return start({ ...saved, test: 'unread', pending: { came: 'worked', fails: false } });
     case 'test_passed':
       return start({ ...saved, test: 'passed', testedAt: at });
     case 'test_failed':

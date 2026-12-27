@@ -40,7 +40,7 @@ class AssistantInteraction
     #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
     private ?string $sessionId;
 
-    /** Bare ids, not relations: the row outlives the organisation and the event it concerned, for the meter. */
+    /** Bare ids, not relations: the row outlives the event it concerned, for the meter, and goes with the organisation's purge (sc-207056). */
     #[ORM\Column(type: 'uuid', nullable: true)]
     private ?Uuid $organisationId;
 
@@ -57,8 +57,12 @@ class AssistantInteraction
     #[ORM\Column(type: Types::STRING, length: 40, nullable: true)]
     private ?string $provider;
 
+    /** The model that took the turn last: the one that answered, or the one whose failure the person was shown. */
     #[ORM\Column(type: Types::STRING, length: 80, nullable: true)]
     private ?string $model;
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $fellBack;
 
     #[ORM\Column(type: Types::STRING, length: 8)]
     private string $locale;
@@ -68,6 +72,10 @@ class AssistantInteraction
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $systemPrompt;
+
+    /** SHA-256 of the context's prompt files as sent; the erasure keeps it, and turns recorded before sc-3986 have none. */
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true, options: ['fixed' => true])]
+    private ?string $promptVersion;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $userPrompt;
@@ -98,6 +106,13 @@ class AssistantInteraction
 
     #[ORM\Column(type: Types::INTEGER)]
     private int $outputTokens;
+
+    /** Anthropic's names: the prompt written to its cache and read from it, billed apart from `inputTokens` (sc-80924). */
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $cacheCreationInputTokens;
+
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $cacheReadInputTokens;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $textErasedAt = null;
@@ -143,6 +158,10 @@ class AssistantInteraction
         int $inputTokens = 0,
         int $outputTokens = 0,
         array $resources = [],
+        int $cacheCreationInputTokens = 0,
+        int $cacheReadInputTokens = 0,
+        ?string $promptVersion = null,
+        bool $fellBack = false,
     ) {
         $this->id = Uuid::v7();
         $this->occurredAt = new DateTimeImmutable();
@@ -156,9 +175,11 @@ class AssistantInteraction
         $this->usageFeature = $usageFeature;
         $this->provider = $provider;
         $this->model = $model;
+        $this->fellBack = $fellBack;
         $this->locale = $locale;
         $this->outcome = $outcome;
         $this->systemPrompt = $systemPrompt;
+        $this->promptVersion = $promptVersion;
         $this->userPrompt = $userPrompt;
         $this->resourceContext = $resourceContext;
         $this->toolsOffered = $toolsOffered;
@@ -168,6 +189,8 @@ class AssistantInteraction
         $this->response = $response;
         $this->inputTokens = $inputTokens;
         $this->outputTokens = $outputTokens;
+        $this->cacheCreationInputTokens = $cacheCreationInputTokens;
+        $this->cacheReadInputTokens = $cacheReadInputTokens;
     }
 
     public function getId(): Uuid
@@ -225,6 +248,11 @@ class AssistantInteraction
         return $this->model;
     }
 
+    public function fellBack(): bool
+    {
+        return $this->fellBack;
+    }
+
     public function getLocale(): string
     {
         return $this->locale;
@@ -238,6 +266,11 @@ class AssistantInteraction
     public function getSystemPrompt(): ?string
     {
         return $this->systemPrompt;
+    }
+
+    public function getPromptVersion(): ?string
+    {
+        return $this->promptVersion;
     }
 
     public function getUserPrompt(): ?string
@@ -285,6 +318,16 @@ class AssistantInteraction
     public function getOutputTokens(): int
     {
         return $this->outputTokens;
+    }
+
+    public function getCacheCreationInputTokens(): int
+    {
+        return $this->cacheCreationInputTokens;
+    }
+
+    public function getCacheReadInputTokens(): int
+    {
+        return $this->cacheReadInputTokens;
     }
 
     public function getTextErasedAt(): ?DateTimeImmutable

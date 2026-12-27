@@ -21,7 +21,7 @@ import {
   lengthOf,
   overlap as overlapping,
   partyTitle,
-  peopleIn,
+  trayPeople,
   readCount,
   readEnds,
   readItemSize,
@@ -34,6 +34,7 @@ import {
   reshaped,
   sameName,
   many,
+  membersOf,
   say,
   sectionLine,
   sectionName,
@@ -46,7 +47,9 @@ import {
   turns,
   withSeats,
 } from './seating.ts';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { useSeating } from './seatingContext.ts';
+import { requestOf } from './seatingRequests.ts';
 import { isProposed } from './autoSeat.ts';
 import { StateMark } from './SeatingRoom.tsx';
 import { SelectionPanel } from './SeatingSelection.tsx';
@@ -55,8 +58,11 @@ import { AutoSeatBlock, AutoSeatTray } from './AutoSeat.tsx';
 import { GuestNotes, NotesButton, NotesList, TraySwitch } from './SeatingNotes.tsx';
 import { TRAY_SAID } from './autoSeat.ts';
 import { FeaturePanel } from './RoomFeatures.tsx';
+import { FromLayoutPanel, LayoutsPanel } from './SeatingLayouts.tsx';
+import { HEAD_WORDS, LW } from './seatingLayouts.ts';
 import { FW, brokenNeeds, chosenOf, toggledSpace } from './roomFeatures.ts';
 import { outsideProposal } from './autoSeatUi.ts';
+import { assistPending } from './seatAssist.ts';
 import { Mark, TextAction } from '../components/SettingsParts.tsx';
 
 export function Line({
@@ -359,12 +365,21 @@ function Actions({ item }: { item: Item }) {
 function RoomHead({ readOnly }: { readOnly: boolean }) {
   const { ui, open } = useSeating();
   const room = ui.plan.room;
+  const words =
+    ui.lay.head === 'en'
+      ? { room: SW.room, settings: SW.roomSettings, layouts: LW.layouts }
+      : HEAD_WORDS[ui.lay.head];
 
   return (
     <div className="st-block">
-      <div className="st-head">
-        <h2>{SW.room}</h2>
-        {!readOnly && <TextAction label={SW.roomSettings} onClick={() => open({ kind: 'room' })} />}
+      <div className="st-head lay-head" lang={ui.lay.head === 'en' ? undefined : ui.lay.head}>
+        <h2>{words.room}</h2>
+        {!readOnly && (
+          <span className="lay-head-acts">
+            <TextAction label={words.settings} onClick={() => open({ kind: 'room' })} />
+            <TextAction label={words.layouts} onClick={() => open({ kind: 'layouts' })} />
+          </span>
+        )}
       </div>
       {room != null && (
         <Line tone="big">
@@ -1419,23 +1434,20 @@ function ReadFacts({ item }: { item: Item }) {
 
 function Tray({ chips = true }: { chips?: boolean }) {
   const { ui, set, pick } = useSeating();
-  const coming = ui.tray.filter((party) => party.reply === 'coming');
-  const count = coming.reduce((sum, party) => sum + peopleIn(party), 0);
+  const count = trayPeople(ui.tray, ui.unsure);
   const unsure = unsureLeft(ui.tray);
   const nobodySeated = ui.plan.items.every((item) => filled(item) === 0);
   const matching = shownParties(ui);
-  const proposal = chips && !ui.readOnly;
+  const proposal = chips && !ui.readOnly && !assistPending(ui);
   const shown = proposal ? outsideProposal(ui, matching) : matching;
   const inProposal = matching.length - shown.length;
   const groups = [...GROUP_ORDER, SW.noGroup]
     .map((group) => ({
       group,
-      n: ui.tray
-        .filter(
-          (party) =>
-            (ui.unsure || party.reply === 'coming') && (party.group ?? SW.noGroup) === group,
-        )
-        .reduce((sum, party) => sum + peopleIn(party), 0),
+      n: trayPeople(
+        ui.tray.filter((party) => (party.group ?? SW.noGroup) === group),
+        ui.unsure,
+      ),
     }))
     .filter((one) => one.n > 0);
 
@@ -1523,6 +1535,12 @@ function Tray({ chips = true }: { chips?: boolean }) {
                   <button
                     type="button"
                     className={ui.picked === party.id ? 'st-party is-on' : 'st-party'}
+                    aria-describedby={
+                      ui.picked === party.id &&
+                      membersOf(party).some((who) => requestOf(ui, who) != null)
+                        ? `st-asked-${party.id}`
+                        : undefined
+                    }
                     aria-pressed={ui.picked === party.id}
                     data-party={party.id}
                     disabled={ui.readOnly}
@@ -1548,6 +1566,9 @@ function Tray({ chips = true }: { chips?: boolean }) {
                     </span>
                   </button>
                   {chips && party.behind !== true && <NotesButton name={party.name} />}
+                  {ui.picked === party.id && (
+                    <AccessRequests id={`st-asked-${party.id}`} people={membersOf(party)} />
+                  )}
                 </li>
               ))}
             </ul>
@@ -1591,6 +1612,11 @@ function TableGuests({ item }: { item: Item }) {
                 </>
               );
               const on = ui.moving?.table === item.id && ui.moving.chair === index;
+              const who = chair.state === 'taken' ? (chair.who ?? null) : null;
+              const asked =
+                who != null && requestOf(ui, who) != null
+                  ? `st-asked-panel-${item.id}-${index}`
+                  : undefined;
 
               return (
                 <li key={index} className="st-row is-dense snote-with">
@@ -1599,6 +1625,7 @@ function TableGuests({ item }: { item: Item }) {
                       type="button"
                       className={on ? 'st-party is-seat is-on' : 'st-party is-seat'}
                       aria-pressed={on}
+                      aria-describedby={asked}
                       onClick={() => pickSeated(item.id, index)}
                     >
                       {words}
@@ -1606,7 +1633,10 @@ function TableGuests({ item }: { item: Item }) {
                   ) : (
                     words
                   )}
-                  {chair.state === 'taken' && chair.who != null && <NotesButton name={chair.who} />}
+                  {who != null && <NotesButton name={who} />}
+                  {asked != null && who != null && (
+                    <AccessRequests id={asked} people={[who]} at="panel" />
+                  )}
                 </li>
               );
             })}
@@ -1640,6 +1670,7 @@ export function SeatingPanel() {
     .map((id) => plan.items.find((item) => item.id === id))
     .filter((item): item is Item => item != null);
   const chair = ui.chair == null ? null : plan.items.find((item) => item.id === ui.chair?.id);
+  const started = plan.room != null;
   const tabs: readonly ['arrange' | 'seat', string][] = [
     ['arrange', SW.arrange],
     ['seat', SW.seat],
@@ -1650,7 +1681,7 @@ export function SeatingPanel() {
   const feature = chosenOf(plan, ui.rf);
 
   if (notes?.guest != null) body = <GuestNotes key={notes.guest} name={notes.guest} />;
-  else if (ui.tab === 'seat') {
+  else if (started && ui.tab === 'seat') {
     const listing = notes?.shown === 'notes' && ui.moving == null;
     const table =
       ui.moving != null
@@ -1679,6 +1710,8 @@ export function SeatingPanel() {
     body = <FeaturePanel key={feature.id} />;
   else if (ui.panel?.kind === 'start') body = <StartForm />;
   else if (ui.panel?.kind === 'room') body = <RoomSettings />;
+  else if (ui.panel?.kind === 'layouts') body = <LayoutsPanel />;
+  else if (ui.panel?.kind === 'fromLayout') body = <FromLayoutPanel />;
   else if (ui.panel?.kind === 'sectionAdd')
     body = (
       <>
@@ -1708,27 +1741,29 @@ export function SeatingPanel() {
 
   return (
     <aside className="st-panel" aria-label={SW.panel}>
-      <div className="st-tabs" role="tablist" aria-label={SW.panel}>
-        {tabs.map(([tab, word]) => (
-          <button
-            key={tab}
-            type="button"
-            role="tab"
-            id={`st-tab-${tab}`}
-            aria-selected={ui.tab === tab}
-            aria-controls="st-panel-body"
-            className={ui.tab === tab ? 'st-tab is-on' : 'st-tab'}
-            onClick={() => set((now) => ({ ...now, tab }))}
-          >
-            {word}
-          </button>
-        ))}
-      </div>
+      {started && (
+        <div className="st-tabs" role="tablist" aria-label={SW.panel}>
+          {tabs.map(([tab, word]) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              id={`st-tab-${tab}`}
+              aria-selected={ui.tab === tab}
+              aria-controls="st-panel-body"
+              className={ui.tab === tab ? 'st-tab is-on' : 'st-tab'}
+              onClick={() => set((now) => ({ ...now, tab }))}
+            >
+              {word}
+            </button>
+          ))}
+        </div>
+      )}
       <div
         className="st-panel-body"
         id="st-panel-body"
-        role="tabpanel"
-        aria-labelledby={`st-tab-${ui.tab}`}
+        role={started ? 'tabpanel' : undefined}
+        aria-labelledby={started ? `st-tab-${ui.tab}` : undefined}
       >
         {body}
       </div>

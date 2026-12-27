@@ -6,6 +6,7 @@ import {
   atWithItsLastCharacter,
   breakableEmail,
   isLoneAt,
+  unbrokenEmail,
 } from './addressBreaks.ts';
 
 const BREAK = '\u200B';
@@ -51,6 +52,25 @@ describe('breakableEmail', () => {
     expect(breakableEmail('Remove amaka.outside@soirely.test from this event?')).toBe(
       `Remove amaka.outside@${BREAK}soirely.test from this event?`,
     );
+  });
+});
+
+describe('unbrokenEmail', () => {
+  it('joins an address across its @, dots and hyphens', () => {
+    expect(unbrokenEmail('support@soirely.com')).toBe(
+      `support${JOIN}@${JOIN}soirely${JOIN}.${JOIN}com`,
+    );
+    expect(unbrokenEmail('ada@my-events.ng')).toBe(
+      `ada${JOIN}@${JOIN}my${JOIN}-${JOIN}events${JOIN}.${JOIN}ng`,
+    );
+  });
+
+  it('starts and ends with the address, so the line can still break before it', () => {
+    expect(unbrokenEmail('support@soirely.com')).toMatch(/^support.*com$/u);
+  });
+
+  it('adds nothing a reader sees', () => {
+    expect(unbrokenEmail('support@soirely.com').replaceAll(JOIN, '')).toBe('support@soirely.com');
   });
 });
 

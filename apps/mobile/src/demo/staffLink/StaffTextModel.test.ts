@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { markSent, seed, trailLine } from './StaffLinkModel.ts';
-import { sampleRoster } from './StaffRosterModel.ts';
+import { markSent, seed, seedFor, trailLine } from './StaffLinkModel.ts';
+import { briefingStart } from '../briefing/briefingModel.ts';
+import { type OnRoster, keepLink, resetKept, sampleRoster, withKept } from './StaffRosterModel.ts';
 import {
   BALANCE,
   TW,
@@ -20,6 +21,8 @@ import {
   textAll,
   textRoster,
   textSeed,
+  textSummary,
+  textingFor,
   withdrawn,
 } from './StaffTextModel.ts';
 
@@ -32,9 +35,9 @@ describe('texting a staff link (sc-77904)', () => {
 
   it('checks one text first, with sc-3963’s lines', () => {
     const check = checkOf([costOfText(textSeed('smsOn'))], BALANCE);
-    expect(TW.thisTextUses(check.uses)).toBe('This text uses 62 credits.');
-    expect(TW.after(check.after)).toBe('Credits after sending: 1,438.');
-    expect(checkOf([62], 0).wait).toBe(1);
+    expect(TW.thisTextUses(check.uses)).toBe('This text uses 9 credits.');
+    expect(TW.after(check.after)).toBe('Credits after sending: 1,491.');
+    expect(checkOf([9], 0).wait).toBe(1);
     expect(TW.smsWaits(1)).toBe('1 SMS message will wait for credits.');
     expect(askText(textSeed('smsOn'), true).texting?.checking).toBe(true);
   });
@@ -47,7 +50,7 @@ describe('texting a staff link (sc-77904)', () => {
     const sent = reportedSent(sending);
     expect(sent.status).toBe('sent');
     expect(trailLine(sent.status, sent.trail)).toBe('Sent by Amara Nwosu · 19:12');
-    expect(sent.texting?.credits).toBe(BALANCE - 62);
+    expect(sent.texting?.credits).toBe(BALANCE - 9);
   });
 
   it('keeps Link opened when an opened link is texted', () => {
@@ -97,9 +100,9 @@ describe('Text links to {n} (sc-77904)', () => {
     const check = bulkCheck(sampleRoster(), BALANCE);
     expect(check.n).toBe(5);
     expect(check.m).toBe(1);
-    expect(TW.textsUse(check.uses)).toBe('Texts use 310 credits.');
-    expect(TW.after(check.after)).toBe('Credits after sending: 1,190.');
-    expect(bulkCheck(sampleRoster(), 150).wait).toBe(3);
+    expect(TW.textsUse(check.uses)).toBe('Texts use 45 credits.');
+    expect(TW.after(check.after)).toBe('Credits after sending: 1,455.');
+    expect(bulkCheck(sampleRoster(), 20).wait).toBe(3);
   });
 
   it('says Sending first, each other sentence only above 0', () => {
@@ -107,7 +110,7 @@ describe('Text links to {n} (sc-77904)', () => {
       'Sending to 5 people.',
       '1 has no mobile number.',
     ]);
-    expect(textAll(sampleRoster(), 150, false).lines).toEqual([
+    expect(textAll(sampleRoster(), 20, false).lines).toEqual([
       'Sending to 2 people.',
       '1 has no mobile number.',
       '3 held: no credits.',
@@ -150,5 +153,63 @@ describe('Text links to {n} (sc-77904)', () => {
     expect(TW.noMobile(1)).toBe('1 has no mobile number.');
     expect(TW.noMobile(0)).toBe('0 have no mobile number.');
     expect(TW.textsUse(1_500)).toBe('Texts use 1,500 credits.');
+  });
+});
+
+describe('the roster summary at Text links to 0 (sc-194008)', () => {
+  const at = (state: string) => textRoster(state)?.people ?? [];
+  const summaryOf = (people: OnRoster[]) =>
+    bulkCheck(people, BALANCE).n > 0 ? 'bulk' : textSummary(people);
+
+  it('says the links are pending while a roster text is sending, held or waiting', () => {
+    expect(summaryOf(at('bulkSending'))).toBe('pending');
+    expect(summaryOf(at('bulkHeld'))).toBe('pending');
+    expect(summaryOf(at('bulkQuiet'))).toBe('pending');
+  });
+
+  it('counts only who can be texted now, and gives no summary beside the button', () => {
+    expect(bulkCheck(at('pendingMixed'), BALANCE).n).toBe(1);
+    expect(summaryOf(at('pendingMixed'))).toBe('bulk');
+  });
+
+  it('shows the sent summary once the last pending text sends', () => {
+    expect(summaryOf(at('bulkSending').map(sentOn))).toBe('allSent');
+    expect(summaryOf(at('bulkNone'))).toBe('allSent');
+  });
+
+  it('counts a Briefing text with the link, and not a resend to someone who has theirs', () => {
+    expect(summaryOf(briefingStart('waitingRowAllSent').people)).toBe('pending');
+    expect(summaryOf(briefingStart('resendWaits').people)).toBe('allSent');
+  });
+
+  it('shows neither with a stopped number still owed, no numbers, or nobody', () => {
+    expect(summaryOf(at('stoppedOwed'))).toBeNull();
+    expect(summaryOf(at('noMobiles'))).toBeNull();
+    expect(summaryOf(at('smsEmpty'))).toBeNull();
+  });
+
+  it('restores Text links to {n} once a text from the roster is reported not delivered', () => {
+    resetKept();
+    const amina = sampleRoster().find((p) => p.id === 'amina');
+    if (amina == null) throw new Error('Amina is on the sample roster');
+    const screen = {
+      ...seedFor(
+        { id: amina.id, name: amina.name, job: '', shift: '', mobile: amina.mobile },
+        amina.status,
+        amina.trail,
+        'manage',
+      ),
+      texting: textingFor(amina, { credits: BALANCE, undelivered: true }),
+    };
+    const sending = pressText(screen);
+    keepLink(sending);
+    expect(bulkCheck(withKept(sampleRoster()), BALANCE).n).toBe(4);
+    keepLink(reportedSent(sending));
+    keepLink(reportedUndelivered(reportedSent(sending)));
+    const back = withKept(sampleRoster());
+    expect(back.find((p) => p.id === 'amina')?.notDelivered).toBe('19:12');
+    expect(bulkCheck(back, BALANCE).n).toBe(5);
+    expect(textSummary(back)).not.toBe('pending');
+    resetKept();
   });
 });

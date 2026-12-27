@@ -8,7 +8,9 @@ import {
   ALL_TYPES,
   TYPE_WORDS,
   type TypeLang,
+  SUPPORT,
 } from './AuditSample.ts';
+import { balanceWords, creditRows, creditWhat, supportWords } from './AuditCredits.ts';
 import { type DataSay, type DataZone, NOW, plusDays, ZONE } from './DataSample.ts';
 import { AUDIT_WORDS as A } from './DataWords.ts';
 import type { Load } from './RolesSample.ts';
@@ -38,8 +40,20 @@ export const AUDIT_STATES = [
   'detail_dish',
   'detail_export',
   'detail_plan',
+  'detail_override_ended',
   'detail_message',
   'detail_service',
+  'detail_course',
+  'list_credits',
+  'list_credits_fr',
+  'detail_credits_granted',
+  'detail_credits_asked',
+  'detail_credits_declined',
+  'detail_credits_declined_fr',
+  'detail_credits_withdrawn',
+  'detail_credits_back',
+  'detail_credits_back_approved',
+  'detail_credits_one',
   'export',
   'export_small',
   'export_preparing',
@@ -99,6 +113,8 @@ export interface AuditStart {
 }
 
 export const SAMPLE_RANGE: Range = { from: '2026-10-01', to: '2026-10-19' };
+/** Oct 9 to Oct 15: support's grants and credit backs, and nothing else. */
+export const CREDIT_RANGE: Range = { from: '2026-10-09', to: '2026-10-15' };
 
 export function auditStart(state: AuditState): AuditStart {
   const base: AuditStart = {
@@ -115,6 +131,10 @@ export function auditStart(state: AuditState): AuditStart {
     lang: 'en',
   };
   const detail = (id: string) => ({ ...base, open: id });
+  const credits = (id: string) => ({
+    ...detail(id),
+    filters: { ...NO_FILTERS, range: CREDIT_RANGE },
+  });
 
   switch (state) {
     case 'list':
@@ -170,10 +190,34 @@ export function auditStart(state: AuditState): AuditStart {
       return detail('exported');
     case 'detail_plan':
       return detail('planChanged');
+    case 'detail_override_ended':
+      return detail('overrideEnded');
     case 'detail_message':
       return detail('messageSent');
     case 'detail_service':
       return detail('courseFired');
+    case 'detail_course':
+      return detail('courseChanged');
+    case 'list_credits':
+      return { ...base, filters: { ...NO_FILTERS, range: CREDIT_RANGE } };
+    case 'list_credits_fr':
+      return { ...base, filters: { ...NO_FILTERS, range: CREDIT_RANGE }, lang: 'fr' };
+    case 'detail_credits_granted':
+      return credits('granted');
+    case 'detail_credits_asked':
+      return credits('grantAsked');
+    case 'detail_credits_declined':
+      return credits('grantDeclined');
+    case 'detail_credits_declined_fr':
+      return { ...credits('grantDeclined'), lang: 'fr' };
+    case 'detail_credits_withdrawn':
+      return credits('grantWithdrawn');
+    case 'detail_credits_back':
+      return credits('creditedBack');
+    case 'detail_credits_back_approved':
+      return credits('creditBackApproved');
+    case 'detail_credits_one':
+      return credits('grantedOne');
     case 'export':
       return { ...base, exporting: { format: 'csv', refused: false } };
     case 'export_small':
@@ -241,8 +285,17 @@ export function byDay(entries: readonly AuditEntry[], say: DataSay): Day[] {
   return days;
 }
 
+/** The row's and Entry's line: a credits entry's from what it recorded, in the reader's language; any other as the API wrote it. */
+export function whatOf(entry: AuditEntry, lang: TypeLang = 'en'): string {
+  return entry.credits == null ? entry.what : creditWhat(entry.credits, lang);
+}
+
+export function whoOf(entry: AuditEntry, lang: TypeLang = 'en'): string {
+  return entry.who === SUPPORT ? supportWords(lang) : entry.who;
+}
+
 export function entryLine(entry: AuditEntry, lang: TypeLang = 'en'): string {
-  return `${entry.who} · ${TYPE_WORDS[lang][entry.type]}`;
+  return `${whoOf(entry, lang)} · ${TYPE_WORDS[lang][entry.type]}`;
 }
 
 export interface Choice {
@@ -322,9 +375,9 @@ export function detailRows(entry: AuditEntry, say: DataSay, lang: TypeLang = 'en
     { label: L.when, value: say.exact(entry.at) },
     {
       label: L.who,
-      value: entry.whoEmail == null ? entry.who : `${entry.who} · ${entry.whoEmail}`,
+      value: entry.whoEmail == null ? whoOf(entry, lang) : `${entry.who} · ${entry.whoEmail}`,
     },
-    { label: L.what, value: entry.what },
+    { label: L.what, value: whatOf(entry, lang) },
     entry.on == null
       ? null
       : {
@@ -332,8 +385,15 @@ export function detailRows(entry: AuditEntry, say: DataSay, lang: TypeLang = 'en
           value: entry.on.gone ? A.gone(entry.on.name) : entry.on.name,
           ...(entry.on.href == null || entry.on.gone ? {} : { href: entry.on.href }),
         },
-    entry.changes == null ? null : { label: L.changes, value: entry.changes },
-    ...(entry.recorded ?? []),
+    entry.credits != null
+      ? { label: L.changes, value: balanceWords(entry.credits, lang) }
+      : entry.changes == null
+        ? null
+        : {
+            label: L.changes,
+            value: typeof entry.changes === 'string' ? entry.changes : entry.changes.join('\n'),
+          },
+    ...(entry.credits == null ? (entry.recorded ?? []) : creditRows(entry.credits, lang)),
     { label: L.kind, value: `${TYPE_WORDS[lang][entry.type]} ·`, code: entry.action },
     entry.address == null
       ? null

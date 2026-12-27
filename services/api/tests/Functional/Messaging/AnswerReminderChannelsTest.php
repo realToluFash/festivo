@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Messaging;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Guest\Reminder\AnswerReminder;
 use App\Domain\Guest\Reminder\AnswerReminders;
+use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\NotificationWorker;
@@ -20,6 +21,7 @@ use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\MailProviderReport;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\WhatsAppConsentHow;
 use App\Tests\ApiTestCase;
@@ -129,6 +131,20 @@ final class AnswerReminderChannelsTest extends ApiTestCase
             $chidi => [['sms', 'failed', 'opted_out'], ['email', 'sent', null]],
             $dayo => [['sms', 'failed', 'opted_out'], ['email', 'failed', 'no_address']],
         ], $this->deliveries());
+    }
+
+    #[Test]
+    public function anAnswerReminderSkipsTheStoppedEmailAndStillSendsTheInvitationChannelText(): void
+    {
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001');
+        $this->invite([$ada], ['email', 'sms']);
+        self::service(EmailSuppressions::class)->suppress('ada@example.test', MailProviderReport::Complained);
+
+        $this->remindAt(self::FIRST_DAY);
+
+        self::assertSame([], $this->emailed());
+        self::assertSame(['+447700900001'], $this->texted());
+        self::assertSame([$ada => [['email', 'failed', 'complained'], ['sms', 'sent', null]]], $this->deliveries());
     }
 
     #[Test]
@@ -340,10 +356,10 @@ final class AnswerReminderChannelsTest extends ApiTestCase
         self::assertSame(['ada@example.test', 'bisi@example.test'], $this->emailed());
         self::assertSame(['+447700900001'], $this->texted());
         $row = self::rows($this->as('GET', '/api/events/' . $this->eventId . '/messages')['automatic'] ?? null)[0] ?? self::fail('no send');
-        self::assertSame([['email', 'sms'], 2, 2], [$row['channels'], $row['reached'], $row['deliveries']]);
+        self::assertSame([['email', 'sms'], 0, 2], [$row['channels'], $row['reached'], $row['deliveries']]);
         $send = $this->send('2026-12-05');
         self::assertSame(['email', 'sms'], $send['channels'] ?? null);
-        self::assertSame(2, $send['reached'] ?? null);
+        self::assertSame(0, $send['reached'] ?? null);
         self::assertSame(1, self::connection()->fetchOne('SELECT COUNT(DISTINCT source_id) FROM notification_deliveries WHERE type = :type AND recipient_id = :guest', ['type' => AnswerReminder::NAME, 'guest' => $ada]));
     }
 
@@ -498,6 +514,7 @@ final class AnswerReminderChannelsTest extends ApiTestCase
         self::em()->clear();
         $this->as('POST', '/api/events/' . $id . '/make-live');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::connection()->executeStatement('UPDATE events SET answer_reminder_texts = true WHERE id = :id', ['id' => $id]);
 
         return $id;
     }

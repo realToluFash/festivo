@@ -1,6 +1,7 @@
 import { DemoBell } from './DemoBell.tsx';
 import { formattingLocale } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import {
@@ -21,6 +22,8 @@ import {
   TitleRow,
 } from '../components/SettingsParts.tsx';
 import { focusWhenFree } from '../layers.ts';
+import { dataControlPath } from './dataControl.ts';
+import { EXPORT_WORDS } from './exportData.ts';
 import {
   DATA_WORDS as W,
   type DataPage,
@@ -41,10 +44,14 @@ import {
   heldBack,
   heldLine,
   isBlank,
+  isFixed,
+  keptOnLeaving,
   nextRunLine,
   questionOf,
   reasonFault,
   released,
+  runGuidance,
+  runLines,
   turnedOff,
   withPeriod,
 } from './dataSettings.ts';
@@ -102,10 +109,13 @@ export function DataSettings({
       </Page>
     );
 
-  const locked = page.plan !== 'enterprise';
-  const kept = locked && page.leftEnterpriseAt != null;
+  const fixed = isFixed(page);
+  const enterprise = page.plan === 'enterprise';
+  const locked = !enterprise && !fixed;
+  const kept = keptOnLeaving(page);
   const card = cardOf(page, viewer, zone, locale);
-  const changes = viewer.owns && !locked;
+  const changes = viewer.owns && enterprise;
+  const guidance = runGuidance(page.run);
   const toSaid = () =>
     focusWhenFree(() => document.querySelector<HTMLElement>('.desk-main .desk-said-lines'));
   const backToPeriod = () => focusWhenFree(() => period.current);
@@ -152,7 +162,8 @@ export function DataSettings({
         </Head>
         <p className="desk-foot">{W.counted}</p>
         {kept && <p className="desk-foot">{W.keptFoot}</p>}
-        {!changes && !locked && <p className="desk-foot">{W.ownerOnly}</p>}
+        {!changes && enterprise && <p className="desk-foot">{W.ownerOnly}</p>}
+        {fixed && <p className="desk-foot">{W.fixedFoot}</p>}
       </section>
       {!locked && page.runAt != null && (
         <section className="desk-block">
@@ -161,12 +172,31 @@ export function DataSettings({
             run={page.run}
             zone={zone}
             locale={locale}
-            onHold={(event) => {
-              setRefused(null);
-              setHolding(event);
-            }}
+            onHold={
+              fixed
+                ? null
+                : (event) => {
+                    setRefused(null);
+                    setHolding(event);
+                  }
+            }
           />
-          {page.run.length > 0 && <p className="desk-foot">{W.holdFoot}</p>}
+          {page.run.length > 0 && !fixed && <p className="desk-foot">{W.holdFoot}</p>}
+          {fixed && guidance.guests && <p className="desk-foot">{W.exportFirst}</p>}
+          {fixed && (guidance.staffing || guidance.service) && (
+            <p className="desk-foot">{guidance.service ? W.staffServiceGone : W.staffGone}</p>
+          )}
+          {fixed && guidance.staffing && (
+            <>
+              <p className="desk-foot">{viewer.owns ? W.staffOwner : W.staffAdmin}</p>
+              {viewer.owns && (
+                <Link className="desk-text" to={dataControlPath('export', viewer)}>
+                  {EXPORT_WORDS.title}
+                  <Glyph name="chevron" size={16} weight={2.4} />
+                </Link>
+              )}
+            </>
+          )}
         </section>
       )}
       {(!locked || kept) && page.held.length > 0 && (
@@ -351,7 +381,8 @@ function NextRun({
   run: readonly PastEvent[];
   zone: ReaderZone;
   locale: string;
-  onHold: (event: PastEvent) => void;
+  /** Null off Enterprise: nobody can hold an event back there. */
+  onHold: ((event: PastEvent) => void) | null;
 }) {
   if (run.length === 0)
     return (
@@ -365,16 +396,28 @@ function NextRun({
   return (
     <ul className="desk-rows">
       {run.map((event) => (
-        <li key={event.id} className="desk-row">
-          <RowWords title={event.name} lines={[endedWords(event, zone, locale)]} />
-          <button
-            type="button"
-            className="desk-text"
-            aria-label={`${W.holdBack} ${event.name}`}
-            onClick={() => onHold(event)}
-          >
-            {W.holdBack}
-          </button>
+        <li key={event.id} className="desk-row data-run">
+          <RowWords title={event.name} lines={runLines(event, zone, locale)} />
+          {event.service === 'ready' && (
+            <Link
+              className="desk-text"
+              aria-label={`${W.serviceReport}, ${event.name}`}
+              to="/demo/how-service-went"
+            >
+              {W.serviceReport}
+              <Glyph name="chevron" size={16} weight={2.4} />
+            </Link>
+          )}
+          {onHold != null && (
+            <button
+              type="button"
+              className="desk-text"
+              aria-label={`${W.holdBack} ${event.name}`}
+              onClick={() => onHold(event)}
+            >
+              {W.holdBack}
+            </button>
+          )}
         </li>
       ))}
     </ul>

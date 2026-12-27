@@ -14,7 +14,7 @@ import {
   phoneAwaitingCode,
   primaryEmailAddress,
 } from './client.ts';
-import { asGuestList } from './guests.ts';
+import { asGuestList, guestMatchFields } from './guests.ts';
 import { ApiError, ApiUnreachableError } from './problem.ts';
 
 function problem(status: number, code: string, extra: Record<string, unknown> = {}): Response {
@@ -66,6 +66,62 @@ describe("an event's version (sc-28121)", () => {
     expect(eventVersion('"12-gzip"')).toBe(12);
     expect(() => eventVersion('W/"12"')).toThrow(/not a version/);
     expect(() => eventVersion('"abc"')).toThrow(/not a version/);
+  });
+});
+
+describe('people per event room', () => {
+  const raised = {
+    planAllowed: 100,
+    endsAt: '2026-12-19T00:00:00+00:00',
+    until: 'Friday 18 Dec at 23:59 GMT',
+  };
+
+  test.each([
+    [raised, raised],
+    [undefined, null],
+    [{ ...raised, until: undefined }, null],
+  ])('reads the support raise when the response includes all of it', async (member, expected) => {
+    const client = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      fetch: async () => Response.json({ plan: 'free', allowed: 150, people: 149, raised: member }),
+    });
+
+    await expect(client.guestRoom('event-1')).resolves.toMatchObject({
+      plan: 'free',
+      allowed: 150,
+      people: 149,
+      raised: expected,
+    });
+  });
+});
+
+describe('guest add contact warnings', () => {
+  test('keeps recognised fields once in form order', () => {
+    expect(guestMatchFields(['mobile', 'email', 'guestId', 'fullName', 'mobile', 0])).toEqual([
+      'fullName',
+      'email',
+      'mobile',
+    ]);
+    expect(guestMatchFields('email')).toEqual([]);
+    expect(guestMatchFields({ email: true })).toEqual([]);
+  });
+
+  test('sends the add key in the header and reads the contact warning', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      problem(409, 'guest_already_listed', { matchedFields: ['email'] }),
+    );
+    const client = new ApiClient({ baseUrl: () => 'http://api.test', fetch });
+    const input = { fullName: 'Bisi', email: 'bisi@example.com', checkContactMatches: true };
+
+    await expect(client.addGuest('event-1', input, 'first-add')).rejects.toMatchObject({
+      code: 'guest_already_listed',
+      problem: { matchedFields: ['email'] },
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    const [url, options] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe('http://api.test/api/events/event-1/guests');
+    expect(new Headers(options?.headers).get('Idempotency-Key')).toBe('first-add');
+    expect(options?.body).toBe(JSON.stringify(input));
   });
 });
 
@@ -721,6 +777,63 @@ describe('a browser never holds the refresh token', () => {
 
     expect(body).toEqual({ refreshTokenIn: 'cookie' });
     expect(credentials).toBe('include');
+  });
+
+  describe('a renewal is named until it is answered', () => {
+    const named = (answer: () => Response | Promise<Response>) => {
+      const renewalKeys = { current: vi.fn(() => 'renewal-1'), answered: vi.fn() };
+      const onSignedOut = vi.fn();
+      const bodies: unknown[] = [];
+      const client = new ApiClient({
+        baseUrl: () => 'http://api.test',
+        tokens: store('expired', null),
+        refreshTokenIn: 'cookie',
+        renewalKeys,
+        onSignedOut,
+        fetch: async (input, init) => {
+          if (!String(input).includes('/auth/refresh')) return problem(401, 'unauthenticated');
+          bodies.push(JSON.parse(String(init?.body)));
+          return answer();
+        },
+      });
+
+      return { client, renewalKeys, onSignedOut, bodies };
+    };
+
+    test.each([
+      ['fresh tokens', () => issued({ refreshToken: undefined })],
+      ['a refusal', () => problem(401, 'invalid_refresh_token')],
+    ])('%s settle it', async (_name, answer) => {
+      const { client, renewalKeys, bodies } = named(answer);
+
+      await client.get('/api/auth/me').catch(() => undefined);
+
+      expect(bodies[0]).toEqual({ refreshTokenIn: 'cookie', renewal: 'renewal-1' });
+      expect(renewalKeys.answered).toHaveBeenCalledWith('renewal-1');
+    });
+
+    test.each([
+      ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+      ['a server error', () => new Response('', { status: 502 })],
+    ])('%s keeps it for the next try', async (_name, answer) => {
+      const { client, renewalKeys, onSignedOut } = named(answer);
+
+      await expect(client.get('/api/auth/me')).rejects.toBeInstanceOf(ApiUnreachableError);
+
+      expect(renewalKeys.answered).not.toHaveBeenCalled();
+      expect(onSignedOut).not.toHaveBeenCalled();
+    });
+
+    test('an answer cut off partway does not sign out', async () => {
+      const cut = new ReadableStream({
+        start: (controller) => controller.error(new TypeError('network error')),
+      });
+      const { client, onSignedOut } = named(() => new Response(cut, { status: 200 }));
+
+      await expect(client.get('/api/auth/me')).rejects.toBeInstanceOf(ApiUnreachableError);
+
+      expect(onSignedOut).not.toHaveBeenCalled();
+    });
   });
 
   test('a response with no refresh token is the expected one, not a failure', async () => {
@@ -1383,6 +1496,29 @@ describe('a browser never holds the refresh token', () => {
     expect(gates).toEqual(['profile_incomplete']);
   });
 
+  test('a sign-in to an account being deleted names the day it is gone by, and still rejects', async () => {
+    const told: (string | null)[] = [];
+
+    const client = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      tokens: store(null, null),
+      onBeingDeleted: (by) => told.push(by),
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            type: 'https://soirely.com/errors/account_being_deleted',
+            title: 'This account is being deleted.',
+            status: 403,
+            by: '2027-02-16',
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+    });
+
+    await expect(client.signIn('folake@ire.events', 'right')).rejects.toThrow(ApiError);
+    expect(told).toEqual(['2027-02-16']);
+  });
+
   test('an ordinary refusal is not taken for a gate', async () => {
     const gates: string[] = [];
 
@@ -1805,10 +1941,16 @@ describe('the bell (sc-3980)', () => {
     const { client, sent } = answering({
       items: [item, { id: 'n2', category: 'event_changes', createdAt: 'y' }],
       unreadCount: 1,
+      unreadVersion: 7,
       next: 'n1',
     });
 
-    expect(await client.notifications('n0')).toEqual({ items: [item], unreadCount: 1, next: 'n1' });
+    expect(await client.notifications('n0')).toEqual({
+      items: [item],
+      unreadCount: 1,
+      unreadVersion: 7,
+      next: 'n1',
+    });
     expect(sent[0]?.url).toBe('http://api.test/api/notifications?after=n0');
   });
 
@@ -1819,15 +1961,18 @@ describe('the bell (sc-3980)', () => {
     expect(await client.notifications()).toEqual({
       items: [news, item],
       unreadCount: 2,
+      unreadVersion: 0,
       next: null,
     });
-    expect(asNotificationArrival({ ...news, unreadCount: 3 })).toEqual({
+    expect(asNotificationArrival({ ...news, unreadCount: 3, unreadVersion: 8 })).toEqual({
       item: news,
       unreadCount: 3,
+      unreadVersion: 8,
     });
-    expect(asNotificationRead({ updated: news, unreadCount: 1 })).toEqual({
+    expect(asNotificationRead({ updated: news, unreadCount: 1, unreadVersion: 9 })).toEqual({
       id: 'n2',
       unreadCount: 1,
+      unreadVersion: 9,
       updated: news,
     });
   });
@@ -3086,6 +3231,7 @@ describe('events (sc-1486)', () => {
     phase: 'draft',
     concludedAt: null,
     deleteRefusedBecause: null,
+    guestsCanWrite: true,
     createdAt: '2026-10-21T09:00:00+00:00',
     permissions: ['events.read', 'events.manage'],
     roleOnEvent: null,
@@ -3420,9 +3566,6 @@ describe('events (sc-1486)', () => {
       ).api.events('org_1'),
     ).rejects.toThrow(/events controller/);
     await expect(
-      client(() => json({ event: { ...EVENT, timeZone: undefined } })).api.event('e1'),
-    ).rejects.toThrow(/events controller/);
-    await expect(
       client(() => json({ event: { ...EVENT, dayCount: 0 } })).api.event('e1'),
     ).rejects.toThrow(/events controller/);
     await expect(
@@ -3432,6 +3575,14 @@ describe('events (sc-1486)', () => {
       client(() => json({ event: { ...EVENT, type: undefined } })).api.event('e1'),
     ).rejects.toThrow(/events controller/);
   });
+
+  test.each(['Invalid/Zone', null, undefined])(
+    'uses UTC for an event time zone of %s (sc-186366)',
+    async (timeZone) => {
+      const read = await client(() => json({ event: { ...EVENT, timeZone } })).api.event('e1');
+      expect(read.timeZone).toBe('UTC');
+    },
+  );
 
   test("a Member's role on the event comes with it, and a role the client does not know is refused (sc-59617)", async () => {
     const member = { ...EVENT, permissions: ['events.read'], roleOnEvent: 'can_check_in' };
@@ -3458,12 +3609,36 @@ describe('events (sc-1486)', () => {
       },
     });
 
-    expect(await api.taggedEvent(EVENT.id)).toEqual({ event: EVENT, tag: '"2"' });
+    expect(await api.taggedEvent(EVENT.id)).toEqual({
+      event: EVENT,
+      tag: '"2"',
+      fromEnquiry: null,
+    });
     expect(await api.updateEvent(EVENT.id, { name: 'Renamed' }, '"2"')).toEqual({
       event: EVENT,
       tag: '"2"',
+      fromEnquiry: null,
     });
     expect(headers).toEqual([null, '"2"']);
+  });
+
+  test('a tagged event carries the enquiry it was made from, and anything else reads as none (sc-31232)', async () => {
+    const tagged = (fromEnquiry: unknown) =>
+      new ApiClient({
+        baseUrl: () => 'http://api.test',
+        fetch: async () =>
+          new Response(JSON.stringify({ event: EVENT, fromEnquiry }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json', ETag: '"2"' },
+          }),
+      }).taggedEvent(EVENT.id);
+
+    expect((await tagged({ id: 'q1', clientName: 'Ada' })).fromEnquiry).toEqual({
+      id: 'q1',
+      clientName: 'Ada',
+    });
+    expect((await tagged({ id: 'q1' })).fromEnquiry).toEqual({ id: 'q1', clientName: null });
+    expect((await tagged({ clientName: 'Ada' })).fromEnquiry).toBeNull();
   });
 
   test('making it live posts nothing and answers the live event with its tag', async () => {
@@ -3484,7 +3659,7 @@ describe('events (sc-1486)', () => {
       },
     });
 
-    expect(await api.makeLive(EVENT.id)).toEqual({ event: live, tag: '"3"' });
+    expect(await api.makeLive(EVENT.id)).toEqual({ event: live, tag: '"3"', fromEnquiry: null });
     expect(sent).toEqual([{ line: `POST /api/events/${EVENT.id}/make-live`, body: null }]);
   });
 
@@ -3511,7 +3686,7 @@ describe('events (sc-1486)', () => {
       },
     });
 
-    expect(await api.endEvent(EVENT.id)).toEqual({ event: ended, tag: '"4"' });
+    expect(await api.endEvent(EVENT.id)).toEqual({ event: ended, tag: '"4"', fromEnquiry: null });
     expect(sent).toEqual([{ line: `POST /api/events/${EVENT.id}/end`, body: null }]);
   });
 
@@ -3542,6 +3717,7 @@ describe('events (sc-1486)', () => {
     expect(await api.endEvent(EVENT.id, 'Thank you for coming.')).toEqual({
       event: thanked,
       tag: '"5"',
+      fromEnquiry: null,
     });
     await api.endEvent(EVENT.id, '   ');
     await api.setThankYou(EVENT.id, '');
@@ -3609,12 +3785,79 @@ describe('events (sc-1486)', () => {
       goes: 'later',
       at: '2026-11-15T09:00:00Z',
     });
-    await api.sendGuestMessageNow('e1', 'm1');
+    await api.sendGuestMessageNow('e1', 'm1', [], 'sealed');
 
     expect(bodies.map((body) => (body as { pressedAt?: string }).pressedAt)).toEqual([
       '2026-11-14T15:00:00.000Z',
       undefined,
       '2026-11-14T15:00:00.000Z',
+    ]);
+    expect(bodies[2]).toMatchObject({ rates: 'sealed' });
+  });
+
+  test('gives final numbers with the press’s key, and asks by it what a lost answer came to (sc-209019)', async () => {
+    const asked: unknown[] = [];
+    let state: Record<string, unknown> = { state: 'saved', copyId: 'c1' };
+    const api = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      fetch: async (url, init) => {
+        const { pathname } = new URL(String(url));
+        asked.push([init?.method, pathname, new Headers(init?.headers).get('Idempotency-Key')]);
+
+        return pathname.endsWith('/attempts')
+          ? new Response(
+              JSON.stringify({
+                ...state,
+                finalNumbers: { due: '2026-12-28', copies: [], changes: null },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            )
+          : new Response(new Uint8Array([37, 80, 68, 70]), {
+              status: 200,
+              headers: { 'Content-Type': 'application/pdf' },
+            });
+      },
+    });
+
+    await api.giveFinalNumbers('e1', 'k1');
+    await api.giveFinalNumbers('e1');
+    await expect(api.kitchenCopyAttempt('e1', 'k1')).resolves.toMatchObject({
+      state: 'saved',
+      copyId: 'c1',
+      finalNumbers: { due: '2026-12-28' },
+    });
+    state = { state: 'notSaved', copyId: null };
+    await expect(api.kitchenCopyAttempt('e1', 'k1')).resolves.toMatchObject({ state: 'notSaved' });
+    state = { state: 'unheard of' };
+    await expect(api.kitchenCopyAttempt('e1', 'k1')).rejects.toThrow('a kitchen copy attempt');
+    expect(asked.slice(0, 3)).toEqual([
+      ['POST', '/api/events/e1/menu/kitchen-sheet/copies', 'k1'],
+      ['POST', '/api/events/e1/menu/kitchen-sheet/copies', null],
+      ['POST', '/api/events/e1/menu/kitchen-sheet/copies/attempts', null],
+    ]);
+  });
+
+  test('asks what became of a send by the key and press it went with (sc-203546)', async () => {
+    const asked: unknown[] = [];
+    const api = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      fetch: async (url, init) => {
+        asked.push(init?.method, new URL(String(url)).pathname, JSON.parse(String(init?.body)));
+
+        return new Response(JSON.stringify({ state: 'unknown' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+
+    await expect(api.guestMessageAttempt('e1', 'k1', '2026-12-24T09:00:00.000Z')).resolves.toEqual({
+      state: 'unknown',
+    });
+    expect(asked).toEqual([
+      'POST',
+      '/api/events/e1/messages/attempts',
+      { key: 'k1', pressedAt: '2026-12-24T09:00:00.000Z' },
     ]);
   });
 
@@ -3641,7 +3884,7 @@ describe('events (sc-1486)', () => {
       },
     });
 
-    expect(await api[method](EVENT.id)).toEqual({ event: moved, tag: '"5"' });
+    expect(await api[method](EVENT.id)).toEqual({ event: moved, tag: '"5"', fromEnquiry: null });
     expect(sent).toEqual([`POST /api/events/${EVENT.id}/${path}`]);
   });
 
@@ -3935,17 +4178,20 @@ describe("an event's venue (sc-3589)", () => {
 
 describe("a read on the bell's topic (sc-3980)", () => {
   test('is one item, or every item, with the count left', () => {
-    expect(asNotificationRead({ readId: 'n1', unreadCount: 2 })).toEqual({
+    expect(asNotificationRead({ readId: 'n1', unreadCount: 2, unreadVersion: 4 })).toEqual({
       id: 'n1',
       unreadCount: 2,
+      unreadVersion: 4,
     });
-    expect(asNotificationRead({ readAll: true, unreadCount: 0 })).toEqual({
+    expect(asNotificationRead({ readAll: true, unreadCount: 0, unreadVersion: 5 })).toEqual({
       id: null,
       unreadCount: 0,
+      unreadVersion: 5,
     });
-    expect(asNotificationRead({ removedId: 'n2', unreadCount: 1 })).toEqual({
+    expect(asNotificationRead({ removedId: 'n2', unreadCount: 1, unreadVersion: 6 })).toEqual({
       id: 'n2',
       unreadCount: 1,
+      unreadVersion: 6,
       removed: true,
     });
   });
@@ -3965,9 +4211,10 @@ describe("a read on the bell's topic (sc-3980)", () => {
       createdAt: '2026-11-02T10:00:00+00:00',
     };
 
-    expect(asNotificationRead({ updated: stored, unreadCount: 1 })).toEqual({
+    expect(asNotificationRead({ updated: stored, unreadCount: 1, unreadVersion: 3 })).toEqual({
       id: 'n3',
       unreadCount: 1,
+      unreadVersion: 3,
       updated: stored,
     });
     expect(asNotificationItem({ updated: stored, unreadCount: 1 })).toBeNull();
@@ -3989,18 +4236,47 @@ describe('a published arrival (sc-21785)', () => {
     read: false,
     createdAt: '2026-11-02T10:05:00+00:00',
     unreadCount: 92,
+    unreadVersion: 40,
   };
 
-  test("carries the server's count with the item", () => {
+  test("carries the server's count with the item, and the order it was worked out in (sc-21805)", () => {
     expect(asNotificationArrival(published)).toMatchObject({
       item: { id: 'n1', title: 'Ada Obi changed the event' },
       unreadCount: 92,
+      unreadVersion: 40,
     });
     expect(asNotificationRead(published)).toBeNull();
   });
 
   test('is nothing without a count', () => {
     expect(asNotificationArrival({ ...published, unreadCount: undefined })).toBeNull();
+  });
+});
+
+describe('termsInForce', () => {
+  function answering(response: Response): ApiClient {
+    return new ApiClient({ baseUrl: () => 'http://api.test', fetch: async () => response });
+  }
+
+  test('gives the effective date, or null while the Terms are not published', async () => {
+    await expect(
+      answering(Response.json({ effectiveOn: '2027-01-15' })).termsInForce(),
+    ).resolves.toEqual({ effectiveOn: '2027-01-15' });
+    await expect(answering(Response.json({ effectiveOn: null })).termsInForce()).resolves.toEqual({
+      effectiveOn: null,
+    });
+  });
+
+  test('throws on a shape it does not know', async () => {
+    await expect(
+      answering(Response.json({ effectiveOn: 20270115 })).termsInForce(),
+    ).rejects.toThrow('/api/terms');
+  });
+
+  test('throws on a failed answer', async () => {
+    await expect(answering(problem(500, 'internal_error')).termsInForce()).rejects.toBeInstanceOf(
+      ApiError,
+    );
   });
 });
 
@@ -4425,12 +4701,17 @@ describe('door codes (sc-72)', () => {
       json({ handle: 'h1', cooldownSeconds: 60 }),
       store(null, null),
       sent,
-    ).sendDoorCodeSignIn('K7P2QX9M', 'João Pereira', 'PT', '912 344 512');
+    ).sendDoorCodeSignIn('K7P2QX9M', 'João Pereira', 'PT', '912 344 512', true);
 
     expect(answer).toEqual({ handle: 'h1', cooldownSeconds: 60 });
     expect(sent[0]).toEqual({
       path: 'POST /api/door-codes/K7P2QX9M/sign-in/send',
-      body: { name: 'João Pereira', countryCode: 'PT', number: '912 344 512' },
+      body: {
+        name: 'João Pereira',
+        countryCode: 'PT',
+        number: '912 344 512',
+        adultConfirmed: true,
+      },
       auth: null,
     });
   });
@@ -4532,5 +4813,87 @@ describe('door codes (sc-72)', () => {
 
     expect(people.people[0]?.doorCode).toBe('K7P2QX9M');
     expect(people.people[0]?.joinedAt).toBe('2026-11-14T13:31:00+00:00');
+  });
+});
+
+describe('a phone code no text can follow (sc-201615)', () => {
+  function answering(body: unknown, sent: unknown[] = []) {
+    return new ApiClient({
+      baseUrl: () => 'http://api.test',
+      fetch: async (_input, init) => {
+        sent.push(typeof init?.body === 'string' ? JSON.parse(init.body) : null);
+
+        return json(body);
+      },
+    });
+  }
+
+  test('reads whether a text may go and whether WhatsApp failed', async () => {
+    const closed = { route: 'whatsapp', textAvailable: false, whatsAppFailed: true };
+
+    await expect(answering(closed).phoneOpening()).resolves.toMatchObject(closed);
+    await expect(answering({ route: 'whatsapp' }).phoneOpening()).resolves.toMatchObject({
+      textAvailable: true,
+      whatsAppFailed: false,
+    });
+  });
+
+  test('names the number a new one replaces, and only then', async () => {
+    const sent: unknown[] = [];
+    const client = answering(
+      { id: 'p3', number: '+14165550134', countryCode: 'CA', verified: false, primary: false },
+      sent,
+    );
+    await client.addPhoneNumber('CA', '416 555 0134', 'p2');
+    await client.addPhoneNumber('CA', '416 555 0134');
+
+    expect(sent).toEqual([
+      { countryCode: 'CA', number: '416 555 0134', replaces: 'p2' },
+      { countryCode: 'CA', number: '416 555 0134' },
+    ]);
+  });
+});
+
+describe('a crew list onto the roster (sc-209812)', () => {
+  function client(answer: unknown, status = 201) {
+    const sent: { url: string; body: unknown; key: string | null }[] = [];
+    const api = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      tokens: store('live', null),
+      fetch: async (url, init) => {
+        sent.push({
+          url: String(url),
+          body: JSON.parse(String(init?.body)),
+          key: new Headers(init?.headers).get('Idempotency-Key'),
+        });
+        return new Response(JSON.stringify(answer), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+
+    return { api, sent };
+  }
+
+  test('sends everyone with the press’s key, and answers how many were added', async () => {
+    const { api, sent } = client({ added: 2 });
+    const people = [{ fullName: 'Ada Obi' }, { fullName: 'Ben Carter', sharedWith: ['s1'] }];
+
+    expect(await api.addStaffBatch('e1', people, 'press-1')).toBe(2);
+    expect(sent).toEqual([
+      { url: 'http://api.test/api/events/e1/staff/batch', body: { people }, key: 'press-1' },
+    ]);
+  });
+
+  test('answers a member’s name for each contact, and null for anything else', async () => {
+    const people = [
+      { mobile: '+2348031110042', email: null },
+      { mobile: null, email: 'ada@ire.events' },
+      { mobile: null, email: 'ben@ire.events' },
+    ];
+    const { api } = client({ members: ['Amara Obi', null] }, 200);
+
+    expect(await api.staffMemberMatches('e1', people)).toEqual(['Amara Obi', null, null]);
   });
 });

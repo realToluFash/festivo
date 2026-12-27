@@ -10,6 +10,9 @@ use App\Domain\Budget\CeilingTotals;
 use App\Domain\Budget\Model\CeilingCrossing;
 use App\Domain\Budget\Model\LineCost;
 use App\Domain\Budget\Model\LineMove;
+use App\Domain\Budget\Model\MenuCost;
+use App\Domain\Budget\Model\MenuCostRow;
+use App\Domain\Budget\Model\MenuCourseCost;
 use App\Domain\Budget\Model\Quantity;
 use App\Domain\Budget\Model\QuantityFacts;
 use App\Domain\Budget\Model\WhatIfChanges;
@@ -29,21 +32,25 @@ use Psl\Dict;
 use Psl\Vec;
 
 /**
- * @phpstan-type Line array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string}
- * @phpstan-type CostedLine array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string, cost: array{confirmed: string, potential: string}}
+ * @phpstan-type Line array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string, erased: bool}
+ * @phpstan-type CostedLine array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string, erased: bool, cost: array{confirmed: string, potential: string}|null}
  * @phpstan-type PerHead array{amount: ?string, heads: int}
  * @phpstan-type Counted array{count: int, source: string, reason: ?string}
- * @phpstan-type Held array{amount: string, state: string, confirmed: string, potential: string}
- * @phpstan-type CategoryHeld array{category: string, amount: string, state: string, confirmed: string, potential: string}
+ * @phpstan-type Held array{amount: string, state: string, confirmed: ?string, potential: ?string}
+ * @phpstan-type CategoryHeld array{category: string, amount: string, state: string, confirmed: ?string, potential: ?string}
  * @phpstan-type Ceiling array{whole: ?Held, categories: list<CategoryHeld>}
- * @phpstan-type Range array{currency: string, confirmed: string, potential: string, perHead: array{confirmed: PerHead, potential: PerHead}, notPriced: int, staff: StaffHeadline, quantities: array<string, Counted>, lines: list<CostedLine>, ceiling: Ceiling}
+ * @phpstan-type MenuRow array{id: string, kind: string, name: string, dish: ?string, dishId: string, guests: ?int, cost: ?string, subtotal: ?string}
+ * @phpstan-type AtAverageRow array{guests: int, subtotal: ?string}
+ * @phpstan-type MenuCourse array{id: string, name: string, average: ?string, missing: list<string>, noneForEveryone: bool, rows: list<MenuRow>, kitchen: AtAverageRow, skipped: int, notChosen: AtAverageRow, needsHost: AtAverageRow, menuChanged: AtAverageRow, notNamed: AtAverageRow, subtotal: string}
+ * @phpstan-type Menu array{hasMenu: bool, confirmed: string, potential: string, answered: int, room: int, courses: list<MenuCourse>, atAverage: array{notChosen: int, needsHost: int, menuChanged: int, notNamed: int}, notCounted: array{dishes: list<array{id: string, name: string, dishId: string, guests: int}>, courses: list<array{id: string, name: string, guests: int, noneForEveryone: bool}>, waiting: int}}
+ * @phpstan-type Range array{currency: string, staffingErased: bool, staffPayExcluded: bool, confirmed: ?string, potential: ?string, perHead: array{confirmed: PerHead, potential: PerHead}, notPriced: int, staff: ?StaffHeadline, quantities: array<string, Counted>, lines: list<CostedLine>, ceiling: Ceiling, menu: Menu}
  *
  * @phpstan-import-type Headline from StaffRatesSerialiser as StaffHeadline
  *
  * @phpstan-type Moved array{from: string, to: string, delta: string}
  * @phpstan-type MovedLine array{id: string, label: string, category: string, basis: string, quantity: array{confirmed: array{from: int, to: int}, potential: array{from: int, to: int}, reason: ?string}, known: bool, cost: array{confirmed: Moved, potential: Moved}|null}
  * @phpstan-type Crossing array{category: ?string, figure: string, total: string, ceiling: string}
- * @phpstan-type WhatIf array{currency: string, confirmed: Moved, potential: Moved, fullCostKnown: bool, lines: list<MovedLine>, ceiling: ?Crossing}
+ * @phpstan-type WhatIf array{currency: string, staffPayExcluded: bool, confirmed: Moved, potential: Moved, fullCostKnown: bool, lines: list<MovedLine>, ceiling: ?Crossing}
  */
 final readonly class BudgetSerialiser
 {
@@ -68,7 +75,7 @@ final readonly class BudgetSerialiser
     }
 
     /**
-     * The range and cost per head (sc-84), worked out on every read because an RSVP moves them, with what each basis counts today so Add a cost asks for no number (sc-85), and Staff rates' headline, which the staff-time line costs (sc-101).
+     * The range and cost per head (sc-84), worked out on every read because an RSVP moves them, with what each basis counts today so Add a cost asks for no number (sc-85), and Staff rates' headline, which the staff-time line costs (sc-101). Once staff pay was erased (sc-206777) its line has no cost, and every figure over it leaves it out, or is null when nothing else is in it.
      *
      * @return Range
      */
@@ -82,20 +89,82 @@ final readonly class BudgetSerialiser
 
         return [
             'currency' => $currency,
-            'confirmed' => Money::written($range->confirmedMinor, $currency),
-            'potential' => Money::written($range->potentialMinor, $currency),
+            'staffingErased' => $event->isStaffingErased(),
+            'staffPayExcluded' => $range->excludesStaffPay(),
+            'confirmed' => $range->counts() ? Money::written($range->confirmedMinor, $currency) : null,
+            'potential' => $range->counts() ? Money::written($range->potentialMinor, $currency) : null,
             'perHead' => [
                 'confirmed' => ['amount' => $money($range->confirmedPerHead()), 'heads' => $range->confirmedHeads],
                 'potential' => ['amount' => $money($range->potentialPerHead()), 'heads' => $range->potentialHeads],
             ],
             'notPriced' => $range->notPriced,
-            'staff' => $this->staffRatesSerialiser->headline($event, $staff),
+            'staff' => $event->isStaffingErased() ? null : $this->staffRatesSerialiser->headline($event, $staff),
             'quantities' => Dict\from_entries(Vec\map(CostBasis::cases(), static fn (CostBasis $basis): array => [$basis->value, self::counted(QuantityResolver::resolve($basis, $facts))])),
             'lines' => Vec\map($range->lines, static fn (LineCost $cost): array => [
                 ...self::line($cost->line, $facts),
-                'cost' => ['confirmed' => Money::written($cost->confirmedMinor, $currency), 'potential' => Money::written($cost->potentialMinor, $currency)],
+                'cost' => $cost->erased ? null : ['confirmed' => Money::written($cost->confirmedMinor, $currency), 'potential' => Money::written($cost->potentialMinor, $currency)],
             ]),
             'ceiling' => $this->ceiling($range, $this->budgetCeilingRepository->findOnEvent($event), $currency),
+            'menu' => self::menu($facts->menu ?? MenuCost::none(), $facts->ifAllCome - $facts->accepted, $currency),
+        ];
+    }
+
+    /**
+     * What a From the menu line costs and would cost (sc-163895), whether or not the budget has one, so Add a cost can show its figure: counts only, never a guest's name, for budget.read.
+     *
+     * @return Menu
+     */
+    private static function menu(MenuCost $menu, int $extraHeads, string $currency): array
+    {
+        $money = static fn (?int $minor): ?string => null === $minor ? null : Money::written($minor, $currency);
+        $atAverage = static fn (MenuCourseCost $course, int $guests): array => ['guests' => $guests, 'subtotal' => $money($course->atAverage($guests))];
+
+        return [
+            'hasMenu' => $menu->hasMenu(),
+            'confirmed' => Money::written($menu->confirmedMinor(), $currency),
+            'potential' => Money::written($menu->potentialMinor($extraHeads), $currency),
+            'answered' => $menu->answered,
+            'room' => $menu->room,
+            'courses' => Vec\map($menu->courses, static fn (MenuCourseCost $course): array => [
+                'id' => $course->id,
+                'name' => $course->name,
+                'average' => $money($course->averageMinor()),
+                'missing' => $course->missing,
+                'noneForEveryone' => $course->noneForEveryone,
+                'rows' => Vec\map($course->rows, static fn (MenuCostRow $row): array => [
+                    'id' => $row->id,
+                    'kind' => $row->kind,
+                    'name' => $row->name,
+                    'dish' => $row->dishName,
+                    'dishId' => $row->dishId,
+                    'guests' => $row->guests,
+                    'cost' => $money($row->costMinor),
+                    'subtotal' => $money($row->subtotalMinor()),
+                ]),
+                'kitchen' => $atAverage($course, $course->kitchen),
+                'skipped' => $course->skipped,
+                'notChosen' => $atAverage($course, $course->notChosen),
+                'needsHost' => $atAverage($course, $course->needsHost),
+                'menuChanged' => $atAverage($course, $course->menuChanged),
+                'notNamed' => $atAverage($course, $course->notNamed),
+                'subtotal' => Money::written($course->subtotalMinor(), $currency),
+            ]),
+            'atAverage' => $menu->atAverage,
+            'notCounted' => [
+                'dishes' => Vec\flat_map($menu->courses, static fn (MenuCourseCost $course): array => Vec\map($course->unpricedRows(), static fn (MenuCostRow $row): array => [
+                    'id' => $row->id,
+                    'name' => null === $row->dishName ? $row->name : $row->dishName . ' · ' . $row->name,
+                    'dishId' => $row->dishId,
+                    'guests' => $row->guests ?? 0,
+                ])),
+                'courses' => Vec\map($menu->coursesLeftOut(), static fn (MenuCourseCost $course): array => [
+                    'id' => $course->id,
+                    'name' => $course->name,
+                    'guests' => $course->atAverageGuests(),
+                    'noneForEveryone' => $course->noneForEveryone,
+                ]),
+                'waiting' => $menu->waiting,
+            ],
         ];
     }
 
@@ -109,6 +178,10 @@ final readonly class BudgetSerialiser
     private function ceiling(BudgetRange $range, array $ceilings, string $currency): array
     {
         $held = static function (BudgetCeiling $ceiling) use ($range, $currency): array {
+            if (!CeilingTotals::comparable($range, $ceiling->getCategory())) {
+                return ['amount' => Money::written($ceiling->getAmountMinor(), $currency), 'state' => CeilingState::NotCompared->value, 'confirmed' => null, 'potential' => null];
+            }
+
             [$confirmed, $potential] = CeilingTotals::of($range, $ceiling->getCategory());
 
             return [
@@ -145,6 +218,7 @@ final readonly class BudgetSerialiser
 
         return [
             'currency' => $currency,
+            'staffPayExcluded' => $answer->now->excludesStaffPay(),
             'confirmed' => $moved($answer->now->confirmedMinor, $answer->then->confirmedMinor),
             'potential' => $moved($answer->now->potentialMinor, $answer->then->potentialMinor),
             'fullCostKnown' => $answer->fullyKnown(),
@@ -195,6 +269,7 @@ final readonly class BudgetSerialiser
             'quantity' => $quantity,
             'createdAt' => $line->getCreatedAt()->format(\DATE_ATOM),
             'updatedAt' => $line->getUpdatedAt()->format(\DATE_ATOM),
+            'erased' => CostBasis::PerStaffHour === $line->getBasis() && $facts->staffPayErased,
         ];
     }
 

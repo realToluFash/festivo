@@ -1,6 +1,5 @@
 import {
   ApiError,
-  type GuestCondition,
   type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDetails,
@@ -8,11 +7,10 @@ import {
   type PickableGuest,
 } from '@soirely/api-client';
 import {
+  type Who,
   formatEventClock,
   formatEventDate,
   formatEventMoment,
-  messageSegments,
-  messageWire,
   numberFormat,
 } from '@soirely/domain';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
@@ -20,14 +18,20 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { STOPPED_FOCUS, StoppedSlot } from '../../../components/MessagesStopped.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import {
+  cancelledAtWords,
+  refusalWords as stoppedRefusalWords,
+  useMessagesStop,
+} from '../../../messagesStopped.ts';
 import { offButton } from '../../../offButton.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { useZoneCity } from '../../../zoneCities.ts';
 import { SendCredits, SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
-import { useAudienceMatch } from './MessagesTo.tsx';
+import { InviteGuestListFailure } from './InviteGuestListFailure.tsx';
 import {
   type FieldHandle,
   InsertMenu,
@@ -35,7 +39,12 @@ import {
   MessagePreview,
   MessageWords,
 } from './MessagesWriteItOnce.tsx';
+import type { MessageRead } from './messagesArea.ts';
+import { gate } from './messagesGate.ts';
 import { zoneWords } from './messagesLater.ts';
+import { nobodyToPreview, useToCount } from './useToCount.ts';
+
+import './scheduledEditFooter.css';
 
 /** What a Scheduled message's row needs from its pane: the event's zone, whether the reader may act, and how to say and show a change. */
 export interface Held {
@@ -48,12 +57,17 @@ export interface Held {
   say: (words: string) => void;
   focus: (key: string) => void;
   changed: () => void;
+  /** A read of a message newer than the conversation's, as Send now answers it, so its countdown shows from the answer (sc-134137). */
+  heard: (read: MessageRead) => void;
   /** The Scheduled message open in the box, and the one whose Send now check is showing. */
   editing: Editing | null;
   checking: string | null;
   onEdit: (message: GuestMessageDetails) => void;
   onSendNow: (message: GuestMessageDetails) => void;
   onKeep: () => void;
+  /** The message whose Send now Soirely refused for the stop (sc-156159), and how many presses, so each reads out again. */
+  stopRefused: { id: string; presses: number } | null;
+  onStopRefused: (id: string) => void;
 }
 
 /** Why a save of a Scheduled message was refused: a colleague's save since (412), or what the message became (409). */
@@ -87,6 +101,7 @@ function whenOf(message: GuestMessageDetails, timeZone: string): { date: string;
 /** A message that has not gone (sc-3963): Scheduled and dashed with Edit, Send now and Cancel…, or ended without going, greyed and with nothing to do. */
 export function Unsent({ message, held }: { message: GuestMessageDetails; held: Held }) {
   const { t } = useTranslation();
+  const { organisation, stop } = useMessagesStop();
   const [asking, setAsking] = useState(false);
   const busy = useRef(false);
   const locale = currentLocale();
@@ -134,6 +149,15 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
   const edit = held.editing?.id === message.id ? held.editing : null;
   const editing = edit != null;
   const checking = held.checking === message.id ? message : null;
+  const refusals = held.stopRefused?.id === message.id ? held.stopRefused.presses : 0;
+  const stopSlot = refusals > 0 && stop != null && (
+    <li className="mg-said is-host">
+      <StoppedSlot
+        refusals={refusals}
+        words={stoppedRefusalWords('message', stop.organisation, t)}
+      />
+    </li>
+  );
 
   if (message.state === 'scheduled')
     return (
@@ -221,6 +245,7 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
             <SendNowCheck message={checking} held={held} />
           </li>
         )}
+        {stopSlot}
       </>
     );
 
@@ -238,16 +263,18 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
     );
 
   const cancelled = message.state === 'cancelled';
+  const caught = cancelled && message.reason === 'messages_stopped';
+  const paid = message.channels.includes('sms') || message.channels.includes('whatsapp');
 
   return (
     <>
       <li className="mg-said is-host">
         {bubble('is-greyed')}
-        {!cancelled && (
+        {(!cancelled || caught) && (
           <p className="mg-meta is-end">
             <span className="mg-bit">
               <span className="mg-mark is-notsent" aria-hidden="true" />
-              {t('eventMessages.notSentTooLate')}
+              {caught ? t('messagesStopped.rowStatus') : t('eventMessages.notSentTooLate')}
             </span>
           </p>
         )}
@@ -255,17 +282,29 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
       <li className="mg-system">
         <Glyph name={cancelled ? 'clear' : 'clock'} size={15} weight={2.1} />
         <p>
-          {cancelled
-            ? t('eventMessages.cancelledBy', {
-                name: message.cancelledBy ?? t('eventMessages.soirely'),
-                time: endedAt,
+          {caught
+            ? t('messagesStopped.cancelled', {
+                organisation: stop?.organisation ?? organisation?.name ?? '',
+                time:
+                  message.endedAt == null
+                    ? ''
+                    : cancelledAtWords(message.endedAt, held.timeZone, t),
               })
-            : t('eventMessages.tooLateWhy', { count: message.tooLateAfterHours })}
+            : cancelled
+              ? t('eventMessages.cancelledBy', {
+                  name: message.cancelledBy ?? t('eventMessages.soirely'),
+                  time: endedAt,
+                })
+              : t('eventMessages.tooLateWhy', { count: message.tooLateAfterHours })}
           {message.reason === 'event_finished' && (
             <span className="mg-system-why">{t('eventMessages.finishedWhy')}</span>
           )}
+          {caught && paid && (
+            <span className="mg-system-why">{t('messagesStopped.creditsBack')}</span>
+          )}
         </p>
       </li>
+      {stopSlot}
     </>
   );
 }
@@ -354,7 +393,7 @@ function RefusedSave({ refusal, onReload }: { refusal: SaveRefusal; onReload: ()
 /** A Send to {count} people that did not go: its line under the check's buttons, read out over whatever was being said (sc-134137). */
 export function NotSentLine({ words }: { words: string }) {
   return (
-    <p className="desk-error mg-not-sent" role="alert">
+    <p className="desk-error mg-not-sent" role="alert" tabIndex={-1} data-focus="check-not-sent">
       <Glyph name="alert" size={15} weight={2.2} />
       {words}
     </p>
@@ -372,8 +411,9 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
   useEffect(() => {
     latest.current = held;
   });
-  const { eventId, onKeep, focus, changed } = held;
+  const { eventId, onKeep, focus, changed, heard } = held;
   const waiting = useRef(false);
+  const halt = useMessagesStop();
 
   useEffect(() => {
     let current = true;
@@ -416,22 +456,29 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
     waiting.current = true;
     setGoing(true);
     setNotSent(null);
-    api.sendGuestMessageNow(eventId, message.id, without).then(
-      () => {
-        onKeep();
-        changed();
-        focus('cancel');
-      },
-      (error: unknown) => {
-        waiting.current = false;
-        setGoing(false);
-        if (!(error instanceof ApiError)) return setNotSent(t('eventMessages.failOffline'));
-        if (error.status >= 500 || error.status === 429)
-          return setNotSent(t('eventMessages.failRefused'));
-        onKeep();
-        changed();
-      },
-    );
+    const at = Date.now();
+    gate
+      .write(() => api.sendGuestMessageNow(eventId, message.id, without, check?.rates))
+      .then(
+        (sent) => {
+          onKeep();
+          heard({ message: sent.message, at });
+          focus('cancel');
+        },
+        (error: unknown) => {
+          waiting.current = false;
+          setGoing(false);
+          if (!(error instanceof ApiError)) return setNotSent(t('eventMessages.failOffline'));
+          if (error.status >= 500 || error.status === 429)
+            return setNotSent(t('eventMessages.failRefused'));
+          onKeep();
+          changed();
+          if (halt.learn(error)) {
+            held.onStopRefused(message.id);
+            focus(STOPPED_FOCUS);
+          }
+        },
+      );
   }
 
   if (check == null)
@@ -560,9 +607,13 @@ export function EditBox({
   const [previewing, setPreviewing] = useState(false);
   const [gone, setGone] = useState<readonly string[]>([]);
   const now = useServerNow();
-  const counted = useAudienceMatch(held.eventId, conditionsAsked(message));
+  const previewButton = useRef<HTMLButtonElement>(null);
+  const counted = useToCount(held.eventId, whoCounted(message));
   const people = peopleOf(message, guests, counted.match?.guests ?? [], gone);
-  const previewOff = people.length === 0 ? t('eventMessages.nobodyToPreview') : null;
+  const previewOff = nobodyToPreview(counted, guests, people, gone)
+    ? t('eventMessages.nobodyToPreview')
+    : null;
+  const previewUnavailable = people.length === 0;
 
   function preview(on: boolean): void {
     setPreviewing(on);
@@ -690,7 +741,6 @@ export function EditBox({
             <Glyph name="eye" size={17} weight={2.2} />
             {t('eventMessages.previewOn')}
           </button>
-          <span className="today-grow" />
           <button
             type="button"
             className="button button-primary mg-save"
@@ -743,12 +793,12 @@ export function EditBox({
         </div>
         <MessageField
           fieldRef={field}
-          first={messageSegments(words)}
+          wire={words}
           editable
           invalid={wrong != null}
           describedBy={wrong == null ? undefined : `${ids}-wrong`}
-          onChange={(segments) => {
-            setWords(messageWire(segments));
+          onChange={(wire) => {
+            setWords(wire);
             setWrong(null);
           }}
           onKeyDown={keys}
@@ -759,33 +809,47 @@ export function EditBox({
             {wrong}
           </p>
         )}
-        <div className="mg-tools">
+        <div className="mg-tools is-editing">
           <InsertMenu onPick={(token) => field.current?.insert(token)} />
           <button
+            ref={previewButton}
             type="button"
             className="desk-text mg-preview-tool"
             aria-describedby={previewOff == null ? undefined : `${ids}-preview-off`}
             data-focus="preview"
-            {...offButton(previewOff != null)}
-            onClick={() => previewOff == null && preview(true)}
+            {...offButton(previewUnavailable)}
+            onClick={() => !previewUnavailable && preview(true)}
           >
             <Glyph name="eye" size={17} weight={2.2} />
             {t('eventMessages.preview')}
           </button>
-          <button
-            type="button"
-            className="desk-text mg-change-when"
-            data-focus="change-when"
-            onClick={() => setLater({ refused: null, busy: false })}
-          >
-            <Glyph name="clock" size={17} weight={2.2} />
-            {t('eventMessages.changeWhen')}
-          </button>
-          <button type="submit" className="button button-primary mg-save" data-focus="save">
-            {t('eventMessages.save')}
-          </button>
+          <span className="mg-edit-ends">
+            <button
+              type="button"
+              className="desk-text mg-change-when"
+              data-focus="change-when"
+              onClick={() => setLater({ refused: null, busy: false })}
+            >
+              <Glyph name="clock" size={17} weight={2.2} />
+              {t('eventMessages.changeWhen')}
+            </button>
+            <button type="submit" className="button button-primary mg-save" data-focus="save">
+              {t('eventMessages.save')}
+            </button>
+          </span>
         </div>
-        {previewOff != null && guests != null && (
+        {counted.failed && (
+          <InviteGuestListFailure
+            checking={false}
+            message={t('eventMessages.countFailed')}
+            retryLabel={t('eventMessages.tryAgain')}
+            onRetry={() => {
+              previewButton.current?.focus();
+              counted.again();
+            }}
+          />
+        )}
+        {previewOff != null && (
           <p id={`${ids}-preview-off`} className="mg-why">
             <Glyph name="info" size={16} weight={2.2} />
             <span>{previewOff}</span>
@@ -814,12 +878,17 @@ export function EditBox({
   );
 }
 
-function conditionsAsked(message: GuestMessageDetails): GuestCondition[] | null {
-  if (message.audience !== 'conditions' || message.conditions == null) return null;
+/** Whom a Scheduled message's Preview has to count: only conditions are worked out, the rest is already known. */
+function whoCounted(message: GuestMessageDetails): Who {
+  if (message.audience !== 'conditions') return { kind: 'all' };
 
-  return message.conditions.map((shown) =>
-    shown.type === 'inGroup' ? { type: 'inGroup', groupId: shown.groupId } : shown,
-  );
+  return {
+    kind: 'conditions',
+    conditions: (message.conditions ?? []).map((shown) =>
+      shown.type === 'inGroup' ? { type: 'inGroup', groupId: shown.groupId } : shown,
+    ),
+    pick: 'who',
+  };
 }
 
 /** Who a Scheduled message would reach now, for its Preview: everyone, the guests its conditions match, or the guests it was written to. */

@@ -15,15 +15,15 @@ use Psl\Str\Byte;
 /** Turns an uploaded photo into the sizes a cover is shown at, re-encoded so nothing of the original's metadata survives (sc-3590). */
 final readonly class CoverPhotoProcessor
 {
-    public const int MINIMUM_WIDTH = 1200;
-    public const int MINIMUM_HEIGHT = 675;
-
     /** Each size's width; a photo narrower than one is kept at its own width. */
     public const array SIZES = ['small' => 640, 'medium' => 1280, 'large' => 1920];
 
     /** The link card's picture (sc-89272): the 1200-wide frame chat apps expect, at 16:9. */
     public const int CARD_WIDTH = 1200;
     public const int CARD_HEIGHT = 675;
+
+    /** The most a WebP can hold on a side. */
+    private const int WEBP_MAXIMUM = 16_383;
 
     /** So it loads on a slow network; WhatsApp shows no picture for a large one. */
     private const int CARD_MAXIMUM_BYTES = 300_000;
@@ -55,17 +55,30 @@ final readonly class CoverPhotoProcessor
     }
 
     /**
-     * The medium size, for a browser that cannot show the original (a HEIC outside Safari) before it is saved (sc-13861).
+     * The medium size, for a browser that cannot show the original (a HEIC outside Safari) before it is saved (sc-13861), with the photo's own width and height, which that browser cannot read either.
+     *
+     * @return array{webp: string, width: int, height: int}
      *
      * @throws CoverPhotoRefused
      */
-    public function preview(string $bytes): string
+    public function preview(string $bytes): array
     {
         $image = $this->read($bytes);
-        $webp = self::webp($image, self::SIZES['medium']);
+        $preview = ['webp' => self::webp($image, self::SIZES['medium']), 'width' => $image->getImageWidth(), 'height' => $image->getImageHeight()];
         $image->clear();
 
-        return $webp;
+        return $preview;
+    }
+
+    /** @return array{int, int} width and height */
+    public static function sizeOf(string $webp): array
+    {
+        $image = new Imagick();
+        $image->pingImageBlob($webp);
+        $size = [$image->getImageWidth(), $image->getImageHeight()];
+        $image->clear();
+
+        return $size;
     }
 
     /** The frame the host set, cropped as the page's `object-position: 50% <position>%` crops it, as a JPEG because not every chat app shows WebP. */
@@ -73,12 +86,14 @@ final readonly class CoverPhotoProcessor
     {
         $image = new Imagick();
         $image->readImageBlob($photo);
-        $scale = Math\maxva(self::CARD_WIDTH / $image->getImageWidth(), self::CARD_HEIGHT / $image->getImageHeight());
-        $width = (int) Math\ceil($image->getImageWidth() * $scale);
-        $height = (int) Math\ceil($image->getImageHeight() * $scale);
-        $image->resizeImage($width, $height, Imagick::FILTER_LANCZOS, 1);
-        $image->cropImage(self::CARD_WIDTH, self::CARD_HEIGHT, Math\div($width - self::CARD_WIDTH, 2), Math\div(($height - self::CARD_HEIGHT) * $position, 100));
+        $width = $image->getImageWidth();
+        $height = $image->getImageHeight();
+        // Cropped before it is enlarged: a narrow picture enlarged whole would run to billions of pixels.
+        $across = Math\maxva(1, Math\minva($width, (int) Math\round($height * self::CARD_WIDTH / self::CARD_HEIGHT)));
+        $down = Math\maxva(1, Math\minva($height, (int) Math\round($width * self::CARD_HEIGHT / self::CARD_WIDTH)));
+        $image->cropImage($across, $down, Math\div($width - $across, 2), Math\div(($height - $down) * $position, 100));
         $image->setImagePage(0, 0, 0, 0);
+        $image->resizeImage(self::CARD_WIDTH, self::CARD_HEIGHT, Imagick::FILTER_LANCZOS, 1);
         $image->setImageFormat('JPEG');
         $image->stripImage();
 
@@ -128,10 +143,6 @@ final readonly class CoverPhotoProcessor
         $image->setIteratorIndex(0);
         $image->autoOrient();
 
-        if ($image->getImageWidth() < self::MINIMUM_WIDTH || $image->getImageHeight() < self::MINIMUM_HEIGHT) {
-            throw CoverPhotoRefused::dimensions();
-        }
-
         $image->stripImage();
         $image->setImageColorspace(Imagick::COLORSPACE_SRGB);
 
@@ -143,6 +154,9 @@ final readonly class CoverPhotoProcessor
         $copy = clone $image;
         if ($copy->getImageWidth() > $width) {
             $copy->resizeImage($width, 0, Imagick::FILTER_LANCZOS, 1);
+        }
+        if ($copy->getImageHeight() > self::WEBP_MAXIMUM) {
+            $copy->resizeImage(0, self::WEBP_MAXIMUM, Imagick::FILTER_LANCZOS, 1);
         }
         $copy->setImageFormat('WEBP');
         $copy->setImageCompressionQuality(82);

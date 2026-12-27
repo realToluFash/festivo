@@ -1,10 +1,12 @@
+import { writtenTime } from './clock.ts';
 import { RW as SCHEDULE_WORDS } from './schedule.ts';
 import type { DemoLink } from './settings.ts';
+import { ERASED_CLOCK } from './staffingErased.ts';
 
 /** The run view (sc-1404, RunOfShow.dc.html on page e33): each track's planned and expected times, how far behind it runs, fixed times and their collisions. */
 export const RUN_EVENT = 'evt-wed-4';
 
-export type Phase = 'waiting' | 'now' | 'done';
+export type Phase = 'waiting' | 'now' | 'done' | 'skipped';
 
 export interface RunItem {
   id: string;
@@ -13,6 +15,7 @@ export interface RunItem {
   /** Minutes, or null when the schedule sets no length. */
   length: number | null;
   owner: string | null;
+  role?: string;
   fixed: boolean;
   phase: Phase;
   started?: string;
@@ -28,6 +31,10 @@ export interface Track {
 export interface Run {
   clock: string;
   tracks: readonly Track[];
+  /** sc-206777: a year on, owner names are gone; nothing is forecast, and recorded actions name nobody. */
+  erased?: true;
+  /** The item someone else started since this page loaded, and when: the next Start on it is refused. */
+  startedElsewhere?: { id: string; at: string };
 }
 
 export type Figure =
@@ -54,6 +61,7 @@ export const RW = {
   title: 'Run of show',
   sub: 'Every time still to come moves with the night. Planned times change only when you edit the schedule.',
   columns: ['Starts', 'Lasts', 'Item', 'Owner', ''] as const,
+  role: 'Role',
   noLength: 'No length set',
   noOwner: 'No owner yet',
   fixed: 'Fixed time',
@@ -61,6 +69,8 @@ export const RW = {
   finish: 'Finish',
   now: 'Now',
   done: 'Done',
+  skipped: 'Skipped',
+  alreadyStarted: 'This item has already started.',
   next: 'Next',
   then: 'Later',
   nothingNow: 'Nothing is on',
@@ -109,6 +119,7 @@ export function expected(
   ordered.forEach((item, index) => {
     const length = item.length ?? 0;
 
+    if (item.phase === 'skipped') return;
     if (item.phase === 'done') {
       end = minutesOf(item.ended ?? clockOf(minutesOf(item.started ?? item.planned) + length));
       ends.set(item.id, end);
@@ -133,7 +144,8 @@ export function expected(
 export function figureOf(items: readonly RunItem[], clock: string): Figure {
   const ordered = inOrder(items);
 
-  if (ordered.every((item) => item.phase === 'done')) return { kind: 'done' };
+  if (ordered.every((item) => item.phase === 'done' || item.phase === 'skipped'))
+    return { kind: 'done' };
 
   const next = ordered.find((item) => item.phase === 'waiting');
 
@@ -167,6 +179,8 @@ function firstStart(items: readonly RunItem[]): number {
   return Math.min(...items.map((item) => minutesOf(item.planned)));
 }
 
+const running = (item: RunItem) => item.phase === 'waiting' || item.phase === 'now';
+
 /** "Cake cutting would run into Fireworks at 22:00", for each fixed-time item the one before it would still be running at. */
 export function collisionsOf(items: readonly RunItem[], clock: string): string[] {
   const ordered = inOrder(items);
@@ -175,8 +189,7 @@ export function collisionsOf(items: readonly RunItem[], clock: string): string[]
   return ordered.flatMap((item, index) => {
     const before = ordered[index - 1];
 
-    if (!item.fixed || item.phase !== 'waiting' || before == null || before.phase === 'done')
-      return [];
+    if (!item.fixed || item.phase !== 'waiting' || before == null || !running(before)) return [];
 
     const end = ends.get(before.id) ?? 0;
 
@@ -201,24 +214,23 @@ export function nextLine(view: TrackView, manage = true): string {
   return manage ? `${next} ${RW.nextStep}` : next;
 }
 
-export function trackView(track: Track, clock: string): TrackView {
+export function trackView(track: Track, clock: string, erased = false): TrackView {
   const ordered = inOrder(track.items);
   const { starts } = expected(track.items, clock);
   const rows = ordered.map<Row>((item, index) => {
     const start = starts.get(item.id);
-    const skipped = ordered.slice(0, index).find((one) => one.phase === 'waiting');
+    const started = item.phase === 'now' || item.phase === 'done';
+    const overtaken = ordered.slice(0, index).find((one) => one.phase === 'waiting');
 
     return {
       item,
-      second:
-        item.phase !== 'waiting'
-          ? { kind: 'started', time: item.started ?? item.planned }
-          : start != null && start !== minutesOf(item.planned)
-            ? { kind: 'expected', time: clockOf(start) }
-            : null,
+      second: started
+        ? { kind: 'started', time: item.started ?? item.planned }
+        : !erased && start != null && start !== minutesOf(item.planned)
+          ? { kind: 'expected', time: clockOf(start) }
+          : null,
       lasts: lastsOf(item),
-      before:
-        item.phase !== 'waiting' && skipped != null ? `Started before ${skipped.title}.` : null,
+      before: started && overtaken != null ? `Started before ${overtaken.title}.` : null,
     };
   });
   const now =
@@ -232,14 +244,27 @@ export function trackView(track: Track, clock: string): TrackView {
     track,
     rows,
     figure: figureOf(track.items, clock),
-    collisions: collisionsOf(track.items, clock),
+    collisions: erased ? [] : collisionsOf(track.items, clock),
     now,
-    next: next == null ? null : { item: next, expected: clockOf(starts.get(next.id) ?? 0) },
+    next:
+      next == null
+        ? null
+        : { item: next, expected: erased ? next.planned : clockOf(starts.get(next.id) ?? 0) },
     then: rows.filter((row) => row.item.phase === 'waiting' && row.item !== next),
   };
 }
 
 export function startItem(run: Run, trackId: string, itemId: string): Run {
+  if (run.startedElsewhere?.id === itemId) {
+    const { startedElsewhere, ...fresh } = run;
+
+    return change(fresh, trackId, itemId, (item) => ({
+      ...item,
+      phase: 'now',
+      started: startedElsewhere.at,
+    }));
+  }
+
   return change(run, trackId, itemId, (item) => ({ ...item, phase: 'now', started: run.clock }));
 }
 
@@ -293,7 +318,7 @@ function planned([id, at, title, length, owner, fixed = false]: Plan): RunItem {
   return { id, planned: at, title, length, owner, fixed, phase: 'waiting' };
 }
 
-type Marks = Readonly<Record<string, readonly [started: string, ended?: string]>>;
+type Marks = Readonly<Record<string, readonly [started: string, ended?: string] | 'skipped'>>;
 
 /** The terrace runs to plan: what the clock has passed is done, what it is inside has started. */
 function onPlan(plans: readonly Plan[], clock: string): RunItem[] {
@@ -315,6 +340,7 @@ function marked(plans: readonly Plan[], marks: Marks): RunItem[] {
     const mark = marks[item.id];
 
     if (mark == null) return item;
+    if (mark === 'skipped') return { ...item, phase: 'skipped' };
 
     const [started, ended] = mark;
 
@@ -336,6 +362,32 @@ const DANCED: Marks = {
   cake: ['21:26', '21:58'],
   fireworks: ['22:00', '22:15'],
   dancing: ['22:16', '00:14'],
+};
+
+const ROLES: Readonly<Record<string, string>> = {
+  arrive: 'Front of house',
+  welcome: 'MC',
+  dinner: 'Kitchen',
+  speeches: 'MC',
+  cake: 'Kitchen',
+  lastSong: 'DJ',
+  photos: 'Photographer',
+  cocktails: 'Bar',
+};
+
+function withoutName(item: RunItem): RunItem {
+  const role = ROLES[item.id];
+
+  return { ...item, owner: null, ...(role == null ? {} : { role }) };
+}
+
+const ERASED_AT = writtenTime(ERASED_CLOCK, 'en-GB', 'Europe/London');
+
+const ACTED: Marks = {
+  ...DANCED,
+  dance: 'skipped',
+  cake: ['21:12', '21:44'],
+  dancing: ['22:16'],
 };
 
 export const RUN_STATES = {
@@ -369,6 +421,11 @@ export const RUN_STATES = {
     clock: '18:55',
     marks: { arrive: ['18:02', '18:31'], dinner: ['18:42'] },
   },
+  skipped: {
+    name: 'Speeches skipped, First dance under way: Skipped, with its owner and no start time',
+    clock: '20:18',
+    marks: { ...DINED, speeches: 'skipped', dance: ['20:10'] },
+  },
   notStarted: {
     name: 'Nothing started yet: On time',
     clock: '17:20',
@@ -384,7 +441,25 @@ export const RUN_STATES = {
     clock: '00:40',
     marks: { ...DANCED, lastSong: ['00:16', '00:33'] },
   },
-} as const satisfies Record<string, { name: string; clock: string; marks: Marks }>;
+  ownersErased: {
+    name: 'Owner names erased a year on: Done, Now, Skipped and not started, and nobody named',
+    clock: ERASED_AT,
+    marks: ACTED,
+    erased: true,
+  },
+  ownersErasedRefused: {
+    name: 'Owner names erased: Start on Last song is refused, because it had already started',
+    clock: ERASED_AT,
+    marks: ACTED,
+    erased: true,
+    startedElsewhere: { id: 'lastSong', at: '09:38' },
+  },
+} as const satisfies Record<string, RunState>;
+
+interface RunState extends Pick<Run, 'clock' | 'erased' | 'startedElsewhere'> {
+  name: string;
+  marks: Marks;
+}
 
 export type RunStateName = keyof typeof RUN_STATES;
 
@@ -393,13 +468,21 @@ export function isRunState(raw: string | null): raw is RunStateName {
 }
 
 export function runAt(raw: string | null): Run {
-  const state = RUN_STATES[isRunState(raw) ? raw : 'onTime'];
+  const { clock, marks, erased, startedElsewhere }: RunState =
+    RUN_STATES[isRunState(raw) ? raw : 'onTime'];
+  const shown = (items: RunItem[]) => (erased ? items.map(withoutName) : items);
 
   return {
-    clock: state.clock,
+    clock,
+    ...(erased ? { erased } : {}),
+    ...(startedElsewhere == null ? {} : { startedElsewhere }),
     tracks: [
-      { id: 'hall', name: 'Main hall', items: marked(HALL, state.marks) },
-      { id: 'terrace', name: 'Garden terrace', items: onPlan(TERRACE, state.clock) },
+      { id: 'hall', name: 'Main hall', items: shown(marked(HALL, marks)) },
+      {
+        id: 'terrace',
+        name: 'Garden terrace',
+        items: shown(onPlan(TERRACE, erased ? '04:59' : clock)),
+      },
     ].sort((a, b) => firstStart(a.items) - firstStart(b.items)),
   };
 }
@@ -423,7 +506,7 @@ export const RUN_PAGES: readonly { name: string; states: readonly DemoLink[] }[]
   },
   {
     name: 'Read only, without run_of_show.manage: no Start or Finish',
-    states: (['behind', 'outOfOrder', 'last'] as const).map((state) => ({
+    states: (['behind', 'outOfOrder', 'last', 'ownersErased'] as const).map((state) => ({
       to: runViewAt(state, true),
       name: `Read only · ${RUN_STATES[state].name}`,
     })),

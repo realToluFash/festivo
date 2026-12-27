@@ -79,6 +79,17 @@ export function stackPlaces(
   return placed;
 }
 
+/** How much of a pill lies off the canvas: none when its four edges are on or inside the canvas's, so a fractional pan leaves no remainder (sc-152731, as the desk's offCanvas). */
+function offCanvas(p: Box, canvas: Box): number {
+  const on =
+    p.x >= canvas.x &&
+    p.x + p.w <= canvas.x + canvas.w &&
+    p.y >= canvas.y &&
+    p.y + p.h <= canvas.y + canvas.h;
+
+  return on ? 0 : p.w * p.h - overlapArea(p, canvas);
+}
+
 /** Which place one stack of pills takes together: the first where every pill is on the canvas and none covers a word, else the one that leaves least of it off the canvas, then covers least. Nothing is reserved about the room for a stack, and no pill is cut by the canvas's edge (sc-140932, #144101). */
 export function clearStack(
   stack: readonly (readonly { x: number; y: number }[])[],
@@ -91,7 +102,7 @@ export function clearStack(
   const covered = (i: number) =>
     at(i).reduce((n, p) => n + words.reduce((t, b) => t + overlapArea(p, b), 0), 0);
   const off = (i: number) =>
-    canvas == null ? 0 : at(i).reduce((n, p) => n + w * h - overlapArea(p, canvas), 0);
+    canvas == null ? 0 : at(i).reduce((n, p) => n + offCanvas(p, canvas), 0);
   let best = 0;
   for (let i = 0; i < (stack[0]?.length ?? 0); i += 1) {
     if (off(i) === 0 && covered(i) === 0) return i;

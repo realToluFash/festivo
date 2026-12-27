@@ -1,15 +1,22 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { phoneLengthProblem, refusedPhoneField } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import type { TextInputInstance, ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { type ContactKind, KIND_KEYS } from '../kit/accountPage.ts';
+import {
+  type ContactKind,
+  KIND_KEYS,
+  type NotAdded,
+  type NumberDraft,
+} from '../kit/accountPage.ts';
 import { emailMessage } from '../kit/formChecks.ts';
 import { phoneProblemMessage } from '../phoneProblem.ts';
 import { discardAsk } from './AccountName.tsx';
 import { focusPicker } from './CountryPicker.tsx';
 import { Field, focusChecked, focusRefused, keysStayDown, TextField } from './Field.tsx';
 import { PhoneEntry } from './PhoneEntry.tsx';
+import { onceSendingSaid } from './ReadOut.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { FocusedScreen } from './Summary.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
@@ -25,6 +32,8 @@ export function AddScreen({
   kind,
   open,
   startCountry,
+  draft = null,
+  startRefused = null,
   opener,
   onClose,
   onAdd,
@@ -32,22 +41,29 @@ export function AddScreen({
   kind: ContactKind;
   open: boolean;
   startCountry: string;
+  /** The number it opens holding, such as an unverified one to edit (sc-201615). */
+  draft?: NumberDraft | null;
+  startRefused?: NotAdded | null;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
-  onAdd: (adding: Adding) => Promise<string | null>;
+  /** `sendingSaid` is awaited before the added address closes the screen (sc-166076). */
+  onAdd: (adding: Adding, sendingSaid: () => Promise<void>) => Promise<NotAdded | null>;
 }) {
   const { t } = useTranslation();
   const keys = KIND_KEYS[kind];
   const email = kind === 'email';
-  const [typed, setTyped] = useState('');
+  const heldNumber = draft?.number ?? '';
+  const heldCountry = draft?.country ?? startCountry;
+  const [typed, setTyped] = useState(heldNumber);
   const field = useRef<TextInputInstance>(null);
   const picker = useRef<ViewInstance>(null);
-  const [country, setCountry] = useState(startCountry);
-  const [error, setError] = useState<string | null>(null);
+  const [country, setCountry] = useState(heldCountry);
+  const [error, setError, errorAttempt] = useFieldRefusal<NotAdded | null>(startRefused);
   const [errorOn, setErrorOn] = useState<'country' | 'number'>('number');
   const [discarding, setDiscarding] = useState(false);
   const [sending, setSending] = useState(false);
-  const changed = typed.trim() !== '';
+  const changed =
+    draft?.replaces == null ? typed.trim() !== '' : typed !== heldNumber || country !== heldCountry;
   const leaves = useLeaveAsk(open && changed && !sending, () => setDiscarding(true), onClose);
 
   function typing(text: string): void {
@@ -61,14 +77,14 @@ export function AddScreen({
     return phoneProblemMessage(phoneLengthProblem(typed, country), country, t);
   }
 
-  async function add(): Promise<void> {
+  async function add(sendingSaid: () => Promise<void>): Promise<void> {
     if (sending) return;
     const checked = check();
     if (checked != null) {
       const on = email
         ? 'number'
         : (refusedPhoneField(phoneLengthProblem(typed, country)) ?? 'number');
-      setError(checked);
+      setError({ words: checked, closed: false });
       setErrorOn(on);
       if (on === 'country') focusPicker(picker);
       else focusChecked(field);
@@ -76,7 +92,7 @@ export function AddScreen({
     }
     keysStayDown();
     setSending(true);
-    const refused = await onAdd({ typed: typed.trim(), country });
+    const refused = await onAdd({ typed: typed.trim(), country }, sendingSaid);
     setSending(false);
     if (refused == null) return;
     setError(refused);
@@ -92,7 +108,8 @@ export function AddScreen({
         label: t('account.add'),
         on: true,
         busy: sending,
-        onPress: () => void add(),
+        busyLabel: t('contacts.adding'),
+        onPress: (sendingSaid) => void add(sendingSaid),
         testID: `account.${kind}.add.submit`,
       }}
       waits={sending}
@@ -118,7 +135,12 @@ export function AddScreen({
       testID={`account.${kind}.add.screen`}
     >
       {email ? (
-        <Field label={t(keys.label)} error={error} help={t(keys.help)}>
+        <Field
+          label={t(keys.label)}
+          error={error?.words}
+          errorAttempt={errorAttempt}
+          help={t(keys.help)}
+        >
           <TextField
             ref={field}
             wrong={error != null}
@@ -132,7 +154,7 @@ export function AddScreen({
             spellCheck={false}
             returnKeyType="done"
             onChangeText={typing}
-            onSubmitEditing={() => void add()}
+            onSubmitEditing={() => void add(() => onceSendingSaid(t('contacts.adding')))}
             submitBehavior="submit"
             accessibilityLabel={t(keys.label)}
             testID="account.email.add.field"
@@ -142,10 +164,11 @@ export function AddScreen({
         <PhoneEntry
           ref={field}
           label={t(keys.label)}
-          help={t(keys.help)}
+          help={error?.closed === true ? '' : t(keys.help)}
           country={country}
           number={typed}
-          error={error}
+          error={error?.words}
+          errorAttempt={errorAttempt}
           errorOn={errorOn}
           submitting={sending}
           opensFocused
@@ -155,7 +178,7 @@ export function AddScreen({
             setError(null);
           }}
           onNumber={typing}
-          onSubmit={() => void add()}
+          onSubmit={() => void add(() => onceSendingSaid(t('contacts.adding')))}
           testID="account.phone.add"
         />
       )}

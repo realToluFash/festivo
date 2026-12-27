@@ -24,7 +24,9 @@ import {
   accountStart,
   canAdd,
   cardLine,
+  held,
   contactsFoot,
+  editing,
   lifted,
   madePrimary,
   opening,
@@ -42,6 +44,7 @@ import {
   ProveDialog,
   ZoneDialog,
 } from '../components/AccountDialogs.tsx';
+import { NO_TEXT, closedCountry, codeCase } from './numberNoText.ts';
 import { VerifyPasteDialog } from './AccountVerifyPaste.tsx';
 import { SAMPLE } from './rules.ts';
 import type { Viewer } from './settings.ts';
@@ -54,6 +57,9 @@ import {
   UndeliverableLines,
 } from '../components/AccountParts.tsx';
 import { Bones } from '../components/GeneralParts.tsx';
+import { DeleteDialogs, DeleteOrgs, DeleteSection } from './DeleteAccount.tsx';
+import { useDeletion } from './useDeletion.ts';
+import { deleteStart, fromAccount } from './deleteAccount.ts';
 import { Ask, Head, TextAction, TitleRow } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 
@@ -88,6 +94,8 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
       emailBlock.current?.querySelector<HTMLElement>('.account-row.is-open')?.focus();
   }, [revealed]);
 
+  const deletion = useDeletion(deleteStart(state), () => undefined);
+
   function changeTo(): void {
     const goes = changeEmail(emails);
     if (goes.to === 'add') {
@@ -106,7 +114,11 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
 
   function verify(row: Contact): void {
     setDialog(
-      opening('verify', { contact: row.id, channel: row.kind === 'email' ? 'email' : 'whatsApp' }),
+      opening('verify', {
+        contact: row.id,
+        channel: row.kind === 'email' ? 'email' : 'whatsApp',
+        code: row.kind === 'email' ? null : codeCase('', row.shown),
+      }),
     );
   }
 
@@ -132,6 +144,9 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
     } else if (offers.askBeforeRemoving) setAsk('remove');
     else remove(row);
   }
+
+  if (deletion.flow?.step.at === 'orgs')
+    return <DeleteOrgs deletion={deletion} onBack={() => deletion.setFlow(null)} />;
 
   return (
     <div className="desk-page">
@@ -199,7 +214,7 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
                     />
                   </div>
                 ) : (
-                  <Bones count={kind === 'email' ? 2 : 1} label={t('pending.loading')} />
+                  <Bones count={kind === 'email' ? 2 : 1} label={KIND_WORDS[kind].loading} />
                 )}
               </section>
             ))
@@ -232,7 +247,9 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
                 </div>
               );
             })}
+        <DeleteSection onOpen={() => deletion.setFlow(fromAccount())} />
       </div>
+      <DeleteDialogs deletion={deletion} />
       {ask === 'promote' && opened != null && (
         <Ask
           title={W.promoteTitle}
@@ -290,25 +307,39 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
           start={dialog}
           onClose={() => setDialog(null)}
           onAdd={(address) =>
-            sampleSave(linked(emails, address) ? KIND_WORDS.email.linked : null, () => {
-              setEmails((rows) => [...rows, added('email', address)]);
-              finish(W.added);
-            })
+            dialog.held
+              ? held()
+              : sampleSave(linked(emails, address) ? KIND_WORDS.email.linked : null, () => {
+                  setEmails((rows) => [...rows, added('email', address)]);
+                  finish(W.added);
+                })
           }
         />
       )}
       {dialog?.kind === 'addPhone' && (
         <AddPhoneDialog
-          startCountry={PHONE_COUNTRY}
+          key={dialog.replaces}
+          startCountry={dialog.country ?? PHONE_COUNTRY}
+          edits={dialog.replaces != null}
           start={dialog}
           onClose={() => setDialog(null)}
-          onAdd={(country, number) => {
+          onAdd={async (country, number) => {
             const shown = phoneShown(country, number);
+            if (dialog.held) return held();
 
-            return sampleSave(linked(phones, shown) ? KIND_WORDS.phone.linked : null, () => {
-              setPhones((rows) => [...rows, added('phone', shown)]);
+            const closed = closedCountry(number, country);
+            const words =
+              closed != null
+                ? NO_TEXT.settings(closed, phones.length > 0)
+                : linked(phones, shown)
+                  ? KIND_WORDS.phone.linked
+                  : null;
+            const refused = await sampleSave(words, () => {
+              setPhones((rows) => entered(rows, added('phone', shown), dialog.replaces));
               finish(W.added);
             });
+
+            return refused == null ? null : { words: refused, closed: closed != null };
           }}
         />
       )}
@@ -334,6 +365,8 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
           source={sampleCodeSource(dialog)}
           start={dialog}
           row={target}
+          code={dialog.code}
+          onEdit={() => setDialog(editing(target))}
           onClose={() => setDialog(null)}
           onVerified={async () => {
             setRows(target.kind)((rows) =>
@@ -350,6 +383,13 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
 
 function added(kind: Kind, shown: string): Contact {
   return { id: `${kind}-${shown}`, kind, shown, verified: false, primary: false };
+}
+
+/** The new number takes the place of the one it replaces, or joins the end. */
+function entered(rows: readonly Contact[], row: Contact, replaces: string | null): Contact[] {
+  if (replaces == null) return [...rows, row];
+
+  return rows.map((each) => (each.id === replaces ? { ...row, primary: each.primary } : each));
 }
 
 function linked(rows: readonly Contact[], shown: string): boolean {

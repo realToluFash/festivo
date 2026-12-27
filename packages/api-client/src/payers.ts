@@ -17,8 +17,10 @@ export interface PayerCover {
   lineId: string;
   label: string;
   notPriced: boolean;
-  part: PayerPair;
-  how: CoverHow;
+  /** Staff pay since erased (sc-206777): whose it was to pay stays, and nothing of how much. */
+  erased?: boolean;
+  part: PayerPair | null;
+  how: CoverHow | null;
 }
 
 /** A payer's link as Send reads it (sc-1300): never sent, a live link not yet opened or opened, or every link revoked or ended. */
@@ -34,7 +36,10 @@ export interface Payer {
   id: string;
   name: string;
   note: string | null;
-  share: PayerPair;
+  /** Null when all they covered was staff pay since erased. */
+  share: PayerPair | null;
+  /** Named on erased staff pay: their figures leave it out, and they cannot be removed. */
+  staffPayExcluded?: boolean;
   notPriced: number;
   paid: string | null;
   stillToCome: PayerPair | null;
@@ -52,7 +57,9 @@ export interface PayerLine {
   id: string;
   label: string;
   category: VendorCategory;
-  cost: PayerPair;
+  erased?: boolean;
+  payerIds?: string[];
+  cost: PayerPair | null;
   notPriced: boolean;
   flagged: boolean;
   split: PayerSplit | null;
@@ -62,8 +69,9 @@ export interface PayerLine {
 export interface EventPayers {
   currency: string;
   paidShown: boolean;
-  total: PayerPair;
-  hasPayer: PayerPair;
+  staffPayExcluded?: boolean;
+  total: PayerPair | null;
+  hasPayer: PayerPair | null;
   noPayer: PayerPair & { costs: number; paid: string };
   next: { id: string; label: string } | null;
   payers: Payer[];
@@ -97,6 +105,8 @@ function asPair(value: unknown): PayerPair {
   return { confirmed: text(one.confirmed) || '0', potential: text(one.potential) || '0' };
 }
 
+const pairOrNull = (value: unknown): PayerPair | null => (value == null ? null : asPair(value));
+
 function asHow(value: unknown): CoverHow {
   const one = record(value);
 
@@ -122,8 +132,9 @@ function asCover(value: unknown): PayerCover {
     lineId: text(one.lineId),
     label: text(one.label),
     notPriced: one.notPriced === true,
-    part: asPair(one.part),
-    how: asHow(one.how),
+    erased: one.erased === true,
+    part: pairOrNull(one.part),
+    how: one.erased === true ? null : asHow(one.how),
   };
 }
 
@@ -149,10 +160,11 @@ export function asPayer(value: unknown): Payer {
     id: text(one.id),
     name: text(one.name),
     note: typeof one.note === 'string' && one.note !== '' ? one.note : null,
-    share: asPair(one.share),
+    share: pairOrNull(one.share),
+    staffPayExcluded: one.staffPayExcluded === true,
     notPriced: whole(one.notPriced),
     paid: typeof one.paid === 'string' ? one.paid : null,
-    stillToCome: one.stillToCome == null ? null : asPair(one.stillToCome),
+    stillToCome: pairOrNull(one.stillToCome),
     covers: list(one.covers).map(asCover),
     sending: asSending(one.sending),
   };
@@ -194,7 +206,9 @@ function asLine(value: unknown): PayerLine | null {
     id: one.id,
     label: text(one.label),
     category,
-    cost: asPair(one.cost),
+    erased: one.erased === true,
+    payerIds: list(one.payerIds).filter((id): id is string => typeof id === 'string'),
+    cost: pairOrNull(one.cost),
     notPriced: one.notPriced === true,
     flagged: one.flagged === true,
     split: asSplit(one.split),
@@ -209,8 +223,9 @@ export function asEventPayers(value: unknown): EventPayers {
   return {
     currency: text(body.currency),
     paidShown: body.paidShown === true,
-    total: asPair(body.total),
-    hasPayer: asPair(body.hasPayer),
+    staffPayExcluded: body.staffPayExcluded === true,
+    total: pairOrNull(body.total),
+    hasPayer: pairOrNull(body.hasPayer),
     noPayer: { ...asPair(none), costs: whole(none.costs), paid: text(none.paid) || '0' },
     next: typeof next.id === 'string' ? { id: next.id, label: text(next.label) } : null,
     payers: list(body.payers).map(asPayer),

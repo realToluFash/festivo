@@ -4,12 +4,15 @@ import {
   type WaitingParty,
   groupOf,
   initialsOf,
+  partyTitle,
+  peopleInParties,
   peopleInParty,
+  seatingName,
   shownParties,
-  unseatedComing,
 } from '@soirely/domain';
+import { useContext, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { trayChips, withoutSeat } from '../../kit/seatingList.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -18,10 +21,12 @@ import { Glyph } from '../Glyph.tsx';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
+import { RevealContext } from './SeatingReveal.tsx';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { CountBadge } from './SeatingMarks.tsx';
 import { Text } from '../Text.tsx';
 
-/** Without a seat on a phone: shut, one row naming its parties; open, the switch, search, group chips and a row per party (sc-4016). */
+/** Without a seat (sc-4016): on a phone shut, one row naming its parties; open, the switch while anyone undecided is without a seat, search, group chips and a row per party. Empty, it says why, and the no-match line shows only when a search or group hides everyone (sc-5033, 12 Dec 2026). */
 export function SeatingTray({
   plan,
   open,
@@ -44,30 +49,60 @@ export function SeatingTray({
   onPick: (id: string | null) => void;
 }) {
   const { t } = useTranslation();
-  const { parties, undecided } = withoutSeat(plan.guests);
-  const count = unseatedComing(plan.guests).length;
-  const title = (party: WaitingParty) =>
-    party.companions.length === 0
-      ? (party.lead.fullName ?? '')
-      : t('seating.partyTitle', {
-          name: party.lead.fullName ?? '',
-          count: party.companions.length,
-        });
+  const reveal = useContext(RevealContext);
+  const pickedRow = useRef<ViewInstance>(null);
+  const requests = useRef<ViewInstance>(null);
+
+  useEffect(() => {
+    if (picked == null) return;
+    const frame = requestAnimationFrame(() => reveal(requests.current, pickedRow.current));
+    return () => cancelAnimationFrame(frame);
+  }, [picked, reveal]);
+  const { parties, coming, undecided } = withoutSeat(plan.guests);
+  const title = (party: WaitingParty) => partyTitle(t, party);
   const listed = parties.filter((party) => filter.unsure || party.lead.reply === 'coming');
   const shown = shownParties(parties, filter);
-  const nothing = count === 0 && undecided === 0;
+  const count = peopleInParties(shown);
+  const unsureSwitch = undecided > 0 && (
+    <View style={styles.switchRow}>
+      <Text size={14.5} weight="semibold" style={styles.grow}>
+        {t('seating.showUnsure')}
+      </Text>
+      <OnOffSwitch
+        on={filter.unsure}
+        words={{ on: t('seating.on'), off: t('seating.off') }}
+        label={t('seating.showUnsure')}
+        onChange={(unsure) => onFilter({ ...filter, unsure })}
+        testID="seating.unsure"
+      />
+    </View>
+  );
+  const head = (n: number) =>
+    fixed ? (
+      <View style={styles.head} testID="seating.trayHead">
+        <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
+          {t('seating.withoutSeat')}
+        </Text>
+        <Text size={18} weight="bold" style={styles.figures}>
+          {String(n)}
+        </Text>
+      </View>
+    ) : (
+      <Text size={17} weight="bold" accessibilityRole="header" style={styles.figures}>
+        {t('seating.listTab', { word: t('seating.withoutSeat'), n })}
+      </Text>
+    );
 
-  if (nothing)
+  if (listed.length === 0)
     return (
       <View style={styles.gap} testID="seating.tray">
-        <Text size={17} weight="bold" accessibilityRole="header">
-          {t('seating.listTab', { word: t('seating.withoutSeat'), n: 0 })}
-        </Text>
-        <Text size={15} weight="medium" style={styles.secondary}>
+        {unsureSwitch}
+        {head(0)}
+        <Text size={13} weight="medium" style={[styles.secondary, styles.small]}>
           {t(
-            plan.guests.every((guest) => guest.seat == null)
-              ? 'seating.nobodyComing'
-              : 'seating.everyoneSeated',
+            plan.guests.some((guest) => guest.reply === 'coming')
+              ? 'seating.everyoneSeated'
+              : 'seating.nobodyComing',
           )}
         </Text>
       </View>
@@ -75,12 +110,12 @@ export function SeatingTray({
 
   const heading = `${t('seating.withoutSeat')}, ${t('seating.trayCount', { n: count })}`;
 
-  if (!open)
+  if (!open && coming > 0)
     return (
       <View style={styles.gap} testID="seating.tray">
         <Row
           title={t('seating.withoutSeat')}
-          line={listed.map(title).join(', ') || undefined}
+          line={shown.map(title).join(', ') || undefined}
           lead={<CountBadge n={count} />}
           opens
           onPress={() => onOpen(true)}
@@ -93,26 +128,13 @@ export function SeatingTray({
 
   return (
     <View style={styles.gap} testID="seating.tray">
-      <View style={styles.switchRow}>
-        <Text size={14.5} weight="semibold" style={styles.grow}>
-          {t('seating.showUnsure')}
-        </Text>
-        <OnOffSwitch
-          on={filter.unsure}
-          words={{ on: t('seating.on'), off: t('seating.off') }}
-          label={t('seating.showUnsure')}
-          onChange={(unsure) => onFilter({ ...filter, unsure })}
-          testID="seating.unsure"
-        />
-      </View>
-      {fixed ? (
-        <Text size={17} weight="bold" accessibilityRole="header" style={styles.figures}>
-          {t('seating.listTab', { word: t('seating.withoutSeat'), n: count })}
-        </Text>
+      {unsureSwitch}
+      {fixed || coming === 0 ? (
+        head(count)
       ) : (
         <Pressable
           onPress={() => onOpen(false)}
-          style={styles.head}
+          style={styles.foldHead}
           accessibilityRole="button"
           accessibilityLabel={heading}
           accessibilityState={{ expanded: true }}
@@ -202,28 +224,38 @@ export function SeatingTray({
               .filter(Boolean)
               .join(' · ');
             const on = picked === party.lead.id;
+            const people = [party.lead, ...party.companions];
+            const showRequests = fixed && on && people.some((guest) => guest.accessRequest);
 
             return {
               key: party.lead.id,
               inset: tokens.sizeAvatar + tokens.spaceLg,
               selected: on,
               row: (
-                <Row
-                  title={title(party)}
-                  line={line}
-                  lead={
-                    <Avatar
-                      initials={initialsOf(party.lead.fullName ?? '')}
-                      side={tokens.sizeAvatar}
-                    />
-                  }
-                  selected={on}
-                  pad={8}
-                  {...(readOnly
-                    ? { accessibilityLabel: `${title(party)}, ${line}` }
-                    : { onPress: () => onPick(on ? null : party.lead.id) })}
-                  testID={`seating.party.${party.lead.id}`}
-                />
+                <>
+                  <Row
+                    ref={showRequests ? pickedRow : undefined}
+                    title={title(party)}
+                    line={line}
+                    lead={
+                      <Avatar
+                        initials={initialsOf(seatingName(t, party.lead))}
+                        side={tokens.sizeAvatar}
+                      />
+                    }
+                    selected={on}
+                    pad={8}
+                    {...(readOnly
+                      ? { accessibilityLabel: `${title(party)}, ${line}` }
+                      : { onPress: () => onPick(on ? null : party.lead.id) })}
+                    testID={`seating.party.${party.lead.id}`}
+                  />
+                  {showRequests && (
+                    <View ref={requests} collapsable={false}>
+                      <AccessRequests plan={plan} people={people} style={styles.asked} />
+                    </View>
+                  )}
+                </>
               ),
             };
           })}
@@ -234,11 +266,19 @@ export function SeatingTray({
 }
 
 const styles = StyleSheet.create({
+  asked: { paddingStart: 48, paddingTop: tokens.spaceXs, paddingBottom: tokens.spaceLg },
   grow: { flex: 1, minWidth: 0 },
   gap: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
+  small: { lineHeight: 13 * 1.4 },
   head: {
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+  },
+  foldHead: {
     minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',
     alignItems: 'center',

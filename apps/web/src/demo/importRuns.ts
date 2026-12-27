@@ -10,7 +10,8 @@ export interface Reversal {
 export interface Run {
   id: string;
   ranAt: string;
-  file: string;
+  /** Null for a pasted list (sc-171854), which has no file name. */
+  file: string | null;
   read: number;
   created: number;
   updated: number;
@@ -103,7 +104,7 @@ export function when(at: Date, timeZone: string, now: Date): string {
 
 export const RW = {
   title: 'Imports so far',
-  line: 'Each import, newest first. One can be reversed for 30 days, or until the event starts.',
+  line: 'Each import, newest first. One can be reversed for 30 days or until the event starts, whichever comes first.',
   counts: (run: Run) =>
     [
       plural(run.read, 'row read', 'rows read'),
@@ -127,7 +128,9 @@ export const RW = {
     `Reversed ${date} by ${reversal.by ?? 'a former member'}: ${plural(reversal.removed, 'guest', 'guests')} removed.`,
   kept: (count: number) => `${figure(count)} kept because they’ve arrived.`,
   reverse: 'Reverse this import',
-  askTitle: (file: string) => `Reverse the import of “${file}”?`,
+  askTitle: (file: string | null) =>
+    file == null ? 'Reverse the import of your pasted list?' : `Reverse the import of “${file}”?`,
+  pasted: 'Pasted list',
   askLine: (count: number) =>
     `Removes exactly the ${plural(count, 'guest', 'guests')} this run created, with any replies and seats they have since. Nothing else changes.`,
   askArrived: (count: number) =>
@@ -252,6 +255,24 @@ export const RUNS: readonly Run[] = [
   },
 ];
 
+/** sc-171854: a run from a pasted list, newest, named Pasted list. */
+export const PASTED_RUN: Run = {
+  id: 'run-7',
+  ranAt: '2026-11-03T08:20:00Z',
+  file: null,
+  read: 7,
+  created: 5,
+  updated: 0,
+  fixed: 2,
+  dropped: 1,
+  skipped: 0,
+  keptForLater: 1,
+  by: ME,
+  arrived: 0,
+  removedByHand: 0,
+  reversed: null,
+};
+
 export const ARRIVED_RUN = 'run-6';
 export const PLAIN_RUN = 'run-5';
 
@@ -264,6 +285,7 @@ export const RUNS_STATES = [
   'runsUndone',
   'runsNotReversible',
   'runsAlreadyReversed',
+  'runsPasted',
 ] as const;
 
 export type RunsState = (typeof RUNS_STATES)[number];
@@ -294,6 +316,8 @@ export function runsStart(state: string, now: Date): RunsStart {
   switch (state) {
     case 'runs':
       return { ...base, runs };
+    case 'runsPasted':
+      return { ...base, runs: newestFirst([...RUNS, PASTED_RUN]) };
     case 'runsStarted':
       return { ...base, runs, started: true };
     case 'runsReverse':

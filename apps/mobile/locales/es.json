@@ -1,5 +1,6 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "Soirely usa la cámara para escanear los códigos que los invitados muestran en la entrada."
+    "NSCameraUsageDescription": "Soirely usa la cámara para escanear los códigos que los invitados muestran en la entrada.",
+    "NSLocalNetworkUsageDescription": "Soirely comprueba su impresora a través de la red local para que, si una comanda no se imprime, aparezca «Error al imprimir»."
   }
 }

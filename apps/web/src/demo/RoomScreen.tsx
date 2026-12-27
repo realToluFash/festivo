@@ -13,6 +13,7 @@ import {
   screenStart,
   screenTime,
 } from './roomScreen.ts';
+import '../routes/app/events/runArea.css';
 import './runView.css';
 import './roomScreen.css';
 

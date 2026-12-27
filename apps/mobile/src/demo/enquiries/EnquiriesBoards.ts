@@ -14,7 +14,7 @@ const STATES: readonly [EnquiryState, string, string][] = [
   ['short', 'Search · one character', '“o” is ignored: the tabs stay as they were'],
   ['searching', 'Search · the pause', '“oka” typed, focus kept in the field, then it searches'],
   ['results', 'Search · results', '“oka”: Open 2 and Lost 1, 3 enquiries, no Won group'],
-  ['onePhone', 'Search · a phone number', '“07400 123456” finds +44 7400 123456: 1 enquiry'],
+  ['onePhone', 'Search · a phone number', '“07700 900701” finds +44 7700 900701: 1 enquiry'],
   ['noMatch', 'Search · no match', '“0803 555 0142”, read as a UK number: No enquiries match'],
   ['assignedToMe', 'Search · Assigned to me', 'An Owner’s “oka” narrowed to her own: 1 enquiry'],
   ['member', 'Search · a Member', 'Tunde’s “oka”: only the two assigned to him'],
@@ -82,6 +82,16 @@ const NEW: readonly [NewState, string, string][] = [
   ['member', 'New enquiry · a Member', 'No Assigned to: it is his'],
   ['saving', 'New enquiry · saving', 'Saving…, the fields held'],
   ['keyboardSe', 'New enquiry · the keys up', 'The name focused, the keys up on a small phone'],
+  [
+    'leaving',
+    'New enquiry · Leave without saving?',
+    'Cancel or Back over a typed draft: Keep editing keeps Nigeria, Leave returns to Enquiries',
+  ],
+  [
+    'countryOnly',
+    'New enquiry · only a country chosen',
+    'Nigeria picked, nothing typed: Cancel or Back closes at once',
+  ],
 ];
 
 const PAGE: readonly [PageState, string, string][] = [

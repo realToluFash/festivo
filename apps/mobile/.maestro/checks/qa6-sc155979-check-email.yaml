@@ -1,0 +1,23 @@
+# sc-155979: Sign in with email carries EMAIL to Reset your password (landscape), Send the link, Check your email, Send it again. Vars: METRO_URL, EMAIL, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: ../welcome-signed-out.yaml
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- tapOn: { id: 'welcome.email' }
+- extendedWaitUntil: { visible: { id: 'signIn.email' }, timeout: 30000 }
+- tapOn: { id: 'signIn.email' }
+- inputText: ${EMAIL}
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- tapOn: { id: 'signIn.forgot' }
+- extendedWaitUntil: { visible: { id: 'recovery.email' }, timeout: 15000 }
+- assertVisible: { id: 'recovery.email', text: '${EMAIL}' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: ${SHOT}-carried
+- tapOn: { id: 'recovery.send' }
+- extendedWaitUntil: { visible: { id: 'recovery.sendAgain' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: ${SHOT}-check
+- tapOn: { id: 'recovery.sendAgain' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }

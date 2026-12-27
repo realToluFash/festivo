@@ -52,12 +52,17 @@ final readonly class MarginSerialiser
     ) {
     }
 
-    /** @return Margin */
-    public function margin(Event $event): array
+    /** @return ?Margin null where the range leaves out erased staff pay, when the rest would read as the event's margin (sc-206777) */
+    public function margin(Event $event): ?array
     {
         $currency = $event->getCurrency();
         $markups = $this->budgetMarkupRepository->findOnEvent($event);
         $range = BudgetRange::of($this->budgetLineRepository->findOnEvent($event), $this->quantityResolver->factsFor($event));
+
+        if ($range->excludesStaffPay()) {
+            return null;
+        }
+
         $margin = BudgetMargin::of($range, $markups);
         $after = MarginAfterPayments::of($margin, AgainstPlan::of($range, $this->engagementRepository->findOnEvent($event), $this->quoteRepository->findOnEvent($event), $this->paymentRepository->findOnEvent($event)));
         $tenths = Dict\from_entries(Vec\map($markups, static fn (BudgetMarkup $markup): array => [$markup->getCategory()->value ?? '', $markup->getMarkupTenths()]));

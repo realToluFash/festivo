@@ -1,3 +1,7 @@
+import { wholePixelRoom } from './textSize.ts';
+
+export const HEAD_SCROLLS_FROM = 1.35;
+
 /** Widths measured on the row as drawn; zero until measured. */
 export interface TitleRow {
   room: number;
@@ -13,6 +17,47 @@ export function labelFits({ room, title, extra, labelled, gap }: TitleRow): bool
   const beside = extra > 0 ? extra + gap : 0;
 
   return title + gap + beside + labelled <= room;
+}
+
+export function assistantRestartUnder({
+  fontScale,
+  restartable,
+  rowWidth,
+  titleWidth,
+  knowsWidth,
+  restartWidth,
+  markWidth,
+  hitSize,
+  gap,
+  pixelRatio,
+}: {
+  fontScale: number;
+  restartable: boolean;
+  rowWidth: number;
+  titleWidth: number | undefined;
+  knowsWidth: number | undefined;
+  restartWidth: number | undefined;
+  markWidth: number;
+  hitSize: number;
+  gap: number;
+  pixelRatio: number | undefined;
+}): boolean {
+  if (!restartable) return false;
+  if (fontScale >= HEAD_SCROLLS_FROM) return true;
+  if (titleWidth == null || knowsWidth == null || restartWidth == null) return true;
+
+  const room = rowWidth - markWidth - hitSize - 2 * gap;
+  const inlineRoom = pixelRatio == null ? room : wholePixelRoom(room, pixelRatio);
+  return (
+    inlineRoom <= 0 ||
+    !labelFits({
+      room: inlineRoom,
+      title: Math.max(titleWidth, knowsWidth),
+      extra: 0,
+      labelled: Math.max(restartWidth, hitSize),
+      gap,
+    })
+  );
 }
 
 /** Widths measured on Guests' title row as drawn; zero until measured, and zero for what the row does not draw. */

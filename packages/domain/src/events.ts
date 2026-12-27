@@ -387,8 +387,9 @@ export interface EventDetails {
 export function eventChanges(
   saved: EventDetails & { venue: SavedVenue | null; arrivalNote: string | null },
   typed: { draft: EventDraft; timeZone: string; currency: string; venue: VenueDraft },
+  savedDraft = draftOf(saved),
 ): Partial<EventDetails & { venue: VenueSent | null; arrivalNote: string | null }> {
-  const was = { ...draftOf(saved), timeZone: saved.timeZone, currency: saved.currency };
+  const was = { ...savedDraft, timeZone: saved.timeZone, currency: saved.currency };
   const changes: Partial<EventDetails & { venue: VenueSent | null; arrivalNote: string | null }> =
     {};
   const note = arrivalNoteSent(typed.venue.note);

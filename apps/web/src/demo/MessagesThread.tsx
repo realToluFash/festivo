@@ -1,4 +1,12 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react';
+import {
+  type FormEvent,
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useState,
+} from 'react';
 
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
@@ -13,15 +21,15 @@ import {
   type Out,
   type Sched,
   ANSWERS,
-  RECEIPTS,
+  WROTE_AGAIN,
   HELD_TOO_LONG,
   MATCHES,
   MW,
   NOW,
   PARKING,
-  PARKING_OF,
+  followUpOf,
   READER,
-  TICKS,
+  STOPPED_CAUGHT,
   UNKNOWN,
   CLOCK,
   ZONE_SHORT,
@@ -29,6 +37,7 @@ import {
   changeTitle,
   channelWord,
   chipWords,
+  closedOf,
   countOf,
   dayWords,
   draftOf,
@@ -36,37 +45,57 @@ import {
   freshId,
   guestOf,
   isFixedThread,
+  answeredOf,
   isGuest,
   isSched,
   listed,
   many,
   noticeOf,
   noticePrice,
-  outReach,
   outTitle,
   outsIn,
+  routesAfter,
+  rowOf,
   toLine,
   toldWords,
+  wentOnOf,
+  whoOf,
+  FOLLOW_REFUSED_FOCUS,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
+import { countKeyOf, useCounted } from './messagesCount.ts';
+import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
+import { Preview } from './MessagesPreview.tsx';
+import { PreviewBar } from './MessagesPreviewBar.tsx';
+import { isEditCountState } from './messagesPreviewCount.ts';
+import { useFooterWords } from './useFooterWords.ts';
 import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
 import { INVITE_WORLD } from './messagesInvite.ts';
 import { InviteCompose } from './MessagesInvite.tsx';
-import { type Group, type World, MESSAGES_WORLD, isSentTo } from './messagesTo.ts';
+import { type World, MESSAGES_WORLD, isSentTo } from './messagesTo.ts';
 import { TW } from './messagesToWords.ts';
 import { type Bit, useInbox, whereBits } from './messagesContext.ts';
 import { answerBits, answerSaid } from './messagesAnswer.ts';
+import { failLine, useFailOnce } from './messagesFailed.ts';
 import { LaterDialog, MatchPicker } from './MessagesDialogs.tsx';
+import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import {
   type NoticeCase,
   NW,
+  CHECK_ANSWERS_MS,
+  OTHERS_ANSWER_MS,
   SHARED_NUMBER,
+  addressesHidden,
   languageOf,
   markOf,
+  movedNumberOf,
+  movesSenders,
   noticeCaseOf,
   notSentWhy,
   quietLine,
   readerOf,
+  reasonOf,
   refusalOf as noticeRefusalOf,
 } from './messagesNotice.ts';
 import { NoticeExtras, RefusedNotice, WindowClosed } from './MessagesNotice.tsx';
@@ -76,10 +105,11 @@ import {
   GuestBubble,
   HostBubble,
   LeadMark,
+  SendPills,
   Stub,
   SystemLine,
   Words,
-  WhereGlyph,
+  WhyNot,
 } from './MessagesParts.tsx';
 import { ReachedView } from './MessagesReached.tsx';
 import { AutomaticSent } from './AutomaticSent.tsx';
@@ -96,24 +126,30 @@ import {
   typedEdit,
 } from './messagesScheduled.ts';
 import { useStopWriting } from './MessagesStop.tsx';
-import { StreamItems } from './MessagesStream.tsx';
+import { Receipt, StreamItems } from './MessagesStream.tsx';
 import { TapLines } from './MessagesTap.tsx';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
+import { ConversationHeader } from '../routes/app/events/ConversationHeader.tsx';
 import { BubbleBones } from './MessagesBones.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
-import { newestInView } from './newestInView.ts';
+import { newestInView } from '../newestInView.ts';
 
 const SHARERS = [
   { name: 'Kwame Mensah', line: SHARED_NUMBER },
   { name: 'Abena Mensah', line: SHARED_NUMBER },
 ] as const;
 
+/** The open conversation's own check, so E fails where its Mark as done or Mark as waiting would. */
+export type SortKey = (fails: ((id: ConvoId) => boolean) | null) => void;
+
 export function ConversationPane({
   state,
   onDone,
+  onSortKey,
 }: {
   state: MessagesState | null;
   onDone: (id: ConvoId) => void;
+  onSortKey: SortKey;
 }) {
   const { inbox } = useInbox();
   const pane = inbox.pane;
@@ -133,9 +169,9 @@ export function ConversationPane({
       ) : pane.kind === 'compose' ? (
         <ComposePane opening={state === 'to'} later={state === 'later'} />
       ) : pane.kind === 'reached' ? (
-        <ReachedView key={pane.thread} of={pane.of} thread={pane.thread} state={state} />
+        <ReachedView key={pane.at ?? pane.thread} of={pane.of} thread={pane.thread} state={state} />
       ) : pane.kind === 'convo' ? (
-        <Thread key={pane.id} id={pane.id} state={state} onDone={onDone} />
+        <Thread key={pane.id} id={pane.id} state={state} onDone={onDone} onSortKey={onSortKey} />
       ) : (
         <Idle />
       )}
@@ -164,15 +200,18 @@ export function MiniComposer({
   placeholder,
   thread,
   world,
-  follows,
 }: {
   to: Audience;
   placeholder: string;
   thread: ConvoId;
   world?: World;
-  follows?: number | undefined;
 }) {
-  const { act, focus, inbox, whyOff, to: event } = useInbox();
+  const { act, focus, inbox, whyOff: closed, to: event } = useInbox();
+  const followUp = followUpOf(inbox, thread, event.book.groups);
+  const { follows, followTo } = followUp;
+  const nobody = follows === 0;
+  const whyOff = closed ?? (nobody ? FOLLOW_GONE_ID : undefined);
+  const kept = nobody && thread === 'parking' ? inbox.followRefused?.text : undefined;
 
   if (!event.manage) return <NoManage />;
 
@@ -181,10 +220,11 @@ export function MiniComposer({
       kind: 'compose',
       draft: {
         ...draftOf(to, 'write', false, thread),
+        ...routesAfter(outsIn(inbox, thread).at(-1)),
         body: text === '' ? [] : [{ kind: 'text', text }],
         seed: (inbox.draft?.seed ?? 0) + 1,
         openTo: toPick,
-        follows,
+        ...followUp,
       },
     });
     if (!toPick) focus('body');
@@ -192,6 +232,18 @@ export function MiniComposer({
 
   return (
     <div className="mg-mini">
+      {kept != null && (
+        <p
+          className="desk-error mg-follow-refused"
+          role="alert"
+          tabIndex={-1}
+          data-focus={FOLLOW_REFUSED_FOCUS}
+        >
+          <Glyph name="alert" size={15} weight={2.2} />
+          {MW.noFollowUpRecipients}
+        </p>
+      )}
+      {followTo != null && <LockedTo words={followTo} />}
       {follows == null && (
         <div className="mg-mini-to">
           <span>{MW.to}</span>
@@ -210,16 +262,28 @@ export function MiniComposer({
         </div>
       )}
       <div className="mg-mini-row">
-        <input
-          className="mg-mini-field"
-          placeholder={placeholder}
-          aria-label={placeholder}
-          aria-describedby={whyOff}
-          data-focus="follow"
-          disabled={whyOff != null}
-          value=""
-          onChange={(event) => open(event.target.value, false)}
-        />
+        {kept == null ? (
+          <input
+            className="mg-mini-field"
+            placeholder={placeholder}
+            aria-label={placeholder}
+            aria-describedby={whyOff}
+            data-focus="follow"
+            disabled={whyOff != null}
+            value=""
+            onChange={(event) => open(event.target.value, false)}
+          />
+        ) : (
+          <textarea
+            className="mg-mini-field is-kept"
+            aria-label={placeholder}
+            aria-describedby={whyOff}
+            data-focus="follow"
+            disabled
+            readOnly
+            value={kept}
+          />
+        )}
         <button
           type="button"
           className="mg-send is-off"
@@ -230,10 +294,30 @@ export function MiniComposer({
           <Glyph name="send" size={20} weight={2.4} />
         </button>
       </div>
-      {follows != null && <FollowLine count={follows} />}
+      {nobody ? (
+        <p className="mg-follow-line" id={FOLLOW_GONE_ID}>
+          <Glyph name="group" size={15} weight={2.1} />
+          {MW.noRecipientsLeft}
+        </p>
+      ) : (
+        follows != null && <FollowLine count={follows} />
+      )}
     </div>
   );
 }
+
+/** A sent change's follow-up: To once, beside its audience and count, which nothing here can change (pm on #198276). */
+export function LockedTo({ words }: { words: string }) {
+  return (
+    <div className="mg-mini-to">
+      <span>{MW.to}</span>
+      <span className="mg-to-chip is-locked">{words}</span>
+    </div>
+  );
+}
+
+/** sc-178356: the line that says nobody is left, which the follow-up's field and Send read as their description. */
+const FOLLOW_GONE_ID = 'mg-follow-gone';
 
 export function Head({
   lead,
@@ -247,17 +331,10 @@ export function Head({
   action?: ReactNode;
 }) {
   return (
-    <header className="mg-head">
-      {lead}
-      <div className="mg-head-words">
-        <h2 tabIndex={-1} data-focus="heading">
-          {title}
-        </h2>
-        {line !== '' && <p>{line}</p>}
-      </div>
+    <ConversationHeader lead={lead} title={title} line={line}>
       {action}
       <MessagesBell />
-    </header>
+    </ConversationHeader>
   );
 }
 
@@ -265,21 +342,26 @@ function Thread({
   id,
   state,
   onDone,
+  onSortKey,
 }: {
   id: ConvoId;
   state: MessagesState | null;
   onDone: (id: ConvoId) => void;
+  onSortKey: SortKey;
 }) {
   const { inbox } = useInbox();
 
-  if (isGuest(id) || id === 'unknown') return <GuestThread id={id} state={state} onDone={onDone} />;
+  if (isGuest(id) || id === 'unknown')
+    return <GuestThread id={id} state={state} onDone={onDone} onSortKey={onSortKey} />;
   if (isSentTo(id)) return <SentToThread id={id} />;
   if (id === 'auto')
     return (
       <AutomaticSent
         loading={state === 'automaticSentLoading'}
         both={inbox.autoBoth === true}
+        whatsApp={inbox.autoWhatsApp === true}
         before={inbox.autoBefore}
+        state={state}
       />
     );
   if (isSched(id) && outsIn(inbox, id).length === 0) {
@@ -288,7 +370,7 @@ function Thread({
     if (sched != null) return <ScheduledThread sched={sched} state={state} />;
   }
 
-  return <ManyThread id={id} />;
+  return <ManyThread id={id} state={state} onDone={onDone} />;
 }
 
 const ANSWER_BY = {
@@ -301,10 +383,12 @@ function GuestThread({
   id,
   state,
   onDone,
+  onSortKey,
 }: {
   id: GuestId | 'unknown';
   state: MessagesState | null;
   onDone: (id: ConvoId) => void;
+  onSortKey: SortKey;
 }) {
   const { inbox, act, keys, focus, say, to } = useInbox();
   const [picking, setPicking] = useState(state === 'matchPicker' && id === 'unknown');
@@ -313,39 +397,62 @@ function GuestThread({
   const guest = id === 'unknown' ? null : guestOf(inbox, id);
   const kase = inbox.notice?.id === id ? inbox.notice : null;
   const hidden = inbox.notice?.hidden === true;
-  const name = guest?.name ?? match?.name ?? (hidden ? NW.unknownSender : UNKNOWN.address);
+  const unaddressed = addressesHidden(inbox.notice);
+  const name = guest?.name ?? match?.name ?? (unaddressed ? NW.unknownSender : UNKNOWN.address);
   const reader = readerOf(state)?.name ?? READER;
   const answers = inbox.answers[id] ?? [];
+  const answered = answeredOf(inbox, id);
+  const againAfter = guest == null ? undefined : inbox.wroteAgain?.[id as GuestId];
+  const again = guest == null ? undefined : WROTE_AGAIN[id as GuestId];
   const doneAt = inbox.doneAt[id];
   const toldBy = guest?.toldBy ?? 'email';
   const stop = useStopWriting(id, state);
+  const moving = movesSenders(kase);
+  const moved = movedNumberOf(kase);
+  const doneFail = useFailOnce(state, 'done');
+  const waitFail = useFailOnce(state, 'waiting');
+  const pickFail = useFailOnce(state, match == null ? 'choose' : 'change');
+  const sorted = doneFail.failed ?? waitFail.failed;
+  const sortLine =
+    sorted == null ? null : failLine(doneFail.failed == null ? 'waiting' : 'done', sorted);
+  const markDone = () => {
+    if (!doneFail.fails()) onDone(id);
+  };
+  useEffect(() => {
+    onSortKey((one) => one === id && !answered && (done ? waitFail.fails() : doneFail.fails()));
+    return () => {
+      onSortKey(null);
+    };
+  });
+  const french = kase?.frenchActions === true;
   const change = (
     <button type="button" className="desk-text" onClick={() => setPicking(true)}>
-      {MW.changeGuest}
+      {french ? NW.changeGuestFr : MW.changeGuest}
     </button>
   );
   const action =
     to.manage && id === 'unknown' && match != null ? (
       change
-    ) : to.manage && kase?.shared != null && !done ? (
+    ) : to.manage && moving && !done ? (
       <>
         {change}
         <button
           type="button"
           className="desk-text"
           aria-keyshortcuts={keys ? 'E' : undefined}
-          onClick={() => onDone(id)}
+          onClick={markDone}
         >
           <Glyph name="tick" size={17} weight={2.3} />
-          {MW.markAsDone}
+          {french ? NW.markAsDoneFr : MW.markAsDone}
         </button>
       </>
-    ) : !to.manage ? null : done ? (
+    ) : !to.manage || answered ? null : done ? (
       <button
         type="button"
         className="desk-text"
         aria-keyshortcuts={keys ? 'E' : undefined}
         onClick={() => {
+          if (waitFail.fails()) return;
           act({ kind: 'waiting', id });
           focus('heading');
         }}
@@ -357,7 +464,7 @@ function GuestThread({
         type="button"
         className="desk-text"
         aria-keyshortcuts={keys ? 'E' : undefined}
-        onClick={() => onDone(id)}
+        onClick={markDone}
       >
         <Glyph name="tick" size={17} weight={2.3} />
         {MW.markAsDone}
@@ -386,12 +493,14 @@ function GuestThread({
           guest == null
             ? match == null
               ? `${MW.email} · ${MW.notMatched}`
-              : `${UNKNOWN.address} · ${MW.matchedByHand}`
-            : kase?.shared != null
-              ? filled(NW.sharedBy, kase.shared)
-              : hidden
-                ? ''
-                : guest.contact
+              : `${unaddressed ? MW.email : UNKNOWN.address} · ${MW.matchedByHand}`
+            : (kase?.senders?.length ?? 0) > 1
+              ? filled(NW.sendersToMove, { count: kase?.senders?.length ?? 0 })
+              : kase?.shared?.number != null
+                ? filled(NW.sharedBy, { number: kase.shared.number, count: kase.shared.count })
+                : unaddressed
+                  ? ''
+                  : guest.contact
         }
         action={
           <>
@@ -400,6 +509,12 @@ function GuestThread({
           </>
         }
       />
+      {sortLine != null && (
+        <p className="desk-error mg-sort-failed" role="alert">
+          <Glyph name="alert" size={15} weight={2.2} />
+          {sortLine}
+        </p>
+      )}
       {stop.inset}
       <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={name}>
         {id === 'ines' && (
@@ -438,7 +553,7 @@ function GuestThread({
             {match == null ? (
               <li className="mg-match">
                 <p>
-                  {hidden
+                  {unaddressed
                     ? NW.couldNotMatch
                     : filled(to.manage ? MW.couldntMatch : TW.notMatchedYet, {
                         address: UNKNOWN.address,
@@ -457,7 +572,13 @@ function GuestThread({
               </li>
             ) : (
               <SystemLine glyph="tick">
-                {filled(MW.matchedLine, { name: match.name, by: READER, address: UNKNOWN.address })}
+                {unaddressed
+                  ? filled(NW.matchedLineNoAddress, { name: match.name, by: reader })
+                  : filled(MW.matchedLine, {
+                      name: match.name,
+                      by: READER,
+                      address: UNKNOWN.address,
+                    })}
               </SystemLine>
             )}
           </>
@@ -497,18 +618,30 @@ function GuestThread({
                 />
               </>
             )}
-            {id === 'kwame' && kase == null && <SystemLine glyph="sms">{MW.cameBySms}</SystemLine>}
+            {id === 'kwame' && kase == null && closedOf(state) == null && (
+              <SystemLine glyph="sms">{MW.cameBySms}</SystemLine>
+            )}
           </>
         )}
         {kase?.extras != null && <NoticeExtras extras={kase.extras} name={name} />}
         {answers.map((answer, index) => (
-          <HostBubble
-            key={index}
-            body={answer.text}
-            bits={answerBits(answer, toldBy, reader)}
-            look={answer.stage === 'sending' ? 'arriving' : 'sent'}
-          />
+          <Fragment key={index}>
+            {index === againAfter && again != null && guest != null && (
+              <GuestBubble text={again} bits={whereBits(guest.where, NOW)} />
+            )}
+            <HostBubble
+              body={answer.text}
+              bits={answerBits(answer, toldBy, reader)}
+              look={answer.stage === 'sending' ? 'arriving' : 'sent'}
+            />
+          </Fragment>
         ))}
+        {againAfter != null && againAfter >= answers.length && again != null && guest != null && (
+          <GuestBubble
+            text={again}
+            bits={whereBits(guest.where, inbox.fresh === id ? MW.now : NOW)}
+          />
+        )}
         {done && doneAt != null && (
           <SystemLine glyph="tick">{filled(MW.doneBy, { name: reader, time: doneAt })}</SystemLine>
         )}
@@ -525,26 +658,41 @@ function GuestThread({
           canAlso={guest?.canAlso ?? []}
           typed={typedOf(state, id)}
           kase={kase}
+          state={state}
         />
       )}
       {guest == null && match == null && hidden && <NoManage />}
       {stop.ask}
       {picking && (
         <MatchPicker
-          {...(kase?.shared == null
-            ? {}
+          {...(!moving
+            ? unaddressed
+              ? { picks: MATCHES.map(({ name }) => ({ name, line: '' })), addressed: false }
+              : {}
             : {
-                picks: SHARERS,
+                picks: unaddressed ? SHARERS.map(({ name }) => ({ name, line: '' })) : SHARERS,
                 first: { query: 'Mensah', picked: name },
                 hinted: false,
+                senders: kase?.senders ?? [],
+                ...(moved == null ? {} : { number: moved }),
               })}
+          failed={
+            pickFail.failed == null
+              ? null
+              : failLine(match == null ? 'choose' : 'change', pickFail.failed, {
+                  name,
+                  address: name,
+                })
+          }
           onCancel={() => {
+            pickFail.clear();
             setPicking(false);
             focus(match == null ? 'choose' : 'heading');
           }}
           onMatch={(picked) => {
+            if (pickFail.fails()) return;
             setPicking(false);
-            if (kase?.shared == null) act({ kind: 'match', name: picked });
+            if (!moving) act({ kind: 'match', name: picked });
             say(filled(MW.matchedSaid, { name: picked }));
             focus('heading');
           }}
@@ -577,6 +725,14 @@ function typedOf(state: MessagesState | null, id: GuestId | 'unknown'): string {
   return '';
 }
 
+function answerLineOf(name: string, channel: string, refused = false): string {
+  const unnamed = name === NW.unnamedGuest;
+
+  if (refused) return filled(unnamed ? NW.cannotTellNoName : NW.cannotTell, { name, channel });
+
+  return filled(unnamed ? NW.answerLineNoName : MW.answerLine, { name, channel });
+}
+
 function AnswerBox({
   id,
   name,
@@ -584,6 +740,7 @@ function AnswerBox({
   canAlso,
   typed,
   kase,
+  state,
 }: {
   id: GuestId | 'unknown';
   name: string;
@@ -591,11 +748,41 @@ function AnswerBox({
   canAlso: readonly Channel[];
   typed: string;
   kase: NoticeCase | null;
+  state: MessagesState | null;
 }) {
-  const { inbox, act, keys, tell, say, focus, whyOff, to } = useInbox();
+  const { inbox, act, keys, tell, say, focus, to } = useInbox();
+  const reasonId = useId();
+  const reason = closedOf(state);
+  const whyOff = reason == null ? undefined : reasonId;
   const [text, setText] = useState(typed);
   const [by, setBy] = useState<Channel>(toldBy);
   const [closed, setClosed] = useState(kase?.windowClosed === true);
+  const stop = useSendingStopped('composer', `answer:${id}`);
+  const fail = useFailOnce(state, 'answer');
+  const [checking, setChecking] = useState<'all' | 'others' | null>(
+    kase?.checking === true ? 'all' : null,
+  );
+  const checked = useEffectEvent(() => {
+    setChecking('others');
+    const held = kase?.blocks?.[by];
+
+    say(
+      held == null
+        ? answerLineOf(name, ANSWER_BY[by])
+        : `${answerLineOf(name, ANSWER_BY[by], true)} ${reasonOf(held, languageOf(id))}`,
+    );
+  });
+
+  useEffect(() => {
+    if (kase?.checking !== true) return;
+    const first = window.setTimeout(checked, CHECK_ANSWERS_MS);
+    const rest = window.setTimeout(() => setChecking(null), OTHERS_ANSWER_MS);
+
+    return () => {
+      window.clearTimeout(first);
+      window.clearTimeout(rest);
+    };
+  }, [kase?.checking]);
 
   if (!to.manage) return <NoManage />;
 
@@ -613,12 +800,20 @@ function AnswerBox({
           language,
           (one) => noticePrice(id, one) <= inbox.balance,
         );
-  const quiet = kase?.quiet == null || refusal != null ? null : quietLine(by, kase.quiet);
+  const quiet =
+    kase?.quiet == null || refusal != null || checking === 'all' ? null : quietLine(by, kase.quiet);
+  const told = refusal == null && kase?.noChannel !== true && whyOff == null && checking !== 'all';
 
   function send(event?: FormEvent): void {
     event?.preventDefault();
     if (blank) return;
+    if (stop.confirm()) {
+      focus(STOPPED_FOCUS);
+      return;
+    }
+    if (fail.fails()) return;
     const outcome = {
+      ...(kase?.noChannel === true ? { untold: true } : {}),
       ...(block == null
         ? {}
         : { refused: { reason: notSentWhy(block, language), mark: markOf(block) } }),
@@ -626,7 +821,7 @@ function AnswerBox({
         ? {}
         : { waits: filled(NW.waitingUntil, { time: kase.quiet }) }),
     };
-    const settled = outcome.refused != null || outcome.waits != null;
+    const settled = outcome.refused != null || outcome.waits != null || outcome.untold === true;
 
     act({
       kind: 'answer',
@@ -648,37 +843,52 @@ function AnswerBox({
 
   function tellBy(channel: Channel): void {
     setBy(channel);
-    say(filled(MW.answerLine, { name, channel: ANSWER_BY[channel] }));
+    say(answerLineOf(name, ANSWER_BY[channel]));
     focus('answer');
   }
 
   return (
     <form className="mg-answer" onSubmit={send}>
-      {closed && <WindowClosed again={refusal == null} />}
-      {refusal != null ? (
+      <StoppedAbove stop={stop} />
+      {closed && reason == null && <WindowClosed again={refusal == null} />}
+      {reason != null ? (
+        <WhyNot id={reasonId} words={reason} testId="messages-answer-closed" />
+      ) : kase?.noChannel === true ? (
+        <>
+          <p className="mg-answer-line">
+            <Glyph name="page" size={15} />
+            {name === NW.unnamedGuest ? NW.answerOnPageNoName : filled(NW.answerOnPage, { name })}
+          </p>
+          <p className="mg-refused-none">{NW.noChannel}</p>
+        </>
+      ) : checking === 'all' ? (
+        <p className="mg-answer-line">
+          <Glyph name="page" size={15} />
+          {name === NW.unnamedGuest ? NW.answerOnPageNoName : filled(NW.answerOnPage, { name })}
+        </p>
+      ) : refusal != null ? (
         <RefusedNotice
           refusal={refusal}
           name={name}
           by={ANSWER_BY[by]}
           onTell={tellBy}
           label={(channel) => filled(MW.tellNowAs, { channel: ANSWER_BY[channel] })}
+          othersChecking={checking === 'others'}
         />
       ) : (
         <p className="mg-answer-line">
           <Glyph name="page" size={15} />
-          {filled(MW.answerLine, { name, channel: ANSWER_BY[by] })}
+          {answerLineOf(name, ANSWER_BY[by])}
         </p>
       )}
-      {refusal == null && whyOff == null && notice.cost != null && (
-        <p className="mg-answer-cost">{notice.cost}</p>
-      )}
+      {told && notice.cost != null && <p className="mg-answer-cost">{notice.cost}</p>}
       {quiet != null && whyOff == null && (
         <p className="mg-answer-quiet">
           <Glyph name="clock" size={15} weight={2.2} />
           {quiet}
         </p>
       )}
-      {refusal == null && whyOff == null && notice.waits != null && (
+      {told && notice.waits != null && (
         <div className="mg-answer-wait">
           <p className="mg-answer-waits">
             <Glyph name="clock" size={15} weight={2.2} />
@@ -713,6 +923,13 @@ function AnswerBox({
           )}
         </div>
       )}
+      <StoppedSlot stop={stop} />
+      {fail.failed != null && (
+        <p className="desk-error mg-answer-failed" role="alert">
+          <Glyph name="alert" size={15} weight={2.2} />
+          {failLine('answer', fail.failed)}
+        </p>
+      )}
       <div className="mg-answer-row">
         <textarea
           className="mg-answer-field"
@@ -744,16 +961,6 @@ function AnswerBox({
   );
 }
 
-function followsOf(
-  first: Out | undefined,
-  fixed: boolean,
-  groups: readonly Group[],
-): number | undefined {
-  if (first != null) return outReach(first, groups).count;
-
-  return fixed ? PARKING_OF : undefined;
-}
-
 function manyTitle(id: ConvoId, first: Out | undefined, fixed: boolean): string {
   if (fixed) return id === 'invite' ? MW.invitation : PARKING.subject;
   if (first == null) return MW.newMessage;
@@ -768,7 +975,7 @@ function manyOf(inbox: Inbox, id: ConvoId) {
   const to: Audience = fixed ? { kind: 'all' } : (first?.to ?? { kind: 'all' });
   const world = first?.invite == null ? MESSAGES_WORLD : INVITE_WORLD;
 
-  return { first, fixed, to, world, title: manyTitle(id, first, fixed) };
+  return { first, to, world, title: manyTitle(id, first, fixed) };
 }
 
 /** The head a follow-up is written under: its conversation's, as when the conversation is open (sc-131925). */
@@ -776,37 +983,94 @@ export function FollowHead({ id }: { id: ConvoId }) {
   return isSentTo(id) ? <SentToHead id={id} /> : <ManyHead id={id} />;
 }
 
+/** A message to many's Mark as done while Not reached keeps it in Needs you, and Mark as waiting once marked done (AC 23); it stays in Done when a bounce comes later. */
+function ManyMark({ id, onDone }: { id: ConvoId; onDone: (id: ConvoId) => void }) {
+  const { inbox, act, keys, focus, to: event } = useInbox();
+
+  if (!event.manage) return null;
+  if (inbox.done.includes(id))
+    return (
+      <button
+        type="button"
+        className="desk-text"
+        aria-keyshortcuts={keys ? 'E' : undefined}
+        onClick={() => {
+          act({ kind: 'waiting', id });
+          focus('heading');
+        }}
+      >
+        {MW.markAsWaiting}
+      </button>
+    );
+  if (rowOf(inbox, id, event.book.groups).tag?.kind !== 'waiting') return null;
+
+  return (
+    <button
+      type="button"
+      className="desk-text"
+      aria-keyshortcuts={keys ? 'E' : undefined}
+      onClick={() => onDone(id)}
+    >
+      <Glyph name="tick" size={17} weight={2.3} />
+      {MW.markAsDone}
+    </button>
+  );
+}
+
 /** A conversation with many guests: its mark, its title and who it went to. */
-function ManyHead({ id }: { id: ConvoId }) {
+function ManyHead({ id, action }: { id: ConvoId; action?: ReactNode }) {
   const { inbox, to: event } = useInbox();
   const { first, to, world, title } = manyOf(inbox, id);
-  const line =
+  const parts =
     first?.change == null
       ? [
           toLine(to, event.book.groups),
           countOf(to, event.book.groups, world),
-          id === 'invite'
-            ? listed([MW.email, MW.sms])
-            : toldWords(id === 'receipts' ? RECEIPTS.ticks : (first?.ticks ?? TICKS)),
+          id === 'invite' ? listed([MW.email, MW.sms]) : toldWords(wentOnOf(inbox, id)),
         ]
-          .filter((part) => part != null && part !== '')
-          .join(' · ')
-      : `${many('guests', first.change.count)} · ${listed(first.change.channels.map(channelWord))}`;
+      : [
+          first.change.to,
+          first.change.gone === true ? null : first.change.count,
+          toldWords(wentOnOf(inbox, id)),
+        ];
+  const line = parts.filter((part) => part != null && part !== '').join(' · ');
 
-  return <Head lead={<LeadMark lead={{ kind: 'many' }} size={44} />} title={title} line={line} />;
+  return (
+    <Head
+      lead={<LeadMark lead={{ kind: 'many' }} size={44} />}
+      title={title}
+      line={line}
+      action={action}
+    />
+  );
 }
 
-function ManyThread({ id }: { id: ConvoId }) {
+function ManyThread({
+  id,
+  state,
+  onDone,
+}: {
+  id: ConvoId;
+  state: MessagesState | null;
+  onDone: (id: ConvoId) => void;
+}) {
   const { inbox, to: event } = useInbox();
-  const { first, fixed, to, world, title } = manyOf(inbox, id);
+  const doneAt = inbox.done.includes(id) ? inbox.doneAt[id] : undefined;
+  const reader = event.manage ? (readerOf(state)?.name ?? READER) : READER;
+  const { first, to, world, title } = manyOf(inbox, id);
   const resending = inbox.resend?.thread === id;
   const toThem = id === 'invite' || first?.invite != null;
 
   return (
     <div className="mg-in">
-      <ManyHead id={id} />
+      <ManyHead id={id} action={<ManyMark id={id} onDone={onDone} />} />
       <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={title}>
         <StreamItems thread={id} />
+        {doneAt != null && (
+          <SystemLine glyph="tick">
+            {filled(MW.doneByMany, { name: reader, time: doneAt })}
+          </SystemLine>
+        )}
         {resending && (
           <li className="mg-said is-host">
             <ResendCard />
@@ -819,7 +1083,6 @@ function ManyThread({ id }: { id: ConvoId }) {
           placeholder={toThem ? MW.writeToThem : MW.writeFollowUp}
           thread={id}
           world={world}
-          follows={toThem ? undefined : followsOf(first, fixed, event.book.groups)}
         />
       )}
     </div>
@@ -844,8 +1107,8 @@ function modeOf(state: MessagesState | null): SchedMode {
 
 /** A message scheduled for later (sc-3963): dashed until it goes, edited in the box, sent now through the check, or cancelled after asking. */
 function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState | null }) {
-  const { act, focus, say, tell, to: event } = useInbox();
-  const [refused, setRefused] = useState(refusalOf(state));
+  const { inbox, act, focus, say, to: event } = useInbox();
+  const [refused, setRefused] = useState(endedOf(sched) ? null : refusalOf(state));
   const [mode, setMode] = useState<SchedMode>(refused == null ? modeOf(state) : 'edit');
   const [words, setWords] = useState<Pick<Draft, 'subject' | 'body' | 'seed'>>({
     subject: sched.subject,
@@ -853,6 +1116,10 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
     seed: 0,
   });
   const [later, setLater] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const counted = useCounted(mode === 'edit' ? sched.to : undefined, event);
+  const footer = useFooterWords();
+  const stop = useSendingStopped('composer', `sched:${sched.id}`);
   const ended = endedOf(sched);
   const ending = endLine(sched);
   const why = endWhy(sched);
@@ -861,10 +1128,30 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
   const when = { date: dayWords(sched.day), time: sched.time };
   const count = countOf(sched.to, event.book.groups) ?? 0;
   const check = checkOf(sched.to, sched.ticks, event.book.groups);
+  const went =
+    sched.outcome === 'sent' ? whoOf(inbox, 'sched', sched.id, event.book.groups).reach : null;
 
   function to(next: SchedMode, key: string): void {
+    setPreviewing(false);
     setMode(next);
     focus(key);
+  }
+
+  function preview(on: boolean): void {
+    setPreviewing(on);
+    focus(on ? 'preview-edit' : 'preview');
+  }
+
+  function save(): void {
+    setPreviewing(false);
+    if (refused != null) return focus('refused-save');
+    act({
+      kind: 'resched',
+      id: sched.id,
+      sched: { subject: words.subject, body: words.body },
+    });
+    say(MW.savedSaid);
+    to('waiting', 'edit');
   }
 
   return (
@@ -872,14 +1159,18 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
       <Head
         lead={<LeadMark lead={{ kind: 'many' }} size={44} />}
         title={title}
-        line={[toLine(sched.to, event.book.groups), count, statusWord(sched)].join(' · ')}
+        line={[
+          toLine(sched.to, event.book.groups),
+          ...(isEditCountState(state) ? [] : [count]),
+          statusWord(sched),
+        ].join(' · ')}
       />
       <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={title}>
         <DayRule>{sched.day === CLOCK.slice(0, 10) ? NW.today : when.date}</DayRule>
         <HostBubble
           subject={sched.subject}
           body={<Words body={sched.body} />}
-          bits={mode === 'edit' ? [] : endBits(sched)}
+          bits={mode === 'edit' && !paused ? [] : endBits(sched)}
           look={
             sched.outcome === 'sent'
               ? 'sent'
@@ -932,7 +1223,27 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
               )}
             </>
           ) : null}
+          {went != null && (
+            <Receipt
+              reach={{
+                ...went,
+                parts: [
+                  { kind: 'reached', count: went.reached },
+                  { kind: 'none', count: went.of - went.reached },
+                ],
+              }}
+              onWho={() => {
+                act({ kind: 'reached', of: 'sched', thread: sched.id });
+                focus('heading');
+              }}
+            />
+          )}
         </HostBubble>
+        {inbox.resend?.thread === sched.id && (
+          <li className="mg-said is-host">
+            <ResendCard />
+          </li>
+        )}
         {ending != null && (
           <SystemLine glyph={sched.cancelledAt != null ? 'clear' : 'clock'}>
             {ending}
@@ -946,14 +1257,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
                 {many('cannotUndo', count)}
               </p>
               <p className="mg-check-line">{filled(MW.goesNowInstead, when)}</p>
-              <ul className="mg-pills">
-                {check.pills.map((pill) => (
-                  <li key={pill.channel}>
-                    <WhereGlyph where={pill.channel} size={15} />
-                    {channelWord(pill.channel)} · {pill.count}
-                  </li>
-                ))}
-              </ul>
+              <SendPills pills={check.pills} />
               <p className="mg-cant-head">{filled(MW.cantBeTold, { count: check.cantTell })}</p>
               {check.credits != null && <p className="mg-credits">{check.credits}</p>}
               <div className="mg-check-acts">
@@ -961,6 +1265,11 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
                   type="button"
                   className="button button-primary mg-go"
                   onClick={() => {
+                    if (stop.confirm()) {
+                      act({ kind: 'resched', id: sched.id, sched: STOPPED_CAUGHT });
+                      to('waiting', STOPPED_FOCUS);
+                      return;
+                    }
                     act({ kind: 'sendNow', id: sched.id });
                     focus('cancel');
                   }}
@@ -976,6 +1285,11 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
                 </button>
               </div>
             </div>
+          </li>
+        )}
+        {stop.refusals > 0 && (
+          <li className="mg-said is-host">
+            <StoppedSlot stop={stop} />
           </li>
         )}
         {mode === 'cancelAsk' && !ended && (
@@ -1009,23 +1323,43 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
           />
         )}
       </ol>
-      {mode === 'edit' && !ended && (
+      <StoppedAbove stop={stop} />
+      {mode === 'edit' && !ended && !previewing && (
+        <CountHeld plan={event.plan} hold={counted} asking={countKeyOf(sched.to)} />
+      )}
+      {mode === 'edit' && !ended && previewing && (
+        <div className="mg-in is-compose">
+          <h2 className="desk-unseen">{MW.preview}</h2>
+          <div className="mg-compose-body is-top">
+            <Preview draft={{ ...draftOf(sched.to), ...words, ticks: sched.ticks }} />
+          </div>
+          <PreviewBar saves onEdit={() => preview(false)} onSend={save} />
+        </div>
+      )}
+      {mode === 'edit' && !ended && !previewing && (
         <Composer
           draft={words}
           tools
           refused={null}
           onDraft={(next) => setWords((now) => ({ ...now, ...next }))}
-          onPreview={() => tell(`${MW.preview} has its own design.`)}
-          onSend={() => {
-            if (refused != null) return focus('refused-save');
-            act({
-              kind: 'resched',
-              id: sched.id,
-              sched: { subject: words.subject, body: words.body },
-            });
-            say(MW.savedSaid);
-            to('waiting', 'edit');
-          }}
+          onPreview={() => preview(true)}
+          onSend={save}
+          previewWaits={counted.unknown}
+          previewOff={
+            !counted.unknown && counted.count === 0 ? (
+              <span lang={footer.lang}>{footer.nobodyToPreview}</span>
+            ) : null
+          }
+          listFailed={
+            counted.failed ? (
+              <CountLost
+                onRetry={() => {
+                  counted.again();
+                  focus('preview');
+                }}
+              />
+            ) : null
+          }
           editing={{ onChangeWhen: () => setLater(true) }}
         />
       )}

@@ -363,6 +363,29 @@ describe('the assistant beside an event area (sc-3982)', () => {
     expect(screen.getByRole('heading', { name: 'Guests', level: 1 })).toBeDefined();
   });
 
+  it('opens a long conversation on its latest turn, and again after it is closed', async () => {
+    const shown: Element[] = [];
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this);
+    };
+    try {
+      const latest = () => panel().querySelector('.ap-talk')?.lastElementChild;
+      guests('full');
+      await screen.findByText('This conversation is full. Start again to ask more.');
+      expect(shown.at(-1)).toBe(latest());
+      expect(shown.at(-1)?.textContent).toContain('Who has a nut allergy?');
+
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Close the assistant' }));
+      shown.length = 0;
+      fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+      expect(shown.at(-1)).toBe(latest());
+      expect(shown.at(-1)?.textContent).toContain('Who has a nut allergy?');
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
+  });
+
   it('offers Ask an owner when drafting is off, then says the owner was sent the link', async () => {
     guests('questionsOnlyAsk');
     expect(

@@ -26,6 +26,7 @@ appId: host.exp.Exponent
 - assertVisible:
     id: 'redeem.event.send'
 - takeScreenshot: number
+- runFlow: ../tick-adult.yaml
 - tapOn:
     id: 'redeem.event.send'
 - extendedWaitUntil:

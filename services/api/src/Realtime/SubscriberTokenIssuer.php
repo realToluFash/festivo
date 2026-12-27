@@ -84,10 +84,10 @@ final readonly class SubscriberTokenIssuer
         return $this->issue([RealtimeTopic::EventGuestPages->for($eventId->toRfc4122())]);
     }
 
-    /** One event's messages to its guests' signal to ask again, for someone the route has already found holds messages.read on it (sc-3942); its messages carry nothing else. */
+    /** One event's messages to its guests and its guests' replies (sc-3976), each a signal to ask again, for someone the route has already found holds messages.read on it (sc-3942); they carry nothing else. */
     public function issueForEventMessages(Uuid $eventId): IssuedSubscriberToken
     {
-        return $this->issue([RealtimeTopic::EventMessages->for($eventId->toRfc4122())]);
+        return $this->issue([RealtimeTopic::EventMessages->for($eventId->toRfc4122()), RealtimeTopic::EventReplies->for($eventId->toRfc4122())]);
     }
 
     /** One event's menu, for someone the route has already found holds menu.read on it (sc-3902). */

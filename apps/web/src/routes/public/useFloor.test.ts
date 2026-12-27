@@ -134,6 +134,7 @@ describe('useFloor', () => {
     expect(result.current.freshness).toMatchObject({ state: 'noConnection', waiting: 1 });
 
     held.answers = true;
+    held.reads = true;
     act(() => held.onGap?.());
     await settled();
 
@@ -151,6 +152,7 @@ describe('useFloor', () => {
     expect(result.current.kept).toHaveLength(1);
 
     held.answers = true;
+    held.reads = true;
     act(() => held.onMessage?.({ type: 'heartbeat' }));
     await settled();
     expect(held.sent).toEqual(['a', 'a']);

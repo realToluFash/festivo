@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { fieldRefusal, type FieldRefusal } from '../kit/fieldRefusal.ts';
 import { clockAt } from '../kit/myNight.ts';
 import { hoursWords } from '../kit/shiftClock.ts';
 import {
@@ -38,12 +39,13 @@ import { Field, TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { MomentBox, PickerLayer, type Picking, pick } from './MomentPick.tsx';
 import { Notice } from './Notice.tsx';
-import { readOut } from './ReadOut.tsx';
+import { readOut, useSendingWords } from './ReadOut.tsx';
 import { Sheet, SheetActions } from './Sheet.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import { ShapeMark } from './StatusMark.tsx';
 import { PageToast } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { StaffingErased } from './staff/StaffingErased.tsx';
 import { useShownTitle } from './useShownTitle.ts';
 
 type Seen =
@@ -53,6 +55,7 @@ type Open = {
   key: string;
   draft: TimesDraft;
   pressed: boolean;
+  errorAttempt?: FieldRefusal<undefined>;
   refused: { in?: string | undefined; out?: string | undefined };
 };
 
@@ -94,15 +97,16 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
   useShownTitle(seen.kind === 'shown' ? t('staffHours.heading', { event: seen.event }) : null);
   const editing = open == null || hours == null ? undefined : rowOf(hours, open.key);
 
-  function save(): void {
+  function save(sendingSaid: () => Promise<void>): void {
     if (open == null || editing == null || seen.kind !== 'shown') return;
     if (timesProblem(open.draft, editing.stillOn) != null) {
-      setOpen({ ...open, pressed: true, refused: {} });
+      setOpen({ ...open, pressed: true, refused: {}, errorAttempt: fieldRefusal(undefined) });
       return;
     }
     setSaving(true);
     api.correctStaffHours(eventId, editing.shiftId, editing.staffId, typedOf(open.draft)).then(
-      (next) => {
+      async (next) => {
+        await sendingSaid();
         const words = t('staffHours.saved', { name: editing.name });
         setSeen({ ...seen, hours: next });
         setSaving(false);
@@ -112,11 +116,18 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
       },
       (error: unknown) => {
         setSaving(false);
+        if (error instanceof ApiError && error.is('staffing_erased')) {
+          setOpen(null);
+          setRound((n) => n + 1);
+          readOut(t('staffingErased.title'));
+          return;
+        }
         if (error instanceof ApiError && error.is('validation_failed')) {
           const named = error.fieldErrors();
           setOpen({
             ...open,
             pressed: false,
+            errorAttempt: fieldRefusal(undefined),
             refused: { in: named.clockedInAt, out: named.clockedOutAt },
           });
         }
@@ -142,6 +153,22 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
           testID="hours.retry"
         />
       </View>
+    );
+  else if (seen.hours.erased === true)
+    body = (
+      <>
+        {seen.hours.keptMinutes != null && (
+          <View style={styles.card} testID="hours.total">
+            <Text size={14} weight="semibold" style={styles.secondary}>
+              {t('staffHours.worked')}
+            </Text>
+            <Text size={20} weight="bold">
+              {t('staffingErased.worked', { hours: hoursWords(t, seen.hours.keptMinutes) })}
+            </Text>
+          </View>
+        )}
+        <StaffingErased hoursHidden={seen.hours.keptMinutes == null} testID="hours.erased" />
+      </>
     );
   else if (seen.hours.rows.length === 0)
     body = (
@@ -425,11 +452,12 @@ function CorrectForm({
   phone: boolean;
   locale: string;
   onDraft: (draft: TimesDraft) => void;
-  onSave: () => void;
+  onSave: (sendingSaid: () => Promise<void>) => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
   const [first] = useState(open.draft);
+  const sendingSaid = useSendingWords(saving ? t('staffHours.saving') : undefined);
   const [picking, setPicking] = useState<Picking | null>(null);
   const outField = useRef<TextInputInstance>(null);
   const { draft } = open;
@@ -476,9 +504,10 @@ function CorrectForm({
 
   const go = (
     <PrimaryButton
-      label={saving ? t('staffHours.saving') : t('staffHours.save')}
+      label={t('staffHours.save')}
+      busyLabel={t('staffHours.saving')}
       busy={saving}
-      onPress={onSave}
+      onPress={() => onSave(sendingSaid)}
       paired={!phone}
       testID="hours.f.save"
     />
@@ -507,6 +536,7 @@ function CorrectForm({
         dateBox={dateBox('in')}
         first={first.inTime}
         line={words('in')}
+        errorAttempt={open.errorAttempt}
         saving={saving}
         onTime={(inTime) => onDraft({ ...draft, inTime })}
         returnKeyType="next"
@@ -519,10 +549,11 @@ function CorrectForm({
         dateBox={dateBox('out')}
         first={first.outTime}
         line={words('out')}
+        errorAttempt={open.errorAttempt}
         saving={saving}
         onTime={(outTime) => onDraft({ ...draft, outTime })}
         returnKeyType="done"
-        onSubmit={onSave}
+        onSubmit={() => onSave(sendingSaid)}
         fieldRef={outField}
         testID="hours.f.out"
       />
@@ -552,6 +583,7 @@ function TimeGroup({
   dateBox,
   first,
   line,
+  errorAttempt,
   saving,
   onTime,
   returnKeyType,
@@ -564,6 +596,7 @@ function TimeGroup({
   dateBox: ReactNode;
   first: string;
   line: string | null;
+  errorAttempt?: unknown;
   saving: boolean;
   onTime: (time: string) => void;
   returnKeyType: 'next' | 'done';
@@ -586,7 +619,12 @@ function TimeGroup({
       <View style={styles.pair}>
         <View style={styles.half}>{dateBox}</View>
         <View style={styles.half}>
-          <Field label={t('staffHours.time')} help={t('staffHours.timeHelp')} error={line}>
+          <Field
+            label={t('staffHours.time')}
+            help={t('staffHours.timeHelp')}
+            error={line}
+            errorAttempt={errorAttempt}
+          >
             <TextField
               ref={fieldRef}
               defaultValue={first}

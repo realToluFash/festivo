@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { __setConfig, config } from '../../config.ts';
+import { cssRule } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
 
 function at(path: string) {
@@ -76,7 +78,10 @@ function fillIn(password = 'lagos-evening-air') {
   fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 }
 
+const originalConfig = config();
+
 afterEach(() => {
+  __setConfig(originalConfig);
   sessionStorage.clear();
   vi.restoreAllMocks();
 });
@@ -103,6 +108,13 @@ describe('the way back from Create your account (sc-23277)', () => {
     expect(screen.queryByRole('button', { name: 'Back to sign in' })).toBeNull();
   });
 
+  it('keeps the header button on one line beside its question', () => {
+    const rule = cssRule('.button.auth-new-button');
+
+    expect(rule, 'without these, Se connecter wraps from 320 to 352 px').toContain('flex: none;');
+    expect(rule).toContain('white-space: nowrap;');
+  });
+
   it('opens Sign in from the header', async () => {
     const router = from(['/register']);
 
@@ -113,6 +125,32 @@ describe('the way back from Create your account (sc-23277)', () => {
 });
 
 describe('creating an account', () => {
+  it('carries only the allowed source to Sign in and the registration request', async () => {
+    const sent = answering({
+      'POST /api/auth/register': () =>
+        json({ registration: 'held', email: 'folake@ire.events' }, 202),
+    });
+    at('/register?utm_source=EMAIL-CO&fbclid=abc&utm_campaign=x');
+
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe(
+      '/sign-in?utm_source=email-co',
+    );
+    fillIn();
+    await waitFor(() => expect(sessionStorage.getItem('soirely.registration')).toContain('held'));
+
+    const request = sent.find(({ path }) => path === '/api/auth/register');
+    expect(JSON.parse(request?.body ?? '{}')).toEqual({
+      email: 'folake@ire.events',
+      name: 'Folake Adeyemi',
+      password: 'lagos-evening-air',
+      source: 'email-co',
+    });
+    expect(JSON.parse(sessionStorage.getItem('soirely.registration') ?? '{}')).toEqual({
+      registration: 'held',
+      email: 'folake@ire.events',
+    });
+  });
+
   it('asks for a name, an email and a password, and states the rule before submit', () => {
     at('/register');
 
@@ -169,6 +207,31 @@ describe('creating an account', () => {
 });
 
 describe('creating an account, for real', () => {
+  it('opens the closed page directly in a preview', async () => {
+    __setConfig({ ...originalConfig, paddleReviewPreview: true });
+    at('/register');
+
+    const heading = await screen.findByRole('heading', { name: 'Soirely is not open yet' });
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByRole('link', { name: 'See Pricing' }).getAttribute('href')).toBe('/pricing');
+    expect(
+      screen.getByRole('link', { name: originalConfig.supportAddress }).getAttribute('href'),
+    ).toBe(`mailto:${originalConfig.supportAddress}`);
+    expect(screen.queryByLabelText('Email')).toBeNull();
+  });
+
+  it('replaces an open form when the server closes sign-up', async () => {
+    answering({ 'POST /api/auth/register': () => problem(403, 'signup_closed') });
+    const router = createMemoryRouter(routes, { initialEntries: ['/sign-in', '/register'] });
+    render(<RouterProvider router={router} />);
+    fillIn();
+
+    const heading = await screen.findByRole('heading', { name: 'Soirely is not open yet' });
+    expect(document.activeElement).toBe(heading);
+    expect(router.state.historyAction).toBe('REPLACE');
+    expect(screen.queryByLabelText('Password')).toBeNull();
+  });
+
   it('registers once and lands on Check your email by its handle, signed in to nothing', async () => {
     const sent = answering({
       'POST /api/auth/register': () =>

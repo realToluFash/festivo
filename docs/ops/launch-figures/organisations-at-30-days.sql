@@ -1,4 +1,5 @@
 -- sc-127912: the launch's 30-day figure, 20 organisations with an event of 50 or more people that has been invited.
+-- Read the bar on the ALL row: 20 organisations, counting every country.
 -- Read only. Run: psql -v release=YYYY-MM-DD -f organisations-at-30-days.sql
 -- People are counted as the People per event limit counts them: every guest row not removed, companions included.
 -- It reads the guest list as it stands when it runs, not as it stood at release + 30: only the invitation is bounded by the date. Run it on release + 30 (sc-127742's date) and do not rerun it later expecting the same number.
@@ -9,9 +10,6 @@ BEGIN READ ONLY;
 WITH excluded(organisation_id) AS (
     SELECT NULL::uuid WHERE false
     -- UNION ALL SELECT '<organisation id>'::uuid
-),
-countries(position, country_code) AS (
-    VALUES (1, 'GB'), (2, 'NG')
 ),
 qualifying AS (
     SELECT e.organisation_id
@@ -27,11 +25,20 @@ located AS (
     FROM qualifying q
     JOIN subscriptions s ON s.organisation_id = q.organisation_id
     JOIN billing_accounts b ON b.id = s.billing_account_id
+),
+per_country AS (
+    SELECT country_code, count(*) AS organisations
+    FROM located
+    GROUP BY country_code
 )
-SELECT k.country_code AS country, count(located.organisation_id) AS organisations
-FROM countries k
-LEFT JOIN located ON located.country_code = k.country_code
-GROUP BY k.position, k.country_code
-ORDER BY k.position;
+SELECT country, organisations
+FROM (
+    SELECT 'GB' AS country, coalesce((SELECT organisations FROM per_country WHERE country_code = 'GB'), 0) AS organisations, 0 AS band
+    UNION ALL
+    SELECT country_code, organisations, 1 FROM per_country WHERE country_code <> 'GB'
+    UNION ALL
+    SELECT 'ALL', count(DISTINCT organisation_id), 2 FROM located
+) rows
+ORDER BY band, organisations DESC, country;
 
 COMMIT;

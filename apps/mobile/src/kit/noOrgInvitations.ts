@@ -2,6 +2,7 @@ import type { InvitationOutcome } from '@soirely/domain';
 
 export interface AnswerButton {
   label: string;
+  busyLabel: string;
   accessibilityLabel: string;
   off: boolean;
   busy: boolean;
@@ -23,14 +24,16 @@ export function invitationRowOf(outcome: InvitationOutcome | undefined): Invitat
   return {
     kind: 'answers',
     accept: {
-      label: busy === 'accept' ? 'invitations.joining' : 'invitations.accept',
-      accessibilityLabel: busy === 'accept' ? 'invitations.joining' : 'invitations.acceptLabel',
+      label: 'invitations.accept',
+      busyLabel: 'invitations.joining',
+      accessibilityLabel: 'invitations.acceptLabel',
       off: busy != null,
       busy: busy === 'accept',
     },
     decline: {
-      label: busy === 'decline' ? 'invitations.declining' : 'invitations.decline',
-      accessibilityLabel: busy === 'decline' ? 'invitations.declining' : 'invitations.declineLabel',
+      label: 'invitations.decline',
+      busyLabel: 'invitations.declining',
+      accessibilityLabel: 'invitations.declineLabel',
       off: busy != null,
       busy: busy === 'decline',
     },

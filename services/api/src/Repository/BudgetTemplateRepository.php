@@ -29,16 +29,21 @@ final class BudgetTemplateRepository extends ServiceEntityRepository
         return Uuid::isValid($id) ? $this->findOneBy(['organisation' => $organisation, 'id' => Uuid::fromString($id)]) : null;
     }
 
-    public function nameTaken(Organisation $organisation, string $name): bool
+    /** Whether a template of the organisation other than `$own` has the name, ignoring case. */
+    public function nameTaken(Organisation $organisation, string $name, ?BudgetTemplate $own = null): bool
     {
-        return null !== $this->createQueryBuilder('t')
+        $query = $this->createQueryBuilder('t')
             ->select('t.id')
             ->where('t.organisation = :organisation')
             ->andWhere('LOWER(t.name) = LOWER(:name)')
             ->setParameter('organisation', $organisation->getId(), 'uuid')
             ->setParameter('name', $name)
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult();
+            ->setMaxResults(1);
+
+        if (null !== $own) {
+            $query->andWhere('t.id <> :own')->setParameter('own', $own->getId(), 'uuid');
+        }
+
+        return null !== $query->getQuery()->getOneOrNullResult();
     }
 }

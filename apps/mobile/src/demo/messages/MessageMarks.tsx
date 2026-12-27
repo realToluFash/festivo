@@ -1,20 +1,16 @@
 import { StyleSheet, View } from 'react-native';
 
-import { Glyph } from '../../components/Glyph.tsx';
-import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { type Where, piecesOf } from './MessagesSample.ts';
+import { piecesOf } from './MessagesSample.ts';
 import { say } from './MessagesWords.ts';
 
-export { DeliveryMark, MessageGlyph, type MarkName } from '../../components/MessageMarks.tsx';
-
-/** Where a message went or came from, as its mark: their page, or the channel's. */
-export function WhereMark({ where, ink, size = 14 }: { where: Where; ink: string; size?: number }) {
-  if (where === 'email') return <Glyph name="mail" size={size} ink={ink} />;
-
-  return <MessageGlyph name={where} size={size} ink={ink} />;
-}
+export {
+  DeliveryMark,
+  MessageGlyph,
+  type MarkName,
+  WhereMark,
+} from '../../components/MessageMarks.tsx';
 
 /** A message's words with each token drawn as a Tint chip, named for what it becomes; the words wrap one by one around it. */
 export function TokenWords({

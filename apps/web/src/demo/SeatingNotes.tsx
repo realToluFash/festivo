@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 
 import { Icon } from './SeatingGlyph.tsx';
-import { type Item, initials, peopleIn } from './seating.ts';
+import { type Item, initials, trayPeople } from './seating.ts';
 import { GUEST_KITCHEN_NAMES } from './guestKitchenWords.ts';
 import { FW, type NeedBroken, brokenNeeds, roomNeeds } from './roomFeatures.ts';
 import { needsFor } from './roomNeeds.ts';
@@ -94,9 +94,7 @@ export function TraySwitch() {
   const { ui, set } = useSeating();
   const broken =
     brokenNotes(ui.plan, ui.notes.list).length + brokenNeeds(ui.plan, ui.needs, ui.units).length;
-  const without = ui.tray
-    .filter((party) => party.reply === 'coming')
-    .reduce((sum, party) => sum + peopleIn(party), 0);
+  const without = trayPeople(ui.tray, ui.unsure);
   const tabs: ['without' | 'notes', string, number][] = [
     ['without', NW.without, without],
     ['notes', NW.notes, broken],

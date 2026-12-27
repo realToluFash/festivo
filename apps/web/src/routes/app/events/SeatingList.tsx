@@ -8,18 +8,19 @@ import {
   ringsOnChair,
 } from '@soirely/api-client';
 import { chairsOf, listFormat, rowSeatsOf } from '@soirely/domain';
-import { Fragment, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { sectionOf } from './seatingDraw.ts';
-import { proposedAt } from './autoSeat.ts';
+import { proposedAt, proposedChairWord } from './autoSeat.ts';
 import { chairStateOf, takenAt } from './seatingGuests.ts';
 import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts';
 import { sayChosen, useRings } from './seatingRings.ts';
 import { type ShapeGlyph, ShapeTile } from './SeatingParts.tsx';
 import { inReadingOrder } from './seatingSelection.ts';
 import { NotesButton } from './SeatingNotes.tsx';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { StateMark, chairStateWord, tableShapeWord } from './SeatingTables.tsx';
 
 export type ListTab = 'space' | 'full' | 'all';
@@ -122,6 +123,7 @@ function ListRows({
   acts: ListActs;
 }) {
   const { t } = useTranslation();
+  const requestGroup = useId();
   const id = item.one.id;
   const rings = useRings(id);
   const name = itemName(t, item);
@@ -172,25 +174,27 @@ function ListRows({
           const here = ringsOnChair(rings, seat);
           const who = state === 'taken' ? guest : null;
           const on = who != null && who.id === picked;
+          const requestId =
+            !readOnly && guest?.accessRequest ? `${requestGroup}-access-${seat}` : undefined;
+          const canPick = !readOnly && who != null && (picking == null || on);
           const proposed =
             item.kind === 'table' && state === 'empty' ? proposedAt(plan, id, seat) : null;
           const word =
-            proposed == null
-              ? chairStateWord(t, state, guest)
-              : t('autoSeat.chairProposed', { name: proposed.fullName ?? '' });
+            proposed == null ? chairStateWord(t, state, guest) : proposedChairWord(t, proposed);
 
           return (
             <tr key={seat} className="st-chair-row">
-              <td colSpan={4}>
+              <td colSpan={4} aria-describedby={canPick ? undefined : requestId}>
                 <span className="st-chair-cell">
                   <StateMark state={state} proposed={proposed != null} size={20} />
                   <span className="st-chair-number">{t('seating.seatN', { n: seat })}</span>
-                  {!readOnly && who != null && (picking == null || on) ? (
+                  {canPick ? (
                     <button
                       type="button"
                       className={on ? 'st-chair-pick is-on' : 'st-chair-pick'}
                       data-chair={`${id}:${seat}`}
                       aria-pressed={on}
+                      aria-describedby={requestId}
                       onClick={() => acts.onPick(item, seat)}
                     >
                       {word}
@@ -218,6 +222,9 @@ function ListRows({
                     </span>
                   )}
                 </span>
+                {requestId != null && guest != null && (
+                  <AccessRequests id={requestId} plan={plan} people={[guest]} at="chair" />
+                )}
               </td>
               <td>
                 {state === 'empty' && picking != null && !readOnly && (

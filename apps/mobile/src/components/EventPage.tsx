@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { dateLocale } from '../i18n/index.ts';
 import { openInMaps } from '../mapsApp.ts';
 import { SECTION_HREF } from '../kit/appNav.ts';
+import type { ConversationCountsRead } from '../kit/eventNeeds.ts';
 import type { EditPart } from '../kit/eventNav.ts';
 import {
   type ManageKey,
@@ -41,6 +42,7 @@ import { useDeleteEvent } from './DeleteEvent.tsx';
 import { EventCard } from './EventCard.tsx';
 import { EventGuestNumbers } from './EventGuestNumbers.tsx';
 import { EventPeopleCard } from './EventPeopleCard.tsx';
+import { EventNotice } from './EventNotice.tsx';
 import { EventThumb } from './EventThumb.tsx';
 import { useManageAsks } from './EventManageAsks.tsx';
 import {
@@ -54,6 +56,7 @@ import {
 } from './EventOverview.tsx';
 import { useShownPhase } from './Events.tsx';
 import { useMakeLive } from './MakeLive.tsx';
+import { GuestsPage } from './GuestsPage.tsx';
 import { useEventMute } from './MuteEventCard.tsx';
 import { useResume } from './PauseEvent.tsx';
 import { ThankYouCard, ThankYouScreen } from './ThankYou.tsx';
@@ -68,8 +71,10 @@ import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFo
 import type { TextHandle } from './Text.tsx';
 import { RowList, TextAction } from './Summary.tsx';
 import { EventNeeds } from './EventNeeds.tsx';
+import { FromEnquiryLine, useEventEnquiry } from './FromEnquiryParts.tsx';
 import { ComingUp, type Watched, useTimeline } from './Timeline.tsx';
 import { useFloorRowItem } from './FloorWayIn.tsx';
+import { useHowServiceWentItem } from './HowServiceWentWayIn.tsx';
 import { useStationRowItem } from './StationWayIn.tsx';
 import { useYourNightItem } from './YourNight.tsx';
 
@@ -90,11 +95,18 @@ export function EventPage({
   onDeleted,
   onGuests,
   onPeople,
+  messageCounts,
+  onRetryMessageCounts,
+  onOpenMessages,
+  onOpenSeating,
+  onOpenKitchen,
+  kitchenRef,
   tell,
   onMessages,
   opensEndNow = false,
   onEndNowOpened,
   notice,
+  untold = null,
   moved = null,
   watched,
 }: {
@@ -106,6 +118,14 @@ export function EventPage({
   onGuests: (choice: Choice) => void;
   /** The event's People, from the People card (sc-68607). */
   onPeople: () => void;
+  messageCounts: ConversationCountsRead | null;
+  onRetryMessageCounts: () => void;
+  onOpenMessages: () => void;
+  /** The event's Seating, from Needs you's Share tables (sc-209020). */
+  onOpenSeating: () => void;
+  /** The event's Kitchen sheet, from its date in Needs you (sc-209019). */
+  onOpenKitchen: () => void;
+  kitchenRef: Ref<ViewInstance>;
   /** The card's name, where it is the page's only title. */
   nameRef?: Ref<TextHandle> | undefined;
   manages: boolean;
@@ -135,6 +155,8 @@ export function EventPage({
   onEndNowOpened?: () => void;
   /** A notice about the event as it was saved, first under its card. */
   notice?: ReactNode;
+  /** Guests have not been told yet (sc-4330): under the cover card, above Details. */
+  untold?: ReactNode;
   /** Now working in, at the head of the body, once the event's link has moved the account into its organisation (sc-80863). */
   moved?: { words: string } | null;
 }) {
@@ -147,6 +169,7 @@ export function EventPage({
   const night = useYourNightItem(event.id);
   const station = useStationRowItem(event);
   const floor = useFloorRowItem(event);
+  const went = useHowServiceWentItem(event);
   const milestones = timeline.load.kind === 'loaded' ? timeline.load.timeline.milestones : null;
   const shown = shownEvent(listEventOf({ ...event, milestones }), phase);
   const cardOpener = useRef<ViewInstance>(null);
@@ -181,6 +204,7 @@ export function EventPage({
     opener: deleteOpener,
   });
   const mute = useEventMute(event.id);
+  const fromEnquiry = useEventEnquiry(event.id);
   const toastRoom = useOpenerInSight(closedOnto, toast, toastClosed);
 
   // A change of phase on an open page is said politely, never on arrival (WCAG 2.2 §4.1.3).
@@ -319,6 +343,7 @@ export function EventPage({
           title: currencyTitle(event.currency, locale, t),
           line: t('eventPage.currency'),
           opens: edit != null,
+          after: fromEnquiry == null ? undefined : <FromEnquiryLine from={fromEnquiry} />,
         },
       ]}
     />
@@ -330,7 +355,18 @@ export function EventPage({
       onAllDates={() => router.push(`/events/${encodeURIComponent(event.id)}/dates`)}
     />
   );
-  const needsYou = <EventNeeds event={event} timeline={timeline} />;
+  const needsYou = (
+    <EventNeeds
+      event={event}
+      timeline={timeline}
+      messages={messageCounts}
+      onRetryMessages={onRetryMessageCounts}
+      onOpenMessages={onOpenMessages}
+      onOpenSeating={onOpenSeating}
+      onOpenKitchen={onOpenKitchen}
+      kitchenRef={kitchenRef}
+    />
+  );
   const nameCover = (
     <PartsSection
       title={t('eventPage.nameAndCover')}
@@ -344,6 +380,12 @@ export function EventPage({
           ...coverRow(event.cover, t),
           lead: <EventThumb event={shown} side={28} radius={8} />,
           opens: edit != null,
+          after:
+            edit != null &&
+            event.cover?.guestsCanOpen === true &&
+            event.cover.outOfDate === true ? (
+              <EventNotice tone="attention" words={t('eventCover.staleRow')} />
+            ) : null,
         },
       ]}
     />
@@ -356,10 +398,19 @@ export function EventPage({
       onOpen={() => setThanking(true)}
     />
   );
-  const tonight = [night, station, floor].filter((item) => item != null);
+  const tonight = [night, station, floor, went].filter((item) => item != null);
   const yourNight = tonight.length === 0 ? null : <RowList items={tonight} />;
   const numbers = <EventGuestNumbers event={event} onOpen={onGuests} />;
   const people = <EventPeopleCard event={event} onOpen={onPeople} />;
+  const guestsPage = (
+    <GuestsPage
+      key={event.id}
+      eventId={event.id}
+      enabled={event.guestsCanWrite !== false}
+      manage={event.permissions.includes('messages.manage')}
+      onSaved={(next) => onChange(next.event)}
+    />
+  );
   const forYou = (
     <JustForYou
       words={{
@@ -418,6 +469,7 @@ export function EventPage({
         card={<BellRow>{card}</BellRow>}
         left={
           <>
+            {untold}
             {notice}
             {thankYou}
             {details}
@@ -431,12 +483,14 @@ export function EventPage({
             {yourNight}
             {numbers}
             {people}
+            {guestsPage}
             {forYou}
             {manage}
           </>
         }
         stacked={
           <>
+            {untold}
             {notice}
             {thankYou}
             {yourNight}
@@ -446,6 +500,7 @@ export function EventPage({
             {needsYou}
             {comingUp}
             {nameCover}
+            {guestsPage}
             {forYou}
             {manage}
           </>

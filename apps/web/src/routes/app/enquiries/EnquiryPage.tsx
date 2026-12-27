@@ -21,15 +21,23 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
-import { Broken, Crumb, EditText } from '../../../components/EventPageParts.tsx';
+import { Broken, Crumb, EditText, Quiet } from '../../../components/EventPageParts.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
-import { Ask, Head, RowWords, TextAction, TitleRow } from '../../../components/SettingsParts.tsx';
+import {
+  Ask,
+  Head,
+  Mark,
+  RowWords,
+  TextAction,
+  TitleRow,
+} from '../../../components/SettingsParts.tsx';
 import { Toast } from '../../../components/Toast.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { dateLocale } from '../../../i18n/index.ts';
 import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { can, useSession } from '../../../session.ts';
+import { newEventFrom } from '../events/FromEnquiry.tsx';
 import {
   BookConsultation,
   CancelConsultation,
@@ -56,21 +64,35 @@ import {
 } from './enquiryWords.ts';
 import { TellOffer, TellPanel } from './TellClient.tsx';
 import './enquiries.css';
+import './enquiryEvent.css';
 
-/** ?tell= from a move or cancel notification (sc-37133): that row outlined with Tell {client} focused, and the bell's words when the bell opened it. */
-function arrivedOf(
-  id: string | null,
-  state: unknown,
-  enquiry: Enquiry,
-): { id: string; notice: string | null } | null {
-  if (id == null || !enquiry.consultations.some((one) => one.id === id && one.told != null))
-    return null;
+type Arrived = { id: string; notice: string | null; key: string };
+
+function noticeOf(state: unknown): string | null {
   const notice = (state as { notice?: unknown } | null)?.notice;
 
-  return { id, notice: typeof notice === 'string' ? notice : null };
+  return typeof notice === 'string' ? notice : null;
+}
+
+/** ?tell= from a move or cancel notification (sc-37133): that row outlined with Tell {client} focused, and the bell's words when the bell opened it. The bell pressed again on this page arrives again, over the enquiry fetched for it; the page's own navigations, which carry no notice, do not. */
+function arrivedOf(
+  id: string | null,
+  location: { state: unknown; key: string },
+  enquiry: Enquiry,
+): Arrived | null {
+  if (id == null || !enquiry.consultations.some((one) => one.id === id && one.told != null))
+    return null;
+  return { id, notice: noticeOf(location.state), key: location.key };
 }
 
 type Said = 'saved' | 'closed' | 'reopened' | 'booked' | 'changed' | 'cancelled';
+
+/** Why the page says first that nothing changed: Create event, Reopen or Close as lost met an enquiry that had moved on (sc-31232). */
+type Refused = 'notOpen' | 'notReopened' | 'notClosed';
+
+function refusedOf(state: unknown): Refused | null {
+  return (state as { refused?: unknown } | null)?.refused === 'notOpen' ? 'notOpen' : null;
+}
 
 function saidOf(state: unknown): Said | null {
   const said = (state as { said?: unknown } | null)?.said;
@@ -258,7 +280,7 @@ function EnquiryShell({
   return (
     <LayersContext value={layers}>
       <div className="desk ev desk-page ev-page">
-        <div className="ev-wide enq-page" inert={covered}>
+        <div className="ev-wide enq-page con-page" inert={covered}>
           <Crumb to={back} back={t('enquiries.title')} name={name}>
             {bell}
           </Crumb>
@@ -320,9 +342,27 @@ function PageOf({ organisation }: { organisation: Membership }) {
   const navigate = useNavigate();
   const { load, put, retry } = useEnquiry(organisation.id, enquiryId);
   const [said, setSaid] = useState<Said | null>(() => saidOf(location.state));
+  const [cameRefused] = useState(() => refusedOf(location.state));
+  const [fetchedFor, setFetchedFor] = useState(location.key);
+  const bellAt = useRef(location.key);
 
   useEffect(() => {
-    if (saidOf(location.state) == null) return;
+    if (bellAt.current === location.key) return;
+    bellAt.current = location.key;
+    if (noticeOf(location.state) == null || !location.search.includes('tell=')) return;
+    const key = location.key;
+    api.enquiry(organisation.id, enquiryId).then(
+      (fresh) => {
+        if (bellAt.current !== key) return;
+        put(fresh);
+        setFetchedFor(key);
+      },
+      () => bellAt.current === key && retry(),
+    );
+  }, [location, organisation.id, enquiryId, put, retry]);
+
+  useEffect(() => {
+    if (saidOf(location.state) == null && refusedOf(location.state) == null) return;
     void navigate({ pathname: location.pathname }, { replace: true, state: null });
   }, [location, navigate]);
 
@@ -349,6 +389,8 @@ function PageOf({ organisation }: { organisation: Membership }) {
             if (now != null) setSaid(now);
           }}
           onReload={retry}
+          fetchedFor={fetchedFor}
+          cameRefused={cameRefused}
         />
       ) : null}
       {said != null && (
@@ -418,12 +460,16 @@ function Loaded({
   enquiry,
   onChanged,
   onReload,
+  fetchedFor,
+  cameRefused,
 }: {
   organisationId: string;
   organisationName: string;
   enquiry: Enquiry;
   onChanged: (enquiry: Enquiry, said: Said | null) => void;
   onReload: () => void;
+  fetchedFor: string;
+  cameRefused: Refused | null;
 }) {
   const narrow = useNarrow();
   const manages = managesIn(useSession());
@@ -438,6 +484,8 @@ function Loaded({
       manages={manages}
       deleting={deleting}
       onChanged={onChanged}
+      fetchedFor={fetchedFor}
+      cameRefused={cameRefused}
     />
   ) : (
     <ErasedLoaded enquiry={enquiry} manages={manages} deleting={deleting} />
@@ -454,6 +502,8 @@ function LiveLoaded({
   manages,
   deleting,
   onChanged,
+  fetchedFor,
+  cameRefused,
 }: {
   organisationId: string;
   organisationName: string;
@@ -462,6 +512,8 @@ function LiveLoaded({
   manages: boolean;
   deleting: Deleting;
   onChanged: (enquiry: Enquiry, said: Said | null) => void;
+  fetchedFor: string;
+  cameRefused: Refused | null;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
@@ -471,9 +523,18 @@ function LiveLoaded({
   const location = useLocation();
   const [failed, setFailed] = useState(false);
   const [notOpen, setNotOpen] = useState(false);
+  const [refused, setRefused] = useState<Refused | null>(cameRefused);
   const title = useRef<HTMLHeadingElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const [arrived] = useState(() => arrivedOf(searchParams.get('tell'), location.state, enquiry));
+  const [arrived, setArrived] = useState(() =>
+    arrivedOf(searchParams.get('tell'), location, enquiry),
+  );
+  const [arrivedAt, setArrivedAt] = useState(fetchedFor);
+  if (arrivedAt !== fetchedFor) {
+    const again = arrivedOf(searchParams.get('tell'), location, enquiry);
+    setArrivedAt(fetchedFor);
+    if (again?.notice != null) setArrived(again);
+  }
   const zone = readerZoneOf(useSession().timezone);
   const lost = enquiry.lost;
   const edits = enquiry.may.edit;
@@ -491,9 +552,11 @@ function LiveLoaded({
   async function change(
     send: () => Promise<Enquiry>,
     said: Said | null = null,
+    raced: Refused | null = null,
   ): Promise<Enquiry | null> {
     setFailed(false);
     setNotOpen(false);
+    setRefused(null);
     try {
       const next = await send();
       onChanged(next, said);
@@ -501,16 +564,27 @@ function LiveLoaded({
       return next;
     } catch (error) {
       if (error instanceof ApiError && error.status === 422) throw error;
-      setFailed(true);
+      if (raced != null && error instanceof ApiError && error.is('enquiry_has_event'))
+        void becameEvent(raced);
+      else setFailed(true);
 
       return null;
     }
+  }
+
+  async function becameEvent(raced: Refused): Promise<void> {
+    setClosing(false);
+    const now = await change(() => api.enquiry(organisationId, enquiry.id));
+    if (now == null) return;
+    setRefused(raced);
+    window.setTimeout(() => title.current?.focus());
   }
 
   async function closeAsLost(reason: EnquiryLostReason, line: string | null): Promise<void> {
     const done = await change(
       () => api.closeEnquiryAsLost(organisationId, enquiry.id, reason, line),
       'closed',
+      'notClosed',
     );
     if (done == null) return;
     setClosing(false);
@@ -518,9 +592,11 @@ function LiveLoaded({
   }
 
   function reopen(): void {
-    void change(() => api.reopenEnquiry(organisationId, enquiry.id), 'reopened').then(
-      (done) => done != null && window.setTimeout(() => closeButton.current?.focus()),
-    );
+    void change(
+      () => api.reopenEnquiry(organisationId, enquiry.id),
+      'reopened',
+      'notReopened',
+    ).then((done) => done != null && window.setTimeout(() => closeButton.current?.focus()));
   }
 
   function keepOpen(): void {
@@ -531,19 +607,56 @@ function LiveLoaded({
   const lostWords = (reason: EnquiryLostReason) =>
     t('enquiries.page.lostBecause', { reason: t(`enquiries.lostReasons.${reason}`) });
 
+  const create =
+    enquiry.status !== 'open' || lost != null ? null : enquiry.may.createEvent ? (
+      <Link className="button button-primary enq-create" to={newEventFrom(enquiry.id)}>
+        {t('enquiryEvent.createEvent')}
+      </Link>
+    ) : manages ? null : (
+      <p className="desk-note enq-member-line">
+        <Glyph name="info" size={17} weight={2.2} />
+        {t('enquiryEvent.memberLine')}
+      </p>
+    );
+
   return (
     <>
-      <header className="enq-head">
-        <h1 ref={title} className="desk-title" tabIndex={-1}>
-          {enquiry.clientName}
-        </h1>
-        {enquiry.status !== 'won' && (
-          <p className={lost == null ? 'enq-page-status' : 'enq-page-status is-lost'}>
-            <StatusMark lost={lost != null} />
-            {lost == null ? t('enquiries.page.open') : lostWords(lost.reason)}
-          </p>
-        )}
+      <header className="enq-made-head">
+        <div className="enq-head enq-made-words">
+          <h1 ref={title} className="desk-title" tabIndex={-1}>
+            {enquiry.clientName}
+          </h1>
+          {enquiry.status === 'won' ? (
+            <p className="enq-page-status">
+              <Mark kind="yes" />
+              {t('enquiryEvent.won')}
+            </p>
+          ) : (
+            <p className={lost == null ? 'enq-page-status' : 'enq-page-status is-lost'}>
+              <StatusMark lost={lost != null} />
+              {lost == null ? t('enquiries.page.open') : lostWords(lost.reason)}
+            </p>
+          )}
+        </div>
+        {!narrow && create != null && <div className="enq-made-actions">{create}</div>}
       </header>
+      {narrow && create}
+      {refused != null && <Broken>{t(`enquiryEvent.${refused}`)}</Broken>}
+      {enquiry.status === 'open' && enquiry.eventDeleted && (
+        <Quiet>{t('enquiryEvent.eventDeleted')}</Quiet>
+      )}
+      {enquiry.status === 'won' && enquiry.event != null && (
+        <section className="enq-made-card" aria-labelledby="enq-made-won">
+          <h2 id="enq-made-won">{t('enquiryEvent.won')}</h2>
+          <Link
+            className="desk-text enq-became"
+            to={`/app/events/${encodeURIComponent(enquiry.event.id)}`}
+          >
+            {t('enquiryEvent.became', { name: enquiry.event.name })}
+            <Glyph name="chevron" size={16} weight={2.4} />
+          </Link>
+        </section>
+      )}
       {notOpen && <Broken>{t('enquiries.consultations.notOpen')}</Broken>}
       {enquiry.erasesOn != null && (
         <WarningNote>
@@ -575,7 +688,7 @@ function LiveLoaded({
       <div
         className={(closing || booking || telling) && !narrow ? 'enq-split is-docked' : 'enq-split'}
       >
-        <div className="enq-sections" inert={(closing || booking) && narrow}>
+        <div className="enq-sections" inert={closing && narrow}>
           <ReachThem enquiry={enquiry} />
           <AboutIt enquiry={enquiry} />
           <AssignedTo
@@ -587,7 +700,7 @@ function LiveLoaded({
           />
           <ConsultationsCard
             enquiry={enquiry}
-            arrived={arrived?.id ?? null}
+            arrived={arrived}
             onOpen={(opened) => {
               setNotOpen(false);
               setClosing(false);
@@ -633,7 +746,6 @@ function LiveLoaded({
             organisationId={organisationId}
             enquiry={enquiry}
             change={panel.change}
-            docked={!narrow}
             onClose={() => setPanel(null)}
             onDone={(next) => {
               const id =
@@ -650,9 +762,10 @@ function LiveLoaded({
             }}
             onNotOpen={() => {
               setPanel(null);
-              void change(() => api.enquiry(organisationId, enquiry.id)).then(
-                (now) => now != null && setNotOpen(true),
-              );
+              void change(() => api.enquiry(organisationId, enquiry.id)).then((now) => {
+                setNotOpen(now != null);
+                window.setTimeout(() => title.current?.focus());
+              });
             }}
           />
         )}

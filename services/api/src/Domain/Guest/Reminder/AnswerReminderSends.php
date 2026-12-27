@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Guest\Reminder;
 
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
-use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Entity\Event;
 use App\Enum\NotificationDeliveryStatus;
 use DateTimeImmutable;
@@ -20,7 +19,7 @@ use Psl\Vec;
 /**
  * Each day's Reminders to answer as Messages lists it (sc-3974): its audience is every guest it went to, could not reach, or whose text came too late, and never one who answered in between or whom the cap held back, so a day with nobody in it is not a send. It names the channels it went by (sc-112821).
  */
-final readonly class AnswerReminderSends implements AutomaticSendsInterface
+final readonly class AnswerReminderSends
 {
     public const string NAME = 'reminders';
 
@@ -32,6 +31,7 @@ final readonly class AnswerReminderSends implements AutomaticSendsInterface
     ) {
     }
 
+    /** @return list<array<string, mixed>> newest first, each with its counts only */
     public function list(Event $event): array
     {
         $rows = $this->connection->fetchAllAssociative(
@@ -63,6 +63,7 @@ final readonly class AnswerReminderSends implements AutomaticSendsInterface
         return AnswerReminder::NAME === $notificationType ? self::NAME : null;
     }
 
+    /** @return array<string, mixed>|null */
     public function details(Event $event, string $day, bool $addresses): ?array
     {
         $sourceId = $event->getId()->toRfc4122() . ':' . $day;

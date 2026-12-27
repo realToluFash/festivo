@@ -79,6 +79,9 @@ export interface StaffOwnRate {
 
 export interface StaffRates {
   currency: string;
+  /** Once the retention run erased who worked it (sc-206777): no rate or cost is left, and `keptMinutes` is null where the total could say who. */
+  erased?: boolean;
+  keptMinutes?: number | null;
   headline: StaffHeadline;
   /** Null until the event has ended. */
   worked: StaffWorked | null;
@@ -214,6 +217,8 @@ export function asStaffRates(value: unknown): StaffRates {
 
   return {
     currency: text(body.currency),
+    erased: body.erased === true,
+    keptMinutes: typeof body.keptMinutes === 'number' ? body.keptMinutes : null,
     headline: asStaffHeadline(body.headline),
     worked: asWorked(body.worked),
     jobs: list(body.jobs).map(asJob),

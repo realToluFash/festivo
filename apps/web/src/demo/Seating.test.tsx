@@ -225,6 +225,8 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
 
       const start = within(panel()).getByRole('button', { name: 'Start the plan' });
 
+      expect(screen.queryByRole('tab', { name: 'Arrange' })).toBeNull();
+      expect(screen.queryByRole('tab', { name: 'Seat' })).toBeNull();
       expect(
         within(panel()).getByText(
           'At The Landmark, London. Sizes are in metres, the units used where Ire Events is based.',
@@ -241,6 +243,8 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
       fireEvent.click(start);
       const hint = await screen.findByText('Add your first table, row or seat from the bar below.');
       expect(hint.closest('.st-bar')?.classList.contains('is-floor')).toBe(true);
+      expect(screen.getByRole('tab', { name: 'Arrange', selected: true })).toBeDefined();
+      expect(screen.getByRole('tab', { name: 'Seat' })).toBeDefined();
       expect(screen.queryByRole('button', { name: 'Select all' })).toBeNull();
       expect(
         within(panel()).getByText(
@@ -1823,7 +1827,7 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
     press(item(/^Table 8,/u));
     expect(await screen.findByText('Kwame Mensah and 1 guest are at Table 8.')).toBeDefined();
     expect(tray()).toContain('10');
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
     expect(tray()).toContain('12');
   });
 
@@ -2099,8 +2103,37 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Seat just Amaka Eze' }));
       expect(await screen.findByText('Amaka Eze is at Table 4.')).toBeDefined();
       expect(
-        within(panel()).getByRole('button', { name: /^Guest of Amaka Eze(?! \+)/u }),
+        within(panel()).getByRole('button', { name: /^Guest of Amaka Eze \+ 1/u }),
       ).toBeDefined();
+    },
+  );
+
+  it(
+    'seats a seated lead’s companions one short table at a time, until their row is gone (sc-177723)',
+    SLOW,
+    async () => {
+      await seating('companionsLeft');
+      const row = (name: RegExp) => within(panel()).queryByRole('button', { name });
+      const both = /^Guest of Amaka Eze \+ 1/u;
+      const one = /^Guest of Amaka Eze(?! \+)/u;
+
+      fireEvent.click(row(both)!);
+      expect(
+        screen.getByText('Now pick a table for Guest of Amaka Eze and 1 guest.'),
+      ).toBeDefined();
+      press(item(/^Table 3,/u));
+      expect(
+        await screen.findByText('Table 3 has 1 free seat. Guest of Amaka Eze’s party is 2.'),
+      ).toBeDefined();
+      fireEvent.click(await screen.findByRole('button', { name: 'Seat just Guest of Amaka Eze' }));
+      expect(await screen.findByText('Guest of Amaka Eze is at Table 3.')).toBeDefined();
+      expect(row(both)).toBeNull();
+
+      fireEvent.click(row(one)!);
+      press(item(/^Table 6,/u));
+      expect(await screen.findByText(/^Guest of Amaka Eze is at Table 6\.$/u)).toBeDefined();
+      expect(row(one)).toBeNull();
+      expect(row(both)).toBeNull();
     },
   );
 
@@ -2169,7 +2202,7 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
       fireEvent.click(within(panel()).getByRole('button', { name: 'Unseat everyone' }));
       expect(item(/^Table 10, round, 0 of 10 seats taken/u)).toBeDefined();
       expect(screen.getByText('Table 10 is empty now.')).toBeDefined();
-      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
       expect(item(/^Table 10, round, 8 of 10 seats taken/u)).toBeDefined();
     },
   );
@@ -2206,6 +2239,32 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
       expect(within(panel()).getAllByText('Friends · No reply').length).toBeGreaterThan(0);
       fireEvent.click(within(panel()).getByRole('checkbox', { name: /^Work/u }));
       expect(within(panel()).queryByRole('button', { name: /^Kwame Mensah/u })).toBeNull();
+    },
+  );
+
+  it(
+    'counts the undecided it lists in Without a seat and its group chips, and drops them when switched off (sc-177723)',
+    SLOW,
+    async () => {
+      const shown = () =>
+        Number(
+          within(panel())
+            .getByRole('button', { name: /^Without a seat/u })
+            .textContent?.replace('Without a seat', ''),
+        );
+      const chips = () =>
+        within(panel())
+          .getAllByRole('checkbox')
+          .reduce((sum, chip) => sum + Number(chip.textContent?.split(' · ')[1]), 0);
+
+      await seating('notSureYet');
+      expect(shown()).toBe(15);
+      expect(chips()).toBe(shown());
+      fireEvent.click(
+        within(panel()).getByRole('switch', { name: 'Also show Not sure yet and No reply' }),
+      );
+      expect(shown()).toBe(12);
+      expect(chips()).toBe(12);
     },
   );
 });
@@ -2253,7 +2312,7 @@ describe('the Tables and List views (sc-4013, sc-4016)', () => {
     expect(await screen.findByText('Funmi Adeyemi is at Table 8.')).toBeDefined();
     expect(screen.getByRole('button', { name: /^Table 4, round, 7 of 10/u })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Table 8, Seat 6, Funmi Adeyemi' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
     expect(screen.getByRole('button', { name: 'Table 4, Seat 3, Funmi Adeyemi' })).toBeDefined();
   });
 
@@ -2437,7 +2496,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
   });
 
   it(
-    'opens on A4 for an organisation in Nigeria, and either can still be chosen',
+    'opens on A4 for an organisation in the United Kingdom, and either can still be chosen',
     SLOW,
     async () => {
       await seating('printA4');
@@ -2445,7 +2504,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
 
       expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
       expect(
-        within(print).getByText('A4 is the usual size where Ire Events is based (Nigeria).'),
+        within(print).getByText('A4 is the usual size where Ire Events is based (United Kingdom).'),
       ).toBeDefined();
       fireEvent.click(within(print).getByRole('radio', { name: 'US Letter' }));
       expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty(
@@ -2453,7 +2512,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
         true,
       );
       expect(
-        within(print).getByText('A4 is the usual size where Ire Events is based (Nigeria).'),
+        within(print).getByText('A4 is the usual size where Ire Events is based (United Kingdom).'),
       ).toBeDefined();
     },
   );
@@ -2886,7 +2945,9 @@ describe('room features (sc-4010)', () => {
     const bar = screen.getByText('Exit deleted. Access notes updated.').closest('.st-bar');
 
     expect(bar?.classList.contains('is-undo')).toBe(true);
-    expect(within(bar as HTMLElement).queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(
+      within(bar as HTMLElement).queryByRole('button', { name: 'Undo', description: '' }),
+    ).toBeNull();
   });
 
   it('ticks an exit deleted from its ask, with no Undo', SLOW, async () => {
@@ -2897,6 +2958,8 @@ describe('room features (sc-4010)', () => {
     const bar = (await screen.findByText('Exit deleted. Access notes updated.')).closest('.st-bar');
 
     expect(bar?.classList.contains('is-undo')).toBe(true);
-    expect(within(bar as HTMLElement).queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(
+      within(bar as HTMLElement).queryByRole('button', { name: 'Undo', description: '' }),
+    ).toBeNull();
   });
 });

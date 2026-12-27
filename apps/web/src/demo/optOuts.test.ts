@@ -26,6 +26,7 @@ const OPT_OUT_STATES = [
   'optOutNoMobile',
   'optOutViewer',
 ] as const;
+const RECEIPT_OPTED_OUT = 'receiptOptedOut';
 
 function opened(state: GuestsState): { guest: Guest; edits: boolean } {
   const start = guestsStart(state, new URLSearchParams());
@@ -220,11 +221,21 @@ describe('the opt-out states (sc-3969)', () => {
       expect(withoutOptOuts(guestsStart(state, new URLSearchParams()).list)).toEqual(plain);
 
     for (const { key } of GUESTS_STATES) {
-      if ((OPT_OUT_STATES as readonly string[]).includes(key)) continue;
+      if ((OPT_OUT_STATES as readonly string[]).includes(key) || key === RECEIPT_OPTED_OUT)
+        continue;
       const start = guestsStart(key, new URLSearchParams());
 
       for (const guest of start.list)
         expect(guest.optOuts, `${key} ${guest.id}`).toEqual(NO_OPT_OUTS);
     }
+  });
+
+  it("gives sc-4328's Not sent receipt only Kwame's email opt-out", () => {
+    const { list } = guestsStart(RECEIPT_OPTED_OUT, new URLSearchParams());
+
+    for (const guest of list)
+      expect(guest.optOuts, guest.id).toEqual(
+        guest.id === 'kwame' ? { email: expect.anything(), texts: null } : NO_OPT_OUTS,
+      );
   });
 });

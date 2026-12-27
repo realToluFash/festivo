@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { openHostedCheckout } from '../../../paddle.ts';
@@ -91,6 +92,37 @@ const CREDITS = {
   ],
 };
 
+const rate = (
+  credits: number | null,
+  changes: { from: string; credits: number | null }[] = [],
+) => ({
+  credits,
+  changes,
+});
+
+const RATES = {
+  country: 'NG',
+  timeZone: 'Africa/Lagos',
+  providerMicroDollarsPerCredit: 6300,
+  rates: {
+    NG: { sms: rate(62), utility: rate(2), marketing: rate(10) },
+    AU: {
+      sms: rate(null),
+      utility: rate(2),
+      marketing: rate(14, [
+        { from: '2026-12-12T23:00:00+00:00', credits: 16 },
+        { from: '2026-12-31T23:00:00+00:00', credits: 14 },
+      ]),
+    },
+    DE: {
+      sms: rate(18, [{ from: '2026-12-15T00:00:00+00:00', credits: null }]),
+      utility: rate(9),
+      marketing: rate(22),
+    },
+  },
+  whatsAppRise: '2026-12-12T23:00:00+00:00',
+};
+
 const ACCOUNT = {
   contactEmail: 'folake@ire.events',
   currency: 'USD',
@@ -113,6 +145,10 @@ type Answers = Partial<
     | 'pdf'
     | 'credit-packs'
     | 'credit-pack'
+    | 'message-rates'
+    | 'plans'
+    | 'checkout'
+    | 'enquiry'
     | 'account/organisations',
     () => Response
   >
@@ -122,6 +158,8 @@ function answering(answers: Answers = {}) {
   const sent: string[] = [];
   const all: Required<Answers> = {
     plan: () => json(PLAN),
+    plans: () => json({}),
+    checkout: () => json({ checkout: { transactionId: 'txn_agency' } }, 201),
     usage: () => json(USAGE),
     credits: () => json(CREDITS),
     'billing-account': () => json(ACCOUNT),
@@ -134,6 +172,10 @@ function answering(answers: Answers = {}) {
     pdf: () => json({ url: 'https://paddle.example/invoice.pdf' }),
     'credit-packs': () => json({ checkout: { transactionId: 'txn_02' } }, 201),
     'credit-pack': () => json({ transactionId: 'txn_02', credits: 1000, status: 'waiting' }),
+    'message-rates': () => json(RATES),
+    enquiry: () => {
+      throw new TypeError('Failed to fetch');
+    },
     'account/organisations': () =>
       json({
         currency: 'USD',
@@ -261,10 +303,64 @@ describe('Plan and billing (sc-3934)', () => {
       within(method).getByText('This account’s, shared by the 3 organisations on it'),
     ).toBeTruthy();
     expect(
-      screen.getByText(
+      await screen.findByText(
         '3 organisations share this account’s payment method and credits, all in USD.',
       ),
     ).toBeTruthy();
+  });
+
+  it('buys Agency at the selected yearly price and waits for payment confirmation', async () => {
+    signedIn();
+    answering({
+      plan: () => json({ ...PLAN, plan: 'free', interval: null, price: null, periodEnd: null }),
+      'billing-account': () => json({ ...ACCOUNT, countryCode: 'US' }),
+      plans: () =>
+        json({
+          current: 'free',
+          billingCountry: 'US',
+          country: 'US',
+          sold: true,
+          currency: 'USD',
+          tax: { name: 'sales_tax', shown: 'plus' },
+          features: [],
+          plans: [
+            {
+              plan: 'agency',
+              sales: 'self_serve',
+              step: 'buy',
+              listPricePublished: true,
+              basePrice: { month: 12900, year: 129000 },
+              price: { month: 12900, year: 129000 },
+              limits: {},
+              features: [],
+              changes: null,
+            },
+          ],
+        }),
+    });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change plan' }));
+    const dialogue = await screen.findByRole('dialog', { name: 'Compare plans' });
+    fireEvent.click(await within(dialogue).findByRole('radio', { name: 'Yearly' }));
+    expect(within(dialogue).getByText('$1,290 plus sales tax a year')).toBeTruthy();
+    fireEvent.click(within(dialogue).getByRole('button', { name: 'Buy Agency' }));
+
+    await vi.waitFor(() =>
+      expect(openHostedCheckout).toHaveBeenCalledWith(
+        'txn_agency',
+        expect.any(Function),
+        expect.any(Function),
+      ),
+    );
+    const checkout = vi
+      .mocked(fetch)
+      .mock.calls.find(([input]) => String(input).endsWith('/billing/checkout'));
+    expect(JSON.parse(String(checkout?.[1]?.body))).toEqual({ plan: 'agency', interval: 'year' });
+
+    const paid = vi.mocked(openHostedCheckout).mock.lastCall?.[2];
+    expect(paid).toBeDefined();
+    act(() => paid?.());
+    expect(await screen.findByText('Confirming your payment…')).toBeTruthy();
   });
 
   it('where plans are not sold, says so, offers Talk to us for Change plan and needs no payment method (sc-3940)', async () => {
@@ -280,6 +376,87 @@ describe('Plan and billing (sc-3934)', () => {
     expect(screen.queryByRole('button', { name: 'Change plan' })).toBeNull();
     expect(await screen.findByText('The Free plan does not need a payment method.')).toBeTruthy();
     expect(screen.queryByText('Visa ending 5556 · Expires 03/2030')).toBeNull();
+  });
+
+  it('shows a staff-given trial with its end, Talk to us to keep Enterprise, and no self-serve change (sc-147457)', async () => {
+    signedIn();
+    const sent = answering({
+      plan: () =>
+        json({
+          ...PLAN,
+          interval: null,
+          price: null,
+          periodEnd: '2027-01-10T10:42:00+00:00',
+          onContract: true,
+          selfServe: false,
+          trial: true,
+        }),
+      'billing-account': () => json({ ...ACCOUNT, paymentMethod: null }),
+      enquiry: () => json({ sent: true, sentAt: new Date().toISOString() }),
+    });
+    open();
+
+    expect(await screen.findByText('Your Enterprise trial ends on Jan 10, 2027')).toBeTruthy();
+    expect(screen.getByText('Trial', { selector: '.pb-status' })).toBeTruthy();
+    expect(
+      screen.getByText('Then the organisation returns to Free. Nothing is deleted.'),
+    ).toBeTruthy();
+    expect(screen.getByText('To keep Enterprise after the trial, talk to us.')).toBeTruthy();
+    expect(screen.queryByText(/Your contract runs until/u)).toBeNull();
+    for (const name of ['Change plan', 'Switch to yearly', 'Cancel plan'])
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    expect(await screen.findByText('The trial does not need a payment method.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Talk to us' }));
+    expect(await screen.findByText('Thanks. We’ll reply within one working day.')).toBeTruthy();
+    expect(sent.filter((path) => path.endsWith('/billing/enquiry'))).toHaveLength(1);
+  });
+
+  it('shows a trial to billing.read without Talk to us (sc-147457)', async () => {
+    signedIn(membership({ permissions: ['billing.read'] }));
+    answering({
+      plan: () =>
+        json({
+          ...PLAN,
+          interval: null,
+          price: null,
+          periodEnd: '2027-01-10T10:42:00+00:00',
+          onContract: true,
+          trial: true,
+        }),
+    });
+    open();
+
+    expect(await screen.findByText('Your Enterprise trial ends on Jan 10, 2027')).toBeTruthy();
+    expect(screen.queryByText('To keep Enterprise after the trial, talk to us.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Talk to us' })).toBeNull();
+  });
+
+  it('between a contract set up during a trial and its first day, shows Enterprise paid by invoice with no trial, no end date and no self-serve change (sc-147457)', async () => {
+    signedIn();
+    answering({
+      plan: () =>
+        json({
+          ...PLAN,
+          interval: null,
+          price: null,
+          periodEnd: '2027-01-15T00:00:00+00:00',
+          onContract: true,
+          selfServe: false,
+          trial: false,
+          awaitsTerm: true,
+        }),
+    });
+    open();
+
+    expect(await screen.findByText('Paid by invoice under your contract.')).toBeTruthy();
+    expect(screen.getByText('Enterprise')).toBeTruthy();
+    expect(screen.queryByText('Trial', { selector: '.pb-status' })).toBeNull();
+    expect(screen.queryByText(/trial/iu)).toBeNull();
+    expect(screen.queryByText(/Jan 15, 2027/u)).toBeNull();
+    expect(screen.queryByText('Visa ending 5556 · Expires 03/2030')).toBeNull();
+    for (const name of ['Change plan', 'Switch to yearly', 'Cancel plan', 'Update payment method'])
+      expect(screen.queryByRole('button', { name })).toBeNull();
   });
 
   it('says nothing was deleted once a downgrade or cancellation has moved the plan to Free', async () => {
@@ -386,25 +563,6 @@ describe('Plan and billing (sc-3934)', () => {
       ),
     ).toBeTruthy();
     expect(screen.getByText('To change or renew the contract, talk to us.')).toBeTruthy();
-  });
-
-  it('names the renewal and the contract’s end on the organisation’s day, whatever the reader’s', async () => {
-    const inHonolulu = {
-      ...PLAN,
-      periodEnd: '2026-12-02T03:00:00+00:00',
-      timeZone: 'Pacific/Honolulu',
-    };
-    signedIn();
-    answering({ plan: () => json(inHonolulu) });
-    const { unmount } = open();
-
-    expect(await screen.findByText('$249 a month, renews Dec 1, 2026')).toBeTruthy();
-    unmount();
-
-    answering({ plan: () => json({ ...inHonolulu, invoiced: true, interval: null, price: null }) });
-    open();
-
-    expect(await screen.findByText('Your contract runs until Dec 1, 2026')).toBeTruthy();
   });
 
   it('gives the page no gutter of its own inside Settings, which has one', async () => {
@@ -807,5 +965,213 @@ describe('Plan and billing on a contract (sc-613)', () => {
     expect(
       screen.getByText('On Oct 1, 2027, Ìrè Events moves to the free plan. Nothing is deleted.'),
     ).toBeTruthy();
+  });
+});
+
+describe('Your plan period end (sc-191502)', () => {
+  const periodEnd = '2026-12-13T11:15:00Z';
+  const enterprise = { ...PLAN, periodEnd, timeZone: 'Europe/London' };
+  const agency = { ...enterprise, plan: 'agency', price: { amount: 12900, currency: 'USD' } };
+
+  function mockBrowserZone(zone: string | null): void {
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    if (zone == null) Reflect.deleteProperty(options, 'timeZone');
+    else options.timeZone = zone;
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue(options);
+  }
+
+  describe.each([
+    { zone: 'Pacific/Auckland', organisationZone: 'Europe/London', day: 14 },
+    { zone: 'Europe/London', organisationZone: 'Europe/London', day: 13 },
+    { zone: null, organisationZone: 'Europe/London', day: 13 },
+    { zone: null, organisationZone: 'Pacific/Auckland', day: 13 },
+  ])(
+    'with browser zone $zone and organisation zone $organisationZone',
+    ({ zone, organisationZone, day }) => {
+      beforeEach(() => {
+        vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
+        mockBrowserZone(zone);
+      });
+
+      it('shows the Agency renewal without a move', async () => {
+        signedIn();
+        answering({ plan: () => json({ ...agency, timeZone: organisationZone }) });
+        open();
+
+        expect(await screen.findByText(`$129 a month, renews ${day} Dec 2026`)).toBeTruthy();
+      });
+
+      it('shows an Admin the same short date for renewal and the long date for the move', async () => {
+        signedIn(
+          membership({
+            role: { id: 'admin', seededAs: 'admin', name: null },
+            permissions: ['billing.read'],
+          }),
+        );
+        answering({
+          plan: () =>
+            json({
+              ...agency,
+              timeZone: organisationZone,
+              scheduled: { plan: 'solo', at: periodEnd },
+            }),
+        });
+        open();
+
+        expect(await screen.findByText(`$129 a month, renews ${day} Dec 2026`)).toBeTruthy();
+        expect(screen.getByText(`Moving to Solo on ${day} December 2026.`)).toBeTruthy();
+        expect(
+          screen.queryByRole('button', {
+            name: /Change plan|Switch to yearly|Cancel plan|Keep Agency/u,
+          }),
+        ).toBeNull();
+      });
+
+      it.each([
+        ['Your contract runs until', { invoiced: true, interval: null, price: null }],
+        ['Your Enterprise trial ends on', { trial: true, interval: null, price: null }],
+      ])('uses the local date in “%s”', async (line, plan) => {
+        signedIn();
+        answering({ plan: () => json({ ...enterprise, timeZone: organisationZone, ...plan }) });
+        open();
+
+        expect(await screen.findByText(`${line} ${day} Dec 2026`)).toBeTruthy();
+      });
+    },
+  );
+
+  it.each([
+    ['es-ES', /al mes, se renueva el 14 dic 2026$/u],
+    ['fr-FR', /par mois, renouvellement le 14 déc\. 2026$/u],
+    ['pt-BR', /por mês, renova-se a 14 de dez\. de 2026$/u],
+  ])('shows the Auckland Agency renewal in %s', async (locale, renewal) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(locale);
+    mockBrowserZone('Pacific/Auckland');
+    await i18next.changeLanguage(locale);
+
+    try {
+      signedIn();
+      answering({ plan: () => json(agency) });
+      open();
+
+      expect(await screen.findByText(renewal)).toBeTruthy();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+});
+
+describe('Message rates (sc-149077)', () => {
+  const rows = () =>
+    within(screen.getByRole('dialog', { name: 'Message rates' }))
+      .getAllByRole('listitem')
+      .filter((item) => item.classList.contains('mr-rate'))
+      .map((item) => item.textContent);
+
+  it('opens from the Credits card on the organisation’s country, with the rule and the providers’ pages', async () => {
+    signedIn();
+    const sent = answering({ credits: () => json({ ...CREDITS, whatsAppRise: null }) });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Message rates' }));
+
+    expect(await screen.findByText('SMS, Nigeria, per part')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Country' })).toHaveProperty('value', 'Nigeria');
+    expect(rows()).toEqual([
+      'SMS, Nigeria, per part62 credits',
+      'WhatsApp, Nigeria, per message2 credits',
+      'WhatsApp, Nigeria, per marketing message10 credits',
+    ]);
+    expect(
+      screen.getByText(
+        /the price ÷ 0\.0063, rounded up to whole credits\. For example, USD\s0\.0842 is 14 credits\./u,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Twilio’s SMS prices (opens in a new tab)' }),
+    ).toHaveProperty('href', 'https://www.twilio.com/en-us/sms/pricing/us');
+    expect(
+      screen.getByRole('link', { name: 'Meta’s WhatsApp prices (opens in a new tab)' }),
+    ).toHaveProperty(
+      'href',
+      'https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing',
+    );
+    expect(sent.filter((path) => path.endsWith('/billing/message-rates'))).toHaveLength(1);
+    expect(screen.queryByText(/WhatsApp rates for some countries change/u)).toBeNull();
+  });
+
+  it('shows the rule for a cell with no figure and each coming change, earliest first', async () => {
+    signedIn();
+    answering();
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Message rates' }));
+    await screen.findByText('SMS, Nigeria, per part');
+
+    const picker = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.change(picker, { target: { value: 'australia' } });
+    fireEvent.keyDown(picker, { key: 'Enter' });
+
+    expect(rows()).toEqual([
+      'SMS, Australia, per partPriced by the rule below',
+      'WhatsApp, Australia, per message2 credits',
+      'WhatsApp, Australia, per marketing message14 creditsFrom December 13, 2026: 16 creditsFrom January 1, 2027: 14 credits',
+    ]);
+
+    fireEvent.change(picker, { target: { value: 'germany' } });
+    fireEvent.keyDown(picker, { key: 'Enter' });
+
+    expect(rows()[0]).toBe(
+      'SMS, Germany, per part18 creditsFrom December 15, 2026: priced by the rule below.',
+    );
+  });
+
+  it('warns of a coming WhatsApp rise on the Credits card, beside Message rates', async () => {
+    signedIn();
+    answering({
+      credits: () =>
+        json({ ...CREDITS, timeZone: 'Africa/Lagos', whatsAppRise: '2026-12-12T23:00:00+00:00' }),
+    });
+    open();
+
+    expect(
+      await screen.findByText('WhatsApp rates for some countries change on December 13, 2026.'),
+    ).toBeTruthy();
+  });
+
+  it('says the rates did not load, and Try again reads them', async () => {
+    signedIn();
+    let fails = true;
+    answering({
+      'message-rates': () => {
+        if (fails) throw new TypeError('Failed to fetch');
+
+        return json(RATES);
+      },
+    });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Message rates' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Message rates did not load.');
+    expect(alert.textContent).toContain(
+      'Check your connection and try again. Nothing about your plan has changed.',
+    );
+    fails = false;
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('SMS, Nigeria, per part')).toBeTruthy();
+  });
+
+  it('ends the packs’ note with the country sentence and Message rates', async () => {
+    signedIn();
+    answering();
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add credits' }));
+    expect(screen.getByText(/ What a message costs depends on the country\.$/u)).toBeTruthy();
+    const buttons = screen.getAllByRole('button', { name: 'Message rates' });
+    fireEvent.click(buttons[buttons.length - 1] as HTMLElement);
+
+    expect(await screen.findByText('SMS, Nigeria, per part')).toBeTruthy();
   });
 });

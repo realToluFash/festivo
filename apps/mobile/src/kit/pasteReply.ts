@@ -1,5 +1,6 @@
 import type { Guest } from '@soirely/api-client';
 import {
+  type EventPhase,
   REPLY_KEY,
   type Translate,
   invitationLine,
@@ -10,6 +11,7 @@ import {
 
 import type { LayoutKind } from '../layout/classify.ts';
 import { atAccessibilitySizes } from '../layout/textSize.ts';
+import { recordOffered } from './replyBy.ts';
 
 /** A copied message counts only when it has more than spaces and line breaks in it. */
 export function hasText(text: string | null | undefined): text is string {
@@ -30,13 +32,13 @@ export function clipQuote(lines: readonly string[]): string | null {
   return `${lines.slice(0, QUOTE_LINES).join('').trimEnd()}…`;
 }
 
-/** sc-54450: on a list with guests in it, Paste a reply shows with guests.manage while replies are open, once somebody has been invited. */
 export function pasteShown(
+  phase: EventPhase | null,
   manages: boolean,
   closedOn: string | null | undefined,
   invited: number,
 ): boolean {
-  return manages && closedOn == null && invited > 0;
+  return recordOffered(phase, manages) && closedOn == null && invited > 0;
 }
 
 export interface WhoseRow {

@@ -48,21 +48,21 @@ type RowState = (typeof ROW_STATES)[number];
 type OrganiserState = (typeof ORGANISER_STATES)[number];
 
 const DAY: EventDay = {
-  startDay: '2026-11-28',
-  timeZone: 'Africa/Lagos',
+  startDay: '2026-11-07',
+  timeZone: 'Europe/London',
   finished: false,
   calledOff: false,
 };
 
 const ORGANISER_DAY: EventDay = { ...DAY, startDay: '2026-11-05', timeZone: 'Europe/London' };
 
-const TONIGHT = new Date('2026-11-28T18:40:00Z');
-const DAY_BEFORE = new Date('2026-11-27T22:59:00Z');
+const TONIGHT = new Date('2026-11-07T18:40:00Z');
+const DAY_BEFORE = new Date('2026-11-06T23:59:00Z');
 
 /** How long the demo waits before the floor lead moves Grace to Section D, for the `moving` state. */
 export const MOVES_IN = 3000;
 
-export const LAST_READ = new Date('2026-11-28T18:38:00Z');
+export const LAST_READ = new Date('2026-11-07T18:38:00Z');
 
 interface Sample<Role = InsideLevel | 'Lead' | 'Admin'> {
   role: Role;
@@ -133,9 +133,9 @@ const ROWS: Record<RowState, Sample<InsideLevel>> = {
   offline: { ...GRACE, lastRead: LAST_READ },
   reconnects: { ...GRACE, lastRead: LAST_READ, reconnects: true },
   refused: { ...GRACE, refused: true },
-  past_midnight: { ...GRACE, now: new Date('2026-11-28T23:30:00Z') },
+  past_midnight: { ...GRACE, now: new Date('2026-11-08T00:30:00Z') },
   day_before: { ...GRACE, now: DAY_BEFORE },
-  finished: { ...GRACE, now: new Date('2026-11-29T01:10:00Z'), finished: true },
+  finished: { ...GRACE, now: new Date('2026-11-08T01:10:00Z'), finished: true },
   pass: {
     ...GRACE,
     role: 'Can work the pass',

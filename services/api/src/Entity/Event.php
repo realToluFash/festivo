@@ -23,6 +23,8 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_event_organisation_starts', columns: ['organisation_id', 'starts_at_utc'])]
 #[ORM\Index(name: 'idx_event_organisation_closes', columns: ['organisation_id', 'closes_at'])]
 #[ORM\Index(name: 'idx_event_deleted', columns: ['deleted_at'])]
+#[ORM\Index(name: 'idx_event_made_from_enquiry', columns: ['made_from_enquiry_id'])]
+#[ORM\Index(name: 'idx_event_made_live_by', columns: ['made_live_by_id'])]
 class Event implements SoftDeletableInterface
 {
     use SoftDeletable;
@@ -48,6 +50,9 @@ class Event implements SoftDeletableInterface
 
     #[ORM\Column(type: Types::STRING, length: 480)]
     private string $name;
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $guestsCanWrite = true;
 
     #[ORM\Column(type: Types::STRING, length: 20, enumType: EventType::class)]
     private EventType $type;
@@ -75,6 +80,10 @@ class Event implements SoftDeletableInterface
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $madeLiveAt = null;
+
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $madeLiveBy = null;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $pausedAt = null;
@@ -156,6 +165,47 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $answerReminders = true;
 
+    /** Reminders to answer by SMS as well (sc-163997): off until the host ticks it, beside what the texts would spend. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $answerReminderTexts = false;
+
+    /** Reminders to answer by WhatsApp as well (sc-181859): off until the host ticks it, apart from its SMS. */
+    #[ORM\Column(name: 'answer_reminder_whatsapp', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $answerReminderWhatsApp = false;
+
+    /** The host's switch for Before you come's email (sc-4329): it goes only once the event is published, whatever this says. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $beforeYouCome = true;
+
+    /** Before you come by SMS and WhatsApp as well (sc-4329): off until the host turns it on. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $beforeYouComeTexts = false;
+
+    /** The enquiry it was made from (sc-31232), kept as a bare id so a restore can tell an enquiry since deleted from none at all (sc-161250). */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $madeFromEnquiryId = null;
+
+    /** Set by the fixed retention run (sc-206777): its staff, their hours and pay, and who was named on its schedule are gone, and none may be written again. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $staffingErasedAt = null;
+
+    /** The minutes everyone worked together, kept through that erasure only where they cannot say who worked them. */
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    private ?int $keptWorkedMinutes = null;
+
+    /** Set by the fixed retention run (sc-207713): nobody is named or linked on its service records, and ErasedServiceAttributionListener keeps later ones so. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $serviceAttributionErasedAt = null;
+
+    /** Set by the fixed retention run (sc-210692): nobody is linked to its arrivals or walk-ins, and ErasedDoorAttributionListener keeps later ones so. */
+    // @mago-expect analysis:unused-property DoorAttributionEraser and ErasedDoorAttributionListener own this field through DBAL.
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $doorAttributionErasedAt = null;
+
+    /** Set once a guest data run has erased every guest's details (sc-210687); erasing one guest on request never sets it. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $guestDetailsErasedAt = null;
+
     /** Moved by CalendarChangeListener only when what a guest's calendar shows changes, so a pause leaves a subscribed calendar as it was (sc-3627). */
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $calendarSequence = 0;
@@ -179,9 +229,29 @@ class Event implements SoftDeletableInterface
         $this->currency = $currency;
     }
 
+    public function guestsCanWrite(): bool
+    {
+        return $this->guestsCanWrite;
+    }
+
+    public function setGuestsCanWrite(bool $enabled): void
+    {
+        $this->guestsCanWrite = $enabled;
+    }
+
     public function getId(): Uuid
     {
         return $this->id;
+    }
+
+    public function getMadeFromEnquiryId(): ?Uuid
+    {
+        return $this->madeFromEnquiryId;
+    }
+
+    public function setMadeFromEnquiryId(Uuid $madeFromEnquiryId): void
+    {
+        $this->madeFromEnquiryId = $madeFromEnquiryId;
     }
 
     public function getOrganisation(): Organisation
@@ -224,6 +294,17 @@ class Event implements SoftDeletableInterface
     public function getMadeLiveAt(): ?DateTimeImmutable
     {
         return $this->madeLiveAt;
+    }
+
+    /** The member who last made it live, while their account remains (sc-163882). */
+    public function getMadeLiveBy(): ?User
+    {
+        return $this->madeLiveBy;
+    }
+
+    public function setMadeLiveBy(?User $madeLiveBy): void
+    {
+        $this->madeLiveBy = $madeLiveBy;
     }
 
     /** UTC; null unless it is Paused (sc-3586). */
@@ -380,6 +461,71 @@ class Event implements SoftDeletableInterface
         $this->answerReminders = $on;
     }
 
+    public function textsAnswerReminders(): bool
+    {
+        return $this->answerReminderTexts;
+    }
+
+    public function setAnswerReminderTexts(bool $on): void
+    {
+        $this->answerReminderTexts = $on;
+    }
+
+    public function whatsAppsAnswerReminders(): bool
+    {
+        return $this->answerReminderWhatsApp;
+    }
+
+    public function setAnswerReminderWhatsApp(bool $on): void
+    {
+        $this->answerReminderWhatsApp = $on;
+    }
+
+    public function sendsBeforeYouCome(): bool
+    {
+        return $this->beforeYouCome;
+    }
+
+    public function setBeforeYouCome(bool $on): void
+    {
+        $this->beforeYouCome = $on;
+    }
+
+    public function textsBeforeYouCome(): bool
+    {
+        return $this->beforeYouComeTexts;
+    }
+
+    public function setBeforeYouComeTexts(bool $on): void
+    {
+        $this->beforeYouComeTexts = $on;
+    }
+
+    public function isStaffingErased(): bool
+    {
+        return null !== $this->staffingErasedAt;
+    }
+
+    public function getStaffingErasedAt(): ?DateTimeImmutable
+    {
+        return $this->staffingErasedAt;
+    }
+
+    public function isServiceAttributionErased(): bool
+    {
+        return null !== $this->serviceAttributionErasedAt;
+    }
+
+    public function isGuestDetailsErased(): bool
+    {
+        return null !== $this->guestDetailsErasedAt;
+    }
+
+    public function getKeptWorkedMinutes(): ?int
+    {
+        return $this->keptWorkedMinutes;
+    }
+
     public function getCalendarSequence(): int
     {
         return $this->calendarSequence;
@@ -497,8 +643,8 @@ class Event implements SoftDeletableInterface
     {
         $zone = new DateTimeZone($this->timeZone);
         $utc = new DateTimeZone('UTC');
-        $startsAtUtc = $resolve($this->startsAt, $zone)->setTimezone($utc);
-        $endsAtUtc = $resolve($this->endsAt, $zone)->setTimezone($utc);
+        $startsAtUtc = (self::matchingInstant($this->startsAt, $this->startsAtUtc, $zone) ?? $resolve($this->startsAt, $zone))->setTimezone($utc);
+        $endsAtUtc = (self::matchingInstant($this->endsAt, $this->endsAtUtc, $zone) ?? $resolve($this->endsAt, $zone))->setTimezone($utc);
 
         if ($startsAtUtc->format('Y-m-d H:i:s') === $this->startsAtUtc->format('Y-m-d H:i:s') && $endsAtUtc->format('Y-m-d H:i:s') === $this->endsAtUtc->format('Y-m-d H:i:s')) {
             return false;
@@ -510,15 +656,18 @@ class Event implements SoftDeletableInterface
         return true;
     }
 
-    /** The saved instant while it still reads as the wall-clock time, which keeps a repeated hour's earlier offset; rebuilt once the zone's rules have moved. */
     private function zoned(DateTimeImmutable $wallClock, DateTimeImmutable $utc): DateTimeImmutable
     {
         $zone = new DateTimeZone($this->timeZone);
+
+        return self::matchingInstant($wallClock, $utc, $zone) ?? new DateTimeImmutable($wallClock->format('Y-m-d H:i:s'), $zone);
+    }
+
+    private static function matchingInstant(DateTimeImmutable $wallClock, DateTimeImmutable $utc, DateTimeZone $zone): ?DateTimeImmutable
+    {
         $saved = new DateTimeImmutable($utc->format('Y-m-d H:i:s'), new DateTimeZone('UTC'))->setTimezone($zone);
 
-        return $saved->format('Y-m-d H:i:s') === $wallClock->format('Y-m-d H:i:s')
-            ? $saved
-            : new DateTimeImmutable($wallClock->format('Y-m-d H:i:s'), $zone);
+        return $saved->format('Y-m-d H:i:s') === $wallClock->format('Y-m-d H:i:s') ? $saved : null;
     }
 
     private static function wallClock(DateTimeImmutable $zoned): DateTimeImmutable

@@ -73,7 +73,7 @@ describe('what Search finds in the sample (sc-39534)', () => {
   });
 
   it('finds an event by its venue, and leaves out a heading with no match', () => {
-    expect(names('landmark')).toEqual([['events', ['Adaeze & Tunde’s wedding']]]);
+    expect(names('ashcombe')).toEqual([['events', ['Adaeze & Tunde’s wedding']]]);
     expect(names('quinta')[0]?.[1]).toEqual([
       'Quintas de fado no jardim',
       'Ana’s graduation lunch',
@@ -127,7 +127,7 @@ describe('what Search finds in the sample (sc-39534)', () => {
   it('counts the matches for the screen reader', () => {
     expect(countOf(groupsFor('ines', REACHES.owner))).toBe(12);
     expect(saidOf('ines', groupsFor('ines', REACHES.owner))).toBe('12 matches');
-    expect(saidOf('landmark', groupsFor('landmark', REACHES.owner))).toBe('1 match');
+    expect(saidOf('ashcombe', groupsFor('ashcombe', REACHES.owner))).toBe('1 match');
     expect(saidOf('garden party', [])).toBe('Nothing matches “garden party”.');
   });
 });

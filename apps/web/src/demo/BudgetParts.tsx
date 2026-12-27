@@ -17,6 +17,8 @@ import {
   TextAction,
   type Tell,
 } from '../components/SettingsParts.tsx';
+import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { AREA_NAMES, startOf } from './assistantPanel.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
 import { clockWords } from './tabKept.ts';
@@ -30,13 +32,16 @@ import './budget.css';
 
 export type CeilingState = 'within' | 'close' | 'overIfAll' | 'over';
 
-/** The desk an event's Budget sits in: its sidebar with the area lit, the crumb and the bell, then the page. */
+const CLOSED = startOf('closed');
+
+/** The desk an event's Budget sits in: its sidebar with the area lit, the crumb with the Assistant button and the bell, as the product's top has them, then the page. */
 export function BudgetShell({
   event,
   area = 'budget',
   trail = [],
   told = null,
   without = [],
+  now = NOW,
   children,
 }: {
   event: SampleEvent;
@@ -44,61 +49,75 @@ export function BudgetShell({
   without?: readonly Area[];
   trail?: readonly { label: string; to?: string; onClick?: () => void }[];
   told?: string | null;
+  now?: Date;
   children: (tell: Tell) => ReactNode;
 }) {
   return (
-    <KeptArea eventId={event.id} area={area} at={clockWords(NOW, event.timeZone)}>
-      <EventsShell
-        told={told}
-        renderSide={(tell, covered) => (
-          <EventSidebar
-            event={event}
-            area={area}
-            now={NOW}
-            tell={tell}
-            inert={covered}
-            without={without}
-          />
-        )}
-      >
-        {(tell) => (
-          <div className="desk-page ev-page bud">
-            <div className="ev-wide">
-              <KeptHere />
-              <div className="ev-crumb-row">
-                <nav className="ev-crumb" aria-label={W.crumb}>
-                  <ol>
-                    <li className="ev-crumb-part">
-                      <Link to="/demo/events">{W.events}</Link>
-                    </li>
-                    {[{ label: event.name, to: `/demo/events/${event.id}` }, ...trail].map(
-                      (part, index, all) => (
-                        <li
-                          key={part.label}
-                          className="ev-crumb-part"
-                          aria-current={index === all.length - 1 ? 'page' : undefined}
-                        >
-                          <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                          {part.to != null && index < all.length - 1 ? (
-                            <Link to={part.to} onClick={part.onClick}>
+    <AssistantProvider start={CLOSED}>
+      <KeptArea eventId={event.id} area={area} at={clockWords(NOW, event.timeZone)}>
+        <EventsShell
+          told={told}
+          renderSide={(tell, covered) => (
+            <EventSidebar
+              event={event}
+              area={area}
+              now={now}
+              tell={tell}
+              inert={covered}
+              without={without}
+            />
+          )}
+          renderAside={(tell, covered) => (
+            <AssistantAside
+              start={CLOSED}
+              eventId={event.id}
+              eventName={event.name}
+              areaName={AREA_NAMES[area]}
+              tell={tell}
+              inert={covered}
+            />
+          )}
+        >
+          {(tell) => (
+            <div className="desk-page ev-page bud">
+              <div className="ev-wide">
+                <KeptHere />
+                <div className="ev-crumb-row">
+                  <nav className="ev-crumb" aria-label={W.crumb}>
+                    <ol>
+                      <li className="ev-crumb-part">
+                        <Link to="/demo/events">{W.events}</Link>
+                      </li>
+                      {[{ label: event.name, to: `/demo/events/${event.id}` }, ...trail].map(
+                        (part, index, all) => (
+                          <li
+                            key={part.label}
+                            className="ev-crumb-part"
+                            aria-current={index === all.length - 1 ? 'page' : undefined}
+                          >
+                            <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                            {part.to != null && index < all.length - 1 ? (
+                              <Link to={part.to} onClick={part.onClick}>
+                                <span className="ev-crumb-name">{part.label}</span>
+                              </Link>
+                            ) : (
                               <span className="ev-crumb-name">{part.label}</span>
-                            </Link>
-                          ) : (
-                            <span className="ev-crumb-name">{part.label}</span>
-                          )}
-                        </li>
-                      ),
-                    )}
-                  </ol>
-                </nav>
-                <DemoBell tell={tell} />
+                            )}
+                          </li>
+                        ),
+                      )}
+                    </ol>
+                  </nav>
+                  <AssistantButton />
+                  <DemoBell tell={tell} />
+                </div>
+                {children(tell)}
               </div>
-              {children(tell)}
             </div>
-          </div>
-        )}
-      </EventsShell>
-    </KeptArea>
+          )}
+        </EventsShell>
+      </KeptArea>
+    </AssistantProvider>
   );
 }
 
@@ -122,15 +141,19 @@ export function PageTitle({
 }
 
 const PIECES = [1, 2, 3, 4, 5, 6];
+const LOWEST = 5;
 
 /** A's card: the event's Confetti cover under Events A's scrim, its words white on it. */
 export function BudgetCard({
   event,
   label,
+  lowestPiece = true,
   children,
 }: {
   event: SampleEvent;
   label: string;
+  /** Off on Against plan: a card at its 150 px would cut the piece in two. */
+  lowestPiece?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -139,7 +162,7 @@ export function BudgetCard({
       aria-label={label}
     >
       <span className="ev-scrim" aria-hidden="true" />
-      {PIECES.map((piece) => (
+      {PIECES.filter((piece) => lowestPiece || piece !== LOWEST).map((piece) => (
         <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
       ))}
       <div className="ev-card-inner bud-card-inner">{children}</div>
@@ -422,6 +445,67 @@ export function OpenedActions({
         {busy ? W.saving : save}
       </button>
     </div>
+  );
+}
+
+/** A line whose cost comes from elsewhere, opened by its name: its sentence, no rate, no Save; Cancel and Remove, or Close alone where it cannot be removed. Escape closes it. */
+export function OpenedFixedLine({
+  name,
+  sentence,
+  whoPays,
+  onCancel,
+  onRemove,
+}: {
+  name: string;
+  sentence: string;
+  whoPays?: string;
+  onCancel: () => void;
+  onRemove?: () => void;
+}) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const escape = useRef(onCancel);
+
+  useEffect(() => {
+    escape.current = onCancel;
+  });
+
+  useEffect(() => {
+    cancel.current?.focus();
+    const node = box.current;
+    if (node == null) return;
+    const keys = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      escape.current();
+    };
+    node.addEventListener('keydown', keys);
+
+    return () => node.removeEventListener('keydown', keys);
+  }, []);
+
+  return (
+    <Opened>
+      <div ref={box} className="bud-opened-cost" role="group" aria-label={name}>
+        <p className="bud-opened-name">{name}</p>
+        <p className="desk-note">{sentence}</p>
+        {whoPays != null && (
+          <Rows>
+            <li>
+              <BudgetRow title="Who pays" lines={[whoPays]} />
+            </li>
+          </Rows>
+        )}
+        <div className="bud-opened-actions">
+          <TextAction
+            ref={cancel}
+            label={onRemove == null ? W.close : W.cancel}
+            onClick={onCancel}
+          />
+          {onRemove != null && <TextAction label={W.remove} onClick={onRemove} />}
+        </div>
+      </div>
+    </Opened>
   );
 }
 

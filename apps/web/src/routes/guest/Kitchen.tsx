@@ -548,7 +548,6 @@ export function KitchenRow({
   );
 }
 
-/** Check and send with For the kitchen after Your answer and Who's coming. Nothing is saved until Send. */
 export function KitchenCheck({
   kitchen,
   busy,
@@ -561,12 +560,17 @@ export function KitchenCheck({
   onSend,
   preview = false,
   box,
+  household,
+  changed,
   children,
 }: {
   kitchen: Kitchen;
   busy: boolean;
   alert: string | null;
   party: { line: string } | null;
+  household?: ReactNode;
+  /** sc-5223: shown in place of Send my answer once a household's answer is refused (422). */
+  changed?: ReactNode;
   onBack: () => void;
   onAnswer: () => void;
   onParty: () => void;
@@ -594,17 +598,29 @@ export function KitchenCheck({
         {t('guest.check')}
       </h2>
       <div className="gk-rows">
-        <div className="gk-row">
-          <div className="gk-row-words">
-            <p className="gk-label">{t('guest.yourAnswer')}</p>
-            <p className="gk-value">{t('guest.coming')}</p>
-          </div>
-          {!preview && (
-            <RowChange label={t('guestKitchen.changeAnswer')} off={busy} onClick={onAnswer}>
+        {household != null ? (
+          <div className="gk-row">
+            <div className="gk-row-words">
+              <p className="gk-label">{t('guestHousehold.row')}</p>
+              {household}
+            </div>
+            <RowChange label={t('guestHousehold.change')} off={busy} onClick={onParty}>
               {t('guest.changeShort')}
             </RowChange>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="gk-row">
+            <div className="gk-row-words">
+              <p className="gk-label">{t('guest.yourAnswer')}</p>
+              <p className="gk-value">{t('guest.coming')}</p>
+            </div>
+            {!preview && (
+              <RowChange label={t('guestKitchen.changeAnswer')} off={busy} onClick={onAnswer}>
+                {t('guest.changeShort')}
+              </RowChange>
+            )}
+          </div>
+        )}
         {party != null && (
           <div className="gk-row">
             <div className="gk-row-words">
@@ -619,12 +635,16 @@ export function KitchenCheck({
         <KitchenRow kitchen={kitchen} busy={busy} pending={false} onKitchen={onKitchen} />
       </div>
       {children}
-      {box}
-      {alert != null && <Notice kind="broken">{alert}</Notice>}
-      <Filled busy={busy} focus="send" onClick={onSend}>
-        {preview ? t('guestMeal.closePreview') : t('guest.send')}
-      </Filled>
-      {!preview && <p className="gk-text is-quiet">{t('guest.nothingSent')}</p>}
+      {changed ?? (
+        <>
+          {box}
+          {alert != null && <Notice kind="broken">{alert}</Notice>}
+          <Filled busy={busy} focus="send" onClick={onSend}>
+            {preview ? t('guestMeal.closePreview') : t('guest.send')}
+          </Filled>
+          {!preview && <p className="gk-text is-quiet">{t('guest.nothingSent')}</p>}
+        </>
+      )}
     </section>
   );
 }

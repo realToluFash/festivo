@@ -9,6 +9,7 @@ use App\Domain\User\Mail\AccountLanguage;
 use App\Domain\User\Model\IssuedChallenge;
 use App\Domain\User\Model\IssuedTokens;
 use App\Domain\User\Phone\PhoneNumberParser;
+use App\Domain\User\PhoneSignIn\AdultConfirmation;
 use App\Domain\User\PhoneSignIn\PhoneSignIns;
 use App\Domain\User\TwoFactor\SecondFactors;
 use App\Domain\User\TwoFactor\SignInGate;
@@ -41,15 +42,16 @@ final readonly class DoorCodeSignIn
         private SignInGate $signInGate,
         private ClockInterface $clock,
         private RateLimiterFactoryInterface $doorCodeSendLimiter,
+        private AdultConfirmation $adultConfirmation,
     ) {
     }
 
     /** @return string the handle the code step answers with; the same answer whether or not the number has an account */
-    public function send(string $typed, string $name, string $number, string $countryCode, Request $request): string
+    public function send(string $typed, string $name, string $number, string $countryCode, mixed $adultConfirmed, Request $request): string
     {
         $doorCode = $this->doorCodeRedeemer->open($typed, null, $request);
         $given = Str\trim($name);
-        $violations = $this->accountName->violations($given);
+        $violations = [...$this->accountName->violations($given), ...$this->adultConfirmation->violations($adultConfirmed)];
 
         if ([] !== $violations) {
             throw ApiException::validation($violations);
@@ -70,7 +72,9 @@ final readonly class DoorCodeSignIn
         }
 
         $handle = PhoneSignIns::newHandle();
-        $this->phoneSignIns->send(PhoneSignIn::throughDoorCode(PhoneSignIns::hash($handle), $doorCode, $phone->number, $phone->countryCode, $given, AccountLanguage::fromRequest(AccountLanguage::askedIn($request)), $this->clock->now()));
+        $signIn = PhoneSignIn::throughDoorCode(PhoneSignIns::hash($handle), $doorCode, $phone->number, $phone->countryCode, $given, AccountLanguage::fromRequest(AccountLanguage::askedIn($request)), $this->clock->now());
+        $signIn->confirmAdult();
+        $this->phoneSignIns->send($signIn);
 
         return $handle;
     }

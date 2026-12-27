@@ -3,24 +3,7 @@ import type {
   AudienceMatch,
   GuestCondition,
   SavedAudience,
-  ShownCondition,
 } from '@soirely/api-client';
-import { numberFormat, sameGroup } from '@soirely/domain';
-import type { TFunction } from 'i18next';
-import {
-  type KeyboardEvent,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react';
-import { useTranslation } from 'react-i18next';
-
-import { api } from '../../../api.ts';
-import { Glyph } from '../../../components/Glyph.tsx';
-import { currentLocale } from '../../../i18n/index.ts';
 import {
   ADDABLE,
   AUDIENCE_NAME_MAXIMUM,
@@ -35,114 +18,135 @@ import {
   changedFrom,
   conditionKey,
   nameProblemOf,
+  type Groups,
+  CONDITION_WORDS,
+  conditionsKey,
+  conditionsOfKey,
+  numberFormat,
+  sameGroup,
   savedOf,
-} from './messagesArea.ts';
+} from '@soirely/domain';
+import type { TFunction } from 'i18next';
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { api } from '../../../api.ts';
+import { Glyph } from '../../../components/Glyph.tsx';
+import { currentLocale } from '../../../i18n/index.ts';
 import '../../../components/SettingsParts.css';
 
 const COUNT_WAIT_MS = 300;
 
-export type Groups = ReadonlyMap<string, { name: string; deleted: boolean }>;
-
 export interface Counted {
   match: AudienceMatch | null;
+  /** How many match; null until that is known. */
+  count: number | null;
   counting: boolean;
-  /** The last count settled, kept on the To chip while the next one is counted. */
+  /** Asked, and the answer was refused or never came. */
+  failed: boolean;
+  /** The last count settled for this pick, kept on the To chip while the next one is counted. */
   last: number | null;
 }
 
-/** The live count for a set of conditions, asked again a moment after they stop changing. */
+/** The live count for a set of conditions, asked again a moment after they stop changing. Given a `pick`, choosing another one counts afresh even when its conditions are the same (sc-203614). */
 export function useAudienceMatch(
   eventId: string,
   conditions: readonly GuestCondition[] | null,
-): Counted {
+  {
+    pick,
+    lostAfterMs,
+    onNobody,
+  }: { pick?: Picked | undefined; lostAfterMs?: number; onNobody?: () => void } = {},
+): Counted & { again: () => void } {
   const key = conditions == null || conditions.length === 0 ? null : conditionsKey(conditions);
-  const [got, setGot] = useState<{ key: string; match: AudienceMatch | null } | null>(null);
+  const asking = key == null ? null : `${pick ?? ''} ${key}`;
+  const [got, setGot] = useState<{
+    key: string;
+    pick: Picked | undefined;
+    match: AudienceMatch | null;
+  } | null>(null);
+  const [askedFor, setAskedFor] = useState(asking);
+  const [asks, setAsks] = useState(0);
+  const foundNobody = useEffectEvent(() => onNobody?.());
+
+  if (askedFor !== asking) {
+    setAskedFor(asking);
+    if (got?.match == null) setGot(null);
+  }
 
   useEffect(() => {
     if (key == null) return;
 
     let current = true;
+    let late: number | undefined;
+    const asked = new AbortController();
+    const settle = (match: AudienceMatch | null) => {
+      if (!current) return;
+      current = false;
+      window.clearTimeout(late);
+      setGot((was) => ({
+        key,
+        pick,
+        match: match ?? (was?.key === key ? was.match : null),
+      }));
+      if (match?.count === 0) foundNobody();
+    };
     const timer = window.setTimeout(() => {
-      api.audienceMatch(eventId, conditionsOfKey(key)).then(
-        (match) => current && setGot({ key, match }),
-        () => current && setGot({ key, match: null }),
-      );
+      if (lostAfterMs != null)
+        late = window.setTimeout(() => {
+          settle(null);
+          asked.abort();
+        }, lostAfterMs);
+      api
+        .audienceMatch(eventId, conditionsOfKey(key), { signal: asked.signal })
+        .then(settle, () => settle(null));
     }, COUNT_WAIT_MS);
 
     return () => {
       current = false;
       window.clearTimeout(timer);
+      window.clearTimeout(late);
+      asked.abort();
     };
-  }, [eventId, key]);
+  }, [eventId, key, pick, lostAfterMs, asks]);
 
-  if (key == null) return { match: null, counting: false, last: null };
+  const again = useCallback(() => {
+    setGot(null);
+    setAsks((count) => count + 1);
+  }, []);
+  const answered = key != null && got?.key === key;
+  const match = answered ? got.match : null;
 
-  const last = got?.match?.count ?? null;
-
-  return got?.key === key
-    ? { match: got.match, counting: false, last }
-    : { match: null, counting: true, last };
+  return {
+    match,
+    count: match?.count ?? null,
+    counting: key != null && !answered,
+    failed: answered && match == null,
+    last: key != null && got?.pick === pick ? (got?.match?.count ?? null) : null,
+    again,
+  };
 }
-
-function conditionsKey(conditions: readonly GuestCondition[]): string {
-  return conditions.map(conditionKey).join('|');
-}
-
-function conditionsOfKey(key: string): GuestCondition[] {
-  return key
-    .split('|')
-    .map((one) =>
-      one.startsWith('inGroup:')
-        ? { type: 'inGroup', groupId: one.slice('inGroup:'.length) || null }
-        : ({ type: one } as GuestCondition),
-    );
-}
-
-/** Each group a condition may name: the live ones from the book, and a deleted one by the name the API reads back. */
-export function groupsOf(book: AudienceBook | null, read: readonly ShownCondition[]): Groups {
-  const groups = new Map<string, { name: string; deleted: boolean }>();
-  const shown = [...(book?.audiences ?? []).flatMap((one) => one.conditions), ...read];
-
-  for (const one of shown)
-    if (one.type === 'inGroup' && one.groupId != null && one.group != null)
-      groups.set(one.groupId, one.group);
-  for (const one of book?.groups ?? []) groups.set(one.id, { name: one.name, deleted: false });
-
-  return groups;
-}
-
-export function deletedGroups(who: Who, groups: Groups): string[] {
-  if (who.kind !== 'conditions') return [];
-
-  return who.conditions.flatMap((one) => {
-    const group = one.type === 'inGroup' && one.groupId != null ? groups.get(one.groupId) : null;
-
-    return group?.deleted === true ? [group.name] : [];
-  });
-}
-
-const PLAIN: Record<Exclude<Addable, 'inGroup'>, { word: string; line: string }> = {
-  replied: { word: 'hasReplied', line: 'hasRepliedLine' },
-  notReplied: { word: 'hasntReplied', line: 'hasntRepliedLine' },
-  coming: { word: 'isComing', line: 'isComingLine' },
-  notComing: { word: 'isntComing', line: 'isntComingLine' },
-  notSure: { word: 'notSureYet', line: 'notSureYetLine' },
-  invited: { word: 'invited', line: 'invitedLine' },
-  notInvited: { word: 'notYetInvited', line: 'notYetInvitedLine' },
-  hasEmail: { word: 'hasEmail', line: 'hasEmailLine' },
-  hasMobile: { word: 'hasMobile', line: 'hasMobileLine' },
-};
 
 function addWord(kind: Addable, t: TFunction): string {
-  return t(`eventMessages.${kind === 'inGroup' ? 'isInGroup' : PLAIN[kind].word}`);
+  return t(`eventMessages.${kind === 'inGroup' ? 'isInGroup' : CONDITION_WORDS[kind].word}`);
 }
 
 function addLine(kind: Addable, t: TFunction): string {
-  return t(`eventMessages.${kind === 'inGroup' ? 'isInGroupLine' : PLAIN[kind].line}`);
+  return t(`eventMessages.${kind === 'inGroup' ? 'isInGroupLine' : CONDITION_WORDS[kind].line}`);
 }
 
 export function conditionWords(condition: GuestCondition, groups: Groups, t: TFunction): string {
-  if (condition.type !== 'inGroup') return t(`eventMessages.${PLAIN[condition.type].word}`);
+  if (condition.type !== 'inGroup')
+    return t(`eventMessages.${CONDITION_WORDS[condition.type].word}`);
   if (condition.groupId == null)
     return t('eventMessages.inGroup', { group: t('eventMessages.noGroup') });
 
@@ -182,7 +186,7 @@ export function conditionsChip(
   counted: Counted,
   t: TFunction,
 ): string {
-  const count = counted.counting ? counted.last : (counted.match?.count ?? null);
+  const count = counted.counting ? counted.last : counted.count;
   const kept = !changedFrom(who, saved);
 
   if (kept && (who.pick === 'coming' || who.pick === 'notReplied' || who.pick === 'notInvited')) {
@@ -481,8 +485,8 @@ export function WhoBlock({
   const conditions = who.conditions;
   const keys = new Set(conditions.map(conditionKey));
   const from = savedOf(book.audiences, who.pick);
-  const count = counted.counting ? null : (counted.match?.count ?? null);
-  const shown = count != null && count > 0;
+  const count = counted.count;
+  const shown = count != null && count > 0 && counted.match != null;
   const options: { condition: GuestCondition; word: string }[] = [
     ...[...book.groups]
       .sort((a, b) => a.name.localeCompare(b.name, currentLocale(), { sensitivity: 'base' }))

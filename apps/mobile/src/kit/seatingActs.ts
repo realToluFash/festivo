@@ -1,6 +1,8 @@
 import {
   ApiError,
   type ColleagueRing,
+  type SeatNowAt,
+  type SeatingChair,
   type SeatingPlan,
   type SeatingPlaceKind,
   ringsOnChair,
@@ -10,10 +12,15 @@ import { type WaitingParty, chairStateOf, peopleInParty, seatedAt } from '@soire
 import type { ListRow } from './seatingList.ts';
 
 export type RefusalKey =
-  'seating.tableFull' | 'seating.race' | 'seating.undoRefused' | 'seating.notSaved';
+  | 'seating.tableFull'
+  | 'seating.race'
+  | 'seating.raceSeated'
+  | 'seating.undoRefused'
+  | 'seating.notSaved';
 
 export type SeatRefusal =
-  { kind: 'short'; free: number; party: number } | { kind: 'said'; key: RefusalKey };
+  | { kind: 'short'; free: number; party: number }
+  | { kind: 'said'; key: RefusalKey; nowAt?: SeatNowAt };
 
 /** What a refused Seat here says, or the party choice it opens (sc-4013). */
 export function seatRefusal(error: unknown, party: WaitingParty): SeatRefusal {
@@ -27,7 +34,13 @@ export function seatRefusal(error: unknown, party: WaitingParty): SeatRefusal {
       free: error.problem.free ?? 0,
       party: error.problem.party ?? peopleInParty(party),
     };
-  if (error.is('seating_seat_taken')) return said('seating.race');
+  if (error.is('seating_seat_taken')) {
+    const nowAt = error.problem.nowAt;
+
+    return nowAt == null
+      ? said('seating.race')
+      : { kind: 'said', key: 'seating.raceSeated', nowAt };
+  }
   return said('seating.notSaved');
 }
 
@@ -37,12 +50,14 @@ export function undoRefusal(error: unknown): RefusalKey {
     : 'seating.notSaved';
 }
 
-export function seatedKey(
-  others: number,
-  apart: boolean,
-): 'seating.seatedOne' | 'seating.seatedApart' | 'seating.seatedParty' {
-  if (others === 0) return 'seating.seatedOne';
-  return apart ? 'seating.seatedApart' : 'seating.seatedParty';
+/** Null when nobody moved: the guest was picked onto their own place (sc-145124). */
+export function seatedKey(moved: {
+  moves: readonly unknown[];
+  apart: boolean;
+}): 'seating.seatedOne' | 'seating.seatedApart' | 'seating.seatedParty' | null {
+  if (moved.moves.length === 0) return null;
+  if (moved.moves.length === 1) return 'seating.seatedOne';
+  return moved.apart ? 'seating.seatedApart' : 'seating.seatedParty';
 }
 
 /** The tables, rows and seats a picked party fits at whole, which the room card lights. */
@@ -71,6 +86,23 @@ export function sheetChairs(plan: SeatingPlan, row: ListRow, rings: readonly Col
     ...chairStateOf(plan, row.id, index + 1, unusable.includes(index + 1)),
     choosers: ringsOnChair(rings, index + 1),
   }));
+}
+
+/** The chairs on a Tables card that take a tap of their own: the picked guest's own chair, then, while someone is picked, every chair another guest sits in, to offer the swap (sc-187723). */
+export function cardChairTargets(
+  plan: SeatingPlan,
+  row: ListRow,
+  held: SeatingChair | null,
+  picking: boolean,
+): { seat: number; mine: boolean }[] {
+  const own = held?.id === row.id ? held.seat : null;
+  const taken = picking
+    ? sheetChairs(plan, row)
+        .filter(({ seat, guest }) => guest != null && seat !== own)
+        .map(({ seat }) => ({ seat, mine: false }))
+    : [];
+
+  return own == null ? taken : [{ seat: own, mine: true }, ...taken];
 }
 
 /** Who a Mark unusable would sit on: refused before it is sent (sc-4000). */

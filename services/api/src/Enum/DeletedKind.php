@@ -53,6 +53,11 @@ enum DeletedKind: string
         };
     }
 
+    public function deleted(): string
+    {
+        return $this->value . '.deleted';
+    }
+
     public function restored(): string
     {
         return $this->value . '.restored';

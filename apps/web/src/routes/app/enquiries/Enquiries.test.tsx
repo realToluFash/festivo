@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { atPhoneWidth } from '../../../test-widths.ts';
 import { routes } from '../../index.tsx';
 
 const ENTERPRISE = membership({ id: 'org_1', features: ['enquiries'], plan: 'enterprise' });
-const FREE = membership({ id: 'org_1', features: [] });
+const FREE = membership({ id: 'org_1', features: [], enquiriesAvailableOn: 'solo' });
 const MEMBER = membership({
   ...ENTERPRISE,
   role: { id: 'role_3', seededAs: 'member', name: null },
@@ -82,7 +83,17 @@ const ADA: Enquiry = {
       editedAt: '2026-11-18T09:00:00+00:00',
     },
   ],
-  may: { edit: true, assign: true, delete: true, book: true, chooseLeader: true },
+  may: {
+    edit: true,
+    assign: true,
+    delete: true,
+    book: true,
+    chooseLeader: true,
+    createEvent: false,
+  },
+  event: null,
+  eventDeleted: false,
+  proposedLead: null,
   consultations: [],
   readsAsLeader: false,
 };
@@ -181,16 +192,34 @@ describe('Enquiries (sc-31226)', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
-  it('shows a Free organisation no Enquiries in the navigation', async () => {
-    signedIn(FREE);
-    answering(() => null);
-    at('/app/events');
+  it.each(['/app/events', '/app/enquiries'])(
+    'shows the Free lock from %s without loading enquiries',
+    async (path) => {
+      signedIn({
+        ...FREE,
+        permissions: FREE.permissions.filter((one) => one !== 'billing.manage'),
+      });
+      const sent = answering((url) =>
+        url === '/api/orgs/org_1/enquiries/plan-asks' ? { status: 200, body: { owners: 2 } } : null,
+      );
+      at(path);
 
-    await waitFor(() =>
-      expect(screen.getAllByRole('link', { name: 'Events' }).length).toBeGreaterThan(0),
-    );
-    expect(screen.queryByRole('link', { name: 'Enquiries' })).toBeNull();
-  });
+      const [locked] = await screen.findAllByRole('link', { name: 'Enquiries, available on Solo' });
+      expect(locked?.getAttribute('href')).toBe('/app/enquiries');
+      if (path === '/app/events' && locked != null) fireEvent.click(locked);
+
+      expect(await screen.findByRole('heading', { name: 'Enquiries', level: 1 })).toBeTruthy();
+      expect(screen.getByText('Available on Solo')).toBeTruthy();
+      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'New enquiry' })).toBeNull();
+      expect(sent.mock.calls.some(([url]) => String(url).includes('/org_1/enquiries'))).toBe(false);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
+      expect(
+        await screen.findByText('The owners have been sent the link to Compare plans.'),
+      ).toBeTruthy();
+    },
+  );
 });
 
 describe('An enquiry’s page (sc-31226)', () => {
@@ -273,6 +302,63 @@ describe('An enquiry’s page (sc-31226)', () => {
     expect(screen.queryByRole('button', { name: 'Book a consultation' })).toBeNull();
   });
 
+  it('names whoever leads a consultation, the reader too, and the form names each zone by its city and id (sc-31228)', async () => {
+    signedIn();
+    answering((path) =>
+      path === '/api/orgs/org_1/enquiries/e1'
+        ? {
+            status: 200,
+            body: {
+              ...ADA,
+              consultations: [
+                {
+                  id: 'c1',
+                  startsAt: '2099-11-14T15:00:00Z',
+                  endsAt: '2099-11-14T16:00:00Z',
+                  timeZone: 'Europe/London',
+                  minutes: 60,
+                  how: 'in_person',
+                  where: null,
+                  link: null,
+                  ledBy: { membershipId: 'm9', name: 'Folake Adeyemi', you: true },
+                  status: 'next',
+                  told: null,
+                  cities: { en: 'London', es: 'Londres', fr: 'Londres', pt: 'Londres' },
+                  may: { change: true },
+                },
+              ],
+            },
+          }
+        : null,
+    );
+    at('/app/enquiries/e1');
+
+    expect(await screen.findByText('Led by Folake Adeyemi')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Book a consultation' }));
+    const zone = screen.getByLabelText('Time zone') as HTMLSelectElement;
+    fireEvent.change(zone, { target: { value: 'Europe/London' } });
+    expect(zone.selectedOptions[0]?.textContent).toBe('London · Europe/London');
+  });
+
+  it('opens Book a consultation at 320 as the panel, with the client line, Close and a filled Book consultation (sc-31228)', async () => {
+    atPhoneWidth();
+    signedIn();
+    answering((path) =>
+      path === '/api/orgs/org_1/enquiries/e1' ? { status: 200, body: ADA } : null,
+    );
+    at('/app/enquiries/e1');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Book a consultation' }));
+    const panel = screen.getByRole('complementary', { name: 'Book a consultation' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(within(panel).getByText('Ada Okafor · Wedding')).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Book consultation' }).classList).toContain(
+      'button-primary',
+    );
+    expect(document.activeElement?.textContent).toBe('Book a consultation');
+  });
+
   it('books nothing on an enquiry closed since the page loaded, and shows it as it now is (sc-31228)', async () => {
     signedIn();
     let won = false;
@@ -311,6 +397,9 @@ describe('An enquiry’s page (sc-31226)', () => {
     );
     expect(screen.queryByRole('button', { name: 'Book consultation' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
+    );
   });
 });
 

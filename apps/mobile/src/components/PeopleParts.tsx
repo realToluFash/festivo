@@ -9,8 +9,9 @@ import { type PickAnswer, RolePicks } from '../kit/rolePicks.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Field, TextField } from './Field.tsx';
 import { putKeysAway } from './keyboardWatch.ts';
+import { PICKER_CHOICE } from './pickerChoice.ts';
 import { Glyph } from './Glyph.tsx';
-import { ReadOut, readOut, useReadOut } from './ReadOut.tsx';
+import { onceSendingSaid, ReadOut, readOut, useReadOut } from './ReadOut.tsx';
 import { addressParts, addressRuns, breakableEmail } from '../kit/addressBreaks.ts';
 import { RoleChoices } from './RoleChoices.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
@@ -36,6 +37,7 @@ import { atAccessibilitySizes, wordsIn } from '../layout/textSize.ts';
 import { cancelUnder } from '../layout/titleFit.ts';
 import { Text } from './Text.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { usePickerBack } from './usePickerBack.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 type Sending = 'idle' | 'saving' | 'saved';
@@ -143,10 +145,12 @@ export function DoneAction({
   label,
   onPress,
   testID,
+  nativeID,
 }: {
   label: string;
   onPress: () => void;
   testID: string;
+  nativeID?: string;
 }) {
   return (
     <Pressable
@@ -155,6 +159,7 @@ export function DoneAction({
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={testID}
+      nativeID={nativeID}
     >
       <Text size={17} weight="semibold" accessible={false} style={styles.accent}>
         {label}
@@ -313,10 +318,16 @@ export function RoleSheet<R extends string>({
   function sendRemove(): void {
     setRemoving('sending');
     setRemoveFailed(null);
-    remove().then(onRemoved, (error: unknown) => {
-      setRemoving('ask');
-      setRemoveFailed(words.removeFailed(error));
-    });
+    remove().then(
+      async () => {
+        await onceSendingSaid(words.removing);
+        onRemoved();
+      },
+      (error: unknown) => {
+        setRemoving('ask');
+        setRemoveFailed(words.removeFailed(error));
+      },
+    );
   }
 
   useEffect(() => {
@@ -594,7 +605,7 @@ export function AddScreen<R extends string, T>({
   onAdded: (role: R, added: readonly T[], finished: boolean) => void;
 }) {
   const [role, setRole] = useState<R>(first);
-  const [picking, setPicking] = useState(false);
+  const { picker: picking, show: setPicking, keysBack } = usePickerBack<true>(null);
   const [typed, setTyped] = useState(startTyped);
   const [cleared, setCleared] = useState(0);
   const [ticked, setTicked] = useState<readonly string[]>([]);
@@ -694,21 +705,22 @@ export function AddScreen<R extends string, T>({
   const over: Layer | null = picking
     ? {
         layer: (
-          <RoleLayer closeLabel={words.done} onClose={() => setPicking(false)}>
+          <RoleLayer closeLabel={words.done} onClose={() => setPicking(null)}>
             <View style={styles.layerHead}>
               <Text size={18} weight="bold" accessibilityRole="header" style={styles.grow}>
                 {words.theirRole}
               </Text>
               <DoneAction
                 label={words.done}
-                onPress={() => setPicking(false)}
+                onPress={() => setPicking(null)}
+                nativeID={PICKER_CHOICE}
                 testID="people.add.roles.done"
               />
             </View>
             <EventRoles words={words} picked={role} onPick={setRole} testID="people.add.roles" />
           </RoleLayer>
         ),
-        onClose: () => setPicking(false),
+        onClose: () => setPicking(null),
       }
     : null;
 
@@ -726,6 +738,7 @@ export function AddScreen<R extends string, T>({
       cancelLabel={words.cancel}
       waits={busy}
       onCancel={cancel}
+      keysBack={keysBack(cancel)}
       cancelTestID="people.add.cancel"
       opener={opener}
       ask={ask}

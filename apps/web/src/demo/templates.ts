@@ -16,6 +16,7 @@ export const TEMPLATES_STATES: readonly string[] = [
   'calibration_failed',
   'start_no_type',
   'start_margin',
+  'start_deleted',
 ];
 
 export const TEMPLATES_PAGES: readonly DemoGroup[] = [
@@ -36,6 +37,10 @@ export const TEMPLATES_PAGES: readonly DemoGroup[] = [
       {
         to: budgetAt('start_margin'),
         name: 'Enterprise, with margin: the template’s client prices (start_margin)',
+      },
+      {
+        to: budgetAt('start_deleted'),
+        name: 'Its template deleted elsewhere, sc-2016 (start_deleted)',
       },
     ],
   },

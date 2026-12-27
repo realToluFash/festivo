@@ -1,12 +1,35 @@
+import type { FireChoice } from './ServiceFireModel.ts';
+
 export const NOW = '20:24';
 export const AS_OF = '20:22';
 export const EVENT = 'Adaeze & Tunde’s wedding';
 export const LEAD = 'Ifeoma Nduka';
 export const WAITER = 'Bisi Lawal';
-export const OTHER = 'Grace Udo';
+export const OTHER = 'Grace Okon';
 export const MANAGER = 'Funmi Bakare';
 export const COURSE = 'Mains';
+export const COURSE_NUMBER = 3;
 export const BEHIND_AFTER = 20;
+
+/** The minute a room is seen at and the course it is on. */
+export interface Sitting {
+  now: string;
+  asOf: string;
+  course: string;
+  number: number;
+  /** How many courses the meal has and when this one was fired, where they are not the first sample's. */
+  line?: { of: number; since: string };
+}
+
+export const SITTING: Sitting = { now: NOW, asOf: AS_OF, course: COURSE, number: COURSE_NUMBER };
+
+const DINNER: Sitting = {
+  now: '21:20',
+  asOf: '21:18',
+  course: 'Main course',
+  number: 2,
+  line: { of: 3, since: '21:09' },
+};
 
 export type Word =
   'behind' | 'choice' | 'serve' | 'tray' | 'kitchen' | 'notHere' | 'notFired' | 'served';
@@ -109,6 +132,8 @@ export interface RoomTable {
   covers: number;
   has: Partial<Record<Exclude<Word, 'behind'>, boolean>>;
   earlier?: string | undefined;
+  /** When a table fired after the room's course began; the others fired as it began. */
+  firedAt?: string | undefined;
   wait: number | null;
   waitUnheld?: number | null | undefined;
   seats: Seat[];
@@ -410,11 +435,11 @@ function table9(): RoomTable {
       seat(2, 'Hauwa Sani', 'Chicken', 'Dishing', { flags: ['Halal meal'] }),
       seat(3, null, 'Chicken', 'To serve'),
       seat(4, 'Adaora Eze', 'Vegetable stew', 'To serve'),
-      seat(5, 'Musa Bello', 'Jollof rice · chicken', 'Dishing'),
+      seat(5, 'Musa Danjuma', 'Jollof rice · chicken', 'Dishing'),
       seat(6, null, 'Jollof rice · chicken', 'To serve'),
       seat(7, 'Chioma Nwosu', 'Goat curry', 'To serve'),
-      seat(8, 'Femi Ade', 'Goat curry', 'Dishing'),
-      seat(9, 'Lola Ojo', null, 'Not here yet'),
+      seat(8, 'Femi Akande', 'Goat curry', 'Dishing'),
+      seat(9, 'Lola Ibe', null, 'Not here yet'),
       seat(10, null, null, 'Nothing for this course'),
     ],
     trays: [{ waiter: 'Funmi Bakare', plates: 3, stage: 'Dishing', paused: false }],
@@ -479,47 +504,72 @@ function table9(): RoomTable {
   };
 }
 
-function table6(): RoomTable {
+function table2(): RoomTable {
   return {
-    n: 6,
+    n: 2,
     section: 'B',
     covers: 10,
     has: { serve: true, kitchen: true },
     wait: 14,
     seats: [
-      seat(1, 'Yemi Cole', 'Goat curry', 'To serve'),
+      seat(1, 'Yemi Cole', 'Pounded yam', 'To serve'),
       seat(2, 'Tari Briggs', 'Jollof rice · chicken', 'Served', {
         owed: [{ items: 'Plantain', reason: 'To follow' }],
         held: { items: 'Plantain', ready: 3, choice: 'What’s ready, now' },
       }),
-      seat(3, 'Adaeze O-W', 'Grilled fish · pepper sauce', 'To serve', {
-        flags: ['Nut allergy'],
+      seat(3, 'Adaeze Okafor', 'Grilled fish · pepper sauce', 'To serve', {
+        flags: ['Tree nut allergy'],
         owed: [{ items: 'Grilled fish', reason: 'Sent back · Allergy concern' }],
       }),
       seat(4, null, 'Jollof rice · chicken', 'Dishing'),
-      seat(5, 'Ngozi Obi', 'Grilled fish · pepper sauce', 'Waiting on the kitchen', {
+      seat(5, 'Ada Obi', 'Grilled fish · pepper sauce', 'Waiting on the kitchen', {
+        flags: ['Gluten allergy'],
         held: { items: 'Grilled fish', ready: 5, choice: 'Wait for all' },
       }),
-      seat(6, null, 'Vegetable stew', 'Dishing'),
+      seat(6, null, 'Vegetable stew', 'Checked'),
       seat(7, 'Seyi Adebayo', null, 'Left'),
-      seat(8, 'Kemi Oke', 'Goat curry', 'To serve', {
+      seat(8, 'Kemi Oke', 'Goat curry', 'Served', {
         owed: [{ items: 'Small chops', reason: 'Bring after', course: 'Starter' }],
       }),
-      seat(9, null, 'Goat curry', 'To serve'),
-      seat(10, null, 'Jollof rice · chicken', 'Served'),
+      seat(9, 'Musa Bello', 'Goat curry', 'Dishing'),
+      seat(10, null, 'Jollof rice · chicken', 'Checked'),
     ],
-    trays: [{ waiter: OTHER, plates: 2, stage: 'Dishing', paused: false }],
+    trays: [
+      { waiter: OTHER, plates: 2, stage: 'Dishing', paused: false },
+      { waiter: MANAGER, plates: 2, stage: 'Checked', paused: true },
+    ],
     requests: [],
   };
+}
+
+function table6(): RoomTable {
+  return table(6, 'B', 8, { kitchen: true }, null, 'Served', {
+    seats: [
+      seat(1, 'Lola Ojo', 'Goat curry', 'Served'),
+      seat(2, 'Chidi Eze', 'Vegetable stew', 'Served'),
+      seat(3, 'Femi Ade', 'Grilled fish · pepper sauce', 'Waiting on the kitchen', {
+        flags: ['Shellfish allergy'],
+        held: { items: 'Grilled fish', ready: 4, choice: 'Wait for all' },
+      }),
+      seat(4, 'Nkem Uzo', 'Goat curry', 'Served'),
+      seat(5, null, 'Jollof rice · chicken', 'Served'),
+      seat(6, 'Ireti Doyle', 'Goat curry', 'Served'),
+      seat(7, 'Bayo Sanni', 'Vegetable stew', 'Served'),
+      seat(8, null, 'Jollof rice · chicken', 'Served'),
+    ],
+  });
+}
+
+function servedFirst(covers: number, served: number, state: SeatState): Seat[] {
+  return seats(covers, state).map((s) => (s.n <= served ? { ...s, state: 'Served' } : s));
 }
 
 export function room(): RoomTable[] {
   return [
     table(1, 'A', 8, { served: true }, null, 'Served'),
-    table(2, 'A', 8, { tray: true }, 21, 'On its way', {
-      trays: [{ waiter: 'Mei Chen', plates: 8, stage: 'On its way', paused: false }],
-    }),
-    table(3, 'A', 6, { serve: true }, 12, 'To serve', {
+    table2(),
+    table(3, 'A', 8, { serve: true }, 12, 'To serve', {
+      seats: servedFirst(8, 2, 'To serve'),
       requests: [
         {
           id: 'napkins',
@@ -531,16 +581,20 @@ export function room(): RoomTable[] {
         },
       ],
     }),
-    table(4, 'A', 10, { kitchen: true }, null, 'Waiting on the kitchen'),
+    table(4, 'B', 10, { tray: true }, 21, 'On its way', {
+      seats: servedFirst(10, 4, 'On its way'),
+      trays: [{ waiter: OTHER, plates: 6, stage: 'On its way', paused: false }],
+    }),
     table(5, 'A', 8, { served: true }, null, 'Served', { earlier: 'Starter' }),
     table6(),
-    table(7, 'B', 10, { served: true }, null, 'Served'),
+    table(7, 'C', 6, { tray: true }, null, 'Dishing', {
+      seats: servedFirst(6, 3, 'Dishing'),
+      trays: [{ waiter: WAITER, plates: 3, stage: 'Dishing', paused: false }],
+    }),
     table(8, 'B', 8, { serve: true }, 20, 'To serve'),
     table9(),
-    table(10, 'B', 8, { tray: true }, 9, 'Checked', {
-      trays: [{ waiter: 'Funmi Bakare', plates: 4, stage: 'Checked', paused: false }],
-    }),
-    table(11, 'B', 6, { notHere: true }, null, 'Not here yet'),
+    table(10, 'B', 10, { notHere: true }, null, 'Not here yet'),
+    table(11, 'C', 6, { notHere: true }, null, 'Not here yet'),
     table(12, 'C', 10, { serve: true }, 15, 'To serve'),
     table(14, 'C', 8, { notFired: true }, null, 'Not fired yet'),
     table(15, 'D', 8, { served: true }, null, 'Served'),
@@ -568,11 +622,11 @@ export function notStartedRoom(): RoomTable[] {
   }));
 }
 
-export function alertsOf(tables: readonly RoomTable[]): Alert[] {
+export function alertsOf(tables: readonly RoomTable[], now = NOW): Alert[] {
   const out: Alert[] = [];
   for (const t of tables)
     for (const r of openRequests(t))
-      if (r.kind !== 'moment' && openFor(r) >= 5)
+      if (r.kind !== 'moment' && openFor(r, now) >= 5)
         out.push({
           id: `request-${r.id}`,
           kind: 'request',
@@ -612,12 +666,12 @@ export function alertsOf(tables: readonly RoomTable[]): Alert[] {
 export type View = 'going' | 'plan' | 'list';
 export type Strip = 'connected' | 'offline' | 'notStarted';
 
-export function stripLine(strip: Strip): string {
+export function stripLine(strip: Strip, sitting = SITTING): string {
   switch (strip) {
     case 'connected':
-      return `Connected · up to date at ${NOW}`;
+      return `Connected · up to date at ${sitting.now}`;
     case 'offline':
-      return `No connection · as of ${AS_OF}`;
+      return `No connection · as of ${sitting.asOf}`;
     case 'notStarted':
       return 'Not started yet';
   }
@@ -650,6 +704,7 @@ export const ROOM_STATES = [
   'offline',
   'loading',
   'runOutPlan',
+  'weddingDinner',
 ] as const;
 
 export type RoomStateName = (typeof ROOM_STATES)[number];
@@ -665,7 +720,7 @@ export const ROOM_STATE_WHAT: Record<RoomStateName, string> = {
   list: 'The room as a list, by table',
   listWait: 'The list sorted by Wait, longest first',
   panel: 'Table 9’s panel: flagged guests, requests, trays, seats, closed',
-  panelHeld: 'Table 6’s panel: a held guest and owed plates',
+  panelHeld: 'Table 2’s panel: a held guest and owed plates',
   panelPaused: 'Table 9’s panel with its tray paused, still Behind',
   reqNobody: 'A request nobody has: I’ll do it, Done, Decline',
   reqYours: 'A request that is yours: Done, Decline',
@@ -688,7 +743,30 @@ export const ROOM_STATE_WHAT: Record<RoomStateName, string> = {
   loading: 'Loading',
   runOutPlan:
     'Chicken run out (sc-59384): tables 3, 9, 12 and 14 read Waiting for a choice; held guests add no wait toward Behind, so table 9 is not Behind and Section B is Behind on table 8',
+  weddingDinner:
+    'The event overview’s dinner (sc-190512): the main course at 21:20, fired at 21:09, with one request open 5 min and no table Behind',
 };
+
+const NOT_AT_DINNER = [10, 15, 16];
+
+/** The wedding as its Overview has it at 21:20: 118 covers with nine guests not here yet, eleven minutes into the main course, so nothing has waited long enough to be Behind, and one request opened at 21:15. */
+function dinnerRoom(): RoomTable[] {
+  return room()
+    .filter((t) => !NOT_AT_DINNER.includes(t.n))
+    .map((t) => ({
+      ...t,
+      earlier: undefined,
+      wait: t.wait == null ? null : Math.min(t.wait, 11),
+      seats: t.seats.map((s) => ({
+        ...s,
+        ...(t.n === 14 && s.n > 6 ? { dish: null, state: 'Not here yet' as const } : {}),
+        owed: s.owed.filter((o) => !o.reason.startsWith('Sent back')),
+      })),
+      requests: t.requests
+        .filter((r) => r.closed != null || t.n === 3)
+        .map((r) => (r.closed == null ? { ...r, opened: '21:15' } : r)),
+    }));
+}
 
 const WAITING_FOR_CHOICE = [3, 9, 12, 14];
 
@@ -713,6 +791,12 @@ export interface Room {
   noDone: string[];
   refused: string;
   say: string;
+  sitting: Sitting;
+  /** How it’s going is drawn on its own sample, so a room that is not that sample does not offer it. */
+  going: boolean;
+  /** The Fire sheet's choice while it is open, and what the last fire answered. */
+  fire: FireChoice | null;
+  fired: string[];
 }
 
 function withTable(tables: RoomTable[], n: number, f: (t: RoomTable) => RoomTable): RoomTable[] {
@@ -745,6 +829,10 @@ export function roomSeed(name: RoomStateName): Room {
     noDone: [],
     refused: '',
     say: '',
+    sitting: SITTING,
+    going: true,
+    fire: null,
+    fired: [],
   };
   const t9 = { ...base, open: 9 };
   switch (name) {
@@ -757,7 +845,7 @@ export function roomSeed(name: RoomStateName): Room {
     case 'panel':
       return t9;
     case 'panelHeld':
-      return { ...base, open: 6 };
+      return { ...base, open: 2 };
     case 'panelPaused':
       return {
         ...t9,
@@ -795,7 +883,7 @@ export function roomSeed(name: RoomStateName): Room {
     case 'alertRequest':
       return goToTable(base, 'request-blind');
     case 'alertAllergy':
-      return goToTable(base, 'allergy-6-3');
+      return goToTable(base, 'allergy-2-3');
     case 'alertsEmpty':
       return {
         ...base,
@@ -832,6 +920,8 @@ export function roomSeed(name: RoomStateName): Room {
             : t,
         ),
       };
+    case 'weddingDinner':
+      return { ...base, tables: dinnerRoom(), sitting: DINNER, going: false };
   }
 }
 
@@ -840,7 +930,8 @@ export function tableOf(r: Room, n: number | null): RoomTable | undefined {
 }
 
 export function requestsInOrder(r: Room, t: RoomTable): Request[] {
-  const open = [...openRequests(t)].sort((a, b) => openFor(b) - openFor(a));
+  const { now } = r.sitting;
+  const open = [...openRequests(t)].sort((a, b) => openFor(b, now) - openFor(a, now));
   const first = open.find((q) => q.id === r.first);
   return first == null ? open : [first, ...open.filter((q) => q !== first)];
 }
@@ -863,7 +954,7 @@ export function closeCard(r: Room): Room {
 }
 
 export function goToTable(r: Room, alertId: string): Room {
-  const a = alertsOf(r.tables).find((x) => x.id === alertId);
+  const a = alertsOf(r.tables, r.sitting.now).find((x) => x.id === alertId);
   if (a == null) return r;
   return { ...openPanel(r, a.table), first: a.request ?? null };
 }
@@ -915,7 +1006,7 @@ export function done(r: Room, id: string): Room {
   }
   let tables = withRequest(r.tables, id, (x) => ({
     ...x,
-    closed: { outcome: 'Done', by: r.viewer, at: NOW },
+    closed: { outcome: 'Done', by: r.viewer, at: r.sitting.now },
   }));
   if (q.kind === 'plate' && q.plate != null && q.seat != null) {
     const { seat: n, plate } = q;
@@ -944,7 +1035,7 @@ export function decline(r: Room): Room {
     declining: null,
     tables: withRequest(r.tables, id, (x) => ({
       ...x,
-      closed: { outcome: 'Declined', by: r.viewer, at: NOW, reason: r.reason.trim() },
+      closed: { outcome: 'Declined', by: r.viewer, at: r.sitting.now, reason: r.reason.trim() },
     })),
     say: `Declined. ${q.words}`,
   };

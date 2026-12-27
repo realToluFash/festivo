@@ -26,12 +26,13 @@ function place(key: string, extra: Partial<QueuePlaceRead> = {}): QueuePlaceRead
     name: key,
     seats: [],
     seated: 8,
+    offered: (extra.toServe ?? 0) > 0,
     toServe: 0,
     owed: 0,
     owedSince: null,
     served: false,
     trays: [],
-    course: { due: 8, served: 0, onTray: 0, kitchen: 0 },
+    course: { due: 8, served: 0, choice: 0, onTray: 0, kitchen: 0 },
     flags: [],
     ...extra,
   };
@@ -83,6 +84,14 @@ describe('the queue’s tags', () => {
       [{ kind: 'next' }],
       [{ kind: 'tray', waiter: 'Kunle' }, { kind: 'owed' }],
     ]);
+  });
+
+  it('keeps Up next on a table whose only plate to take is one a guest took What’s ready, now on (sc-148469)', () => {
+    const course = { due: 1, served: 0, choice: 1, onTray: 0, kitchen: 0 };
+    const held = place('Table 1', { offered: false, course });
+    const ready = place('Table 2', { offered: true, course });
+
+    expect(queueUpNext(section([held, ready, place('Table 3', { toServe: 3 })]))).toBe('Table 2');
   });
 
   it('reads On it from the tray carried, else the section’s next table, else nobody left', () => {

@@ -7,6 +7,7 @@ namespace App\Domain\Staff\Link;
 use App\Domain\User\Mail\AccountLanguage;
 use App\Domain\User\Model\IssuedChallenge;
 use App\Domain\User\Model\IssuedTokens;
+use App\Domain\User\PhoneSignIn\AdultConfirmation;
 use App\Domain\User\PhoneSignIn\PhoneSignIns;
 use App\Domain\User\TwoFactor\SignInGate;
 use App\Entity\PhoneSignIn;
@@ -28,16 +29,20 @@ final readonly class StaffLinkSignIn
         private SignInGate $signInGate,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private AdultConfirmation $adultConfirmation,
     ) {
     }
 
     /** @return string the handle the code step answers with */
-    public function send(StaffMember $entry, Request $request): string
+    public function send(StaffMember $entry, mixed $adultConfirmed, Request $request): string
     {
         $this->refuseOutsideWindow($entry);
         $mobile = $entry->getMobile() ?? throw new ApiException(ErrorCode::Conflict, $this->translator->trans('staff.link_needs_mobile'));
+        $this->adultConfirmation->require($adultConfirmed);
         $handle = PhoneSignIns::newHandle();
-        $this->phoneSignIns->send(PhoneSignIn::throughLink(PhoneSignIns::hash($handle), $entry, $mobile, null, AccountLanguage::fromRequest(AccountLanguage::askedIn($request)), $this->clock->now()));
+        $signIn = PhoneSignIn::throughLink(PhoneSignIns::hash($handle), $entry, $mobile, null, AccountLanguage::fromRequest(AccountLanguage::askedIn($request)), $this->clock->now());
+        $signIn->confirmAdult();
+        $this->phoneSignIns->send($signIn);
 
         return $handle;
     }

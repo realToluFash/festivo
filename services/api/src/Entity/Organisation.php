@@ -7,6 +7,7 @@ namespace App\Entity;
 use App\Doctrine\Interfaces\SoftDeletableInterface;
 use App\Doctrine\Traits\SoftDeletable;
 use App\Doctrine\Traits\Timestampable;
+use App\Enum\RegistrationSource;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -87,9 +88,16 @@ class Organisation implements SoftDeletableInterface
     #[ORM\Column(type: Types::SMALLINT, options: ['default' => self::PAYMENT_REMINDER_DAYS])]
     private int $paymentReminderDays = self::PAYMENT_REMINDER_DAYS;
 
+    /** When Soirely support stopped its messages to guests, staff and clients under clause 7.4 of the Terms (sc-156159); null while they go. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $messagesStoppedAt = null;
+
     /** Whether the organisation's questions and event data may go to an AI model at all (sc-3991): on until an Owner turns it off. */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $assistantOn = true;
+
+    #[ORM\Column(type: Types::STRING, length: 8, nullable: true, enumType: RegistrationSource::class)]
+    private readonly ?RegistrationSource $firstSource;
 
     public function __construct(
         string $name,
@@ -98,8 +106,10 @@ class Organisation implements SoftDeletableInterface
         string $timezone,
         string $contactAddress,
         string $locale,
+        ?RegistrationSource $firstSource = null,
     ) {
         $this->id = Uuid::v7();
+        $this->firstSource = $firstSource;
         $this->name = $name;
         $this->countryCode = $countryCode;
         $this->currency = $currency;
@@ -266,6 +276,21 @@ class Organisation implements SoftDeletableInterface
     public function setJoinRequestsNoticedAt(?DateTimeImmutable $joinRequestsNoticedAt): void
     {
         $this->joinRequestsNoticedAt = $joinRequestsNoticedAt;
+    }
+
+    public function getMessagesStoppedAt(): ?DateTimeImmutable
+    {
+        return $this->messagesStoppedAt;
+    }
+
+    public function stopMessages(DateTimeImmutable $at): void
+    {
+        $this->messagesStoppedAt = $at;
+    }
+
+    public function resumeMessages(): void
+    {
+        $this->messagesStoppedAt = null;
     }
 
     public function isAssistantOn(): bool

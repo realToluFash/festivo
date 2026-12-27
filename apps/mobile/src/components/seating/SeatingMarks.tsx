@@ -2,18 +2,26 @@ import type { SectionColour, SeatingPlan, TableShape } from '@soirely/api-client
 import type { ChairState, FloorItem } from '@soirely/domain';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
 
+import { useTranslation } from 'react-i18next';
+
+import { dateLocale } from '../../i18n/index.ts';
 import { hexOf, mixed, rgbOf } from '../../kit/scrim.ts';
+import { proposedLine } from '../../kit/seatingProposed.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { Text } from '../Text.tsx';
+import { useProposedSeats } from './proposedSeats.ts';
 
 /** A chair's state as a shape, beside its words. */
 export const CHAIR_SIDE = tokens.sizePill;
 export const TILE_SIDE = tokens.space6xl;
 
-export function ChairMark({ state, side = CHAIR_SIDE }: { state: ChairState; side?: number }) {
+/** sc-4019's Proposed look, for the assistant's proposal only (sc-147449): a dashed amber outline and a "?", never colour alone. */
+export type ChairLook = ChairState | 'proposed';
+
+export function ChairMark({ state, side = CHAIR_SIDE }: { state: ChairLook; side?: number }) {
   const r = side / 2 - 1.5;
   const c = side / 2;
   const k = r * 0.45;
@@ -25,6 +33,29 @@ export function ChairMark({ state, side = CHAIR_SIDE }: { state: ChairState; sid
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
+      {state === 'proposed' && (
+        <>
+          <Circle
+            cx={c}
+            cy={c}
+            r={r}
+            fill={tokens.colorAttentionWash}
+            stroke={tokens.colorAttention}
+            strokeWidth={2}
+            strokeDasharray="3 2"
+          />
+          <SvgText
+            x={c}
+            y={c + side * 0.2}
+            fontSize={Math.max(12, side * 0.6)}
+            fontWeight="700"
+            fill={tokens.colorAttentionText}
+            textAnchor="middle"
+          >
+            ?
+          </SvgText>
+        </>
+      )}
       {state === 'taken' && <Circle cx={c} cy={c} r={r} fill={tokens.seatTaken} />}
       {state === 'held' && (
         <>
@@ -164,22 +195,28 @@ export function ShapeTile({
 }) {
   const shape = item.kind === 'table' ? item.one.shape : item.kind;
   const colour = plan.sections.find((one) => one.id === item.one.sectionId)?.colour;
-  const mark = Math.round(side * 0.6);
 
   return (
+    <BareShapeTile
+      shape={shape}
+      ink={colour == null ? tokens.colorInkSecondary : SECTION_INK[colour]}
+      side={side}
+    />
+  );
+}
+
+export function BareShapeTile({
+  shape,
+  ink = tokens.colorInkSecondary,
+  side = TILE_SIDE,
+}: {
+  shape: TableShape | 'row' | 'seat';
+  ink?: string;
+  side?: number;
+}) {
+  return (
     <View {...hidden} style={[styles.tile, { width: side, height: side }]}>
-      <Svg
-        width={mark}
-        height={mark}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke={colour == null ? tokens.colorInkSecondary : SECTION_INK[colour]}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {SHAPES[shape]}
-      </Svg>
+      <SeatIcon shape={shape} size={Math.round(side * 0.6)} ink={ink} weight={2} />
     </View>
   );
 }
@@ -197,7 +234,15 @@ const ICONS = {
   list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3.5 6h.01', 'M3.5 12h.01', 'M3.5 18h.01'],
   cards: ['M3 3h8v8H3z', 'M13 3h8v8h-8z', 'M3 13h8v8H3z', 'M13 13h8v8h-8z'],
   chevdown: ['m6 9 6 6 6-6'],
+  print: ['M6 9V3h12v6', 'M5 9h14a2 2 0 0 1 2 2v6H3v-6a2 2 0 0 1 2-2z', 'M6 14h12v7H6z'],
+  cloudoff: [
+    'M3 3l18 18',
+    'M8.5 6.3A6 6 0 0 1 17.6 10H18a4 4 0 0 1 2.4 7.2',
+    'M16 18H7a5 5 0 0 1-1.6-9.7',
+  ],
 } as const;
+
+export type SeatIconName = keyof typeof ICONS;
 
 export function SeatIcon({
   name,
@@ -206,7 +251,7 @@ export function SeatIcon({
   ink,
   weight = 2.1,
 }: {
-  name?: keyof typeof ICONS;
+  name?: SeatIconName;
   shape?: TableShape | 'row' | 'seat';
   size?: number;
   ink: string;
@@ -252,7 +297,25 @@ export function CountBadge({ n }: { n: number }) {
   );
 }
 
+/** A table's dashed seats in words, under its name on a Tables card and a List row (sc-147449). Seating's label says them its own way. */
+export function ProposedLine({ placeId }: { placeId: string }) {
+  const { t } = useTranslation();
+  const line = proposedLine(t, dateLocale(), useProposedSeats(), placeId);
+  if (line == null) return null;
+
+  return (
+    <View style={styles.proposedLine} testID={`seating.proposed.${placeId}`}>
+      <ChairMark state="proposed" side={16} />
+      <Text size={13} weight="semibold" accessible={false} style={styles.proposedWords}>
+        {line}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  proposedLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  proposedWords: { flex: 1 },
   tile: {
     width: TILE_SIDE,
     height: TILE_SIDE,

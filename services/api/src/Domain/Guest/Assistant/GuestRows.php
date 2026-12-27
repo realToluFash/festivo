@@ -51,7 +51,7 @@ final readonly class GuestRows
                 $theirs = $companions[$host->getId()->toRfc4122()] ?? [];
                 $reply = $host->getReply() ?? GuestReply::NoReply;
                 $group = $host->getGroup()?->getName();
-                $rows[] = self::row($host, $theirs, $group, $reply, $seats, $codes);
+                $rows[] = self::row($host, $theirs, $group, $host->isComingWithoutHolder() ? GuestReply::NotComing : $reply, $seats, $codes);
 
                 foreach ($theirs as $companion) {
                     $rows[] = self::row($companion, [], $group, $companion->isNotComingByGuest() ? GuestReply::NotComing : $reply, $seats, $codes);

@@ -1,4 +1,4 @@
-import { type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
+import { type EventEnquiry, type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
 import {
   type EventPhase,
   calledOff,
@@ -6,6 +6,7 @@ import {
   currencyLabel,
   formatEventRange,
   googleMapsLink,
+  hasLifecycleNotice,
   hostsLine,
   nextStep,
   positionPart,
@@ -30,6 +31,7 @@ import {
   ManageList,
   PartRow,
 } from '../../../components/EventPageParts.tsx';
+import { CoverAttention } from '../../../components/CoverEdit.tsx';
 import { type ButtonStep, EventCard } from '../../../components/EventCard.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Ask, Head, TextAction } from '../../../components/SettingsParts.tsx';
@@ -45,6 +47,7 @@ import { DuplicateDialog, DuplicateEvent } from './DuplicateEvent.tsx';
 import { guestsCopied, wasDuplicated } from './duplicated.ts';
 import { EndButton } from './EndEvent.tsx';
 import { EventCoverImage } from './EventCoverImage.tsx';
+import { FromEnquiryRow } from './FromEnquiry.tsx';
 import {
   type Part,
   type PartProps,
@@ -63,9 +66,15 @@ import { arrivingPart, asksEndNow } from './openInPlace.ts';
 import { PHASE_WORD } from './eventWords.ts';
 import { typeLabel } from './eventTypes.ts';
 import { GuestNumbers } from './GuestNumbers.tsx';
+import { HowServiceWentRow } from './HowServiceWentRow.tsx';
+import { GuestsPage } from './GuestsPage.tsx';
 import { MuteEvent } from './MuteEvent.tsx';
 import { OutcomeLine } from './OutcomeLine.tsx';
 import { PauseButton, useResume } from './PauseEvent.tsx';
+import { api } from '../../../api.ts';
+import { TellSheet, UntoldBanner } from './TellGuests.tsx';
+import { focusWhenFree, stillHeld } from '../../../layers.ts';
+import { useUntold } from './useUntold.ts';
 import { ThankYouCard } from './ThankYou.tsx';
 import { EventNeeds } from './EventNeeds.tsx';
 import { type Beside, ComingUp, useTimeline } from './Timeline.tsx';
@@ -132,12 +141,14 @@ export function PhaseChange({ phase }: { phase: EventPhase }) {
 export function Overview({
   event,
   tag,
+  fromEnquiry,
   heading,
   beside,
   onChange,
 }: {
   event: OrganisationEvent;
   tag: string;
+  fromEnquiry: EventEnquiry | null;
   heading: RefObject<HTMLHeadingElement | null>;
   beside: Beside;
   onChange: (event: OrganisationEvent, tag: string) => void;
@@ -183,6 +194,23 @@ export function Overview({
   const timeline = useTimeline(event, comingUpHeading, now, beside);
   const milestones = timeline.load.kind === 'loaded' ? timeline.load.timeline.milestones : null;
   const card = shownEvent(listEventOf({ ...event, milestones: milestones ?? [] }), phase);
+  const tellButton = useRef<HTMLButtonElement>(null);
+  const told = useUntold(event.id, canOn(event, 'messages.manage'));
+  const [telling, setTelling] = useState(false);
+  const [statusWas, setStatusWas] = useState(event.status);
+  const offerTell = (status?: OrganisationEvent['status']) =>
+    void told.reload().then((untold) => {
+      if (
+        untold != null &&
+        (status == null ? untold.items.length > 0 : hasLifecycleNotice(status, untold.items))
+      )
+        setTelling(true);
+    });
+
+  if (statusWas !== event.status) {
+    setStatusWas(event.status);
+    offerTell(event.status);
+  }
 
   useEffect(() => rememberTabHolding(event.organisationId, phase), [event.organisationId, phase]);
 
@@ -242,6 +270,7 @@ export function Overview({
     onChange(next.event, next.tag);
     close();
     setToast(said);
+    if (part === 'dates' || part === 'venue') offerTell();
   };
 
   const parts: PartProps = {
@@ -292,6 +321,34 @@ export function Overview({
       {paused && <OutcomeLine words={t('eventPause.paused', { name: event.name })} />}
       <div className="ev-columns">
         <div className="ev-left">
+          <UntoldBanner
+            untold={told.untold}
+            tellRef={tellButton}
+            onTell={() => setTelling(true)}
+            onDismiss={() =>
+              void api.dismissChanges(event.id).then(() => {
+                told.clear();
+                setToast(t('tellGuests.dismissed'));
+                focusWhenFree(() => heading.current);
+              })
+            }
+          />
+          {telling && (
+            <TellSheet
+              eventId={event.id}
+              timeZone={event.timeZone}
+              onClose={(said, submitted, sent) => {
+                const opener = tellButton.current;
+                setTelling(false);
+                void told.reload().then((next) => {
+                  if (submitted && !sent && next?.items.length === 0 && stillHeld(opener))
+                    focusWhenFree(() => heading.current);
+                });
+                if (said != null) setToast(said);
+                if (sent) focusWhenFree(() => heading.current);
+              }}
+            />
+          )}
           {coverRefused != null && (
             <Broken
               action={
@@ -312,6 +369,7 @@ export function Overview({
           )}
           <Details
             event={event}
+            fromEnquiry={fromEnquiry}
             phase={phase}
             manages={manages}
             now={now}
@@ -326,7 +384,15 @@ export function Overview({
           />
         </div>
         <div className="ev-right">
-          {canOn(event, 'guests.read') && <GuestNumbers event={event} />}
+          <HowServiceWentRow event={event} />
+          {canOn(event, 'guests.read') && <GuestNumbers event={event} beside={beside.read} />}
+          <GuestsPage
+            key={event.id}
+            eventId={event.id}
+            enabled={event.guestsCanWrite !== false}
+            manage={canOn(event, 'messages.manage')}
+            onSaved={(next) => onChange(next.event, next.tag)}
+          />
           <MuteEvent eventId={event.id} />
           {(creates || manages) && (
             <ManageList title={t('eventPage.manage')}>
@@ -409,6 +475,7 @@ export function Overview({
 
 function Details({
   event,
+  fromEnquiry,
   phase,
   manages,
   now,
@@ -422,6 +489,7 @@ function Details({
   comingUp,
 }: {
   event: OrganisationEvent;
+  fromEnquiry: EventEnquiry | null;
   phase: ReturnType<typeof shownPhase>;
   manages: boolean;
   now: Date;
@@ -576,6 +644,7 @@ function Details({
             `${event.currency} · ${currencyLabel(event.currency, currentLocale())}`,
             t('eventForm.currency'),
           )}
+          <FromEnquiryRow enquiry={fromEnquiry} />
         </ul>
       </section>
       {needsYou}
@@ -597,7 +666,14 @@ function Details({
             cover == null ? t('eventPage.defaultCover') : t('eventPage.yourPhoto'),
             cover == null
               ? t('eventCover.heading')
-              : `${t('eventCover.heading')} · ${t(`eventCover.showing_${positionPart(cover.position)}`)}`,
+              : cover.guestsCanOpen === true
+                ? t('eventCover.rowGuestsCanOpen')
+                : `${t('eventCover.heading')} · ${t(`eventCover.showing_${positionPart(cover.position)}`)}`,
+            manages && cover?.guestsCanOpen === true && cover.outOfDate === true && (
+              <CoverAttention>
+                <p>{t('eventCover.staleRow')}</p>
+              </CoverAttention>
+            ),
           )}
         </ul>
       </section>

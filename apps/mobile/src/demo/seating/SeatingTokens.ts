@@ -1,5 +1,8 @@
 import { tokens } from '../../theme/tokens.ts';
 
+/** The view switch over the room: a 48 target for each view inside the track's padding (sc-203089). */
+export const VIEWS_HEIGHT = tokens.sizeHitPhonePrimary + 2 * tokens.spaceXxs;
+
 /** Seating's colours the token file lacks, in one place as proposed tokens for docs/design/tokens.mjs (sc-3998, sc-4013, sc-4719): the demo adds no token itself. */
 export const PROPOSED = {
   sectionPlum: '#B0479A',

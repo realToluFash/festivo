@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { AssistantMark } from '../../../components/AssistantMark.tsx';
 import { EnterpriseLockStep } from '../../../components/EnterpriseLockStep.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import {
@@ -347,6 +348,14 @@ function Loaded({
                           who: whoWord(t, one.who),
                           type: typeWord(t, one.type),
                         }),
+                        ...(one.assistantProposedIn == null
+                          ? []
+                          : [
+                              <span key="assisted" className="dc-assisted">
+                                <AssistantMark size={14} />
+                                {t('auditLog.proposedByAssistant')}
+                              </span>,
+                            ]),
                       ]}
                     />
                     <Chevron />

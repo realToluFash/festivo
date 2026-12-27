@@ -1,11 +1,15 @@
 import { ApiError, refusalSaid } from '@soirely/api-client';
 import {
+  type AskCount,
   type Freshness,
   type RunOutGuest,
   type RunOutPanelRead,
+  type RunOutSnapshot,
   type ServiceFlags,
   formatTimeOfDay,
   freshnessKey,
+  isRunOutReadRefusal,
+  type runOutReads,
   showsStrip,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -26,18 +30,20 @@ import {
   bulkKey,
   bulkRows,
   chooseOptions,
+  staysAsked,
 } from './runOutChoice.ts';
 import './runOut.css';
 
 type Seen =
-  | { kind: 'loading' }
+  | { kind: 'loading' | 'unloaded' }
   | { kind: 'refused'; line: string }
-  | { kind: 'shown'; read: RunOutPanelRead };
+  | ({ kind: 'shown' } & RunOutSnapshot);
 
 /** The choice panel for an item run out (sc-59384): docked at 520 beside the room, a dialog that gives focus back to what opened it. */
 export function RunOutPanel({
   eventId,
   target,
+  reads,
   online,
   freshness,
   onClose,
@@ -46,6 +52,7 @@ export function RunOutPanel({
 }: {
   eventId: string;
   target: RunOutTarget;
+  reads: ReturnType<typeof runOutReads>;
   online: boolean;
   freshness: Freshness;
   onClose: () => void;
@@ -57,7 +64,13 @@ export function RunOutPanel({
   const idle = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusTo = useRef('');
-  const [seen, setSeen] = useState<Seen>({ kind: 'loading' });
+  const { course: courseId, item: itemKey } = target;
+  const lastRead = useRef(0);
+  const [seen, setSeen] = useState<Seen>(() => {
+    if (online) return { kind: 'loading' };
+    const cached = reads.cached({ courseId, item: itemKey });
+    return cached == null ? { kind: 'unloaded' } : { kind: 'shown', ...cached };
+  });
   const [refused, setRefused] = useState('');
   const [say, setSay] = useState('');
   const [busy, setBusy] = useState(false);
@@ -66,24 +79,42 @@ export function RunOutPanel({
   const inner = confirm != null || choosing != null;
   const item = itemName(t, seen.kind === 'shown' ? seen.read.item.name : target.name);
 
-  const read = useCallback(async () => {
-    try {
-      const next = await api.runOutChoices(eventId, target.course, target.item);
-      setSeen({ kind: 'shown', read: next });
-    } catch (error) {
-      setSeen((was) =>
-        was.kind === 'shown'
-          ? was
-          : { kind: 'refused', line: refusedLine(t, error, null) ?? t('service.going.failed') },
-      );
-    }
-  }, [eventId, target.course, target.item, t]);
+  const read = useCallback(
+    async (fresh = false) => {
+      const request = ++lastRead.current;
+      try {
+        const next = await reads.read({ courseId, item: itemKey }, fresh);
+        if (request !== lastRead.current) return;
+        setSeen({ kind: 'shown', ...next });
+      } catch (error) {
+        if (request !== lastRead.current) return;
+        const authoritative = isRunOutReadRefusal(error);
+        setSeen((was) =>
+          was.kind === 'shown' && !authoritative
+            ? was
+            : { kind: 'refused', line: refusedLine(t, error, null) ?? t('service.going.failed') },
+        );
+      }
+    },
+    [courseId, itemKey, reads, t],
+  );
+
+  const invalidateRead = useCallback(() => {
+    lastRead.current++;
+  }, []);
 
   useEffect(() => {
-    const first = setTimeout(() => void read(), 0);
+    if (!online) return;
+    const first = setTimeout(() => {
+      setRefused('');
+      void read();
+    }, 0);
 
-    return () => clearTimeout(first);
-  }, [read]);
+    return () => {
+      clearTimeout(first);
+      invalidateRead();
+    };
+  }, [invalidateRead, online, read]);
 
   useDialogKeys(inner ? idle : box, onClose, inner || busy);
   useEffect(() => heading.current?.focus(), []);
@@ -99,9 +130,9 @@ export function RunOutPanel({
     setSay(line);
   }
 
-  function offline(): boolean {
+  function offline(doing: 'replace' | 'ask' = 'replace'): boolean {
     if (online) return false;
-    refuse(t('service.needsConnection.replace'));
+    refuse(t(`service.needsConnection.${doing}`));
 
     return true;
   }
@@ -123,19 +154,36 @@ export function RunOutPanel({
     }
     focusTo.current = focus;
     onChanged();
-    await read();
+    await read(true);
   }
 
   function pressBulk(row: BulkRow): void {
-    if (offline()) return;
+    if (offline(row.kind === 'ask' ? 'ask' : 'replace')) return;
     setRefused('');
     setConfirm(row);
   }
 
   function confirmBulk(row: BulkRow): void {
     setConfirm(null);
-    if (offline()) {
+    if (offline(row.kind === 'ask' ? 'ask' : 'replace')) {
       focusTo.current = `[data-bulk="${bulkKey(row)}"]`;
+      return;
+    }
+    if (row.kind === 'ask') {
+      void send(
+        async () => {
+          const answer = await api.askRunOut(
+            eventId,
+            target.course,
+            { item: target.item, guest: null },
+            crypto.randomUUID(),
+          );
+
+          return t('service.going.runOut.saidAsk', { count: answer.asked });
+        },
+        null,
+        '#rout-title',
+      );
       return;
     }
     void send(
@@ -154,6 +202,26 @@ export function RunOutPanel({
       },
       null,
       '#rout-title',
+    );
+  }
+
+  function askOne(guest: RunOutGuest): void {
+    const focus = `[data-choose-for="${guest.guestId}"]`;
+    if (offline('ask')) return;
+    setRefused('');
+    void send(
+      async () => {
+        await api.askRunOut(
+          eventId,
+          target.course,
+          { item: target.item, guest: guest.guestId },
+          crypto.randomUUID(),
+        );
+
+        return t('service.going.runOut.saidAskOne', { name: guest.name });
+      },
+      guest,
+      focus,
     );
   }
 
@@ -199,18 +267,25 @@ export function RunOutPanel({
     setBusy(true);
     try {
       await api.markItemAvailable(eventId, target.course, target.item, crypto.randomUUID());
+      invalidateRead();
+      reads.forget({ courseId, item: itemKey });
       onChanged();
       onAvailable(t('service.going.runOut.saidAvailable', { item }));
     } catch (error) {
       refuse(refusedLine(t, error, null) ?? t('service.going.failed'));
       onChanged();
-      await read();
+      await read(true);
     } finally {
       setBusy(false);
     }
   }
 
   const panel = seen.kind === 'shown' ? seen.read : null;
+  const panelFreshness =
+    freshness.state === 'noConnection' && seen.kind === 'shown'
+      ? { ...freshness, asOf: seen.asOf }
+      : freshness;
+  const unloaded = seen.kind === 'unloaded' || (!online && seen.kind === 'loading');
   const everyone = [...(panel?.waiting ?? []), ...(panel?.changed ?? [])];
   const chosen = everyone.find((one) => one.guestId === choosing) ?? null;
 
@@ -223,7 +298,7 @@ export function RunOutPanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby="rout-title"
-        aria-busy={seen.kind === 'loading' || undefined}
+        aria-busy={(online && seen.kind === 'loading') || undefined}
         tabIndex={-1}
       >
         <div className="rout-head">
@@ -244,15 +319,25 @@ export function RunOutPanel({
           </button>
         </div>
         <div className="rout-body">
-          <Strip freshness={freshness} />
+          <Strip freshness={panelFreshness} />
           {(refused !== '' || seen.kind === 'refused') && (
             <div className="hg-refused" role="alert">
               <Glyph name={online ? 'slash' : 'wifiOff'} size={18} />
               <span>{refused !== '' ? refused : seen.kind === 'refused' ? seen.line : ''}</span>
             </div>
           )}
+          {unloaded && (
+            <section className="rout-part" aria-labelledby="rout-unloaded">
+              <h3 id="rout-unloaded" className="rout-part-title rout-now">
+                <Glyph name="slash" size={16} />
+                {t('service.going.runOut.waiting', { count: target.waiting })}
+              </h3>
+              <p className="hg-meta">{t('service.going.runOut.unloaded')}</p>
+            </section>
+          )}
           {panel != null && (
             <>
+              <AskCountLine asking={panel.asking} />
               <section className="rout-part" aria-labelledby="rout-bulk">
                 <h3 id="rout-bulk" className="rout-part-title">
                   {t('service.going.runOut.everyone')}
@@ -295,15 +380,33 @@ export function RunOutPanel({
                     {panel.waiting.map((guest) => (
                       <li key={guest.guestId} className="rout-guest">
                         <GuestWords guest={guest} />
-                        <button
-                          className="button rout-choose-for"
-                          type="button"
-                          data-choose-for={guest.guestId}
-                          disabled={busy}
-                          onClick={() => pressChoose(guest.guestId)}
-                        >
-                          {t('service.going.runOut.chooseFor', { name: guest.name })}
-                        </button>
+                        <span className="rout-guest-acts">
+                          <button
+                            className="button rout-choose-for"
+                            type="button"
+                            data-choose-for={guest.guestId}
+                            disabled={busy}
+                            onClick={() => pressChoose(guest.guestId)}
+                          >
+                            {t('service.going.runOut.chooseFor', { name: guest.name })}
+                          </button>
+                          {guest.askedAt != null ? (
+                            <span className="rout-asking">
+                              <Glyph name="bubble" size={16} />
+                              {t('service.going.runOut.asking')}
+                            </span>
+                          ) : (
+                            <button
+                              className="button"
+                              type="button"
+                              data-ask={guest.guestId}
+                              disabled={busy}
+                              onClick={() => askOne(guest)}
+                            >
+                              {t('service.going.runOut.askName', { name: guest.name })}
+                            </button>
+                          )}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -342,18 +445,19 @@ export function RunOutPanel({
                   </ul>
                 </section>
               )}
-
-              <div className="rout-foot">
-                <button
-                  className="button"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void markAvailable()}
-                >
-                  {t('service.going.runOut.markAvailable')}
-                </button>
-              </div>
             </>
+          )}
+          {(panel != null || unloaded) && (
+            <div className="rout-foot">
+              <button
+                className="button"
+                type="button"
+                disabled={busy}
+                onClick={() => void markAvailable()}
+              >
+                {t('service.going.runOut.markAvailable')}
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -362,6 +466,7 @@ export function RunOutPanel({
         <ConfirmDialog
           row={confirm}
           item={item}
+          staysAsked={staysAsked(panel, confirm)}
           onCancel={() => {
             setConfirm(null);
             focusTo.current = `[data-bulk="${bulkKey(confirm)}"]`;
@@ -411,6 +516,21 @@ function Strip({ freshness }: { freshness: Freshness }) {
   );
 }
 
+/** "Choices at the table: {chosen} of {asked}" while anyone on the item is asked (sc-59426). */
+export function AskCountLine({ asking }: { asking: AskCount | null | undefined }) {
+  const { t } = useTranslation();
+  if (asking == null) return null;
+
+  return (
+    <p className="rout-count">
+      <Glyph name="bubble" size={16} />
+      <span>
+        {t('service.going.runOut.askCount', { chosen: asking.chosen, count: asking.asked })}
+      </span>
+    </p>
+  );
+}
+
 function GuestWords({ guest }: { guest: RunOutGuest }) {
   const { t } = useTranslation();
 
@@ -455,11 +575,13 @@ function FlagTags({ flags }: { flags: ServiceFlags }) {
 function ConfirmDialog({
   row,
   item,
+  staysAsked,
   onCancel,
   onGo,
 }: {
   row: BulkRow;
   item: string;
+  staysAsked: boolean;
   onCancel: () => void;
   onGo: () => void;
 }) {
@@ -478,11 +600,17 @@ function ConfirmDialog({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="rout-confirm-title"
+        aria-describedby={staysAsked ? 'rout-confirm-note' : undefined}
         tabIndex={-1}
       >
         <h2 id="rout-confirm-title" className="hg-dialog-title">
           {confirmTitle(t, row, item)}
         </h2>
+        {staysAsked && (
+          <p id="rout-confirm-note" className="hg-meta">
+            {t('service.going.runOut.staysAsked')}
+          </p>
+        )}
         <ActionPair
           className="dialog-actions"
           dismiss={
@@ -591,12 +719,18 @@ function notForLine(
 }
 
 function bulkLabel(t: TFunction, row: Pick<BulkRow, 'kind' | 'name'>, item: string): string {
+  if (row.kind === 'ask') return t('service.going.runOut.askEach');
+
   return row.kind === 'without'
     ? t('service.going.runOut.without', { item })
     : t('service.going.runOut.serve', { item: itemName(t, row.name) });
 }
 
 function confirmTitle(t: TFunction, row: BulkRow, item: string): string {
+  if (row.kind === 'ask')
+    return row.covers > 0
+      ? t('service.going.runOut.confirmAsk', { count: row.covers })
+      : t('service.going.runOut.confirmAskLater');
   if (row.kind === 'without')
     return row.covers > 0
       ? t('service.going.runOut.confirmWithout', { item, count: row.covers })

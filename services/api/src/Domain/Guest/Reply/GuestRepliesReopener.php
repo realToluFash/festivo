@@ -42,7 +42,7 @@ final readonly class GuestRepliesReopener
                 return false;
             }
 
-            $guest->setRepliesReopened($this->clock->now(), $by->getName());
+            $guest->setRepliesReopened($this->clock->now(), $by);
             $guest->raiseVersion();
             $this->auditor->record(self::REOPENED, 'Guest', $guest->getId(), Actor::User, $by->getId(), $by->getName());
             $this->entityManager->flush();

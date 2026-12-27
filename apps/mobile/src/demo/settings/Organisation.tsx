@@ -32,6 +32,7 @@ import {
   organisationStateOf,
   SAMPLE_DETAILS,
   SEND_MS,
+  startingDetails,
 } from './OrganisationModel.ts';
 import { DETAILS_WORDS, OWNERSHIP_WORDS } from './OrganisationWords.ts';
 import { managesOrganisation, memberLooking, VIEWER_ORGANISATION } from './sample.ts';
@@ -41,10 +42,11 @@ import { SAMPLE } from '../samples.ts';
 import { ledEvents } from './MembersHandover.ts';
 import { HandoverAsk } from './MembersHandover.tsx';
 import { HANDOVER_WORDS } from './MembersHandoverWords.ts';
-import { CheckingAction, NotLoadedAsk, useLeadsCheck } from './LeadsChecking.tsx';
+import { NotLoadedAsk, useLeadsCheck } from './LeadsChecking.tsx';
 import type { LeadsCheck } from './leadsCheck.ts';
-import { Ask, RowList, SectionHead } from '../../components/Summary.tsx';
+import { Ask, RowList, SectionHead, TextAction } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { OnlyOwnerDelete } from '../deleteAccount/DeleteOrganisation.tsx';
 import { ProviderTransferScreen } from './ProviderTransfer.tsx';
 import { ZoneDetailsScreen } from './ZoneDetails.tsx';
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
@@ -82,7 +84,7 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const calls = useMemo(() => sampleCalls(start, locale), [start, locale]);
   const [details, setDetails] = useState<OrganisationDetails>({
-    ...SAMPLE_DETAILS,
+    ...startingDetails(start.country),
     ...(start.currencyBlank && { currency: '' }),
     ...(start.timezone != null && { timezone: start.timezone }),
   });
@@ -105,6 +107,7 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
   const scroll = useRef<ScrollViewInstance>(null);
   const cardStep = useRef<ViewInstance>(null);
   const transferOpener = useRef<ViewInstance>(null);
+  const [onlyOwnerDelete, setOnlyOwnerDelete] = useState(start.onlyOwnerDelete);
   const [providerTransfer, setProviderTransfer] = useState(start.transferVia != null);
   const opening: DetailsOpening =
     editVisit === 0
@@ -141,6 +144,8 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
       <SummaryPage
         title={DETAILS_WORDS.title}
         scrollRef={scroll}
+        anchorsBand
+        showsRefreshing
         toast={toast == null ? null : { words: toast, onClose: () => setToast(null) }}
       >
         <OrganisationCard
@@ -217,6 +222,15 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           )}
         </View>
       </SummaryPage>
+      <OnlyOwnerDelete
+        open={onlyOwnerDelete}
+        organisation={ORGANISATION.name}
+        mistyped={start.deleteMistyped ? MISTYPED : null}
+        uncounted={start.deleteUncounted}
+        opener={transferOpener}
+        onClose={() => setOnlyOwnerDelete(false)}
+        onDeleted={() => router.replace('/demo/today')}
+      />
       {start.transferVia != null && (
         <ProviderTransferScreen
           open={providerTransfer}
@@ -309,6 +323,8 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           open={editing}
           opening={opening}
           zone={editVisit === 0 ? start.zone : null}
+          searched={editVisit === 0 ? start.searched : ''}
+          pickedCountry={editVisit === 0 ? (start.country?.picked ?? null) : null}
           opener={cardStep}
           onSave={(values) =>
             new Promise((resolve) => {
@@ -356,7 +372,8 @@ function LeaveSection({
             key: 'leave',
             row: (
               <View style={styles.step}>
-                <CheckingAction
+                <TextAction
+                  removes
                   ref={leaveRef}
                   label={t('ownership.leaveOpener', { organisation })}
                   consequence={t('ownership.leaveNote', { organisation })}

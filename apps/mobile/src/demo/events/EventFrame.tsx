@@ -1,10 +1,11 @@
-import { router } from 'expo-router';
+import { type Href, router } from 'expo-router';
 import {
   type ReactNode,
   type Ref,
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -30,8 +31,10 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { PHONE_TAB_BAR, TabBarFade } from '../../components/TodayCover.tsx';
 import { tabBarFit } from '../../components/bodyEdges.ts';
 import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
+import { BADGE_FIGURE } from '../../layout/tabLabel.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
 import { statusFits } from '../../layout/titleFit.ts';
+import { AssistantRows, assistantGoesUnder, widthOf } from '../../components/AssistantRows.tsx';
 import {
   SidebarBack,
   SidebarColumn,
@@ -46,6 +49,7 @@ import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import { stripRest } from '../../components/stripRest.ts';
 import { demoShell } from '../demoShell.ts';
 import { Bell, Landscape } from '../settings/Frame.tsx';
+import { PinHost, PinProvider, Pinned, useHoldsRow, usePinStore } from './PanePin.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
 import { type Shown, rowLine } from './EventsModel.ts';
 import { AREAS, type AreaKey, MORE_AREAS, PHONE_TABS } from './EventsSample.ts';
@@ -54,14 +58,44 @@ import { SecondaryButton } from '../../components/Buttons.tsx';
 import { RUN_EVENT, RW as RUN_WORDS } from '../runView/runViewModel.ts';
 import { NW, nightWayIn } from '../night/nightModel.ts';
 import { useShell } from '../../components/settingsShell.ts';
+import { PhoneAreaTitle } from '../../components/PhoneAreaTitle.tsx';
 import { Back, NameOrBack } from '../../components/SettingsParts.tsx';
 import { PageToast, Row, RowList } from '../../components/Summary.tsx';
 import { ActionToast } from './ActionToast.tsx';
+import { AssistantButton, UnavailableLine } from '../assistant/AssistantParts.tsx';
+import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
+import { useAssistant } from '../assistant/AssistantState.tsx';
+import { RunBar } from '../assistant/RunningOrder.tsx';
+import { useSeatAssist } from '../assistant/SeatProposal.tsx';
+import { SP, SP_FR } from '../assistant/seatProposal.ts';
+import { type FrameIn, formOf } from '../assistant/assistantModel.ts';
+import { type FrameKey, frameWordOf } from './frameWords.ts';
+import { I18nextProvider, useTranslation } from 'react-i18next';
+import type { BackScreen } from './opener.ts';
+import { rootBackOf, sidebarBackOf } from './rootBack.ts';
 
-const PHONE_BAR: readonly (readonly [string, GlyphName])[] = [
-  ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area]] as const),
-  [W.more, 'dots'],
+export const PANE_SIDE = 30;
+
+const PHONE_BAR: readonly (readonly [string, GlyphName, AreaKey | 'more'])[] = [
+  ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area], area] as const),
+  [W.more, 'dots', 'more'],
 ];
+
+/** The frame's navigation words in its locale (sc-3983, qa3's #187391). */
+export function useFrameWord(): (key: FrameKey) => string {
+  const { i18n } = useTranslation();
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+
+  return frameWordOf(frameIn, frameIn === 'en' ? String : i18n.getFixedT(frameIn));
+}
+
+/** The frame's language as an i18n instance, for the kit's parts that word themselves, as the sidebar's card and the bell (qa3's #193484, sc-199588). */
+function useFrameI18n() {
+  const { i18n } = useTranslation();
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+
+  return useMemo(() => i18n.cloneInstance({ lng: frameIn, initAsync: false }), [i18n, frameIn]);
+}
 
 export function backToEvents(): void {
   router.dismissTo('/demo/events');
@@ -73,8 +107,12 @@ export interface EventToast {
   action?: { label: string; onPress: () => void; testID?: string } | null;
 }
 
-/** On its side the frame draws no top of its own, so the area's title row ends with the bell, at the pane's top right (sc-68052). */
-const PaneBellAt = createContext<{ bell: ReactNode } | null>(null);
+/** On its side the frame draws no top of its own, so the area's title row ends with the bell, at the pane's top right (sc-68052). `bell` is Assistant and the bell together; a title row that sends Assistant under its title takes the two apart (sc-3983, Decided 13 Dec). */
+const PaneBellAt = createContext<{
+  bell: ReactNode;
+  alone: ReactNode;
+  assistant: ReactNode;
+} | null>(null);
 
 export function useBellInPane(): boolean {
   return useContext(PaneBellAt) != null;
@@ -83,6 +121,14 @@ export function useBellInPane(): boolean {
 /** The event's bell where an area's title row ends, on an iPad on its side; elsewhere the frame's own top has it. */
 export function PaneBell() {
   return useContext(PaneBellAt)?.bell ?? null;
+}
+
+/** The pane's Assistant and its bell apart, on an iPad on its side with the assistant on; null elsewhere, where PaneBell is the bell alone. */
+export function usePaneAssistant(): { assistant: ReactNode; bell: ReactNode } | null {
+  const pane = useContext(PaneBellAt);
+  if (pane?.assistant == null) return null;
+
+  return { assistant: pane.assistant, bell: pane.alone };
 }
 
 /** A title the pane's bell ends, the title wrapping to its left at the largest sizes, in a row as tall as the bell's target. */
@@ -110,12 +156,18 @@ export interface AreaBadge {
   words: string;
 }
 
-/** Overview's ‹ over the screen the event was opened over. */
+/** ‹ over the screen the event was opened over, at every tab root (sc-83008, sc-190507). */
 export interface Behind {
   name: string | null;
   short: string;
+  /** Heard as Back to that screen, the short Back too, so it still names where it goes (sc-3983). */
+  heard: string;
+  screen: BackScreen;
   onPress: () => void;
 }
+
+/** The event page lends its ‹ to every area's frame, those drawn by their own screen too, as People and Seating, so a tab switch keeps the opener (sc-190507). */
+export const EventBehindAt = createContext<Behind | null>(null);
 
 /** An event in its frame: its own tab bar on the phone, the area pills upright, its own sidebar on its side; `fill` hands an area the room to lay out itself. */
 export function EventFrame({
@@ -134,7 +186,7 @@ export function EventFrame({
   bellRef,
   back: pushed,
   phoneBack,
-  behind,
+  behind: given,
   besideBack,
   without,
   loading = false,
@@ -155,10 +207,10 @@ export function EventFrame({
   onBell?: (() => void) | undefined;
   bellRef?: Ref<ViewInstance> | undefined;
   /** A page an area pushes in its own column: ‹ and the area it goes back to. */
-  back?: { label: string; onPress: () => void } | null;
-  /** On the phone, a way back other than Overview, as Seating's ‹ Guests; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
+  back?: { label: string; onPress: () => void; plain?: boolean } | null;
+  /** On the phone, a way back other than the opener, as Seating's ‹ Guests for a guest; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
   phoneBack?: { label: string; onPress: () => void; plain?: boolean } | undefined;
-  /** On Overview, ‹ and the screen the event was opened over, in place of Events (sc-83008): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). */
+  /** At every tab root, ‹ and the screen the event was opened over, in place of Events (sc-83008, sc-190507): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). Lent by the event page where not given. */
   behind?: Behind | undefined;
   /** A status beside Back, as Guests' Refreshing… and Overview's; pass it on a phone or upright only, since landscape has no ‹ to sit beside. Told whether it had room there (sc-71821, sc-83008). */
   besideBack?: BesideBackStatus | undefined;
@@ -172,12 +224,30 @@ export function EventFrame({
   const insets = useSafeAreaInsets();
   const large = useAccessibilitySizes();
   const lent = useContext(EventBellAt);
+  const lentBehind = useContext(EventBehindAt);
+  const behind = given ?? lentBehind ?? undefined;
   const ownBell = onBell != null;
   const bellPress = ownBell ? onBell : lent?.onBell;
   const bellAt = ownBell ? bellRef : lent?.bellRef;
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
+  const assistant = useAssistant();
+  const frameWord = useFrameWord();
+  const frameI18n = useFrameI18n();
+  const [room, setRoom] = useState(0);
+  const [backWidth, setBackWidth] = useState(0);
+  const [assistantWidth, setAssistantWidth] = useState(0);
+  const seat = useSeatAssist();
+  const seatPending = (seat?.people ?? 0) > 0;
+  const form = assistant == null ? null : formOf(shell.layout);
+  const areas = {
+    shown: AREAS.filter((one) => one !== without),
+    onArea,
+    onDates: () => router.push(`/demo/all-dates?event=${event.id}` as Href),
+  };
   const titleCap = useTitleCap(`${shell.layout}|${area}`, PAGE_TITLE);
+  const pin = usePinStore();
+  const holds = useHoldsRow(pin);
   // As the product's frame: an area is capped only once its body's title says the size it drew at (sc-67338, sc-67659).
   const capped = (node: ReactNode) => (
     <PageTitleDrawn.Provider value={titleCap.onDrawn}>
@@ -200,7 +270,41 @@ export function EventFrame({
       />
     );
 
-  if (shell.layout === 'landscape')
+  if (shell.layout === 'landscape') {
+    // The bell is heard in the frame's language, as the sidebar beside it (qa's #199975).
+    const paneBell = (
+      <I18nextProvider i18n={frameI18n}>
+        <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+      </I18nextProvider>
+    );
+    const paneAssistant =
+      assistant == null || assistant.off ? null : (
+        <AssistantButton
+          assistant={assistant}
+          {...(area === 'seating' && seatPending
+            ? { label: (seat?.start.fr === true ? SP_FR : SP).withProposal }
+            : {})}
+        />
+      );
+    const pane = capped(
+      fill ? (
+        <View style={styles.grow}>{children}</View>
+      ) : (
+        <View style={styles.grow}>
+          <PinHost store={pin} style={styles.paneTop} />
+          <ScrollView
+            ref={scrollRef}
+            style={styles.grow}
+            contentContainerStyle={[styles.pane, holds && styles.paneUnder]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <PinProvider value={pin}>{children}</PinProvider>
+          </ScrollView>
+        </View>
+      ),
+    );
+
     return (
       <Landscape
         column={null}
@@ -215,6 +319,7 @@ export function EventFrame({
               badge={badge}
               without={without}
               loading={loading}
+              behind={behind}
             />
           </TitleCap.Provider>
         }
@@ -227,67 +332,153 @@ export function EventFrame({
         }
       >
         <PaneBellAt.Provider
-          value={{ bell: <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} /> }}
+          value={{
+            bell:
+              paneAssistant == null ? (
+                paneBell
+              ) : (
+                <View style={styles.ends}>
+                  {paneAssistant}
+                  {paneBell}
+                </View>
+              ),
+            alone: paneBell,
+            assistant: paneAssistant,
+          }}
         >
-          {capped(
-            fill ? (
-              <View style={styles.grow}>{children}</View>
-            ) : (
-              <ScrollView
-                ref={scrollRef}
-                style={styles.grow}
-                contentContainerStyle={styles.pane}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-              >
-                {children}
-              </ScrollView>
-            ),
+          {assistant == null || form !== 'panel' ? (
+            pane
+          ) : (
+            <View style={styles.beside}>
+              <View style={styles.grow}>
+                <View style={styles.unavailablePane}>
+                  <UnavailableLine assistant={assistant} />
+                </View>
+                {pane}
+              </View>
+              <AssistantPanel
+                assistant={assistant}
+                eventName={event.name}
+                area={area}
+                areas={areas}
+              />
+            </View>
           )}
         </PaneBellAt.Provider>
       </Landscape>
     );
+  }
 
+  const way = rootBackOf({
+    layout: shell.layout,
+    pushed: pushed != null,
+    contextual: phoneBack != null,
+    opener: behind != null,
+  });
   const back =
-    pushed ??
-    (phone && phoneBack != null
-      ? phoneBack
-      : phone && area !== 'overview'
-        ? { label: W.overview, onPress: () => onArea('overview') }
-        : behind == null
-          ? { label: W.backToEvents, onPress: backToEvents }
-          : null);
+    way === 'pushed'
+      ? pushed
+      : way === 'contextual'
+        ? phoneBack
+        : way === 'events'
+          ? { label: frameWord('events'), onPress: backToEvents }
+          : null;
+  // ‹ is heard in the frame's language, as the bell is (sc-190507). Keyed on Assistant's row, as the app's EventHeaderRow is, so the name refits the room it gains when Assistant moves under (sc-3983, qa3's #193606).
+  const backNode = (drawn: boolean) =>
+    back == null && behind != null ? (
+      <I18nextProvider i18n={frameI18n}>
+        <NameOrBack
+          key={assistantUnder ? 'back-beside-bell' : 'back'}
+          place={behind.name}
+          plain={behind.short}
+          onPress={behind.onPress}
+          fullSize
+          {...(drawn ? { testID: 'event.behind.back' } : {})}
+        />
+      </I18nextProvider>
+    ) : (
+      back != null &&
+      ('plain' in back && back.plain === true ? (
+        <NameOrBack place={null} plain={back.label} onPress={back.onPress} />
+      ) : (
+        <Back label={back.label} onPress={back.onPress} />
+      ))
+    );
+  // Back counts at the form it steps down to, so it reads Back before Assistant leaves the line (sc-3983, PR #7446).
+  const backShortest =
+    back == null && behind != null ? (
+      <NameOrBack place={null} plain={behind.short} onPress={behind.onPress} fullSize />
+    ) : (
+      backNode(false)
+    );
+  const headerInset = phone ? tokens.spaceXxl : tokens.space5xl;
+  const assistantUnder =
+    assistant != null &&
+    !assistant.off &&
+    assistantGoesUnder({
+      room,
+      sides: headerInset,
+      back: backWidth,
+      assistant: assistantWidth,
+    });
+  const bell = (
+    <I18nextProvider i18n={frameI18n}>
+      <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+    </I18nextProvider>
+  );
+  const top = (ends: ReactNode) => (
+    <View
+      style={[
+        styles.top,
+        phone
+          ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
+          : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
+      ]}
+      onLayout={widthOf(setRoom)}
+    >
+      <View
+        style={styles.measure}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <View style={styles.natural} onLayout={widthOf(setBackWidth)}>
+          {capped(backShortest)}
+        </View>
+      </View>
+      <BackSlot beside={besideBack} capped={capped}>
+        {backNode(true)}
+      </BackSlot>
+      {ends}
+    </View>
+  );
   const at = PHONE_TABS.includes(area) ? AREA_WORDS[area] : W.more;
 
   return (
     <View style={styles.page}>
-      <View
-        style={[
-          styles.top,
-          phone
-            ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
-            : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
-        ]}
-      >
-        <BackSlot beside={besideBack} capped={capped}>
-          {back == null && behind != null ? (
-            <NameOrBack
-              place={behind.name}
-              plain={behind.short}
-              onPress={behind.onPress}
-              testID="event.behind.back"
+      {assistant == null ? (
+        top(bell)
+      ) : (
+        <AssistantRows
+          under={assistantUnder}
+          top={top}
+          bell={bell}
+          assistant={
+            <AssistantButton
+              assistant={assistant}
+              fitWidth={assistantUnder ? Math.max(0, room - headerInset * 2) : null}
             />
-          ) : (
-            back != null &&
-            ('plain' in back && back.plain === true ? (
-              <NameOrBack place={null} plain={back.label} onPress={back.onPress} />
-            ) : (
-              <Back label={back.label} onPress={back.onPress} />
-            ))
-          )}
-        </BackSlot>
-        <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
-      </View>
+          }
+          measureAssistant={<AssistantButton assistant={assistant} measure />}
+          inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
+          onAssistantWidth={widthOf(setAssistantWidth)}
+        />
+      )}
+      {assistant != null && (
+        <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
+          <UnavailableLine assistant={assistant} />
+        </View>
+      )}
       {!phone && <AreaPills area={area} onArea={onArea} badge={badge} without={without} />}
       {capped(
         fill ? (
@@ -337,6 +528,18 @@ export function EventFrame({
       {overlay}
       {bellPlace}
       {told}
+      {assistant != null && form === 'sheet' && !phone && (
+        <RunBar open={assistant.open} onReview={() => assistant.setOpen(true)} />
+      )}
+      {assistant != null && form === 'sheet' && (
+        <AssistantSheet
+          assistant={assistant}
+          layout={phone ? 'phone' : 'portrait'}
+          eventName={event.name}
+          area={area}
+          areas={areas}
+        />
+      )}
     </View>
   );
 }
@@ -367,9 +570,6 @@ function BackSlot({
     placed?.(fits);
   }, [fits, placed]);
 
-  const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
-    set(Math.ceil(event.nativeEvent.layout.width));
-
   if (beside == null)
     return (
       <>
@@ -398,7 +598,7 @@ function BackSlot({
   );
 }
 
-function MoreSheet({
+export function MoreSheet({
   open,
   onClose,
   area,
@@ -413,13 +613,14 @@ function MoreSheet({
 }) {
   const opener = useRef<ViewInstance>(null);
   const insets = useSafeAreaInsets();
+  const frameWord = useFrameWord();
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
       opener={opener}
-      scrimLabel={W.closeMore}
+      scrimLabel={frameWord('closeMore')}
       testID="event.more"
     >
       <View style={[styles.more, { paddingBottom: Math.max(MORE_FOOT - insets.bottom, 0) }]}>
@@ -430,13 +631,13 @@ function MoreSheet({
             accessibilityRole="header"
             style={[styles.grow, styles.moreTitle]}
           >
-            {W.more}
+            {frameWord('more')}
           </Text>
           <Pressable
             onPress={onClose}
             style={({ pressed }) => [styles.close, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={W.closeMore}
+            accessibilityLabel={frameWord('closeMore')}
             testID="event.more.close"
           >
             <Glyph name="x" size={18} ink={tokens.colorInk} weight={2.4} />
@@ -449,7 +650,7 @@ function MoreSheet({
             selected: one === area,
             row: (
               <Row
-                title={AREA_WORDS[one]}
+                title={frameWord(one)}
                 lead={<MoreGlyph name={AREA_GLYPH[one]} on={one === area} />}
                 opens
                 selected={one === area}
@@ -482,7 +683,7 @@ function MoreGlyph({ name, on }: { name: GlyphName; on: boolean }) {
 }
 
 /** The event's tab bar, its five labels at one size, stepped down to 10 where that keeps every word whole, and Messages' count on its tab (sc-71148). */
-function EventBar({
+export function EventBar({
   bottom,
   at,
   badge,
@@ -497,8 +698,9 @@ function EventBar({
   const { fontScale, width } = useWindowDimensions();
   const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
   const [slot, setSlot] = useState(0);
+  const frameWord = useFrameWord();
   const start = eventBarStart(fontScale);
-  const words = wordsIn(PHONE_BAR.map(([label]) => label));
+  const words = wordsIn(PHONE_BAR.map(([, , key]) => frameWord(key)));
   const widths = words.map((word) => measured[`${start}|${word}`]);
   const widest = widths.every((width) => width != null) ? Math.max(...widths.map(Number)) : 0;
   const size = eventBarLabelSize(fontScale, widest, slot);
@@ -515,7 +717,8 @@ function EventBar({
           setMeasured((now) => (now[key] === width ? now : { ...now, [key]: width }));
         }}
       />
-      {PHONE_BAR.map(([label, glyph], index) => {
+      {PHONE_BAR.map(([label, glyph, key], index) => {
+        const shown = frameWord(key);
         const on = label === at;
         const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
         const counted = badge != null && label === AREA_WORDS.messages;
@@ -527,7 +730,7 @@ function EventBar({
             style={[styles.tab, on && styles.tabOn]}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            accessibilityLabel={counted ? badge.name : label}
+            accessibilityLabel={counted ? badge.name : shown}
             testID={`tab-${label.toLowerCase()}`}
             onLayout={
               index === 0
@@ -546,7 +749,7 @@ function EventBar({
               accessible={false}
               style={[styles.tabLabel, { color: ink }]}
             >
-              {label}
+              {shown}
             </Text>
             {counted && (
               <View
@@ -554,7 +757,14 @@ function EventBar({
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
               >
-                <Text size={12} weight="bold" accessible={false} style={styles.badgeFigure}>
+                <Text
+                  size={BADGE_FIGURE}
+                  weight="bold"
+                  allowFontScaling={false}
+                  numberOfLines={1}
+                  accessible={false}
+                  style={styles.badgeFigure}
+                >
                   {badge.count}
                 </Text>
               </View>
@@ -578,6 +788,7 @@ function AreaPills({
   without: AreaKey | undefined;
 }) {
   const strip = useRef<ScrollViewInstance>(null);
+  const frameWord = useFrameWord();
   const ends = useRef<Partial<Record<AreaKey, number>>>({});
   const shown = useRef(0);
   const content = useRef(0);
@@ -627,12 +838,12 @@ function AreaPills({
               style={[areaTrack.tab, on && areaTrack.on]}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={counted ? badge.name : AREA_WORDS[one]}
+              accessibilityLabel={counted ? badge.name : frameWord(one)}
               testID={`event.area.${one}`}
             >
               <Glyph name={AREA_GLYPH[one]} size={18} ink={ink} />
               <Text size={15} weight="semibold" accessible={false} style={{ color: ink }}>
-                {AREA_WORDS[one]}
+                {frameWord(one)}
               </Text>
               {counted && (
                 <Text
@@ -652,8 +863,8 @@ function AreaPills({
   );
 }
 
-/** The event's own sidebar in the shell's place: back to Events, the event as a card, its ten areas, then Settings and you. */
-function EventSidebar({
+/** The event's own sidebar in the shell's place: back to the screen it was opened over, else Events, the event as a card, its ten areas, then Settings and you. */
+export function EventSidebar({
   event,
   now,
   area,
@@ -661,6 +872,7 @@ function EventSidebar({
   badge,
   without,
   loading,
+  behind,
 }: {
   event: Shown;
   now: Date;
@@ -669,43 +881,56 @@ function EventSidebar({
   badge: AreaBadge | null;
   without: AreaKey | undefined;
   loading: boolean;
+  behind: Behind | undefined;
 }) {
   const shell = useShell();
+  const frameWord = useFrameWord();
+  // The kit's card and Settings follow the frame's words, not the simulator's language (qa3's #193484).
+  const words = useFrameI18n();
   return (
     <TodayShellProvider value={{ ...demoShell(shell.tell), person: shell.looking }}>
-      <SidebarColumn>
-        <SidebarHead search={false} />
-        <SidebarBack
-          label={W.events}
-          heard={`Back to ${W.events}`}
-          onPress={backToEvents}
-          testID="event.side.back"
-        />
-        <SidebarEventCard event={loading ? null : event} now={now} />
-        <SidebarPlaces>
-          {AREAS.filter((one) => one !== without).map((one) =>
-            one === 'messages' && badge != null ? (
-              <CountedPlace key={one} badge={badge} on={one === area} onPress={() => onArea(one)} />
-            ) : (
-              <SidebarPlace
-                key={one}
-                label={AREA_WORDS[one]}
-                glyph={AREA_GLYPH[one]}
-                on={one === area}
-                onPress={() => onArea(one)}
-                testID={`event.side.${one}`}
-              />
-            ),
-          )}
-        </SidebarPlaces>
-        <View style={styles.grow} />
-        <SidebarFoot
-          onTab={shell.onTab}
-          at={null}
-          onPerson={() => shell.openSection('account')}
-          person={shell.looking}
-        />
-      </SidebarColumn>
+      <I18nextProvider i18n={words}>
+        <SidebarColumn>
+          <SidebarHead search={false} />
+          <SidebarBack
+            {...sidebarBackOf(behind, {
+              label: frameWord('events'),
+              heard: frameWord('backToEvents'),
+              onPress: backToEvents,
+            })}
+            testID="event.side.back"
+          />
+          <SidebarEventCard event={loading ? null : event} now={now} />
+          <SidebarPlaces>
+            {AREAS.filter((one) => one !== without).map((one) =>
+              one === 'messages' && badge != null ? (
+                <CountedPlace
+                  key={one}
+                  badge={badge}
+                  on={one === area}
+                  onPress={() => onArea(one)}
+                />
+              ) : (
+                <SidebarPlace
+                  key={one}
+                  label={frameWord(one)}
+                  glyph={AREA_GLYPH[one]}
+                  on={one === area}
+                  onPress={() => onArea(one)}
+                  testID={`event.side.${one}`}
+                />
+              ),
+            )}
+          </SidebarPlaces>
+          <View style={styles.grow} />
+          <SidebarFoot
+            onTab={shell.onTab}
+            at={null}
+            onPerson={() => shell.openSection('account')}
+            person={shell.looking}
+          />
+        </SidebarColumn>
+      </I18nextProvider>
     </TodayShellProvider>
   );
 }
@@ -759,23 +984,28 @@ export function AreaTitle({ area }: { area: Exclude<AreaKey, 'overview'> }) {
   const { layout } = useShell();
   const { width, height } = useWindowDimensions();
   const phoneTitle = frameTitleSize(false, Math.min(width, height));
+  const frameWord = useFrameWord();
+  if (layout === 'phone' && area === 'staff') return <PhoneAreaTitle label={frameWord(area)} />;
+
   return (
-    <BellRow>
-      {layout === 'phone' ? (
-        <Title size={phoneTitle} accessibilityRole="header" style={AREA_TITLE.phone}>
-          {AREA_WORDS[area]}
-        </Title>
-      ) : (
-        <Text
-          size={30}
-          weight="bold"
-          accessibilityRole="header"
-          style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
-        >
-          {AREA_WORDS[area]}
-        </Text>
-      )}
-    </BellRow>
+    <Pinned>
+      <BellRow>
+        {layout === 'phone' ? (
+          <Title size={phoneTitle} accessibilityRole="header" style={AREA_TITLE.phone}>
+            {frameWord(area)}
+          </Title>
+        ) : (
+          <Text
+            size={30}
+            weight="bold"
+            accessibilityRole="header"
+            style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
+          >
+            {frameWord(area)}
+          </Text>
+        )}
+      </BellRow>
+    </Pinned>
   );
 }
 
@@ -869,6 +1099,11 @@ export const areaTrack = StyleSheet.create({
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  beside: { flex: 1, flexDirection: 'row' },
+  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  unavailablePhone: { paddingHorizontal: tokens.spaceXxl },
+  unavailableUpright: { paddingHorizontal: tokens.space5xl },
+  unavailablePane: { paddingHorizontal: PANE_SIDE },
   figures: { fontVariant: ['tabular-nums'] },
   tabBar: {
     position: 'absolute',
@@ -939,10 +1174,18 @@ const styles = StyleSheet.create({
   atEnd: { position: 'absolute', top: 0, right: 0, bottom: 0, justifyContent: 'center' },
   backWhole: { flexShrink: 1, minWidth: 0 },
   measure: { position: 'absolute', opacity: 0 },
+  natural: { alignSelf: 'flex-start' },
   bellRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
   besideBell: { flex: 1, minWidth: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
   blocks: { gap: 18 },
-  pane: { paddingTop: 26, paddingHorizontal: 30, paddingBottom: tokens.space6xl * 2, gap: 18 },
+  pane: {
+    paddingTop: 26,
+    paddingHorizontal: PANE_SIDE,
+    paddingBottom: tokens.space6xl * 2,
+    gap: 18,
+  },
+  paneTop: { paddingTop: 26, paddingHorizontal: PANE_SIDE, paddingBottom: 18 },
+  paneUnder: { paddingTop: 0 },
   more: { gap: tokens.spaceXl, paddingHorizontal: tokens.spaceXxl, paddingTop: 31 },
   moreTitle: { letterSpacing: 22 * -0.015, lineHeight: 22 * 1.2 },
   moreHead: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center' },

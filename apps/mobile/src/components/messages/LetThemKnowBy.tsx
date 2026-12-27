@@ -1,23 +1,30 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
-import { NotReached, answeredWithin } from '@soirely/domain';
-import { useEffect, useState } from 'react';
+import {
+  NotReached,
+  type Who,
+  answeredWithin,
+  smsDestinationGuests,
+  smsDestinationLine,
+} from '@soirely/domain';
+import { type Ref, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import { smsReachWords, whatsAppReachWords } from '../../kit/channelLines.ts';
 import {
   CHANNELS,
-  type ToChoice,
   answerFor,
   audienceInput,
-  toggled,
+  channelPressHandler,
 } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { Text } from '../Text.tsx';
+import { TextAction } from '../Summary.tsx';
+import { useReadOut } from '../ReadOut.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 const MARK = 15;
@@ -32,18 +39,21 @@ function ChannelTick({
   onPress,
   off,
   testID,
+  ref,
 }: {
   channel: GuestMessageChannel;
   on: boolean;
   onPress: () => void;
   off: boolean;
   testID: string;
+  ref?: Ref<ViewInstance> | undefined;
 }) {
   const { t } = useTranslation();
   const word = t(`eventMessages.${CHIP_KEY[channel]}`);
 
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       disabled={off}
       style={({ pressed }) => [
@@ -75,6 +85,7 @@ export function ChannelTicks({
   onChange,
   at,
   off = false,
+  tickRef,
 }: {
   channels: readonly GuestMessageChannel[];
   onChange: (next: GuestMessageChannel[]) => void;
@@ -82,7 +93,12 @@ export function ChannelTicks({
   at: 'channel' | 'check';
   /** Held as they are while Soirely answers Send (sc-134695). */
   off?: boolean;
+  /** Each chip, for a screen reader's focus to come back to when a tick redraws the check around it. */
+  tickRef?: ((channel: GuestMessageChannel) => Ref<ViewInstance>) | undefined;
 }) {
+  // Each render starts from the parent's selection, including after Undo or a refused change.
+  const press = channelPressHandler(channels, onChange);
+
   return (
     <View style={styles.ticks}>
       {CHANNELS.map((channel) => (
@@ -90,9 +106,10 @@ export function ChannelTicks({
           key={channel}
           channel={channel}
           on={channels.includes(channel)}
-          onPress={() => onChange(toggled(channels, channel))}
+          onPress={() => press(channel)}
           off={off}
           testID={`messages.${at}.${channel}`}
+          ref={tickRef?.(channel)}
         />
       ))}
     </View>
@@ -103,8 +120,10 @@ export function ChannelTicks({
 export function LetThemKnowBy({
   channels,
   onChange,
+  off,
 }: {
   channels: readonly GuestMessageChannel[];
+  off: boolean;
   onChange: (next: GuestMessageChannel[]) => void;
 }) {
   const { t } = useTranslation();
@@ -116,12 +135,48 @@ export function LetThemKnowBy({
           {t('eventMessages.letThemKnowBy')}
         </Text>
       </View>
-      <ChannelTicks channels={channels} onChange={onChange} at="channel" />
+      <ChannelTicks channels={channels} onChange={onChange} at="channel" off={off} />
     </View>
   );
 }
 
-function ReachLine({ channel, words }: { channel: 'sms' | 'wa'; words: string }) {
+export function SmsNames({
+  names,
+  seeAll,
+}: {
+  names: readonly string[];
+  seeAll: (count: number) => string;
+}) {
+  const [all, setAll] = useState(false);
+  if (names.length === 0) return null;
+  const more = names.length > 2 && !all;
+
+  return (
+    <View style={styles.names} testID="messages.smsNames">
+      {(more ? names.slice(0, 2) : names).map((name, index) => (
+        <Text
+          key={index}
+          size={13.5}
+          weight="medium"
+          wholeLines={1.45}
+          accessible
+          style={styles.secondary}
+        >
+          {name}
+        </Text>
+      ))}
+      {more && (
+        <TextAction
+          label={seeAll(names.length)}
+          onPress={() => setAll(true)}
+          testID="messages.smsNames.seeAll"
+        />
+      )}
+    </View>
+  );
+}
+
+export function ReachLine({ channel, words }: { channel: 'sms' | 'wa'; words: string }) {
   return (
     <View
       style={styles.reach}
@@ -130,7 +185,7 @@ function ReachLine({ channel, words }: { channel: 'sms' | 'wa'; words: string })
       <View style={styles.markAt}>
         <MessageGlyph name={channel} size={MARK} ink={INK2} />
       </View>
-      <Text size={13.5} weight="medium" style={[styles.secondary, styles.words]}>
+      <Text size={13.5} weight="medium" accessible style={[styles.secondary, styles.words]}>
         {words}
       </Text>
     </View>
@@ -141,22 +196,39 @@ function ReachLine({ channel, words }: { channel: 'sms' | 'wa'; words: string })
 export function ReachLines({
   check,
   channels,
+  names = 'all',
 }: {
   check: GuestMessageCheck;
   channels: readonly GuestMessageChannel[];
+  names?: 'all' | 'outsideCant' | 'none';
 }) {
   const { t } = useTranslation();
   const sms = channels.includes('sms');
   const whatsApp = channels.includes('whatsapp');
+  const locale = currentLocale();
+  const words = sms ? smsReachWords(check, t, locale) : null;
+  const guests =
+    !sms || names === 'none'
+      ? []
+      : smsDestinationGuests(check, names === 'outsideCant').map((guest) => {
+          const { key, ...values } = smsDestinationLine(guest.country, null, locale);
+
+          return [guest.name, t(`eventMessages.${key}`, values)].join(' · ');
+        });
+  const hasClosed =
+    sms && check.cantBeToldByTexts.some((guest) => guest.reason === 'sms_destination_unavailable');
+  useReadOut(hasClosed && names !== 'none' ? [words, ...guests.slice(0, 2)].join('. ') : null);
 
   return (
     <>
-      {sms && <ReachLine channel="sms" words={smsReachWords(check, t, currentLocale())} />}
+      {words != null && <ReachLine channel="sms" words={words} />}
+      <SmsNames names={guests} seeAll={(count) => t('eventMessages.seeAll', { count })} />
       {whatsApp && <ReachLine channel="wa" words={whatsAppReachWords(check, t, currentLocale())} />}
       {sms && whatsApp && check.insteadOfTexts > 0 && (
         <Text
           size={13.5}
           weight="medium"
+          accessible
           style={[styles.secondary, styles.instead]}
           testID="messages.instead"
         >
@@ -167,26 +239,30 @@ export function ReachLines({
   );
 }
 
-/** The figures under the chips while writing, asked a moment after To changes for SMS and WhatsApp both, so a tick only shows or hides its line, as the demo's does, and never waits on an answer with the keys up (qa3's #131922); none when they cannot be loaded. */
+/** Keep reach for the same To while ticks refresh it so the rows stay put with the keys up (qa3’s #131922). */
 export function useTextsReach(
   eventId: string,
-  to: ToChoice,
+  to: Who,
   writing: boolean,
+  channels: readonly GuestMessageChannel[],
 ): GuestMessageCheck | null {
-  const key = writing ? JSON.stringify(to) : null;
+  const key = writing ? JSON.stringify([eventId, audienceInput(to)]) : null;
+  const ticks = channels.join(',');
   const [got, setGot] = useState<{ key: string; answer: GuestMessageCheck } | null>(null);
+
+  if (got != null && got.key !== key) setGot(null);
 
   useEffect(() => {
     if (key == null) return undefined;
     let current = true;
-    const choice = JSON.parse(key) as ToChoice;
+    const [event, audience] = JSON.parse(key) as [string, ReturnType<typeof audienceInput>];
     const later = setTimeout(() => {
       answeredWithin(
-        api.guestMessageCheck(eventId, { ...audienceInput(choice), channels: [...PAID] }),
+        api.guestMessageCheck(event, { ...audience, channels: [...PAID] }),
         () => new NotReached(),
       ).then(
         (answer) => current && setGot({ key, answer }),
-        () => current && setGot(null),
+        () => undefined,
       );
     }, REACH_WAIT_MS);
 
@@ -194,7 +270,7 @@ export function useTextsReach(
       current = false;
       clearTimeout(later);
     };
-  }, [eventId, key]);
+  }, [key, ticks]);
 
   return answerFor(got, key);
 }
@@ -221,6 +297,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorFieldBorder,
   },
   reach: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  names: { paddingLeft: MARK + tokens.spaceXs, gap: 3 },
   markAt: { paddingTop: 2 },
   words: { flex: 1, lineHeight: 13.5 * 1.4 },
   instead: { paddingLeft: MARK + tokens.spaceXs, lineHeight: 13.5 * 1.45 },

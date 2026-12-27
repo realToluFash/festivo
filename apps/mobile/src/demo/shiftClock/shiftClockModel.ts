@@ -11,7 +11,7 @@ import {
 /** The staff member's own shift, the one My night (sc-3915) shows, as page 34's proposal board draws it: Saturday 17:00 to Sunday 01:00. */
 export const SHIFT: Scheduled = { start: 17 * 60, end: 25 * 60 };
 export const EVENT = 'Adébáyọ̀ at 60';
-export const VENUE = 'Eko Hotel';
+export const VENUE = 'The Kestrel Hotel';
 export const JOB = 'Waiter · Section B';
 export const LEAD = 'Dayo Okafor';
 export const PERSON = 'Grace Okon';

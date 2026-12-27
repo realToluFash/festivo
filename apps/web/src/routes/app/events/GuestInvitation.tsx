@@ -30,6 +30,7 @@ export function Invitation({
   send,
   asked,
   onSendInvitation,
+  onSendReminder,
   onCopy,
   onSend,
   onNotSent,
@@ -54,6 +55,8 @@ export function Invitation({
   asked: boolean;
   /** Send invitation (sc-3971), whatever the guest's state; null without messages.manage, and for a walk-in. */
   onSendInvitation: (() => void) | null;
+  /** Send reminder (sc-3981), offered only for a guest invited with no reply; null without messages.manage or while the event cannot send. */
+  onSendReminder: (() => void) | null;
   onCopy: () => void;
   onSend: () => void;
   onNotSent: () => void;
@@ -67,6 +70,7 @@ export function Invitation({
 }) {
   const { t } = useTranslation();
   const notYet = shownReply(guest) === 'notYetInvited';
+  const remind = onSendReminder != null && shownReply(guest) === 'noReply';
   const line = invitationLine(t, guest, timeZone, dateLocale());
 
   return (
@@ -75,7 +79,7 @@ export function Invitation({
         level={3}
         title={<span id={`${heading}-invitation`}>{t('guestList.invitation')}</span>}
       />
-      {(manages || line != null || (invites && onSendInvitation != null)) && (
+      {(manages || remind || line != null || (invites && onSendInvitation != null)) && (
         <ul className="desk-rows gs-rows">
           {line != null && (
             <li className="desk-row">
@@ -107,6 +111,22 @@ export function Invitation({
                 <RowWords
                   title={t('guestList.sendInvitation')}
                   lines={[t('guestList.sendInvitationLine')]}
+                />
+              </button>
+            </li>
+          )}
+          {remind && (
+            <li>
+              <button
+                type="button"
+                className="desk-row gs-do"
+                data-focus="send-reminder"
+                onClick={onSendReminder}
+              >
+                <IconLead name="bell" />
+                <RowWords
+                  title={t('guestList.sendReminder')}
+                  lines={[t('guestList.sendReminderLine')]}
                 />
               </button>
             </li>

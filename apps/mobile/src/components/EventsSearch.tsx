@@ -45,6 +45,7 @@ import { tokens } from '../theme/tokens.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { MomentBox, type Picking, PickerLayer, pick } from './MomentPick.tsx';
+import { HeldAbove, OfflineBandMeasure } from './OfflineScrollHold.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -260,6 +261,7 @@ export function SearchField({
   height,
   testID = 'events.search',
   ref,
+  boxRef,
 }: {
   typed: string;
   off: boolean;
@@ -271,6 +273,7 @@ export function SearchField({
   height?: number;
   testID?: string;
   ref?: Ref<TextInputInstance>;
+  boxRef?: Ref<ViewInstance>;
 }) {
   const { t } = useTranslation();
   const [focused, setFocused] = useState(false);
@@ -279,6 +282,7 @@ export function SearchField({
   return (
     <View accessibilityRole="search" style={width == null ? styles.searchPhone : { width }}>
       <View
+        ref={boxRef}
         style={[
           styles.search,
           height != null && { height },
@@ -951,16 +955,19 @@ export function SearchRow({
   field,
   filter,
   offline,
+  withBand = false,
 }: {
   field: ReactNode;
   filter: ReactNode;
   offline: boolean;
+  withBand?: boolean;
 }) {
   const { t } = useTranslation();
   const [held, setHeld] = useState(false);
+  const band = useContext(OfflineBandMeasure);
 
   return (
-    <View style={styles.searchBlock}>
+    <HeldAbove>
       <View
         style={[styles.searchRow, held && styles.held]}
         pointerEvents={held ? 'none' : 'auto'}
@@ -972,12 +979,14 @@ export function SearchRow({
           {filter}
         </RowHold.Provider>
       </View>
-      {offline && (
-        <Text size={14} weight="medium" style={[styles.secondary, styles.said]}>
-          {t('eventsSearch.searchOff')}
-        </Text>
+      {offline && (!withBand || band?.drawn) && (
+        <View style={styles.searchMessage}>
+          <Text size={14} weight="medium" style={[styles.secondary, styles.said]}>
+            {t('eventsSearch.searchOff')}
+          </Text>
+        </View>
       )}
-    </View>
+    </HeldAbove>
   );
 }
 
@@ -1204,7 +1213,7 @@ const styles = StyleSheet.create({
   said: { lineHeight: 14 * 1.45 },
   pressed: { opacity: tokens.opacityPressed },
   rowPressed: { backgroundColor: tokens.colorInset },
-  searchBlock: { gap: tokens.spaceXs },
+  searchMessage: { paddingTop: tokens.spaceXs },
   searchRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

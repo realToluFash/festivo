@@ -1,0 +1,28 @@
+# sc-114849: List sorted by Wait, ${T} open upright as the card; turn to landscape (docked), and back (the card). Vars: METRO_URL, EV, T.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'room.view.list' }, timeout: 30000 }
+- tapOn: { id: 'room.view.list' }
+- scrollUntilVisible: { element: { id: 'room.sort.wait' }, direction: DOWN }
+- tapOn: { id: 'room.sort.wait' }
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: up-sorted
+- scrollUntilVisible: { element: { id: 'room.row.${T}' }, direction: DOWN }
+- tapOn: { id: 'room.row.${T}' }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- takeScreenshot: up-card
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'room.docked' }, timeout: 10000 }
+- takeScreenshot: side-docked
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- takeScreenshot: up-card-again
+- tapOn: { id: 'room.close' }
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: up-closed-sorted

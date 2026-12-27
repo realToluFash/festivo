@@ -35,12 +35,12 @@ describe('Text the link on the link screen (sc-77904)', () => {
 
   it('checks first, confirms with the opener’s label, and says the result', () => {
     expect(screen).toContain('api.checkStaffLinkText(eventId, entry.id)');
-    expect(screen).toContain('api.textStaffLink(eventId, entry.id)');
+    expect(screen).toContain('api.textStaffLink(eventId, entry.id, textCheck?.rates)');
     expect(screen).toMatch(
       /title=\{t\('staffText\.checkOne', \{ name: entry\.fullName \}\)\}\s+goLabel=\{t\('staffText\.text'\)\}/,
     );
     expect(screen).toMatch(
-      /resultLine\(t, answer\.result, entry\.fullName\);\s+setToast\(words\);\s+announce\(words\);/,
+      /resultLine\(t, answer\.result, answer\.staff, locale\);\s+if \(words != null\) \{\s+setToast\(words\);\s+announce\(words\);/,
     );
   });
 
@@ -49,7 +49,7 @@ describe('Text the link on the link screen (sc-77904)', () => {
       screen.indexOf('async function text('),
       screen.indexOf('const back ='),
     );
-    const caught = pressed.slice(pressed.indexOf('} catch'), pressed.indexOf('} finally'));
+    const caught = pressed.slice(pressed.indexOf('} else if'), pressed.indexOf('} finally'));
     expect(caught).toContain('setTextFailed(true)');
     expect(caught).not.toContain('setTextCheck(null)');
     expect(screen).toContain('failed={textFailed}');
@@ -64,10 +64,12 @@ describe('Text the link on the link screen (sc-77904)', () => {
 });
 
 describe('Text links to {n} on the Staff list', () => {
-  it('shows at the roster’s head with staff.manage and somebody owed one, else the next step', () => {
-    expect(roster).toContain('const texting = manages && staff != null');
-    expect(roster).toMatch(/texting && owed > 0 && \(/);
-    expect(roster).toMatch(/texting && owed === 0 && \(/);
+  it('shows the bulk button or the texting summary in the roster head for staff.manage', () => {
+    expect(roster).toMatch(/acts && owed > 0 && \(/);
+    expect(roster).toContain('acts && staff != null && owed === 0 ? staffLinkTextSummary(staff)');
+    expect(roster).toContain(
+      "summary === 'pending' ? t('staffText.pending') : t('staffText.allSent')",
+    );
     expect(roster.indexOf('testID="staff.bulk"')).toBeGreaterThan(
       roster.indexOf('testID="staff.heading"'),
     );
@@ -79,17 +81,32 @@ describe('Text links to {n} on the Staff list', () => {
   it('confirms with the button’s own label and announces the result', () => {
     expect(roster).toContain("goLabel={t('staffText.bulk', { count: bulkCheck?.people ?? 0 })}");
     expect(roster).toContain("title={t('staffText.checkMany', { count: bulkCheck?.people ?? 0 })}");
-    expect(roster).toContain('api.textStaffLinks(eventId)');
+    expect(roster).toContain('api.textStaffLinks(eventId, bulkCheck?.rates)');
     expect(roster).toMatch(
       /const lines = resultLines\(t, answer\.result\);\s+if \(lines\.length > 0\) said\(lines\.join\(' '\)\);/,
     );
     expect(roster).toMatch(/tell\(words\);\s+readOut\(words\);/);
   });
 
-  it('reads each row’s text line after its link word, on the screen and to a screen reader', () => {
-    expect(roster).toContain(
-      'const word = rowLinkWord(t, linkWord(t, entry.link), entry, locale);',
+  it('puts the text status on the link line unless the phone already shows it under the briefing', () => {
+    expect(roster).toMatch(
+      /const word = rowLinkWord\(\s*t,\s*linkWord\(t, entry\.link\),\s*entry,\s*locale,\s*phone \? note\?\.kind : undefined,/,
     );
+    expect(roster).toContain('{note.line}');
+    expect(roster).toMatch(/rowBriefingStatuses', \{ link: word,/u);
+    expect(roster).toContain(": [word, briefingWord].join('. ')");
+    expect(roster).toContain('...(note == null ? [] : [note.line]),');
+  });
+});
+
+describe('a press whose check finds only people with no price (sc-148721)', () => {
+  it('records why on their rows, for the links and for the briefing', () => {
+    expect(roster).toMatch(
+      /check\.people > 0\) setBulkCheck\(check\);\s+else if \(check\.unpriced > 0\)\s+tookAll\(\(await api\.textStaffLinks\(eventId, null, true\)\)\.staff\);/,
+    );
+    expect(roster).toContain('if (check.unpriced > 0) await recordUnpriced(scope);');
+    expect(roster).toContain('api.sendBriefingTexts(eventId, scope, null, true)');
+    expect(roster).toContain('api.sendBriefingTextAgain(eventId, scope.id, null, true)');
   });
 });
 
@@ -116,10 +133,10 @@ describe('the briefing’s check on the tablet (sc-95657)', () => {
       roster.indexOf('async function sendBrief('),
     );
     const caught = asked.slice(asked.indexOf('} catch'), asked.indexOf('} finally'));
-    expect(roster).toContain('open={brief != null}');
+    expect(roster).toContain('open={acts && brief != null}');
     expect(roster).toContain("working: t('briefing.working')");
     expect(caught).toContain('setCostFailed(true)');
-    expect(caught.slice(caught.indexOf('return;'))).not.toContain('setBrief(null)');
+    expect(caught.slice(caught.lastIndexOf('return;'))).not.toContain('setBrief(null)');
     expect(check).toContain('open={open && (check != null || cost != null)}');
     expect(check).toContain('onPress={cost.onRetry}');
   });
@@ -174,6 +191,18 @@ describe('the briefing’s check and result beside the tablet demo (sc-95657, qa
     );
     expect(sent).toMatch(
       /setBriefResult\(\{ lines, held: heldIds \}\);\s+if \(lines\.length > 0\) readOut\(lines\.join\(' '\)\);/,
+    );
+  });
+});
+
+describe('the briefing’s check beside the tablet demo (sc-95657, qa3’s #147420)', () => {
+  it('centres Ask an owner in the credits panel, as the staff link’s check does', () => {
+    expect(check).toContain('<AskOwner event={event} quiet testID={testID} />');
+  });
+
+  it('draws the send-failed line with no alert icon, as the demo does', () => {
+    expect(check).toContain(
+      '{!perChannel && <Glyph name="alert" size={18} ink={tokens.colorBrokenText} />}',
     );
   });
 });

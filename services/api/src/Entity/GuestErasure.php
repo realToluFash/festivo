@@ -47,6 +47,10 @@ class GuestErasure
     #[ORM\Column(type: Types::JSON, options: ['jsonb' => true])]
     private array $eventIds;
 
+    /** A guest data run's, which takes every guest of its events; one on request takes only who it covers. A null asker does not tell them apart, since a removed account leaves one too. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $wholeEvents;
+
     #[ORM\Column(type: Types::SMALLINT, options: ['default' => 0])]
     private int $attempts = 0;
 
@@ -60,7 +64,7 @@ class GuestErasure
      * @param list<string> $guestIds
      * @param list<string> $eventIds
      */
-    public function __construct(Organisation $organisation, ?User $askedBy, DateTimeImmutable $askedAt, array $guestIds, array $eventIds)
+    public function __construct(Organisation $organisation, ?User $askedBy, DateTimeImmutable $askedAt, array $guestIds, array $eventIds, bool $wholeEvents = false)
     {
         $this->id = Uuid::v7();
         $this->organisation = $organisation;
@@ -68,6 +72,7 @@ class GuestErasure
         $this->askedAt = $askedAt;
         $this->guestIds = $guestIds;
         $this->eventIds = $eventIds;
+        $this->wholeEvents = $wholeEvents;
     }
 
     public function getId(): Uuid
@@ -95,6 +100,11 @@ class GuestErasure
     public function getEventIds(): array
     {
         return $this->eventIds;
+    }
+
+    public function isWholeEvents(): bool
+    {
+        return $this->wholeEvents;
     }
 
     public function getAttempts(): int

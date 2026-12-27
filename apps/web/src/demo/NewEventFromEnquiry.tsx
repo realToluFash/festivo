@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Quiet } from '../components/EventPageParts.tsx';
 import { FormBlock, Select } from '../components/EventFormParts.tsx';
 import { ENQUIRY_EVENT_WORDS as W, MEMBERS } from './enquiryToEvent.ts';
+import '../routes/app/enquiries/enquiryEvent.css';
 import './enquiryEvent.css';
 
 /** Above New event's first block: whose enquiry filled it, and to check each field. */

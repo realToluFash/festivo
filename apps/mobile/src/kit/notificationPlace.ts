@@ -11,6 +11,8 @@ export function appPlace(place: string | null, tablet = false): Href | null {
 
   const event = /^\/app\/events\/([^/?#]+)$/.exec(place);
   if (event?.[1] != null) return `/events/${event[1]}`;
+  const messages = /^\/app\/events\/([^/?#]+)\/messages$/.exec(place);
+  if (messages?.[1] != null) return `/events/${messages[1]}?${EVENT_AREA}=messages` as Href;
   const staff = /^\/app\/events\/([^/?#]+)\/staff$/.exec(place);
   if (staff?.[1] != null)
     return tablet ? (`/events/${staff[1]}?${EVENT_AREA}=staff` as Href) : `/events/${staff[1]}`;

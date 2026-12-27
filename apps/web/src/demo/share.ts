@@ -33,6 +33,8 @@ import {
 } from './budgetSample.ts';
 import { ORGANISATION, sampleEvent } from './events.ts';
 import { SHARE_WORDS as W } from './shareWords.ts';
+import { ERASED_CLOCK } from './staffingErased.ts';
+import { CANDLES, CANDLES_PAYER, STAFF_PAYER } from './payers.ts';
 import { type Category } from './vendors.ts';
 import { CATEGORY_WORDS } from './vendorsWords.ts';
 
@@ -66,6 +68,14 @@ export const RECIPIENT_STATES = [
   'payer_no_payments',
   'whole_no_payments',
   'category_no_payments',
+  'whole_erased',
+  'category_erased',
+  'category_erased_alone',
+  'whole_erased_alone',
+  'payer_erased',
+  'payer_erased_alone',
+  'payer_erased_zero',
+  'marked_up_erased',
   'loading',
   'failed',
 ] as const;
@@ -462,13 +472,47 @@ export function timeOf(at: Date, r: Reading = ENGLISH): string {
   return writtenTime(at, r.locale, ZONE);
 }
 
-export function updatedLine(r: Reading = ENGLISH): string {
-  return r.w.sharedBy(ORGANISATION, dayOf(TODAY, r), timeOf(NOW, r));
+function isoDay(at: Date): string {
+  return at.toISOString().slice(0, 10);
+}
+
+export function updatedLine(r: Reading = ENGLISH, erased = false): string {
+  const at = erased ? ERASED_CLOCK : NOW;
+
+  return r.w.sharedBy(ORGANISATION, dayOf(isoDay(at), r), timeOf(at, r));
 }
 
 export const UPDATED_LINE = updatedLine();
 
+/** sc-206777: what a link holds beside its erased staff pay: other costs, nothing at all, or one cost worth nothing. */
+export type Erased = 'mixed' | 'alone' | 'zero';
+
+const ERASED_PAYERS: Record<'alone' | 'zero', Payer> = {
+  alone: { ...STAFF_PAYER, share: [0, 0], paid: 0, covers: [] },
+  zero: {
+    ...CANDLES_PAYER,
+    share: [0, 0],
+    paid: 0,
+    covers: [{ lineId: CANDLES.id, how: 'all of it', amount: [0, 0] }],
+  },
+};
+
+const SECURITY: CostLine = {
+  id: 'security',
+  name: 'Security',
+  category: 'staffing',
+  basis: 'fixed',
+  rate: 45000,
+};
+
+const staffRow = (r: Reading, line: string | null): Row => ({
+  title: r.w.staffLine,
+  line,
+  value: r.w.notCounted,
+});
+
 export interface ViewOptions {
+  erased?: Erased;
   marked?: boolean;
   none?: boolean;
   reading?: Reading;
@@ -477,10 +521,18 @@ export interface ViewOptions {
 /** What a scope shows, top to bottom; with a client price on any line, client figures and no payments at all (sc-94, sc-92). */
 export function sharedView(
   scope: Scope,
-  { marked = false, none = false, reading: r = ENGLISH }: ViewOptions = {},
+  { marked = false, none = false, erased, reading: r = ENGLISH }: ViewOptions = {},
 ): Shared {
+  const withoutStaff = (words: string) =>
+    erased == null ? words : `${words} ${r.w.excludesStaffPay}`;
+
+  const total = (words: string) => (erased === 'alone' ? r.w.notCounted : words);
+  const said = (low: number, high: number) =>
+    erased === 'alone' ? r.w.excludesStaffPay : withoutStaff(rangeSentence(low, high, r));
+
   if (scope === 'payer') {
-    const one = payerOf('obi') as Payer;
+    const one =
+      erased == null || erased === 'mixed' ? (payerOf('obi') as Payer) : ERASED_PAYERS[erased];
     const [low, high] = one.share;
     const [stillLow, stillHigh] = none ? one.share : stillToCome(one);
 
@@ -488,8 +540,8 @@ export function sharedView(
       title: r.w.yourShareOf(EVENT_NAME),
       name: one.name,
       label: r.w.yourShare,
-      figure: wholeRange(low, high, r),
-      sentence: rangeSentence(low, high, r),
+      figure: total(wholeRange(low, high, r)),
+      sentence: said(low, high),
       blocks: [
         {
           head: null,
@@ -497,19 +549,52 @@ export function sharedView(
             {
               title: r.w.paid,
               line: null,
-              value: none ? r.w.nothingYet : money(one.paid, r),
+              value: none || one.paid === 0 ? r.w.nothingYet : money(one.paid, r),
             },
-            { title: r.w.stillToCome, line: null, value: moneyRange(stillLow, stillHigh, r) },
+            {
+              title: r.w.stillToCome,
+              line: erased == null ? null : r.w.excludesStaffPay,
+              value: total(
+                stillHigh === 0 ? r.w.nothingStillToCome : moneyRange(stillLow, stillHigh, r),
+              ),
+            },
           ],
         },
         {
           head: r.w.whatItCovers,
-          rows: one.covers.map((cover) => ({
-            title: COST_LINES.find((line) => line.id === cover.lineId)?.name ?? '',
-            line: r.w.covers[cover.how],
-            value: moneyRange(...cover.amount, r),
-          })),
+          rows: [
+            ...one.covers.map((cover) => ({
+              title:
+                COST_LINES.find((line) => line.id === cover.lineId)?.name ??
+                (cover.lineId === CANDLES.id ? CANDLES.name : ''),
+              line: r.w.covers[cover.how],
+              value: moneyRange(...cover.amount, r),
+            })),
+            ...(erased == null ? [] : [staffRow(r, null)]),
+          ],
         },
+      ],
+    };
+  }
+
+  if (scope === 'category' && erased != null) {
+    const lines = erased === 'alone' ? [] : [SECURITY];
+    const sum = totals(lines);
+    const word = r.w.categories.staffing;
+
+    return {
+      title: r.w.categoryFor(word, EVENT_NAME),
+      name: word,
+      label: r.w.willCost(word),
+      figure: total(wholeRange(sum.settled, sum.ifAll, r)),
+      sentence: said(sum.settled, sum.ifAll),
+      blocks: [
+        {
+          head: null,
+          rows: [...lines.map((line) => everyday(line, r)), staffRow(r, word)],
+          loose: true,
+        },
+        { head: null, rows: payments('staffing', r, true) },
       ],
     };
   }
@@ -541,16 +626,18 @@ export function sharedView(
   const each = marked
     ? { settled: Math.round(low / HEADS.coming), ifAll: Math.round(high / HEADS.ifAllCome) }
     : perHead();
+  const headsLine = (n: number) =>
+    erased == null ? r.w.coming(n) : `${r.w.coming(n)}. ${r.w.excludesStaffPay}`;
   const heads: Row[] = [
     {
       title: r.w.perHeadSettled,
-      line: r.w.coming(HEADS.coming),
-      value: money(each.settled ?? 0, r),
+      line: headsLine(HEADS.coming),
+      value: total(money(each.settled ?? 0, r)),
     },
     {
       title: r.w.perHeadIfAll,
-      line: r.w.coming(HEADS.ifAllCome),
-      value: money(each.ifAll ?? 0, r),
+      line: headsLine(HEADS.ifAllCome),
+      value: total(money(each.ifAll ?? 0, r)),
     },
   ];
 
@@ -558,13 +645,23 @@ export function sharedView(
     title: r.w.budgetFor(EVENT_NAME),
     name: r.w.thisEventWillCost,
     label: null,
-    figure: wholeRange(low, high, r),
-    sentence: rangeSentence(low, high, r),
+    figure: total(wholeRange(low, high, r)),
+    sentence: said(low, high),
     blocks: [
-      { head: null, rows: marked ? heads : [...heads, ...payments(null, r, none)] },
+      {
+        head: null,
+        rows: marked ? heads : [...heads, ...payments(null, r, none || erased === 'alone')],
+      },
       {
         head: r.w.whatItIsMadeOf,
-        rows: marked ? clientRows(COST_LINES, r) : COST_LINES.map((line) => everyday(line, r)),
+        rows: [
+          ...(erased === 'alone'
+            ? []
+            : marked
+              ? clientRows(COST_LINES, r)
+              : COST_LINES.map((line) => everyday(line, r))),
+          ...(erased == null ? [] : [staffRow(r, r.w.categories.staffing)]),
+        ],
       },
     ],
   };
@@ -574,7 +671,7 @@ export function sharedView(
 export type Answer = 'open' | 'wrong' | 'locked' | 'lockedSoon';
 
 export type Visit =
-  | { page: 'shown'; scope: Scope; marked: boolean; none: boolean }
+  | { page: 'shown'; scope: Scope; marked: boolean; none: boolean; erased?: Erased }
   | { page: 'loading'; scope: Scope }
   | { page: 'failed'; scope: Scope }
   | { page: 'gate'; scope: Scope; wrong: number; answer: Answer | null; tried: string }
@@ -590,6 +687,14 @@ export function visitOf(path: string | undefined, state: string | null): Visit {
   if (state === 'loading' || state === 'failed') return { page: state, scope };
   if (state?.endsWith('_no_payments') === true)
     return { page: 'shown', scope, marked: false, none: true };
+  if (state?.includes('_erased') === true)
+    return {
+      page: 'shown',
+      scope,
+      marked: state.startsWith('marked_up'),
+      none: false,
+      erased: state.endsWith('_alone') ? 'alone' : state.endsWith('_zero') ? 'zero' : 'mixed',
+    };
   if (state === 'passphrase') return { page: 'gate', scope, wrong: 0, answer: null, tried: '' };
   if (state === 'wrong_passphrase')
     return { page: 'gate', scope, wrong: 1, answer: 'wrong', tried: 'marigold' };
@@ -641,6 +746,38 @@ const RECIPIENT: Record<RecipientState, { scope: Scope; name: string }> = {
   payer_no_payments: { scope: 'payer', name: 'Mr and Mrs Obi’s share, nothing paid yet' },
   whole_no_payments: { scope: 'whole', name: 'The whole budget, no payments yet' },
   category_no_payments: { scope: 'category', name: 'One category, Flowers, no payments yet' },
+  whole_erased: {
+    scope: 'whole',
+    name: 'The whole budget, staff pay erased: Staff not counted, and the total says so (sc-206777)',
+  },
+  category_erased: {
+    scope: 'category',
+    name: 'One category, Staffing, staff pay erased beside another staffing cost (sc-206777)',
+  },
+  category_erased_alone: {
+    scope: 'category',
+    name: 'One category, Staffing, with nothing in it but the erased staff pay (sc-206777)',
+  },
+  whole_erased_alone: {
+    scope: 'whole',
+    name: 'The whole budget, with nothing in it but the erased staff pay (sc-206777)',
+  },
+  payer_erased_alone: {
+    scope: 'payer',
+    name: 'Ifeoma Bakare’s share, all of it erased staff pay: Not counted (sc-206777)',
+  },
+  payer_erased_zero: {
+    scope: 'payer',
+    name: 'Aunt Bisi’s share, staff pay erased beside a cost worth £0 (sc-206777)',
+  },
+  payer_erased: {
+    scope: 'payer',
+    name: 'Mr and Mrs Obi’s share, staff pay erased: their part of it is left out (sc-206777)',
+  },
+  marked_up_erased: {
+    scope: 'whole',
+    name: 'The whole budget at client prices, staff pay erased: Staff not counted (sc-206777)',
+  },
   loading: { scope: 'payer', name: 'Loading' },
   failed: { scope: 'payer', name: 'Could not load: Try again' },
 };

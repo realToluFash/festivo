@@ -6,6 +6,7 @@ namespace App\Http\Exception;
 
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -13,6 +14,7 @@ use Psl\Math;
 use Psr\Log\LogLevel;
 use RuntimeException;
 use Symfony\Component\HttpKernel\Attribute\WithLogLevel;
+use Symfony\Component\Translation\TranslatableMessage;
 use Throwable;
 
 /** An answer we chose, not an accident: JsonExceptionListener writes the `error` line a 5xx deserves, so the framework's own line stays out of the alerts (sc-80876). */
@@ -23,7 +25,7 @@ class ApiException extends RuntimeException
      * @param list<array{propertyPath: string, message: string, code: string, parameters?: array<string, int|string>}> $violations each message a key, its slots in parameters
      * @param array<string, string>                                                                                    $headers    Retry-After on a 429, and little else
      * @param array<string, mixed>                                                                                     $members    extra problem members, such as the permission, or a 412's item as it now stands
-     * @param array<string, int|string>                                                                                $parameters the slots in the message's key
+     * @param array<string, int|string|TranslatableMessage>                                                            $parameters the slots in the message's key, a translatable one worded in the reader's locale
      */
     public function __construct(
         public readonly ErrorCode $errorCode,
@@ -58,9 +60,18 @@ class ApiException extends RuntimeException
         return new self(ErrorCode::PermissionRequired, 'access.permission_required', [], null, [], ['permission' => $permission->value, ...$members], ['{permission}' => $permission->value]);
     }
 
-    public static function planRequired(PlanFeature $feature): self
+    public static function planRequired(PlanFeature $feature, ?Plan $availableOn = null): self
     {
-        return new self(ErrorCode::PlanRequired, 'access.plan_required', [], null, [], ['feature' => $feature->value]);
+        if (null === $availableOn) {
+            return new self(ErrorCode::PlanRequired, members: ['feature' => $feature->value]);
+        }
+
+        return new self(
+            ErrorCode::PlanRequired,
+            'access.plan_required',
+            members: ['feature' => $feature->value, 'availableOn' => $availableOn->value],
+            parameters: ['{plan}' => $availableOn->name()],
+        );
     }
 
     public static function twoFactorRequired(Permission $permission): self
@@ -75,7 +86,7 @@ class ApiException extends RuntimeException
     }
 
     /** A 429 that names the minute the window ends, in UTC and saying so: its key has {time}, and {hour} for the article es and pt agree with it. */
-    public static function tooManyAttempts(string $refusal, DateTimeImmutable $windowEnd): self
+    public static function tooManyAttempts(string $refusal, DateTimeImmutable $windowEnd, ?DateTimeImmutable $now = null): self
     {
         $minute = self::statedMinute($windowEnd)->setTimezone(new DateTimeZone('UTC'));
 
@@ -84,7 +95,7 @@ class ApiException extends RuntimeException
             $refusal,
             [],
             null,
-            ['Retry-After' => (string) self::secondsUntil($windowEnd)],
+            ['Retry-After' => (string) self::secondsUntil($windowEnd, $now)],
             [],
             ['{time}' => $minute->format('H:i') . ' UTC', '{hour}' => (int) $minute->format('G')],
         );
@@ -136,8 +147,8 @@ class ApiException extends RuntimeException
     }
 
     /** One past the window's end: a fixed window still counts its hits at the end second itself. */
-    private static function secondsUntil(DateTimeImmutable $moment): int
+    private static function secondsUntil(DateTimeImmutable $moment, ?DateTimeImmutable $now = null): int
     {
-        return Math\maxva(1, $moment->getTimestamp() - new DateTimeImmutable()->getTimestamp() + 1);
+        return Math\maxva(1, $moment->getTimestamp() - ($now ?? new DateTimeImmutable())->getTimestamp() + 1);
     }
 }

@@ -60,7 +60,7 @@ const SC_3960 = [
 const ONLY_OURS =
   'Only Soirely’s own words are translated. Yours show on their page exactly as you wrote them.';
 const REST =
-  'Parking is on Marylebone Road, and the dress code is formal. If anything changes for you, answer here.';
+  'Parking is on Wrenfield Mews, and the dress code is formal. If anything changes for you, answer here.';
 
 const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
 const opened = (state: string, wide = true) => {
@@ -350,8 +350,8 @@ describe('the preview’s lines, in sc-3960’s order', () => {
     expect(filledAs(body, person)).toBe(
       `Camille Dubois, a few things before [jeudi 5 nov.]. ${REST}`,
     );
-    expect(coverFor(person)).toBe('[jeu. 5 nov.] · 18:00 · The Landmark');
-    expect(coverFor(PREVIEW_PEOPLE.kwame)).toBe('Thu, Nov 5 · 18:00 · The Landmark');
+    expect(coverFor(person)).toBe('[jeu. 5 nov.] · 18:00 · The Ashcombe Rooms');
+    expect(coverFor(PREVIEW_PEOPLE.kwame)).toBe('Thu, Nov 5 · 18:00 · The Ashcombe Rooms');
     expect(noticeFor(person).button).toBe('[Le lire sur votre page]');
     expect(noticeFor(person).text.split('\n\n')).toEqual([
       '[Bonjour Camille Dubois,]',
@@ -399,7 +399,7 @@ describe('the preview’s lines, in sc-3960’s order', () => {
     const { person, body } = opened('previewBraces');
 
     expect(filledAs(body, person)).toBe(
-      'Kwame Mensah, a few things before Thursday. Parking is on Marylebone Road, and the dress code is formal. {Greeting}, if anything changes for you, answer here.',
+      'Kwame Mensah, a few things before Thursday. Parking is on Wrenfield Mews, and the dress code is formal. {Greeting}, if anything changes for you, answer here.',
     );
     expect(previewLines(body, person)).toEqual([
       'Greeted as Kwame Mensah, their full name. They have no Greet as.',

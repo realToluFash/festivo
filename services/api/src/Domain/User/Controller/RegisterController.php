@@ -14,6 +14,7 @@ use App\Entity\VerificationChallenge;
 use App\Enum\ErrorCode;
 use App\Enum\RefreshTokenDelivery;
 use App\Http\Access\Policy\PublicAccess;
+use App\Http\Access\SignupAvailability;
 use App\Http\CodeField;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
@@ -33,7 +34,14 @@ final class RegisterController
         private readonly RateLimiterFactoryInterface $registrationLimiter,
         private readonly CodeField $codeField,
         private readonly InvitationResponder $invitationResponder,
+        private readonly SignupAvailability $signupAvailability,
     ) {
+    }
+
+    #[Route('/api/auth/signup', name: 'auth_signup_availability', methods: ['GET'])]
+    public function availability(): JsonResponse
+    {
+        return new JsonResponse(['open' => $this->signupAvailability->isOpen()], headers: ['Cache-Control' => 'no-store']);
     }
 
     /** The same answer for every address, new or held by an account: the code, or the email, follows. */
@@ -46,9 +54,12 @@ final class RegisterController
             'email' => Type\string(),
             'name' => Type\string(),
             'password' => Type\string(),
+            'source' => Type\optional(Type\mixed()),
             'invitationToken' => Type\optional(Type\string()),
             'refreshTokenIn' => Type\optional(Type\backed_enum(RefreshTokenDelivery::class)),
         ]));
+
+        $this->signupAvailability->requireOpen();
 
         if (isset($body['invitationToken'])) {
             $result = $this->invitationResponder->register($body['invitationToken'], $body['email'], $body['name'], $body['password'], $request);
@@ -62,7 +73,7 @@ final class RegisterController
             );
         }
 
-        $handle = $this->pendingRegistrations->start($body['email'], $body['name'], $body['password'], AccountLanguage::askedIn($request));
+        $handle = $this->pendingRegistrations->start($body['email'], $body['name'], $body['password'], AccountLanguage::askedIn($request), $body['source'] ?? null);
 
         return new JsonResponse(
             ['registration' => $handle, 'email' => EmailAddressNormaliser::normalise($body['email'])],

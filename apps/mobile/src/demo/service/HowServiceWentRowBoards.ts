@@ -15,6 +15,7 @@ export const WENT_ROW_STATES = [
   'finished',
   'view',
   'checkIn',
+  'viewOutside',
   'runFloor',
   'workFloor',
   'workPass',
@@ -39,6 +40,7 @@ type Sample = (
 };
 
 const TONIGHT = new Date('2026-11-28T21:20:00Z');
+const ORGANISER_NIGHT = new Date('2026-11-05T22:20:00Z');
 
 const SAMPLES: Record<WentRowState, Sample> = {
   ended: {
@@ -47,7 +49,7 @@ const SAMPLES: Record<WentRowState, Sample> = {
     who: 'Ronke Alade',
     rostered: true,
     night: 'kitchen_checkin',
-    now: new Date('2026-11-05T22:20:00Z'),
+    now: ORGANISER_NIGHT,
     ended: true,
     finished: false,
     station: { own: 'Pass', lastPick: null, on: 'pass' },
@@ -66,23 +68,35 @@ const SAMPLES: Record<WentRowState, Sample> = {
     floor: null,
   },
   view: {
-    page: 'rows',
+    page: 'organiser',
     role: 'Can view',
     who: 'Ngozi Obi',
     rostered: false,
     night: 'night',
-    now: TONIGHT,
+    now: ORGANISER_NIGHT,
     ended: true,
     finished: false,
     station: null,
     floor: null,
   },
   checkIn: {
-    page: 'rows',
+    page: 'organiser',
     role: 'Can check guests in',
     who: 'Bola Ade',
     rostered: true,
     night: 'section_door',
+    now: ORGANISER_NIGHT,
+    ended: true,
+    finished: false,
+    station: null,
+    floor: null,
+  },
+  viewOutside: {
+    page: 'rows',
+    role: 'Can view',
+    who: 'Ngozi Obi',
+    rostered: false,
+    night: 'night',
     now: TONIGHT,
     ended: true,
     finished: false,
@@ -145,7 +159,7 @@ export function wentRowStateOf(raw: string | undefined): WentRowState {
 
 export function wentLinkOf(state: WentRowState): ServiceLink | null {
   const sample = SAMPLES[state];
-  if (!rowShown(sample.role, sample.ended)) return null;
+  if (!rowShown(sample.role, sample.ended, sample.page === 'rows')) return null;
   const sameDay = !sample.finished;
 
   return { line: overviewLine(summaryOf('populated'), sameDay), href: WENT_HREF };
@@ -194,8 +208,15 @@ const WHAT: Record<WentRowState, readonly [string, string]> = {
     'Finished, the next day',
     'Can edit: the service rows gone, How service went alone · Service ended Saturday, Nov 28 · 3 of 4 courses fired',
   ],
-  view: ['Can view', 'reports.read: How service went, then Guests and People'],
-  checkIn: ['Can check guests in', 'reports.read: Your night, then How service went'],
+  view: ['Can view, a member', 'reports.read: the member’s Overview with How service went'],
+  checkIn: [
+    'Can check guests in, a member',
+    'reports.read: the member’s Overview, Your night, then How service went',
+  ],
+  viewOutside: [
+    'Can view, from outside',
+    'No row: from outside, Can view does not open Reports (sc-71), and the API answers 403',
+  ],
   runFloor: ['Can run the floor', 'service.manage: Kitchen station, Floor, then How service went'],
   workFloor: ['Can work the floor', 'No row: neither service.manage nor reports.read'],
   workPass: ['Can work the pass', 'No row: neither service.manage nor reports.read'],

@@ -17,7 +17,7 @@ import {
 import { createPortal, flushSync } from 'react-dom';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -31,15 +31,16 @@ import {
   type AcrossRow,
   type CategoryRow,
   type Fact,
-  type Pair,
   type QuoteRow,
   acrossRows,
   afterPairs,
   categoryRows,
   planPairs,
+  plannedSub,
   printedLine,
 } from './againstPlan.ts';
-import { CostEnd, Loading, NotLive } from './BudgetArea.tsx';
+import { CostEnd, Loading, NotCounted, NotLive } from './BudgetArea.tsx';
+import { Pairs } from './BudgetParts.tsx';
 import { BudgetWithheld } from './BudgetWithheld.tsx';
 import { wholeMoney } from './budgetArea.ts';
 import { Amount, Block, BudgetRow, CoverCard, Rows } from './QuoteParts.tsx';
@@ -106,6 +107,8 @@ export function AgainstPlanArea({ event }: { event: OrganisationEvent }) {
     () => void read(),
     () => void read(),
   );
+
+  useScrolledToCategory(load.kind === 'loaded');
 
   const name = t('againstPlan.title');
   usePageTitle(pageTitle(t, [name, t('budget.title'), event.name]));
@@ -180,12 +183,8 @@ export function AgainstPlanBlock({ plan, to }: { plan: AgainstPlanComparison; to
   const { t } = useTranslation();
   const locale = dateLocale();
   const money = (amount: string) => wholeMoney(amount, plan.currency, locale);
-  const rows: readonly [string, string, string][] = [
-    [
-      t('againstPlan.planned'),
-      plan.notPriced === 0 ? '' : t('budget.notPricedCount', { count: plan.notPriced }),
-      plan.planned,
-    ],
+  const rows: readonly [string, string, string | null][] = [
+    [t('againstPlan.planned'), plannedSub(t, plan), plan.planned],
     [t('againstPlan.committed'), t('againstPlan.quoted'), plan.committed],
     [t('againstPlan.paid'), t('againstPlan.markedPaid', { count: plan.payments.paid }), plan.paid],
     [
@@ -203,7 +202,7 @@ export function AgainstPlanBlock({ plan, to }: { plan: AgainstPlanComparison; to
             <BudgetRow
               title={name}
               lines={said === '' ? [] : [said]}
-              end={<Amount value={money(amount)} />}
+              end={<Amount value={amount == null ? t('budget.notCounted') : money(amount)} />}
               to={to}
             />
           </li>
@@ -211,6 +210,21 @@ export function AgainstPlanBlock({ plan, to }: { plan: AgainstPlanComparison; to
       </Rows>
     </Block>
   );
+}
+
+const categoryAnchor = (category: string): string => `plan-category-${category}`;
+
+/** Opened from a category's row on Reports (sc-106): once the comparison is drawn, its row is scrolled to the top, once. */
+function useScrolledToCategory(drawn: boolean): void {
+  const [params] = useSearchParams();
+  const category = params.get('category');
+  const done = useRef(false);
+
+  useEffect(() => {
+    if (!drawn || category == null || done.current) return;
+    done.current = true;
+    document.getElementById(categoryAnchor(category))?.scrollIntoView({ block: 'start' });
+  }, [drawn, category]);
 }
 
 /** The sheet renders only while the browser prints, from the header's Print or the browser's own. */
@@ -263,7 +277,7 @@ function Empty({ event, line, home }: { event: OrganisationEvent; line: string; 
   const navigate = useNavigate();
 
   return (
-    <CoverCard event={event}>
+    <CoverCard event={event} lowestPiece={false}>
       <Says>{t('budget.noCosts')}</Says>
       <OnCard>{line}</OnCard>
       <div className="bt-card-foot">
@@ -293,20 +307,6 @@ function OnPaper({ children }: { children: ReactNode }) {
   );
 }
 
-function Pairs({ pairs }: { pairs: readonly Pair[] }) {
-  return (
-    <dl className="bt-pairs">
-      {pairs.map((one) => (
-        <div key={one.label} className="bt-pair">
-          <dt>{one.label}</dt>
-          <dd className="bt-pair-figure">{one.figure}</dd>
-          {one.sub !== '' && <dd className="bt-pair-sub">{one.sub}</dd>}
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 function InfoLine({ children }: { children: ReactNode }) {
   return (
     <p className="plan-info">
@@ -329,14 +329,13 @@ function Comparison({
   const locale = dateLocale();
   const { after } = plan;
   const unrecorded = after != null && after.perHead.attended == null;
-  const pairs =
-    after == null ? planPairs(t, plan, locale) : afterPairs(t, after, plan.currency, locale);
+  const pairs = after == null ? planPairs(t, plan, locale) : afterPairs(t, plan, after, locale);
 
   return (
     <>
       {unrecorded && <InfoLine>{t('againstPlan.unrecorded')}</InfoLine>}
       <div className="plan-card">
-        <CoverCard event={event} label={t('againstPlan.title')}>
+        <CoverCard event={event} label={t('againstPlan.title')} lowestPiece={false}>
           <ul className="desk-glass-tags">
             <li className="desk-glass">{t('againstPlan.title')}</li>
           </ul>
@@ -408,7 +407,9 @@ function ByCategory({
             end: (
               <>
                 <span className="visually-hidden">{t('againstPlan.planned')}</span>
-                {row.notPriced === 0 ? (
+                {row.planned == null ? (
+                  <NotCounted />
+                ) : row.notPriced === 0 ? (
                   <Amount value={wholeMoney(row.planned, currency, locale)} />
                 ) : (
                   <Amount
@@ -430,7 +431,7 @@ function ByCategory({
           };
 
           return (
-            <li key={row.category}>
+            <li key={row.category} id={paper ? undefined : categoryAnchor(row.category)}>
               {paper || row.vendorId == null ? (
                 <BudgetRow {...said} />
               ) : (
@@ -462,6 +463,7 @@ function ByCategory({
 }
 
 function quoteEnd(t: TFunction, row: QuoteRow, money: (amount: string) => string): ReactNode {
+  if (row.notCounted) return <NotCounted />;
   if (row.planned == null)
     return <span className="plan-nothing">{t('againstPlan.nothingPlannedShort')}</span>;
 
@@ -642,7 +644,7 @@ function ComparisonSheet({
           </li>
         ))}
         {plan.after != null &&
-          afterPairs(t, plan.after, plan.currency, locale).map((one) => (
+          afterPairs(t, plan, plan.after, locale).map((one) => (
             <li key={one.label}>
               <BudgetRow title={one.label} lines={[one.sub]} end={<Amount value={one.figure} />} />
             </li>

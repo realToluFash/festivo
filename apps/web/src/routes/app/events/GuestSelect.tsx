@@ -6,7 +6,7 @@ import {
   type GuestList,
 } from '@soirely/api-client';
 import { groupNameLength, groupProblem, sortedGroups } from '@soirely/domain';
-import { type FocusEvent, useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph, type GlyphName } from '../../../components/Glyph.tsx';
@@ -27,31 +27,39 @@ import './guestSelect.css';
 
 const NEW_GROUP = 'new';
 
-const LINE_GLYPH: Record<Line['kind'], GlyphName> = {
+type LineAppearance = Line['kind'] | 'nothingRemoved';
+
+const LINE_GLYPH: Record<LineAppearance, GlyphName> = {
   marked: 'tick',
   nothing: 'info',
   notLive: 'alert',
   moved: 'tick',
   removed: 'tick',
+  nothingRemoved: 'info',
   undone: 'tick',
+  nobody: 'info',
   failed: 'alert',
 };
 
-const LINE_TONE: Record<Line['kind'], 'done' | 'quiet' | 'held'> = {
+const LINE_TONE: Record<LineAppearance, 'done' | 'quiet' | 'held'> = {
   marked: 'done',
   nothing: 'quiet',
   notLive: 'held',
   moved: 'done',
   removed: 'done',
+  nothingRemoved: 'quiet',
   undone: 'done',
+  nobody: 'quiet',
   failed: 'held',
 };
 
-/** The bar sc-3776 builds and later epics add to: the count with its companions, Mark as invited while the phase invites (sc-46880), Add to group, Remove from the list, Clear. */
+/** The bar sc-3776 builds and later epics add to: the count with its companions, Mark as invited while the phase invites (sc-46880), Send invitations (sc-166734), Add to group, Remove from the list, Clear. */
 export function SelectBar({
   count,
   companions,
   onMark,
+  onInvite,
+  onRemind,
   onAdd,
   onAssign,
   onRemove,
@@ -60,6 +68,10 @@ export function SelectBar({
   count: number;
   companions: number;
   onMark: (() => void) | null;
+  /** Send invitations (sc-166734), or null without messages.manage, while the phase cannot invite, or with only walk-ins selected. */
+  onInvite: (() => void) | null;
+  /** Send reminder (sc-3981), or null without messages.manage or while the event cannot send. */
+  onRemind: (() => void) | null;
   onAdd: () => void;
   /** Assign table (sc-4025), or null without seating.manage or anywhere to sit. */
   onAssign: (() => void) | null;
@@ -88,6 +100,26 @@ export function SelectBar({
             onClick={onMark}
           >
             {t('guestSelect.markAsInvited')}
+          </button>
+        )}
+        {onInvite != null && (
+          <button
+            type="button"
+            className="gs-pill is-secondary"
+            data-focus="many-invite"
+            onClick={onInvite}
+          >
+            {t('guestList.sendInvitations')}
+          </button>
+        )}
+        {onRemind != null && (
+          <button
+            type="button"
+            className="gs-pill is-secondary"
+            data-focus="many-remind"
+            onClick={onRemind}
+          >
+            {t('guestSelect.sendReminder')}
           </button>
         )}
         <button
@@ -141,22 +173,24 @@ export function SelectedSaid({ count, companions }: { count: number | null; comp
 
 /** The line that takes the bar's place, a shape and a word, never colour alone. After a removal it holds Undo for 10 seconds, paused while it has focus or the pointer. */
 export function ResultLine({
+  region,
   line,
   undo,
   onUndo,
   onGone,
   onRetry,
+  onBackToSelection,
 }: {
+  region: RefObject<HTMLDivElement | null>;
   line: Line;
   undo: boolean;
   onUndo: () => void;
   onGone: () => void;
   onRetry: (action: Action) => void;
+  onBackToSelection: (() => void) | null;
 }) {
   const { t } = useTranslation();
   const [left, setLeft] = useState(COUNTED_SECONDS);
-  const focused = useRef(false);
-  const pointed = useRef(false);
   const end = useRef(onGone);
 
   useEffect(() => {
@@ -165,41 +199,24 @@ export function ResultLine({
 
   useEffect(() => {
     if (!undo) return;
-    const timer = window.setInterval(
-      () =>
-        setLeft((was) =>
-          focused.current || pointed.current ? COUNTED_SECONDS : Math.max(was - 1, 0),
-        ),
-      1000,
-    );
+    const timer = window.setInterval(() => {
+      const reading = region.current?.matches(':focus-within, :hover');
+      setLeft((was) => (reading ? COUNTED_SECONDS : Math.max(was - 1, 0)));
+    }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [undo]);
+  }, [region, undo]);
 
   useEffect(() => {
     if (undo && left === 0) end.current();
   }, [undo, left]);
 
-  function blurred(event: FocusEvent<HTMLDivElement>): void {
-    if (event.currentTarget.contains(event.relatedTarget)) return;
-    focused.current = false;
-  }
+  const appearance =
+    line.kind === 'removed' && line.removed.removal == null ? 'nothingRemoved' : line.kind;
 
   return (
-    <div
-      className={`gm-line is-${LINE_TONE[line.kind]}`}
-      onPointerEnter={() => {
-        pointed.current = true;
-      }}
-      onPointerLeave={() => {
-        pointed.current = false;
-      }}
-      onFocus={() => {
-        focused.current = true;
-      }}
-      onBlur={blurred}
-    >
-      <Glyph name={LINE_GLYPH[line.kind]} size={18} weight={2.4} />
+    <div className={`gm-line is-${LINE_TONE[appearance]}`}>
+      <Glyph name={LINE_GLYPH[appearance]} size={18} weight={2.4} />
       <p>
         {lineWords(t, line).map((words) => (
           <span key={words}>{words}</span>
@@ -223,6 +240,9 @@ export function ResultLine({
       )}
       {line.kind === 'failed' && (
         <TextAction label={t('guestSelect.tryAgain')} onClick={() => onRetry(line.action)} />
+      )}
+      {appearance === 'nothingRemoved' && onBackToSelection != null && (
+        <TextAction label={t('guestSelect.backToSelection')} onClick={onBackToSelection} />
       )}
     </div>
   );

@@ -1,0 +1,36 @@
+# sc-177136: signs in as EMAIL/PASSWORD on Android by typing (the batch's paste helper left the field empty on this run), then opens Single sign-on.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/sign-in
+- extendedWaitUntil:
+    visible:
+      id: 'signIn.email'
+    timeout: 60000
+- tapOn:
+    id: 'signIn.email'
+- eraseText: 120
+- inputText: ${EMAIL}
+- copyTextFrom:
+    id: 'signIn.email'
+- assertTrue: ${maestro.copiedText == EMAIL}
+- hideKeyboard
+- tapOn:
+    id: 'signIn.password.reveal'
+- tapOn:
+    id: 'signIn.password'
+- inputText: ${PASSWORD}
+- copyTextFrom:
+    id: 'signIn.password'
+- assertTrue: ${maestro.copiedText == PASSWORD}
+- tapOn:
+    id: 'signIn.password.reveal'
+- hideKeyboard
+- tapOn:
+    id: 'signIn.submit'
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.card
+    timeout: 30000
+- takeScreenshot: sso-open

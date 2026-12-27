@@ -19,13 +19,23 @@ import {
   stillToFire,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  createRef,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
+import { serviceClock } from '../kit/serviceClock.ts';
 import { useServiceRoom } from '../kit/useServiceRoom.ts';
 import { roomShape } from '../kit/serviceUpright.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -39,7 +49,7 @@ import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { useReadOut } from './ReadOut.tsx';
-import { Sheet, SheetScrollView } from './Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 import { BodyTitle } from './Title.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -62,16 +72,8 @@ interface Refusal {
   line: string;
 }
 
-function clock(at: string): string {
-  return new Intl.DateTimeFormat(dateLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(new Date(at));
-}
-
 function slot(at: string): { time: string; context?: 'hour1' } {
-  const time = clock(at);
+  const time = serviceClock(at, dateLocale());
 
   return { time, ...hourContext(time) };
 }
@@ -108,6 +110,7 @@ export function ServiceTab({
   back,
   onGoToTable,
   onTeam,
+  barRefs,
 }: {
   eventId: string;
   event: string;
@@ -117,6 +120,8 @@ export function ServiceTab({
   /** An alert's Go to table on the phone, which opens that table on Floor (sc-34107). */
   onGoToTable: (table: string) => void;
   onTeam?: ((place: string) => void) | undefined;
+  /** The service tab bar's tabs shown, where Tab leaves Plan and the docked panel for (sc-146603). */
+  barRefs?: readonly RefObject<ViewInstance | null>[] | undefined;
 }) {
   const { t } = useTranslation();
   const { seen, freshness, happening, answered, retry } = useServiceRoom(eventId);
@@ -152,20 +157,22 @@ export function ServiceTab({
       reread={retry}
       onGoToTable={onGoToTable}
       onTeam={onTeam}
+      barRefs={barRefs}
     />
   );
 }
 
-export function BackLink({ back }: { back: BackTo }) {
+export function BackLink({ back, ref }: { back: BackTo; ref?: Ref<ViewInstance> | undefined }) {
   return (
     <Pressable
+      ref={ref}
       onPress={back.onBack}
       accessibilityRole="button"
       accessibilityLabel={back.label}
       style={styles.back}
       testID="service.back"
     >
-      <View style={styles.wrap}>
+      <View style={styles.backTo}>
         {back.from != null && (
           <Text size={15} weight="semibold" style={styles.accent} importantForAccessibility="no">
             ‹
@@ -191,6 +198,7 @@ function Room({
   reread,
   onGoToTable,
   onTeam,
+  barRefs,
 }: {
   eventId: string;
   event: string;
@@ -203,6 +211,7 @@ function Room({
   reread: () => void;
   onGoToTable: (table: string) => void;
   onTeam?: ((place: string) => void) | undefined;
+  barRefs: readonly RefObject<ViewInstance | null>[] | undefined;
 }) {
   const { t, word, language } = useWords();
   const kind = useLayout().kind;
@@ -220,9 +229,15 @@ function Room({
   const [thresholdsOpen, setThresholdsOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const fireRef = useRef<ViewInstance | null>(null);
+  const backRef = useRef<ViewInstance | null>(null);
   const nextRef = useRef<ViewInstance | null>(null);
   const endRef = useRef<ViewInstance | null>(null);
   const startRef = useRef<ViewInstance | null>(null);
+  const thresholdsRef = useRef<ViewInstance | null>(null);
+  const promptLaterRef = useRef<ViewInstance | null>(null);
+  const promptGoRef = useRef<ViewInstance | null>(null);
+  const suggestLaterRef = useRef<ViewInstance | null>(null);
+  const suggestGoRef = useRef<ViewInstance | null>(null);
   const titleRef = useRef<ViewInstance | null>(null);
   const refusalRef = useRef<ViewInstance | null>(null);
   const focusTo = useRef<Focus>(null);
@@ -230,6 +245,22 @@ function Room({
   const controls = roomControls(room, manage, happening);
   const cues = shownCues(room, { manage, online, now });
   const stepsShown = thresholdsOpen && controls.fire && steppableCourses(room).length > 0;
+  const stepIds = steppableCourses(room)
+    .map((one) => one.id)
+    .join(' ');
+  const stepRefs = useMemo(
+    () =>
+      new Map(
+        stepIds
+          .split(' ')
+          .filter((id) => id !== '')
+          .flatMap((id) => [
+            [`${id}.down`, createRef<ViewInstance>()] as const,
+            [`${id}.up`, createRef<ViewInstance>()] as const,
+          ]),
+      ),
+    [stepIds],
+  );
 
   useReadOut(say?.words ?? null, { answer: say?.n ?? 0 });
 
@@ -372,7 +403,7 @@ function Room({
 
   const top = (
     <>
-      <BackLink back={back} />
+      <BackLink back={back} ref={backRef} />
       <View style={styles.header}>
         <BodyTitle ref={titleRef} size={wide ? 28 : 30} accessibilityRole="header">
           {t('service.run.title')}
@@ -393,6 +424,8 @@ function Room({
           nextRef={nextRef}
           endRef={endRef}
           startRef={startRef}
+          thresholdsRef={thresholdsRef}
+          stepRefs={stepRefs}
           wide={wide}
           onThresholds={() => setThresholdsOpen((open) => !open)}
           onStart={() => {
@@ -457,6 +490,8 @@ function Room({
             );
           }}
           onGo={() => openFire(cues.prompt?.course.id)}
+          laterRef={promptLaterRef}
+          goRef={promptGoRef}
           id="prompt"
         />
       )}
@@ -487,6 +522,8 @@ function Room({
             );
           }}
           onGo={() => openFire(cues.suggestion?.course.id)}
+          laterRef={suggestLaterRef}
+          goRef={suggestGoRef}
           id="suggest"
         />
       )}
@@ -513,11 +550,26 @@ function Room({
           phase={room.phase}
           shape={shape}
           top={top}
+          topRefs={[
+            backRef,
+            ...(online ? [startRef, fireRef, nextRef, endRef] : []),
+            thresholdsRef,
+            ...stepRefs.values(),
+            promptLaterRef,
+            promptGoRef,
+            suggestLaterRef,
+            suggestGoRef,
+          ]}
+          barRefs={barRefs}
           contentStyle={contentStyle}
           onTeam={onTeam}
         />
       ) : (
-        <ScrollView contentContainerStyle={contentStyle} testID="service.room">
+        <ScrollView
+          contentContainerStyle={contentStyle}
+          removeClippedSubviews={false}
+          testID="service.room"
+        >
           {top}
           {manage && room.phase === 'on' && (
             <ServiceGoing
@@ -638,6 +690,8 @@ function Bar({
   nextRef,
   endRef,
   startRef,
+  thresholdsRef,
+  stepRefs,
   wide,
   onThresholds,
   onStart,
@@ -656,6 +710,8 @@ function Bar({
   nextRef: RefObject<ViewInstance | null>;
   endRef: RefObject<ViewInstance | null>;
   startRef: RefObject<ViewInstance | null>;
+  thresholdsRef: RefObject<ViewInstance | null>;
+  stepRefs: ReadonlyMap<string, RefObject<ViewInstance | null>>;
   wide: boolean;
   onThresholds: () => void;
   onStart: () => void;
@@ -755,6 +811,7 @@ function Bar({
         <View style={styles.thresholds}>
           <View style={styles.start}>
             <QuietButton
+              ref={thresholdsRef}
               label={`${t('service.run.thresholds')} ${thresholdsOpen ? '▴' : '▾'}`}
               accessibilityLabel={t('service.run.thresholds')}
               onPress={onThresholds}
@@ -781,6 +838,7 @@ function Bar({
                     </Text>
                   </View>
                   <Pressable
+                    ref={stepRefs.get(`${one.id}.down`)}
                     onPress={() => v > SUGGEST_AT_MIN && onStep(one.id, steppedSuggestAt(v, -1))}
                     accessibilityRole="button"
                     accessibilityLabel={t('service.run.thresholdLower', { course: word(one.name) })}
@@ -801,6 +859,7 @@ function Bar({
                     {value}
                   </Text>
                   <Pressable
+                    ref={stepRefs.get(`${one.id}.up`)}
                     onPress={() => v < SUGGEST_AT_MAX && onStep(one.id, steppedSuggestAt(v, 1))}
                     accessibilityRole="button"
                     accessibilityLabel={t('service.run.thresholdRaise', { course: word(one.name) })}
@@ -839,6 +898,8 @@ function Cue({
   go,
   onLater,
   onGo,
+  laterRef,
+  goRef,
   id,
 }: {
   title: string;
@@ -847,6 +908,8 @@ function Cue({
   go: string;
   onLater: () => void;
   onGo: () => void;
+  laterRef: RefObject<ViewInstance | null>;
+  goRef: RefObject<ViewInstance | null>;
   id: string;
 }) {
   return (
@@ -861,8 +924,14 @@ function Cue({
         {why}
       </Text>
       <View style={styles.cueActions}>
-        <SecondaryButton label={later} link onPress={onLater} testID={`service.${id}.later`} />
-        <PrimaryButton label={go} onPress={onGo} testID={`service.${id}.go`} />
+        <SecondaryButton
+          ref={laterRef}
+          label={later}
+          link
+          onPress={onLater}
+          testID={`service.${id}.later`}
+        />
+        <PrimaryButton ref={goRef} label={go} onPress={onGo} testID={`service.${id}.go`} />
       </View>
     </View>
   );
@@ -954,6 +1023,7 @@ function FireChoice({
   t: TFunction;
   word: (name: string) => string;
 }) {
+  const phone = useLayout().kind === 'phone';
   const name = courseOf(room, firing.course)?.name ?? '';
   const current = room.course?.name ?? '';
   const relation = courseRelation(room, firing.course);
@@ -1017,7 +1087,7 @@ function FireChoice({
     <SheetScrollView
       holdsHeading
       style={styles.sheetScroll}
-      contentContainerStyle={styles.sheet}
+      contentContainerStyle={[styles.sheet, phone && styles.sheetUnderGrabber]}
       bounces={false}
       testID="service.sheet.scroll"
     >
@@ -1252,6 +1322,7 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
+  backTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceXs },
   body: { paddingTop: tokens.spaceSm, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
   header: { gap: tokens.spaceSm },
@@ -1315,7 +1386,8 @@ const styles = StyleSheet.create({
   },
   cueActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   sheetScroll: { flexShrink: 1 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
+  sheetUnderGrabber: { paddingTop: 27 - SHEET_GRABBER_STRIP },
   options: { gap: tokens.spaceXs },
   option: {
     flexDirection: 'row',

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   coverRefusalOf,
   coverSaveRefusalOf,
+  coverSizeOf,
   photoOverflow,
   pickedFile,
   pickedRefusal,
@@ -63,11 +64,21 @@ describe('a photo picked for the cover (sc-3590)', () => {
     };
     const t = (key: string) => key;
 
-    expect(coverSaveRefusalOf(refusal(403, 'permission_required'), t)).toBe('eventEdit.forbidden');
-    expect(coverSaveRefusalOf(refusal(404, 'not_found'), t)).toBe('eventEdit.eventGone');
-    expect(coverSaveRefusalOf(refusal(403, 'two_factor_required'), t)).toBe(
+    expect(coverSaveRefusalOf(refusal(403, 'permission_required'), t, true)).toBe(
+      'eventEdit.forbidden',
+    );
+    expect(coverSaveRefusalOf(refusal(404, 'not_found'), t, true)).toBe('eventEdit.eventGone');
+    expect(coverSaveRefusalOf(refusal(403, 'two_factor_required'), t, false)).toBe(
       'eventCover.uploadFailed',
     );
-    expect(coverSaveRefusalOf(new Error('offline'), t)).toBe('eventCover.uploadFailed');
+    expect(coverSaveRefusalOf(new Error('offline'), t, false)).toBe('eventCover.uploadFailed');
+    expect(coverSaveRefusalOf(new Error('offline'), t, true)).toBe('eventCover.notSaved');
+  });
+
+  it('knows a cover’s size only when both sides of it were said (sc-203585)', () => {
+    expect(coverSizeOf(large)).toEqual({ width: 4032, height: 3024 });
+    expect(coverSizeOf({ width: 0, height: 0 })).toBeNull();
+    expect(coverSizeOf({ width: null, height: null })).toBeNull();
+    expect(coverSizeOf({})).toBeNull();
   });
 });

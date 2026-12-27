@@ -72,13 +72,13 @@ export const PREVIEW_PEOPLE: Record<PreviewKey, PreviewPerson> = {
 };
 
 export const CLOSING_LINES =
-  'Parking is on Marylebone Road, and the dress code is formal. If anything changes for you, answer here.';
+  'Parking is on Wrenfield Mews, and the dress code is formal. If anything changes for you, answer here.';
 
 /** `previewChose` and the states around it: Greeting and Date as tokens. */
 export const DATED_BODY = `${tokenText('Greeting')}, a few things before ${tokenText('Date')}. ${CLOSING_LINES}`;
 
 /** `typedBraces`: an inserted Greeting, and later a `{Greeting}` the host typed, which stays text. */
-export const BRACED_BODY = `${tokenText('Greeting')}, a few things before Thursday. Parking is on Marylebone Road, and the dress code is formal. {Greeting}, if anything changes for you, answer here.`;
+export const BRACED_BODY = `${tokenText('Greeting')}, a few things before Thursday. Parking is on Wrenfield Mews, and the dress code is formal. {Greeting}, if anything changes for you, answer here.`;
 
 export const PLAIN_BODY = `A few things before Thursday. ${CLOSING_LINES}`;
 

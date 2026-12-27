@@ -40,6 +40,11 @@ export default function DataAndControl() {
 
   if (organisation != null && !listed) return <Redirect href={DESTINATION_HREF.settings} />;
 
+  const titleRefresh =
+    load.kind === 'loaded' && organisation != null
+      ? { visible: refreshing, testID: 'dataAndControl.refreshing' }
+      : undefined;
+
   const open = (go: DataGo | null) => {
     const params = go == null ? {} : go.kind === 'prove' ? { prove: '1' } : { record: go.domain };
     const href = { pathname: DATA_HREF.emailDomains, params };
@@ -148,7 +153,7 @@ export default function DataAndControl() {
       title={t('dataAndControl.title')}
       back={backToSettings(t('settings.title'))}
       stale={stale}
-      refreshing={refreshing}
+      titleRefresh={titleRefresh}
       titleRef={title}
     >
       {body}

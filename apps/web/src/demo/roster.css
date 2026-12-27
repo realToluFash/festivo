@@ -98,6 +98,12 @@ a.sn-tab {
   text-decoration: underline;
 }
 
+.rs-name:disabled {
+  color: var(--colorInk);
+  text-decoration: none;
+  cursor: default;
+}
+
 .rs-link {
   display: inline-flex;
   align-items: center;
@@ -161,6 +167,17 @@ a.sn-tab {
   margin: 0;
   color: var(--colorInk);
   font: var(--typeTitleSection);
+}
+
+.sn-card-top .desk-text + .desk-text {
+  margin-inline-start: 0;
+}
+
+.rs-empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spaceMd);
 }
 
 .rs-facts {

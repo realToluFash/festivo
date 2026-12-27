@@ -103,8 +103,11 @@ export function coverRow(cover: OrganisationEvent['cover'], t: TFunction): RowWo
     ? { title: t('eventPage.defaultCover'), line: t('eventPage.cover') }
     : {
         title: t('eventPage.yourPhoto'),
-        line: t('eventPage.coverLine', {
-          showing: t(`eventCover.showing_${positionPart(cover.position)}`),
-        }),
+        line:
+          cover.guestsCanOpen === true
+            ? t('eventCover.rowGuestsCanOpen')
+            : t('eventPage.coverLine', {
+                showing: t(`eventCover.showing_${positionPart(cover.position)}`),
+              }),
       };
 }

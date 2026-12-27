@@ -4,17 +4,28 @@ declare(strict_types=1);
 
 namespace App\Integrations\Paddle;
 
+use App\Domain\Billing\Cancellation\CancellationShelf;
 use App\Domain\Billing\Contract\ContractPayments;
 use App\Domain\Billing\Credits\PackPayments;
+use App\Domain\Billing\FirstUsSubscriptionAlert;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\ProviderStates;
+use App\Domain\Billing\Refund\RefundSettlements;
 use App\Entity\BillingAccount;
+use App\Entity\Organisation;
 use App\Entity\Subscription;
 use App\Enum\PaymentMethodType;
+use App\Enum\Plan;
+use App\Enum\SubscriptionStatus;
 use App\Repository\BillingAccountMoveRepository;
+use App\Repository\ContractCardCancelRepository;
+use App\Repository\ContractInvoiceRepository;
 use App\Repository\SubscriptionRepository;
 use Closure;
+use DateMalformedStringException;
 use DateTimeImmutable;
+use DateTimeZone;
+use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
@@ -61,6 +72,11 @@ final readonly class PaddleEvents
         private ClockInterface $clock,
         private PackPayments $packPayments,
         private BillingAccountMoveRepository $billingAccountMoveRepository,
+        private RefundSettlements $refundSettlements,
+        private ContractCardCancelRepository $contractCardCancelRepository,
+        private ContractInvoiceRepository $contractInvoiceRepository,
+        private FirstUsSubscriptionAlert $firstUsSubscriptionAlert,
+        private CancellationShelf $cancellationShelf,
     ) {
     }
 
@@ -75,7 +91,7 @@ final readonly class PaddleEvents
         ], true)->coerce($payload);
         $occurredAt = new DateTimeImmutable($event['occurred_at']);
 
-        return $this->entityManager->wrapInTransaction(function () use ($event, $occurredAt): bool {
+        [$applied, $alertRecorded] = $this->entityManager->wrapInTransaction(function () use ($event, $occurredAt): array {
             $stored = $this->entityManager->getConnection()->executeStatement(
                 'INSERT INTO provider_events (event_id, event_type, occurred_at, received_at) VALUES (:id, :type, :occurred, :received) ON CONFLICT (event_id) DO NOTHING',
                 ['id' => $event['event_id'], 'type' => $event['event_type'], 'occurred' => $occurredAt, 'received' => $this->clock->now()],
@@ -83,7 +99,7 @@ final readonly class PaddleEvents
             );
 
             if (0 === $stored) {
-                return false;
+                return [false, false];
             }
 
             if (Iter\contains(self::TRANSACTION_EVENTS, $event['event_type']) && null !== self::contractOf($event['data'])) {
@@ -103,24 +119,123 @@ final readonly class PaddleEvents
                 $this->refund($event['event_id'], $occurredAt, $event['data']);
             }
 
-            return true;
+            $alertRecorded = match ($event['event_type']) {
+                'transaction.paid', 'transaction.completed' => $this->recordFirstUsPayment($event['data']),
+                default => false,
+            };
+
+            return [true, $alertRecorded];
         });
+
+        if ($alertRecorded) {
+            $this->firstUsSubscriptionAlert->deliver();
+        }
+
+        return $applied;
+    }
+
+    private function recordFirstUsPayment(mixed $data): bool
+    {
+        $transaction = Type\shape([
+            'id' => Type\string(),
+            'status' => Type\optional(Type\string()),
+            'subscription_id' => Type\optional(Type\nullable(Type\string())),
+            'origin' => Type\optional(Type\nullable(Type\string())),
+            'custom_data' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
+            'payments' => Type\optional(Type\vec(Type\shape([
+                'status' => Type\string(),
+                'amount' => Type\optional(Type\numeric_string()),
+                'captured_at' => Type\optional(Type\nullable(Type\string())),
+            ], true))),
+        ], true)->coerce($data);
+        $custom = $transaction['custom_data'] ?? [];
+
+        if (!Iter\contains(['paid', 'completed'], $transaction['status'] ?? null) || isset($custom['credits']) || 'subscription_payment_method_change' === ($transaction['origin'] ?? null)) {
+            return false;
+        }
+
+        if (isset($custom['contract_id'])) {
+            $organisation = $this->contractInvoiceRepository->findOneByProviderRef($transaction['id'])?->getContract()->getOrganisation();
+        } else {
+            $subscriptionRef = $transaction['subscription_id'] ?? null;
+            if (null === $subscriptionRef || $this->contractCardCancelRepository->isCancelled($subscriptionRef)) {
+                return false;
+            }
+
+            $subscription = $this->subscriptionOf($subscriptionRef, $data);
+            $checkoutPlan = \is_string($custom['plan'] ?? null) ? Plan::tryFrom($custom['plan']) : null;
+            $plan = $checkoutPlan ?? $subscription?->getPlan();
+            $organisation = null !== $plan && Plan::Free !== $plan ? $subscription?->getOrganisation() : null;
+        }
+
+        if (null === $organisation) {
+            return false;
+        }
+
+        $paymentAt = null;
+        foreach ($transaction['payments'] ?? [] as $payment) {
+            $capturedAt = $payment['captured_at'] ?? null;
+            if ('captured' !== $payment['status'] || (int) ($payment['amount'] ?? '0') <= 0 || null === $capturedAt || '' === $capturedAt) {
+                continue;
+            }
+
+            try {
+                $capture = new DateTimeImmutable($capturedAt);
+            } catch (DateMalformedStringException) {
+                continue;
+            }
+
+            if (null === $paymentAt || $capture < $paymentAt) {
+                $paymentAt = $capture;
+            }
+        }
+
+        return null !== $paymentAt && $this->firstUsSubscriptionAlert->record($organisation, $paymentAt);
     }
 
     private function subscription(string $eventId, string $type, DateTimeImmutable $occurredAt, mixed $data): void
     {
         $organisationId = self::organisationOf($data);
-        $state = $this->paddleSubscriptions->state($data, 'subscription.created' === $type);
+        $state = $this->paddleSubscriptions->state($data, 'subscription.created' === $type, $occurredAt);
 
-        if (null === $organisationId || null === $state) {
+        // Paddle sends `subscription.updated` and `subscription.canceled` for one end, in either order, and applying the first clears the scheduled plan.
+        $end = null !== $organisationId && SubscriptionStatus::Cancelled === $state?->status ? $this->end($organisationId, $state->externalRef, $occurredAt, $data) : null;
+
+        // A contract's term took over from it, and it no longer says how the organisation pays (sc-170199).
+        if (null === $organisationId || null === $state || $this->contractCardCancelRepository->isCancelled($state->externalRef)) {
             return;
         }
 
+        $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
+        $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
         $this->providerStates->apply(
-            $this->subscriptionRepository->findCurrentOf($organisationId),
+            $subscription,
             $state,
             ChangedBy::provider($eventId, $occurredAt),
         );
+
+        if (null !== $end) {
+            $this->cancellationShelf->afterPaddle($end);
+        }
+    }
+
+    /** Kept because the subscription's own row moves on to Free: a cancellation support records later still shows when its plan ended (sc-202823). */
+    private function end(Uuid $organisationId, string $subscriptionRef, DateTimeImmutable $occurredAt, mixed $data): ?Organisation
+    {
+        $cancelledAt = Type\shape(['canceled_at' => Type\optional(Type\nullable(Type\string()))], true)->coerce($data)['canceled_at'] ?? null;
+        $at = (null === $cancelledAt ? $occurredAt : new DateTimeImmutable($cancelledAt))->setTimezone(new DateTimeZone('UTC'));
+        $subscription = $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
+        $due = $subscription?->getScheduledAt();
+        $scheduled = $this->contractCardCancelRepository->isCancelled($subscriptionRef)
+            || (Plan::Free === $subscription?->getScheduledPlan() && null !== $due && $due <= $at);
+        // One statement, because both events can be handled at the same moment: the later waits for the earlier to commit, then finds the end kept.
+        $kept = $this->entityManager->getConnection()->executeStatement(
+            'INSERT INTO subscription_ends (subscription_ref, ended_at, scheduled) VALUES (:ref, :at, :scheduled) ON CONFLICT (subscription_ref) DO NOTHING',
+            ['ref' => $subscriptionRef, 'at' => $at, 'scheduled' => $scheduled],
+            ['at' => Types::DATETIME_IMMUTABLE, 'scheduled' => Types::BOOLEAN],
+        );
+
+        return 0 === $kept ? null : $this->entityManager->find(Organisation::class, $organisationId);
     }
 
     /** A pack's transaction is marked by its count (sc-3932): paid or completed adds the credits of the purchase Soirely opened for it, once, and a failed payment is said in the buyer's tab. */
@@ -152,7 +267,7 @@ final readonly class PaddleEvents
         $subscriptionRef = $transaction['subscription_id'] ?? null;
         $subscription = null === $subscriptionRef ? null : $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
 
-        if (null === $subscription || 'subscription_payment_method_change' === ($transaction['origin'] ?? null)) {
+        if (null === $subscription || 'subscription_payment_method_change' === ($transaction['origin'] ?? null) || $this->contractCardCancelRepository->isCancelled($subscriptionRef)) {
             return;
         }
 
@@ -178,12 +293,29 @@ final readonly class PaddleEvents
     private function refund(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
     {
         $adjustment = Type\shape([
+            'id' => Type\optional(Type\string()),
             'action' => Type\string(),
             'status' => Type\string(),
             'transaction_id' => Type\string(),
+            'totals' => Type\optional(Type\nullable(Type\shape(['total' => Type\optional(Type\numeric_string())], true))),
         ], true)->coerce($data);
+        $total = $adjustment['totals']['total'] ?? null;
+        $settled = match ($adjustment['status']) {
+            'approved' => true,
+            'rejected' => false,
+            default => null,
+        };
 
-        if ('refund' !== $adjustment['action'] || 'approved' !== $adjustment['status']) {
+        if ('refund' !== $adjustment['action'] || null === $settled) {
+            return;
+        }
+
+        // One support asked for settles as Paddle says (sc-147456); any refund, theirs or one made in Paddle's dashboard, is read off the transaction below.
+        if (isset($adjustment['id'])) {
+            $this->refundSettlements->settle($adjustment['id'], $adjustment['transaction_id'], $settled, $occurredAt->setTimezone(new DateTimeZone('UTC')), null === $total ? null : (int) $total);
+        }
+
+        if (!$settled) {
             return;
         }
 

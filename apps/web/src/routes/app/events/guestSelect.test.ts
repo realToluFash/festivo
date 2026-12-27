@@ -44,12 +44,16 @@ const BEN = guest('g_b', 'Ben Cole', {
 
 describe('removing many leaves the arrived (sc-1454)', () => {
   it('counts only the guests it will remove, and names each who stays and why', () => {
-    const asked = removeQuestion([KWAME, ADA, BEN], new Set(['g_k', 'g_a', 'g_b']));
+    const asked = removeQuestion([KWAME, ADA, BEN], new Set(['g_b', 'g_k', 'g_a']), [
+      'g_a',
+      'g_b',
+      'g_k',
+    ]);
 
     expect(asked).toMatchObject({ goes: 1, companions: 1, replied: 1 });
     expect(asked.stays).toEqual([
-      { id: 'g_k', fullName: 'Kwame Mensah', why: 'arrived' },
       { id: 'g_a', fullName: 'Ada Obi', why: 'companionArrived' },
+      { id: 'g_k', fullName: 'Kwame Mensah', why: 'arrived' },
     ]);
   });
 
@@ -71,7 +75,7 @@ describe('removing many leaves the arrived (sc-1454)', () => {
   });
 
   it('says Nothing removed and names them when every guest stays', () => {
-    const asked = removeQuestion([KWAME, ADA], new Set(['g_k', 'g_a']));
+    const asked = removeQuestion([KWAME, ADA], new Set(['g_k', 'g_a']), ['g_k', 'g_a']);
 
     expect(lineWords(t, { kind: 'removed', removed: nothingRemoved(asked.stays) })).toEqual([
       'guestSelect.nothingRemoved',

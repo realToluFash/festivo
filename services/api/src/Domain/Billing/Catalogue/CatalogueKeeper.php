@@ -8,7 +8,10 @@ use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Exception\CatalogueRefused;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\SubscriptionChanger;
+use App\Domain\Organisation\Plan\PlanChanger;
 use App\Entity\CatalogueVersion;
+use App\Entity\Subscription;
+use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\CataloguePart;
 use App\Repository\CatalogueVersionRepository;
@@ -26,6 +29,7 @@ final readonly class CatalogueKeeper
     public const string PUBLISHED = 'catalogue.published';
     public const string WITHDRAWN = 'catalogue.withdrawn';
     public const string MOVED = 'catalogue.subscribers_moved';
+    public const string ONE_MOVED = 'organisation.plans_version_changed';
     public const string SUBJECT = 'CatalogueVersion';
     public const string RISE_NOTICE = '+14 days';
     public const int NAME_MAXIMUM = 40;
@@ -135,6 +139,32 @@ final readonly class CatalogueKeeper
         });
 
         return Iter\count($moving);
+    }
+
+    /** One organisation's subscription onto `$to`, as moveSubscribers moves each it takes (sc-147458), audited on the organisation so its Audit log names Soirely support. */
+    public function moveOne(Subscription $subscription, CatalogueVersion $to, string $reason, User $agent): void
+    {
+        $reason = Str\trim($reason);
+        $from = $subscription->getCatalogueVersion();
+
+        self::signed($agent->getName(), $reason);
+
+        if (CataloguePart::Plans !== $to->getPart()) {
+            throw new CatalogueRefused('Subscriptions are moved between plans versions; unit costs apply to everyone already.');
+        }
+
+        if ($from === $to) {
+            throw new CatalogueRefused(Str\format('This subscription is already on %s.', $to->getName()));
+        }
+
+        $organisationId = $subscription->getOrganisation()->getId();
+
+        $this->subscriptionChanger->moveToCatalogueVersion([$subscription], $to, ChangedBy::staff($agent->getName(), $reason), function () use ($organisationId, $from, $to, $reason, $agent): void {
+            $this->auditor->record(self::ONE_MOVED, PlanChanger::SUBJECT, $organisationId, Actor::Agent, $agent->getId(), $agent->getName(), [
+                'plansVersion' => [$from->getName(), $to->getName()],
+                'reason' => [null, $reason],
+            ]);
+        });
     }
 
     private static function signed(string $agent, string $why): void

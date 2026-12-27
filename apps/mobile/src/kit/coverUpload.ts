@@ -1,6 +1,7 @@
 import { ApiError } from '@soirely/api-client';
 import {
   type CoverRefusal,
+  type CoverSize,
   coverDimensionsRefusal,
   coverFileRefusal,
   coverRefusalWords,
@@ -34,6 +35,16 @@ export function pickedRefusal(photo: PickedPhoto): CoverRefusal | null {
   );
 }
 
+/** Null when its size is not known: a cover saved before the server measured it, or a picker that gave none. */
+export function coverSizeOf(cover: {
+  width?: number | null;
+  height?: number | null;
+}): CoverSize | null {
+  const { width, height } = cover;
+
+  return width == null || height == null || width <= 0 || height <= 0 ? null : { width, height };
+}
+
 /** How far the photo, scaled to the frame's width, runs past the frame's height. */
 export function photoOverflow(
   frame: { width: number; height: number },
@@ -50,6 +61,15 @@ export function coverRefusalOf(error: unknown, t: (key: string) => string): stri
 }
 
 /** A cover's save, refused for the role (sc-49861) or for an event no longer there (sc-75689), says so rather than that the photo did not upload. */
-export function coverSaveRefusalOf(error: unknown, t: (key: string) => string): string {
-  return eventSaveStoppedWords(error, t) ?? coverRefusalOf(error, t);
+export function coverSaveRefusalOf(
+  error: unknown,
+  t: (key: string) => string,
+  hadCover: boolean,
+): string {
+  const stopped = eventSaveStoppedWords(error, t);
+  if (stopped != null) return stopped;
+
+  return hadCover && !(error instanceof ApiError && error.status === 422)
+    ? t('eventCover.notSaved')
+    : coverRefusalOf(error, t);
 }

@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\Model\GuestNeeds;
+use App\Domain\Menu\Kitchen\KitchenCopyAttempts;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
@@ -14,15 +15,23 @@ use App\Entity\MenuCourse;
 use App\Entity\MenuDish;
 use App\Entity\Organisation;
 use App\Entity\User;
+use App\Enum\ErrorCode;
+use App\Enum\KeyedAction;
 use App\Enum\NeedKind;
 use App\Enum\Permission;
+use App\Http\ClosedAttempts;
+use App\Pdf\Deadline;
+use App\Pdf\Interfaces\PdfMakerInterface;
 use App\Pdf\WeasyPrint;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\ScriptedPdfMaker;
 use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\Exception as DriverException;
+use Doctrine\DBAL\DriverManager;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\File;
@@ -309,6 +318,135 @@ final class FinalNumbersTest extends ApiTestCase
     }
 
     #[Test]
+    public function aPressWhoseCopyWasSavedIsFoundByItsKeyAndPressedAgainRecordsNoSecond(): void
+    {
+        $this->give('key-lost');
+        $copy = $this->copyIds()[0];
+        $first = $this->copyHtml($copy);
+
+        $found = $this->attempt('key-lost');
+        self::assertSame([200, 'saved', $copy], [$this->statusCode(), $found['state'] ?? null, $found['copyId'] ?? null]);
+        self::assertSame($this->final(), $found['finalNumbers'] ?? null, 'the copies as a read gives them');
+
+        self::mockTime(new DateTimeImmutable('2026-10-04T09:00:00+00:00'));
+        $this->give('key-lost');
+        self::assertSame($first, self::service(ScriptedPdfMaker::class)->html, 'the copy as it was given');
+        self::assertSame([$copy], $this->copyIds());
+    }
+
+    #[Test]
+    public function aKeyThatRecordedACopyNeverAnswersThatNothingWasRecorded(): void
+    {
+        $this->give('key-twice');
+        $copies = $this->copyIds();
+        self::service(ScriptedPdfMaker::class)->takeDown();
+
+        $this->as('POST', $this->sheetPath() . '/copies', headers: ['HTTP_IDEMPOTENCY_KEY' => 'key-twice']);
+
+        self::assertSame([500, ErrorCode::InternalError->type()], [$this->statusCode(), $this->last()['type'] ?? null]);
+        self::assertSame($copies, $this->copyIds());
+        self::assertSame(['saved', $copies[0]], [$this->attempt('key-twice')['state'] ?? null, $this->last()['copyId'] ?? null]);
+    }
+
+    #[Test]
+    public function aKeyToldItsPdfCouldNotBeMadeCanRecordNothingLater(): void
+    {
+        $maker = self::service(ScriptedPdfMaker::class);
+        $maker->through(new WeasyPrint('/no/such/weasyprint'));
+        $this->as('POST', $this->sheetPath() . '/copies', headers: ['HTTP_IDEMPOTENCY_KEY' => 'key-failed']);
+        self::assertSame([503, ErrorCode::ServiceUnavailable->type()], [$this->statusCode(), $this->last()['type'] ?? null]);
+
+        $maker->answer('%PDF-1.7');
+        $this->as('POST', $this->sheetPath() . '/copies', headers: ['HTTP_IDEMPOTENCY_KEY' => 'key-failed']);
+        self::assertSame(409, $this->statusCode(), 'the same request arriving again');
+        self::assertSame([], $this->copyIds());
+    }
+
+    #[Test]
+    public function aPressCheckedWhileItsPdfIsMadeRecordsNothingAndTheRetryRecordsOne(): void
+    {
+        $this->due('2026-10-10');
+        $maker = self::service(ScriptedPdfMaker::class);
+        $event = self::em()->find(Event::class, Uuid::fromString($this->eventId)) ?? self::fail('no event');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+        $settled = 'never asked';
+        $maker->through(new class(static function () use ($event, $owner, &$settled): void {
+            $settled = self::service(KitchenCopyAttempts::class)->settle($event, $owner, 'key-slow');
+        }) implements PdfMakerInterface {
+            public function __construct(
+                private readonly Closure $meanwhile,
+            ) {
+            }
+
+            public function make(string $html, ?Deadline $deadline = null): string
+            {
+                ($this->meanwhile)();
+
+                return '%PDF-1.7';
+            }
+        });
+
+        $this->as('POST', $this->sheetPath() . '/copies', headers: ['HTTP_IDEMPOTENCY_KEY' => 'key-slow']);
+        self::assertSame(409, $this->statusCode());
+        self::assertNull($settled, 'said to have saved nothing before the request finished');
+        self::assertSame([], $this->copyIds());
+        self::assertNotNull($this->milestone(), 'still due');
+
+        $maker->answer('%PDF-1.7');
+        $this->give('key-retry');
+        self::assertCount(1, $this->copyIds());
+        self::assertSame('notSaved', $this->attempt('key-slow')['state'] ?? null, 'final');
+    }
+
+    #[Test]
+    public function aPressThatNeverArrivedIsNotSavedAndAnotherSessionsCopyIsOnlyListed(): void
+    {
+        $this->give();
+        $elsewhere = $this->copyIds()[0];
+
+        $found = $this->attempt('key-never');
+        self::assertSame(['notSaved', null], [$found['state'] ?? null, $found['copyId'] ?? null]);
+        self::assertSame([$elsewhere], Vec\map(Type\vec(Type\shape(['id' => Type\string()], true))->coerce(Type\dict(Type\string(), Type\mixed())->coerce($found['finalNumbers'] ?? null)['copies'] ?? null), static fn (array $copy): string => $copy['id']));
+    }
+
+    /** Another connection stands for the other request, caught between its check and its commit. */
+    #[Test]
+    public function aRecordingAndACheckOfTheSamePressWaitForEachOther(): void
+    {
+        $event = self::em()->find(Event::class, Uuid::fromString($this->eventId)) ?? self::fail('no event');
+        $attempts = self::service(KitchenCopyAttempts::class);
+        $connection = self::em()->getConnection();
+        $record = fn (string $key) => $connection->transactional(fn () => $attempts->requireOpen($event, $this->owner, $key));
+        $check = fn (string $key) => $attempts->settle($event, $this->owner, $key);
+
+        $elsewhere = DriverManager::getConnection($connection->getParams());
+        $elsewhere->beginTransaction();
+        $elsewhere->executeStatement('SELECT pg_advisory_xact_lock(hashtextextended(:hold, 0))', ['hold' => ClosedAttempts::lockFor(KeyedAction::KitchenCopy, $event, $this->owner, 'key-raced')]);
+        $connection->executeStatement("SET lock_timeout = '500ms'");
+
+        try {
+            self::assertTrue($this->waitsOut(static fn () => $record('key-raced')), 'a recording waits for the check');
+            self::assertTrue($this->waitsOut(static fn () => $check('key-raced')), 'a check waits for the recording');
+            self::assertFalse($this->waitsOut(static fn () => $record('key-other')), 'another press is not held up');
+        } finally {
+            $elsewhere->rollBack();
+            $elsewhere->close();
+            $connection->executeStatement('SET lock_timeout = 0');
+        }
+    }
+
+    #[Test]
+    public function aCheckNeedsMenuManageAndAKey(): void
+    {
+        $this->attempt(' ');
+        self::assertSame(400, $this->statusCode());
+
+        self::service(WithholdingMembershipDirectory::class)->withhold(Permission::MenuManage);
+        $this->attempt('key-lost');
+        self::assertSame(403, $this->statusCode());
+    }
+
+    #[Test]
     public function aRunThatNeverFinishesIsGivenUpWithin25SecondsOfTheRequest(): void
     {
         [$binary, $runs] = $this->neverFinishingWeasyPrint();
@@ -497,10 +635,33 @@ final class FinalNumbersTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
     }
 
-    private function give(): void
+    private function give(?string $key = null): void
     {
-        $this->as('POST', $this->sheetPath() . '/copies');
+        $this->as('POST', $this->sheetPath() . '/copies', headers: null === $key ? [] : ['HTTP_IDEMPOTENCY_KEY' => $key]);
         self::assertSame(200, $this->statusCode(), (string) $this->client->getResponse()->getContent());
+    }
+
+    /** @return array<string, mixed> */
+    private function attempt(string $key): array
+    {
+        $this->as('POST', $this->sheetPath() . '/copies/attempts', ['key' => $key]);
+
+        return $this->last();
+    }
+
+    private function waitsOut(Closure $call): bool
+    {
+        try {
+            $call();
+        } catch (DriverException $exception) {
+            if ('55P03' === $exception->getSQLState()) {
+                return true;
+            }
+
+            throw $exception;
+        }
+
+        return false;
     }
 
     private function copyHtml(string $copy, string $language = 'en'): string

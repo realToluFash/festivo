@@ -16,9 +16,15 @@ use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
+use App\Enum\NeedKind;
+use App\Enum\Permission;
 use App\Enum\SeededRole;
+use App\Http\Access\Grants;
+use App\Http\Access\Interfaces\EventDirectoryInterface;
+use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingHub;
+use App\Tests\Fixtures\Access\FixtureDirectories;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
@@ -80,6 +86,71 @@ final class SeatingGuestsTest extends ApiTestCase
         $update = Iter\last(self::service(RecordingHub::class)->published) ?? self::fail('nothing published');
         self::assertSame(['events/' . $this->eventId . '/seating'], $update->getTopics());
         self::assertStringContainsString($ada, $update->getData());
+    }
+
+    #[Test]
+    public function requestsFollowTheirGuestThroughSeatingAndStayOffTheSharedTopic(): void
+    {
+        $table = $this->addTable();
+        $lead = $this->guest('Ada Obi', companions: [null], reply: 'coming');
+        $companion = Iter\first(Vec\filter($this->guestsNow(), static fn (array $guest): bool => $guest['leadId'] === $lead)) ?? self::fail('no companion');
+        $companionId = Type\string()->coerce($companion['id']);
+        $leadGuest = self::em()->find(Guest::class, Uuid::fromString($lead)) ?? self::fail('no lead');
+        $companionGuest = self::em()->find(Guest::class, Uuid::fromString($companionId)) ?? self::fail('no companion');
+        $leadGuest->setOther(NeedKind::Access, 'Please leave room for my guide dog.');
+        $companionGuest->setOther(NeedKind::Access, 'Seat facing the speeches.');
+        self::em()->flush();
+
+        self::assertSame('Please leave room for my guide dog.', $this->guestNow($lead)['accessRequest']);
+        self::assertSame('Seat facing the speeches.', $this->guestNow($companionId)['accessRequest']);
+        $answer = $this->seat($lead, $table);
+        self::assertSame(200, $this->statusCode());
+        $byId = Dict\pull($answer['seating']['plan']['guests'], static fn (array $guest): mixed => $guest['accessRequest'], static fn (array $guest): string => Type\string()->coerce($guest['id']));
+        self::assertSame('Please leave room for my guide dog.', $byId[$lead]);
+        self::assertSame('Seat facing the speeches.', $byId[$companionId]);
+        $update = Iter\last(self::service(RecordingHub::class)->published) ?? self::fail('nothing published');
+        self::assertStringNotContainsString('accessRequest', $update->getData());
+
+        $leadGuest = self::em()->find(Guest::class, Uuid::fromString($lead)) ?? self::fail('no lead');
+        $companionGuest = self::em()->find(Guest::class, Uuid::fromString($companionId)) ?? self::fail('no companion');
+        $leadGuest->setOther(NeedKind::Access, null);
+        $companionGuest->setOther(NeedKind::Access, 'A seat by the aisle.');
+        self::em()->flush();
+        self::assertArrayNotHasKey('accessRequest', $this->guestNow($lead));
+        self::assertSame('A seat by the aisle.', $this->guestNow($companionId)['accessRequest']);
+    }
+
+    #[Test]
+    public function readingAPlanWithOnlyOneManagementGrantOmitsRequests(): void
+    {
+        $table = $this->addTable();
+        $seated = $this->guest('Ada Obi', reply: 'coming');
+        $waiting = $this->guest('Bola Ade', reply: 'coming');
+        $this->seat($seated, $table);
+        foreach ([$seated, $waiting] as $id) {
+            $guest = self::em()->find(Guest::class, Uuid::fromString($id)) ?? self::fail('no guest');
+            $guest->setOther(NeedKind::Access, 'A seat by the aisle.');
+        }
+        self::em()->flush();
+        $organisation = $this->organisation->getId();
+
+        foreach ([Permission::SeatingManage, Permission::GuestsManage] as $oneGrant) {
+            $directories = new FixtureDirectories(
+                [$organisation->toRfc4122() => Grants::only([Permission::SeatingRead, $oneGrant])],
+                [$this->eventId => $organisation],
+            );
+            $this->client->getKernel()->shutdown();
+            $this->client->getKernel()->boot();
+            self::getContainer()->set(MembershipDirectoryInterface::class, $directories);
+            self::getContainer()->set(EventDirectoryInterface::class, $directories);
+
+            $people = $this->guestsNow();
+            self::assertSame(200, $this->statusCode());
+            self::assertCount(2, $people);
+            foreach ($people as $person) {
+                self::assertArrayNotHasKey('accessRequest', $person);
+            }
+        }
     }
 
     #[Test]
@@ -279,6 +350,49 @@ final class SeatingGuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aGuestSeatedAtATableMovesToItsFirstFreeChairWhenItIsPickedAgain(): void
+    {
+        $table = $this->addTable(seats: 4);
+        $ada = $this->guest('Ada Obi');
+        $this->seat($ada, $table, seat: 1);
+        $this->seat($this->guest('Two'), $table, seat: 2);
+
+        $this->seat($ada, $table);
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([[2, 'Two'], [3, 'Ada Obi']], $this->namesAt($table));
+    }
+
+    #[Test]
+    public function aGuestsOwnFullTableIsRefusedAndTheyKeepTheirChair(): void
+    {
+        $table = $this->addTable(seats: 2);
+        $ada = $this->guest('Ada Obi');
+        $this->seat($ada, $table, seat: 1);
+        $this->seat($this->guest('Two'), $table, seat: 2);
+
+        $this->seat($ada, $table);
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('https://soirely.com/errors/seating_table_full', $this->last()['type'] ?? null);
+        self::assertSame([[1, 'Ada Obi'], [2, 'Two']], $this->namesAt($table));
+    }
+
+    #[Test]
+    public function aGuestPickedOntoTheirOwnSingleSeatStaysWithNoMessage(): void
+    {
+        $single = $this->addSingleSeat();
+        $ada = $this->guest('Ada Obi');
+        $this->as($this->owner, 'POST', $this->plan() . '/guests/seat', ['guestId' => $ada, 'kind' => 'seat', 'placeId' => $single]);
+
+        $answer = $this->as($this->owner, 'POST', $this->plan() . '/guests/seat', ['guestId' => $ada, 'kind' => 'seat', 'placeId' => $single, 'seat' => null]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([], $answer['moves'] ?? null);
+        self::assertSame([[1, 'Ada Obi']], $this->namesAt($single, 'singleSeats'));
+    }
+
+    #[Test]
     public function aShortTableSaysSoAndSeatsJustTheLeadWhenAsked(): void
     {
         $table = $this->addTable(seats: 3);
@@ -301,6 +415,44 @@ final class SeatingGuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aSeatedLeadsUnnamedCompanionsCanBeSeatedTogetherOrOneAtATime(): void
+    {
+        $leadTable = $this->addTable();
+        $room = $this->addTable();
+        $short = $this->addTable(seats: 2);
+        $filler = $this->guest('Bola Ade', reply: 'coming');
+        $this->seat($filler, $short);
+        $ada = $this->guest('Ada Obi', [null, 'Chidi Obi', null], reply: 'coming');
+        $this->seat($ada, $leadTable, justGuest: true);
+        $companions = Vec\filter($this->guestsNow(), static fn (array $guest): bool => $ada === $guest['leadId'] && null === $guest['fullName']);
+        self::assertCount(2, $companions);
+        [$first, $second] = Vec\map($companions, static fn (array $guest): string => Type\string()->coerce($guest['id']));
+
+        $this->seat($first, $short);
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('https://soirely.com/errors/seating_table_short', $this->last()['type'] ?? null);
+        self::assertSame([1, 2], [$this->last()['free'] ?? null, $this->last()['party'] ?? null]);
+        self::assertSame([[1, $filler]], $this->seatedAt($short));
+
+        $together = $this->seat($first, $room);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([$first, $second], Vec\map($together['moves'], static fn (array $move): mixed => $move['guestId']));
+        $this->undo($together['moves']);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([], $this->seatedAt($room));
+
+        $just = $this->seat($first, $short, justGuest: true);
+        self::assertSame(200, $this->statusCode());
+        self::assertCount(1, $just['moves']);
+        self::assertSame([[1, $filler], [2, $first]], $this->seatedAt($short));
+        $last = $this->seat($second, $room);
+        self::assertSame(200, $this->statusCode());
+        self::assertCount(1, $last['moves']);
+        self::assertSame([[1, $second]], $this->seatedAt($room));
+        self::assertSame([[1, $ada]], $this->seatedAt($leadTable));
+    }
+
+    #[Test]
     public function aTakenChairIsRefusedAsTakenAndAnUnusableOneCannotBeChosen(): void
     {
         $table = $this->addTable();
@@ -319,6 +471,54 @@ final class SeatingGuestsTest extends ApiTestCase
         $this->seat($ada, $table, seat: 5);
         self::assertSame(422, $this->statusCode());
         self::assertNull($this->guestNow($ada)['seat']);
+    }
+
+    #[Test]
+    public function aTakenChairSaysWhereAColleagueHasSeatedThePickedGuest(): void
+    {
+        $one = $this->addTable();
+        $two = $this->addTable();
+        $ada = $this->guest('Ada Obi');
+        $bola = $this->guest('Bola Ade');
+        $this->seat($ada, $two, seat: 2);
+        $this->seat($bola, $one, seat: 4);
+
+        $this->seat($ada, $one, seat: 4);
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('https://soirely.com/errors/seating_seat_taken', $this->last()['type'] ?? null);
+        self::assertSame('Someone just took that seat. Ada Obi is now at Table 2.', $this->last()['detail'] ?? null);
+        self::assertSame(['kind' => 'table', 'id' => $two, 'seat' => 2, 'name' => 'Table 2'], $this->last()['nowAt'] ?? null);
+        self::assertSame($bola, $this->last()['takenBy'] ?? null);
+
+        $this->seat($ada, $two, seat: 2);
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('Someone just took that seat. Ada Obi is now at Table 2.', $this->last()['detail'] ?? null);
+        self::assertSame([[2, 'Ada Obi']], $this->namesAt($two));
+
+        $kemi = $this->guest('Kemi Ade');
+        $this->swap($ada, $kemi);
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('Someone just took that seat. Ada Obi is now at Table 2.', $this->last()['detail'] ?? null);
+    }
+
+    #[Test]
+    public function aTakenChairNamesTheRowAColleagueHasSeatedThePickedGuestIn(): void
+    {
+        $table = $this->addTable();
+        $row = $this->addRow();
+        $ada = $this->guest('Ada Obi');
+        $bola = $this->guest('Bola Ade');
+        $this->as($this->owner, 'POST', $this->plan() . '/guests/seat', ['guestId' => $ada, 'kind' => 'row', 'placeId' => $row, 'seat' => 3]);
+        $this->seat($bola, $table, seat: 4);
+
+        $this->seat($ada, $table, seat: 4);
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame(['kind' => 'row', 'id' => $row, 'seat' => 3, 'name' => 'A'], $this->last()['nowAt'] ?? null);
+        self::assertSame('Someone just took that seat. Ada Obi is now at Row A.', $this->last()['detail'] ?? null);
     }
 
     #[Test]

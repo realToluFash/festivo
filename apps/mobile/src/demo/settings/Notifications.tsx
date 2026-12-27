@@ -68,9 +68,10 @@ function NotificationsScreen({
   );
   const [client] = useState(() => sampleClient(state));
   const [start] = useState(() => firstPage(state));
+  const [loaded, setLoaded] = useState(start.grid.status === 'loaded');
 
   return (
-    <SummaryPage title={t('notificationSettings.title')}>
+    <SummaryPage title={t('notificationSettings.title')} showsRefreshing={loaded}>
       <I18nextProvider i18n={proposed}>
         <NotificationsBody
           client={client}
@@ -81,6 +82,7 @@ function NotificationsScreen({
             askLikeTheSystem((answer) => setHere(alertAnswered(answer)));
           }}
           locale={locale}
+          onLoaded={setLoaded}
         />
       </I18nextProvider>
       <DemoOnly title={state === 'pushNotAsked' ? notAskedNote(here) : EVENT_DAY_NOTE}>

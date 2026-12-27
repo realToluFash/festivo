@@ -59,6 +59,7 @@ export function useShiftNotices(
     on,
     finished: opening.finished,
     lastSent: opening.lastSent,
+    now: opening.now,
     balance: opening.balance,
     manage: opening.manage,
     billing: opening.billing,
@@ -105,7 +106,11 @@ export function useShiftNotices(
     </View>
   );
   const boxed =
-    view.only != null || view.next != null || view.shortfall != null || view.leftOut.length > 0;
+    view.only != null ||
+    view.next != null ||
+    view.shortfall != null ||
+    view.ceiling != null ||
+    view.leftOut.length > 0;
 
   const card = (
     <View style={styles.stack}>
@@ -149,8 +154,8 @@ export function useShiftNotices(
           </View>
         )}
         {view.what != null && (
-          <Text size={15} style={styles.secondary}>
-            {view.what}
+          <Text size={15} style={styles.secondary} testID="shift.card.what">
+            {view.what} {view.whatAtEnd}
           </Text>
         )}
         {boxed && (
@@ -171,6 +176,11 @@ export function useShiftNotices(
               </Text>
             )}
             {shortfall}
+            {view.ceiling != null && (
+              <Text size={13} style={styles.secondary} testID="shift.card.ceiling">
+                {view.ceiling}
+              </Text>
+            )}
             {view.leftOut.map((line) => (
               <Text key={line} size={13} style={styles.secondary}>
                 {line}

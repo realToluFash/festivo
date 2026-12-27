@@ -38,6 +38,46 @@ const HEAD = {
   unrated: [{ job: { id: 'bar', name: 'Bar' }, minutes: 645 }],
 };
 
+const STAFF_LINE = {
+  id: 'staff',
+  label: 'Staff',
+  category: 'staffing',
+  basis: 'per_staff_hour',
+  rate: null,
+  amount: null,
+  currency: 'GBP',
+  note: null,
+  notPriced: false,
+  quantity: { count: 102, source: 'staff_hours', reason: null },
+  createdAt: '2026-11-01T09:00:00+00:00',
+  updatedAt: '2026-11-01T09:00:00+00:00',
+  cost: { confirmed: '1502.00', potential: '1502.00' },
+};
+
+function budgetWith(lines: readonly (typeof STAFF_LINE)[]) {
+  const total = lines.length === 0 ? '0.00' : '1502.00';
+
+  return {
+    currency: 'GBP',
+    confirmed: total,
+    potential: total,
+    perHead: {
+      confirmed: { amount: lines.length === 0 ? '0.00' : '15.65', heads: 96 },
+      potential: { amount: lines.length === 0 ? '0.00' : '11.29', heads: 133 },
+    },
+    notPriced: 0,
+    quantities: {
+      per_head: { count: 96, source: 'accepted', reason: null },
+      per_table: { count: 0, source: 'seating_tables', reason: 'no_seating_plan' },
+      per_staff_hour: { count: 102, source: 'staff_hours', reason: null },
+      per_day: { count: 3, source: 'event_days', reason: null },
+      fixed: { count: 1, source: 'fixed', reason: null },
+    },
+    lines,
+    staff: HEAD,
+  };
+}
+
 function job(fields: Record<string, unknown>) {
   return {
     changed: null,
@@ -326,7 +366,7 @@ describe('Budget / Staff rates (sc-101)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save rate' }));
 
     await screen.findByText(/^Not saved\./u);
-    expect(document.activeElement).toBe(screen.getByLabelText('Rate an hour'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Rate an hour')));
   });
 
   it('removes a job’s rate', async () => {
@@ -500,53 +540,22 @@ describe('Budget / Staff rates (sc-101)', () => {
 
   it('puts the same figure on the Budget’s Staff line, which opens Staff rates', async () => {
     signedIn();
-    const staffLine = {
-      id: 'staff',
-      label: 'Staff',
-      category: 'staffing',
-      basis: 'per_staff_hour',
-      rate: null,
-      amount: null,
-      currency: 'GBP',
-      note: null,
-      notPriced: false,
-      quantity: { count: 102, source: 'staff_hours', reason: null },
-      createdAt: '2026-11-01T09:00:00+00:00',
-      updatedAt: '2026-11-01T09:00:00+00:00',
-      cost: { confirmed: '1502.00', potential: '1502.00' },
-    };
-    const quantities = {
-      per_head: { count: 96, source: 'accepted', reason: null },
-      per_table: { count: 0, source: 'seating_tables', reason: 'no_seating_plan' },
-      per_staff_hour: { count: 102, source: 'staff_hours', reason: null },
-      per_day: { count: 3, source: 'event_days', reason: null },
-      fixed: { count: 1, source: 'fixed', reason: null },
-    };
     serve(
-      {
-        'GET /api/events/ev_1/budget': () =>
-          json({
-            currency: 'GBP',
-            confirmed: '1502.00',
-            potential: '1502.00',
-            perHead: {
-              confirmed: { amount: '15.65', heads: 96 },
-              potential: { amount: '11.29', heads: 133 },
-            },
-            notPriced: 0,
-            quantities,
-            lines: [staffLine],
-            staff: HEAD,
-          }),
-      },
+      { 'GET /api/events/ev_1/budget': () => json(budgetWith([STAFF_LINE])) },
       { at: '/app/events/ev_1/budget' },
     );
 
-    const staff = await screen.findByRole('link', { name: 'Staff, Staff rates' });
-    expect(staff.textContent).toContain('£1,502.00');
-    expect(staff.textContent).toContain('91 h 30 min of 102 h 15 min scheduled · from Staff rates');
-    expect(staff.textContent).toContain('Bar’s 10 h 45 min not counted until it has a rate.');
-    expect(staff.getAttribute('href')).toBe('/app/events/ev_1/budget/staff-rates');
+    const name = await screen.findByRole('button', { name: 'Staff' });
+    const row = name.closest('li');
+    expect(row?.textContent).toContain('£1,502.00');
+    expect(row?.textContent).toContain('91 h 30 min of 102 h 15 min scheduled · from Staff rates');
+    expect(row?.textContent).toContain('Bar’s 10 h 45 min not counted until it has a rate.');
+    expect(name.getAttribute('aria-expanded')).toBe('false');
+    expect(
+      within(row as HTMLElement)
+        .getByRole('link', { name: 'Staff rates' })
+        .getAttribute('href'),
+    ).toBe('/app/events/ev_1/budget/staff-rates');
 
     fireEvent.click(screen.getByRole('button', { name: 'Add a cost' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add a cost' });
@@ -558,5 +567,264 @@ describe('Budget / Staff rates (sc-101)', () => {
     expect(
       within(dialog).getByRole('link', { name: 'Open Staff rates' }).getAttribute('href'),
     ).toBe('/app/events/ev_1/budget/staff-rates');
+  });
+
+  it('opens the Staff line by its name, and Remove takes it off with Undo (sc-164881)', async () => {
+    signedIn();
+    let lines = [STAFF_LINE];
+    const sent: string[] = [];
+    serve(
+      {
+        'GET /api/events/ev_1/budget': () => json(budgetWith(lines)),
+        'DELETE /api/events/ev_1/budget/lines/staff': () => {
+          sent.push('remove');
+          lines = [];
+          return new Response(null, { status: 204 });
+        },
+        'DELETE /api/events/ev_1/budget/lines/staff/removal': () => {
+          sent.push('undo');
+          lines = [STAFF_LINE];
+          return json(STAFF_LINE);
+        },
+      },
+      { at: '/app/events/ev_1/budget' },
+    );
+
+    const name = await screen.findByRole('button', { name: 'Staff' });
+    fireEvent.click(name);
+    const opened = await screen.findByRole('group', { name: 'Staff' });
+    expect(
+      within(opened).getByText('Its cost comes from Staff rates, so it takes no rate here.'),
+    ).toBeTruthy();
+    expect(within(opened).queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(within(opened).queryByRole('textbox')).toBeNull();
+    expect(document.activeElement).toBe(within(opened).getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.keyDown(within(opened).getByRole('button', { name: 'Cancel' }), { key: 'Escape' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Staff' })),
+    );
+    expect(screen.queryByRole('group', { name: 'Staff' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Staff' }));
+    fireEvent.click(
+      within(await screen.findByRole('group', { name: 'Staff' })).getByRole('button', {
+        name: 'Remove',
+      }),
+    );
+    expect(
+      await screen.findByText('Staff removed. The settled total fell by £1,502.'),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' })),
+    );
+    expect(screen.queryByRole('button', { name: 'Staff' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Staff' })),
+    );
+    expect(screen.getByRole('button', { name: 'Staff' }).closest('li')?.textContent).toContain(
+      '£1,502.00',
+    );
+    expect(sent).toEqual(['remove', 'undo']);
+  });
+
+  it('offers Undo no more once a staff-time cost was added since the Staff line went (sc-164881)', async () => {
+    signedIn();
+    let lines = [STAFF_LINE];
+    serve(
+      {
+        'GET /api/events/ev_1/budget': () => json(budgetWith(lines)),
+        'DELETE /api/events/ev_1/budget/lines/staff': () => {
+          lines = [];
+          return new Response(null, { status: 204 });
+        },
+        'DELETE /api/events/ev_1/budget/lines/staff/removal': () =>
+          new Response(
+            JSON.stringify({
+              type: 'https://soirely.com/errors/validation_failed',
+              title: 'validation_failed',
+              status: 422,
+              violations: [
+                { propertyPath: 'basis', message: 'The budget already has a staff-time cost.' },
+              ],
+            }),
+            { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+          ),
+      },
+      { at: '/app/events/ev_1/budget' },
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Staff' }));
+    fireEvent.click(
+      within(await screen.findByRole('group', { name: 'Staff' })).getByRole('button', {
+        name: 'Remove',
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    const words = await screen.findByText(
+      'Not put back. The budget already has a staff-time cost.',
+      { selector: '.bt-undo-words' },
+    );
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(words.parentElement));
+  });
+
+  it('offers Per staff hour again in Add a cost once the Staff line is removed (sc-164881)', async () => {
+    signedIn();
+    serve(
+      {
+        'GET /api/events/ev_1/budget': () => json(budgetWith([])),
+      },
+      { at: '/app/events/ev_1/budget' },
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a cost' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a cost' });
+    const staff = within(dialog).getByRole('radio', { name: /^Per staff hour/u });
+    expect((staff as HTMLInputElement).disabled).toBe(false);
+    expect(within(dialog).queryByText('The budget already has a staff-time cost.')).toBeNull();
+  });
+});
+
+describe('Staff rates once the event’s staffing is erased (sc-206777)', () => {
+  const ERASED = {
+    erased: true,
+    keptMinutes: 420,
+    headline: null,
+    jobs: [],
+    own: [],
+    candidates: [],
+  };
+
+  it('keeps the hours worked in all and shows no pay, nor a rate to set', async () => {
+    signedIn();
+    serve({ 'GET /api/events/ev_1/budget/staff-rates': () => json(rates(ERASED)) });
+
+    expect(await screen.findByRole('heading', { name: 'Staff pay was erased' })).toBeTruthy();
+    expect(screen.getByText('7 h worked in all')).toBeTruthy();
+    expect(main().textContent).not.toContain('£');
+    expect(screen.queryByRole('heading', { name: 'No jobs on this event yet' })).toBeNull();
+    expect(within(main()).queryByRole('button', { name: /rate/iu })).toBeNull();
+  });
+
+  it('says why there is no total when it could show who worked', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget/staff-rates': () =>
+        json(rates({ ...ERASED, keptMinutes: null })),
+    });
+
+    expect(
+      await screen.findByText('The hours are not shown, because they could show who worked.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/worked in all/u)).toBeNull();
+  });
+
+  const REFUSED = 'Not saved. This event’s staff details were erased.';
+
+  function stale(): { line: string }[] {
+    signedIn();
+    let gone = false;
+    const refuse = () => {
+      gone = true;
+
+      return problem(409, 'staffing_erased');
+    };
+    const at = '/api/events/ev_1/budget/staff-rates';
+
+    return serve({
+      [`GET ${at}`]: () => json(rates(gone ? ERASED : {})),
+      [`PUT ${at}/jobs/waiter`]: refuse,
+      [`DELETE ${at}/jobs/waiter`]: refuse,
+      [`PUT ${at}/people/kunle`]: refuse,
+      [`DELETE ${at}/people/kunle`]: refuse,
+      [`PUT ${at}/people/amina`]: refuse,
+    });
+  }
+
+  async function refusedIn(key: string | null): Promise<HTMLElement> {
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(REFUSED);
+    expect(document.activeElement).toBe(alert);
+    const form = alert.closest<HTMLElement>('.srt-editor') as HTMLElement;
+    if (key != null) expect(form.closest(`[data-srt="${key}"]`)).not.toBeNull();
+    expect(form.querySelectorAll('input, select')).toHaveLength(0);
+    expect(form.textContent).not.toMatch(/£|Kunle|Amina|Julien/u);
+    const live = [...document.querySelectorAll('main .ev-columns button, main .srt-strip button')];
+    expect(live.map((one) => one.textContent)).toEqual(['Close']);
+
+    return form;
+  }
+
+  it.each(['Save rate', 'Remove the rate'])(
+    'refuses %s from a stale page, then shows the pay erased (sc-210538)',
+    async (action) => {
+      const sent = stale();
+      fireEvent.click(await screen.findByRole('button', { name: /^Waiter,/u }));
+      fireEvent.change(screen.getByLabelText('Rate an hour'), { target: { value: '15' } });
+      fireEvent.click(screen.getByRole('button', { name: action }));
+
+      const form = await refusedIn('job:waiter');
+      expect(form.textContent).toContain('Waiter');
+      fireEvent.click(within(form).getByRole('button', { name: 'Close' }));
+
+      const heading = await screen.findByRole('heading', { name: 'Staff pay was erased' });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(main().textContent).not.toMatch(/£|Kunle/u);
+      expect(sent.filter((one) => /^(PUT|DELETE)/u.test(one.line))).toHaveLength(1);
+    },
+  );
+
+  it.each(['Save rate', /^Use the Waiter rate|Waiter.*rate/u])(
+    'names nobody once a person’s own rate is refused: %s (sc-210538)',
+    async (action) => {
+      stale();
+      fireEvent.click(await screen.findByRole('button', { name: /^Kunle Ajayi/u }));
+      const editor = screen.getByRole('group', { name: 'Kunle Ajayi' });
+      fireEvent.click(within(editor).getByRole('button', { name: action }));
+
+      await refusedIn('own:kunle');
+    },
+  );
+
+  it('refuses a rate added for a person (sc-210538)', async () => {
+    stale();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add one' }));
+    fireEvent.change(screen.getByLabelText('Who'), { target: { value: 'amina' } });
+    fireEvent.change(screen.getByLabelText('Rate an hour'), { target: { value: '17' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add rate' }));
+
+    await refusedIn(null);
+  });
+
+  it('offers to read the page again when Close cannot (sc-210538)', async () => {
+    signedIn();
+    let reads = 0;
+    serve({
+      'GET /api/events/ev_1/budget/staff-rates': () => {
+        reads += 1;
+
+        return reads === 1
+          ? json(rates())
+          : reads === 2
+            ? problem(503, 'unavailable')
+            : json(rates(ERASED));
+      },
+      'PUT /api/events/ev_1/budget/staff-rates/jobs/waiter': () => problem(409, 'staffing_erased'),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /^Waiter,/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save rate' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
+    );
+    expect(main().textContent).not.toMatch(/£|Kunle/u);
+    fireEvent.click(again);
+    expect(await screen.findByRole('heading', { name: 'Staff pay was erased' })).toBeTruthy();
   });
 });

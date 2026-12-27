@@ -2,27 +2,41 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AUTO_STATES,
+  AUTO_VIEW_ONLY,
   AW,
   type AutoState,
+  type Guest,
   type Plan,
   beforeSms,
+  cardAbout,
+  creditsWords,
   confirmOff,
   confirmWords,
   draftLine,
   entryLine,
+  invitedGuest,
+  invitedPlan,
   keepOn,
   nextLine,
   paidCredits,
   planned,
   press,
   pressPaid,
+  pressWhatsApp,
   publish,
+  reminderSms,
+  remindersCheck,
+  remindersCredits,
+  remindersLine,
+  remindersTick,
+  remindersWhatsAppCredits,
   rowOf,
+  whatsAppCheck,
   seed,
   unavailable,
   waiting,
 } from './automaticMessages.ts';
-import { smsParts } from './inviteSms.ts';
+import { asSent, smsParts } from './inviteSms.ts';
 
 const live = seed('live');
 
@@ -48,14 +62,14 @@ describe('Automatic messages (sc-3974)', () => {
 
   it('shows the next date with who it would reach as things stand', () => {
     expect(rowOf(live, 'reminders').next).toBe(
-      'Next on Friday, Dec 4, to 63 guests as things stand.',
+      'Next on Friday 4 Dec, to 63 guests as things stand.',
     );
-    expect(rowOf(live, 'before').next).toBe('Next on Friday, Dec 18, to 9 guests as things stand.');
+    expect(rowOf(live, 'before').next).toBe('Next on Friday 18 Dec, to 9 guests as things stand.');
     expect(rowOf(seed('nextOne'), 'reminders').next).toBe(
-      'Next on Friday, Dec 4, to 1 guest as things stand.',
+      'Next on Friday 4 Dec, to 1 guest as things stand.',
     );
     expect(rowOf(seed('nextNone'), 'reminders').next).toBe(
-      'Next on Friday, Dec 4, to nobody as things stand.',
+      'Next on Friday 4 Dec, to nobody as things stand.',
     );
   });
 
@@ -63,7 +77,7 @@ describe('Automatic messages (sc-3974)', () => {
     const late = publish(seed('publishLate'));
     expect(planned(late.plan).some((p) => p.day === '2026-12-04')).toBe(false);
     expect(rowOf(late, 'reminders').next).toBe(
-      'Next on Tuesday, Dec 8, to 3 guests as things stand.',
+      'Next on Tuesday 8 Dec, to 3 guests as things stand.',
     );
   });
 
@@ -101,7 +115,7 @@ describe('Automatic messages (sc-3974)', () => {
       expect(rowOf({ ...live, plan }, 'reminders').unavailable).toBeNull();
     }
     expect(rowOf(seed('noReplyBy'), 'reminders').next).toBe(
-      'Next on Saturday, Dec 5, to 3 guests as things stand.',
+      'Next on Saturday 5 Dec, to 3 guests as things stand.',
     );
   });
 
@@ -111,7 +125,7 @@ describe('Automatic messages (sc-3974)', () => {
     ]);
     const row = rowOf({ ...live, plan }, 'reminders');
     expect(row.unavailable).toBeNull();
-    expect(row.next).toBe('Next on Saturday, Dec 5, to nobody as things stand.');
+    expect(row.next).toBe('Next on Saturday 5 Dec, to nobody as things stand.');
   });
 
   it('is unavailable only once the 14-days date has passed with neither date set', () => {
@@ -167,7 +181,7 @@ describe('Automatic messages (sc-3974)', () => {
     const back = press(off, 'reminders');
     expect(back.confirm).toBeNull();
     expect(rowOf(back, 'reminders').next).toBe(
-      'Next on Friday, Dec 4, to 63 guests as things stand.',
+      'Next on Friday 4 Dec, to 63 guests as things stand.',
     );
   });
 
@@ -210,10 +224,10 @@ describe('The Automatic messages row in Messages (sc-3974, #107681)', () => {
 describe('Before you come (sc-4329)', () => {
   it('counts only the Coming guests it can reach: by email while its SMS and WhatsApp are off', () => {
     expect(rowOf(seed('bycEmailOnly'), 'before').next).toBe(
-      'Next on Friday, Dec 18, to 9 guests as things stand.',
+      'Next on Friday 18 Dec, to 9 guests as things stand.',
     );
     expect(rowOf(seed('bycPaidOn'), 'before').next).toBe(
-      'Next on Friday, Dec 18, to 12 guests as things stand.',
+      'Next on Friday 18 Dec, to 12 guests as things stand.',
     );
     expect(confirmWords(press(seed('bycPaidOn'), 'before'))?.body).toBe(
       '12 guests who are coming will not get it.',
@@ -224,7 +238,7 @@ describe('Before you come (sc-4329)', () => {
     expect(rowOf(seed('live'), 'before').paid?.on).toBe(false);
     expect(rowOf(seed('draft'), 'before').paid).toBeNull();
     expect(rowOf(confirmOff(press(seed('live'), 'before')), 'before').paid).toBeNull();
-    expect(rowOf(seed('live'), 'reminders').paid).toBeNull();
+    expect(rowOf(seed('oneOff'), 'reminders').paid).toBeNull();
   });
 
   it('shows the figure whether the switch is on or off: off, what turning it on would add', () => {
@@ -234,7 +248,7 @@ describe('Before you come (sc-4329)', () => {
     expect(rowOf(seed('alreadyGone'), 'before').paid?.credits).toBe('About 34 credits');
     expect(rowOf(seed('alreadyGonePaid'), 'before').paid?.credits).toBeNull();
     expect(rowOf(seed('alreadyGonePaid'), 'before').gone).toBe(
-      'Sent on Friday, Dec 18, to 13 guests.',
+      'Sent on Friday 18 Dec, to 13 guests.',
     );
     const started = seed('alreadyGone');
     expect(
@@ -270,15 +284,315 @@ describe('Before you come (sc-4329)', () => {
     const gone = rowOf(seed('alreadyGone'), 'before');
     expect(gone.shownOn).toBe(true);
     expect(gone.next).toBeNull();
-    expect(gone.gone).toBe('Sent on Friday, Dec 18, to 10 guests.');
+    expect(gone.gone).toBe('Sent on Friday 18 Dec, to 10 guests.');
   });
 
   it('turns off at once when nobody it can reach is waiting', () => {
     const nobody = seed('beforeNobody');
-    expect(rowOf(nobody, 'before').next).toBe('Next on Friday, Dec 18, to nobody as things stand.');
+    expect(rowOf(nobody, 'before').next).toBe('Next on Friday 18 Dec, to nobody as things stand.');
     const off = press(nobody, 'before');
     expect(off.confirm).toBeNull();
     expect(off.on.before).toBe(false);
     expect(press(seed('alreadyGone'), 'before').confirm).toBeNull();
+  });
+
+  it('counts a Try SMS instead text still waiting after its send, and cancels it on Turn off (sc-172092)', () => {
+    const asked = press(seed('alreadyGoneRecovery'), 'before');
+    expect(asked.confirm).toBe('before');
+    expect(confirmWords(asked)?.body).toBe(AW.beforeBody_one);
+    const off = confirmOff(asked);
+    expect(off.on.before).toBe(false);
+    expect(off.recovering).toBe(0);
+    expect(press(off, 'before').on.before).toBe(true);
+  });
+});
+
+describe('Reminders to answer’s own figure (sc-5937)', () => {
+  it('counts every text still to go to everyone who owes one now: Kemi’s two 2-part texts to Nigeria and Ana’s two texts to the US, and nothing for Oliver and Femi, invited by WhatsApp and reminded by email', () => {
+    const text = asSent(reminderSms(['reply'], 'Kemi', cardAbout(live.plan)));
+
+    expect(text.text).toBe(
+      "Adaeze and Tobi: Kemi, can you come to Adaeze and Tobi's wedding on December 19, 2026? Please reply by December 11, 2026 at [their own link]",
+    );
+    expect(text.parts).toBe(2);
+    expect(remindersCredits(live.plan, cardAbout(live.plan))).toBe(2 * 124 + 2 * 4);
+    expect(rowOf(live, 'reminders').paid?.credits).toBe('About 256 credits');
+  });
+
+  it('shows no figure switched off, with nothing paid to send, or while it cannot go', () => {
+    expect(rowOf(seed('oneOff'), 'reminders').paid?.credits ?? null).toBeNull();
+    expect(rowOf(seed('nextOne'), 'reminders').paid?.credits).toBeNull();
+    expect(rowOf(seed('draft'), 'reminders').paid?.credits ?? null).toBeNull();
+    expect(rowOf(seed('unavailable'), 'reminders').paid?.credits ?? null).toBeNull();
+  });
+
+  it('keeps Before you come’s figure beside its own switch', () => {
+    expect(rowOf(live, 'before').paid?.credits).toBe('About 56 credits');
+  });
+
+  it('changes as a guest answers, and has no figure with no reply-by when only Femi, reminded by email, is left to ask', () => {
+    const [kemi, ...rest] = live.plan.guests;
+    if (kemi == null) throw new Error('no Kemi');
+    const coming = withGuests(live.plan, [{ ...kemi, answer: 'coming' }, ...rest]);
+
+    expect(remindersCredits(coming, cardAbout(coming))).toBe(256 - 2 * 124);
+    expect(rowOf(seed('noReplyBy'), 'reminders').paid?.credits).toBeNull();
+  });
+
+  it('counts an invitee texted in a country with no WhatsApp rate, at its SMS rate', () => {
+    const clock = new Date(`${live.plan.today}T09:00:00Z`);
+    const one = (country: string, by: 'sms' | 'whatsApp') => {
+      const plan = invitedPlan(
+        clock,
+        live.plan.eventDay,
+        live.plan.replyBy,
+        invitedGuest(0, 'Lupe', country, by),
+      );
+
+      return remindersCredits(plan, cardAbout(plan));
+    };
+
+    expect(one('US', 'sms')).toBeGreaterThan(0);
+    expect(one('MX', 'sms')).toBe((one('US', 'sms') / 2) * 29);
+    expect(invitedGuest(0, 'Lupe', 'MX', 'whatsApp')).toEqual([]);
+  });
+
+  it('counts a text sent once once: under Before you come while it and its texts are on, under Reminders to answer otherwise', () => {
+    const plan: Plan = {
+      ...live.plan,
+      replyBy: live.plan.eventDay,
+      guests: [
+        {
+          id: 1,
+          answer: 'coming',
+          namesOwed: true,
+          mealsOwed: false,
+          greeting: 'Kemi',
+          phone: { country: 'US', by: 'sms' },
+        },
+      ],
+    };
+    const one = asSent(reminderSms(['names'], 'Kemi', cardAbout(plan))).parts * 2;
+
+    expect(remindersCredits(plan, cardAbout(plan), false)).toBe(2 * one);
+    expect(remindersCredits(plan, cardAbout(plan), true)).toBe(one);
+
+    const paidOnly: AutoState = { ...live, plan, paid: true, remindersSms: true };
+    expect(rowOf(paidOnly, 'reminders').paid?.credits).toBe(`About ${one} credits`);
+    expect(
+      rowOf({ ...paidOnly, on: { ...live.on, before: false } }, 'reminders').paid?.credits,
+    ).toBe(`About ${2 * one} credits`);
+
+    expect(rowOf({ ...paidOnly, paid: false }, 'before').paid?.credits).toBeNull();
+
+    const tayo: Guest = {
+      id: 2,
+      answer: 'coming',
+      namesOwed: false,
+      mealsOwed: false,
+      greeting: 'Tayo',
+      phone: { country: 'GB', by: 'whatsApp' },
+    };
+    const two: Plan = { ...plan, guests: [...plan.guests, tayo] };
+    const offTotal = remindersCredits(two, cardAbout(two), false);
+    const onTotal = remindersCredits(two, cardAbout(two), true) + paidCredits(two, true);
+    expect(onTotal - offTotal).toBeGreaterThan(0);
+    expect(onTotal - offTotal).toBeLessThan(paidCredits(two, true));
+    expect(rowOf({ ...paidOnly, plan: two, paid: false }, 'before').paid?.credits).toBe(
+      creditsWords(onTotal - offTotal),
+    );
+
+    const remindersOff: AutoState = {
+      ...paidOnly,
+      paid: false,
+      on: { reminders: false, before: true },
+    };
+    expect(rowOf(remindersOff, 'before').paid?.credits).toBe(creditsWords(paidCredits(plan, true)));
+  });
+
+  it('words the invitation’s line in the plural family, and leaves it out at 0 or with the message off', () => {
+    expect(remindersLine(1)).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 1 credit if nobody answers.',
+    );
+    expect(remindersLine(292)).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 292 credits if nobody answers.',
+    );
+    expect(remindersLine(0)).toBeNull();
+    expect(remindersLine(292, false)).toBeNull();
+  });
+});
+
+describe('Reminders to answer by SMS only when the host ticks it (sc-163997)', () => {
+  it('words the checkbox in its two plural families, leaving the second sentence out at 0', () => {
+    expect(remindersTick(1, 1, true, false)).toEqual({
+      label: 'Also send Reminders to answer by SMS',
+      cost: 'Up to about 1 credit if nobody answers.',
+      missed: 'Without SMS, 1 guest with no email address will miss these reminders.',
+    });
+    expect(remindersTick(292, 3, true, false)).toEqual({
+      label: 'Also send Reminders to answer by SMS',
+      cost: 'Up to about 292 credits if nobody answers.',
+      missed: 'Without SMS, 3 guests with no email address will miss these reminders.',
+    });
+    expect(remindersTick(292, 0, true, false)?.missed).toBeNull();
+  });
+
+  it('shows no checkbox at 0, with Reminders to answer off, or while the setting is on', () => {
+    expect(remindersTick(0, 2, true, false)).toBeNull();
+    expect(remindersTick(292, 2, false, false)).toBeNull();
+    expect(remindersTick(292, 2, true, true)).toBeNull();
+  });
+
+  it('shows sc-5937’s line only while the setting is on, and the checkbox only while it is off', () => {
+    expect(remindersCheck(292, 0, true, false).line).toBeNull();
+    expect(remindersCheck(292, 0, true, false).tick).not.toBeNull();
+    expect(remindersCheck(292, 0, true, true)).toEqual({ line: remindersLine(292), tick: null });
+  });
+
+  it('gives Reminders to answer a second switch, Also by SMS, off by default, with the figure beside it', () => {
+    const off = rowOf(seed('live'), 'reminders').paid;
+    const on = rowOf(seed('remindersSmsOn'), 'reminders').paid;
+
+    expect(off).toEqual({
+      name: 'Also by SMS',
+      on: false,
+      live: true,
+      credits: 'About 256 credits',
+    });
+    expect(on).toEqual({ name: 'Also by SMS', on: true, live: true, credits: 'About 256 credits' });
+    expect(rowOf(seed('remindersSmsNone'), 'reminders').paid).toEqual({
+      name: 'Also by SMS',
+      on: true,
+      live: true,
+      credits: null,
+    });
+    expect(rowOf(seed('draft'), 'reminders').paid).toBeNull();
+  });
+
+  it('turns Also by SMS on and off with no confirm, saying only which', () => {
+    const on = pressPaid(seed('live'), 'reminders');
+
+    expect(on.remindersSms).toBe(true);
+    expect(on.paid).toBe(false);
+    expect(on.said).toBe('Also by SMS is on.');
+    expect(pressPaid(on, 'reminders').said).toBe('Also by SMS is off.');
+  });
+});
+
+describe('Reminders to answer by WhatsApp (sc-181859)', () => {
+  it('adds a third switch, Also by WhatsApp, off by default, its figure one Utility message a guest a day', () => {
+    expect(rowOf(seed('live'), 'reminders').whatsApp).toEqual({
+      name: 'Also by WhatsApp',
+      on: false,
+      live: true,
+      credits: 'About 12 credits',
+    });
+    expect(rowOf(seed('remindersWhatsAppOn'), 'reminders').whatsApp?.on).toBe(true);
+    expect(rowOf(seed('remindersWhatsAppOn'), 'reminders').whatsApp?.credits).toBe(
+      'About 12 credits',
+    );
+  });
+
+  it('keeps each channel’s figure to its own guests: SMS’s 256 is unchanged by WhatsApp', () => {
+    const both = rowOf(seed('remindersPaidBoth'), 'reminders');
+
+    expect(both.paid?.credits).toBe('About 256 credits');
+    expect(both.whatsApp?.credits).toBe('About 12 credits');
+    expect(remindersWhatsAppCredits(seed('live').plan)).toBe(12);
+  });
+
+  it('shows the switch with no figure at a calculated 0', () => {
+    expect(rowOf(seed('remindersWhatsAppNone'), 'reminders').whatsApp).toEqual({
+      name: 'Also by WhatsApp',
+      on: false,
+      live: true,
+      credits: null,
+    });
+  });
+
+  it('cannot be turned on while its figure loads or cannot be worked out, and can always be turned off', () => {
+    const loading = seed('remindersWhatsAppLoading');
+    const off = seed('remindersWhatsAppUnavailable');
+    const on = seed('remindersWhatsAppUnavailableOn');
+
+    expect(rowOf(loading, 'reminders').whatsApp).toMatchObject({
+      live: false,
+      credits: null,
+      note: 'Working out the cost…',
+    });
+    expect(pressWhatsApp(loading)).toBe(loading);
+    expect(pressWhatsApp(off)).toBe(off);
+    expect(rowOf(on, 'reminders').whatsApp).toMatchObject({
+      live: true,
+      note: 'Credit estimate unavailable.',
+    });
+    expect(pressWhatsApp(on).remindersWhatsApp).toBe(false);
+  });
+
+  it('turns on and off with no confirm, leaving SMS and Before you come as they were', () => {
+    const on = pressWhatsApp(seed('live'));
+
+    expect(on.remindersWhatsApp).toBe(true);
+    expect(on.remindersSms).toBe(false);
+    expect(on.paid).toBe(false);
+    expect(on.said).toBe('Also by WhatsApp is on.');
+    expect(pressWhatsApp(on).said).toBe('Also by WhatsApp is off.');
+  });
+
+  it('shows the Spanish estimate states and dated notice on their own boards, read-only too', () => {
+    expect(rowOf(seed('remindersWhatsAppLoadingEs'), 'reminders').whatsApp).toEqual({
+      name: 'También por WhatsApp',
+      on: false,
+      live: false,
+      credits: null,
+      words: { on: 'Activado', off: 'Desactivado' },
+      note: 'Calculando el coste…',
+    });
+    expect(rowOf(seed('remindersWhatsAppUnavailableEs'), 'reminders').whatsApp?.note).toBe(
+      'Estimación de créditos no disponible.',
+    );
+    for (const name of ['remindersFollowUpEs', 'remindersFollowUpViewOnlyEs'] as const) {
+      expect(rowOf(seed(name), 'reminders').savedAsk).toBe(
+        'El recordatorio que pidió 1 invitado sigue previsto para el sábado, 5 de diciembre.',
+      );
+      expect(rowOf(seed(name), 'reminders').whatsApp?.credits).toBe('Aproximadamente 2 créditos');
+    }
+    expect(pressWhatsApp(seed('remindersFollowUpEs')).said).toBe('También por WhatsApp is off.');
+    expect(AUTO_VIEW_ONLY).toContain('remindersFollowUpViewOnlyEs');
+    expect(AUTO_VIEW_ONLY).not.toContain('remindersFollowUpEs');
+  });
+
+  it('stays with Reminders to answer off while a saved ask is due, counting that ask alone', () => {
+    const row = rowOf(seed('remindersFollowUp'), 'reminders');
+
+    expect(row.shownOn).toBe(false);
+    expect(row.paid).toBeNull();
+    expect(row.whatsApp).toEqual({
+      name: 'Also by WhatsApp',
+      on: true,
+      live: true,
+      credits: 'About 2 credits',
+    });
+    expect(row.savedAsk).toBe(
+      'The reminder requested by 1 guest is still scheduled for Saturday 5 Dec.',
+    );
+    expect(rowOf(seed('oneOff'), 'reminders').whatsApp).toBeNull();
+  });
+
+  it('shows the checkbox while off, the line while on, and neither at 0, with reminders off or without messages.manage', () => {
+    expect(whatsAppCheck(12, 1, true, false).tick).toEqual({
+      label: 'Also send Reminders to answer by WhatsApp',
+      cost: 'Up to about 12 credits for WhatsApp reminders.',
+      missed: 'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
+    });
+    expect(whatsAppCheck(12, 0, true, false).tick?.missed).toBeNull();
+    expect(whatsAppCheck(12, 0, true, true)).toEqual({
+      line: 'Up to about 12 credits for WhatsApp reminders.',
+      tick: null,
+    });
+    const none = { line: null, tick: null };
+    expect(whatsAppCheck(0, 1, true, false)).toEqual(none);
+    expect(whatsAppCheck(12, 1, false, false)).toEqual(none);
+    expect(whatsAppCheck(12, 1, true, false, false)).toEqual(none);
   });
 });

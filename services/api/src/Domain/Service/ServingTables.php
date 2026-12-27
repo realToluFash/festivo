@@ -44,30 +44,25 @@ final readonly class ServingTables
             return [];
         }
 
-        $at = Dict\group_by($this->seatAssignmentRepository->findInPlan($plan), static fn (SeatAssignment $one): string => $one->getPlaceId()->toRfc4122());
-        $inSeatOrder = static fn (string $placeId): array => Vec\map(
-            Vec\sort_by($at[$placeId] ?? [], static fn (SeatAssignment $one): int => $one->getSeat()),
-            static fn (SeatAssignment $one): array => ['guest' => $one->getGuest(), 'seat' => (string) $one->getSeat()],
+        return self::places(
+            $this->seatingTableRepository->findInPlan($plan),
+            $this->seatingRowRepository->findInPlan($plan),
+            $this->seatingSeatRepository->findInPlan($plan),
+            Dict\group_by($this->seatAssignmentRepository->findInPlan($plan), static fn (SeatAssignment $one): string => $one->getPlaceId()->toRfc4122()),
         );
+    }
 
-        $tables = Vec\map($this->seatingTableRepository->findInPlan($plan), static fn (SeatingTable $table): ServingTable => new ServingTable(
-            'table:' . $table->getId()->toRfc4122(),
-            'table',
-            $table->getName(),
-            [],
-            $table->getSection(),
-            $inSeatOrder($table->getId()->toRfc4122()),
-        ));
-        $rows = Vec\map($this->seatingRowRepository->findInPlan($plan), static fn (SeatingRow $row): ServingTable => new ServingTable(
-            'row:' . $row->getId()->toRfc4122(),
-            'row',
-            $row->getLabel(),
-            [],
-            $row->getSection(),
-            $inSeatOrder($row->getId()->toRfc4122()),
-        ));
+    /** @return list<ServingTable> the places in a section, in of()'s order and with no guests: all a section's queue is made of */
+    public function inSections(Event $event): array
+    {
+        $plan = $this->seatingPlanRepository->findOneForEvent($event);
 
-        return [...$tables, ...$rows, ...self::blocks($this->seatingSeatRepository->findInPlan($plan), $at)];
+        return null === $plan ? [] : self::places(
+            $this->seatingTableRepository->findInSections($plan),
+            $this->seatingRowRepository->findInSections($plan),
+            $this->seatingSeatRepository->findInSections($plan),
+            [],
+        );
     }
 
     public function find(Event $event, string $key): ?ServingTable
@@ -112,5 +107,40 @@ final readonly class ServingTables
         }
 
         return $blocks;
+    }
+
+    /**
+     * @param list<SeatingTable>                  $tables
+     * @param list<SeatingRow>                    $rows
+     * @param list<SeatingSeat>                   $seats
+     * @param array<string, list<SeatAssignment>> $at     by place id
+     *
+     * @return list<ServingTable> tables, then rows, then blocks
+     */
+    private static function places(array $tables, array $rows, array $seats, array $at): array
+    {
+        $inSeatOrder = static fn (string $placeId): array => Vec\map(
+            Vec\sort_by($at[$placeId] ?? [], static fn (SeatAssignment $one): int => $one->getSeat()),
+            static fn (SeatAssignment $one): array => ['guest' => $one->getGuest(), 'seat' => (string) $one->getSeat()],
+        );
+
+        $ofTables = Vec\map($tables, static fn (SeatingTable $table): ServingTable => new ServingTable(
+            'table:' . $table->getId()->toRfc4122(),
+            'table',
+            $table->getName(),
+            [],
+            $table->getSection(),
+            $inSeatOrder($table->getId()->toRfc4122()),
+        ));
+        $ofRows = Vec\map($rows, static fn (SeatingRow $row): ServingTable => new ServingTable(
+            'row:' . $row->getId()->toRfc4122(),
+            'row',
+            $row->getLabel(),
+            [],
+            $row->getSection(),
+            $inSeatOrder($row->getId()->toRfc4122()),
+        ));
+
+        return [...$ofTables, ...$ofRows, ...self::blocks($seats, $at)];
     }
 }

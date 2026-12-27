@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import {
+  alreadyMember,
   approvalRoles,
   CLAIM_RECORD,
   DEADLINES,
@@ -8,8 +9,11 @@ import {
   filled,
   firstName,
   grantable,
+  holdsRole,
   inviteNote,
   inviteProblem,
+  inviteProblemOnChange,
+  inviteProblemOnLeave,
   KEEPS_WORKING,
   type MembersDialog,
   ORGANISATION,
@@ -46,12 +50,14 @@ const CHECK_MS = 1200;
 /** Who to invite and as what; Send invitation checks the address before it sends, and Owner asks for the proof. */
 export function InviteDialog({
   viewer,
+  people,
   proved,
   start,
   onClose,
   onInvited,
 }: {
   viewer: Viewer;
+  people: readonly Person[];
   proved: boolean;
   start: Extract<MembersDialog, { kind: 'invite' }>;
   onClose: () => void;
@@ -60,30 +66,54 @@ export function InviteDialog({
   const [email, setEmail] = useState(start.email);
   const [role, setRole] = useState(start.role);
   const [problem, setProblem] = useState(start.problem);
+  const [refused, setRefused] = useState(start.refused ?? null);
+  const [sending, setSending] = useState(false);
+  const answer = useRef<number | undefined>(undefined);
   const [proving, setProving, password, code, proofOk] = useProof(null);
   const [asking, setAsking] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const owner = role === 'Owner' && !proved;
   const changed = email !== start.email || role !== start.role;
 
+  useEffect(() => () => window.clearTimeout(answer.current), []);
+
   return (
     <>
       <Dialog
         title="Invite somebody"
         verb="Send invitation"
+        busy={sending ? 'Sending…' : undefined}
         first={field}
         onDismiss={() => (changed ? setAsking(true) : onClose())}
         onConfirm={() => {
+          if (sending) return;
           const wrong = inviteProblem(email);
           setProblem(wrong);
+          setRefused(null);
           if (wrong != null) return field.current?.focus();
           if (!proofOk()) return;
+          if (!holdsRole(people, email)) {
+            onInvited(email, role, owner);
+            onClose();
+            return;
+          }
 
-          onInvited(email, role, owner);
-          onClose();
+          const atSend = document.activeElement;
+          setSending(true);
+          answer.current = window.setTimeout(() => {
+            setSending(false);
+            setRefused(alreadyMember(email.trim()));
+            const now = document.activeElement;
+            if (now === atSend || now === document.body) field.current?.focus();
+          }, CHECK_MS);
         }}
       >
-        <div className="desk-group-in">
+        <div
+          className="desk-group-in"
+          onBlur={(event) => {
+            if (event.target === field.current) setProblem(inviteProblemOnLeave(email, problem));
+          }}
+        >
           <Head title="Who to invite" level={3} />
           <Field
             label="Email"
@@ -91,10 +121,11 @@ export function InviteDialog({
             inputMode="email"
             autoComplete="email"
             inputRef={field}
-            error={problem}
+            error={problem ?? refused}
             onChange={(value) => {
               setEmail(value);
-              setProblem(null);
+              setProblem(inviteProblemOnChange(value, problem));
+              setRefused(null);
             }}
           />
         </div>

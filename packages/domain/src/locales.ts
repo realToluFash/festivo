@@ -76,6 +76,14 @@ export function numberFormat(
   return new Intl.NumberFormat(pluralLocale(narrowLocale(locale)), options);
 }
 
+/** A quantity with its unit's words, which are copy: English writes them as Britain does, «4 secs» and never «4 sec». */
+export function unitFormat(
+  locale: string | null | undefined,
+  options: Intl.NumberFormatOptions & { unit: string },
+): Intl.NumberFormat {
+  return new Intl.NumberFormat(copyLocale(locale), { ...options, style: 'unit' });
+}
+
 /** The tag a sentence of copy is written in, from the shown language and never the device region: English copy is British (docs/i18n/en.md). */
 export function copyLocale(locale: string | null | undefined): string {
   const shown = narrowLocale(locale);

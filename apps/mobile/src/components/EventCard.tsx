@@ -272,7 +272,8 @@ function CardFoot({
       {takes(step.action) && (
         <StepButton
           ref={stepRef}
-          label={sending ?? step.label}
+          label={step.label}
+          busyLabel={sending}
           busy={sending != null}
           onPress={() => onStep(step)}
           testID={`${testID}.step`}

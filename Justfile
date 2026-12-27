@@ -33,6 +33,9 @@ setup:
 # The notification worker answers once the database is migrated.
 up:
     node scripts/migrate-storage-key.mjs
+    node scripts/php-packages.mjs
+    node scripts/seed-storage-volume.mjs
+    node scripts/shared-services.mjs up
     {{COMPOSE}} up -d --remove-orphans
     services="$(node scripts/stack-services.mjs)" && {{COMPOSE}} up -d --wait --no-recreate $services
 
@@ -40,9 +43,12 @@ up:
 down:
     {{COMPOSE}} down
 
-# Stop everything and delete the volumes. The databases do not survive.
+# Stop everything and delete the volumes. The databases do not survive. On a
+# stack using the shared server, its databases there are emptied instead, and
+# its old Postgres volume stays until sc-46141's watch closes.
 down-hard:
-    {{COMPOSE}} down -v
+    {{COMPOSE}} down
+    node scripts/shared-services.mjs down-hard
 
 ps:
     {{COMPOSE}} ps
@@ -55,7 +61,7 @@ logs service="api":
 #
 # Rebuild the API image and restart it.
 rebuild-api:
-    {{COMPOSE}} build api notification-worker service-heartbeat
+    {{COMPOSE}} build api
     {{COMPOSE}} up -d api notification-worker service-heartbeat
 
 # A shell in the API container.
@@ -72,13 +78,15 @@ keypair:
 
 # A psql prompt on the development database.
 psql:
-    {{COMPOSE}} exec postgres psql -U soirely -d soirely
+    node scripts/shared-services.mjs psql
 
 # ── Databases ────────────────────────────────────────────────────────────────
 
 # Bring the development database up to the current migrations.
 migrate-database-dev:
     {{CONSOLE}} doctrine:migrations:migrate --no-interaction --allow-no-migration
+    {{CONSOLE}} app:dev:whatsapp-rates
+    services="$(node scripts/stack-services.mjs --after-migrations)" && {{COMPOSE}} up -d --wait --force-recreate $services
 
 # An unreleased migration edited in place leaves this database stale, and
 # silently: Doctrine records which version ran, not what it contained, so
@@ -92,6 +100,7 @@ reset-database-dev:
     services="$(node scripts/stack-services.mjs --after-migrations)" && {{COMPOSE}} stop $services
     {{CONSOLE}} doctrine:database:drop --if-exists --force
     {{CONSOLE}} doctrine:database:create
+    node scripts/shared-services.mjs lock
     {{CONSOLE}} doctrine:migrations:migrate --no-interaction --allow-no-migration
     services="$(node scripts/stack-services.mjs --after-migrations)" && {{COMPOSE}} up -d --wait --force-recreate $services
 
@@ -137,6 +146,15 @@ test-api filter="":
 
 test-packages:
     npm run test:packages
+
+# A context's evaluation set against Anthropic, with the owner's test key from
+# ~/.config/soirely/assistant-test.key, and nowhere else (sc-3986). Never in CI.
+#
+# Run the context's evaluation set and write its report: `just assistant-eval organiser`
+# Another setting than the context's primary, under a ceiling: `just assistant-eval organiser --model=claude-sonnet-5-5 --effort=low --ceiling=<USD the story has left>`
+# The story's ceiling covers every run, so --ceiling is it less what the earlier reports spent.
+assistant-eval context="" *options:
+    node scripts/assistant-eval.mjs "{{context}}" {{options}}
 
 test-scripts:
     npm run test:scripts

@@ -73,7 +73,9 @@ describe('an event held from outside, opened over another screen (sc-113614)', (
       'utf8',
     );
 
-    expect(inside).toContain('const backRow = behind != null && showsBehind(kind, at, true);');
+    expect(inside).toContain(
+      'const backRow = behind != null && !onDates && showsBehind(kind, at, true);',
+    );
     expect(inside).toContain('{backRow && (');
     expect(inside).toContain('testID="inside.behind.back"');
   });

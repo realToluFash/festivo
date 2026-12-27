@@ -63,8 +63,11 @@ export type SeatingReply = 'noReply' | 'coming' | 'maybe';
 /** A guest who may be seated: never Not coming or off the list; a companion's reply is their lead's, and `fullName` is null for a companion with no name yet. */
 export interface SeatingGuest {
   id: string;
+  accessRequest?: string;
   fullName: string | null;
   leadId: string | null;
+  /** sc-5223: the named guest of a household coming without them, who is not on the plan's list. */
+  household?: string | null;
   position: number;
   reply: SeatingReply;
   groupId: string | null;
@@ -177,6 +180,39 @@ export interface SeatingArrangement {
   rotation?: number;
   widthCm?: number;
   lengthCm?: number;
+}
+
+export interface SeatingArrangementVersion {
+  id: string;
+  version: number;
+}
+
+function arrangementVersions(raw: unknown): SeatingArrangementVersion[] {
+  if (!Array.isArray(raw) || raw.length === 0) throw new Error('Missing floor plan save versions');
+
+  return raw.map((item) => {
+    if (!isRecord(item) || typeof item.id !== 'string' || !isCount(item.version)) {
+      throw new Error('Invalid floor plan save version');
+    }
+    return { id: item.id, version: item.version };
+  });
+}
+
+export function seatingArrangementSave(raw: unknown) {
+  if (!isRecord(raw) || typeof raw.replayed !== 'boolean')
+    throw new Error('Invalid floor plan save');
+  return { replayed: raw.replayed, versions: arrangementVersions(raw.versions) };
+}
+
+export function confirmedSeatingArrangements(raw: unknown) {
+  if (!Array.isArray(raw)) throw new Error('Missing floor plan saves');
+  const saves = new Map<string, SeatingArrangementVersion[]>();
+  for (const save of raw) {
+    if (!isRecord(save) || typeof save.token !== 'string')
+      throw new Error('Invalid floor plan save');
+    saves.set(save.token, arrangementVersions(save.versions));
+  }
+  return saves;
 }
 
 /** A chosen item as a step names it: which one, and the version it was chosen at (sc-4717). */
@@ -564,7 +600,18 @@ function asChair(raw: unknown): SeatingChair | null {
 
 function asGuest(raw: unknown): SeatingGuest | null {
   if (!isRecord(raw)) return null;
-  const { id, fullName, leadId, position, reply, groupId, groupName, seat } = raw;
+  const {
+    id,
+    accessRequest,
+    fullName,
+    leadId,
+    household,
+    position,
+    reply,
+    groupId,
+    groupName,
+    seat,
+  } = raw;
   if (
     typeof id !== 'string' ||
     !(fullName === null || typeof fullName === 'string') ||
@@ -575,7 +622,18 @@ function asGuest(raw: unknown): SeatingGuest | null {
     !(groupName === null || typeof groupName === 'string')
   )
     return null;
-  return { id, fullName, leadId, position, reply, groupId, groupName, seat: asChair(seat) };
+  return {
+    id,
+    fullName,
+    leadId,
+    ...(typeof accessRequest === 'string' && accessRequest !== '' ? { accessRequest } : {}),
+    household: typeof household === 'string' ? household : null,
+    position,
+    reply,
+    groupId,
+    groupName,
+    seat: asChair(seat),
+  };
 }
 
 function asGuests(raw: unknown): SeatingGuest[] {

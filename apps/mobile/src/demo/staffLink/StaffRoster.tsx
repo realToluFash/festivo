@@ -16,7 +16,10 @@ import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { StaffingErased } from '../StaffingErased.tsx';
 import { useBriefing } from '../briefing/StaffBriefing.tsx';
+import { refusalOf } from '../messages/SoirelyStop.ts';
+import { StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import { CM } from '../cantMakeIt/cantMakeItModel.ts';
 import { type BriefingState, briefingStart } from '../briefing/briefingModel.ts';
 import { useShiftNotices } from '../shiftNotices/ShiftNotices.tsx';
@@ -30,6 +33,8 @@ import {
   type OnRoster,
   RW,
   type RosterState,
+  holdsNobody,
+  isStaffErased,
   keep,
   resetKept,
   rosterOrder,
@@ -40,15 +45,18 @@ import {
 import {
   BALANCE,
   type Check,
+  MESSAGES_STOPPED,
   QUIET_ENDS,
   SENT_MS,
   TW,
   bulkCheck,
   creditsNow,
+  pressTextAll,
   sentOn,
   setCredits,
   textAll,
   textRoster,
+  textSummary,
 } from './StaffTextModel.ts';
 
 const RETRY_MS = 1200;
@@ -82,7 +90,7 @@ export function StaffRoster({
   const [people, setPeople] = useState<OnRoster[]>(() => {
     resetKept();
     setCredits(texts?.credits ?? BALANCE);
-    return state === 'empty' ? [] : rosterOrder(first());
+    return holdsNobody(state) ? [] : rosterOrder(first());
   });
   const [credits, setLeft] = useState(texts?.credits ?? BALANCE);
   const [checking, setChecking] = useState(texts?.checking ?? false);
@@ -90,6 +98,7 @@ export function StaffRoster({
   const [toast, setToast] = useState<string[] | null>(texts?.toast ?? null);
   const [quiet, setQuiet] = useState(texts?.quiet ?? false);
   const [asked, setAsked] = useState(false);
+  const [soirelyStop, setSoirelyStop] = useState(opening?.soirelyStop ?? null);
   const billing = texts?.billing ?? true;
   const bulkRef = useRef<ViewInstance | null>(null);
   const { kind } = useLayout();
@@ -104,7 +113,7 @@ export function StaffRoster({
   const counted = phase === 'ready' && people.length > 0;
 
   const reread = useCallback(() => {
-    if (state === 'empty') return;
+    if (holdsNobody(state)) return;
     setPeople(rosterOrder(withKept(base)));
     setLeft(creditsNow());
   }, [state, base]);
@@ -125,6 +134,22 @@ export function StaffRoster({
     reread();
   }, [reread]);
 
+  const [later] = useState(() => (shift == null ? null : shiftStart(shift).later));
+  const [moved, setMoved] = useState(false);
+
+  useEffect(() => {
+    if (later == null || moved || phase !== 'ready') return undefined;
+    const timer = setTimeout(() => setMoved(true), LIVE_MS);
+    return () => clearTimeout(timer);
+  }, [later, moved, phase]);
+
+  const timesOf = (person: OnRoster): OnRoster => {
+    const now = moved ? later?.people.find((one) => one.id === person.id) : undefined;
+    return now == null
+      ? person
+      : { ...person, shift: now.shift, more: now.more ?? [], spans: now.spans ?? [] };
+  };
+
   useEffect(() => {
     if (state !== 'live' || phase !== 'ready') return undefined;
     const timer = setTimeout(webChange, LIVE_MS);
@@ -141,7 +166,8 @@ export function StaffRoster({
     opened.current = person.id;
     const view = erased ? '&view=erased' : manage ? '' : '&view=read';
     const withSms = sms ? `&sms=${credits}` : '';
-    router.push(`/demo/staff-link?person=${person.id}${view}${withSms}`);
+    const stopped = soirelyStop == null ? '' : `&state=${MESSAGES_STOPPED}`;
+    router.push(`/demo/staff-link?person=${person.id}${view}${withSms}${stopped}`);
   }
 
   const brief = useBriefing(
@@ -153,10 +179,9 @@ export function StaffRoster({
   );
   const notices = useShiftNotices(shift, brief);
   const check = bulkCheck(people, credits);
-  const bulkShown =
-    sms && manage && !erased && opening?.finished !== true && phase === 'ready' && check.n > 0;
-  const allSent =
-    sms && manage && !erased && phase === 'ready' && people.length > 0 && check.n === 0;
+  const textsHere = sms && manage && !erased && opening?.finished !== true && phase === 'ready';
+  const bulkShown = textsHere && check.n > 0;
+  const summary = textsHere && check.n === 0 ? textSummary(people) : null;
 
   function hold(next: OnRoster[]): void {
     for (const p of next)
@@ -188,7 +213,11 @@ export function StaffRoster({
     <SecondaryButton
       ref={bulkRef}
       label={TW.bulk(check.n)}
-      onPress={() => setChecking(true)}
+      onPress={() => {
+        const pressed = pressTextAll(soirelyStop);
+        setSoirelyStop(pressed.soirelyStop);
+        setChecking(pressed.checking);
+      }}
       testID="staff.bulk"
     />
   ) : null;
@@ -210,6 +239,7 @@ export function StaffRoster({
         />
       </View>
     );
+  else if (isStaffErased(state)) body = <StaffingErased toHours testID="staff.staffingErased" />;
   else if (people.length === 0)
     body = (
       <View style={styles.empty} testID="staff.empty">
@@ -250,7 +280,7 @@ export function StaffRoster({
                           ? TW.stopped
                           : null;
             const word = note == null ? SHOWN_WORDS[shown] : `${SHOWN_WORDS[shown]} · ${note}`;
-            const line = rowLine(person);
+            const line = rowLine(timesOf(person));
             const briefed = brief?.row(person) ?? null;
             const named = briefed?.cant === true ? CM.chipName(person.name) : person.name;
 
@@ -303,20 +333,22 @@ export function StaffRoster({
     <View style={styles.page} testID={`staff.${state}`}>
       {brief?.card}
       {notices?.card}
-      <View style={styles.entries} testID="staff.entries">
-        <SecondaryButton
-          label={RW.hours}
-          link
-          onPress={() => router.push('/demo/staff-hours')}
-          testID="staff.hours"
-        />
-        <SecondaryButton
-          label={RW.whosHere}
-          link
-          onPress={() => router.push('/demo/whos-here')}
-          testID="staff.whosHere"
-        />
-      </View>
+      {!isStaffErased(state) && (
+        <View style={styles.entries} testID="staff.entries">
+          <SecondaryButton
+            label={RW.hours}
+            link
+            onPress={() => router.push('/demo/staff-hours')}
+            testID="staff.hours"
+          />
+          <SecondaryButton
+            label={RW.whosHere}
+            link
+            onPress={() => router.push('/demo/whos-here')}
+            testID="staff.whosHere"
+          />
+        </View>
+      )}
       <View style={styles.head}>
         <View
           ref={head}
@@ -335,9 +367,21 @@ export function StaffRoster({
             {bulk}
           </View>
         )}
-        {allSent && (
-          <Text size={15} weight="medium" style={styles.secondary} testID="staff.allSent">
-            {TW.allSent}
+        {bulk != null && (
+          <StopRefusalLine
+            refusal={refusalOf('staffLink')}
+            press={soirelyStop?.refused ?? 0}
+            testID="staff.soirelyStop.refused"
+          />
+        )}
+        {summary != null && (
+          <Text
+            size={15}
+            weight="medium"
+            style={styles.secondary}
+            testID={summary === 'pending' ? 'staff.pending' : 'staff.allSent'}
+          >
+            {summary === 'pending' ? TW.pending : TW.allSent}
           </Text>
         )}
         {body}
@@ -346,11 +390,20 @@ export function StaffRoster({
       <DemoOnly title="Demo only: the board’s switches">
         {brief?.demo}
         {notices?.demo}
-        <SecondaryButton
-          label="A change on the web: Amina Yusuf’s link sent"
-          onPress={webChange}
-          testID="staff.demo.web"
-        />
+        {!isStaffErased(state) && (
+          <SecondaryButton
+            label="A change on the web: Amina Yusuf’s link sent"
+            onPress={webChange}
+            testID="staff.demo.web"
+          />
+        )}
+        {later != null && (
+          <SecondaryButton
+            label={later.change}
+            onPress={() => setMoved(true)}
+            testID="staff.demo.span"
+          />
+        )}
         <SecondaryButton
           label="The roster fails to load"
           onPress={() => setPhase('failed')}
@@ -382,9 +435,10 @@ export function StaffRoster({
             setPhase(state === 'loading' ? 'loading' : state === 'failed' ? 'failed' : 'ready');
             const people = startOf()?.people ?? again?.people ?? sampleRoster();
             setBase(people);
-            setPeople(state === 'empty' ? [] : rosterOrder(people));
+            setPeople(holdsNobody(state) ? [] : rosterOrder(people));
             brief?.restart();
             notices?.restart();
+            setMoved(false);
             setLeft(again?.credits ?? BALANCE);
             setCredits(again?.credits ?? BALANCE);
             setChecking(again?.checking ?? false);

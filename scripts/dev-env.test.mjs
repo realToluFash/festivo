@@ -11,7 +11,7 @@ import {
   roleOf,
   STACKS,
 } from './dev-env.mjs';
-import { LAN, qaConfig, TESTERS } from './qa-env.mjs';
+import { LAN, qaConfig, SHARED_OIDC_PORTS, TESTERS } from './qa-env.mjs';
 
 // Two stacks on one port is a developer's tests reading another stack's database.
 describe('a developer’s own stack', () => {
@@ -26,11 +26,19 @@ describe('a developer’s own stack', () => {
   });
 
   it('shares no port with development, QA or any other role', () => {
+    // The role and agent QA stacks share a sign-in sandbox (sc-158892): its ports are counted once.
+    const own = (config) =>
+      Object.entries(config.ports)
+        .filter(
+          ([key, port]) => key !== 'OIDC_PORT' || !Object.values(SHARED_OIDC_PORTS).includes(port),
+        )
+        .map(([, port]) => port);
     const ports = [
       ...Object.values(qaConfig(1).ports).map((port) => port - 10000),
-      ...TESTERS.flatMap((tester) => Object.values(qaConfig(tester).ports)),
-      ...Object.values(qaConfig(LAN, '192.168.1.40').ports),
-      ...Object.keys(STACKS).flatMap((role) => Object.values(roleConfig(role).ports)),
+      ...Object.values(SHARED_OIDC_PORTS),
+      ...TESTERS.flatMap((tester) => own(qaConfig(tester))),
+      ...own(qaConfig(LAN, '192.168.1.40')),
+      ...Object.keys(STACKS).flatMap((role) => own(roleConfig(role))),
     ];
     expect(new Set(ports).size).toBe(ports.length);
     expect(Math.max(...ports)).toBeLessThan(65536);
@@ -93,5 +101,25 @@ describe('the other roles’ stacks', () => {
     expect(rendered).toMatch(/^COMPOSE_PROJECT_NAME=soirely-l10n$/m);
     expect(rendered).toMatch(/^API_PORT=23080$/m);
     expect(rendered).toMatch(/^# The l10n stack/m);
+  });
+
+  it('keeps the Google client secret but not the test account across a rewrite', () => {
+    const previous =
+      'OAUTH_GOOGLE_WEB_CLIENT_SECRET=s\nGOOGLE_TEST_ACCOUNT_EMAIL=a@b\nGOOGLE_TEST_ACCOUNT_PASSWORD=p\n';
+    const rendered = renderDevEnv('API_PORT=8080\n', roleConfig('l10n'), previous);
+    expect(rendered).toMatch(/^OAUTH_GOOGLE_WEB_CLIENT_SECRET=s$/m);
+    expect(rendered).not.toMatch(/GOOGLE_TEST_ACCOUNT_/);
+  });
+});
+
+describe('a role stack on the machine’s shared services (sc-158892)', () => {
+  it('signs in through the developers’ sandbox and keeps a database of its own', () => {
+    for (const role of Object.keys(STACKS)) {
+      const { ports, overrides } = roleConfig(role);
+      expect(ports.OIDC_PORT).toBe(SHARED_OIDC_PORTS.developers);
+      expect(overrides.SHARED_NETWORK).toBe('soirely-shared-developers');
+      expect(overrides.DATABASE_URL).toContain(`soirely_${role}:`);
+      expect(overrides.DATABASE_URL).toContain(`/soirely_${role}?`);
+    }
   });
 });

@@ -3,6 +3,9 @@ import { fitWidest } from './textSize.ts';
 /** The size a label under a glyph in the phone's tab bar draws at by default. */
 export const TAB_LABEL = 12;
 
+/** Keep the Messages badge at 12 pt so both digits fit on an iPhone SE at XXXL (sc-195847). The tab’s accessible name carries both counts. */
+export const BADGE_FIGURE = 12;
+
 // Past 20 a label's line no longer fits under the glyph in the 54 tab (sc-37298).
 export const TAB_LABEL_MOST = 20;
 

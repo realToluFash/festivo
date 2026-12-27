@@ -9,6 +9,14 @@ import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 
 const EVENTS_DESK_CSS = stylesheet(import.meta.dirname, '../../../components/eventsDesk.css');
 const RUN_CSS = stylesheet(import.meta.dirname, 'runArea.css');
+const RUN_BLOCKS = RUN_CSS.slice(
+  RUN_CSS.indexOf('@container rv-track (width < 46rem) {'),
+  RUN_CSS.indexOf('@container rv-track (width < 24rem) {'),
+);
+const RUN_STACKED = RUN_CSS.slice(
+  RUN_CSS.indexOf('@container rv-track (width < 24rem) {'),
+  RUN_CSS.indexOf('@media (width <= 40rem) {'),
+);
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
@@ -89,13 +97,14 @@ function item(id: string, title: string, at: string, more: Record<string, unknow
   };
 }
 
-function schedule(items: unknown[]) {
+function schedule(items: unknown[], more: Record<string, unknown> = {}) {
   return {
     timeZone: 'Europe/London',
     earliest: '2030-11-15T06:00:00+00:00',
     latest: '2030-11-16T02:00:00+00:00',
     itemsMaximum: 200,
     items,
+    ...more,
   };
 }
 
@@ -161,17 +170,54 @@ describe('The run view (sc-1404)', () => {
     ).toBeDefined();
   });
 
-  it('makes each item a block of its own at 640 px and under, Mark beside its start, as its demo does (sc-98499)', async () => {
-    await onRun([DINNER, SPEECHES]);
+  it('keeps the clock level with the title whichever of its sheet and Guests’ loads last (sc-210545)', () => {
+    expect(cssRule('.gs-top.rv-top', RUN_CSS)).toContain('align-items: flex-start;');
+  });
+
+  it('gives the heading 16rem beside the clock, or the row above it (sc-212721)', async () => {
+    await onRun([DINNER]);
+    const head = screen.getByRole('heading', { level: 1 }).parentElement;
+
+    expect(head?.className).toBe('rv-head');
+    expect(head?.nextElementSibling?.className).toBe('rv-clock');
+    expect(cssRule('.rv-head', RUN_CSS)).toContain('flex: 1 1 16rem;');
+  });
+
+  it('measures the track, not the window, as the sidebar takes its share (sc-210545)', () => {
+    expect(cssRule('.rv-track', RUN_CSS)).toContain('container: rv-track / inline-size;');
+  });
+
+  it('makes each item a block under 46rem of track, its name beside its start and its owner under it (sc-210545)', () => {
+    expect(cssRule('.rv-table,\n  .rv-table tbody', RUN_BLOCKS)).toContain('display: block;');
+    expect(cssRule('.rv-row', RUN_BLOCKS)).toMatch(
+      /display: grid;\s+grid-template-areas:\s+'starts item act'\s+'lasts owner act';\s+grid-template-columns: 144px minmax\(0, 1fr\) auto;/u,
+    );
+    expect(cssRule('.rv-row .rv-act-col', RUN_BLOCKS)).toContain('grid-area: act;');
+  });
+
+  it('stacks a track under 24rem as it does at 640 px and under (sc-98499, sc-210545)', () => {
     const narrow = mediaBlock('(width <= 40rem)', RUN_CSS);
 
-    expect(screen.getByRole('table', { name: 'Main' }).parentElement?.tagName).toBe('SECTION');
-    expect(cssRule('.rv-table,\n  .rv-table tbody', narrow)).toContain('display: block;');
-    expect(cssRule('.rv-row', narrow)).toMatch(
-      /display: grid;\s+grid-template-areas:\s+'starts act'/u,
+    expect(cssRule('.rv-row', RUN_STACKED)).toMatch(
+      /grid-template-areas:\s+'starts act'\s+'lasts act'\s+'item item'\s+'owner owner';/u,
     );
-    expect(cssRule('.rv-row .rv-act-col', narrow)).toContain('grid-area: act;');
-    expect(cssRule('.rv-table thead', narrow)).toContain('clip-path: inset(50%);');
+    expect(cssRule('.rv-row', narrow)).toBe(cssRule('.rv-row', RUN_STACKED));
+    expect(cssRule('.rv-row .rv-item', narrow)).toBe(cssRule('.rv-row .rv-item', RUN_STACKED));
+  });
+
+  it('keeps Start and Finish on one line in every layout', () => {
+    expect(cssRule('.rv-act', RUN_CSS)).toContain('white-space: nowrap;');
+  });
+
+  it('centres Start and Finish in their buttons, over the desk start alignment (sc-214227)', () => {
+    expect(cssRule('.rv-act', RUN_CSS)).toContain('text-align: center;');
+  });
+
+  it('keeps the column names for a screen reader where the rows are blocks', async () => {
+    await onRun([DINNER, SPEECHES]);
+
+    expect(screen.getByRole('table', { name: 'Main' }).parentElement?.tagName).toBe('SECTION');
+    expect(cssRule('.rv-table thead', RUN_BLOCKS)).toContain('clip-path: inset(50%);');
     expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(
       expect.arrayContaining(['Starts', 'Lasts', 'Item', 'Owner']),
     );
@@ -277,5 +323,45 @@ describe('The run view (sc-1404)', () => {
     expect(within(crumbs).getByRole('link', { name: 'Schedule' }).getAttribute('href')).toBe(
       '/app/events/ev_1/schedule',
     );
+  });
+});
+
+describe('The run view’s marks and owners (sc-206777)', () => {
+  const PLAYED = item('it_played', 'First dance', '20:00', {
+    ownerRole: 'DJ',
+    startedAt: '2030-11-15T20:02:00+00:00',
+    endedAt: '2030-11-15T20:10:00+00:00',
+  });
+  const LEFT_OUT = item('it_left', 'Bouquet toss', '20:20', { skipped: true });
+
+  it('reads Skipped, not Now, for a skipped item on any event', async () => {
+    await onRun([DINNER, LEFT_OUT]);
+    const rows = within(screen.getByRole('table', { name: 'Main' })).getAllByRole('row');
+
+    expect(rows[1]?.textContent).toContain('Now');
+    expect(rows[2]?.textContent).toContain('Skipped');
+    expect(rows[2]?.textContent).not.toContain('Now');
+  });
+
+  it('shows the role alone once owners are erased, and nothing where there was none', async () => {
+    const items = [PLAYED, LEFT_OUT, SPEECHES];
+    await onRun(items, OWNER_PERMISSIONS, {
+      'GET /api/events/ev_1/schedule': () =>
+        json({ schedule: schedule(items, { staffingErased: true }) }),
+    });
+    const main = screen.getByRole('table', { name: 'Main' });
+    const owners = [...main.querySelectorAll('.rv-owner')].map((cell) => cell.textContent);
+
+    expect(screen.getByRole('heading', { level: 1 }).parentElement?.textContent).toBe(
+      'Run of show',
+    );
+    expect(screen.queryByText(/at the venue/u)).toBeNull();
+    expect(owners).toEqual(['', 'DJ', '']);
+    expect(within(main).getByRole('columnheader', { name: 'Role' })).toBeDefined();
+    expect(main.textContent).toContain('Done');
+    expect(main.textContent).toContain('started 20:02');
+    expect(screen.queryByText(/No owner/u)).toBeNull();
+    expect(screen.queryByText(/behind|about \d/u)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Start Speeches' })).toBeDefined();
   });
 });

@@ -23,7 +23,7 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
 /**
- * An event's hours worked (sc-234): one row per person per shift, each time in the event's offset, and never a rate or an amount. A person removed from the roster after clocking in keeps their row, `removed`, under the id their entry had.
+ * An event's hours worked (sc-234): one row per person per shift, each time in the event's offset, and never a rate or an amount. A person removed from the roster after clocking in keeps their row, `removed`, under the id their entry had. Once the retention run erased it (`erased`, sc-206777) there are no rows, and `keptMinutes` is what everyone worked together, null where it could say who.
  *
  * @phpstan-type Correction array{field: 'in'|'out', was: ?string, by: string, at: string}
  * @phpstan-type Row array{shiftId: string, staffId: string, name: string, removed: bool, job: string, startsAt: string, endsAt: string, scheduledMinutes: int, clockedInAt: ?string, clockedOutAt: ?string, recordedInAt: ?string, recordedOutAt: ?string, workedMinutes: int, assumedMinutes: int, mark: ?string, live: string, opensAt: string, stillOn: bool, corrections: list<Correction>}
@@ -72,6 +72,8 @@ final readonly class StaffHoursSerialiser
             'now' => $now->setTimezone($zone)->format(\DATE_ATOM),
             'live' => [] !== $ends && $now->getTimestamp() < Math\max($ends),
             'canCorrect' => $canCorrect,
+            'erased' => $event->isStaffingErased(),
+            'keptMinutes' => $event->getKeptWorkedMinutes(),
             'rows' => $rows,
             'summary' => [
                 'workedMinutes' => Iter\reduce($rows, static fn (int $sum, array $row): int => $sum + $row['workedMinutes'], 0),

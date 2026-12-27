@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 const TICK_MS = 15_000;
 
 /** The corrected clock's time, read again every 15 s and at once when the app comes back to the foreground (sc-3585). */
-export function useServerNow(): Date {
+export function useServerNow(boundary?: number): Date {
   const [now, setNow] = useState(() => serverClock.now());
 
   useEffect(() => {
@@ -20,6 +20,14 @@ export function useServerNow(): Date {
       listener.remove();
     };
   }, []);
+
+  useEffect(() => {
+    if (boundary == null || now.getTime() >= boundary) return undefined;
+    const delay = boundary - serverClock.now().getTime();
+    if (delay > TICK_MS) return undefined;
+    const timer = setTimeout(() => setNow(serverClock.now()), Math.max(0, delay));
+    return () => clearTimeout(timer);
+  }, [boundary, now]);
 
   return now;
 }

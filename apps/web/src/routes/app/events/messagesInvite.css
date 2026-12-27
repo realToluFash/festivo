@@ -52,7 +52,16 @@
 }
 
 .mgi-note-box .mg-tell-label {
+  flex-wrap: wrap;
+  gap: var(--spaceXxs) var(--spaceXs);
   margin-bottom: 0;
+  overflow-wrap: normal;
+}
+
+.mgi-note-box .mg-optional {
+  flex: none;
+  margin-left: 0;
+  white-space: nowrap;
 }
 
 .mgi-note-box.is-wrong {

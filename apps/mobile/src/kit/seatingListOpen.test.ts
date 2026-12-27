@@ -14,6 +14,7 @@ import {
   openAfterView,
   pickBar,
   revealBy,
+  revealInColumn,
   stillOpen,
   toggledRow,
 } from './seatingListOpen.ts';
@@ -99,6 +100,10 @@ describe('the pick bar while a party is picked', () => {
     expect(pickBar({ kind: 'short', inPlace: true })).toEqual({ shown: true, cancelCloses: true });
   });
 
+  it('stays with a tablet’s swap choice in the room, and its Cancel closes it (sc-187723)', () => {
+    expect(pickBar({ kind: 'swap', inPlace: true })).toEqual({ shown: true, cancelCloses: true });
+  });
+
   it('shows with nothing open, and its Cancel closes nothing', () => {
     expect(pickBar(null)).toEqual({ shown: true, cancelCloses: false });
   });
@@ -107,6 +112,7 @@ describe('the pick bar while a party is picked', () => {
     expect(pickBar({ kind: 'short' }).shown).toBe(false);
     expect(pickBar({ kind: 'place' }).shown).toBe(false);
     expect(pickBar({ kind: 'move' }).shown).toBe(false);
+    expect(pickBar({ kind: 'swap' }).shown).toBe(false);
   });
 });
 
@@ -143,8 +149,19 @@ describe('what a chair on an open row offers', () => {
     expect(offer({ state: 'held', guestId: 'g2', chosen: true }).acts).toEqual(['mark']);
   });
 
-  it('without seating.manage, or offline, a chair is plain text', () => {
-    for (const over of [{}, { party: amaka }, { state: 'taken' as const, chosen: true }])
+  it('offline, a picked guest’s Seat here and Swap stay in place, to be drawn off (sc-5034)', () => {
+    expect(offer({ party: amaka, editable: false })).toEqual({
+      pill: 'seat',
+      choosable: false,
+      acts: [],
+    });
+    expect(
+      offer({ party: amaka, state: 'taken', guestId: 'g1', editable: false, chosen: true }),
+    ).toEqual({ pill: 'swap', choosable: false, acts: [] });
+  });
+
+  it('without seating.manage, or offline with nobody picked, a chair is plain text', () => {
+    for (const over of [{}, { state: 'taken' as const, chosen: true }])
       expect(offer({ ...over, editable: false })).toEqual({
         pill: null,
         choosable: false,
@@ -341,5 +358,39 @@ describe('showing what a tap opens under a row', () => {
 
   it('measures from the top of the line tapped, however tall it is', () => {
     expect(at(400, 500, 300)).toBe(300 - 240);
+  });
+});
+
+describe('showing it in a List whose column scrolls too (sc-203931)', () => {
+  const column = { y: 100, height: 449 };
+  const pane = { y: 240, height: 560 };
+  const at = (y: number, tapped = y - 44, from = pane) =>
+    revealInColumn({
+      column,
+      pane: from,
+      top: 16,
+      opened: { y, height: 80 },
+      gap: 12,
+      tapped,
+    });
+
+  it('scrolls neither when it is on the screen already', () => {
+    expect(at(400)).toEqual({ column: 0, pane: 0 });
+  });
+
+  it('scrolls the column for what fits the List but is below the screen', () => {
+    expect(at(600)).toEqual({ column: 600 + 80 + 12 - 549, pane: 0 });
+  });
+
+  it('scrolls the List for the rest once its foot is in the column', () => {
+    expect(at(760)).toEqual({ column: 800 - 549, pane: 760 + 80 + 12 - 800 });
+  });
+
+  it('never takes the line tapped above the column', () => {
+    expect(at(700, 200)).toEqual({ column: 100, pane: 0 });
+  });
+
+  it('leaves the column alone when the List’s foot is in it', () => {
+    expect(at(500, 456, { y: -20, height: 560 })).toEqual({ column: 0, pane: 500 + 80 + 12 - 540 });
   });
 });

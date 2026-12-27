@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@soirely/api-client';
 import { countryName, type PrintPaper, usualPaper } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
@@ -38,8 +38,16 @@ function typeOfName(file: string | null): string | null {
   return Object.entries(EXTENSIONS).find(([, one]) => one === extension)?.[0] ?? null;
 }
 
-/** Print (sc-4024, sc-5031): Paper size, opening on the size usual in the organisation's country (sc-127585), then each document with its own button; a PDF is made on the server and saved as it arrives. */
-export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly: boolean }) {
+/** Print (sc-4024, sc-5031): Paper size, opening on the size usual in the organisation's country (sc-127585), then each document with its own button; a PDF is made on the server and saved as it arrives. The panel is drawn beside `around`, not inside it, so it stacks above the canvas's empty-room hint (sc-146637). */
+export function SeatingPrint({
+  eventId,
+  readOnly,
+  around,
+}: {
+  eventId: string;
+  readOnly: boolean;
+  around: (button: ReactNode) => ReactNode;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const { organisation } = useSession();
@@ -94,17 +102,19 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
 
   return (
     <>
-      <button
-        ref={opener}
-        type="button"
-        className={open ? 'st-print-button is-on' : 'st-print-button'}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        onClick={() => setOpen(!open)}
-      >
-        <Glyph name="print" size={17} weight={2.1} />
-        {t('seatingPrint.print')}
-      </button>
+      {around(
+        <button
+          ref={opener}
+          type="button"
+          className={open ? 'st-print-button is-on' : 'st-print-button'}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          onClick={() => setOpen(!open)}
+        >
+          <Glyph name="print" size={17} weight={2.1} />
+          {t('seatingPrint.print')}
+        </button>,
+      )}
       {open && (
         <div ref={box} className="st-float st-print" role="dialog" aria-labelledby="st-print-title">
           <div className="st-print-head">

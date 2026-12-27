@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { __setConfig, config } from '../../../config.ts';
 import { api } from '../../../api.ts';
 import { setLanguage } from '../../../i18n/index.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
@@ -316,6 +317,49 @@ describe('Settings > General at a desk (sc-30191)', () => {
     expect(within(details).getByRole('button', { name: /^Currency, .*EUR/u })).toBeDefined();
   });
 
+  it('refuses a change to a country not sold: the line under Country, nothing sent, focus on the row (sc-158854)', async () => {
+    signedIn(membership({ id: 'org_1', countryCode: 'GB', currency: 'GBP' }));
+    const sent = answering();
+    settings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
+    const details = await screen.findByRole('dialog', { name: 'Organisation details' });
+    fireEvent.click(within(details).getByRole('button', { name: /^Country, / }));
+    const list = await screen.findByRole('dialog', { name: 'Country' });
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'cuba' } });
+    fireEvent.click(within(list).getByRole('button', { name: /^Cuba/u }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Country' })).toBeNull());
+
+    const row = within(details).getByRole('button', { name: 'Country, Cuba' });
+    expect(within(details).getByRole('alert').textContent).toBe(
+      'Soirely isn’t available in this country.',
+    );
+    expect(row.className).toContain('is-wrong');
+    expect(row.getAttribute('aria-describedby')).toBe('countryCode-error');
+
+    fireEvent.click(within(details).getByRole('button', { name: 'Save' }));
+    expect(document.activeElement).toBe(row);
+    expect(sent.filter(({ line }) => line.startsWith('PATCH'))).toEqual([]);
+  });
+
+  it('keeps an organisation already in a country not sold with no line, and saves its other details (sc-158854)', async () => {
+    signedIn(membership({ id: 'org_1', countryCode: 'CU', currency: 'USD' }));
+    const sent = answering({ 'PATCH /api/orgs/org_1': () => json({ ...IRE, name: 'Ìrè' }) });
+    settings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
+    const details = await screen.findByRole('dialog', { name: 'Organisation details' });
+    expect(within(details).queryByText('Soirely isn’t available in this country.')).toBeNull();
+    fireEvent.change(within(details).getByLabelText('Name'), { target: { value: 'Ìrè' } });
+    fireEvent.click(within(details).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(sent.find(({ line }) => line === 'PATCH /api/orgs/org_1')?.body).toEqual({
+        name: 'Ìrè',
+      }),
+    );
+  });
+
   it('keeps the dialog on a refusal, Save off, and Cancel closes it without asking', async () => {
     signedIn();
     answering({ 'PATCH /api/orgs/org_1': () => problem('permission_required', 403) });
@@ -405,6 +449,42 @@ describe('Settings > General at a desk (sc-30191)', () => {
     ).toBeDefined();
   });
 
+  it.each([
+    {
+      preview: true,
+      line: 'The password is incorrect. Nothing was changed. Try again.',
+    },
+    {
+      preview: false,
+      line: 'That is not your password. Nothing was changed. Try again, or reset it by email.',
+    },
+  ])('brings a wrong password’s line into view, preview $preview (sc-202137)', async (site) => {
+    const tested = config();
+    __setConfig({ ...tested, paddleReviewPreview: site.preview });
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    try {
+      signedIn();
+      answering({ 'POST /api/auth/proof': () => problem('invalid_credentials', 401) });
+      settings();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Transfer ownership' }));
+      const transfer = await screen.findByRole('dialog', { name: 'Transfer ownership' });
+      fireEvent.click(await within(transfer).findByRole('radio', { name: /Bisi Adeyemi/u }));
+      const password = within(transfer).getByLabelText('Your password');
+      fireEvent.change(password, { target: { value: 'wrong' } });
+      fireEvent.click(within(transfer).getByRole('button', { name: 'Transfer' }));
+
+      const line = await within(transfer).findByText(site.line);
+      expect(document.activeElement).toBe(password);
+      expect(
+        scrolled.mock.contexts.some((whole) => whole instanceof Element && whole.contains(line)),
+      ).toBe(true);
+    } finally {
+      scrolled.mockRestore();
+      __setConfig(tested);
+    }
+  });
+
   it('says who owns it after a transfer, and the steps an owner had are gone', async () => {
     signedIn();
     const admin = { ...IRE, role: ADMINISTRATOR, permissions: [] };
@@ -461,6 +541,28 @@ describe('Settings > General at a desk (sc-30191)', () => {
 
     expect(verb.getAttribute('aria-disabled')).toBe('false');
     expect(within(remove).getByText('That matches.')).toBeDefined();
+  });
+
+  it.each([
+    ['the only owner', MEMBERS, true],
+    [
+      'one of two owners',
+      { ...MEMBERS, members: [...MEMBERS.members, member('m_tobi', 'Tobi Ade', OWNER)] },
+      false,
+    ],
+  ])('says to %s what ends a restore (sc-206806)', async (_who, members, told) => {
+    signedIn();
+    answering({
+      'GET /api/orgs/org_1/members': () => json(members),
+      'GET /api/orgs/org_1/deletion': () =>
+        json({ events: 5, guests: 1204, members: 9, restoreClosesAt: '', restoreCloses: 'then' }),
+    });
+    settings();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete organisation…' }));
+    await screen.findByText(/^5 events, 1,204 guests/u);
+
+    const line = screen.queryByText(/support cannot restore this organisation/u);
+    expect(line != null).toBe(told);
   });
 
   it('never deletes the organisation on Enter in the name field (sc-76360)', async () => {

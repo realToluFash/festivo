@@ -63,7 +63,7 @@ final readonly class PayerShares
             }
 
             $fixed = self::sum(Vec\map($own, static fn (PayerPart $part): Number => new Number($part->getValue())));
-            $line = new SplitLine($cost, $split, null === $split ? [] : $own, PayerSplit::Fixed === $split ? $rest : null, PayerSplit::Fixed === $split && $cost->confirmedMinor->compare($fixed) < 0);
+            $line = new SplitLine($cost, $split, null === $split ? [] : $own, PayerSplit::Fixed === $split ? $rest : null, !$cost->erased && PayerSplit::Fixed === $split && $cost->confirmedMinor->compare($fixed) < 0);
             $line->pieces = self::pieces($line, $fixed);
 
             foreach ($line->pieces as $piece) {
@@ -122,10 +122,10 @@ final readonly class PayerShares
         return Vec\filter($this->lines, static fn (SplitLine $line): bool => null !== $line->split);
     }
 
-    /** @return list<SplitLine> */
+    /** @return list<SplitLine> never the erased staff time, whose payers can no longer be chosen (sc-206777) */
     public function withNoPayer(): array
     {
-        return Vec\filter($this->lines, static fn (SplitLine $line): bool => null === $line->split);
+        return Vec\filter($this->lines, static fn (SplitLine $line): bool => null === $line->split && !$line->cost->erased);
     }
 
     /** The card's next cost with no payer: the first in the budget's order that costs something, else the first. */
@@ -147,6 +147,10 @@ final readonly class PayerShares
     {
         $low = $line->cost->confirmedMinor;
         $high = $line->cost->potentialMinor;
+
+        if ($line->cost->erased) {
+            return Vec\map($line->payers(), static fn (Payer $payer): SplitPiece => new SplitPiece($line, $payer, $low, $high, null, false));
+        }
 
         return match ($line->split) {
             null => [],

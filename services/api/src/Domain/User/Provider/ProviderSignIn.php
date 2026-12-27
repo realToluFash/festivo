@@ -10,6 +10,7 @@ use App\Domain\User\Interfaces\IdTokenVerifierInterface;
 use App\Domain\User\Model\IssuedTokens;
 use App\Domain\User\Model\ProviderLink;
 use App\Domain\User\Model\ProviderSignInResult;
+use App\Domain\User\Registration\RegistrationAttribution;
 use App\Domain\User\TwoFactor\SignInGate;
 use App\Domain\User\UserRegistrar;
 use App\Entity\ProviderIdentity;
@@ -36,6 +37,7 @@ final readonly class ProviderSignIn
         private SignInGate $signInGate,
         private SignInRules $signInRules,
         private EntityManagerInterface $entityManager,
+        private RegistrationAttribution $registrationAttribution,
     ) {
     }
 
@@ -51,10 +53,11 @@ final readonly class ProviderSignIn
         ?string $rawNonce,
         ?Request $request = null,
         ?string $suppliedName = null,
+        mixed $state = null,
     ): ProviderSignInResult {
         $idToken = $this->codeRedeemer->redeem($provider, $code, $codeVerifier, $redirectUri);
 
-        return $this->signIn($provider, $idToken, $rawNonce, $request, $suppliedName);
+        return $this->signIn($provider, $idToken, $rawNonce, $request, $suppliedName, $state);
     }
 
     public function signIn(
@@ -65,8 +68,10 @@ final readonly class ProviderSignIn
         ?string $rawNonce,
         ?Request $request = null,
         ?string $suppliedName = null,
+        mixed $state = null,
     ): ProviderSignInResult {
         $claims = $this->idTokenVerifier->verify($provider, $idToken, $rawNonce);
+        $source = $this->registrationAttribution->takeForProvider($provider, $state);
         $known = $this->providerIdentityRepository->findOneBySubject($provider, $claims->subject);
         // Apple puts no name in its token, and gives the client one only on the very first authorisation.
         $name = $claims->name ?? self::nameOrNull($suppliedName);
@@ -106,7 +111,7 @@ final readonly class ProviderSignIn
         }
 
         $this->signInRules->refuseUnderSingleSignOn($claims->email, null);
-        $registered = $this->userRegistrar->registerFromProvider($claims->email, $name, $request, $provider);
+        $registered = $this->userRegistrar->registerFromProvider($claims->email, $name, $request, $provider, $source);
         $this->entityManager->persist(new ProviderIdentity($registered->user, $provider, $claims->subject, $claims->verifiedEmail()));
         $this->entityManager->flush();
 

@@ -12,6 +12,7 @@ use App\Entity\Subscription;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\Plan;
+use App\Repository\ContractRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -33,6 +34,7 @@ final readonly class PlanEnquiries
         private PlanEnquiryMailer $planEnquiryMailer,
         private Auditor $auditor,
         private CountryTable $countryTable,
+        private ContractRepository $contractRepository,
     ) {
     }
 
@@ -57,12 +59,16 @@ final readonly class PlanEnquiries
             $organisation = $subscription->getOrganisation();
 
             $country = $subscription->getBillingAccount()->getCountryCode();
+            $trialEnd = $subscription->getPeriodEnd();
 
             if (!$this->countryTable->of($country)->sold) {
                 $this->planEnquiryMailer->aboutCountry($organisation, $by, $plan, $country);
+            } elseif ($this->contracts->isTrial($subscription) && null !== $trialEnd) {
+                $this->planEnquiryMailer->aboutTrial($organisation, $by, $subscription->getPlan(), $trialEnd);
             } elseif ($this->contracts->covers($subscription)) {
                 $plan = $subscription->getPlan();
-                $this->planEnquiryMailer->aboutContract($organisation, $by, $plan, $subscription->getPeriodEnd());
+                $contract = $this->contractRepository->findCurrentOf($organisation->getId());
+                $this->planEnquiryMailer->aboutContract($organisation, $by, $plan, $contract?->getEndsOn() ?? $subscription->getPeriodEnd());
             } else {
                 $this->planEnquiryMailer->aboutPlan($organisation, $by, $plan, $this->planDifferences->between(
                     $organisation,

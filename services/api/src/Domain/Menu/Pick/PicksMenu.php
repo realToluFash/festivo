@@ -6,6 +6,7 @@ namespace App\Domain\Menu\Pick;
 
 use App\Domain\Menu\Http\MenuSerialiser;
 use App\Entity\Event;
+use App\Entity\Guest;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
@@ -36,6 +37,33 @@ final readonly class PicksMenu
         $courses = self::courseType()->coerce($this->menuSerialiser->menu($event)['courses']);
 
         return Vec\filter($courses, static fn (array $course): bool => null !== $course['picksClose'] || self::asksNothing($course));
+    }
+
+    /**
+     * @param list<Guest> $coming sc-99's coming set
+     *
+     * @return list<Guest> the room See picks counts: those coming who are named
+     */
+    public static function room(array $coming): array
+    {
+        return Vec\filter($coming, static fn (Guest $person): bool => null !== $person->getFullName());
+    }
+
+    /**
+     * @param list<Course>                       $courses
+     * @param array<string, array<string, Spot>> $spots   by course, then person
+     * @param list<string>                       $people
+     *
+     * @return int how many of them have answered every course that asks, See picks' header
+     */
+    public static function answered(array $courses, array $spots, array $people): int
+    {
+        $asking = Vec\filter($courses, static fn (array $course): bool => !self::asksNothing($course));
+
+        return Iter\count(Vec\filter($people, static fn (string $person): bool => Iter\all(
+            $asking,
+            static fn (array $course): bool => Iter\contains(['dish', 'defaulted', 'kitchen', 'skipped'], $spots[$course['id']][$person]['state'] ?? null),
+        )));
     }
 
     /** @param Course $course */

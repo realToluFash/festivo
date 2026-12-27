@@ -183,7 +183,7 @@ export function refusalWords(
     return request.closed == null || !closedFirstByOther(request, line)
       ? null
       : t('service.floor.requests.notClosed', {
-          name: request.closed.by?.name ?? '',
+          name: request.closed.by?.name ?? t('service.unnamed'),
           time: formatTimeOfDay(request.closed.at, locale),
         });
   if (line !== 'notTaken' || request.takenBy == null || request.takenAt == null) return null;
@@ -200,7 +200,7 @@ export function closedWords(t: TFunction, request: GuestRequestRead, locale: str
 
   return t('service.floor.requests.closedLine', {
     outcome: t(`service.floor.requests.outcomes.${request.closed.outcome}`),
-    name: request.closed.by?.name ?? '',
+    name: request.closed.by?.name ?? t('service.unnamed'),
     time: formatTimeOfDay(request.closed.at, locale),
   });
 }

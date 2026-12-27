@@ -1,48 +1,58 @@
-import type { PricedPlan, PublicPricing } from '@soirely/api-client';
+import {
+  PLANS,
+  type FoundingOffer,
+  type Plan as PlanKey,
+  type PricedPlan,
+  type PublicPricing,
+  type PublicPrice,
+} from '@soirely/api-client';
 import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { api } from '../../api.ts';
-import { useComboboxKeys } from '../../comboboxKeys.ts';
 import { AuthPage } from '../../components/AuthPage.tsx';
+import { CountryField } from '../../components/CountryField.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../pageTitle.ts';
+import { PLAN_FEATURE_ORDER, orderPlanFeatures } from '../../planFeatures.ts';
 import { money } from '../app/settings/planAndBilling.ts';
 import { LIMITS, amountWords } from '../app/settings/planChange.ts';
 import {
-  FEATURES_BEFORE_LOAD,
-  FOUNDING_OFFER,
   PRICES_WAIT_MS,
   SUPPORT,
   TAX_ADDED_IN,
+  browserPricingCountry,
   countryName,
-  countryOptions,
+  isEnterpriseContract,
   lastStartWords,
-  offerShowsIn,
-  startCountry,
   talkHref,
 } from './pricing.ts';
+import { EnterpriseOfferBlock } from './EnterpriseOfferBlock.tsx';
+import { useActiveOffer } from './useActiveOffer.ts';
+import { useRegistrationSource, withRegistrationSource } from '../../registrationSource.ts';
 import './pricing.css';
+import './pricingCountry.css';
 
 const COMPARE = 'planAndBilling.compare';
 const AMOUNT = '⁣';
 const GAP = '\u00a0';
+const FIGURES = '\u2007'.repeat(7);
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ok'; pricing: PublicPricing };
 
 /** /pricing (sc-131639): the two plans in the visitor's country's currency, for somebody with no account. */
 export function Pricing() {
   const { t } = useTranslation();
-  const [country, setCountry] = useState(() =>
-    startCountry(navigator.languages.length > 0 ? navigator.languages : [navigator.language]),
-  );
+  const source = useRegistrationSource();
+  const [country, setCountry] = useState(browserPricingCountry);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
-  const [features, setFeatures] = useState<readonly string[]>(FEATURES_BEFORE_LOAD);
-  const [today] = useState(() => Date.now());
+  const [features, setFeatures] = useState<readonly string[]>(PLAN_FEATURE_ORDER);
+  const [loadingOffer, setLoadingOffer] = useState<FoundingOffer | null>(null);
+  const offer = useActiveOffer(load.kind === 'ok' ? load.pricing.offer : loadingOffer);
   usePageTitle(pageTitle(t, [t('pricing.title')]));
 
   useEffect(() => {
@@ -50,17 +60,26 @@ export function Pricing() {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), PRICES_WAIT_MS);
 
-    api
+    const offerRequest = api.publicPricingOffer(country, controller.signal).then(
+      (offer) => {
+        if (live) setLoadingOffer(offer);
+      },
+      () => {},
+    );
+
+    const pricesRequest = api
       .publicPricing(country, controller.signal)
       .then((pricing) => {
         if (!live) return;
-        setLoad({ kind: 'ok', pricing });
-        setFeatures(pricing.features);
+        const orderedFeatures = orderPlanFeatures(pricing.features);
+        setLoad({ kind: 'ok', pricing: { ...pricing, features: orderedFeatures } });
+        setFeatures(orderedFeatures);
       })
       .catch(() => {
         if (live) setLoad({ kind: 'failed' });
-      })
-      .finally(() => window.clearTimeout(timer));
+      });
+
+    void Promise.all([offerRequest, pricesRequest]).finally(() => window.clearTimeout(timer));
 
     return () => {
       live = false;
@@ -73,40 +92,67 @@ export function Pricing() {
     <AuthPage
       bare
       wide
+      refund
       end={
-        <Link className="button" to="/sign-in">
+        <Link className="button" to={withRegistrationSource('/sign-in', source)}>
           {t('public.signIn')}
         </Link>
       }
     >
-      <div className="pr-column">
+      <div className="pr-column pr-four-column">
         <h1 className="pr-title">{t('pricing.title')}</h1>
-        <CountryField
-          country={country}
-          onChoose={(chosen) => {
-            setCountry(chosen);
-            setLoad({ kind: 'loading' });
-          }}
-        />
+        <div className="pr-for">
+          <CountryField
+            label={t('pricing.country')}
+            country={country}
+            onChoose={(chosen) => {
+              if (chosen === country) return;
+              setCountry(chosen);
+              setLoad({ kind: 'loading' });
+              setLoadingOffer(null);
+            }}
+          />
+          <p className="pr-billing-line">{t('pricing.billingAddress')}</p>
+        </div>
         {load.kind === 'failed' && (
-          <div className="pr-failed" role="alert">
-            <Glyph name="alert" size={20} weight={2.2} className="pr-failed-mark" />
-            <p>{t('pricing.failed')}</p>
-          </div>
+          <>
+            <div className="pr-failed" role="alert">
+              <Glyph name="alert" size={20} weight={2.2} className="pr-failed-mark" />
+              <p>{t('pricing.failed')}</p>
+            </div>
+            {offer != null && (
+              <div className="pr-plans pr-four-plans">
+                <OfferWithoutPrices countryCode={country} offer={offer} />
+              </div>
+            )}
+          </>
         )}
         {load.kind === 'loading' && (
-          <div className="pr-plans" aria-busy="true">
+          <div className="pr-plans pr-four-plans" aria-busy="true">
             <p className="visually-hidden" role="status">
               {t('pricing.loading')}
             </p>
-            <LoadingPlan plan="free" country={country} today={today} features={features} />
-            <LoadingPlan plan="enterprise" country={country} today={today} features={features} />
+            {PLANS.map((plan) => (
+              <LoadingPlan
+                key={plan}
+                plan={plan}
+                country={country}
+                offer={offer}
+                features={features}
+              />
+            ))}
           </div>
         )}
         {load.kind === 'ok' && (
-          <div className="pr-plans">
+          <div className="pr-plans pr-four-plans">
             {load.pricing.plans.map((plan) => (
-              <Plan key={plan.plan} plan={plan} pricing={load.pricing} />
+              <Plan
+                key={plan.plan}
+                plan={plan}
+                pricing={load.pricing}
+                offer={offer}
+                source={source}
+              />
             ))}
           </div>
         )}
@@ -115,119 +161,43 @@ export function Pricing() {
   );
 }
 
-/** A combobox: type to narrow the list, arrows to move, Enter or a click to choose. Leaving it puts the chosen country's name back. */
-function CountryField({
-  country,
-  onChoose,
-}: {
-  country: string;
-  onChoose: (country: string) => void;
-}) {
+function EnterpriseContact({ country, offer }: { country: string; offer: FoundingOffer | null }) {
   const { t } = useTranslation();
-  const locale = currentLocale();
-  const id = useId();
-  const input = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState<string | null>(null);
-  const options = useMemo(() => countryOptions(locale, typed ?? ''), [locale, typed]);
-  const shown = typed ?? countryName(country, locale);
-
-  function close() {
-    setOpen(false);
-    setTyped(null);
-  }
-
-  function choose(code: string) {
-    onChoose(code);
-    close();
-    input.current?.focus();
-  }
-
-  const keys = useComboboxKeys({
-    count: options.length,
-    onPick: (index) => {
-      const picked = options[index];
-      if (picked != null) choose(picked.code);
-    },
-    onEscape: close,
-  });
 
   return (
-    <div className="pr-country">
-      <label className="pr-label" htmlFor={`${id}-input`}>
-        {t('pricing.country')}
-      </label>
-      <div className="pr-combo">
-        <input
-          ref={input}
-          id={`${id}-input`}
-          className="pr-combo-input"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={`${id}-list`}
-          aria-autocomplete="list"
-          aria-activedescendant={keys.active >= 0 ? `${id}-${keys.active}` : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          value={shown}
-          onClick={() => setOpen(true)}
-          onFocus={(event) => event.target.select()}
-          onChange={(event) => {
-            setTyped(event.target.value);
-            setOpen(true);
-            keys.setActive(0);
-          }}
-          onKeyDown={(event) => {
-            if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-              setOpen(true);
-              return;
-            }
-            keys.onKeyDown(event);
-          }}
-          onBlur={(event) => {
-            if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) close();
-          }}
-        />
-        <Glyph name="chevdown" size={18} weight={2.3} className="pr-combo-chev" />
-        {open && (
-          <ul
-            id={`${id}-list`}
-            className="pr-combo-list"
-            role="listbox"
-            aria-label={t('pricing.countries')}
-          >
-            {options.length === 0 && (
-              <li className="pr-combo-none" role="presentation">
-                {t('pricing.noCountry', { typed: typed ?? '' })}
-              </li>
-            )}
-            {options.map((option, index) => (
-              <li
-                key={option.code}
-                id={`${id}-${index}`}
-                role="option"
-                aria-selected={index === keys.active}
-                className={index === keys.active ? 'pr-combo-option is-active' : 'pr-combo-option'}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => choose(option.code)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') choose(option.code);
-                }}
-              >
-                <span>{option.name}</span>
-                {option.code === country && (
-                  <Glyph name="tick" size={18} weight={2.6} className="pr-combo-tick" />
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+    <div className="pr-talk">
+      <a
+        className="button pr-go"
+        href={talkHref(t(offer == null ? 'pricing.subject' : 'pricing.subjectOffer', { country }))}
+      >
+        {t(`${COMPARE}.talk`)}
+      </a>
+      <p className="pr-support">{SUPPORT}</p>
     </div>
   );
 }
 
-/** A sentence of copy with its amount kept whole: the amount never breaks across two lines, the words around it may. */
+function OfferWithoutPrices({ countryCode, offer }: { countryCode: string; offer: FoundingOffer }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const date = lastStartWords(offer.lastStart, dateLocale());
+
+  return (
+    <section className="pr-plan pr-plan-enterprise" aria-labelledby={id}>
+      <h2 id={id} className="pr-plan-name">
+        {t('plan.name.enterprise')}
+      </h2>
+      <EnterpriseOfferBlock
+        heading={t('pricing.offerTitle')}
+        price={null}
+        terms={<Written text={offerTerms(offer, t, AMOUNT)} amount={date} />}
+        after={null}
+      />
+      <EnterpriseContact country={countryName(countryCode, currentLocale())} offer={offer} />
+    </section>
+  );
+}
+
 function Written({
   text,
   amount,
@@ -258,7 +228,7 @@ const addsTax = (amount: number, pricing: PublicPricing) =>
 /** A price as Compare plans writes it (sc-3940): with `plus`, before tax and followed by the tax's name, except 0, which has nothing to add tax to. */
 function priceSentence(
   amount: number,
-  line: 'perMonth' | 'orYear',
+  line: 'perMonth' | 'orYear' | 'perYear',
   pricing: PublicPricing,
   t: TFunction,
 ) {
@@ -271,102 +241,160 @@ function priceSentence(
 
   return {
     amount: money(amount, pricing.currency, dateLocale()),
-    text: t(`${COMPARE}.${line}`, { price: frame }),
+    text: t(line === 'perYear' ? 'pricing.perYear' : `${COMPARE}.${line}`, { price: frame }),
   };
 }
 
-function PriceLines({
-  price,
-  pricing,
-  amountClass,
-}: {
-  price: { month: number; year: number };
-  pricing: PublicPricing;
-  amountClass?: string | undefined;
-}) {
+function PriceLines({ price, pricing }: { price: PublicPrice; pricing: PublicPricing }) {
   const { t } = useTranslation();
+  const { month, year } = price;
+  const primary = month ?? year;
+
+  if (primary == null) return null;
 
   return (
     <>
-      <p className={amountClass == null ? undefined : 'pr-month'}>
+      <p className="pr-month">
         <Written
-          {...priceSentence(price.month, 'perMonth', pricing, t)}
-          amountClass={amountClass}
-          wordsClass={
-            amountClass != null && addsTax(price.month, pricing) ? 'pr-month-words' : undefined
-          }
+          {...priceSentence(primary, month == null ? 'perYear' : 'perMonth', pricing, t)}
+          amountClass="pr-amount"
+          wordsClass={addsTax(primary, pricing) ? 'pr-month-words' : undefined}
         />
       </p>
-      {price.year !== 0 && (
-        <p className={amountClass == null ? undefined : 'pr-year'}>
-          <Written {...priceSentence(price.year, 'orYear', pricing, t)} />
+      {month != null && year != null && year !== 0 && (
+        <p className="pr-year">
+          <Written {...priceSentence(year, 'orYear', pricing, t)} />
         </p>
       )}
     </>
   );
 }
 
-function Plan({ plan, pricing }: { plan: PricedPlan; pricing: PublicPricing }) {
+function offerWords(offer: FoundingOffer, t: TFunction) {
+  return {
+    heading: t('pricing.offerTitleOff', {
+      off: numberFormat(dateLocale(), { style: 'percent' }).format(
+        offer.discountBasisPoints / 10000,
+      ),
+    }),
+    terms: (date: string) => offerTerms(offer, t, date),
+  };
+}
+
+function offerTerms(offer: FoundingOffer, t: TFunction, date: string) {
+  return t('pricing.offerTerm', { date, months: numberFormat(dateLocale()).format(offer.months) });
+}
+
+function EnterpriseOffer({
+  offer,
+  pricing,
+  standard,
+  introductory,
+}: {
+  offer: FoundingOffer;
+  pricing: PublicPricing;
+  standard: PublicPrice | null;
+  introductory: PublicPrice | null;
+}) {
+  const { t } = useTranslation();
+  const price = {
+    month: standard?.month == null ? null : (introductory?.month ?? null),
+    year: standard?.year == null ? null : (introductory?.year ?? null),
+  };
+  const month =
+    price.month != null && standard?.month != null
+      ? priceSentence(standard.month, 'perMonth', pricing, t)
+      : null;
+  const year =
+    price.year != null && standard?.year != null
+      ? priceSentence(standard.year, month == null ? 'perYear' : 'orYear', pricing, t)
+      : null;
+  const date = lastStartWords(offer.lastStart, dateLocale());
+  const words = offerWords(offer, t);
+  const amounts = [date, month?.amount, year?.amount].filter((amount) => amount != null);
+  const after = t('pricing.offerAfter', {
+    date: AMOUNT,
+    prices: [month?.text, year?.text].filter((text) => text != null).join(' '),
+  });
+
+  return (
+    <EnterpriseOfferBlock
+      heading={month != null && year != null ? words.heading : t('pricing.offerTitle')}
+      price={month != null || year != null ? <PriceLines price={price} pricing={pricing} /> : null}
+      terms={<Written text={words.terms(AMOUNT)} amount={date} />}
+      after={
+        month == null && year == null
+          ? null
+          : after.split(AMOUNT).map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 && <span className="pr-whole">{amounts[i - 1]}</span>}
+                {part}
+              </Fragment>
+            ))
+      }
+    />
+  );
+}
+
+function Plan({
+  source,
+  plan,
+  pricing,
+  offer: activeOffer,
+}: {
+  source: string | undefined;
+  plan: PricedPlan;
+  pricing: PublicPricing;
+  offer: FoundingOffer | null;
+}) {
   const { t } = useTranslation();
   const id = useId();
   const locale = dateLocale();
   const contract = plan.sales === 'contract';
-  const offer = contract ? pricing.offer : null;
+  const enterprise = isEnterpriseContract(plan);
+  const offer = enterprise ? activeOffer : null;
   const country = countryName(pricing.country, currentLocale());
   const price = plan.price;
+  const presentation: PublicPricing =
+    enterprise && pricing.country === 'GB'
+      ? { ...pricing, tax: { name: 'vat', shown: 'included' } }
+      : pricing;
   const taxLine =
-    contract && pricing.tax.shown === 'included' && price != null && price.month !== 0;
+    presentation.tax.shown === 'included' &&
+    (offer == null
+      ? (price?.month ?? price?.year ?? 0) !== 0
+      : (price?.month != null && plan.foundingPrice?.month != null) ||
+        (price?.year != null && plan.foundingPrice?.year != null));
 
   return (
     <section className={`pr-plan pr-plan-${plan.plan}`} aria-labelledby={id}>
       <h2 id={id} className="pr-plan-name">
-        {t(`planAndBilling.planName.${plan.plan}`)}
+        {t(`plan.name.${plan.plan}`)}
       </h2>
       {pricing.sold ? (
         <>
-          <div className="pr-price">
-            {price != null && (
-              <PriceLines price={price} pricing={pricing} amountClass="pr-amount" />
-            )}
-            {contract && <p className="pr-contract">{t(`${COMPARE}.soldByContract`)}</p>}
-            {taxLine && <p className="pr-tax">{t(`${COMPARE}.taxIncluded.${pricing.tax.name}`)}</p>}
-          </div>
           {offer != null && (
-            <div className="pr-offer">
-              <p className="pr-offer-title">
-                {t('pricing.offerTitle', {
-                  off: numberFormat(locale, { style: 'percent' }).format(
-                    offer.discountBasisPoints / 10000,
-                  ),
-                })}
-              </p>
-              {plan.foundingPrice != null && (
-                <div className="pr-offer-price">
-                  <PriceLines price={plan.foundingPrice} pricing={pricing} />
-                </div>
-              )}
-              <p>
-                {t('pricing.offerTerm', {
-                  months: numberFormat(locale).format(offer.months),
-                  date: lastStartWords(offer.lastStart, locale),
-                })}
-              </p>
-            </div>
+            <EnterpriseOffer
+              offer={offer}
+              pricing={presentation}
+              standard={price}
+              introductory={plan.foundingPrice}
+            />
           )}
+          <div className="pr-price">
+            {offer == null && price != null && <PriceLines price={price} pricing={presentation} />}
+            {contract && <p className="pr-contract">{t(`${COMPARE}.soldByContract`)}</p>}
+            {taxLine && (
+              <p className="pr-tax">{t(`${COMPARE}.taxIncluded.${presentation.tax.name}`)}</p>
+            )}
+          </div>
           {contract ? (
-            <div className="pr-talk">
-              <a
-                className="button pr-go"
-                href={talkHref(
-                  t(offer == null ? 'pricing.subject' : 'pricing.subjectOffer', { country }),
-                )}
-              >
-                {t(`${COMPARE}.talk`)}
-              </a>
-              <p className="pr-support">{SUPPORT}</p>
-            </div>
+            <EnterpriseContact country={country} offer={offer} />
           ) : (
-            <Link className="button button-primary pr-go" to="/register">
+            <Link
+              className="button button-primary pr-go"
+              to={withRegistrationSource('/register', source)}
+            >
               {t('public.getStarted')}
             </Link>
           )}
@@ -474,18 +502,18 @@ function BarWritten({
 function LoadingPlan({
   plan,
   country,
-  today,
+  offer: activeOffer,
   features,
 }: {
-  plan: 'free' | 'enterprise';
+  plan: PlanKey;
   country: string;
-  today: number;
+  offer: FoundingOffer | null;
   features: readonly string[];
 }) {
   const { t } = useTranslation();
-  const locale = dateLocale();
   const enterprise = plan === 'enterprise';
-  const plus = enterprise ? TAX_ADDED_IN[country] : undefined;
+  const paid = plan !== 'free';
+  const plus = paid ? TAX_ADDED_IN[country] : undefined;
   const frame =
     plus == null
       ? AMOUNT
@@ -493,64 +521,59 @@ function LoadingPlan({
   const month = t(`${COMPARE}.perMonth`, { price: frame });
   const year = t(`${COMPARE}.orYear`, { price: frame });
 
+  const offer = enterprise ? activeOffer : null;
+  const priceBars = (
+    <>
+      <p className="pr-month">
+        <BarWritten
+          text={month}
+          amountClass="pr-amount pr-ghost-amount"
+          wordsClass={plus == null ? undefined : 'pr-month-words'}
+        />
+      </p>
+      {paid && (
+        <p className="pr-year">
+          <BarWritten text={year} amountClass="pr-ghost-year" />
+        </p>
+      )}
+    </>
+  );
+  const words = offer == null ? null : offerWords(offer, t);
+  const date = offer == null ? '' : lastStartWords(offer.lastStart, dateLocale());
+
   return (
     <div className={`pr-plan pr-plan-${plan} pr-plan-loading`} aria-hidden="true">
       <p className="pr-plan-name">
-        <Bar text={t(`planAndBilling.planName.${plan}`)} />
+        <Bar text={t(`plan.name.${plan}`)} />
       </p>
+      {words != null && (
+        <EnterpriseOfferBlock
+          heading={<Bar text={words.heading} />}
+          price={priceBars}
+          terms={<Bar text={words.terms(date)} />}
+          after={
+            <Bar
+              text={t('pricing.offerAfter', { date, prices: `${month} ${year}` }).replaceAll(
+                AMOUNT,
+                FIGURES,
+              )}
+            />
+          }
+        />
+      )}
       <div className="pr-price">
-        <p className="pr-month">
-          <BarWritten
-            text={month}
-            amountClass="pr-amount pr-ghost-amount"
-            wordsClass={plus == null ? undefined : 'pr-month-words'}
-          />
-        </p>
+        {words == null && priceBars}
         {enterprise && (
-          <>
-            <p className="pr-year">
-              <BarWritten text={year} amountClass="pr-ghost-year" />
-            </p>
-            <p className="pr-contract">
-              <Bar text={t(`${COMPARE}.soldByContract`)} />
-            </p>
-            {plus == null && (
-              <p className="pr-tax">
-                <Bar className="pr-ghost-tax" />
-              </p>
-            )}
-          </>
+          <p className="pr-contract">
+            <Bar text={t(`${COMPARE}.soldByContract`)} />
+          </p>
+        )}
+        {paid && plus == null && (
+          <p className="pr-tax">
+            <Bar className="pr-ghost-tax" />
+          </p>
         )}
       </div>
-      {enterprise && offerShowsIn(country, today) && (
-        <div className="pr-offer">
-          <p className="pr-offer-title">
-            <Bar
-              text={t('pricing.offerTitle', {
-                off: numberFormat(locale, { style: 'percent' }).format(
-                  FOUNDING_OFFER.discountBasisPoints / 10000,
-                ),
-              })}
-            />
-          </p>
-          <div className="pr-offer-price">
-            <p>
-              <BarWritten text={month} amountClass="pr-ghost-year" />
-            </p>
-            <p>
-              <BarWritten text={year} amountClass="pr-ghost-year" />
-            </p>
-          </div>
-          <p>
-            <Bar
-              text={t('pricing.offerTerm', {
-                months: numberFormat(locale).format(FOUNDING_OFFER.months),
-                date: lastStartWords(FOUNDING_OFFER.lastStart, locale),
-              })}
-            />
-          </p>
-        </div>
-      )}
       {enterprise ? (
         <div className="pr-talk">
           <span className="pr-bar pr-bar-go" />

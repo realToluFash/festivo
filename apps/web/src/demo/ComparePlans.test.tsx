@@ -34,7 +34,7 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
     expect(within(dialog).getByText('From $249 plus sales tax a month')).toBeDefined();
     expect(within(dialog).getByText('$0 a month')).toBeDefined();
-    expect(within(dialog).queryByText(/^Prices /u)).toBeNull();
+    expect(within(dialog).queryByText(/^Prices include/u)).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Upgrade' })).toBeNull();
     expect(
       within(box('Enterprise')).getByText(
@@ -59,7 +59,7 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
     expect(within(dialog).getByText('From £199 plus VAT a month')).toBeDefined();
     expect(within(dialog).getByText('£0 a month')).toBeDefined();
-    expect(within(dialog).queryByText(/^Prices /u)).toBeNull();
+    expect(within(dialog).queryByText(/^Prices include/u)).toBeNull();
   });
 
   it('asks the same buyer the same prices the table showed (sc-3940, 2 Dec)', async () => {
@@ -86,7 +86,7 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     await billing('?state=compare');
     const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
     const audit = within(dialog).getByRole('row', { name: /Audit log/u });
-    expect(within(audit).getByText('Not included')).toBeDefined();
+    expect(within(audit).getAllByText('Not included')).toHaveLength(3);
     expect(within(audit).getByText('Included')).toBeDefined();
     const events = within(dialog).getByRole('row', { name: /Live events/u });
     expect(within(events).getByText('Unlimited')).toBeDefined();
@@ -152,16 +152,16 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     const ask = await screen.findByRole('alertdialog', { name: 'Downgrade to Free?' });
     expect(
       within(ask).getByText(
-        'Ire Events stays on Enterprise until Wednesday, Dec 2, then moves to Free. Nothing is deleted.',
+        'Ire Events stays on Enterprise until Wednesday, Dec 2, 2026, then moves to Free. Nothing is deleted.',
       ),
     ).toBeDefined();
     expect(within(ask).getByText(/^3 of your events have more than 100 people/u)).toBeDefined();
     fireEvent.click(within(ask).getByRole('button', { name: 'Downgrade' }));
 
     const plan = yourPlan();
-    expect(within(plan).getByText('Moving to Free on Wednesday, Dec 2.')).toBeDefined();
+    expect(within(plan).getByText('Moving to Free on Wednesday, Dec 2, 2026.')).toBeDefined();
     fireEvent.click(within(plan).getByRole('button', { name: 'Keep Enterprise' }));
-    expect(within(plan).queryByText('Moving to Free on Wednesday, Dec 2.')).toBeNull();
+    expect(within(plan).queryByText('Moving to Free on Wednesday, Dec 2, 2026.')).toBeNull();
   });
 
   it('cancels a plan as a downgrade to Free at the period’s end', async () => {

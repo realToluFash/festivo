@@ -14,6 +14,7 @@ export function DevicesSection({
   devices,
   opened,
   error,
+  errorAttempt,
   signOutRef,
   onBlock,
   onToggle,
@@ -24,6 +25,7 @@ export function DevicesSection({
   opened: string | null;
   /** What the server said to the opened row's Sign out. */
   error: string | null;
+  errorAttempt?: unknown;
   signOutRef: Ref<ViewInstance>;
   onBlock: (id: string, block: ViewInstance | null) => void;
   onToggle: (id: string) => void;
@@ -83,7 +85,7 @@ export function DevicesSection({
                       testID={`security.device.${device.id}.signOut`}
                     />
                   )}
-                  {open && error != null && <FieldError message={error} />}
+                  {open && error != null && <FieldError message={error} attempt={errorAttempt} />}
                 </OpenRow>
               </View>
             ),

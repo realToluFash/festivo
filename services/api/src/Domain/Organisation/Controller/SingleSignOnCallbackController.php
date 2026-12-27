@@ -58,7 +58,7 @@ final readonly class SingleSignOnCallbackController
         }
 
         if (null !== $attempt?->getClientChallenge() && $attempt->getProvider()->getOrganisation()->getId()->equals($organisation->getId())) {
-            return $this->signedIn($state, $this->singleSignIn->receive($attempt, $query('code'), $said, $request));
+            return $this->signedIn($state, $attempt->isForDeletion(), $this->singleSignIn->receive($attempt, $query('code'), $said, $request));
         }
 
         $this->testSignOn->answer($organisation, $state, $query('code'), $said);
@@ -91,7 +91,7 @@ final readonly class SingleSignOnCallbackController
         }
 
         if (null !== $attempt->getClientChallenge()) {
-            return $this->signedIn($state, $this->singleSignIn->receiveSaml($attempt, $samlResponse, $request));
+            return $this->signedIn($state, $attempt->isForDeletion(), $this->singleSignIn->receiveSaml($attempt, $samlResponse, $request));
         }
 
         $this->testSignOn->answerSaml($organisation, $state, $samlResponse);
@@ -108,14 +108,14 @@ final readonly class SingleSignOnCallbackController
         return new Response($this->samlSignOn->metadata($organisation), Response::HTTP_OK, ['Content-Type' => 'application/samlmetadata+xml']);
     }
 
-    private function signedIn(string $state, ?string $handle): RedirectResponse
+    private function signedIn(string $state, bool $forDeletion, ?string $handle): RedirectResponse
     {
         $answered = '?' . \http_build_query(null === $handle ? ['error' => 'failed'] : ['handle' => $handle]);
 
         // A fixed address, never a sent one; the handle is no use without the verifier the app kept.
         return SingleSignIn::isForApp($state)
             ? new RedirectResponse(self::APP_RETURN . $answered, Response::HTTP_SEE_OTHER)
-            : $this->onTo('/sign-in/sso' . $answered);
+            : $this->onTo(($forDeletion ? '/delete-account' : '/sign-in/sso') . $answered);
     }
 
     private function tested(string $state): RedirectResponse

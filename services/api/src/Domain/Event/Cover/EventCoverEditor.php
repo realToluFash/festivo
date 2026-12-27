@@ -38,6 +38,7 @@ final readonly class EventCoverEditor
     public function __construct(
         private ObjectStore $objectStore,
         private CoverPhotoProcessor $coverPhotoProcessor,
+        private CoverMeasurer $coverMeasurer,
         private EventCoverRepository $eventCoverRepository,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
@@ -60,8 +61,8 @@ final readonly class EventCoverEditor
         return $this->objectStore->signUpload(UploadPurpose::EventCover, $contentType, $filename, $organisation->getId()->toRfc4122());
     }
 
-    /** A new photo when `uploadKey` names one, otherwise the saved photo with a new position and description. */
-    public function set(Event $event, User $by, ?string $uploadKey, int $position, ?string $description): EventCover
+    /** A new photo when `uploadKey` names one, otherwise the saved photo with a new position and description. `guestsCanOpen` left out is off for a new photo and unchanged for the saved one, and stays off for a photo its frame already shows whole (sc-203585). */
+    public function set(Event $event, User $by, ?string $uploadKey, int $position, ?string $description, ?bool $guestsCanOpen = null): EventCover
     {
         $this->allowEdit($event);
         $description = self::description($description);
@@ -84,10 +85,13 @@ final readonly class EventCoverEditor
         $replaced = $cover?->getPhotoKey();
 
         if (null !== $uploadKey) {
-            $photoKey = $this->publish($event, $uploadKey);
+            [$photoKey, $width, $height] = $this->publish($event, $uploadKey);
             $cover ??= new EventCover($event, $photoKey, $position, $description);
             $cover->setPhotoKey($photoKey);
+            $cover->setSize($width, $height);
+            WholePicture::keepDetails($cover, $event);
             $this->entityManager->persist($cover);
+            $guestsCanOpen ??= false;
         } else {
             $replaced = null;
         }
@@ -96,8 +100,14 @@ final readonly class EventCoverEditor
             throw ApiException::validation([$this->violation('uploadKey', 'validation.cover_photo_required')]);
         }
 
+        $this->coverMeasurer->measure($cover);
         $cover->setPosition($position);
         $cover->setDescription($description);
+        $cover->setGuestsCanOpen(($guestsCanOpen ?? $cover->guestsCanOpen()) && WholePicture::isOffered($cover));
+
+        if ($cover->guestsCanOpen() && null === $cover->getSavedStartsAt()) {
+            WholePicture::keepDetails($cover, $event);
+        }
 
         $changes = Auditor::diff($before, self::recorded($cover));
 
@@ -151,6 +161,7 @@ final readonly class EventCoverEditor
         }
 
         $copy = new EventCover($to, $photoKey, $cover->getPosition(), $cover->getDescription());
+        $copy->setSize($cover->getWidth(), $cover->getHeight());
         $this->publishCard($copy);
         $this->entityManager->persist($copy);
 
@@ -167,12 +178,16 @@ final readonly class EventCoverEditor
         $this->objectStore->deleteUpload(UploadPurpose::EventCover, $uploadKey);
     }
 
-    /** Answered rather than stored, so there is no copy of the photo to keep private, delete or expire (sc-13861). */
-    public function preview(Organisation $organisation, string $uploadKey): string
+    /**
+     * Answered rather than stored, so there is no copy of the photo to keep private, delete or expire (sc-13861).
+     *
+     * @return array{preview: string, width: int, height: int}
+     */
+    public function preview(Organisation $organisation, string $uploadKey): array
     {
-        $webp = $this->readUpload($organisation, $uploadKey, $this->coverPhotoProcessor->preview(...));
+        $preview = $this->readUpload($organisation, $uploadKey, $this->coverPhotoProcessor->preview(...));
 
-        return 'data:image/webp;base64,' . Base64\encode($webp);
+        return ['preview' => 'data:image/webp;base64,' . Base64\encode($preview['webp']), 'width' => $preview['width'], 'height' => $preview['height']];
     }
 
     public function unpublish(string $photoKey): void
@@ -207,7 +222,8 @@ final readonly class EventCoverEditor
         $this->objectStore->publish(self::cardKey($cover->getPhotoKey()), $this->coverPhotoProcessor->card($photo, $cover->getPosition()), 'image/jpeg');
     }
 
-    private function publish(Event $event, string $uploadKey): string
+    /** @return array{string, int, int} the photo key, and the largest copy's width and height */
+    private function publish(Event $event, string $uploadKey): array
     {
         $sizes = $this->readUpload($event->getOrganisation(), $uploadKey, $this->coverPhotoProcessor->process(...));
         $photoKey = self::photoKey($event);
@@ -218,7 +234,7 @@ final readonly class EventCoverEditor
 
         $this->objectStore->deleteUpload(UploadPurpose::EventCover, $uploadKey);
 
-        return $photoKey;
+        return [$photoKey, ...CoverPhotoProcessor::sizeOf($sizes['large'])];
     }
 
     private static function photoKey(Event $event): string
@@ -274,7 +290,6 @@ final readonly class EventCoverEditor
         $key = match ($refused->reason) {
             'type' => 'validation.cover_type',
             'size' => 'validation.cover_size',
-            'dimensions' => 'validation.cover_dimensions',
         };
 
         return ApiException::validation([$this->violation('file', $key)]);
@@ -287,13 +302,14 @@ final readonly class EventCoverEditor
         return '' === $description ? null : $description;
     }
 
-    /** @return array{photo: ?string, position: ?int, description: ?string} */
+    /** @return array{photo: ?string, position: ?int, description: ?string, guestsCanOpen: ?bool} */
     public static function recorded(?EventCover $cover): array
     {
         return [
             'photo' => $cover?->getPhotoKey(),
             'position' => $cover?->getPosition(),
             'description' => $cover?->getDescription(),
+            'guestsCanOpen' => $cover?->guestsCanOpen(),
         ];
     }
 

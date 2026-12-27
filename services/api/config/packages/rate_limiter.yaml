@@ -43,6 +43,16 @@ framework:
             limit: 60
             rate: { interval: '1 minute', amount: 30 }
 
+        pricing_offer:
+            policy: token_bucket
+            limit: 60
+            rate: { interval: '1 minute', amount: 30 }
+
+        provider_registration_source:
+            policy: fixed_window
+            limit: 30
+            interval: '15 minutes'
+
         provider_app_attempt:
             # Per IP: an Android run at Apple, or Google's Confirm it's you, starts here, and each start is a row
             # until it is spent or runs out.
@@ -97,10 +107,12 @@ framework:
             # Lower than the geocoder's and burstier than it looks: one thing an
             # organiser asks for is several turns of an agent loop, each a
             # request, so the burst has to cover a loop while the sustained rate
-            # does not cover a script. Per IP until there are accounts.
+            # does not cover a script. Per IP until there are accounts. One
+            # token every 6 seconds keeps 10 a minute without making a caller
+            # who spent the burst wait for the minute to turn (sc-3982).
             policy: token_bucket
             limit: 20
-            rate: { interval: '1 minute', amount: 10 }
+            rate: { interval: '6 seconds', amount: 1 }
 
         assistant_tool_call:
             # Per person, since a call needs an account. Twice the chat's, because one
@@ -216,6 +228,13 @@ framework:
             policy: fixed_window
             limit: 10
             interval: '1 minute'
+
+        account_deletion_code:
+            # Per IP, every code sent from the public deletion page (sc-206806), on top of the number's own
+            # resend cooldown, so one network cannot text its way through a list of numbers.
+            policy: fixed_window
+            limit: 10
+            interval: '1 hour'
 
         door_code_send:
             # Per IP, every code sent to redeem a door code signed out (sc-4235), on top of the number's

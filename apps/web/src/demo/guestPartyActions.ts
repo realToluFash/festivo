@@ -1,4 +1,4 @@
-import { type Visit, stepBack } from './guest.ts';
+import { OPEN, type Visit, stepBack } from './guest.ts';
 import { type Party, comingWith, hasStep, placeOf } from './guestCompanions.ts';
 import { partyPeople } from './guestKitchen.ts';
 import { type GuestKitchenActions, freshKitchen } from './useGuestKitchen.ts';
@@ -10,10 +10,16 @@ export interface PartyActions {
   next: () => void;
   back: () => void;
   edit: () => void;
+  /** sc-5223: every row on Not coming skips the kitchen step for Check and send. */
+  nobody: () => void;
+  /** After the 422: the invitation as it is now, from Who's coming? again. */
+  reload: () => void;
 }
 
 export function partyActions(go: Go, kitchen: GuestKitchenActions, visit: Visit): PartyActions {
-  const from = visit.view.kind === 'withYou' ? visit.view.from : 'answer';
+  const { view } = visit;
+  const from =
+    view.kind === 'withYou' ? view.from : view.kind === 'changing' ? 'changing' : 'answer';
 
   return {
     change: (next, want) => go((was) => ({ party: next(was.party) }), want),
@@ -33,7 +39,12 @@ export function partyActions(go: Go, kitchen: GuestKitchenActions, visit: Visit)
               ? freshKitchen(from, was, coming)
               : {
                   ...kitchen,
-                  people: partyPeople(kitchen.people, coming, kitchen.record),
+                  people: partyPeople(
+                    kitchen.people,
+                    coming,
+                    kitchen.record,
+                    !was.party.household || was.party.own,
+                  ),
                   from,
                 },
         };
@@ -49,15 +60,26 @@ export function partyActions(go: Go, kitchen: GuestKitchenActions, visit: Visit)
       ),
     edit: () =>
       go(
-        (was) => ({
-          view: {
-            kind: 'withYou',
-            from:
-              was.kitchen == null || was.kitchen.from === 'closed' ? 'answer' : was.kitchen.from,
-          },
-        }),
-        'withYouHead',
+        (was) => {
+          const back =
+            was.kitchen == null || was.kitchen.from === 'closed' ? 'answer' : was.kitchen.from;
+
+          return was.party.household
+            ? { view: stepBack(back) }
+            : { view: { kind: 'withYou', from: back } };
+        },
+        visit.party.household ? 'whoHead' : 'withYouHead',
       ),
+    nobody: () =>
+      go(
+        () => ({
+          view: { kind: 'check', busy: false, failed: false, refused: false, from },
+          kitchen: null,
+          companionsComing: 0,
+        }),
+        'checkHead',
+      ),
+    reload: () => go(() => ({ view: OPEN, kitchen: null }), 'whoHead'),
   };
 }
 
@@ -67,7 +89,10 @@ export function withPartyBack(
   visit: Visit,
   party: PartyActions,
 ): GuestKitchenActions {
-  return hasStep(visit.party) && visit.view.kind === 'kitchen' && visit.kitchen?.from !== 'closed'
+  return hasStep(visit.party) &&
+    !visit.party.household &&
+    visit.view.kind === 'kitchen' &&
+    visit.kitchen?.from !== 'closed'
     ? { ...kitchen, back: party.edit }
     : kitchen;
 }

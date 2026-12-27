@@ -80,9 +80,7 @@ describe('every reason', () => {
   it('counts Parking told by Email only, in the AC’s group order', () => {
     const view = viewOf(startOf('reasons', false));
     expect(view.title).toBe('Reached 133 of 142');
-    expect(view.line).toBe(
-      'Seen by 87 on their page · 2 bounced · 2 failed · 1 opted out · 2 skipped · 2 no email or phone',
-    );
+    expect(view.line).toBe('2 bounced · 2 failed · 1 opted out · 2 skipped · 2 no email or phone');
     expect(view.parts.map((part) => [part.count, part.word])).toEqual([
       [133, 'Reached'],
       [2, 'Bounced'],
@@ -196,7 +194,7 @@ describe('after Send by SMS', () => {
       head: 'Bounced · 1',
       resend: 8,
       title: 'Reached 133 of 142',
-      line: 'Seen by 87 on their page · 1 in progress · 1 bounced · 2 failed · 1 opted out · 2 skipped · 2 no email or phone',
+      line: '1 in progress · 1 bounced · 2 failed · 1 opted out · 2 skipped · 2 no email or phone',
     });
     expect(groupsOf(m)).toEqual([['Bounced', 1]]);
     expect(resendOf(m, 'parking').n).toBe(8);
@@ -218,6 +216,7 @@ describe('after Send by SMS', () => {
     const rafael = personOf(run(m, { type: 'filter', filter: 'inProgress' }), 'rafael');
     expect(rafael?.lines[1]).toEqual({
       mark: 'sending',
+      waits: true,
       word: 'SMS',
       reason: 'Waiting until 09:00, their time',
     });
@@ -233,7 +232,7 @@ describe('after Send by SMS', () => {
       resend: 8,
     });
     expect(viewOf(m).line).toBe(
-      'Seen by 87 on their page · 1 held · 2 bounced · 2 failed · 1 opted out · 1 skipped · 2 no email or phone',
+      '1 held · 2 bounced · 2 failed · 1 opted out · 1 skipped · 2 no email or phone',
     );
     const sent = run(
       { ...m, balance: 1500 },
@@ -247,6 +246,21 @@ describe('after Send by SMS', () => {
     expect(personOf(run(m, { type: 'filter', filter: 'held' }), 'yuki')?.lines[1]?.word).toBe(
       'SMS · Held',
     );
+  });
+
+  it('draws a held SMS or WhatsApp row with the pause bars its legend shows (lead on #7773, qa3 #193178)', () => {
+    const m = { ...startOf('trySms', false), balance: 0 };
+    const texted = run(m, { type: 'sendBySms', key: 'olumide' });
+    const waHeld = { ...m, whatsAppHeld: ['parking.olumide'] };
+    const heldLines = [texted, waHeld].flatMap((one) =>
+      (personOf(run(one, { type: 'filter', filter: 'held' }), 'olumide')?.lines ?? []).filter(
+        (line) => line.mark === 'sending',
+      ),
+    );
+
+    expect(heldLines.map((line) => line.word)).toEqual(['SMS · Held', 'WhatsApp · Held']);
+    expect(heldLines.every((line) => line.held === true)).toBe(true);
+    expect(viewOf(texted).parts.find((part) => part.held === true)).toBeDefined();
   });
 
   it('moves the Filter on only when its group is left with nobody', () => {
@@ -286,7 +300,7 @@ describe('a text waiting for the morning', () => {
   it('puts Valentina Restrepo first in In progress, one of the 56', () => {
     const m = startOf('reachedQuiet', false);
     const view = viewOf(m);
-    expect(view.line).toBe('56 in progress · 2 can’t be told · seen by 3 on their page');
+    expect(view.line).toBe('56 in progress · 2 can’t be told');
     const progress = view.groups[0];
     expect(progress).toMatchObject({
       word: 'In progress',
@@ -328,5 +342,15 @@ describe('Who it reached, reading only', () => {
       { type: 'open', open: { kind: 'reached', of: 'parking' } },
     );
     expect(people(reasons).some((person) => person.trySms === true)).toBe(false);
+  });
+});
+
+describe('a text waiting for quiet hours (reachedQuiet)', () => {
+  it('draws the clock, not the half ring of a delivery still going (qa #195696)', () => {
+    const valentina = personOf(startOf('reachedQuiet', false), 'valentina');
+    const text = valentina?.lines.find((line) => line.reason === 'Waiting until 09:00, their time');
+
+    expect(text?.waits).toBe(true);
+    expect(text?.held).toBeUndefined();
   });
 });

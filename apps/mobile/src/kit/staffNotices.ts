@@ -1,5 +1,22 @@
 import { ApiError, type StaffReminder } from '@soirely/api-client';
 
+export function staffSendState({
+  manages,
+  eventFinished,
+  concluded,
+  refused,
+  openedFinished,
+}: {
+  manages: boolean;
+  eventFinished: boolean;
+  concluded: StaffReminder['concluded'] | undefined;
+  refused: boolean;
+  openedFinished: boolean;
+}) {
+  const finished = eventFinished || concluded != null || refused;
+  return { finished, acts: manages && !finished, over: finished && !openedFinished };
+}
+
 export type FlipResult =
   | { kind: 'saved'; card: StaffReminder }
   | { kind: 'failed'; card: StaffReminder }

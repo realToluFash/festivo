@@ -1,8 +1,10 @@
-import { emailProblem, phoneE164, phoneFields, phoneLengthProblem } from '@soirely/domain';
+import { emailProblem, phoneE164, phoneLengthProblem, staffLinkOwed } from '@soirely/domain';
 
+import { ADULT } from './adultStaff.ts';
 import type { BriefingStart } from './briefing.ts';
 import { bisiShifts, lineOf } from './cantMakeIt.ts';
-import { countryName } from './rules.ts';
+import { CREW, WAITER_SHIFT } from './crew.ts';
+import { countryName, sampleFields } from './rules.ts';
 import type { DemoLink } from './settings.ts';
 import { type Trail, NOW_AT, SAMPLE_LINK, YOU } from './staffLink.ts';
 import { type Texting, texting } from './staffText.ts';
@@ -33,6 +35,9 @@ export interface Entry {
   undelivered?: string | null;
   before?: { link: Entry['link']; trail: Trail | null } | undefined;
   stopped?: boolean;
+  /** sc-138190: a Briefing text, which carries their link, held for credits or waiting for 09:00. */
+  heldText?: boolean;
+  waitText?: boolean;
   /** sc-112434: one line per shift the person marked Can't make it. */
   cant?: readonly string[];
 }
@@ -59,6 +64,7 @@ export const RW = {
   sub: 'Who works the event, where they work, and what each station serves.',
   roster: 'Roster',
   add: 'Add a person',
+  paste: 'Paste a list',
   empty: 'Nobody on the staff yet',
   emptySub: 'Add the people working this event. They are not made members of the organisation.',
   person: 'Name',
@@ -77,6 +83,7 @@ export const RW = {
   nameHelp: 'As they would like to be called. At most 200 characters.',
   mobileHelp: 'Their link is sent to this number.',
   addCta: 'Add',
+  adults: ADULT.guidance as string,
   addAnyway: 'Add anyway',
   saveChanges: 'Save changes',
   saveAnyway: 'Save anyway',
@@ -146,7 +153,7 @@ export const STATION_GROUPS: readonly { label: string; stations: readonly string
 ];
 /** Members of the organisation the roster can link to by mobile number or email. */
 export const MEMBERS: readonly { name: string; mobile: string; email: string }[] = [
-  { name: 'Amara Obi', mobile: '+2348035550142', email: 'amara.obi@ireevents.com' },
+  { name: 'Amara Obi', mobile: '+447700900142', email: 'amara.obi@ireevents.com' },
 ];
 
 export function linkOf(entry: Entry, erased: boolean): LinkState {
@@ -222,10 +229,7 @@ export function nextLine(
   rw: typeof RW = RW,
 ): string | null {
   if (finished) return rw.nextHours;
-  const unsent = entries.some(
-    (one) =>
-      one.mobile != null && (one.link === 'none' || one.link === 'copied' || one.link === 'shared'),
-  );
+  const unsent = entries.some((one) => one.mobile != null && staffLinkOwed(one.link));
 
   return unsent ? rw.nextSend : null;
 }
@@ -318,11 +322,11 @@ export function entryFrom(draft: Draft, before: Entry | null): Entry {
 }
 
 export function draftOf(entry: Entry | null): Draft {
-  const fields = entry?.mobile == null ? null : phoneFields(entry.mobile);
+  const fields = entry?.mobile == null ? null : sampleFields(entry.mobile);
 
   return {
     name: entry?.name ?? '',
-    country: fields?.country ?? 'NG',
+    country: fields?.country ?? 'GB',
     number: fields?.number ?? '',
     email: entry?.email ?? '',
     job: entry?.job ?? '',
@@ -358,8 +362,8 @@ export function sample(): Entry[] {
 
 function listed(): Entry[] {
   return [
-    entry('bisi', 'Bisi Okon', 'Cook', 'Kitchen', '15:00 to 23:00', '+2348031110002', 'opened'),
-    entry('tayo', 'Tayo Bamidele', 'Cook', 'Grill', '15:00 to 23:00', '+2348031110003', 'sent'),
+    entry('bisi', 'Bisi Okon', 'Cook', 'Kitchen', '15:00 to 23:00', '+447700900502', 'opened'),
+    entry('tayo', 'Tayo Bamidele', 'Cook', 'Grill', '15:00 to 23:00', '+447700900503', 'sent'),
     entry('ada', 'Ada Nnaji', 'Cook', 'Pastry', '15:00 to 23:00', null, 'none'),
     entry(
       'ifeoma',
@@ -367,12 +371,12 @@ function listed(): Entry[] {
       'Floor lead',
       'Floor',
       '16:00 to 01:00',
-      '+2348031110001',
+      '+447700900501',
       'opened',
     ),
-    entry('sade', 'Sade Lawal', 'Bar', 'Bar', '16:00 to 01:00', '+2348031110006', 'sent'),
+    entry('sade', 'Sade Lawal', 'Bar', 'Bar', '16:00 to 01:00', '+447700900506', 'sent'),
     {
-      ...entry('tolu', 'Tolu Bello', 'Door', 'Door', '16:30 to 21:00', '+2348031110007', 'none'),
+      ...entry('tolu', 'Tolu Bello', 'Door', 'Door', '16:30 to 21:00', '+447700900507', 'none'),
       more: ['23:00 to 02:00'],
     },
     entry(
@@ -381,31 +385,23 @@ function listed(): Entry[] {
       'Waiter',
       'Section B',
       '17:00 to 00:00',
-      '+2348031110010',
+      '+447700900510',
       'copied',
     ),
-    entry(
-      'grace',
-      'Grace Udo',
-      'Waiter',
-      'Section A',
-      '17:00 to 00:00',
-      '+2348031110008',
-      'opened',
-    ),
+    entry('grace', 'Grace Udo', 'Waiter', 'Section A', '17:00 to 00:00', '+447700900508', 'opened'),
     entry(
       'kunle',
       'Kunle Ajayi',
       'Waiter',
       'Section A',
       '17:00 to 00:00',
-      '+2348031110009',
+      '+447700900509',
       'sent',
       'kunle.ajayi@gmail.com',
     ),
-    entry('ronke', 'Ronke Alade', 'Runner', 'Pass', '17:00 to 00:00', '+2348031110005', 'opened'),
-    entry('emeka', 'Emeka Obi', 'Waiter', null, '19:00 to 23:00', '+2348031110011', 'none'),
-    entry('chinedu', 'Chinedu Eze', null, null, null, '+2348031110012', 'none'),
+    entry('ronke', 'Ronke Alade', 'Runner', 'Pass', '17:00 to 00:00', '+447700900505', 'opened'),
+    entry('emeka', 'Emeka Obi', 'Waiter', null, '19:00 to 23:00', '+447700900511', 'none'),
+    entry('chinedu', 'Chinedu Eze', null, null, null, '+447700900512', 'none'),
   ];
 }
 
@@ -452,10 +448,20 @@ export interface RosterStart {
   manage: boolean;
   finished: boolean;
   erased: boolean;
+  /** The whole of the event's staffing erased, not only the contact details `erased` covers. */
+  staffErased: boolean;
+  /** sc-210538: open since before that erasure, so a save is refused. */
+  stale: boolean;
+  /** sc-213640: the demo offers to send this open page the update that says the staffing was erased. */
+  erasing: boolean;
+  /** sc-213640: that update has taken a changed Add a person draft, and says so until Close. */
+  draftLost: boolean;
   draft: Draft;
   pressed: boolean;
   warning: string | null;
   bar: string[] | null;
+  /** Where focus lands on arriving from another page. */
+  focus: string | null;
   failed: string | null;
   /** What the demo's Copy link gets back: a link on the clipboard, no link issued, or a link the browser would not copy. */
   copy: 'works' | 'notIssued' | 'refused';
@@ -473,6 +479,8 @@ export interface RosterStart {
   checkFailed: boolean;
   /** The Briefing card above the Roster and its column (sc-3917), on the briefing's states only. */
   briefing: BriefingStart | null;
+  /** sc-156159: Soirely stopped the organisation's messages, so every send here is refused. */
+  messagesStopped: boolean;
 }
 
 function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): RosterStart {
@@ -482,10 +490,15 @@ function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): Ro
     manage: true,
     finished: false,
     erased: false,
+    staffErased: false,
+    stale: false,
+    erasing: false,
+    draftLost: false,
     draft: draftOf(null),
     pressed: false,
     warning: null,
     bar: null,
+    focus: null,
     failed: null,
     copy: 'works',
     held: null,
@@ -497,6 +510,7 @@ function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): Ro
     checking: null,
     checkFailed: false,
     briefing: null,
+    messagesStopped: false,
     ...o,
   };
 }
@@ -528,6 +542,11 @@ function docked(name: string, lang: Partial<RosterStart>): RosterStart {
     ...lang,
   });
 }
+const pastedCrew = () =>
+  CREW.map((one, at) =>
+    entry(`crew${at}`, one.name, 'Waiter', null, WAITER_SHIFT, one.mobile, 'none'),
+  );
+
 const IN_LANG = {
   en: { lang: 'en', noShift: RW.noShift },
   fr: FRENCH,
@@ -547,12 +566,22 @@ export const LONG: Entry = entry(
   'Runner',
   'Pass',
   '17:00 to 00:00',
-  '+2348031110015',
+  '+447700900515',
   'none',
   'oluwatimilehin.oluwadamilare@example.com',
 );
 
+/** A year on, with the contact details already gone and the staffing about to follow. */
+const beforeUpdate = () => ({
+  entries: erasedSample(),
+  finished: true,
+  erased: true,
+  erasing: true,
+});
+
 const erasedSample = () => sample().map((one) => ({ ...one, mobile: null, email: null }));
+
+const editedKunle = () => draftOf(erasedSample().find((one) => one.id === 'kunle') ?? null);
 
 const typed = (o: Partial<Draft>): Draft => ({ ...draftOf(null), ...o });
 const byId = (id: string) => sample().find((one) => one.id === id) as Entry;
@@ -561,13 +590,13 @@ function sectionRemovedEntries(): Entry[] {
   return [
     ...sample().map((one) => (one.id === 'emeka' ? { ...one, gone: 'Section D' } : one)),
     {
-      ...entry('chidi', 'Chidi Okafor', 'Waiter', null, '17:00 to 00:00', '+2348031110014', 'sent'),
+      ...entry('chidi', 'Chidi Okafor', 'Waiter', null, '17:00 to 00:00', '+447700900514', 'sent'),
       gone: 'Section D',
     },
   ];
 }
 
-const OWED = ['tolu', 'amina', 'kunle', 'emeka', 'chinedu'];
+export const OWED_LINK = ['tolu', 'amina', 'kunle', 'emeka', 'chinedu'];
 const BULK_RESULT = ['Sending to 5 people.', '1 has no mobile number.'];
 
 /** Kunle shared from the app by Kemi Adeyemi, so {n} is five: Tolu, Amina, Kunle, Emeka and Chinedu. */
@@ -593,7 +622,7 @@ const only =
 const owedOnes =
   (change: Partial<Entry>) =>
   (one: Entry): Partial<Entry> =>
-    OWED.includes(one.id) ? change : {};
+    OWED_LINK.includes(one.id) ? change : {};
 
 function sms(
   o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>,
@@ -613,7 +642,7 @@ const SMS_STATES = {
   textCheck: () =>
     sms({
       name: 'Text the link, the check',
-      note: 'sc-3931 for one text (pm, #77935): This text uses 62 credits. Credits after sending: 1,438. Cancel, or Text the link.',
+      note: 'sc-3931 for one text (pm, #77935): This text uses 9 credits. Credits after sending: 1,491. Cancel, or Text the link.',
       checking: 'tolu',
     }),
   textCheckShort: () =>
@@ -698,17 +727,17 @@ const SMS_STATES = {
   bulkCheck: () =>
     sms({
       name: 'Text links to 5, the check',
-      note: 'Texts use 310 credits. Credits after sending: 1,190. Cancel, or Text links to 5.',
+      note: 'Texts use 45 credits. Credits after sending: 1,455. Cancel, or Text links to 5.',
       checking: 'all',
     }),
   bulkCheckShort: () =>
     sms(
       {
         name: 'Text links to 5, short of credits',
-        note: '150 credits: Texts use 124 credits. 3 SMS messages will wait for credits. Add credits.',
+        note: '20 credits: Texts use 18 credits. 3 SMS messages will wait for credits. Add credits.',
         checking: 'all',
       },
-      { credits: 150 },
+      { credits: 20 },
     ),
   bulkCheckAsk: () =>
     sms(
@@ -717,7 +746,7 @@ const SMS_STATES = {
         note: 'Ask an owner in Add credits’ place (sc-3963).',
         checking: 'all',
       },
-      { credits: 150, billing: false },
+      { credits: 20, billing: false },
     ),
   bulkCheckQuiet: () =>
     sms(
@@ -743,29 +772,29 @@ const SMS_STATES = {
         entries: smsEntries(owedOnes(textedBy(NOW_AT))),
         bar: BULK_RESULT,
       },
-      { credits: 1190 },
+      { credits: 1455 },
     ),
   bulkHeld: () =>
     sms(
       {
         name: 'Text links to 5, part held',
-        note: 'Sending to 2 people. 1 has no mobile number. 3 held: no credits.',
+        note: 'Sending to 2 people. 1 has no mobile number. 3 held: no credits. Staff link texts are pending. under Roster.',
         entries: smsEntries((one) =>
           one.id === 'tolu' || one.id === 'amina'
             ? { pending: 'sending' }
-            : OWED.includes(one.id)
+            : OWED_LINK.includes(one.id)
               ? { pending: 'held' }
               : {},
         ),
         bar: ['Sending to 2 people.', '1 has no mobile number.', '3 held: no credits.'],
       },
-      { credits: 26 },
+      { credits: 2 },
     ),
   bulkQuiet: () =>
     sms(
       {
         name: 'Text links to 5, all waiting',
-        note: 'At 22:40 the night before: 1 has no mobile number. 5 wait until 09:00, their time. Sending to is left out at 0.',
+        note: 'At 22:40 the night before: 1 has no mobile number. 5 wait until 09:00, their time. Sending to is left out at 0. Staff link texts are pending. under Roster.',
         entries: smsEntries(owedOnes({ pending: 'waits' })),
         bar: ['1 has no mobile number.', '5 wait until 09:00, their time.'],
       },
@@ -776,6 +805,41 @@ const SMS_STATES = {
       name: 'Everyone sent one',
       note: 'Text links to {n} is not shown at 0 (AC); the line under Roster says why.',
       entries: smsEntries(owedOnes(textedBy(NOW_AT))),
+    }),
+  pendingMixed: () =>
+    sms(
+      {
+        name: 'One to text, one waiting',
+        note: 'Amina Yusuf’s text waits until 09:00 and Emeka Obi has no link yet: Text links to 1, and no line under Roster about texts.',
+        entries: smsEntries((one) =>
+          one.id === 'amina'
+            ? { pending: 'waits' }
+            : one.id === 'emeka'
+              ? {}
+              : owedOnes(textedBy(NOW_AT))(one),
+        ),
+      },
+      NIGHT,
+    ),
+  stoppedOwed: () =>
+    sms({
+      name: 'Stopped texts, nobody else owed',
+      note: 'Chinedu Eze replied STOP and still has no link; everyone else with a number has theirs. Neither Text links to nor a line about texts.',
+      entries: smsEntries((one) =>
+        one.id === 'chinedu' ? { stopped: true } : owedOnes(textedBy(NOW_AT))(one),
+      ),
+    }),
+  noMobiles: () =>
+    sms({
+      name: 'Nobody has a mobile number',
+      note: 'Neither Text links to nor a line about texts.',
+      entries: smsEntries(() => ({ mobile: null })),
+    }),
+  smsEmpty: () =>
+    sms({
+      name: 'Nobody on the staff, texting on',
+      note: 'Neither Text links to nor a line about texts.',
+      entries: [],
     }),
   noCredits: () =>
     sms(
@@ -822,12 +886,18 @@ const SMS_STATES = {
         checking: 'all',
         ...FRENCH,
       },
-      { credits: 150 },
+      { credits: 20 },
     ),
 };
 
 const STATES = {
   ...SMS_STATES,
+  linkStopped: () =>
+    sms({
+      name: 'A staff link by text: the notice, and Text the link refused',
+      note: 'Soirely stopped Ire Events’ messages at 09:20. Press Text the link on Tolu’s row, or Text links to 5: no check, nothing queued, no credits move, and the refusal under the row. Copy link still copies.',
+      messagesStopped: true,
+    }),
   populated: () =>
     start({
       name: 'Populated',
@@ -844,17 +914,17 @@ const STATES = {
   mobileTooShort: () =>
     start({
       name: 'Add, the number too short',
-      note: 'Checked against sc-62’s length for Nigeria.',
+      note: 'Checked against sc-62’s length for the United Kingdom.',
       panel: { kind: 'add' },
-      draft: typed({ name: 'Kemi Ade', number: '0803 111' }),
+      draft: typed({ name: 'Kemi Ade', number: '07700 9' }),
       pressed: true,
     }),
   mobileTooLong: () =>
     start({
       name: 'Add, the number too long',
-      note: 'Checked against sc-62’s length for Nigeria.',
+      note: 'Checked against sc-62’s length for the United Kingdom.',
       panel: { kind: 'add' },
-      draft: typed({ name: 'Kemi Ade', number: '0803 111 0013 44556' }),
+      draft: typed({ name: 'Kemi Ade', number: '07700 900513 44556' }),
       pressed: true,
     }),
   emailShape: () =>
@@ -862,7 +932,7 @@ const STATES = {
       name: 'Add, the email’s shape',
       note: 'An email with no domain.',
       panel: { kind: 'add' },
-      draft: typed({ name: 'Kemi Ade', number: '0803 111 0013', email: 'kemi.ade@' }),
+      draft: typed({ name: 'Kemi Ade', number: '07700 900513', email: 'kemi.ade@' }),
       pressed: true,
     }),
   duplicateNumber: () =>
@@ -870,7 +940,7 @@ const STATES = {
       name: 'Add, a number already on the roster',
       note: 'Add pressed with Kunle Ajayi’s number: Add anyway or Cancel.',
       panel: { kind: 'add' },
-      draft: typed({ name: 'Funmi Bakare', number: '0803 111 0009', job: 'Waiter' }),
+      draft: typed({ name: 'Funmi Bakare', number: '07700 900509', job: 'Waiter' }),
       pressed: true,
       warning: 'Kunle Ajayi',
     }),
@@ -887,7 +957,7 @@ const STATES = {
           station: null,
           shift: '17:00 to 00:00',
           more: [],
-          mobile: '+2348031110013',
+          mobile: '+447700900513',
           email: null,
           link: 'none',
         },
@@ -907,7 +977,7 @@ const STATES = {
           station: 'Door',
           shift: '16:30 to 21:00',
           more: [],
-          mobile: '+2348035550142',
+          mobile: '+447700900142',
           email: null,
           link: 'none',
         },
@@ -932,7 +1002,7 @@ const STATES = {
       name: 'Edit, changed to a number on the roster',
       note: 'Tolu Bello’s number changed to Grace Udo’s: Save anyway or Cancel.',
       panel: { kind: 'edit', id: 'tolu' },
-      draft: { ...draftOf(byId('tolu')), number: '0803 111 0008' },
+      draft: { ...draftOf(byId('tolu')), number: '07700 900508' },
       pressed: true,
       warning: 'Grace Udo',
     }),
@@ -979,6 +1049,92 @@ const STATES = {
       panel: { kind: 'edit', id: 'kunle' },
       draft: { ...draftOf(byId('kunle')), number: '', email: '' },
     }),
+  staffErased: () =>
+    start({
+      name: 'The event’s staffing erased: where its hours are',
+      note: 'No names, rows, links or numbers, and never Nobody on the staff yet. Hours worked opens the event’s total.',
+      entries: [],
+      finished: true,
+      erased: true,
+      staffErased: true,
+    }),
+  staffErasedReadOnly: () =>
+    start({
+      name: 'The same words without staff.manage',
+      note: 'Nothing here can be changed by anyone, so there is no line about permission.',
+      entries: [],
+      manage: false,
+      finished: true,
+      erased: true,
+      staffErased: true,
+    }),
+  staffErasedStale: () =>
+    start({
+      name: 'A page left open across the run: Add to the roster is refused, then Close',
+      note: 'Press Add: nothing is saved, the form empties, and Close shows the erased page with focus on its heading.',
+      entries: erasedSample(),
+      finished: true,
+      erased: true,
+      stale: true,
+      panel: { kind: 'add' },
+      draft: typed({ name: 'Funmi Bakare', job: 'Waiter' }),
+    }),
+  staffErasedDraft: () =>
+    start({
+      name: 'The update arrives on a changed Add a person',
+      note: 'Send the update and put the focus back in the form: the notice takes the form’s place and the focus, no name is left on the page, and Close shows the erased page with focus on its heading.',
+      ...beforeUpdate(),
+      panel: { kind: 'add' },
+      draft: typed({
+        name: 'Funmi Bakare',
+        number: '07700 900599',
+        email: 'funmi@example.com',
+        job: 'Waiter',
+      }),
+      focus: 'rs-f-name',
+    }),
+  staffErasedUntouched: () =>
+    start({
+      name: 'The update arrives on an untouched Add a person',
+      note: 'Send the update: the erased page, with no notice. Type anything first and the notice shows.',
+      ...beforeUpdate(),
+      panel: { kind: 'add' },
+      focus: 'rs-f-name',
+    }),
+  staffErasedNoForm: () =>
+    start({
+      name: 'The update arrives with no form open',
+      note: 'Send the update: the erased page, with no notice.',
+      ...beforeUpdate(),
+    }),
+  staffErasedEdit: () =>
+    start({
+      name: 'The update arrives on a changed Edit',
+      note: 'Send the update and put the focus back in the form: the same notice, titled Edit. Put the name back to Kunle Ajayi first and there is no notice.',
+      ...beforeUpdate(),
+      panel: { kind: 'edit', id: 'kunle' },
+      draft: { ...editedKunle(), name: 'Kunle Ajayi-Cole' },
+      focus: 'rs-f-name',
+    }),
+  staffErasedEditUntouched: () =>
+    start({
+      name: 'The update arrives on an untouched Edit',
+      note: 'Send the update: the erased page, with no notice.',
+      ...beforeUpdate(),
+      panel: { kind: 'edit', id: 'kunle' },
+      draft: editedKunle(),
+      focus: 'rs-f-name',
+    }),
+  staffErasedDraftLost: () =>
+    start({
+      name: 'The notice, before Close',
+      note: 'Only the notice and Close: no field, name or row. Add &locale=es-ES, fr-FR or pt-BR for the other languages.',
+      entries: [],
+      finished: true,
+      erased: true,
+      staffErased: true,
+      draftLost: true,
+    }),
   nobodyOnShift: () =>
     start({
       name: 'Nobody on a shift yet',
@@ -1019,7 +1175,7 @@ const STATES = {
       name: 'Add failed (system › actionFailed)',
       note: 'The API did not take it; the form stays as typed.',
       panel: { kind: 'add' },
-      draft: typed({ name: 'Kemi Ade', number: '0803 111 0013' }),
+      draft: typed({ name: 'Kemi Ade', number: '07700 900513' }),
       failed: RW.notAdded('Kemi Ade'),
     }),
   longEvent: () =>
@@ -1262,6 +1418,14 @@ const STATES = {
       entries: [...sample(), LONG],
       panel: { kind: 'details', id: 'long' },
     }),
+  crewAdded: () =>
+    start({
+      name: 'Fifteen people added from a pasted list',
+      note: 'Focus is on Paste a list, and the number added is said once.',
+      entries: [...sample(), ...pastedCrew()],
+      bar: [`${CREW.length} people added to the roster.`],
+      focus: 'rs-paste',
+    }),
   cantMakeIt: () =>
     start({
       name: 'A person marked Can’t make it: one line on their row',
@@ -1327,6 +1491,23 @@ export const ROSTER_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'readOnly',
         'finishedEvent',
         'finishedErased',
+      ] as const
+    ).map(link),
+  },
+  {
+    name: 'Once the event’s staffing is erased (StaffRoster-Erased, sc-206777)',
+    states: (['staffErased', 'staffErasedReadOnly', 'staffErasedStale'] as const).map(link),
+  },
+  {
+    name: 'Staffing erased while the Roster is open (sc-213640)',
+    states: (
+      [
+        'staffErasedDraft',
+        'staffErasedUntouched',
+        'staffErasedNoForm',
+        'staffErasedEdit',
+        'staffErasedEditUntouched',
+        'staffErasedDraftLost',
       ] as const
     ).map(link),
   },

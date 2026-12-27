@@ -26,6 +26,8 @@ final readonly class WhatIfChanges
             $facts->eventDays + $this->days,
             $facts->ifAllCome + $this->guests,
             $facts->staffCostMinor,
+            $facts->menu,
+            $facts->staffPayErased,
         );
     }
 }

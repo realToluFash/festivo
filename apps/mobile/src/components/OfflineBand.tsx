@@ -1,4 +1,3 @@
-import { fallsOnEarlierDay, formatDay, formatTimeOfDay, nextMidnight } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import {
   PixelRatio,
@@ -9,9 +8,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { dateLocale } from '../i18n/index.ts';
 import {
   BAND_GAP,
   BAND_MARK,
@@ -28,44 +27,32 @@ import { useLayout } from '../layout/useLayout.ts';
 import { type Stale } from '../offline.ts';
 import { bandReadOut } from '../offlineLoad.ts';
 import { tokens } from '../theme/tokens.ts';
+import { sideInsets } from './bodyEdges.ts';
 import { readOut } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
+import { useOfflineAsOf } from './useOfflineAsOf.ts';
 
 const WORDS_SIZE = 15;
 
 /** Under the header, across the whole column; announced as it appears and after an unanswered Try again (sc-22586), only from the screen in front (sc-27086). */
 export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: boolean }) {
+  return useOfflineBand(stale, inFront).band;
+}
+
+export function useOfflineBand(stale: Stale | null, inFront: boolean) {
   const { t } = useTranslation();
   const { kind } = useLayout();
+  const { paddingLeft: leftInset, paddingRight: rightInset } = sideInsets(
+    kind,
+    useSafeAreaInsets(),
+  );
+  const sidePadding = kind === 'phone' ? tokens.spaceXl : tokens.space3xl;
   const { fontScale } = useWindowDimensions();
-  const [now, setNow] = useState(() => new Date());
   const at = stale?.at ?? null;
   const unanswered = stale?.unanswered ?? 0;
   const showing = stale != null;
-
-  useEffect(() => {
-    if (at == null) return;
-
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const turn = () => {
-      setNow(new Date());
-      timer = setTimeout(turn, nextMidnight().getTime() - Date.now());
-    };
-    turn();
-
-    return () => clearTimeout(timer);
-  }, [at]);
-
-  const words =
-    at == null
-      ? ''
-      : fallsOnEarlierDay(at, now)
-        ? t('offline.asOfDay', {
-            day: formatDay(at, dateLocale()),
-            time: formatTimeOfDay(at, dateLocale()),
-          })
-        : t('offline.asOf', { time: formatTimeOfDay(at, dateLocale()) });
+  const words = useOfflineAsOf(at) ?? '';
   const wordsNow = useRef(words);
 
   useEffect(() => {
@@ -99,8 +86,8 @@ export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: 
           ...bandPlace({
             widestWord: Math.max(...widths),
             tryAgain: tryAgainWidth,
-            band,
-            sidePadding: kind === 'phone' ? tokens.spaceXl : tokens.space3xl,
+            band: band - leftInset - rightInset,
+            sidePadding,
           }),
         }
       : null;
@@ -109,7 +96,7 @@ export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: 
   const placed = at == null ? null : (measuredNow ?? lastPlaced);
   if (JSON.stringify(placed) !== JSON.stringify(lastPlaced)) setLastPlaced(placed);
 
-  if (stale == null) return null;
+  if (stale == null) return { band: null, drawn: false };
 
   const line = drawnLine(
     TITLE_LINE,
@@ -117,7 +104,7 @@ export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: 
     Platform.OS === 'android' ? PixelRatio.get() : null,
   );
 
-  return (
+  const content = (
     <View onLayout={(event) => setBand(event.nativeEvent.layout.width)}>
       <MeasuredWords
         words={wordsToFit}
@@ -139,7 +126,10 @@ export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: 
         <View
           style={[
             styles.band,
-            kind === 'phone' ? styles.phone : styles.tablet,
+            {
+              paddingLeft: sidePadding + leftInset,
+              paddingRight: sidePadding + rightInset,
+            },
             !placed.beside && styles.bandUnder,
           ]}
           testID="offline.band"
@@ -195,6 +185,8 @@ export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: 
       )}
     </View>
   );
+
+  return { band: content, drawn: placed != null };
 }
 
 const styles = StyleSheet.create({
@@ -215,8 +207,6 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
     paddingVertical: tokens.spaceLg,
   },
-  phone: { paddingHorizontal: tokens.spaceXl },
-  tablet: { paddingHorizontal: tokens.space3xl },
   // Beside, its first line sits level with Try again's middle; the words wrap, the button stays at the end of that line.
   words: {
     flexDirection: 'row',
