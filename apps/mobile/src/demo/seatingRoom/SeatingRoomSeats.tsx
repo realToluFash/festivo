@@ -1,6 +1,6 @@
 import type { SeatingChair, SeatingPlan } from '@soirely/api-client';
 import { type ChairState, pickedParty, seatingName } from '@soirely/domain';
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -27,6 +27,7 @@ import { asideWords, promptFor, story } from './seatingRoomWords.ts';
 
 const BOARD_HEIGHT = 700;
 const NUMBER_WIDE = 58;
+const ACTS_OPEN_MS = 60;
 
 type Chair = ReturnType<typeof sheetChairs>[number];
 
@@ -37,7 +38,7 @@ export function SeatsSheet({
   held,
   sheet,
   covered,
-  overBar,
+  bar,
   act,
 }: {
   floor: Floor;
@@ -46,7 +47,7 @@ export function SeatsSheet({
   held: number;
   sheet: Extract<SheetOf, { kind: 'seats' }>;
   covered: boolean;
-  overBar: boolean;
+  bar: { shows: ReactNode; floats: boolean } | null;
   act: (act: Act) => void;
 }) {
   const { t } = useSpeech();
@@ -61,7 +62,9 @@ export function SeatsSheet({
     marks.some((one) => one.id === row.id && one.seat === seat) ||
     (sheet.shown?.id === row.id && sheet.shown.seat === seat) ||
     (swap != null && guest?.id === swap.first);
-  const firstLit = chairs.find(isLit)?.seat ?? null;
+  const firstLit = chairs.find(isLit)?.seat ?? unsavedAt(floor, row.id);
+  const { chosen } = sheet;
+  const shown = chosen ?? firstLit;
 
   useEffect(() => {
     if (firstLit == null) return undefined;
@@ -69,6 +72,12 @@ export function SeatsSheet({
 
     return () => clearTimeout(wait);
   }, [firstLit]);
+  useEffect(() => {
+    if (chosen == null) return undefined;
+    const wait = setTimeout(() => body.current?.show(lit.current), ACTS_OPEN_MS);
+
+    return () => clearTimeout(wait);
+  }, [chosen]);
 
   return (
     <Sheet
@@ -77,7 +86,7 @@ export function SeatsSheet({
       height={BOARD_HEIGHT}
       close
       covered={covered}
-      overBar={overBar}
+      bar={bar}
       handle={body}
       onClose={() => act({ act: 'close' })}
       testID="demo.seatingRoom.chairs"
@@ -103,11 +112,15 @@ export function SeatsSheet({
       )}
       <View style={[shared.card, styles.card]}>
         {chairs.map((chair, index) => (
-          <View
-            key={chair.seat}
-            ref={chair.seat === firstLit ? lit : undefined}
-            collapsable={false}
-          >
+          <View key={chair.seat} collapsable={false}>
+            {chair.seat === shown && (
+              <View
+                ref={lit}
+                style={[StyleSheet.absoluteFill, bar?.floats === true && styles.underBar]}
+                pointerEvents="none"
+                collapsable={false}
+              />
+            )}
             {index > 0 && <Rule inset={16} />}
             <ChairRow
               chair={chair}
@@ -118,7 +131,7 @@ export function SeatsSheet({
                   : t('seating.tableSeat', { table: placeName(t, row), seat: chair.seat })
               }
               lit={isLit(chair)}
-              chosen={sheet.chosen === chair.seat}
+              chosen={chosen === chair.seat}
               party={party}
               changes={may.manageSeating}
               off={!online || sending != null}
@@ -129,6 +142,14 @@ export function SeatsSheet({
       </View>
     </Sheet>
   );
+}
+
+/** The chair a save was for, when it was not saved. */
+function unsavedAt({ failed }: Floor, placeId: string): number | null {
+  if (failed?.save.kind !== 'seat') return null;
+  const { placement } = failed.save;
+
+  return placement.placeId === placeId ? placement.chair : null;
 }
 
 const STATE_WORD: Partial<Record<ChairState, string>> = {
@@ -285,6 +306,8 @@ function ChairPill({
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   card: { overflow: 'hidden' },
+  /** Reaches as far under its row as a result covers, so the row comes to rest over it. */
+  underBar: { bottom: -72 },
   row: {
     minHeight: 48,
     flexDirection: 'row',

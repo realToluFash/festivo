@@ -1,0 +1,173 @@
+import type { SeatingPlan } from '@soirely/api-client';
+import { guestOf, seatingName } from '@soirely/domain';
+import { ScrollView, StyleSheet, View } from 'react-native';
+
+import { tokens } from '../../theme/tokens.ts';
+import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { useArrival } from '../layerHooks.ts';
+import { Words } from '../overviewStages/StageMarks.tsx';
+import type { Short } from './seatingRoomFlow.ts';
+import { INK2, WideAction } from './SeatingRoomParts.tsx';
+import { useSpeech } from './SeatingRoomSpeech.tsx';
+import { chairPlace, placeCalled, story } from './seatingRoomWords.ts';
+
+/** A question over everything. A press outside leaves it be: only its two buttons answer. */
+function Ask({
+  title,
+  line,
+  go,
+  busy,
+  onGo,
+  onKeep,
+  testID,
+}: {
+  title: string;
+  line: string;
+  go: string;
+  busy: boolean;
+  onGo: () => void;
+  onKeep: () => void;
+  testID: string;
+}) {
+  const { t } = useSpeech();
+  const heading = useArrival(false);
+
+  return (
+    <View style={[StyleSheet.absoluteFill, styles.scrim]}>
+      <View
+        style={styles.dialog}
+        accessibilityViewIsModal
+        onAccessibilityEscape={onKeep}
+        testID={testID}
+      >
+        <ScrollView bounces={false} contentContainerStyle={styles.inside}>
+          <Words
+            ref={heading}
+            size={20}
+            line={1.25}
+            weight="bold"
+            tracking={-0.01}
+            accessible
+            accessibilityRole="header"
+          >
+            {title}
+          </Words>
+          <Words size={15} line={1.45} ink={INK2} accessible>
+            {line}
+          </Words>
+          <View style={styles.actions}>
+            <WideAction label={go} busy={busy} onPress={onGo} testID={`${testID}.go`} />
+            <WideAction
+              kind="tint"
+              label={t('seating.cancel')}
+              onPress={onKeep}
+              testID={`${testID}.keep`}
+            />
+          </View>
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+/** Both people and both chairs before anything moves. */
+export function SwapAsk({
+  plan,
+  first,
+  second,
+  busy,
+  onSwap,
+  onKeep,
+}: {
+  plan: SeatingPlan;
+  first: string;
+  second: string;
+  busy: boolean;
+  onSwap: () => void;
+  onKeep: () => void;
+}) {
+  const { t } = useSpeech();
+  const [one, other] = [guestOf(plan, first), guestOf(plan, second)];
+  if (one?.seat == null || other == null) return null;
+  const [name, otherName] = [seatingName(t, one), seatingName(t, other)];
+
+  return (
+    <Ask
+      title={story(t, 'swapAsk', { first: name, second: otherName })}
+      line={
+        other.seat == null
+          ? t('seating.swapLine', {
+              table: placeCalled(t, plan, one.seat.id),
+              n: one.seat.seat,
+              name,
+            })
+          : story(t, 'swapLine', {
+              first: name,
+              firstPlace: chairPlace(t, plan, other.seat),
+              second: otherName,
+              secondPlace: chairPlace(t, plan, one.seat),
+            })
+      }
+      go={t('seating.swap')}
+      busy={busy}
+      onGo={onSwap}
+      onKeep={onKeep}
+      testID="demo.seatingRoom.swap"
+    />
+  );
+}
+
+/** One chair was chosen and a party picked for it: the app's own question, wherever it was asked from. */
+export function ShortAsk({
+  plan,
+  short: { placement, free, party },
+  busy,
+  onJust,
+  onKeep,
+}: {
+  plan: SeatingPlan;
+  short: Short;
+  busy: boolean;
+  onJust: () => void;
+  onKeep: () => void;
+}) {
+  const { t } = useSpeech();
+  const guest = guestOf(plan, placement.guestId);
+  if (guest == null) return null;
+  const name = seatingName(t, guest);
+
+  return (
+    <Ask
+      title={t('seating.tableShort', {
+        table: placeCalled(t, plan, placement.placeId),
+        count: free,
+      })}
+      line={t('seating.tableShortParty', { name, party })}
+      go={t('seating.seatJust', { name })}
+      busy={busy}
+      onGo={onJust}
+      onKeep={onKeep}
+      testID="demo.seatingRoom.short"
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  scrim: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: tokens.spaceXxl,
+    backgroundColor: tokens.scrimDialog,
+  },
+  dialog: {
+    width: 320,
+    maxWidth: '100%',
+    maxHeight: '90%',
+    overflow: 'hidden',
+    borderRadius: 22,
+    backgroundColor: tokens.colorCard,
+    boxShadow: LOOK.layer,
+  },
+  inside: { gap: 8, padding: 20, paddingBottom: 16 },
+  actions: { gap: 8, paddingTop: 8 },
+});

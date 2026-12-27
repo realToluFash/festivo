@@ -8,7 +8,6 @@ import { tokens } from '../../theme/tokens.ts';
 import { PillWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { type Bar, type BarPress, PRESS_WORDS } from './seatingRoomBar.ts';
-import { useOverTabs } from './SeatingRoomFrame.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 
 /** A prompt that stays keeps to twice its size, or on a small phone it would leave no table in sight to pick. */
@@ -82,21 +81,21 @@ function Body({ bar, busy, onPress }: BodyProps) {
   );
 }
 
-/** In a space of its own over the tabs, so no row's button can come to rest under it. */
-export function StayingBar(props: BodyProps) {
+/** In a space of its own over the tabs or a sheet's foot, so no row's button can come to rest under it. */
+export function StayingBar({ bottom, ...body }: BodyProps & { bottom: number }) {
   return (
-    <View style={[styles.space, { paddingBottom: useOverTabs() }]}>
-      <Body {...props} />
+    <View style={[styles.space, { paddingBottom: bottom }]}>
+      <Body {...body} />
     </View>
   );
 }
 
-/** Over the tabs, or over a sheet's foot. What just happened goes after ten seconds, unless it is held or a screen reader is on; what waits for an answer has no `onGone`. */
+/** Over the tabs, or over a sheet's foot. What just happened goes after ten seconds, unless it is held or a screen reader is on. */
 export function PassingBar({
   bottom,
   onGone,
   ...body
-}: BodyProps & { bottom: number; onGone: (() => void) | null }) {
+}: BodyProps & { bottom: number; onGone: () => void }) {
   const reduced = useReducedMotion();
   const [shown] = useState(() => new Animated.Value(0));
   const [rise] = useState(() => new Animated.Value(tokens.motionRise));
@@ -116,9 +115,7 @@ export function PassingBar({
 
     return () => run.stop();
   }, [reduced, rise, shown]);
-  const goes = onGone != null;
   useEffect(() => {
-    if (!goes) return undefined;
     let left = tokens.toastLifetime;
     let answered = false;
     void AccessibilityInfo.isScreenReaderEnabled()
@@ -131,11 +128,11 @@ export function PassingBar({
     const timer = setInterval(() => {
       if (!answered || held.current) return;
       left -= TICK_MS;
-      if (left <= 0) gone.current?.();
+      if (left <= 0) gone.current();
     }, TICK_MS);
 
     return () => clearInterval(timer);
-  }, [goes]);
+  }, []);
 
   return (
     <Animated.View

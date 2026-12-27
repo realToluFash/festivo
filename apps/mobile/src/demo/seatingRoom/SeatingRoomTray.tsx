@@ -19,7 +19,6 @@ import {
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import {
   INK2,
-  Pill,
   Rule,
   SearchField,
   Slice,
@@ -29,21 +28,13 @@ import {
 } from './SeatingRoomParts.tsx';
 import type { AccessCue, PlanCounts, Tray } from './seatingRoomRules.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { NEED_WORDS, chairPlace, sectionOf, shortLine, story } from './seatingRoomWords.ts';
+import { NEED_WORDS, chairPlace, sectionOf, story } from './seatingRoomWords.ts';
 
 const FIRST = 3;
 
-export function FoldedTray({
-  tray,
-  names,
-  onOpen,
-}: {
-  tray: Tray;
-  names: readonly WaitingParty[];
-  onOpen: () => void;
-}) {
+export function FoldedTray({ tray, onOpen }: { tray: Tray; onOpen: () => void }) {
   const { t } = useSpeech();
-  const line = names
+  const line = tray.waiting
     .slice(0, FIRST)
     .map((party) => partyTitle(t, party))
     .join(', ');
@@ -278,12 +269,10 @@ interface PartyRowProps {
   party: WaitingParty;
   picked: boolean;
   cues: readonly AccessCue[];
-  short: { place: string; free: number; people: number } | null;
   last: boolean;
   /** Not there to press: offline, or for somebody who may only look. */
   still: boolean;
   onPick: (guestId: string | null) => void;
-  onSeatJust: () => void;
   ref?: Ref<ViewInstance>;
 }
 
@@ -291,11 +280,9 @@ export const PartyRow = memo(function PartyRow({
   party,
   picked,
   cues,
-  short,
   last,
   still,
   onPick,
-  onSeatJust,
   ref,
 }: PartyRowProps) {
   const { t } = useSpeech();
@@ -331,18 +318,6 @@ export const PartyRow = memo(function PartyRow({
         {picked && <TickDisc />}
       </Pressable>
       {picked && cues.length > 0 && <Needs cues={cues} />}
-      {picked && short != null && (
-        <View style={styles.short}>
-          <Words size={13} line={1.4} weight="semibold" figures accessible>
-            {shortLine(t, short.place, short.free, name, short.people)}
-          </Words>
-          <Pill
-            label={t('seating.seatJust', { name })}
-            onPress={onSeatJust}
-            testID="demo.seatingRoom.tray.seatJust"
-          />
-        </View>
-      )}
       {!last && <Rule inset={picked ? 0 : 64} />}
     </Slice>
   );
@@ -510,7 +485,6 @@ const styles = StyleSheet.create({
   },
   needs: { gap: 8, paddingTop: 2, paddingBottom: 12, paddingHorizontal: 15 },
   need: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingTop: 1 },
-  short: { alignItems: 'flex-start', gap: 8, paddingBottom: 12, paddingLeft: 63, paddingRight: 15 },
   found: {
     minHeight: 64,
     flexDirection: 'row',

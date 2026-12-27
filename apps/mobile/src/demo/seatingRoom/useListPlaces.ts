@@ -6,8 +6,9 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { type Band, scrollForPick } from './seatingRoomRules.ts';
 import type { OpensAt } from './seatingRoomStates.ts';
 
+const TRAY_ABOVE = 4;
 /** The page's own space over what a state opens at: the tabs have theirs already. */
-const ABOVE: Partial<Record<OpensAt, number>> = { tray: 4 };
+const ABOVE: Partial<Record<OpensAt, number>> = { tray: TRAY_ABOVE };
 const TRIES = 25;
 const AGAIN_MS = 120;
 /** The list goes on under this much of its lower edge while the prompt stays. */
@@ -66,7 +67,20 @@ export function useListPlaces(
     [scroll, offset, reduced],
   );
 
-  return { frame, hold, viewOf, onPick };
+  const bring = useCallback(
+    (key: 'tray' | 'tabs', when: 'always' | 'below' = 'always') =>
+      bandOf(frame.current, (seen) =>
+        bandOf(views.current.get(key), (target) => {
+          if (seen == null || target == null) return;
+          if (when === 'below' && target.bottom <= seen.bottom) return;
+          const y = Math.max(0, offset.current + target.top - seen.top - (ABOVE[key] ?? 0));
+          scroll.current?.scrollTo({ y, animated: !reduced });
+        }),
+      ),
+    [scroll, offset, reduced],
+  );
+
+  return { frame, hold, viewOf, onPick, bring };
 }
 
 /** Rows above are still being measured as a page opens part-way down, so it is asked again until it stands, and never once the list is touched. */

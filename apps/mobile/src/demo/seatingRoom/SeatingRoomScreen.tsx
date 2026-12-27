@@ -15,6 +15,7 @@ import { hiddenBehind } from '../layerHooks.ts';
 import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { AddSheet } from './SeatingRoomAdd.tsx';
+import { ShortAsk, SwapAsk } from './SeatingRoomAsk.tsx';
 import { type BarPress, barOf } from './seatingRoomBar.ts';
 import { PassingBar, StayingBar } from './SeatingRoomBar.tsx';
 import { SeatingRoomFrame, useOverTabs } from './SeatingRoomFrame.tsx';
@@ -24,7 +25,6 @@ import { SeatsSheet } from './SeatingRoomSeats.tsx';
 import { SpeechProvider, useSpeech } from './SeatingRoomSpeech.tsx';
 import { StartSheet } from './SeatingRoomStart.tsx';
 import { type StateKey, looksOnly } from './seatingRoomStates.ts';
-import { SwapAsk } from './SeatingRoomSwap.tsx';
 import { type Language, sizesIn } from './seatingRoomWords.ts';
 import { useSeatingDesk } from './useSeatingDesk.ts';
 
@@ -68,7 +68,7 @@ function PhonePage({ state }: { state: StateKey }) {
   const insets = useSafeAreaInsets();
   const overTabs = useOverTabs();
   const { start, floor, act } = useSeatingDesk(state, speech.language);
-  const { plan, sheet, swap, said, failed, picked, chair, asked } = floor;
+  const { plan, sheet, swap, short, said, failed, picked, chair, asked } = floor;
   const sizes = useMemo(() => sizesIn(speech, floor.system), [speech, floor.system]);
   const bar = useMemo(() => barOf(speech, floor), [speech, floor]);
   const titleRef = useRef<TextHandle>(null);
@@ -80,34 +80,47 @@ function PhonePage({ state }: { state: StateKey }) {
   const covered = sheet != null;
   const busy = floor.sending != null || !floor.online;
   const overSheet = covered && (said != null || failed != null);
-  const stays = bar?.stays === true && !overSheet;
-  const onBar = (press: BarPress) => act({ act: press });
+  const stays = bar?.stays === true;
+  const overPage = !overSheet && (stays || !covered);
+  const footed = Math.max(insets.bottom, tokens.spaceXl);
+  const barAt = (bottom: number) => {
+    if (bar == null) return null;
+    const shown = { bar, busy, bottom, onPress: (press: BarPress) => act({ act: press }) };
+
+    return bar.stays ? (
+      <StayingBar {...shown} />
+    ) : (
+      <PassingBar key={`${asked}.${bar.words}`} {...shown} onGone={() => act({ act: 'heard' })} />
+    );
+  };
   const row =
     plan == null || sheet?.kind !== 'seats'
       ? null
       : (listRows(plan).find(({ id }) => id === sheet.placeId) ?? null);
 
-  useReturn(covered, openedBy, titleRef);
-  useSystemBack(covered || picked != null || chair != null, () =>
-    act({ act: swap != null ? 'keep' : covered ? 'close' : 'cancel' }),
+  useReturn(covered || short != null, openedBy, titleRef);
+  useSystemBack(covered || short != null || picked != null || chair != null, () =>
+    act({
+      act: swap != null ? 'keep' : short != null ? 'notJust' : covered ? 'close' : 'cancel',
+    }),
   );
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} {...hiddenBehind(covered)}>
+      <View style={styles.fill} {...hiddenBehind(covered || short != null)}>
         <SeatingRoomFrame offline={!floor.online && floor.reading === 'ready'} onElse={onElse}>
           <SeatingRoomPhone
             start={start}
             floor={floor}
             act={act}
             sizes={sizes}
-            stays={stays}
-            passes={bar != null && !stays && !covered}
+            stays={overPage && stays}
+            passes={overPage && bar != null && !stays}
             titleRef={titleRef}
             onOpened={onOpened}
             onElse={onElse}
           />
-          {bar != null && stays && <StayingBar bar={bar} busy={busy} onPress={onBar} />}
+          {overPage && stays && barAt(overTabs)}
         </SeatingRoomFrame>
       </View>
       {sheet?.kind === 'start' && (
@@ -122,21 +135,12 @@ function PhonePage({ state }: { state: StateKey }) {
           row={row}
           held={heldChairs(plan).get(row.id) ?? 0}
           sheet={sheet}
-          covered={swap != null}
-          overBar={overSheet}
+          covered={swap != null || short != null}
+          bar={overSheet ? { shows: barAt(footed), floats: !stays } : null}
           act={act}
         />
       )}
-      {bar != null && !stays && (overSheet || !covered) && (
-        <PassingBar
-          key={`${asked}.${bar.words}`}
-          bar={bar}
-          busy={busy}
-          bottom={covered ? Math.max(insets.bottom, tokens.spaceXl) : overTabs}
-          onPress={onBar}
-          onGone={bar.stays ? null : () => act({ act: 'heard' })}
-        />
-      )}
+      {overPage && !stays && barAt(overTabs)}
       {swap != null && plan != null && (
         <SwapAsk
           plan={plan}
@@ -144,6 +148,15 @@ function PhonePage({ state }: { state: StateKey }) {
           busy={busy}
           onSwap={() => act({ act: 'swap' })}
           onKeep={() => act({ act: 'keep' })}
+        />
+      )}
+      {short != null && plan != null && (
+        <ShortAsk
+          plan={plan}
+          short={short}
+          busy={busy}
+          onJust={() => act({ act: 'seatJust', placeId: null })}
+          onKeep={() => act({ act: 'notJust' })}
         />
       )}
     </View>

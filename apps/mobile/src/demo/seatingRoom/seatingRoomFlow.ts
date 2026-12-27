@@ -140,6 +140,7 @@ export type Act =
   | { act: 'askSwap'; otherId: string }
   | { act: 'swap' }
   | { act: 'keep' }
+  | { act: 'notJust' }
   | { act: 'undo' }
   | { act: 'retry' }
   | { act: 'cancel' }
@@ -225,7 +226,9 @@ function onSheet(floor: Floor, act: Act): Floor | null {
   if (sheet?.kind !== 'seats') return null;
   if (act.act === 'chooseChair')
     return { ...floor, sheet: { ...sheet, chosen: sheet.chosen === act.seat ? null : act.seat } };
-  if (act.act === 'seatAGuest')
+  if (act.act === 'seatAGuest') {
+    if (!changes(floor)) return floor;
+
     return {
       ...floor,
       ...CLEAR,
@@ -234,6 +237,7 @@ function onSheet(floor: Floor, act: Act): Floor | null {
       marks: [],
       chair: chairOn(floor.plan, sheet.placeId, act.seat),
     };
+  }
   if (act.act === 'mark') {
     const chair = chairOn(floor.plan, sheet.placeId, act.seat);
 
@@ -352,7 +356,7 @@ export function acted(floor: Floor, act: Act): Floor {
     case 'unseat':
       return sends({ ...floor, said: null }, { kind: 'unseat', guestId: act.guestId });
     case 'askSwap':
-      return floor.picked == null
+      return floor.picked == null || !changes(floor)
         ? floor
         : { ...floor, said: null, swap: { first: act.otherId, second: floor.picked } };
     case 'swap': {
@@ -367,6 +371,8 @@ export function acted(floor: Floor, act: Act): Floor {
     }
     case 'keep':
       return { ...floor, swap: null };
+    case 'notJust':
+      return { ...floor, short: null, picked: null };
     case 'undo':
       return floor.said != null && 'moves' in floor.said
         ? sends(floor, { kind: 'undo', moves: floor.said.moves })
@@ -573,7 +579,7 @@ function refused(floor: Floor, save: Save, answer: Exclude<Answer, { kind: 'done
   if (answer.kind === 'short') {
     const short = placement.chair == null ? null : { placement, ...answer };
 
-    return { ...floor, failed: null, sheet: null, short };
+    return { ...floor, failed: null, short };
   }
   if (answer.kind === 'taken') return raced({ ...floor, failed: null }, placement.guestId);
   if (answer.kind === 'full')

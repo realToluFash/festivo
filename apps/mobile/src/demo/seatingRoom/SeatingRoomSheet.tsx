@@ -25,7 +25,7 @@ export function Sheet({
   height = null,
   close = false,
   covered = false,
-  overBar = false,
+  bar = null,
   handle,
   onClose,
   children,
@@ -38,8 +38,8 @@ export function Sheet({
   /** What follows the title is a line about it, so it stands close under it. */
   close?: boolean;
   covered?: boolean;
-  /** A result floats over the sheet's foot, so its last row can be scrolled clear of it. */
-  overBar?: boolean;
+  /** Inside the sheet, or a screen reader that keeps to the sheet never reaches it. What floats leaves room to scroll the last row clear of it. */
+  bar?: { shows: ReactNode; floats: boolean } | null;
   handle?: RefObject<BodyHandle | null>;
   onClose: () => void;
   children: ReactNode;
@@ -77,11 +77,16 @@ export function Sheet({
       <LayerBody
         hugs={height == null}
         {...(handle != null && { handle })}
-        foot={Math.max(insets.bottom, tokens.space5xl) + (overBar ? TOAST_ROOM : 0)}
+        foot={
+          bar?.floats === false
+            ? tokens.space5xl
+            : Math.max(insets.bottom, tokens.space5xl) + (bar == null ? 0 : TOAST_ROOM)
+        }
         testID={`${testID}.body`}
       >
         <View style={[styles.body, close && styles.close]}>{children}</View>
       </LayerBody>
+      {bar?.shows}
     </Over>
   );
 }

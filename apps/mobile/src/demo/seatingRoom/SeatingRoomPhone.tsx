@@ -18,7 +18,6 @@ import { putKeysAway } from '../../components/keyboardWatch.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { fitting } from '../../kit/seatingActs.ts';
 import { type ListTab, tabRows } from '../../kit/seatingList.ts';
-import { placeName } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { useLayerScroll } from '../layerHooks.ts';
@@ -145,7 +144,7 @@ function PlanPage({
   onElse,
 }: PageProps & { plan: SeatingPlan }) {
   const { t } = useSpeech();
-  const { may, online, picked, tab, filter, short, sending, needs } = floor;
+  const { may, online, picked, chair, tab, filter, sending, needs } = floor;
   const list = useMemo(() => listOf(plan, floor), [plan, floor]);
   const counts = useMemo(() => countsOf(plan), [plan]);
   const party = useMemo(() => pickedParty(plan, picked), [plan, picked]);
@@ -174,7 +173,7 @@ function PlanPage({
 
   const body = useLayerScroll(scroll, { onTouched: () => letGo() });
   const places = useListPlaces(scroll, body.offset);
-  const { frame, hold, viewOf, onPick } = places;
+  const { frame, hold, viewOf, onPick, bring } = places;
   const bringsTable = useCallback(
     (guestId: string, rows: List['rows']) => {
       const target = pickedParty(plan, guestId);
@@ -186,6 +185,26 @@ function PlanPage({
   const letGo = useOpensAt(places, scroll, body.offset, start.opensAt, () => {
     if (picked != null) bringsTable(picked, list.rows);
   });
+
+  const choosesFor = chair == null ? null : `${chair.id}.${chair.seat}`;
+  const chosenFor = useRef(choosesFor);
+  useEffect(() => {
+    if (chosenFor.current === choosesFor) return undefined;
+    chosenFor.current = choosesFor;
+    if (choosesFor == null) return undefined;
+    onOpened(viewOf('tray'));
+    const wait = setTimeout(() => bring('tray'), PICK_SETTLES_MS);
+
+    return () => clearTimeout(wait);
+  }, [choosesFor, bring, onOpened, viewOf]);
+
+  const moves = party?.lead.seat != null;
+  useEffect(() => {
+    if (!moves) return undefined;
+    const wait = setTimeout(() => bring('tabs', 'below'), PICK_SETTLES_MS);
+
+    return () => clearTimeout(wait);
+  }, [moves, bring]);
 
   const latest = useRef({ rows: list.rows, bringsTable });
   useEffect(() => {
@@ -218,8 +237,6 @@ function PlanPage({
   );
   const seatHere = useCallback((placeId: string) => act({ act: 'seatHere', placeId }), [act]);
   const seatJust = useCallback((placeId: string) => act({ act: 'seatJust', placeId }), [act]);
-  const seatJustThere = useCallback(() => act({ act: 'seatJust', placeId: null }), [act]);
-  const seated = useMemo(() => rowNames(list.rows, t), [list.rows, t]);
 
   const render = ({ item }: { item: Item }) => {
     switch (item.kind) {
@@ -252,19 +269,9 @@ function PlanPage({
             party={item.party}
             picked={mine}
             cues={mine ? cues : NO_CUES}
-            short={
-              mine && short != null
-                ? {
-                    place: seated.get(short.placement.placeId) ?? '',
-                    free: short.free,
-                    people: short.party,
-                  }
-                : null
-            }
             last={item.last}
             still={still}
             onPick={pick}
-            onSeatJust={seatJustThere}
           />
         );
       }
@@ -343,6 +350,7 @@ function PlanPage({
           maxToRenderPerBatch={ROWS_FIRST}
           windowSize={11}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           scrollEventThrottle={16}
           onContentSizeChange={body.laidOut}
           onLayout={() => {
@@ -388,11 +396,7 @@ function PlanPage({
                     onGroups={(groups) => act({ act: 'filter', filter: { groups } })}
                   />
                 ) : (
-                  <FoldedTray
-                    tray={list.tray}
-                    names={list.tray.parties}
-                    onOpen={() => act({ act: 'tray', open: true })}
-                  />
+                  <FoldedTray tray={list.tray} onOpen={() => act({ act: 'tray', open: true })} />
                 )}
               </View>
             </View>
@@ -419,10 +423,6 @@ function HeldScroll({
 
 const PICK_SETTLES_MS = 350;
 const NO_CUES: readonly never[] = [];
-
-function rowNames(rows: List['rows'], t: ReturnType<typeof useSpeech>['t']): Map<string, string> {
-  return new Map(rows.map((row) => [row.id, placeName(t, row)]));
-}
 
 const styles = StyleSheet.create({
   page: { gap: 12, paddingTop: 4, paddingHorizontal: tokens.spaceXxl },

@@ -249,7 +249,11 @@ const DRAWN = {
   ],
   'party-short': [['SeatingMore', 15], () => played(amakaIn(), pick(PARTY)), 'tabs'],
   'party-seated': [['SeatingMore', 16], party, 'tabs'],
-  'empty-chair': [['SeatingMore', 17], () => played(amakaIn(), seats(3)), 'tabs'],
+  'empty-chair': [
+    ['SeatingMore', 17],
+    () => ({ ...played(amakaIn(), seats(3)), marks: [] }),
+    'tabs',
+  ],
   'last-chair': [['SeatingMore', 18], () => played(amakaIn(), seats(3), seatAGuest(10)), 'tray'],
   swap: [
     ['SeatingMore', 19],
