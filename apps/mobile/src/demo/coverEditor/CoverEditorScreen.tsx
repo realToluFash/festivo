@@ -1,9 +1,10 @@
 import { type Href, router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SETTLED_MS } from '../../components/intoView.ts';
+import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { FocusedBodyScroll, FocusedScreen } from '../../components/Summary.tsx';
@@ -14,7 +15,7 @@ import { shownEvent } from '../events/EventsModel.ts';
 import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { EventsShell } from '../events/Route.tsx';
-import { Words } from '../overviewStages/StageMarks.tsx';
+import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { AboutPage, NewEventForm } from './CoverBehind.tsx';
 import { LOOK, PillButton } from './CoverEditorKit.tsx';
@@ -225,7 +226,10 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
         verb={{
           label: partVerb(flow) === 'use' ? W.use : W.save,
           on: changed && flow.saving == null,
-          onPress: () => change(save),
+          onPress: () => {
+            putKeysAway();
+            change(save);
+          },
           busy: flow.saving != null,
           busyLabel: W.saving,
           testID: 'demo.coverEditor.part.save',
@@ -440,6 +444,7 @@ function FormHost({
 /** Cancel after a move or a zoom, in the app's words: the way back first, then Discard. */
 function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
   const heading = useRef<TextHandle>(null);
+  const stacked = useStacked();
 
   useEffect(() => {
     const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
@@ -454,7 +459,12 @@ function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () =
       onAccessibilityEscape={onKeep}
       testID="demo.coverEditor.ask"
     >
-      <View style={styles.ask} accessibilityRole="alert">
+      <ScrollView
+        style={[styles.ask, stacked && styles.askWide]}
+        contentContainerStyle={styles.askBody}
+        alwaysBounceVertical={false}
+        accessibilityRole="alert"
+      >
         <Words
           ref={heading}
           size={20}
@@ -488,7 +498,7 @@ function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () =
           onPress={onDiscard}
           testID="demo.coverEditor.ask.discard"
         />
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -510,13 +520,14 @@ const styles = StyleSheet.create({
   ask: {
     width: 313,
     maxWidth: '100%',
-    gap: 8,
-    paddingTop: 20,
-    paddingHorizontal: 20,
-    paddingBottom: 16,
+    maxHeight: '100%',
+    flexGrow: 0,
+    flexShrink: 1,
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
     boxShadow: LOOK.layer,
   },
+  askWide: { width: '100%', maxWidth: 480 },
+  askBody: { gap: 8, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 16 },
   askLine: { paddingBottom: 8 },
 });

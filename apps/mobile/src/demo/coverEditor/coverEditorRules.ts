@@ -273,6 +273,13 @@ export function frameAcross(photo: Photo, surface: number): number {
   return Math.floor(fits / 8) * 8;
 }
 
+const STAGE_CLEAR = 16;
+
+/** The least the dark surface is: the whole frame, and a strip of the photo above and under it. */
+export function stageLeast(across: number): number {
+  return Math.ceil(across * FRAME_RATIO) + 2 * STAGE_CLEAR;
+}
+
 export type Cover =
   | { kind: 'default' }
   | { kind: 'crop'; photo: PhotoKey; framing: Framing }

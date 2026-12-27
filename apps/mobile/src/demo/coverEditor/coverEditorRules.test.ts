@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -64,6 +67,7 @@ import {
   showsStale,
   showsSwitch,
   shownCover,
+  stageLeast,
   startOf,
   stepped,
   uploadAnswer,
@@ -333,8 +337,84 @@ describe('a cover saved earlier, and an iPad’s frame', () => {
     expect(frameAcross({ across: 1000, down: 4000 }, 570)).toBe(400);
   });
 
+  it('never lets the dark surface go under its whole frame with 16 above and under it', () => {
+    expect(stageLeast(335)).toBe(221);
+    expect(stageLeast(640)).toBe(392);
+    for (const across of [320, 335, 353, 400, 408, 544, 640])
+      expect(stageLeast(across)).toBeGreaterThanOrEqual(across * FRAME_RATIO + 32);
+  });
+
   it('has a fill scale that makes the frame one wide', () => {
     expect(fillScale(wide) * wide.across).toBe(1);
+  });
+});
+
+describe('at larger text', () => {
+  const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
+  const styleOf = (text: string, name: string) => {
+    const found = new RegExp(`\\n {2,4}${name}: \\{([^}]*)\\}`, 'u').exec(text)?.[1];
+    if (found == null) throw new Error(`No style named ${name}.`);
+
+    return found;
+  };
+
+  it.each([
+    ['CoverEditorKit.tsx', 'pill'],
+    ['CoverEditorKit.tsx', 'pillPrimary'],
+    ['CoverEditorKit.tsx', 'noticeAction'],
+    ['CoverEditorKit.tsx', 'busyLine'],
+    ['CoverEditorKit.tsx', 'unsavedPill'],
+    ['CropEditor.tsx', 'resetTarget'],
+    ['CropEditor.tsx', 'reset'],
+    ['CoverBehind.tsx', 'box'],
+    ['CoverBehind.tsx', 'required'],
+  ])('gives %s’s %s a least height, never a height', (file, name) => {
+    const style = styleOf(source(file), name);
+
+    expect(style).toMatch(/\bminHeight:/u);
+    expect(style).not.toMatch(/(?<![A-Za-z])height:/u);
+  });
+
+  it('holds no button and no help in the editor to one line', () => {
+    expect(source('CoverEditorKit.tsx')).not.toContain('numberOfLines');
+    expect(source('CropEditor.tsx')).not.toContain('numberOfLines');
+  });
+
+  it('takes the blurry or failure line off the photo and puts the help last', () => {
+    const editor = source('CropEditor.tsx');
+
+    expect(editor).toContain('line={large ? null : line}');
+    expect(editor.indexOf('{large && line != null &&')).toBeLessThan(
+      editor.indexOf('{!large && help}'),
+    );
+    expect(editor.indexOf('{!large && help}')).toBeLessThan(editor.indexOf('{large && help}'));
+  });
+});
+
+describe('the keyboard', () => {
+  const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
+
+  it('goes away as Save is pressed, so what the save answers is in sight', () => {
+    const screen = source('CoverEditorScreen.tsx');
+
+    expect(screen.indexOf('putKeysAway();')).toBeGreaterThan(-1);
+    expect(screen.indexOf('putKeysAway();')).toBeLessThan(screen.indexOf('change(save);'));
+  });
+
+  it('keeps the field typed in above it on New event', () => {
+    const form = source('CoverBehind.tsx');
+
+    expect(form).toContain('useFocusedFieldInSight(');
+    expect(form).toContain('<KeyboardAvoidingView');
+  });
+});
+
+describe('the sample', () => {
+  it('names the wedding’s first host as the overview’s demo does', () => {
+    const form = readFileSync(join(import.meta.dirname, 'CoverBehind.tsx'), 'utf8');
+
+    expect(form).toContain('<Host name="Adaeze Obi"');
+    expect(form).not.toContain('Okafor');
   });
 });
 

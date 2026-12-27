@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   type GestureResponderEvent,
   type LayoutChangeEvent,
   Pressable,
+  ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   View,
   useWindowDimensions,
@@ -11,8 +13,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { BarWords, Words } from '../overviewStages/StageMarks.tsx';
+import { BarWords, Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { PhotoArt } from './CoverArt.tsx';
 import { KitMark, LOOK, StageLine, jewelled } from './CoverEditorKit.tsx';
 import {
@@ -42,6 +46,7 @@ import {
   railShare,
   room,
   shifted,
+  stageLeast,
   zoomAtShare,
   zoomValue,
   zoomed,
@@ -55,6 +60,9 @@ const LAYER_CLEAR = 30;
 const KNOB = 28;
 const ROUND = 44;
 const DONE_ACROSS = 72;
+const FOOT = 12;
+const LAYER_FOOT = 20;
+const FADE = 24;
 
 type Gesture =
   | { kind: 'drag'; start: Framing; x: number; y: number }
@@ -102,15 +110,12 @@ export interface CropEditorProps {
 export function CropEditor(props: CropEditorProps) {
   const { device } = props;
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
 
   if (device === 'phone')
     return (
-      <View
-        style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom + 12 }]}
-        testID="demo.coverEditor.editor"
-      >
-        <Body {...props} surface={null} />
+      <View style={[styles.screen, { paddingTop: insets.top }]} testID="demo.coverEditor.editor">
+        <Body {...props} across={width - 2 * SIDE} foot={insets.bottom + FOOT} />
       </View>
     );
 
@@ -122,7 +127,11 @@ export function CropEditor(props: CropEditorProps) {
   return (
     <View style={styles.centred} pointerEvents="box-none">
       <View style={[styles.layer, { height: tall }]} testID="demo.coverEditor.editor">
-        <Body {...props} surface={tall - LAYER_BAR - LAYER_CONTROLS} />
+        <Body
+          {...props}
+          across={frameAcross(PHOTOS[props.editor.photo], tall - LAYER_BAR - LAYER_CONTROLS)}
+          foot={LAYER_FOOT}
+        />
       </View>
     </View>
   );
@@ -135,9 +144,11 @@ function Body({
   onFraming,
   onDone,
   onCancel,
-  surface,
-}: CropEditorProps & { surface: number | null }) {
+  across,
+  foot,
+}: CropEditorProps & { across: number; foot: number }) {
   const phone = device === 'phone';
+  const large = atAccessibilitySizes(useTextScale());
   const photo = PHOTOS[editor.photo];
   const resting = editorRests(editor);
   const sending = editor.sending != null;
@@ -169,13 +180,7 @@ function Body({
     </View>
   );
   const rail = (
-    <ZoomRow
-      photo={photo}
-      framing={editor.framing}
-      resting={resting}
-      onFraming={onFraming}
-      grows={phone}
-    />
+    <ZoomRow photo={photo} framing={editor.framing} resting={resting} onFraming={onFraming} />
   );
   const reset = (
     <Pressable
@@ -198,6 +203,11 @@ function Body({
       </View>
     </Pressable>
   );
+  const help = (
+    <Words size={15} line={1.35} ink={tokens.colorInkSecondary} accessible>
+      {W.help}
+    </Words>
+  );
 
   return (
     <>
@@ -212,44 +222,82 @@ function Body({
         photo={photo}
         editor={editor}
         thirds={thirds}
-        surface={surface}
-        frame={phone ? null : frameAcross(photo, surface ?? 0)}
-        line={line}
-        lineMost={phone ? null : 420}
+        across={across}
+        line={large ? null : line}
+        lineMost={phone ? across : 420}
         onFraming={onFraming}
         hidden={editor.asking}
       />
-      <View
-        style={[styles.controls, resting && styles.rests, !phone && styles.controlsLayer]}
-        accessibilityElementsHidden={editor.asking}
-        importantForAccessibility={editor.asking ? 'no-hide-descendants' : 'auto'}
-      >
-        <Words
-          size={15}
-          line={1.35}
-          ink={tokens.colorInkSecondary}
-          accessible
-          numberOfLines={phone ? undefined : 1}
-        >
-          {W.help}
-        </Words>
-        {phone ? (
-          <>
-            {rail}
+      <UnderPhoto foot={foot} said={large ? (line?.words ?? null) : null} hidden={editor.asking}>
+        {large && line != null && <StageLine kind={line.kind} words={line.words} wide />}
+        <View style={[styles.controls, resting && styles.rests]}>
+          {!large && help}
+          {phone ? (
+            <>
+              {rail}
+              <View style={[styles.low, styles.lowPhone]}>
+                {arrows}
+                {reset}
+              </View>
+            </>
+          ) : (
             <View style={styles.low}>
               {arrows}
+              <View style={styles.railLayer}>{rail}</View>
               {reset}
             </View>
-          </>
-        ) : (
-          <View style={styles.low}>
-            {arrows}
-            {rail}
-            {reset}
-          </View>
-        )}
-      </View>
+          )}
+          {large && help}
+        </View>
+      </UnderPhoto>
     </>
+  );
+}
+
+/** What stands under the photo: as tall as it needs, and scrolling once the photo is down to its frame. A line that comes in at its top is brought into sight. */
+function UnderPhoto({
+  foot,
+  said,
+  hidden,
+  children,
+}: {
+  foot: number;
+  said: string | null;
+  hidden: boolean;
+  children: ReactNode;
+}) {
+  const scroll = useRef<ScrollViewInstance>(null);
+  const reduced = useReducedMotion();
+  const [box, setBox] = useState(0);
+  const [content, setContent] = useState(0);
+  const [offset, setOffset] = useState(0);
+
+  useEffect(() => {
+    if (said != null) scroll.current?.scrollTo({ y: 0, animated: !reduced });
+  }, [said, reduced]);
+
+  return (
+    <View
+      style={styles.under}
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+    >
+      <ScrollView
+        ref={scroll}
+        style={styles.underScroll}
+        contentContainerStyle={[styles.underBody, { paddingBottom: foot }]}
+        alwaysBounceVertical={false}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onLayout={(event) => setBox(event.nativeEvent.layout.height)}
+        onContentSizeChange={(_, height) => setContent(height)}
+        onScroll={(event) => setOffset(event.nativeEvent.contentOffset.y)}
+        testID="demo.coverEditor.editor.under"
+      >
+        {children}
+      </ScrollView>
+      {content - box - offset > foot && <View style={styles.fade} pointerEvents="none" />}
+    </View>
   );
 }
 
@@ -356,13 +404,11 @@ function ZoomRow({
   framing,
   resting,
   onFraming,
-  grows,
 }: {
   photo: Photo;
   framing: Framing;
   resting: boolean;
   onFraming: (framing: Framing) => void;
-  grows: boolean;
 }) {
   const [across, setAcross] = useState(0);
   const held = useRef<{ x: number; share: number } | null>(null);
@@ -374,7 +420,7 @@ function ZoomRow({
   const at = railShare(framing.zoom) * run;
 
   return (
-    <View style={[styles.zoomRow, grows ? styles.zoomRowPhone : styles.zoomRowLayer]}>
+    <View style={styles.zoomRow}>
       <RoundButton
         glyph="minus"
         label={W.zoomOut}
@@ -421,8 +467,7 @@ function Stage({
   photo,
   editor,
   thirds,
-  surface,
-  frame,
+  across,
   line,
   lineMost,
   onFraming,
@@ -431,14 +476,13 @@ function Stage({
   photo: Photo;
   editor: Editor;
   thirds: boolean;
-  surface: number | null;
-  frame: number | null;
+  across: number;
   line: { kind: 'busy' | 'fail' | 'heed'; words: string } | null;
-  lineMost: number | null;
+  lineMost: number;
   onFraming: (framing: Framing) => void;
   hidden: boolean;
 }) {
-  const [box, setBox] = useState({ across: 0, down: surface ?? 0 });
+  const [box, setBox] = useState({ across: 0, down: 0 });
   const [down, setDown] = useState(false);
   const [touched, setTouched] = useState(false);
   const [said, setSaid] = useState(false);
@@ -458,7 +502,6 @@ function Stage({
     return () => clearTimeout(later);
   }, [opening]);
 
-  const across = frame ?? Math.max(0, box.across - 2 * SIDE);
   const tall = across * FRAME_RATIO;
   const left = (box.across - across) / 2;
   const top = (box.down - tall) / 2;
@@ -467,7 +510,7 @@ function Stage({
 
   const begin = (event: GestureResponderEvent) => {
     const now = fingers(event);
-    if (now == null || across === 0) return;
+    if (now == null) return;
     gesture.current =
       now.count === 2
         ? {
@@ -486,7 +529,7 @@ function Stage({
   const move = (event: GestureResponderEvent) => {
     const now = fingers(event);
     const held = gesture.current;
-    if (now == null || held == null || across === 0) return;
+    if (now == null || held == null) return;
     if ((now.count === 2) !== (held.kind === 'pinch')) {
       begin(event);
       return;
@@ -512,7 +555,7 @@ function Stage({
 
   return (
     <View
-      style={[styles.stage, surface == null ? styles.grow : { height: surface }]}
+      style={[styles.stage, styles.grow, { minHeight: stageLeast(across) }]}
       onLayout={(event: LayoutChangeEvent) => {
         const { width, height } = event.nativeEvent.layout;
         setBox({ across: width, down: height });
@@ -583,7 +626,12 @@ function Stage({
         )}
       </View>
       {box.across > 0 && (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <View
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+          accessibilityElementsHidden={hidden}
+          importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+        >
           {!opening && (
             <>
               <View
@@ -618,6 +666,7 @@ function Stage({
                   weight="semibold"
                   ink={tokens.colorInkOnDark}
                   accessible
+                  style={styles.hug}
                 >
                   {W.opening}
                 </Words>
@@ -626,7 +675,7 @@ function Stage({
           </View>
           {line != null && (
             <View style={styles.line}>
-              <StageLine kind={line.kind} words={line.words} most={lineMost ?? across} />
+              <StageLine kind={line.kind} words={line.words} most={lineMost} />
             </View>
           )}
         </View>
@@ -699,14 +748,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  openingSaid: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  openingSaid: {
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 10,
+  },
+  hug: { flexShrink: 1, minWidth: 0 },
   third: { position: 'absolute', backgroundColor: LOOK.thirds },
   thirdDown: { top: 0, bottom: 0, width: 1 },
   thirdAcross: { left: 0, right: 0, height: 1 },
   line: { position: 'absolute', left: SIDE, right: SIDE, top: 10, alignItems: 'center' },
-  controls: { gap: 8, paddingTop: 12, paddingHorizontal: SIDE },
-  controlsLayer: { height: LAYER_CONTROLS },
-  low: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  under: { flexShrink: 1, minHeight: 0 },
+  underScroll: { flexGrow: 0, flexShrink: 1 },
+  underBody: { gap: 8, paddingTop: 12, paddingHorizontal: SIDE },
+  fade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: FADE,
+    backgroundImage: LOOK.foot,
+  },
+  controls: { gap: 8 },
+  low: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  lowPhone: { flexWrap: 'wrap', gap: 8 },
   arrows: { flexDirection: 'row', gap: 8 },
   round: {
     width: ROUND,
@@ -717,9 +784,8 @@ const styles = StyleSheet.create({
     borderRadius: ROUND / 2,
     backgroundColor: tokens.colorCard,
   },
-  zoomRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  zoomRowPhone: { alignSelf: 'stretch' },
-  zoomRowLayer: { width: 320 },
+  zoomRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8 },
+  railLayer: { flexBasis: 320, flexShrink: 1, minWidth: 0 },
   rail: { flex: 1, minWidth: 0, height: ROUND, justifyContent: 'center' },
   track: {
     position: 'absolute',
@@ -740,12 +806,13 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: LOOK.raised,
   },
-  resetTarget: { height: tokens.sizeHit, justifyContent: 'center' },
+  resetTarget: { minHeight: tokens.sizeHit, flexShrink: 0, justifyContent: 'center' },
   reset: {
-    height: 36,
+    minHeight: 36,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: 18,
     backgroundColor: tokens.colorAccentTint,
