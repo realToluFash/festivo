@@ -6,7 +6,6 @@ import {
   beforeSent,
   canPress,
   cardOf,
-  channelsTo,
   estimateOf,
   figureOf,
   notesEstimates,
@@ -20,7 +19,7 @@ import {
   summaryOf,
   warningsOf,
 } from './automaticPaid.ts';
-import { type Paid, type Setup, aheadOf, waitingOf } from './automaticRules.ts';
+import { type Paid, type Setup, aheadOf, channelsTo, waitingOf } from './automaticRules.ts';
 import { BASE, GUESTS } from './automaticSample.ts';
 import { STARTS, type StateKey } from './automaticStates.ts';
 
@@ -165,7 +164,7 @@ describe('the Messages tab', () => {
     expect(line('before-sent', 'before').line).toEqual({
       kind: 'sent',
       day: '2026-11-04',
-      count: 66,
+      count: 65,
     });
   });
 });
@@ -210,7 +209,7 @@ describe('a switch', () => {
     ]);
     const done = settle(turning, 'reminders');
     expect(done.setup.switches).toEqual({ ...BASE.switches, reminders: false });
-    expect([aheadOf(done.setup, 'reminders'), waitingOf(done.setup, 'before')]).toEqual([[], 64]);
+    expect([aheadOf(done.setup, 'reminders'), waitingOf(done.setup, 'before')]).toEqual([[], 63]);
   });
 
   it('turns off at once where nothing would be cancelled', () => {

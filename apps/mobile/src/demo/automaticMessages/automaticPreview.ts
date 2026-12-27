@@ -4,14 +4,10 @@ import {
   guestMessageLanguage,
   hostsLine,
   listFormat,
-  resolvedInstant,
   wallDay,
-  addDays,
-  zoneOffsets,
 } from '@soirely/domain';
 
 import type { Channel } from '../writeToGuests/writeRules.ts';
-import { channelsTo } from './automaticPaid.ts';
 import {
   type Due,
   type Guest,
@@ -19,6 +15,7 @@ import {
   type Send,
   type Setup,
   aheadOf,
+  channelsTo,
   eventDay,
 } from './automaticRules.ts';
 import { type Language, type Speech, sendWord, speechIn, story } from './automaticWords.ts';
@@ -308,65 +305,6 @@ const joined = (locale: string, items: readonly string[]): string =>
 
 export const TEXT_OPENS = 9;
 export const TEXT_CLOSES = 20;
-
-export interface Confirmed {
-  at: string;
-  email: boolean;
-  text: boolean;
-  /** Every zone the guest may be in. */
-  zones: readonly string[];
-  /** When credits cover the text; null while nothing covers it. */
-  creditsFrom: string | null;
-}
-
-export interface LateSends {
-  email: number | null;
-  text: { goes: number } | { expires: number } | null;
-}
-
-/** For a guest who says Coming once the day before's send has gone, and before the event starts. */
-export function lateSends(event: Setup['event'], confirmed: Confirmed): LateSends {
-  const at = Date.parse(confirmed.at);
-  const starts = Date.parse(event.startsAt);
-  const scheduled = resolvedInstant(
-    addDays(wallDay(event.startsAt, event.zone), -1),
-    '10:00',
-    event.zone,
-  );
-  if (scheduled == null || at < scheduled || at >= starts) return { email: null, text: null };
-  const expires = starts - 1000;
-  const covered = confirmed.creditsFrom == null ? null : Date.parse(confirmed.creditsFrom);
-  const goes = covered == null ? null : firstInWindow(Math.max(at, covered), confirmed.zones);
-
-  return {
-    email: confirmed.email ? at : null,
-    text: !confirmed.text ? null : goes != null && goes < expires ? { goes } : { expires },
-  };
-}
-
-function firstInWindow(from: number, zones: readonly string[]): number {
-  let at = from;
-  for (let moved = true; moved;) {
-    moved = false;
-    for (const zone of zones) {
-      const opening = nextOpening(at, zone);
-      if (opening === at) continue;
-      at = opening;
-      moved = true;
-    }
-  }
-
-  return at;
-}
-
-function nextOpening(at: number, zone: string): number {
-  const hour = new Date(at + (zoneOffsets(zone)?.(at) ?? 0)).getUTCHours();
-  if (hour >= TEXT_OPENS && hour < TEXT_CLOSES) return at;
-  const today = wallDay(new Date(at), zone);
-  const day = hour >= TEXT_CLOSES ? addDays(today, 1) : today;
-
-  return resolvedInstant(day, `0${TEXT_OPENS}:00`, zone) ?? at;
-}
 
 export interface Load {
   key: string;
