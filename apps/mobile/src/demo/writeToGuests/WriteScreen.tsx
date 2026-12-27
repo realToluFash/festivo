@@ -36,6 +36,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import { stacks } from '../overviewStages/overviewStagesFit.ts';
 import { CheckSheet } from './WriteCheck.tsx';
 import { Composer, type Openers } from './WriteComposer.tsx';
 import { tokenNames } from './WriteField.tsx';
@@ -71,6 +72,9 @@ const OPENED_BY: Record<Sheet, keyof Openers> = {
 };
 
 const TITLE = 28;
+
+/** An upright iPad's list is narrow, so its larger words stop short of the page's title. */
+const NARROW = 0.82;
 
 export function WriteScreen({ state, language }: { state: StateKey; language: Language }) {
   const { fontScale } = useWindowDimensions();
@@ -114,6 +118,9 @@ function Page({ state }: { state: StateKey }) {
   const newButton = useRef<ViewInstance>(null);
   const phone = layout === 'phone';
   const listWidth = useSideListWidth(layout === 'portrait' ? 318 : 330);
+  const { fontScale } = useWindowDimensions();
+  const listCap =
+    titleSize(TITLE, fontScale) * (layout === 'portrait' && stacks(fontScale) ? NARROW : 1);
   const [box, setBox] = useState({
     opened: 0,
     typing: start.typing && (phone || start.flow.cancelled > 0),
@@ -250,18 +257,20 @@ function Page({ state }: { state: StateKey }) {
                 pointerEvents={phone && detail != null ? 'none' : 'auto'}
                 {...hiddenBehind(phone && detail != null)}
               >
-                <MessagesList
-                  flow={flow}
-                  stage={start.stage}
-                  conversations={start.conversations}
-                  sends={start.sends}
-                  scrolled={start.scrolled}
-                  longer={start.scrolled}
-                  selected={page.kind === 'list' ? atRest : phone ? null : selected}
-                  acts={acts}
-                  titleRef={title}
-                  newRef={newButton}
-                />
+                <TitleCap.Provider value={listCap}>
+                  <MessagesList
+                    flow={flow}
+                    stage={start.stage}
+                    conversations={start.conversations}
+                    sends={start.sends}
+                    scrolled={start.scrolled}
+                    longer={start.scrolled}
+                    selected={page.kind === 'list' ? atRest : phone ? null : selected}
+                    acts={acts}
+                    titleRef={title}
+                    newRef={newButton}
+                  />
+                </TitleCap.Provider>
               </View>
               {(!phone || detail != null) && (
                 <View style={[styles.fill, !phone && styles.pane]}>

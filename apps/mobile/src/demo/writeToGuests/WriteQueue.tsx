@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Avatar } from '../guestList/GuestListParts.tsx';
-import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import { JEWELS } from '../overviewStages/overviewStagesTokens.ts';
 import { Disc, waitingLine } from './WriteList.tsx';
 import { Between, Card, HelpLine } from './WriteParts.tsx';
@@ -63,7 +63,9 @@ export function WaitingPage({ flow }: { flow: Flow }) {
                     {notice.person.name}
                   </Words>
                   <View style={styles.line}>
-                    <MessageGlyph name="clock" size={clock} ink={HELD} weight={2.4} />
+                    <AtFirstLine on words={14} line={1.35} mark={clock}>
+                      <MessageGlyph name="clock" size={clock} ink={HELD} weight={2.4} />
+                    </AtFirstLine>
                     <Words size={14} line={1.35} ink={tokens.colorInkSecondary} style={styles.grow}>
                       <Words size={14} line={1.35} weight="semibold">
                         {channel}
@@ -94,5 +96,5 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 16,
   },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
 });

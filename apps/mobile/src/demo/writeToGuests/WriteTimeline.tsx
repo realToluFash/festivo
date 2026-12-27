@@ -128,6 +128,7 @@ function AutomaticMessage({
   const speech = useSpeech();
   const { t } = speech;
   const [on, setOn] = useState(true);
+  const stacked = useStacked();
   const clock = useMarkSize(15);
   const name = t(`eventMessages.automatic.${which}`);
   const reminders = which === 'reminders';
@@ -171,8 +172,8 @@ function AutomaticMessage({
         )}
       </View>
       {lines.map((line) => (
-        <View key={line.id} style={styles.messageLine}>
-          <Words size={15} line={1.4} ink={INK2} accessible style={styles.grow}>
+        <View key={line.id} style={[styles.messageLine, stacked && styles.messageLineStacked]}>
+          <Words size={15} line={1.4} ink={INK2} accessible style={!stacked && styles.grow}>
             {line.words}
           </Words>
           <LinkButton
@@ -244,6 +245,7 @@ const styles = StyleSheet.create({
   message: { marginTop: 8, paddingTop: 12, paddingBottom: 14, paddingHorizontal: 16 },
   messageHead: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 12 },
   messageLine: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  messageLineStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
   act: { minHeight: 30 },
   next: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 4 },
 });

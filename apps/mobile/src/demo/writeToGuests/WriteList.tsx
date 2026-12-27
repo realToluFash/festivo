@@ -578,6 +578,12 @@ function AutomaticCard({
   const mark = useMarkSize(17);
   const heading = t('eventMessages.automatic.heading');
   const on = t('eventMessages.automatic.on');
+  const under = useShellLayout() === 'portrait' && stacked;
+  const named = (
+    <Words size={17} line={1.3} weight="bold" tracking={-0.01} style={!under && styles.grow}>
+      {heading}
+    </Words>
+  );
   const rows = [
     { word: t('eventMessages.automatic.reminders'), next: AUTOMATIC.nextReminder },
     { word: t('eventMessages.automatic.before'), next: AUTOMATIC.nextBefore },
@@ -604,11 +610,10 @@ function AutomaticCard({
         <View style={[styles.tile, { width: side, height: side }]}>
           <MessageGlyph name="clock" size={mark} ink={tokens.colorAccent} weight={2.1} />
         </View>
-        <Words size={17} line={1.3} weight="bold" tracking={-0.01} style={styles.grow}>
-          {heading}
-        </Words>
+        {under ? <View style={styles.grow} /> : named}
         <Chevron />
       </View>
+      {under && named}
       {rows.map((row, at) => (
         <View key={row.word}>
           {at > 0 && <Hairline />}
@@ -673,6 +678,7 @@ export function StartCard({
 }) {
   const { t } = useSpeech();
   const phone = useShellLayout() === 'phone';
+  const stacked = useStacked();
 
   return (
     <Card style={styles.start} testID="demo.write.start">
@@ -696,7 +702,7 @@ export function StartCard({
           line={1.4}
           ink={INK2}
           accessible
-          style={[styles.centredWords, styles.narrow]}
+          style={[styles.centredWords, styles.under, !stacked && styles.narrow]}
         >
           {line}
         </Words>
@@ -847,7 +853,8 @@ const styles = StyleSheet.create({
   start: { alignItems: 'center', paddingTop: 24, paddingBottom: 16, paddingHorizontal: 16 },
   picture: { marginBottom: 16 },
   centredWords: { textAlign: 'center' },
-  narrow: { maxWidth: 250, marginTop: 6 },
+  under: { marginTop: 6 },
+  narrow: { maxWidth: 250 },
   startButton: { alignSelf: 'stretch', marginTop: 18 },
   ghostWords: { marginTop: 22, marginBottom: 12, paddingHorizontal: 4 },
   ghost: {
