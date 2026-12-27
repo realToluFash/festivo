@@ -333,6 +333,14 @@
     flex-wrap: wrap;
   }
 
+  .sn .sn-card.sn-floor {
+    flex-wrap: wrap;
+  }
+
+  .sn .sn-floor > .sn-card-names {
+    flex-basis: 12rem;
+  }
+
   .sn .sn-row-names,
   .sn .sn-item-name {
     flex-basis: 100%;
