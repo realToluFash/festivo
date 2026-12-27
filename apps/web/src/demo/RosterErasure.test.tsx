@@ -174,12 +174,16 @@ describe('the staffing erased while the Roster is open (sc-213640)', () => {
   });
 
   it.each([
-    ['es-ES', es],
-    ['fr-FR', fr],
-    ['pt-BR', pt],
-  ])('says it in %s, with Close and the erased Roster', SLOW, async (locale, L) => {
-    await open(`staffErasedDraftLost&locale=${locale}`);
-    const panel = screen.getByRole('complementary', { name: L.roster.add });
+    ['add', 'es-ES', es],
+    ['add', 'fr-FR', fr],
+    ['add', 'pt-BR', pt],
+    ['edit', 'es-ES', es],
+    ['edit', 'fr-FR', fr],
+    ['edit', 'pt-BR', pt],
+  ] as const)('says it under %s in %s, then the erased Roster', SLOW, async (title, locale, L) => {
+    await open(`${title === 'add' ? 'staffErasedDraftLost' : 'staffErasedEdit'}&locale=${locale}`);
+    if (title === 'edit') arrive(field('rs-f-name'));
+    const panel = form(L.roster[title]);
     const notice = within(panel).getByRole('alert');
     expect(notice.textContent).toBe(L.staffErased.notSaved);
     expect(document.activeElement).toBe(notice);
