@@ -168,7 +168,7 @@ describe('Try again on what changed (sc-190518)', () => {
   const answers = () => act(() => vi.runAllTimers());
 
   it.each(['phone', 'portrait', 'landscape'] as const)(
-    'keeps the search, the filter and the guest found, %s',
+    'moves to what changed once it is read, and keeps the search, %s',
     (layout) => {
       const before = searched('changedFailed', layout);
 
@@ -177,11 +177,12 @@ describe('Try again on what changed (sc-190518)', () => {
       again();
       expect([look(seen().list), seen().list.onChangedAgain]).toEqual([before, null]);
       answers();
-      expect([look(seen().list), seen().list.onChangedAgain]).toEqual([before, null]);
+      expect(look(seen().list)).toMatchObject({ choice: 'changed', typed: 'adanna' });
+      expect(seen().list.onChangedAgain).toBeNull();
     },
   );
 
-  it('keeps them when it fails a second time, and can be pressed again', () => {
+  it('keeps the search, the filter and the list when it fails a second time, and can be pressed again', () => {
     const before = searched('changedFailedTwice', 'landscape');
 
     again();
@@ -190,7 +191,8 @@ describe('Try again on what changed (sc-190518)', () => {
     expect(seen().list.onChangedAgain).not.toBeNull();
     again();
     answers();
-    expect([look(seen().list), seen().list.onChangedAgain]).toEqual([before, null]);
+    expect(look(seen().list)).toMatchObject({ choice: 'changed', typed: 'adanna' });
+    expect(seen().list.onChangedAgain).toBeNull();
   });
 
   it('says nothing over a filter chosen while it was still reading', () => {

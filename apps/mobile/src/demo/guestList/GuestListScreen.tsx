@@ -212,8 +212,13 @@ export function GuestListPage({
     const fails = changed.fails - 1;
     setChanged({ ...changed, reading: true });
     changedAnswer.current = setTimeout(() => {
-      setChanged({ fails, reading: false });
-      if (fails === 0) moveScreenReaderFocus(title.current);
+      if (fails > 0) {
+        setChanged({ fails, reading: false });
+
+        return;
+      }
+      choose('changed');
+      moveScreenReaderFocus(title.current);
     }, ANSWERS_MS);
   };
   useEffect(
