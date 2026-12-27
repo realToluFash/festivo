@@ -1,7 +1,7 @@
 import { maskedPhone } from '@soirely/domain';
 import { type Href, Redirect, router, useNavigation } from 'expo-router';
 import { type SecondFactor } from '@soirely/api-client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
@@ -28,10 +28,13 @@ export function SignInSecondFactor({ recovery = false }: { recovery?: boolean })
   const carryOn = challengeCarryOn();
   const here = useRef<(() => void) | null>(null);
   const navigation = useNavigation();
-  const [under] = useState(() => {
+  const under = useRef<string | null>(null);
+  // Not while drawing: the stack does not list this screen until its first draw is committed (sc-209382).
+  useEffect(() => {
     const routes = navigation.getState()?.routes ?? [];
-    return routes[routes.findIndex(({ name }) => name === 'sign-in-code') - 1]?.key;
-  });
+    const below = routes[routes.findIndex(({ name }) => name === 'sign-in-code') - 1];
+    if (below != null) under.current = below.key;
+  }, [navigation]);
   const [step, setStep] = useState<SecondStep>(() =>
     recovery || challenge == null ? 'recovery' : secondStep(challenge.factors, passkeysHere()),
   );
@@ -56,7 +59,7 @@ export function SignInSecondFactor({ recovery = false }: { recovery?: boolean })
     // Back to the door code under the code screens, signed in there (sc-94849).
     if (here.current != null) {
       const { routes, index } = navigation.getState() ?? { routes: [], index: 0 };
-      const door = routes.findIndex(({ key }) => key === under);
+      const door = routes.findIndex(({ key }) => key === under.current);
       if (door !== -1) {
         // Counted now: Back, or a way to another code screen, still works while the code is being checked.
         if (index > door) router.dismiss(index - door);
