@@ -581,6 +581,8 @@ const beforeUpdate = () => ({
 
 const erasedSample = () => sample().map((one) => ({ ...one, mobile: null, email: null }));
 
+const editedKunle = () => draftOf(erasedSample().find((one) => one.id === 'kunle') ?? null);
+
 const typed = (o: Partial<Draft>): Draft => ({ ...draftOf(null), ...o });
 const byId = (id: string) => sample().find((one) => one.id === id) as Entry;
 
@@ -1105,6 +1107,24 @@ const STATES = {
       note: 'Send the update: the erased page, with no notice.',
       ...beforeUpdate(),
     }),
+  staffErasedEdit: () =>
+    start({
+      name: 'The update arrives on a changed Edit',
+      note: 'Send the update and put the focus back in the form: the same notice, titled Edit. Put the name back to Kunle Ajayi first and there is no notice.',
+      ...beforeUpdate(),
+      panel: { kind: 'edit', id: 'kunle' },
+      draft: { ...editedKunle(), name: 'Kunle Ajayi-Cole' },
+      focus: 'rs-f-name',
+    }),
+  staffErasedEditUntouched: () =>
+    start({
+      name: 'The update arrives on an untouched Edit',
+      note: 'Send the update: the erased page, with no notice.',
+      ...beforeUpdate(),
+      panel: { kind: 'edit', id: 'kunle' },
+      draft: editedKunle(),
+      focus: 'rs-f-name',
+    }),
   staffErasedDraftLost: () =>
     start({
       name: 'The notice, before Close',
@@ -1485,6 +1505,8 @@ export const ROSTER_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'staffErasedDraft',
         'staffErasedUntouched',
         'staffErasedNoForm',
+        'staffErasedEdit',
+        'staffErasedEditUntouched',
         'staffErasedDraftLost',
       ] as const
     ).map(link),

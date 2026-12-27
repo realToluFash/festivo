@@ -34,7 +34,7 @@ async function open(query: string): Promise<void> {
 const words = () => screen.getByRole('main').textContent ?? '';
 const field = (id: string) => document.getElementById(id) as HTMLInputElement;
 const type = (id: string, value: string) => fireEvent.change(field(id), { target: { value } });
-const form = () => screen.getByRole('complementary', { name: 'Add a person' });
+const form = (name = 'Add a person') => screen.getByRole('complementary', { name });
 
 /** Sends the update, puts the focus where the test wants it, and lets the update arrive. */
 function arrive(focus: HTMLElement): void {
@@ -98,6 +98,41 @@ describe('the staffing erased while the Roster is open (sc-213640)', () => {
     await open('staffErasedUntouched');
     type('rs-f-name', 'Funmi');
     type('rs-f-name', '');
+    arrive(field('rs-f-name'));
+
+    await erasedWithFocus();
+    expect(words()).not.toContain(NOTICE);
+  });
+
+  it('puts the same notice under Edit where a changed edit was', SLOW, async () => {
+    await open('staffErasedEdit');
+    arrive(field('rs-f-name'));
+
+    const edit = form('Edit');
+    const notice = within(edit).getByRole('alert');
+    expect(notice.textContent).toBe(NOTICE);
+    expect(document.activeElement).toBe(notice);
+    expect(edit.querySelectorAll('input, select')).toHaveLength(0);
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(words()).not.toMatch(/Kunle|Ajayi/);
+
+    fireEvent.click(within(edit).getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await erasedWithFocus();
+    expect(words()).not.toContain(NOTICE);
+  });
+
+  it('shows the erased Roster and no notice for an untouched Edit', SLOW, async () => {
+    await open('staffErasedEditUntouched');
+    expect(field('rs-f-name').value).toBe('Kunle Ajayi');
+    arrive(field('rs-f-name'));
+
+    await erasedWithFocus();
+    expect(words()).not.toContain(NOTICE);
+  });
+
+  it('takes an Edit changed and put back as untouched', SLOW, async () => {
+    await open('staffErasedEdit');
+    type('rs-f-name', 'Kunle Ajayi');
     arrive(field('rs-f-name'));
 
     await erasedWithFocus();
