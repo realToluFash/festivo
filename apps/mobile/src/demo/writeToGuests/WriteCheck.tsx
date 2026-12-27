@@ -33,7 +33,7 @@ import { story } from './writeWords.ts';
 const INK2 = tokens.colorInkSecondary;
 const WORDS_AT = 48;
 /** The check may reach a little higher than the box under it, as its boards do, where that leaves the clock clear. */
-const HIGHER = -14;
+const HIGHER = -21;
 const CLOCK = 40;
 
 /** What sending does, before it is done: who gets what, what it uses, and what will wait. */
@@ -91,12 +91,12 @@ export function CheckSheet({
       <LayerBody
         handle={body}
         hugs
-        foot={phone ? bottom + 14 : 24}
+        foot={phone ? bottom + 17 : 24}
         shows
         onMore={setMore}
         testID="demo.write.check.body"
       >
-        <View style={[styles.side, { paddingTop: phone ? 14 : 24 }]}>
+        <View style={[styles.side, { paddingTop: phone ? 10.5 : 24 }]}>
           <Words
             size={13}
             line={1.35}
@@ -134,7 +134,7 @@ export function CheckSheet({
                 })}
           </Words>
           {rows.length > 0 && (
-            <Card style={[styles.card, paid && styles.closer]}>
+            <Card style={[styles.card, paid && styles.cardPaid]}>
               {rows.map((row) => (
                 <Row
                   key={row.mark}
@@ -156,7 +156,7 @@ export function CheckSheet({
             </Card>
           )}
           {(credits.credits != null || credits.email != null) && (
-            <View style={[styles.helps, paid && styles.closer]}>
+            <View style={[styles.helps, paid && styles.helpsPaid]}>
               {credits.credits != null && <HelpLine glyph="coin" words={credits.credits} />}
               {credits.email != null && <HelpLine glyph="email" words={credits.email} />}
             </View>
@@ -305,10 +305,10 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   side: { paddingHorizontal: 20 },
   heading: { marginTop: 3 },
-  explains: { marginTop: 10 },
+  explains: { marginTop: 11.5 },
   explainsPaid: { marginTop: 8 },
-  closer: { marginTop: 9 },
-  card: { marginTop: 11, paddingRight: 16 },
+  card: { marginTop: 12, paddingRight: 16 },
+  cardPaid: { marginTop: 8 },
   row: {
     minHeight: 48,
     flexDirection: 'row',
@@ -317,21 +317,21 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     paddingLeft: 16,
   },
-  seeAll: { minHeight: 40, marginTop: 2 },
+  seeAll: { minHeight: 44, marginTop: 2 },
   total: { paddingVertical: 14, paddingLeft: WORDS_AT },
   helps: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     columnGap: 18,
-    rowGap: 4,
+    rowGap: 2.5,
     marginTop: 11,
-    paddingHorizontal: 4,
   },
-  waits: { marginTop: 9 },
+  helpsPaid: { marginTop: 7, paddingHorizontal: 4 },
+  waits: { marginTop: 8 },
   instead: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 },
-  billing: { marginTop: 8, paddingHorizontal: 4 },
-  actions: { gap: 10, marginTop: 13 },
-  actionsPaid: { marginTop: 9 },
+  billing: { marginTop: 7, paddingHorizontal: 4 },
+  actions: { gap: 10, marginTop: 16 },
+  actionsPaid: { marginTop: 7.5 },
   pair: { flexDirection: 'row', gap: 10 },
   pairStacked: { flexDirection: 'column' },
   refused: { marginTop: 12 },
