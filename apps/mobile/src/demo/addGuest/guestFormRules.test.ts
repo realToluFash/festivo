@@ -350,8 +350,14 @@ describe('what you sent', () => {
       ],
     });
     expect(sent.note).toBe('Hard of hearing in the left ear.');
+    expect(sent.companions[1]).toEqual({
+      words: 'Guest of Kelechi Nwosu',
+      named: false,
+      chips: [],
+    });
     expect(sent.companions[0]).toEqual({
       words: 'Obinna Eze',
+      named: true,
       chips: [
         { allergy: true, words: 'Sesame' },
         { allergy: false, words: 'Vegetarian' },
