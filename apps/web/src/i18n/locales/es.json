@@ -12079,6 +12079,8 @@
     "tooClose_other": "{{title}}: faltan aprox. {{count, number}} minutos, así que no habrá aviso.",
     "tooClose_many": "{{title}}: faltan aprox. {{count, number}} minutos, así que no habrá aviso.",
     "noCredits": "No habrá aviso para {{title}}: se han agotado los créditos.",
+    "waiting": "El aviso para {{title}} está a la espera de créditos y puede que no llegue.",
+    "funded": "El aviso para {{title}} ya no está a la espera de créditos.",
     "changeNumber": "Cambiar número",
     "stopTexts": "Detener avisos",
     "stopping": "Deteniendo…",

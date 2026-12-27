@@ -20,9 +20,13 @@ use App\Enum\NotificationPriority;
 use App\Enum\ScheduledNotificationStatus;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
+use Psl\Dict;
 use Psl\Json;
+use Psl\Type;
+use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
 /** A due text before a cue handed to the outbox (sc-104) at once, with the hold it was set aside under: the worker sends it on that hold, and its channel's report settles it (sc-3946, sc-110578). The number goes on the delivery alone, never in the audience; the payload has its keyed hash, by which an account's deletion finds the copy (sc-206806). */
@@ -102,6 +106,59 @@ final readonly class CueTextQueue
             ['by' => $by->setTimezone(new DateTimeZone('UTC')), 'type' => CueCorrectionNotice::NAME, 'text' => $text->getId()->toRfc4122(), 'pending' => NotificationDeliveryStatus::Pending->value],
             ['by' => Types::DATETIME_IMMUTABLE],
         );
+    }
+
+    /**
+     * The number's texts whose credits a refund or a reversal took, until they go on others or their cue starts (sc-201663): one left too late is still here, as its cue's page says nothing of it.
+     *
+     * @return array<string, bool> by text id, true once it is queued
+     */
+    public function waiting(CueTextNumber $number): array
+    {
+        // Only a queued text whose credits were taken has a time to go by.
+        $rows = Type\vec(Type\shape(['id' => Type\string(), 'queued' => Type\bool()]))->coerce($this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT t.id, d.id IS NOT NULL AS queued
+                FROM cue_texts t
+                LEFT JOIN notification_deliveries d ON d.type = :type AND d.source_id = t.id::text
+                LEFT JOIN usage_reservations r ON r.id = COALESCE(t.hold, d.usage_reservation_id)
+                WHERE t.number_id = :number
+                  AND (r.unfunded_at IS NOT NULL OR d.send_by IS NOT NULL)
+                  AND (d.id IS NULL OR d.status IN (:unsent))
+                SQL,
+            [
+                'type' => CueTextNotice::NAME,
+                'number' => $number->getId()->toRfc4122(),
+                'unsent' => [NotificationDeliveryStatus::Pending->value, NotificationDeliveryStatus::TooLate->value],
+            ],
+            ['unsent' => ArrayParameterType::STRING],
+        ));
+
+        return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [$row['id'], $row['queued']]));
+    }
+
+    /** A queued text still waiting for credits gives its cue's expected start as it now stands, and goes no later. False once the worker has it, or it is over. */
+    public function startsAt(CueText $text, DateTimeImmutable $startsAt, DateTimeImmutable $now): bool
+    {
+        return $this->connection->transactional(function () use ($text, $startsAt, $now): bool {
+            $named = ['type' => CueTextNotice::NAME, 'text' => $text->getId()->toRfc4122()];
+            $moved = $this->connection->executeStatement(
+                'UPDATE notification_deliveries SET send_by = :by WHERE type = :type AND source_id = :text AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)',
+                [...$named, 'by' => $startsAt->setTimezone(new DateTimeZone('UTC')), 'pending' => NotificationDeliveryStatus::Pending->value, 'now' => $now],
+                ['by' => Types::DATETIME_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE],
+            );
+
+            if (0 === $moved) {
+                return false;
+            }
+
+            $this->connection->executeStatement(
+                "UPDATE scheduled_notifications SET payload = jsonb_set(payload, '{startsAt}', to_jsonb(CAST(:startsAt AS text))) WHERE type = :type AND source_id = :text",
+                [...$named, 'startsAt' => $startsAt->format(\DATE_ATOM)],
+            );
+
+            return true;
+        });
     }
 
     private function insert(string $type, CueText $text, ?Uuid $hold, CueTextNumber $number, ScheduleItem $item, string $name, DateTimeImmutable $startsAt, DateTimeImmutable $now, ?DateTimeImmutable $sendBy): void

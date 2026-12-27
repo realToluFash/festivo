@@ -135,6 +135,7 @@ import {
   keepSentNew,
   latestAsks,
   messagePeople,
+  heldTitle,
   messageTitle,
   rowsWithNewMessages,
   rowLine,
@@ -3792,18 +3793,7 @@ export function EventMessages({
               </View>
             )
           }
-          titleOf={(one) => {
-            if (one.automatic != null)
-              return t('eventMessages.held.fromAutomatic', {
-                name:
-                  one.automatic === 'reminders' || one.automatic === 'beforeYouCome'
-                    ? automaticName(one.automatic, t)
-                    : one.automatic,
-              });
-            const row = rows.find((message) => message.id === one.messageId);
-
-            return row == null ? '' : messageTitle(t, row);
-          }}
+          titleOf={(one) => heldTitle(t, one, rows, (name) => automaticName(name, t))}
         />
       </ScrollView>
     );

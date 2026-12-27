@@ -1077,6 +1077,15 @@ final class NotificationWorker implements StopsReleasedInterface
 
         if (NotificationHold::Credits->value !== $row['held']) {
             $this->guestMessagesChanged->afterDelivery($id);
+            $this->waitingChanged(Type\string()->coerce($row['type']), Type\nullable(Type\string())->coerce($row['event_id']));
+        }
+    }
+
+    /** One set aside before is on the event's Messages only while it waits for credits, so its coming and going are told there. */
+    private function waitingChanged(string $type, ?string $eventId): void
+    {
+        if (null !== $eventId && $this->notificationRegistry->has($type) && $this->notificationRegistry->type($type) instanceof SetAsideBeforeInterface) {
+            $this->guestMessagesChanged->onEvent($eventId);
         }
     }
 
@@ -1098,6 +1107,11 @@ final class NotificationWorker implements StopsReleasedInterface
     /** @param array<string, mixed> $row */
     private function creditsWaitExpired(array $row, DateTimeImmutable $now): bool
     {
+        // It has its own moment to go by, which can be after its event starts.
+        if ($this->notificationRegistry->type(Type\string()->coerce($row['type'])) instanceof SetAsideBeforeInterface) {
+            return false;
+        }
+
         $eventId = Type\nullable(Type\string())->coerce($row['event_id']);
         $event = null === $eventId ? null : $this->eventState($eventId);
         $added = self::moment($row['created_at']) ?? $now;
@@ -1606,7 +1620,9 @@ final class NotificationWorker implements StopsReleasedInterface
 
         if (false !== $finished) {
             $typeName = Type\string()->coerce($finished['type']);
-            $this->guestMessagesChanged->afterFinished($typeName, Type\nullable(Type\string())->coerce($finished['event_id']));
+            $eventId = Type\nullable(Type\string())->coerce($finished['event_id']);
+            $this->guestMessagesChanged->afterFinished($typeName, $eventId);
+            $this->waitingChanged($typeName, $eventId);
             $type = $this->notificationRegistry->has($typeName) ? $this->notificationRegistry->type($typeName) : null;
 
             if ($type instanceof FollowsDeliveryInterface) {

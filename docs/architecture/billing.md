@@ -388,6 +388,13 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   A message not yet handed over loses its hold when the balance no longer covers it, the last set
   aside first (`usage_reservations.unfunded_at`), and waits for credits like any other. The hand-off
   and the taking back both hold the account's row, so one goes first.
+- **A cue text** has its credits set aside when its owner turns texts on, days before it goes. One
+  that loses them goes by its cue, not by the event (`SetAsideBeforeInterface`): it keeps up with a
+  start that moves, and is too late once the cue starts. `CueTextRun`, every minute, sets it aside
+  again as soon as the balance covers it, the soonest cue first, and it then goes at its usual time.
+  The cue page says `waiting` meanwhile. From its usual time it is in `messages/waiting` and the
+  event's count too, by the cue owner's name and the cue's title. The guest replies email counts
+  guests only.
 - **Reconciliation.** `outcome` is `unmatched` for a transaction with no purchase, `incomparable`
   for another currency, and `account_closed` where the original account closed, with `unrecovered`
   the credits out of reach. Each is logged as an error, and no other account is touched.

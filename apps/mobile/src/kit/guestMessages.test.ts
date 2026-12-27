@@ -44,6 +44,7 @@ import {
   reachedHeaderLine,
   inputOf,
   latestAsks,
+  heldTitle,
   messageTitle,
   missedBy,
   namesChannels,
@@ -682,6 +683,25 @@ describe('a sent message in the list (sc-32077)', () => {
     expect(messageTitle(t, { ...row, kind: 'change', changes: ['startTime', 'venue'] })).toBe(
       'tellGuests.changeMany 2',
     );
+  });
+
+  it('titles what waits for credits by the cue, the automatic send or the message (sc-201663)', () => {
+    const waiting = {
+      id: 'd1',
+      guestId: null,
+      guestName: 'Kemi Adebayo',
+      channel: 'sms' as const,
+      messageId: null,
+      automatic: null,
+      cue: null,
+    };
+    const title = (one: Partial<Parameters<typeof heldTitle>[1]>) =>
+      heldTitle(t, { ...waiting, ...one }, [row], (name) => name.toUpperCase());
+
+    expect(title({ cue: 'Speeches' })).toBe('Speeches');
+    expect(title({ automatic: 'reminders' })).toBe('eventMessages.held.fromAutomatic REMINDERS');
+    expect(title({ messageId: 'm1' })).toBe(messageTitle(t, row));
+    expect(title({ messageId: 'gone' })).toBe('');
   });
 
   it('says whom it went to, how far it got and how many it missed', () => {

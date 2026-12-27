@@ -15,4 +15,13 @@ interface SetAsideBeforeInterface extends UsageLineInterface
      * @return DateTimeImmutable after which it is too late to send
      */
     public function goesBy(array $payload): DateTimeImmutable;
+
+    /**
+     * Its row in Waiting for credits: who it is for and what it is about, never a number.
+     *
+     * @param array<string, mixed> $payload
+     *
+     * @return array{name: string, title: string}
+     */
+    public function waitingAs(array $payload): array;
 }

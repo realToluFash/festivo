@@ -152,6 +152,11 @@ final readonly class CueTextNotice implements NotificationTypeInterface, NamesPe
         return new DateTimeImmutable(Type\string()->coerce($payload['startsAt']));
     }
 
+    public function waitingAs(array $payload): array
+    {
+        return ['name' => Type\string()->coerce($payload['name']), 'title' => $this->item($payload)?->getTitle() ?? ''];
+    }
+
     public function thread(array $payload): ?string
     {
         return null;
