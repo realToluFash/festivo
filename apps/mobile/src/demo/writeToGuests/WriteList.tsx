@@ -105,6 +105,8 @@ export function MessagesList({
   longer,
   selected,
   acts,
+  automatic,
+  inbox,
   titleRef,
   newRef,
 }: {
@@ -118,6 +120,10 @@ export function MessagesList({
   /** The row whose page is open beside the list on an iPad. */
   selected: string | null;
   acts: ListActs;
+  /** A card of another demo's, in place of this one's still one. */
+  automatic?: ReactNode;
+  /** The conversations of a later day, in place of this day's. */
+  inbox?: ReactNode;
   titleRef: Ref<TextHandle>;
   newRef: Ref<ViewInstance>;
 }) {
@@ -222,11 +228,14 @@ export function MessagesList({
             <HelpLine glyph="info" size={14} words={t('eventMessages.onlySend')} />
           </View>
         )}
-        <AutomaticCard
-          live={live}
-          open={!phone && selected === 'automatic'}
-          onPress={acts.onAutomatic}
-        />
+        {automatic ?? (
+          <AutomaticCard
+            live={live}
+            open={!phone && selected === 'automatic'}
+            onPress={acts.onAutomatic}
+          />
+        )}
+        {inbox}
         {flow.drafts.map((draft) => {
           const title = titleOr(t, draft.written.title);
           const line = draftLine(
@@ -268,7 +277,7 @@ export function MessagesList({
             />
           </View>
         )}
-        {live && begun && (
+        {inbox == null && live && begun && (
           <>
             {conversations && (
               <Section word={t('eventMessages.needsYou')} count="2">
@@ -380,7 +389,7 @@ export function waitingLine(t: Say, waiting: ReturnType<typeof heldNotices>): st
     : t('eventMessages.held.lineBoth', { sms, whatsapp });
 }
 
-function Listed({ at, children }: { at: number; children: ReactNode }) {
+export function Listed({ at, children }: { at: number; children: ReactNode }) {
   return (
     <View>
       {at > 0 && <Hairline inset={INSET} />}
@@ -434,7 +443,15 @@ function MessageRow({
   );
 }
 
-function Section({ word, count, children }: { word: string; count?: string; children: ReactNode }) {
+export function Section({
+  word,
+  count,
+  children,
+}: {
+  word: string;
+  count?: string;
+  children: ReactNode;
+}) {
   return (
     <View style={styles.sectionAt}>
       <SectionWord count={count}>{word}</SectionWord>
@@ -447,11 +464,13 @@ function Alone({ chosen, children }: { chosen: boolean; children: ReactNode }) {
   return <Card style={[styles.aloneAt, styles.clipped, chosen && styles.chosen]}>{children}</Card>;
 }
 
-export function Disc({ glyph, size = 40 }: { glyph: 'edit' | 'coin' | 'group'; size?: number }) {
+type DiscGlyph = 'edit' | 'coin' | 'group' | 'clock';
+
+export function Disc({ glyph, size = 40 }: { glyph: DiscGlyph; size?: number }) {
   return (
     <View style={[styles.disc, { width: size, height: size, borderRadius: size / 2 }]}>
-      {glyph === 'group' ? (
-        <MessageGlyph name="group" size={size / 2} ink={tokens.colorAccent} weight={2} />
+      {glyph === 'group' || glyph === 'clock' ? (
+        <MessageGlyph name={glyph} size={size / 2} ink={tokens.colorAccent} weight={2} />
       ) : (
         <KitMark name={glyph} size={size / 2} ink={tokens.colorAccent} weight={2} />
       )}
@@ -459,7 +478,7 @@ export function Disc({ glyph, size = 40 }: { glyph: 'edit' | 'coin' | 'group'; s
   );
 }
 
-function Row({
+export function Row({
   unknown = false,
   disc,
   title,
@@ -475,7 +494,7 @@ function Row({
 }: {
   /** A sender no guest was found for. */
   unknown?: boolean;
-  disc?: 'edit' | 'coin' | 'group';
+  disc?: DiscGlyph;
   title: string;
   bold?: boolean;
   when?: string | undefined;
