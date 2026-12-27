@@ -298,25 +298,30 @@ export function SectionDot({ ink }: { ink: string }) {
 
 export function SwitchLine({
   label,
+  size = 14,
   on,
+  off = false,
   onChange,
   testID,
 }: {
   label: string;
+  size?: number;
   on: boolean;
+  off?: boolean;
   onChange: (on: boolean) => void;
   testID: string;
 }) {
   return (
     <Pressable
       onPress={() => onChange(!on)}
-      style={({ pressed }) => [styles.switchLine, pressed && styles.pressed]}
+      disabled={off}
+      style={({ pressed }) => [styles.switchLine, (pressed || off) && styles.pressed]}
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityState={{ checked: on }}
+      accessibilityState={{ checked: on, disabled: off }}
       testID={testID}
     >
-      <Words size={14} line={1.35} style={styles.grow}>
+      <Words size={size} line={1.35} style={styles.grow}>
         {label}
       </Words>
       <View
@@ -474,14 +479,18 @@ export function Segments<Key extends string>({
 }
 
 /** The card's own mark and name, in the colour the event's page gives the venue. */
-export function RoomHeading({ words }: { words: string }) {
+export function RoomHeading({ words, icon = 'fit' }: { words: string; icon?: 'fit' | 'cards' }) {
   const side = useMarkSize(28);
   const mark = useMarkSize(15);
 
   return (
     <View style={styles.heading}>
       <View style={[styles.headingTile, { width: side, height: side }, tileFill(BOARD.colorAbout)]}>
-        <KitMark name="fit" size={mark} ink={tokens.colorInkOnDark} weight={2.1} />
+        {icon === 'fit' ? (
+          <KitMark name="fit" size={mark} ink={tokens.colorInkOnDark} weight={2.1} />
+        ) : (
+          <SeatIcon name={icon} size={mark} ink={tokens.colorInkOnDark} />
+        )}
       </View>
       <Words size={17} weight="bold" accessible accessibilityRole="header" style={styles.grow}>
         {words}

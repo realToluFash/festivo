@@ -6,7 +6,6 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 
 import { TextField } from '../../components/Field.tsx';
@@ -26,8 +25,8 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { ErrorLine } from '../writeToGuests/WriteParts.tsx';
 import type { Act, Floor, Sheet as SheetOf, Side } from './seatingRoomFlow.ts';
 import { INK2, OfflineLine, RoomHeading, Rule, VerbPill, shared } from './SeatingRoomParts.tsx';
-import { PRESETS, readRoom } from './seatingRoomRules.ts';
-import { Sheet } from './SeatingRoomSheet.tsx';
+import { PRESETS, type Preset, type RoomDraft, readRoom } from './seatingRoomRules.ts';
+import { Sheet, useSheetAcross } from './SeatingRoomSheet.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import type { Start } from './seatingRoomStates.ts';
 import { type Sizes, presetSize, story, tied } from './seatingRoomWords.ts';
@@ -47,7 +46,7 @@ const BESIDE_UP_TO = 1.2;
 const HINTED = { width: 2400, length: 1800 } as const;
 const SIDES: readonly Side[] = ['width', 'length'];
 
-function useProblem(sizes: Sizes): (side: Side, read: RoomSideReading) => string | null {
+export function useProblem(sizes: Sizes): (side: Side, read: RoomSideReading) => string | null {
   const { t } = useSpeech();
 
   return (side, read) => {
@@ -89,15 +88,7 @@ export function StartSheet({
     width: checked.width ? problemOf('width', read.width) : null,
     length: checked.length ? problemOf('length', read.length) : null,
   };
-  const scale = useTextScale();
-  const { width: across } = useWindowDimensions();
-  const longest = sizes.written(ROOM_MAXIMUM_CM).length * LETTER_WIDE * scale;
-  const column = (across - FORM_SIDES) / 2;
-  const beside = scale <= BESIDE_UP_TO && longest <= column - FIELD_SIDES;
-  const names = { width: t('seating.width'), length: t('seating.length') };
-  const required = t('sso.requiredWord').length * PILL_LETTER_WIDE + PILL_SIDES;
-  const pillsUnder =
-    beside && SIDES.some((side) => (names[side].length * LETTER_WIDE + required) * scale > column);
+  const { pillsUnder } = useRoomColumns(sizes);
   const fields: Record<Side, RefObject<TextInputInstance | null>> = {
     width: useRef<TextInputInstance>(null),
     length: useRef<TextInputInstance>(null),
@@ -148,62 +139,117 @@ export function StartSheet({
           testID="demo.seatingRoom.start.failed"
         />
       )}
-      <View style={[shared.card, styles.form]}>
-        <RoomHeading words={t('seating.room')} />
-        <Labelled label={t('seating.roomName')}>
-          <SizeField
-            label={t('seating.roomName')}
-            value={draft.name}
-            held={busy}
-            onChange={(name) => act({ act: 'draft', draft: { name } })}
-            testID="demo.seatingRoom.start.name"
-          />
-        </Labelled>
-        <View style={beside ? styles.sides : styles.under}>
-          {SIDES.map((side) => {
-            const label = names[side];
-            const problem = problems[side];
-
-            return (
-              <View key={side} style={beside && shared.grow}>
-                <Labelled label={label} required under={pillsUnder}>
-                  <SizeField
-                    ref={fields[side]}
-                    label={label}
-                    hint={t('sso.requiredWord')}
-                    value={draft[side]}
-                    placeholder={sizes.written(HINTED[side])}
-                    unit={sizes.unit}
-                    wrong={problem != null}
-                    held={busy}
-                    onChange={(typed) => act({ act: 'draft', draft: { [side]: typed } })}
-                    testID={`demo.seatingRoom.start.${side}`}
-                  />
-                </Labelled>
-                {problem != null && (
-                  <View style={styles.problem}>
-                    <ErrorLine
-                      words={tied(problem)}
-                      testID={`demo.seatingRoom.start.${side}.error`}
-                    />
-                  </View>
-                )}
-              </View>
-            );
-          })}
-        </View>
-        {sizes.system === 'us' && <Helper>{story(t, 'feetHint')}</Helper>}
-        <Presets
-          opens={start.presetsOpen}
-          sizes={sizes}
-          onChoose={(preset) => act({ act: 'preset', preset, written: sizes.written })}
-        />
-      </View>
+      <RoomForm
+        draft={draft}
+        problems={problems}
+        fields={fields}
+        held={busy}
+        sizes={sizes}
+        presetsOpen={start.presetsOpen}
+        onDraft={(typed) => act({ act: 'draft', draft: typed })}
+        onPreset={(preset) => act({ act: 'preset', preset, written: sizes.written })}
+      />
     </Sheet>
   );
 }
 
-function Labelled({
+/** Whether the two sides stand beside each other, and whether their pills go under their names. */
+function useRoomColumns(sizes: Sizes): { beside: boolean; pillsUnder: boolean } {
+  const { t } = useSpeech();
+  const scale = useTextScale();
+  const across = useSheetAcross();
+  const longest = sizes.written(ROOM_MAXIMUM_CM).length * LETTER_WIDE * scale;
+  const column = (across - FORM_SIDES) / 2;
+  const beside = scale <= BESIDE_UP_TO && longest <= column - FIELD_SIDES;
+  const names = { width: t('seating.width'), length: t('seating.length') };
+  const required = t('sso.requiredWord').length * PILL_LETTER_WIDE + PILL_SIDES;
+  const pillsUnder =
+    beside && SIDES.some((side) => (names[side].length * LETTER_WIDE + required) * scale > column);
+
+  return { beside, pillsUnder };
+}
+
+/** The same card starts a plan and changes its room. */
+export function RoomForm({
+  draft,
+  problems,
+  refused = null,
+  fields,
+  held,
+  sizes,
+  presetsOpen,
+  onDraft,
+  onPreset,
+}: {
+  draft: RoomDraft;
+  problems: Record<Side, string | null>;
+  /** What stands outside a size that was typed: both sides are at fault, so it is said once under them. */
+  refused?: string | null;
+  fields: Record<Side, RefObject<TextInputInstance | null>>;
+  held: boolean;
+  sizes: Sizes;
+  presetsOpen: boolean;
+  onDraft: (typed: Partial<RoomDraft>) => void;
+  onPreset: (preset: Preset) => void;
+}) {
+  const { t } = useSpeech();
+  const { beside, pillsUnder } = useRoomColumns(sizes);
+
+  return (
+    <View style={[shared.card, styles.form]}>
+      <RoomHeading words={t('seating.room')} />
+      <Labelled label={t('seating.roomName')}>
+        <SizeField
+          label={t('seating.roomName')}
+          value={draft.name}
+          held={held}
+          onChange={(name) => onDraft({ name })}
+          testID="demo.seatingRoom.start.name"
+        />
+      </Labelled>
+      <View style={beside ? styles.sides : styles.under}>
+        {SIDES.map((side) => {
+          const label = t(side === 'width' ? 'seating.width' : 'seating.length');
+          const problem = problems[side];
+
+          return (
+            <View key={side} style={beside && shared.grow}>
+              <Labelled label={label} required under={pillsUnder}>
+                <SizeField
+                  ref={fields[side]}
+                  label={label}
+                  hint={t('sso.requiredWord')}
+                  value={draft[side]}
+                  placeholder={sizes.written(HINTED[side])}
+                  unit={sizes.unit}
+                  wrong={problem != null || refused != null}
+                  held={held}
+                  onChange={(typed) => onDraft({ [side]: typed })}
+                  testID={`demo.seatingRoom.start.${side}`}
+                />
+              </Labelled>
+              {problem != null && (
+                <View style={styles.problem}>
+                  <ErrorLine
+                    words={tied(problem)}
+                    testID={`demo.seatingRoom.start.${side}.error`}
+                  />
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </View>
+      {refused != null && (
+        <ErrorLine words={tied(refused)} testID="demo.seatingRoom.start.refused" />
+      )}
+      {sizes.system === 'us' && <Helper>{story(t, 'feetHint')}</Helper>}
+      <Presets opens={presetsOpen} sizes={sizes} onChoose={onPreset} />
+    </View>
+  );
+}
+
+export function Labelled({
   label,
   required = false,
   under = false,
@@ -236,9 +282,10 @@ function Labelled({
   );
 }
 
-function SizeField({
+export function SizeField({
   label,
   hint,
+  numeric = hint != null,
   value,
   placeholder = '',
   unit = null,
@@ -250,6 +297,7 @@ function SizeField({
 }: {
   label: string;
   hint?: string;
+  numeric?: boolean;
   value: string;
   placeholder?: string;
   unit?: string | null;
@@ -274,7 +322,7 @@ function SizeField({
         placeholder={placeholder}
         placeholderTextColor={INK2}
         autoCorrect={false}
-        keyboardType={hint == null ? 'default' : 'numbers-and-punctuation'}
+        keyboardType={numeric ? 'numbers-and-punctuation' : 'default'}
         returnKeyType="done"
         accessibilityLabel={label}
         {...(hint != null && { accessibilityHint: hint })}
@@ -298,14 +346,14 @@ function Presets({
 }: {
   opens: boolean;
   sizes: Sizes;
-  onChoose: (preset: (typeof PRESETS)[number]) => void;
+  onChoose: (preset: Preset) => void;
 }) {
   const { t } = useSpeech();
   const opener = useRef<ViewInstance>(null);
   const first = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
   const mark = useMarkSize(18);
-  const { width } = useWindowDimensions();
+  const width = useSheetAcross();
   const open = useCallback(() => anchorUnder(opener, setAt), []);
 
   useAnchorFollowsTurn(opener, at != null, setAt);

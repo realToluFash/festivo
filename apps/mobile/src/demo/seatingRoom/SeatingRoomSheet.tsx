@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useKeysUp } from '../../components/keyboardWatch.ts';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useArrival } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
@@ -14,6 +15,16 @@ import {
   useWholeWindow,
 } from '../writeToGuests/WriteLayer.tsx';
 import { SheetBar } from '../writeToGuests/WriteParts.tsx';
+
+const ACROSS = { landscape: 420, portrait: 520 } as const;
+
+/** As wide as `Over` draws its panel. */
+export function useSheetAcross(): number {
+  const layout = useShellLayout();
+  const { width } = useWholeWindow();
+
+  return layout === 'phone' ? width : ACROSS[layout];
+}
 
 /** A phone's sheet with its title and its way back. `height` is the board's; at larger text, or over the keys, it takes the room there is. */
 export function Sheet({
