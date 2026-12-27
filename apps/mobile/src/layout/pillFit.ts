@@ -1,4 +1,5 @@
 import { PILL_BESIDE_TABS } from '../kit/frameBand.ts';
+import { TURNING_SIDE, markRoom } from '../kit/heldWidth.ts';
 import { tokens } from '../theme/tokens.ts';
 
 /** What the pill draws around its words: its start, the 28 tile, a gap each side of the words, the caret and its end (`OrgPill`). */
@@ -70,7 +71,7 @@ export function wholeTileAlone(widestAtDefault: number, room: number, waitingWid
 
 /** The switcher's answer pill: its spinner and the gap after it while sending, and its sides (`Pill` drawn full, `pillFull`, and its border). */
 export const ANSWER = {
-  spinner: 16 + tokens.spaceSm,
+  spinner: markRoom(TURNING_SIDE),
   sides: 2 * tokens.spaceXxl + 2 * 1.5,
   gap: tokens.spaceMd,
 } as const;

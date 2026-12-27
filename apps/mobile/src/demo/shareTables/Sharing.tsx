@@ -12,7 +12,11 @@ import { I18nextProvider, useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
-import { type SharePlace, ShareTablesAsk } from '../../components/seating/ShareTables.tsx';
+import {
+  type SharePlace,
+  ShareTablesAsk,
+  ShareTablesCard,
+} from '../../components/seating/ShareTables.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { PageToast } from '../../components/Summary.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
@@ -29,7 +33,6 @@ import {
   shareStart,
   sharingOf,
 } from './shareTables.ts';
-import { SteadyShareCard } from './SteadyShareCard.tsx';
 
 const ANSWER_MS = 900;
 
@@ -115,7 +118,7 @@ export function ShareCard({
 
   return (
     <InLanguage lng={lng}>
-      <SteadyShareCard
+      <ShareTablesCard
         standing={s}
         sharedOn={s.sharedOn}
         by={s.by}

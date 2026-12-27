@@ -27,6 +27,7 @@ import {
   pillBack,
 } from '../layout/focusedHeader.ts';
 import { sendingName } from '../kit/readOut.ts';
+import { TURNING_SIDE, heldWidth, markRoom } from '../kit/heldWidth.ts';
 import type { Family, WeightName } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import {
@@ -144,6 +145,8 @@ export function Pill({
   fitWidth,
   sides,
   focusable = true,
+  steady = false,
+  onWidth,
   accessibilityLabel,
   testID,
   ref,
@@ -165,6 +168,9 @@ export function Pill({
   sides?: number;
   /** False for one drawn unseen, which a keyboard's Tab must pass by (sc-213938). */
   focusable?: boolean | undefined;
+  /** A growing pill as wide and as tall as the larger of its two labels, so going busy moves nothing around it (sc-213753). */
+  steady?: boolean;
+  onWidth?: (width: number) => void;
   accessibilityLabel?: string;
   testID?: string;
   ref?: Ref<ViewInstance> | undefined;
@@ -178,16 +184,43 @@ export function Pill({
   const ring = look.ring == null ? 0 : 1.5;
   const shape = full ? styles.pillFull : styles.pillFit;
   const quiet = kind === 'quiet' ? styles.pillQuiet : undefined;
-  const grown = useGrownLabel({
-    on: grows,
-    label: shown,
+  const holds = grows && steady && busyLabel != null;
+  const turning = busy && !holds;
+  const side = sides ?? (quiet ?? shape).paddingHorizontal;
+  const pad = grownPad(height, textSize, ring);
+  const fits = {
     size: textSize,
-    glyph: busy || glyph == null ? 0 : PILL_GLYPH_SIZE / textSize,
-    beside: busy ? TURNING_SIDE + tokens.spaceSm : glyph == null ? 0 : tokens.spaceSm,
-    chrome: 2 * ((sides ?? (quiet ?? shape).paddingHorizontal) + ring),
-    pad: grownPad(height, textSize, ring) + ring,
+    chrome: 2 * (side + ring),
+    pad: pad + ring,
     ring,
     fitWidth,
+  };
+  const grown = useGrownLabel({
+    ...fits,
+    on: grows,
+    label: holds ? label : shown,
+    glyph: turning || glyph == null ? 0 : PILL_GLYPH_SIZE / textSize,
+    beside: turning ? markRoom(TURNING_SIDE) : glyph == null ? 0 : tokens.spaceSm,
+  });
+  const grownBusy = useGrownLabel({
+    ...fits,
+    on: holds,
+    label: holds ? busyLabel : '',
+    glyph: 0,
+    beside: markRoom(TURNING_SIDE),
+  });
+  const multiplier = holds ? Math.min(grown.multiplier, grownBusy.multiplier) : grown.multiplier;
+  const held = useHeldSize({
+    faces: holds
+      ? [
+          { words: label, mark: glyph == null ? 0 : PILL_GLYPH_SIZE * grown.glyphScale },
+          { words: busyLabel, mark: TURNING_SIDE },
+        ]
+      : [],
+    size: textSize,
+    multiplier,
+    side,
+    full,
   });
 
   return (
@@ -196,8 +229,15 @@ export function Pill({
       onPress={off ? undefined : onPress}
       disabled={off}
       onLayout={
-        grows && fitWidth === undefined
-          ? (event) => grown.room(event.nativeEvent.layout.width)
+        (grows && fitWidth === undefined) || onWidth != null
+          ? (event) => {
+              const { width } = event.nativeEvent.layout;
+              if (grows && fitWidth === undefined) {
+                grown.room(width);
+                grownBusy.room(width);
+              }
+              if (!holds || full || held.width != null) onWidth?.(width);
+            }
           : undefined
       }
       style={({ pressed }) => [
@@ -205,7 +245,11 @@ export function Pill({
         grows
           ? [
               styles.pillGrows,
-              { minHeight: height, paddingVertical: grownPad(height, textSize, ring) },
+              {
+                minHeight: Math.max(height, held.height + 2 * (pad + ring)),
+                paddingVertical: pad,
+              },
+              held.width != null && { width: held.width + 2 * (side + ring), maxWidth: '100%' },
             ]
           : { height, borderRadius: height / 2 },
         { backgroundColor: look.fill, borderWidth: ring, borderColor: look.ring },
@@ -223,6 +267,8 @@ export function Pill({
       testID={testID}
     >
       {grown.measure}
+      {grownBusy.measure}
+      {held.measure}
       {busy && <TurningMark side={TURNING_SIDE} />}
       {!busy && glyph != null && (
         <Glyph name={glyph} size={PILL_GLYPH_SIZE * grown.glyphScale} ink={look.ink} weight={2.1} />
@@ -231,7 +277,7 @@ export function Pill({
         size={textSize}
         weight="semibold"
         numberOfLines={grows ? undefined : 1}
-        maxFontSizeMultiplier={grows ? grown.multiplier : undefined}
+        maxFontSizeMultiplier={grows ? multiplier : undefined}
         accessible={false}
         style={[{ color: look.ink }, grows && styles.pillWords]}
       >
@@ -242,7 +288,80 @@ export function Pill({
 }
 
 const PILL_GLYPH_SIZE = 18;
-const TURNING_SIDE = 16;
+
+/** The room the larger of a pill's faces takes, each drawn hidden: its width on one line when the pill is not full, then its height once laid out at that width. */
+function useHeldSize({
+  faces,
+  size,
+  multiplier,
+  side,
+  full,
+}: {
+  faces: readonly { words: string; mark: number }[];
+  size: number;
+  multiplier: number;
+  side: number;
+  full: boolean;
+}) {
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  const [heights, setHeights] = useState<Record<string, number>>({});
+  const key = (words: string) => `${multiplier}|${words}`;
+  const natural = full ? null : heldWidth(faces, (words) => widths[key(words)]);
+  const laid = full || natural != null;
+
+  return {
+    width: natural,
+    height: laid ? Math.max(0, ...faces.map(({ words }) => heights[key(words)] ?? 0)) : 0,
+    measure:
+      faces.length === 0 ? null : (
+        <>
+          {!full && (
+            <MeasuredWords
+              words={faces.map(({ words }) => words)}
+              size={size}
+              weight="semibold"
+              maxFontSizeMultiplier={multiplier}
+              onWidth={(words, width) => setWidths((now) => filed(now, key(words), width))}
+            />
+          )}
+          {laid && (
+            <View
+              style={[styles.heldFaces, { left: side, right: side }]}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              {faces.map(({ words, mark }) => (
+                <View
+                  key={key(words)}
+                  style={styles.pill}
+                  onLayout={(event) => {
+                    const { height } = event.nativeEvent.layout;
+                    setHeights((now) => filed(now, key(words), height));
+                  }}
+                >
+                  {mark > 0 && <View style={{ width: mark, height: mark }} />}
+                  <Text
+                    size={size}
+                    weight="semibold"
+                    maxFontSizeMultiplier={multiplier}
+                    accessible={false}
+                    style={styles.pillWords}
+                  >
+                    {words}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </>
+      ),
+  };
+}
+
+function filed(now: Record<string, number>, key: string, value: number): Record<string, number> {
+  return now[key] === value ? now : { ...now, [key]: value };
+}
 
 /** A growing pill's label: its full size while its widest word fits beside the glyph, which grows with it; else the largest that fits, never under `size` (sc-13496). */
 export function useGrownLabel({
@@ -797,6 +916,7 @@ const styles = StyleSheet.create({
   pillQuiet: { paddingHorizontal: tokens.spaceXxs, minHeight: tokens.sizeHit },
   pillGrows: { borderRadius: tokens.radiusPill },
   pillWords: { textAlign: 'center' },
+  heldFaces: { position: 'absolute', top: 0, opacity: 0 },
   pressed: { opacity: tokens.opacityPressed },
   stack: { gap: tokens.spaceMd },
   pairRow: {

@@ -36,7 +36,10 @@ describe('Share tables with guests in Seating (sc-209020)', () => {
   });
 
   it('keeps Check status on offline, with Share and Stop off', () => {
-    const check = card.slice(card.indexOf('const check ='), card.indexOf('return (\n    <View'));
+    const check = card.slice(
+      card.indexOf('const checkStatus ='),
+      card.indexOf('return (\n    <View'),
+    );
 
     expect(check).not.toContain('offline');
     expect(card).toContain("kind={offline || !known ? 'off' : on ? 'secondary' : 'primary'}");
@@ -47,6 +50,29 @@ describe('Share tables with guests in Seating (sc-209020)', () => {
       "{offline && !readOnly && !phone && <Line words={t('seating.changesNeedConnection')} />}",
     );
     expect(card.match(/seating\.changesNeedConnection/gu)).toHaveLength(1);
+  });
+
+  it('hides Refreshing… for Check status alone: any other reload, a pull and Try again show it (sc-213753)', () => {
+    expect(seating).toMatch(/reload\(\);\s+setOnlyChecking\(!refreshing\);/u);
+    expect(seating.match(/setOnlyChecking\(!refreshing\)/gu)).toHaveLength(1);
+    expect(seating).toMatch(
+      /const reload = useCallback\(\(\) => \{\s+setOnlyChecking\(false\);\s+setAttempt/u,
+    );
+    expect(seating).toMatch(
+      /usePullToRefresh\(refreshing, \(\) => \{\s+setOnlyChecking\(false\);/u,
+    );
+    expect(seating).toMatch(/retry: \(\) => \{\s+setOnlyChecking\(false\);/u);
+    expect(seating).toContain(
+      'useHandOffline(onOffline, { stale, refreshing: refreshing && !onlyChecking });',
+    );
+  });
+
+  it('finishes a check a colleague’s change overtook with a second read, leaving Refreshing… as it was (sc-213753)', () => {
+    const overtaken = seating.slice(seating.indexOf('if (heardPlans.current !== heardBefore)'));
+    const branch = overtaken.slice(0, overtaken.indexOf('return;'));
+
+    expect(branch).toContain('setAttempt((n) => n + 1);');
+    expect(branch).not.toMatch(/reload\(\)|setOnlyChecking/u);
   });
 
   it('draws no act for a member who can only view', () => {
