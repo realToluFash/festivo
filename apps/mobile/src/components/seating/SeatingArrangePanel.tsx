@@ -1019,7 +1019,7 @@ function ItemActions({
             ? api.deleteSeatingRow(event.id, item.one.id, version)
             : api.deleteSingleSeat(event.id, item.one.id, version);
       },
-      { item, done: () => answered.choose(null) },
+      { item, deletes: (id) => id === item.one.id, done: () => answered.choose(null) },
     );
   };
 
@@ -1506,6 +1506,7 @@ function SectionForm({
                     onPress={() => {
                       setAsking(false);
                       arrange.write(() => api.deleteSeatingSection(event.id, editing.id), {
+                        deletes: (id) => id === editing.id,
                         done: arrange.whenAnswered().closeForm,
                       });
                     }}

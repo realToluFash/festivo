@@ -6,12 +6,12 @@ import type { SaveLine } from './seatingArrange.ts';
 const STEP_TRIES = 3;
 const STEP_RETRY_MS = 800;
 
-/** A write's request, built when its turn comes from the newest seating adopted, so it goes at the newest versions. */
+/** A write's request, built when its turn comes from the newest seating adopted, so it goes at the newest versions. Null where the change no longer fits there: nothing is sent, and `unfit` says so. */
 export type Send<Change extends object = object> = (
   latest: Seating | null,
   /** What of `sets` is still to be sent: a newer write takes over the fields it sets too. */
   change: Partial<Change>,
-) => Promise<Seating>;
+) => Promise<Seating> | null;
 
 export interface WriteOptions<Change extends object = object> {
   field?: string | undefined;
@@ -20,6 +20,9 @@ export interface WriteOptions<Change extends object = object> {
   sets?: { id: string; change: Change } | undefined;
   done?: (seating: Seating) => void;
   refused?: () => void;
+  unfit?: () => void;
+  /** Given by a delete: which items go with it, so that nothing unsent for them is tried again. */
+  deletes?: (id: string | undefined) => boolean;
 }
 
 interface Write {
@@ -63,6 +66,7 @@ export function seatingWriter(first: WriterHooks) {
   let queue: Promise<void> = Promise.resolve();
   let waiting = 0;
   let unsaved: Write[] = [];
+  const retried = new Set<Write>();
   const newest = new Map<string, Write>();
   const fieldKey = (id: string, field: string) => `${id}.${field}`;
   /** The write without the fields a newer one set, or null where none is left. */
@@ -81,6 +85,12 @@ export function seatingWriter(first: WriterHooks) {
     return now;
   };
 
+  const letGo = (deletes: (id: string | undefined) => boolean) => {
+    const gone = ({ options }: Write) => deletes(options.sets?.id ?? options.item?.one.id);
+    unsaved = unsaved.filter((one) => !gone(one));
+    for (const one of retried) if (gone(one)) retried.delete(one);
+  };
+
   const line = (): SaveLine => (unsaved.length > 0 ? 'notSaved' : waiting > 0 ? 'saving' : 'saved');
   const ended = () => {
     waiting -= 1;
@@ -90,8 +100,15 @@ export function seatingWriter(first: WriterHooks) {
   const attempt = async (one: Write, tries: number): Promise<void> => {
     const { send, options } = one;
     try {
-      const now = await send(latest, options.sets?.change ?? {});
+      const sending = send(latest, options.sets?.change ?? {});
+      if (sending == null) {
+        ended();
+        options.unfit?.();
+        return;
+      }
+      const now = await sending;
       latest = now;
+      if (options.deletes != null) letGo(options.deletes);
       hooks.adopt(now);
       ended();
       hooks.accepted(options.field);
@@ -121,11 +138,11 @@ export function seatingWriter(first: WriterHooks) {
     }
   };
 
-  const enqueue = (one: Write): Promise<void> => {
+  const enqueue = (one: Write, stands = () => true): Promise<void> => {
     waiting += 1;
     hooks.started();
     hooks.saveLine('saving');
-    queue = queue.then(() => attempt(one, 1));
+    queue = queue.then(() => (stands() ? attempt(one, 1) : ended()));
     return queue;
   };
 
@@ -154,7 +171,10 @@ export function seatingWriter(first: WriterHooks) {
     tryAgain: () => {
       const again = unsaved;
       unsaved = [];
-      for (const one of again) void enqueue(one);
+      for (const one of again) {
+        retried.add(one);
+        void enqueue(one, () => retried.delete(one));
+      }
     },
     add: (
       made: () => Promise<{ seating: Seating; id: string }>,

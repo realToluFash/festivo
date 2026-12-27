@@ -1826,6 +1826,36 @@ describe('a drag on the floor as the connection drops', () => {
     ]);
   });
 
+  it.each([
+    ['is not sent where it no longer fits', 2255, false],
+    ['is sent where it still fits', 1200, true],
+  ])('a resize tried again after a saved move %s', async (_, xCm, fits) => {
+    await lost();
+    await finish('onResized', { widthCm: 280, lengthCm: 280 });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    const dragged = { ...table('t1', xCm), yCm: 900, version: 2 };
+    seen.arrange.mockResolvedValue(
+      seatingOf({ ...plan, tables: [dragged, plan.tables[1]!] }) as never,
+    );
+    await finish('onMoved', [xCm, 900]);
+    expect(at('t1')).toMatchObject({ xCm, yCm: 900 });
+    expect(shown('seating.save')?.textContent).toContain('seating.notSaved');
+    seen.arrange.mockClear();
+
+    await call('seating.tryAgain', 'onPress');
+    if (fits)
+      expect(seen.arrange).toHaveBeenCalledExactlyOnceWith('e1', [
+        expect.objectContaining({ id: 't1', xCm, yCm: 900, widthCm: 280, version: 2 }),
+      ]);
+    else {
+      expect(seen.arrange).not.toHaveBeenCalled();
+      expect(shown('seating.bar')?.textContent).toContain('seating.outside');
+    }
+    expect(at('t1')).toMatchObject({ xCm, yCm: 900 });
+    expect(shown('seating.tryAgain')).toBeNull();
+  });
+
   it('a section renamed again after a rename that failed has nothing left to try', async () => {
     vi.useFakeTimers();
     seen.changeSection.mockRejectedValue(new TypeError('Network request failed') as never);

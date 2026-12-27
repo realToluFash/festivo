@@ -150,5 +150,55 @@ describe("The tablet's writes", () => {
       await vi.waitFor(() => expect(lines(said).at(-1)).toBe('saved'));
       expect(changes).toEqual([{ widthCm: 100 }, { lengthCm: 200 }]);
     });
+
+    const moved = { sets: { id: 't1', change: { xCm: 1 } } };
+    const deletes = (id: string | undefined) => id === 't1';
+
+    it('lets go of what is unsent for an item once it is deleted, and of nothing else', async () => {
+      down.add('other');
+      const said = hooks();
+      const writer = seatingWriter(said);
+      await writer.write(step('first'), moved);
+      await writer.write(step('other'), { sets: { id: 't2', change: { xCm: 1 } } });
+      await writer.write(step('delete'), { deletes });
+      expect(lines(said).at(-1)).toBe('notSaved');
+
+      down.clear();
+      sent.length = 0;
+      writer.tryAgain();
+      await vi.waitFor(() => expect(lines(said).at(-1)).toBe('saved'));
+      expect(sent).toEqual(['other']);
+    });
+
+    it('does not send a move tried again while its item is being deleted', async () => {
+      const said = hooks();
+      const writer = seatingWriter(said);
+      await writer.write(step('first'), moved);
+      sent.length = 0;
+      void writer.write(step('delete'), { deletes });
+      writer.tryAgain();
+      await vi.waitFor(() => expect(lines(said).at(-1)).toBe('saved'));
+      expect(sent).toEqual(['delete']);
+    });
+
+    it('keeps what is unsent for an item whose delete is refused', async () => {
+      const said = hooks();
+      const writer = seatingWriter(said);
+      await writer.write(step('first'), moved);
+      await writer.write(
+        () => Promise.reject(new ApiError({ type: 'x', title: '', status: 412 })),
+        { deletes },
+      );
+      expect(lines(said).at(-1)).toBe('notSaved');
+    });
+
+    it('says a change that no longer fits, and sends nothing', async () => {
+      const said = hooks();
+      const unfit = vi.fn();
+      await seatingWriter(said).write(() => null, { ...moved, unfit });
+      expect(unfit).toHaveBeenCalledOnce();
+      expect(said.adopt).not.toHaveBeenCalled();
+      expect(lines(said).at(-1)).toBe('saved');
+    });
   });
 });

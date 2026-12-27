@@ -261,9 +261,9 @@ export function useSeatingArrange({
   ): Promise<void> | null => {
     if (plan == null) return null;
     const placement: SeatingArrangement | null = arranged(plan, item, change);
+    const words = t('seating.outside', { name: floorItemName(t, item) });
 
     if (placement == null) {
-      const words = t('seating.outside', { name: floorItemName(t, item) });
       if (field != null) refuse(field, words);
       else tell({ tone: 'amber', words });
       return null;
@@ -271,13 +271,17 @@ export function useSeatingArrange({
     return writer.write(
       (latest, unsent) => {
         const newest = newestOf(latest, item);
-        const now = latest?.plan == null ? null : arranged(latest.plan, newest, unsent);
+        const now = latest?.plan == null ? placement : arranged(latest.plan, newest, unsent);
+        if (now == null) return null;
 
-        return api.arrangeSeating(event.id, [
-          { ...(now ?? placement), version: newest.one.version },
-        ]);
+        return api.arrangeSeating(event.id, [{ ...now, version: newest.one.version }]);
       },
-      { field, item, sets: { id: item.one.id, change } },
+      {
+        field,
+        item,
+        sets: { id: item.one.id, change },
+        unfit: () => tell({ tone: 'amber', words }),
+      },
     );
   };
 

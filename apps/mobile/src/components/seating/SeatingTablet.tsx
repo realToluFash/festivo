@@ -809,6 +809,7 @@ export function SeatingTablet({
           onDelete={() => {
             setDeleting(false);
             arrange.write(() => api.deleteSeatingPlan(event.id), {
+              deletes: () => true,
               done: () => {
                 arrange.choose(null);
                 arrange.setShows({ kind: 'room' });
