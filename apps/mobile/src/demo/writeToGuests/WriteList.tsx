@@ -45,7 +45,7 @@ const PINS_AT = 12;
 const SCROLLED_TO = 304;
 
 /** Words that wrap as one, until larger text needs every place to break. */
-function useUnbroken(): (words: string) => string {
+export function useUnbroken(): (words: string) => string {
   const stacked = useStacked();
 
   return (words) => (stacked ? words : words.replaceAll(' ', '\u00a0'));
