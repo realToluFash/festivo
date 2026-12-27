@@ -137,6 +137,7 @@ import {
   say as sayLayout,
   sampleLayouts,
 } from './seatingLayouts.ts';
+import type { Floor } from './floorPlan.ts';
 import type { SeatAssist } from './seatAssist.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
 import {
@@ -320,6 +321,7 @@ export interface Ui {
     assist?: SeatAssist | null | undefined;
     /** sc-214481: everyone one list seated, so Undo puts back whoever it can. */
     list?: readonly SeatMove[] | undefined;
+    floor?: Floor | null | undefined;
   } | null;
   tablesSection: string | null;
   listTab: ListTab | null;
@@ -352,6 +354,8 @@ export interface Ui {
   assist?: SeatAssist | null | undefined;
   /** sc-214481: guests a pasted list can name whom neither the plan nor Without a seat shows. */
   beyond?: GuestsBeyond | undefined;
+  /** sc-3996: the room proposed from a floor plan, the asker's own; dashed on the plan until accepted. */
+  floor?: Floor | null | undefined;
   /** sc-1364: the host's notes on who sits together and who not at the same table. */
   notes: Notes;
   /** sc-4010: the guest list's access needs, checked against the room's features. */
