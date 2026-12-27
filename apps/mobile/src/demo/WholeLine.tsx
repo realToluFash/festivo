@@ -21,6 +21,8 @@ export function WholeLine({
   ink = tokens.colorInk,
   figures = false,
   line = 1.3,
+  centred = false,
+  accessible = true,
   style,
   ref,
   children,
@@ -31,6 +33,8 @@ export function WholeLine({
   ink?: string;
   figures?: boolean;
   line?: number;
+  centred?: boolean;
+  accessible?: boolean;
   style?: StyleProp<ViewStyle>;
   ref?: Ref<TextHandle>;
   children: string;
@@ -44,8 +48,8 @@ export function WholeLine({
       {start <= least ? (
         <Words
           {...(ref == null ? {} : { ref })}
-          {...{ size, line, weight, ink, figures }}
-          accessible
+          {...{ size, line, weight, ink, figures, accessible }}
+          style={centred && styles.centred}
         >
           {children}
         </Words>
@@ -58,8 +62,8 @@ export function WholeLine({
           titleStart
           line={line}
           weight={weight}
-          accessible
-          style={[{ color: ink }, figures && styles.figures]}
+          accessible={accessible}
+          style={[{ color: ink }, figures && styles.figures, centred && styles.centred]}
         >
           {children}
         </WholeWords>
@@ -70,4 +74,5 @@ export function WholeLine({
 
 const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
+  centred: { textAlign: 'center' },
 });

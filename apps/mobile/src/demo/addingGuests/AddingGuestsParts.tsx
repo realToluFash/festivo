@@ -26,6 +26,7 @@ import {
   useStacked,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
+import { WholeLine } from '../WholeLine.tsx';
 import type { Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
@@ -84,6 +85,7 @@ export function WideButton({
   const { ink } = BUTTON[kind];
   const off = disabled || kind === 'off' || sending;
   const mark = useMarkSize(18);
+  const stacked = useStacked();
 
   return (
     <Pressable
@@ -105,9 +107,20 @@ export function WideButton({
       testID={testID}
     >
       {glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.2} />}
-      <PillWords size={16} line={1.25} weight="semibold" ink={ink} style={styles.buttonWords}>
-        {label}
-      </PillWords>
+      {stacked && glyph == null && !hugs ? (
+        <WholeLine
+          {...{ size: 16, line: 1.25, weight: 'semibold', ink }}
+          centred
+          accessible={false}
+          style={styles.buttonWhole}
+        >
+          {label}
+        </WholeLine>
+      ) : (
+        <PillWords size={16} line={1.25} weight="semibold" ink={ink} style={styles.buttonWords}>
+          {label}
+        </PillWords>
+      )}
     </Pressable>
   );
 }
@@ -505,6 +518,7 @@ const styles = StyleSheet.create({
   buttonOff: { backgroundColor: LOOK.soft },
   sending: { opacity: 0.72 },
   buttonWords: { flexShrink: 1, textAlign: 'center' },
+  buttonWhole: { flex: 1 },
   link: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   statePill: {
     minHeight: 24,

@@ -162,6 +162,7 @@ vi.mock('../guestList/GuestListScreen.tsx', () => ({
       <button key={way} data-testid={way} onClick={open} />
     )),
 }));
+vi.mock('../WholeLine.tsx', () => ({ WholeLine: Drawn }));
 vi.mock('./AddingGuestsPicks.tsx', () => ({
   ChoosePeople: () => null,
   NumberSheet: () => null,
