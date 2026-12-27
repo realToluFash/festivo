@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { Section } from './guestPageRules.ts';
-import { offsetOf, placeAt } from './usePlaceOnPage.ts';
+import { offsetOf, placeAt, placeRead } from './usePlaceOnPage.ts';
 
 const FOLDER = join('src', 'demo', 'guestPage');
 const read = (file: string) => readFileSync(join(FOLDER, file), 'utf8');
@@ -32,6 +32,14 @@ describe('an iPad turned on a guest’s page keeps the card being read (sc-19051
     expect(placeAt(TALL, 0)).toBeNull();
     expect(placeAt(TALL, 90)).toBeNull();
     expect(offsetOf(ACROSS, null)).toBe(0);
+  });
+
+  it('keeps the card through a turn whose whole page fits, and back again', () => {
+    const contact = placeAt(TALL, 700);
+    const upright = placeRead(contact, true, ACROSS, 0);
+
+    expect(offsetOf(TALL, upright)).toBe(700);
+    expect(placeRead(contact, false, ACROSS, 0)).toBeNull();
   });
 
   it('goes to the top where the card is no longer on the page', () => {

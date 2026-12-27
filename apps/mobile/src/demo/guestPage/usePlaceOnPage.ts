@@ -38,7 +38,16 @@ export function offsetOf(tops: ReadonlyMap<Section, number>, place: Place | null
   return place == null || top == null ? 0 : top + place.into;
 }
 
-/** The place is taken only as a finger lets go: a turn scrolls the page too, and would write over the card being read. */
+/** The place held stands while the page moves itself: iOS reports the end of that scroll as it does a finger's, and it would write over the card being read. */
+export function placeRead(
+  held: Place | null,
+  moving: boolean,
+  tops: ReadonlyMap<Section, number>,
+  offset: number,
+): Place | null {
+  return moving ? held : placeAt(tops, offset);
+}
+
 export function usePlaceOnPage(
   scroll: RefObject<ScrollViewInstance | null>,
   marked: RefObject<ViewInstance | null>,
@@ -47,7 +56,7 @@ export function usePlaceOnPage(
     brings,
     upright,
     foot,
-  }: { further: boolean; brings: string | null; upright: boolean; foot: number },
+  }: { further: boolean; brings: boolean; upright: boolean; foot: number },
 ) {
   const cards = useRef(0);
   const columns = useRef([0, 0]);
@@ -91,19 +100,14 @@ export function usePlaceOnPage(
     [scroll],
   );
 
-  const footNow = useRef(foot);
   useEffect(() => {
-    footNow.current = foot;
-  }, [foot]);
-  // It runs once for each opening: the room at the foot changes with a turn, and a second run then would forget the card being read.
-  useEffect(() => {
-    if (!further && brings == null) return undefined;
+    if (!further && !brings) return undefined;
     steps(() => {
       if (further) to(Number.MAX_SAFE_INTEGER);
       else
         marked.current?.measureInWindow((_x, top, _width, height) => {
           scroll.current?.measureInWindow((_left, start) => {
-            const hidden = top + height + ROOM_UNDER - (start + room.current - footNow.current);
+            const hidden = top + height + ROOM_UNDER - (start + room.current - foot);
             if (hidden > 0) to(offset.current + hidden);
           });
         });
@@ -111,7 +115,7 @@ export function usePlaceOnPage(
     }, OPENS_MS);
 
     return stops;
-  }, [further, brings, marked, scroll, steps, stops, to, tops]);
+  }, [further, brings, foot, marked, scroll, steps, stops, to, tops]);
 
   const was = useRef(upright);
   useEffect(() => {
@@ -124,7 +128,7 @@ export function usePlaceOnPage(
   }, [upright, steps, stops, to, tops]);
 
   const read = () => {
-    place.current = placeAt(tops(), offset.current);
+    place.current = placeRead(place.current, waiting.current != null, tops(), offset.current);
   };
 
   return {
