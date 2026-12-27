@@ -428,8 +428,10 @@ else `GET /api/orgs/{id}/members` leaves them out entirely.
   `…/members/{membershipId}` are `404` for it.
 - A request is removed at its instant whether or not `app:join-requests:run` (every
   minute) has run yet: the list and both answers remove any lapsed request in the
-  organisation first, recorded as of the instant, with no actor, audited
-  `membership.request_expired`, and the person is emailed. The same job emails everybody
+  organisation first, recorded as of the instant on channel `expiry`, with no actor, audited
+  `membership.request_expired`, and the person is emailed. The channel is what says nobody
+  answered: a turn-down is on `settings`, and also has no actor once the decider's account
+  is gone. The same job emails everybody
   holding `members.manage` when requests arrive, at most once in any 24 hours per
   organisation (`organisations.join_requests_noticed_at`).
 

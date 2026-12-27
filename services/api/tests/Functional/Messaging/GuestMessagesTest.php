@@ -54,6 +54,7 @@ use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
+use App\Tests\Traits\RefundsCreditPacks;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -86,6 +87,7 @@ final class GuestMessagesTest extends ApiTestCase
     use ClockSensitiveTrait;
     use OnboardsAccounts;
     use PutsPeopleOnEvents;
+    use RefundsCreditPacks;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -667,6 +669,30 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame([['Emeka Nwosu', 'queued', null], ['Oliver Grant', 'sent', null], ['Rita Sousa', 'sent', null]], $this->states($id));
         self::assertSame(10, $this->creditsFree());
         self::assertSame([['Emeka Nwosu', 'sms', $id]], $this->waiting());
+    }
+
+    #[Test]
+    public function aTextWhoseCreditsARefundTakesBeforeItsHandOffWaitsInItsPlaceAndGoesOnceOthersArrive(): void
+    {
+        [$emeka] = $this->textedGuests(['Emeka Nwosu' => '+2348031234567', 'Ngozi Eze' => '+2348037654321']);
+        $this->setCredits(0);
+        $this->pack('txn_1');
+        $this->takeBackPackBeforeTheNextHandOff('txn_1');
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([['Emeka Nwosu', 'queued', null], ['Ngozi Eze', 'queued', null]], $this->states($id));
+        self::assertSame(['credits', 'credits'], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['held']));
+        self::assertSame(0, $this->creditsFree());
+
+        $this->setCredits($this->textCost($emeka, 62));
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:30+00:00'));
+        $this->work();
+
+        self::assertSame(['+2348031234567'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']), 'the first added goes first');
+        self::assertSame([['Emeka Nwosu', 'sent', null], ['Ngozi Eze', 'queued', null]], $this->states($id));
     }
 
     #[Test]

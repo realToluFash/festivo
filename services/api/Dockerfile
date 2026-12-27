@@ -32,6 +32,11 @@ RUN echo 'memory_limit = ${PHP_MEMORY_LIMIT}' >> "$PHP_INI_DIR/conf.d/zz-soirely
 # kept requests waiting a second or more before PHP's own clock started.
 ENV CADDY_SERVER_EXTRA_DIRECTIVES="request_header X-Request-Start {time.now.unix_ms}"
 
+# Caddy cuts off a response whose reader stalls for a minute, which ended a paused
+# export download part way (sc-209171). Bounded, since each one holds a PHP thread.
+COPY docker/caddy/options.caddyfile /etc/frankenphp/options.caddyfile
+ENV CADDY_GLOBAL_OPTIONS="import /etc/frankenphp/options.caddyfile"
+
 # WeasyPrint makes the kitchen sheet's PDF (sc-3911, sc-5821). trixie packages
 # 62.3 and the sheet needs at least 63, so it comes from PyPI at the versions in
 # the lock, every file checked against its hash. Pango and HarfBuzz are what it

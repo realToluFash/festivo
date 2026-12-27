@@ -11009,6 +11009,8 @@
       "lapsed": "Créditos incluídos que não transitaram",
       "returned": "Créditos devolvidos por mensagens falhadas",
       "packRefunded": "Pacote de créditos reembolsado",
+      "packReversed": "Pagamento do pacote de créditos anulado",
+      "packRestored": "Pagamento do pacote de créditos restabelecido",
       "granted": "Adicionados pelo apoio ao cliente da Soirely",
       "movedIn": "Créditos transferidos de outra conta de faturação",
       "movedOut": "Créditos transferidos para outra conta de faturação",
@@ -11974,8 +11976,29 @@
       }
     }
   },
+  "scheduleLinks": {
+    "open": "Ligações do programa",
+    "loading": "A carregar as ligações do programa…",
+    "failed": "Não foi possível carregar as ligações do programa."
+  },
+  "crewLink": {
+    "title": "Ligação para a equipa",
+    "warning": "Qualquer pessoa com esta ligação pode consultar o programa completo, incluindo os itens ocultos para os convidados. Os títulos, os espaços e as funções aparecem tal como foram escritos e podem incluir nomes de pessoas.",
+    "copy": "Copiar ligação",
+    "preview": "Pré-visualização",
+    "copied": "Ligação para a equipa copiada.",
+    "copyRefused": "Não foi possível copiar a ligação para a equipa. A ligação está selecionada. Prima Ctrl+C ou Comando+C.",
+    "replaceTitle": "Substituir a ligação para a equipa?",
+    "replaceBody": "A ligação anterior deixará de funcionar. Copie a nova ligação e partilhe-a com a equipa.",
+    "replacedSaid": "Ligação para a equipa substituída.",
+    "replaceFailed": "Não foi possível substituir a ligação para a equipa. A ligação anterior continua a funcionar. Tente novamente.",
+    "previewLine": "É este o programa que a equipa vê. A pré-visualização está no seu idioma."
+  },
+  "crewPage": {
+    "title": "Programa do evento",
+    "empty": "Ainda não há itens no programa."
+  },
   "cueLinks": {
-    "open": "Ligações de indicações",
     "title": "Ligações de indicações",
     "line": "Uma ligação para cada responsável. Cada pessoa abre-a no seu telemóvel, sem iniciar sessão, e vê apenas as suas indicações, com as horas atualizadas ao ritmo do evento.",
     "copy": "Copiar ligação",
@@ -11989,8 +12012,6 @@
     "keep": "Manter esta ligação",
     "replacedAt": "Substituída: {{time}}. A ligação antiga já não mostra nada.",
     "replacedSaid": "Ligação de indicações de {{name}} substituída.",
-    "loading": "A carregar as ligações de indicações…",
-    "failed": "Não foi possível carregar as ligações de indicações.",
     "tryAgain": "Tentar novamente",
     "replaceFailed": "A ligação de {{name}} não foi substituída, por isso a antiga continua a funcionar. Tente novamente.",
     "previewBadge": "Pré-visualização",
@@ -12058,6 +12079,8 @@
     "tooClose_other": "{{title}}: faltam cerca de {{count, number}} minutos, por isso não há aviso.",
     "tooClose_many": "{{title}}: faltam cerca de {{count, number}} minutos, por isso não há aviso.",
     "noCredits": "Não há aviso para {{title}}: os créditos esgotaram-se.",
+    "waiting": "O aviso para {{title}} está à espera de créditos e pode não chegar.",
+    "funded": "O aviso para {{title}} já não está à espera de créditos.",
     "changeNumber": "Alterar número",
     "stopTexts": "Parar avisos",
     "stopping": "A parar…",

@@ -18,6 +18,7 @@ import { inPreview } from '../../sitePreview.ts';
 import { AuthPage } from '../../components/AuthPage.tsx';
 import { PasswordField } from '../../components/PasswordField.tsx';
 import { PasswordRuleLine } from '../../components/PasswordRule.tsx';
+import { FormPrivacyLink } from '../../components/PrivacyLink.tsx';
 import { ProviderSignIn } from '../../components/ProviderSignIn.tsx';
 import { offButton } from '../../offButton.ts';
 import { focusWhereSent, offField } from '../../offField.ts';
@@ -252,6 +253,8 @@ function RegistrationForm() {
             <PasswordRuleLine met={lengthMet} id="password-rule" />
           </div>
         </div>
+
+        <FormPrivacyLink />
 
         <button
           className="button button-primary"

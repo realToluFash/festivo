@@ -1,7 +1,6 @@
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  type LayoutChangeEvent,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -12,7 +11,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
@@ -21,19 +19,19 @@ import { TitleCap } from '../../components/Text.tsx';
 import { PageTitleDrawn, useTitleCap } from '../../components/Title.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { EventBar, EventSidebar, MoreSheet, areaTrack } from '../events/EventFrame.tsx';
+import { EventBar, EventSidebar, MoreSheet } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
-import { AREAS, type AreaKey, areaOf } from '../events/EventsSample.ts';
+import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { Landscape } from '../settings/Frame.tsx';
+import { AreaStrip } from './AreaStrip.tsx';
 import type { Open } from './StageCards.tsx';
 import {
   BarWords,
   Dots,
   MainAction,
   Mark,
-  type StageGlyph,
   Words,
   useMarkSize,
   useTextScale,
@@ -41,9 +39,10 @@ import {
 import {
   NAME_AS_TITLE,
   NO_ROOM_KEPT,
+  PAGE_TOP,
   capUnderName,
-  assistantKeepsWord,
   entryScroll,
+  nameLeaves,
   pinnedGrowth,
   roomKept,
 } from './overviewStagesFit.ts';
@@ -56,10 +55,17 @@ import {
 } from './overviewStagesRules.ts';
 import type { StageSample } from './overviewStagesSample.ts';
 import { BOARD, JEWELS } from './overviewStagesTokens.ts';
+import { placeKept } from './placeKept.ts';
+import { useAssistantWord } from './useAssistantWord.ts';
 
-const LINE_SHOWS_AFTER = 96;
 const END_SETTLES_MS = 400;
 const FOOT_FADE = 112;
+
+function edges(node: ViewInstance): Promise<{ top: number; bottom: number }> {
+  return new Promise((done) =>
+    node.measureInWindow((_x, top, _width, tall) => done({ top, bottom: top + tall })),
+  );
+}
 /** The page shows through for this far above the dark bar and no further, and its last card can be scrolled this far clear of it. */
 export const BAR_FADE = 6;
 const BAR_CLEAR = 16;
@@ -112,6 +118,7 @@ export function StageFrame({
   const [more, setMore] = useState(false);
   const [past, setPast] = useState(false);
   const phone = layout === 'phone';
+  const landscape = layout === 'landscape';
   const side = phone ? tokens.spaceXxl : tokens.space5xl;
   const foot = tabBarFoot(insets.bottom);
   const without = hiddenArea(event.reader);
@@ -120,9 +127,16 @@ export function StageFrame({
   const asked = reach == null ? room : Math.max(room, reach + BAR_CLEAR);
   const [kept, setKept] = useState({ loads, room: asked });
   const held = roomKept(kept.loads === loads ? kept.room : NO_ROOM_KEPT, asked);
-  const { fontScale, height } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
   const main = useRef<ViewInstance | null>(null);
+  const heading = useRef<ViewInstance | null>(null);
+  const fade = useRef<ViewInstance | null>(null);
+  const under = useRef<ViewInstance | null>(null);
+  const sized = useRef(false);
   const placed = useRef(atEnd);
+  const [spot] = useState(placeKept);
+  const line = useLine();
+  const leaves = nameLeaves(useTextScale());
   const title = useTitleCap(`overviewStages|${event.name}`, NAME_AS_TITLE);
   const cap = capUnderName(fontScale, title.cap);
 
@@ -130,6 +144,7 @@ export function StageFrame({
 
   useFocusEffect(useCallback(() => () => setKept((was) => ({ ...was, room: NO_ROOM_KEPT })), []));
 
+  useEffect(() => spot.moves((y) => scroll.current?.scrollTo({ y, animated: false })), [spot]);
   useEffect(() => {
     if (!atEnd) return undefined;
     const later = setTimeout(
@@ -145,17 +160,34 @@ export function StageFrame({
   }, [fromTop]);
 
   const place = () => {
-    if (!phone || placed.current) return;
-    main.current?.measureInWindow((_x, top, _width, tall) => {
-      if (tall === 0 || placed.current) return;
-      placed.current = true;
-      const y = entryScroll({ top, bottom: top + tall, fade: FOOT_FADE, screen: height });
-      if (y > 0) scroll.current?.scrollTo({ y, animated: false });
-    });
+    const [action, page, foot, top] = [main.current, scroll.current, fade.current, under.current];
+    if (!phone || placed.current || !sized.current) return;
+    // A measure answers inside the button's own ref, before the scroll view has one: placing then would count as done with nothing scrolled.
+    if (action == null || page == null || foot == null || top == null) return;
+    void Promise.all([action, heading.current ?? action, foot, top].map(edges)).then(
+      ([button, head, footFade, room]) => {
+        if (placed.current || button == null || button.bottom === button.top) return;
+        if (head == null || footFade == null || room == null) return;
+        placed.current = true;
+        const y = entryScroll({
+          bottom: button.bottom,
+          heading: head.top,
+          fade: footFade.top,
+          ceiling: room.top,
+          line: covered ? { ...leaves, tall: line.tall } : null,
+        });
+        if (y > 0) page.scrollTo({ y, animated: false });
+      },
+    );
   };
-  const onMain = (node: ViewInstance | null) => {
-    main.current = node;
-    if (node != null) place();
+  const onMain = {
+    action: (node: ViewInstance | null) => {
+      main.current = node;
+      if (node != null) place();
+    },
+    heading: (node: ViewInstance | null) => {
+      heading.current = node;
+    },
   };
 
   const onArea = (area: AreaKey) => {
@@ -167,35 +199,51 @@ export function StageFrame({
     <View style={styles.page}>
       <View
         style={{
-          paddingTop: layout === 'landscape' ? tokens.spaceSm : insets.top,
+          paddingTop: phone ? insets.top : landscape ? tokens.spaceSm : 0,
           paddingHorizontal: side,
         }}
       >
-        <TopBar back={layout !== 'landscape'} reader={event.reader} open={open} />
+        <TopBar back={!landscape} reader={event.reader} open={open} />
       </View>
-      {layout === 'portrait' && <AreaStrip without={without} onArea={onArea} />}
+      {layout === 'portrait' && (
+        <AreaStrip
+          chosen="overview"
+          without={without}
+          onArea={onArea}
+          testID="demo.overviewStages.area"
+        />
+      )}
       {event.offlineAsOf != null && (
         <OfflineBand asOf={event.offlineAsOf} side={side} onRetry={onRetry} />
       )}
       <PageTitleDrawn.Provider value={title.onDrawn}>
         <TitleCap.Provider value={cap}>
-          <View style={styles.grow}>
+          <View ref={under} collapsable={false} style={styles.grow}>
             <ScrollView
               ref={scroll}
               style={styles.grow}
               contentContainerStyle={{
-                paddingTop: tokens.spaceSm,
+                paddingTop: PAGE_TOP,
                 paddingHorizontal: side,
                 paddingBottom: held,
               }}
-              onScroll={({ nativeEvent }) =>
-                setPast(nativeEvent.contentOffset.y > LINE_SHOWS_AFTER)
+              onScroll={({ nativeEvent }) => {
+                spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width);
+                setPast(nativeEvent.contentOffset.y > leaves.after);
+              }}
+              onLayout={({ nativeEvent }) =>
+                spot.laidOut(nativeEvent.layout.width, nativeEvent.layout.height)
               }
               onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}
               onTouchStart={() => {
+                spot.touched();
                 placed.current = true;
               }}
-              onContentSizeChange={place}
+              onContentSizeChange={(_width, tall) => {
+                spot.grew(tall);
+                sized.current = true;
+                place();
+              }}
               scrollEventThrottle={16}
               showsVerticalScrollIndicator={false}
               testID="demo.overviewStages.page"
@@ -208,11 +256,13 @@ export function StageFrame({
       </PageTitleDrawn.Provider>
       {reach != null ? (
         <View
+          ref={fade}
+          collapsable={false}
           style={[styles.fade, styles.fadeUnderBar, { height: reach }]}
           testID="demo.overviewStages.underBar"
         />
       ) : (
-        phone && <View style={styles.fade} pointerEvents="none" />
+        phone && <View ref={fade} collapsable={false} style={styles.fade} pointerEvents="none" />
       )}
       {phone && (
         <>
@@ -235,11 +285,14 @@ export function StageFrame({
     </View>
   );
 
-  if (layout !== 'landscape') return page;
+  if (phone) return page;
 
   return (
     <Landscape
       column={null}
+      uprightTop={
+        landscape ? undefined : <View style={[styles.statusRoom, { height: insets.top }]} />
+      }
       sidebar={
         <EventSidebar
           event={shown}
@@ -279,25 +332,7 @@ const PAGE_ACTION: Record<PageAction, { glyph: GlyphName; label: string }> = {
 function TopBar({ back, reader, open }: { back: boolean; reader: Reader; open: Open }) {
   const actions = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
-  const { fontScale } = useWindowDimensions();
-  const [room, setRoom] = useState({ bar: 0, back: 0, word: 0, scale: fontScale });
-  const measured = room.scale === fontScale && room.bar > 0 && room.word > 0;
-  const worded =
-    !measured || assistantKeepsWord({ ...room, round: tokens.sizeHit, gap: tokens.spaceSm });
-  const widthOf =
-    (part: 'bar' | 'back' | 'word') =>
-    ({ nativeEvent }: LayoutChangeEvent) => {
-      const { width } = nativeEvent.layout;
-      setRoom((last) =>
-        last.scale === fontScale && last[part] === width
-          ? last
-          : {
-              ...(last.scale === fontScale ? last : { bar: 0, back: 0, word: 0 }),
-              scale: fontScale,
-              [part]: width,
-            },
-      );
-    };
+  const { worded, widthOf } = useAssistantWord();
 
   return (
     <View style={styles.bar} onLayout={widthOf('bar')}>
@@ -404,58 +439,18 @@ function RoundButton({
   );
 }
 
-const STRIP_GLYPH: Partial<Record<AreaKey, StageGlyph>> = { seating: 'seat', messages: 'request' };
+function useLine(): { most: number; tall: number } {
+  const most = pinnedGrowth(useTextScale(), LARGER_TEXT);
+  const grown = useMarkSize(tokens.sizeHit);
 
-/** The app's bar of areas on an upright iPad: one strip that scrolls, with no arrow. */
-function AreaStrip({
-  without,
-  onArea,
-}: {
-  without: AreaKey | undefined;
-  onArea: (area: AreaKey) => void;
-}) {
-  return (
-    <View style={styles.strip}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.stripRow}
-        accessibilityRole="tablist"
-      >
-        {AREAS.filter((area) => area !== without).map((area) => {
-          const on = area === 'overview';
-          const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
-          const glyph: StageGlyph = STRIP_GLYPH[area] ?? AREA_GLYPH[area];
-
-          return (
-            <Pressable
-              key={area}
-              onPress={() => onArea(areaOf(area) ?? 'overview')}
-              style={[areaTrack.tab, on && styles.stripOn]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={AREA_WORDS[area]}
-              testID={`demo.overviewStages.area.${area}`}
-            >
-              <Mark name={glyph} size={18} ink={ink} />
-              <BarWords size={15} weight="semibold" ink={ink}>
-                {AREA_WORDS[area]}
-              </BarWords>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </View>
-  );
+  return { most, tall: most === 1 ? tokens.sizeHit : grown };
 }
 
 function CoverLine({ event }: { event: StageSample }) {
   const words = event.pills.slice(0, event.stage === 'day' ? 1 : 2).map((pill) => pill.word);
 
-  const most = pinnedGrowth(useTextScale(), LARGER_TEXT);
-  const grown = useMarkSize(tokens.sizeHit);
+  const { most, tall: height } = useLine();
   const tile = useMarkSize(24);
-  const height = most === 1 ? tokens.sizeHit : grown;
   const mark = most === 1 ? 24 : tile;
 
   return (
@@ -526,6 +521,7 @@ function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRe
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  statusRoom: { backgroundColor: BOARD.colorPage },
   page: { flex: 1, minWidth: 0, backgroundColor: BOARD.colorPage },
   pressed: { opacity: tokens.opacityPressed },
   bar: {
@@ -565,19 +561,6 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
-  strip: {
-    height: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: tokens.space5xl,
-    marginBottom: tokens.spaceSm,
-    padding: tokens.spaceXxs,
-    borderRadius: 26,
-    backgroundColor: BOARD.colorTrackStrip,
-    overflow: 'hidden',
-  },
-  stripRow: { alignItems: 'center', gap: tokens.spaceHair },
-  stripOn: { backgroundColor: tokens.colorCard, boxShadow: BOARD.shadowChosen },
   line: {
     position: 'absolute',
     left: 0,

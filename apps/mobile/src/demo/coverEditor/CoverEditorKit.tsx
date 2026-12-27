@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react';
+import { type ReactNode, type Ref, type RefObject, useRef } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -11,17 +11,21 @@ import {
 import Svg, { Path } from 'react-native-svg';
 
 import { TextField } from '../../components/Field.tsx';
+import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
-import { ReadOut } from '../../components/ReadOut.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
+import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { Words } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
 
 export const LOOK = {
   page: '#F4F4F7',
   soft: '#E9E9EF',
   hair: '#EFEFF4',
+  foot: 'linear-gradient(180deg, rgba(244,244,247,0) 0%, #F4F4F7 100%)',
   veil: 'rgba(13,13,18,0.62)',
   thirds: 'rgba(255,255,255,0.55)',
   raised: '0 1px 2px rgba(20,22,28,0.04), 0 8px 24px rgba(20,22,28,0.05)',
@@ -29,6 +33,11 @@ export const LOOK = {
   radiusCard: 18,
   radiusLayer: 24,
 } as const;
+
+export const FADE = 24;
+const NOTICE_TEXT = 15;
+const NOTICE_LINE = 1.4;
+export const NOTICE_ROW = NOTICE_TEXT * NOTICE_LINE;
 
 const DRAWN = {
   bin: [
@@ -154,7 +163,13 @@ export function PillButton({
       testID={testID}
     >
       {glyph != null && <KitMark name={glyph} size={18} ink={ink} weight={primary ? 2.4 : 2.2} />}
-      <Words size={primary ? 16 : 15} line={1.2} weight="semibold" ink={ink} numberOfLines={1}>
+      <Words
+        size={primary ? 16 : 15}
+        line={1.2}
+        weight="semibold"
+        ink={ink}
+        style={[styles.pillWords, glyph == null && styles.centred]}
+      >
         {label}
       </Words>
     </Pressable>
@@ -174,21 +189,31 @@ export function Notice({
   words,
   title,
   actions,
+  wordsRef,
+  answer,
+  quiet = false,
   testID,
 }: {
   kind: NoticeKind;
   words: string;
   title?: string;
   actions?: readonly { label: string; onPress: () => void; testID: string }[];
+  wordsRef?: Ref<ViewInstance> | undefined;
+  /** What a press set for this notice to answer: a screen reader's focus goes to the words, which focus reads, in place of reading them out. */
+  answer?: unknown;
+  /** Already heard, and only drawn again: it is not read out and takes no focus. */
+  quiet?: boolean;
   testID: string;
 }) {
   const { jewel, glyph } = NOTICE[kind];
   const [deep] = JEWELS[jewel];
+  const said = title == null ? words : `${title}. ${words}`;
+  useReadOut(answer === undefined && !quiet ? said : null, { interrupts: kind === 'fail' });
+  const { shown, read } = useFocusOnAnswer<TextHandle>(quiet ? undefined : answer);
 
   return (
-    <ReadOut
-      words={title == null ? words : `${title}. ${words}`}
-      interrupts={kind === 'fail'}
+    <View
+      ref={shown}
       style={[styles.notice, jewelled(jewel, 24, 0.22), styles.noticeGlow(deep)]}
       accessibilityRole={kind === 'fail' ? 'alert' : undefined}
       testID={testID}
@@ -196,15 +221,16 @@ export function Notice({
       <View style={styles.noticeMark}>
         <KitMark name={glyph} size={20} ink={tokens.colorInkOnDark} weight={2.4} />
       </View>
-      <View style={styles.noticeWords}>
+      <View ref={wordsRef} style={styles.noticeWords}>
         {title != null && (
           <Words size={15} line={1.35} weight="bold" ink={tokens.colorInkOnDark} accessible>
             {title}
           </Words>
         )}
         <Words
-          size={15}
-          line={1.4}
+          ref={read}
+          size={NOTICE_TEXT}
+          line={NOTICE_LINE}
           weight={title == null ? 'semibold' : 'medium'}
           ink={tokens.colorInkOnDark}
           accessible
@@ -231,19 +257,21 @@ export function Notice({
           </View>
         )}
       </View>
-    </ReadOut>
+    </View>
   );
 }
 
-/** The one line the editor's dark surface carries under its bar: filled, so it reads over any photo. */
+/** The one line the editor carries: over the photo's head, filled so it reads over any photo, or `wide` across the column under it. */
 export function StageLine({
   kind,
   words,
   most,
+  wide = false,
 }: {
   kind: NoticeKind | 'busy';
   words: string;
-  most: number;
+  most?: number;
+  wide?: boolean;
 }) {
   if (kind === 'busy')
     return (
@@ -254,7 +282,7 @@ export function StageLine({
         testID="demo.coverEditor.editor.line"
       >
         <TurningMark side={14} />
-        <Words size={13} line={1.2} weight="semibold">
+        <Words size={13} line={1.2} weight="semibold" style={styles.hug}>
           {words}
         </Words>
       </View>
@@ -263,20 +291,29 @@ export function StageLine({
 
   return (
     <View
-      style={[styles.stageLine, jewelled(jewel, 24, 0.22), { maxWidth: most }]}
+      style={[
+        styles.stageLine,
+        jewelled(jewel, 24, 0.22),
+        wide ? styles.pillWide : { maxWidth: most },
+      ]}
       accessible
       accessibilityRole={kind === 'fail' ? 'alert' : undefined}
       accessibilityLabel={words}
       testID="demo.coverEditor.editor.line"
     >
-      <View style={styles.stageLineMark}>
+      <AtFirstLine on words={13} line={1.35} mark={16}>
         <KitMark name={glyph} size={16} ink={tokens.colorInkOnDark} weight={2.6} />
-      </View>
+      </AtFirstLine>
       <Words size={13} line={1.35} weight="semibold" ink={tokens.colorInkOnDark} style={styles.hug}>
         {words}
       </Words>
     </View>
   );
+}
+
+/** Over a scroller's lower edge while more follows. */
+export function FootFade({ testID }: { testID?: string }) {
+  return <View style={styles.footFade} pointerEvents="none" testID={testID} />;
 }
 
 export function Card({ children, testID }: { children: ReactNode; testID?: string }) {
@@ -300,7 +337,17 @@ export function Helper({ children }: { children: string }) {
 }
 
 /** Under a frame that holds something not yet saved. */
-export function UnsavedMark({ preview, unsaved }: { preview: string; unsaved: string }) {
+export function UnsavedMark({
+  preview,
+  unsaved,
+  previewRef,
+  markRef,
+}: {
+  preview: string;
+  unsaved: string;
+  previewRef?: Ref<ViewInstance>;
+  markRef?: Ref<ViewInstance>;
+}) {
   return (
     <View
       style={styles.unsaved}
@@ -308,14 +355,28 @@ export function UnsavedMark({ preview, unsaved }: { preview: string; unsaved: st
       accessibilityLabel={`${preview}. ${unsaved}.`}
       testID="demo.coverEditor.part.unsaved"
     >
-      <Words size={13} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
-        {preview}
-      </Words>
-      <View style={[styles.unsavedPill, jewelled('topaz', 4)]}>
+      <View ref={previewRef}>
+        <Words size={13} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
+          {preview}
+        </Words>
+      </View>
+      <View ref={markRef} style={[styles.unsavedPill, jewelled('topaz', 4)]}>
         <Words size={12} line={1.2} weight="bold" ink={tokens.colorInkOnDark}>
           {unsaved}
         </Words>
       </View>
+    </View>
+  );
+}
+
+/** A field's label and its box, kept above the keys while it is typed in. What is written under the box stays out of it, or the largest text would bring that into sight in the box's place. */
+export function FieldBox({ children }: { children: ReactNode }) {
+  const box = useRef<ViewInstance>(null);
+  const watch = useFocusedFieldWatch(box);
+
+  return (
+    <View ref={box} {...watch} style={styles.fieldBox}>
+      {children}
     </View>
   );
 }
@@ -340,25 +401,29 @@ export function DescribeField({
   fieldRef?: RefObject<TextInputInstance | null>;
   testID: string;
 }) {
+  const stacked = useStacked();
+
   return (
     <View style={styles.field}>
-      <Words size={15} line={1.3} weight="semibold">
-        {label}
-      </Words>
-      <TextField
-        ref={fieldRef}
-        value={value}
-        onChangeText={onChange}
-        submitting={off}
-        multiline
-        scrollEnabled={false}
-        accessibilityLabel={label}
-        accessibilityHint={help}
-        style={styles.box}
-        testID={testID}
-      />
-      <View style={styles.fieldFoot}>
-        <View style={styles.shrink}>
+      <FieldBox>
+        <Words size={15} line={1.3} weight="semibold">
+          {label}
+        </Words>
+        <TextField
+          ref={fieldRef}
+          value={value}
+          onChangeText={onChange}
+          submitting={off}
+          multiline
+          scrollEnabled={false}
+          accessibilityLabel={label}
+          accessibilityHint={help}
+          style={styles.box}
+          testID={testID}
+        />
+      </FieldBox>
+      <View style={[styles.fieldFoot, stacked && styles.fieldFootStacked]}>
+        <View style={!stacked && styles.shrink}>
           <Helper>{help}</Helper>
         </View>
         <Words size={13} line={1.4} ink={tokens.colorInkSecondary} figures accessible>
@@ -411,16 +476,19 @@ const styles = {
     shrink: { flex: 1, minWidth: 0 },
     hug: { flexShrink: 1, minWidth: 0 },
     pill: {
-      height: 44,
-      flexShrink: 0,
+      minHeight: 44,
+      maxWidth: '100%',
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 8,
+      paddingVertical: 10,
       paddingHorizontal: 20,
       borderRadius: 22,
     },
-    pillPrimary: { height: 48, borderRadius: 24 },
+    pillWords: { flexShrink: 1, minWidth: 0 },
+    centred: { textAlign: 'center' },
+    pillPrimary: { minHeight: 48, borderRadius: 24 },
     pillSecondary: { backgroundColor: tokens.colorAccentTint },
     pillTight: { paddingHorizontal: 16 },
     pillWide: { alignSelf: 'stretch' },
@@ -445,17 +513,22 @@ const styles = {
     underTitle: { marginTop: 2 },
     noticeActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
     noticeAction: {
-      height: 44,
+      minHeight: 44,
+      maxWidth: '100%',
       justifyContent: 'center',
+      paddingVertical: 10,
       paddingHorizontal: 16,
       borderRadius: 22,
       backgroundColor: tokens.colorCard,
     },
     busyLine: {
-      height: 36,
+      minHeight: 36,
+      maxWidth: '100%',
+      alignSelf: 'center',
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
+      paddingVertical: 8,
       paddingLeft: 12,
       paddingRight: 14,
       borderRadius: 18,
@@ -469,7 +542,6 @@ const styles = {
       paddingHorizontal: 12,
       borderRadius: 14,
     },
-    stageLineMark: { paddingTop: 1 },
     card: {
       paddingTop: 8,
       paddingHorizontal: 16,
@@ -481,14 +553,31 @@ const styles = {
       boxShadow: LOOK.raised,
     },
     hair: { height: 1, backgroundColor: LOOK.hair },
-    unsaved: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+    footFade: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: FADE,
+      backgroundImage: LOOK.foot,
+    },
+    unsaved: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: 8,
+      marginTop: 8,
+    },
     unsavedPill: {
-      height: 24,
+      minHeight: 24,
+      maxWidth: '100%',
       justifyContent: 'center',
+      paddingVertical: 4,
       paddingHorizontal: 10,
       borderRadius: 12,
     },
     field: { gap: 6, paddingTop: 8, paddingBottom: 12 },
+    fieldBox: { gap: 6 },
     box: {
       minHeight: 48,
       paddingTop: 12,
@@ -502,6 +591,7 @@ const styles = {
       lineHeight: 22,
     },
     fieldFoot: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+    fieldFootStacked: { flexDirection: 'column', gap: 6 },
     switchRow: {
       minHeight: 48,
       flexDirection: 'row',

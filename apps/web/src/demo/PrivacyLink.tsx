@@ -1,4 +1,4 @@
-import { PrivacyAnchor } from '../components/PrivacyLink.tsx';
+import { FormPrivacyAnchor, PrivacyAnchor } from '../components/PrivacyLink.tsx';
 import en from '../i18n/locales/en.json';
 import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
@@ -25,4 +25,10 @@ export function PrivacyLink({
       name={privacyNewTab}
     />
   );
+}
+
+export function FormPrivacyLink() {
+  const { privacy, privacyNewTab } = WORDS.en.legal;
+
+  return <FormPrivacyAnchor href={legalPath('privacy')} words={privacy} name={privacyNewTab} />;
 }

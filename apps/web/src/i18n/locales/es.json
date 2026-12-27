@@ -9669,7 +9669,7 @@
         "reason": "Por qué no se puede hacer",
         "keep": "No rechazar",
         "declineSend": "Rechazar petición",
-        "notClosed": "No ha podido cerrarla: {{name}} la cerró antes ({{time}}).",
+        "notClosed": "No ha podido cerrarla. {{name}} la cerró antes ({{time}}).",
         "closeFailed": "No se ha podido cerrar la petición. Inténtelo de nuevo.",
         "closedTitle": "Cerradas en esta mesa",
         "outcomes": {
@@ -11009,6 +11009,8 @@
       "lapsed": "Créditos incluidos no acumulados",
       "returned": "Créditos devueltos por mensajes fallidos",
       "packRefunded": "Paquete de créditos reembolsado",
+      "packReversed": "Pago del paquete de créditos anulado",
+      "packRestored": "Pago del paquete de créditos restablecido",
       "granted": "Añadidos por el servicio de asistencia de Soirely",
       "movedIn": "Créditos traspasados desde otra cuenta de facturación",
       "movedOut": "Créditos traspasados a otra cuenta de facturación",
@@ -11974,8 +11976,29 @@
       }
     }
   },
+  "scheduleLinks": {
+    "open": "Enlaces del programa",
+    "loading": "Cargando los enlaces del programa…",
+    "failed": "No se han podido cargar los enlaces del programa."
+  },
+  "crewLink": {
+    "title": "Enlace para el equipo",
+    "warning": "Cualquier persona que tenga este enlace puede ver el programa completo, incluidos los elementos ocultos para los invitados. Los títulos, los espacios y las funciones se muestran tal como se han escrito y pueden incluir nombres de personas.",
+    "copy": "Copiar enlace",
+    "preview": "Vista previa",
+    "copied": "Se ha copiado el enlace para el equipo.",
+    "copyRefused": "No se ha podido copiar el enlace para el equipo. Está seleccionado. Pulse Ctrl+C o Comando+C.",
+    "replaceTitle": "¿Sustituir el enlace para el equipo?",
+    "replaceBody": "El enlace anterior dejará de funcionar. Copie el nuevo enlace y compártalo con el equipo.",
+    "replacedSaid": "Se ha sustituido el enlace para el equipo.",
+    "replaceFailed": "No se ha podido sustituir el enlace para el equipo. El enlace anterior sigue funcionando. Vuelva a intentarlo.",
+    "previewLine": "Así verá el equipo el programa. Esta vista se muestra en su idioma."
+  },
+  "crewPage": {
+    "title": "Programa del evento",
+    "empty": "Aún no hay elementos en el programa."
+  },
   "cueLinks": {
-    "open": "Enlaces de indicaciones",
     "title": "Enlaces de indicaciones",
     "line": "Un enlace por cada responsable. Cada persona lo abre en su móvil, sin iniciar sesión, y ve solo sus indicaciones, con las horas al ritmo actual del evento.",
     "copy": "Copiar enlace",
@@ -11989,8 +12012,6 @@
     "keep": "Conservar este enlace",
     "replacedAt": "Sustituido: {{time}}. El enlace anterior ya no muestra nada.",
     "replacedSaid": "Se ha sustituido el enlace de indicaciones de {{name}}.",
-    "loading": "Cargando los enlaces de indicaciones…",
-    "failed": "No se han podido cargar los enlaces de indicaciones.",
     "tryAgain": "Reintentar",
     "replaceFailed": "No se ha sustituido el enlace de {{name}}, así que el anterior sigue funcionando. Inténtelo de nuevo.",
     "previewBadge": "Vista previa",
@@ -12058,6 +12079,8 @@
     "tooClose_other": "{{title}}: faltan aprox. {{count, number}} minutos, así que no habrá aviso.",
     "tooClose_many": "{{title}}: faltan aprox. {{count, number}} minutos, así que no habrá aviso.",
     "noCredits": "No habrá aviso para {{title}}: se han agotado los créditos.",
+    "waiting": "El aviso para {{title}} está a la espera de créditos y puede que no llegue.",
+    "funded": "El aviso para {{title}} ya no está a la espera de créditos.",
     "changeNumber": "Cambiar número",
     "stopTexts": "Detener avisos",
     "stopping": "Deteniendo…",

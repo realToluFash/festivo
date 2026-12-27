@@ -79,7 +79,6 @@ import { OutsideOverview } from './OutsideOverview.tsx';
 import { EDIT_PARTS } from './EventEdits.tsx';
 import { EventEditScreen } from './EventPartEdits.tsx';
 import { EventGuests, type GuestsTop } from './EventGuests.tsx';
-import { ExportButton } from './GuestExport.tsx';
 import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
@@ -103,6 +102,7 @@ import { StepScreen } from '../steps/StepScreen.tsx';
 import { LoadingBlock, PageToast, TextAction, type ToastAt } from './Summary.tsx';
 import type { ToastAction } from './Toast.tsx';
 import { phoneTabBarClearance } from './TodayCover.tsx';
+import { UnofferedFocus } from './UnofferedFocus.tsx';
 import { Arrived } from './Skeleton.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text, type TextHandle } from './Text.tsx';
@@ -647,24 +647,6 @@ export function EventScreen({
         {event.name}
       </Text>
     ) : undefined;
-  const exportGuests =
-    guests && guestsTop.exports != null ? (
-      <ExportButton
-        ref={guestsExport}
-        kind={kind}
-        offline={guestsOffline.stale != null}
-        onPress={guestsTop.exports}
-      />
-    ) : null;
-  const exportWidest =
-    guests && guestsTop.exports != null ? (
-      <ExportButton
-        kind={kind}
-        offline={guestsOffline.stale != null}
-        onPress={guestsTop.exports}
-        measured
-      />
-    ) : null;
   const guestBack = guests ? guestsTop.back : null;
   const overviewBack = area === 'overview' && backs && top.frameBack != null && !bare;
   const besideBackRow = backRow({
@@ -813,8 +795,15 @@ export function EventScreen({
                     ? null
                     : refreshing
                 }
-                exports={exportGuests}
-                exportsWidest={exportWidest}
+                exports={
+                  guestsTop.exports == null
+                    ? null
+                    : {
+                        onPress: guestsTop.exports,
+                        offline: guestsOffline.stale != null,
+                        ref: guestsExport,
+                      }
+                }
                 onAdd={guestsTop.add ?? null}
                 held={guestsTop.held}
                 addRef={guestsAdd}
@@ -893,52 +882,54 @@ export function EventScreen({
           }
         />
       ) : (
-        <Screen
-          edges={bodyEdges(kind)}
-          contentStyle={{
-            ...(phone
-              ? cardNamed
-                ? styles.phoneUntitled
-                : styles.phone
-              : kind === 'tabletPortrait'
-                ? styles.tabletPortrait
-                : cardNamed
-                  ? styles.landscapeUntitled
-                  : styles.tabletLandscape),
-            ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
-            ...(underAreaTitle ? AREA_UNDER_TITLE[kind] : null),
-            ...(phoneStaffTitle ? styles.phoneStaff : null),
-            ...(phone && !top.inEvent ? LIST_EDGES.phone : null),
-          }}
-        >
-          {kind === 'tabletLandscape' && cardNamed && refreshing}
-          {cardNamed && event == null && !bare && <BellRow />}
-          {phoneStaffTitle ? (
-            <PhoneAreaTitle label={t('eventNav.staff')} ref={title} />
-          ) : (
-            areaTitled && (
-              <View style={styles.areaTop}>
-                <View style={styles.titleRow}>
-                  <View style={styles.fill}>
-                    <BodyTitle
-                      size={PAGE_TITLE}
-                      accessibilityRole="header"
-                      ref={title}
-                      style={pageTitle}
-                    >
-                      {t(`eventNav.${area}`)}
-                    </BodyTitle>
+        <UnofferedFocus style={styles.fill}>
+          <Screen
+            edges={bodyEdges(kind)}
+            contentStyle={{
+              ...(phone
+                ? cardNamed
+                  ? styles.phoneUntitled
+                  : styles.phone
+                : kind === 'tabletPortrait'
+                  ? styles.tabletPortrait
+                  : cardNamed
+                    ? styles.landscapeUntitled
+                    : styles.tabletLandscape),
+              ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
+              ...(underAreaTitle ? AREA_UNDER_TITLE[kind] : null),
+              ...(phoneStaffTitle ? styles.phoneStaff : null),
+              ...(phone && !top.inEvent ? LIST_EDGES.phone : null),
+            }}
+          >
+            {kind === 'tabletLandscape' && cardNamed && refreshing}
+            {cardNamed && event == null && !bare && <BellRow />}
+            {phoneStaffTitle ? (
+              <PhoneAreaTitle label={t('eventNav.staff')} ref={title} />
+            ) : (
+              areaTitled && (
+                <View style={styles.areaTop}>
+                  <View style={styles.titleRow}>
+                    <View style={styles.fill}>
+                      <BodyTitle
+                        size={PAGE_TITLE}
+                        accessibilityRole="header"
+                        ref={title}
+                        style={pageTitle}
+                      >
+                        {t(`eventNav.${area}`)}
+                      </BodyTitle>
+                    </View>
+                    {refreshing}
                   </View>
-                  {refreshing}
+                  {underTitle}
                 </View>
-                {underTitle}
-              </View>
-            )
-          )}
-          {ownLine}
-          {area !== 'overview' && switched}
-          {body}
-        </Screen>
+              )
+            )}
+            {ownLine}
+            {area !== 'overview' && switched}
+            {body}
+          </Screen>
+        </UnofferedFocus>
       )}
       {event != null && duplicating != null && (
         <DuplicateEvent

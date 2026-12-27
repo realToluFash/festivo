@@ -90,6 +90,7 @@ import {
   redeemKey,
   redeemStateOf,
   refusalOf,
+  refusedOnArrival,
   sendCheck,
   signedOut,
   signedOutOnCode,
@@ -381,7 +382,7 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
           returnKeyType="go"
           submitBehavior="submit"
           onSubmitEditing={send}
-          autoFocus
+          autoFocus={!refusedOnArrival(flow)}
           testID="redeem.enter.code"
         />
         {said === W.refused ? <Refused words={said} /> : said != null && <Says words={said} />}

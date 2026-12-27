@@ -135,6 +135,7 @@ import {
   keepSentNew,
   latestAsks,
   messagePeople,
+  heldTitle,
   messageTitle,
   rowsWithNewMessages,
   rowLine,
@@ -278,6 +279,7 @@ import {
 import { Text, type TextHandle } from '../Text.tsx';
 import { Toast } from '../Toast.tsx';
 import { BodyTitle, MeasuredWords } from '../Title.tsx';
+import { HeaderRow } from '../HeaderRow.tsx';
 import { TopPrimary, usePrimaryLabel } from '../TopPrimary.tsx';
 import { pageTitle } from '../topTitle.ts';
 import { actionsUnder } from '../../layout/titleFit.ts';
@@ -3441,13 +3443,13 @@ export function EventMessages({
   );
   const titleRow =
     pane == null ? (
-      <View style={styles.titleRow}>
+      <HeaderRow style={styles.titleRow}>
         {titleSlot}
         {newAction}
         {!besideBell && <PaneBell />}
-      </View>
+      </HeaderRow>
     ) : (
-      <View
+      <HeaderRow
         style={newUnder ? styles.titleStack : styles.titleRow}
         onLayout={(event) => setTitleRoom(Math.ceil(event.nativeEvent.layout.width))}
         testID="messages.titleRow"
@@ -3481,7 +3483,7 @@ export function EventMessages({
             </View>
           </>
         )}
-      </View>
+      </HeaderRow>
     );
   const listColumn = (
     <View
@@ -3791,18 +3793,7 @@ export function EventMessages({
               </View>
             )
           }
-          titleOf={(one) => {
-            if (one.automatic != null)
-              return t('eventMessages.held.fromAutomatic', {
-                name:
-                  one.automatic === 'reminders' || one.automatic === 'beforeYouCome'
-                    ? automaticName(one.automatic, t)
-                    : one.automatic,
-              });
-            const row = rows.find((message) => message.id === one.messageId);
-
-            return row == null ? '' : messageTitle(t, row);
-          }}
+          titleOf={(one) => heldTitle(t, one, rows, (name) => automaticName(name, t))}
         />
       </ScrollView>
     );

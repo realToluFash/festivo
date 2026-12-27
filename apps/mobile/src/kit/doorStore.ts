@@ -2,6 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { type CheckIn, asCheckIn } from '@soirely/api-client';
 
 import type { WaitingArrival } from './doorScan.ts';
+import {
+  NONE_REFUSED,
+  type RefusedArrivalCount,
+  refusedShown,
+  showRefused,
+} from './doorRefused.ts';
 import { showUnsynced } from './doorUnsynced.ts';
 
 /** The door's list as last downloaded, kept on this device so the scanner works with no connection (sc-1301). It holds digests, never codes. */
@@ -14,6 +20,8 @@ const listKey = (eventId: string) => `door.list.${eventId}`;
 const waitingKey = (accountId: string, eventId: string) => `door.waiting.${accountId}.${eventId}`;
 /** Outside `door.`, which signing out clears: the warning waits for the account that earned it. */
 const unsyncedKey = (accountId: string, eventId: string) => `doorUnsynced.${accountId}.${eventId}`;
+/** Outside `door.` as well: only Got it clears it (sc-213108). */
+const refusedKey = (accountId: string, eventId: string) => `doorRefused.${accountId}.${eventId}`;
 
 let turn: Promise<unknown> = Promise.resolve();
 
@@ -101,10 +109,83 @@ export function settleWaiting(
 ): Promise<void> {
   return inTurn(async () => {
     const waiting = await readWaiting(accountId, eventId);
-    const left = waiting.filter(
-      (one) => one.guestId !== answered.guestId || one.at !== answered.at,
-    );
+    const left = waiting.filter((one) => !sameArrival(one, answered));
     if (left.length < waiting.length) await writeWaiting(accountId, eventId, left);
+  });
+}
+
+const sameArrival = (one: WaitingArrival, other: WaitingArrival) =>
+  one.guestId === other.guestId && one.at === other.at;
+
+const wholeFrom = (value: unknown) => (Number.isInteger(value) ? Math.max(0, Number(value)) : 0);
+
+async function readRefused(accountId: string, eventId: string): Promise<RefusedArrivalCount> {
+  const value = parsed(
+    await AsyncStorage.getItem(refusedKey(accountId, eventId)).catch(() => null),
+  ) as { count?: unknown; said?: unknown } | null;
+  const count = wholeFrom(value?.count);
+
+  return count === 0 ? NONE_REFUSED : { count, said: Math.min(wholeFrom(value?.said), count) };
+}
+
+/** The API refused this arrival as its guest was erased: it leaves the waiting ones and is counted, never named (sc-213108). One undone while it was out is not counted. */
+export function settleErased(
+  accountId: string,
+  eventId: string,
+  refused: WaitingArrival,
+): Promise<void> {
+  return inTurn(async () => {
+    const waiting = await readWaiting(accountId, eventId);
+    const left = waiting.filter((one) => !sameArrival(one, refused));
+    if (left.length === waiting.length) return;
+    const before = await readRefused(accountId, eventId);
+    // Both in one write: stopped between two, the app would send and count it again, or never count it.
+    await AsyncStorage.multiSet([
+      [refusedKey(accountId, eventId), JSON.stringify({ ...before, count: before.count + 1 })],
+      [waitingKey(accountId, eventId), JSON.stringify(left)],
+    ]).catch(() => {});
+  });
+}
+
+export function loadRefused(accountId: string, eventId: string): Promise<void> {
+  return inTurn(async () => {
+    const { count, said } = await readRefused(accountId, eventId);
+    const { said: saidHere } = refusedShown(accountId, eventId);
+    showRefused(accountId, eventId, { count, said: Math.max(said, Math.min(saidHere, count)) });
+  });
+}
+
+/** A screen reader was told this total, so neither the other screen nor a restart says it again. */
+export function sayRefused(accountId: string, eventId: string, total: number): Promise<void> {
+  const shown = refusedShown(accountId, eventId);
+  if (shown.count > 0) showRefused(accountId, eventId, { ...shown, said: total });
+
+  return inTurn(async () => {
+    const before = await readRefused(accountId, eventId);
+    if (before.count === 0) return;
+    await AsyncStorage.setItem(
+      refusedKey(accountId, eventId),
+      JSON.stringify({ ...before, said: Math.min(total, before.count) }),
+    ).catch(() => {});
+  });
+}
+
+/** Got it on `seen` refusals: any refused since then start a fresh count. */
+export function acknowledgeRefused(
+  accountId: string,
+  eventId: string,
+  seen: number,
+): Promise<void> {
+  return inTurn(async () => {
+    const { count } = await readRefused(accountId, eventId);
+    const since = { count: Math.max(0, count - seen), said: 0 };
+    const key = refusedKey(accountId, eventId);
+    await (
+      since.count === 0
+        ? AsyncStorage.removeItem(key)
+        : AsyncStorage.setItem(key, JSON.stringify(since))
+    ).catch(() => {});
+    showRefused(accountId, eventId, since);
   });
 }
 

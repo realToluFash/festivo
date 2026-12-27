@@ -441,13 +441,14 @@ const STEP: Record<SetUpStep, { label: string; glyph: StageGlyph | null; opens: 
 };
 
 export function SetUpCard({ setUp, open }: { setUp: SetUp; open: Open }) {
+  const place = useContext(MainAction);
   const tick = useMarkSize(17);
   const ready = setUp.needed.length === 0;
   const { step } = setUp;
 
   return (
     <StageCard testID="demo.overviewStages.setUp">
-      <CardHeading glyph="clipboard" title="Set up" />
+      <CardHeading glyph="clipboard" title="Set up" ref={place?.heading} />
       <GroupLabel>Needed to go live</GroupLabel>
       {ready ? (
         <View style={styles.readyRow}>
@@ -818,9 +819,11 @@ export function ServiceCard({ line, open }: { line: string; open: Open }) {
 }
 
 export function ThanksCard({ open }: { open: Open }) {
+  const place = useContext(MainAction);
+
   return (
     <StageCard testID="demo.overviewStages.thanks">
-      <CardHeading glyph="mail" title="A thank-you for your guests" />
+      <CardHeading glyph="mail" title="A thank-you for your guests" ref={place?.heading} />
       <Words size={14} line={1.4} ink={SECONDARY} accessible style={styles.thanksLine}>
         Every guest sees it on their page, signed with the hosts’ names.
       </Words>
@@ -863,7 +866,7 @@ export function JewelButton({
   const place = useContext(MainAction);
 
   return (
-    <View ref={place} collapsable={false}>
+    <View ref={place?.action} collapsable={false}>
       <Opener
         onOpen={onPress}
         style={({ pressed }) => [styles.button, jewelFill('violet'), pressed && styles.pressed]}

@@ -7,6 +7,7 @@ import {
   listedAs,
   walkInProblem,
 } from '@soirely/domain';
+import { useIsFocused } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
@@ -23,8 +24,16 @@ import { api } from '../api.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { fieldRefusal, type FieldRefusal } from '../kit/fieldRefusal.ts';
 import { beforeOpenTags, clockOf } from '../kit/checkIn.ts';
-import { doorAccessRefused, doorSignInRequired, followDoor } from '../kit/doorRead.ts';
-import { forgetList, retireDoor } from '../kit/doorStore.ts';
+import {
+  DOOR_POLL_MS,
+  doorAccessRefused,
+  doorSignInRequired,
+  followDoor,
+} from '../kit/doorRead.ts';
+import { refusedAsErased } from '../kit/doorScan.ts';
+import { forgetList, keepList, keptWaiting, retireDoor } from '../kit/doorStore.ts';
+import { syncDoor } from '../kit/doorSync.ts';
+import { tapsOut } from '../kit/doorTaps.ts';
 import { sidebarCardOf } from '../kit/eventTop.ts';
 import { cardTags } from '../kit/eventsList.ts';
 import { arrivedUnder } from '../kit/doorRow.ts';
@@ -42,6 +51,7 @@ import { Field, TextField, focusChecked } from './Field.tsx';
 import { SheetBody, SheetLayer } from './FormLayers.tsx';
 import { GuestsCard } from './GuestsCard.tsx';
 import { useReadOut } from './ReadOut.tsx';
+import { RefusedArrivals, useRefusedArrivals } from './RefusedArrivals.tsx';
 import { DoorGlyph, MarkSlot } from './ReplyMark.tsx';
 import { Pill } from './SettingsParts.tsx';
 import { Sheet } from './Sheet.tsx';
@@ -63,7 +73,12 @@ interface WalkIn {
 }
 
 /** Only the door's signal reaches the device: it says the list changed, and the list is read again through the API, which refuses an ended grant (sc-1454). */
-function useDoor(eventId: string, accountId: string | null, onUnavailable: () => void) {
+function useDoor(
+  eventId: string,
+  accountId: string | null,
+  inFront: boolean,
+  onUnavailable: () => void,
+) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const following = useRef<ReturnType<typeof followDoor> | null>(null);
   const hasList = useRef(false);
@@ -107,6 +122,43 @@ function useDoor(eventId: string, accountId: string | null, onUnavailable: () =>
     };
   }, [accountId, eventId, onUnavailable, shown]);
 
+  const front = useRef(inFront);
+  useEffect(() => {
+    front.current = inFront;
+  }, [inFront]);
+
+  const [behind, setBehind] = useState(false);
+  useEffect(() => {
+    if (accountId == null || !inFront || load.kind !== 'loaded') return;
+    void syncDoor({
+      accountId,
+      eventId,
+      waiting: async () => {
+        const out = tapsOut(accountId, eventId);
+        return (await keptWaiting(accountId, eventId)).filter((one) => !out.has(one.guestId));
+      },
+      accepts: () => front.current && following.current != null,
+      afterFailedWrite: async (error) =>
+        (await following.current?.afterFailedWrite(error)) ?? 'closed',
+    }).then(async ({ sent, erased }) => {
+      if (sent.length > 0) {
+        const fresh = await following.current?.read();
+        // The scanner opens offline on the kept list, which still names them.
+        if (erased && fresh != null)
+          void keepList(eventId, { checkIn: fresh, savedAt: new Date().toISOString() });
+      }
+      const still = await keptWaiting(accountId, eventId);
+      if (following.current != null) setBehind(still.length > 0);
+    });
+  }, [accountId, eventId, inFront, load]);
+
+  useEffect(() => {
+    if (!behind || !inFront) return;
+    const again = setInterval(() => void following.current?.read(), DOOR_POLL_MS);
+
+    return () => clearInterval(again);
+  }, [behind, inFront]);
+
   return {
     load,
     read: () => void following.current?.read(),
@@ -144,7 +196,8 @@ export function CheckInView({
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { account } = useSignedIn();
-  const door = useDoor(eventId, account?.id ?? null, onUnavailable);
+  const focused = useIsFocused();
+  const door = useDoor(eventId, account?.id ?? null, focused, onUnavailable);
   const { accepts } = door;
   const [event, setEvent] = useState<OrganisationEvent | null>(null);
   const now = useServerNow();
@@ -159,6 +212,7 @@ export function CheckInView({
   const search = useRef<TextInputInstance>(null);
   const opener = useRef<ViewInstance>(null);
   const loaded = door.load.kind === 'loaded';
+  const refused = useRefusedArrivals(account?.id ?? null, eventId, focused && loaded);
   useSystemBack(kind === 'tabletLandscape' && walkIn != null, () => setWalkIn(null));
 
   useEffect(() => {
@@ -203,7 +257,8 @@ export function CheckInView({
       async (error: unknown) => {
         if (await door.closedAfter(error)) return;
         failedOn(row.id, true);
-        setSaid(t('checkIn.notRecorded'));
+        if (refusedAsErased(error)) door.read();
+        else setSaid(t('checkIn.notRecorded'));
       },
     );
   };
@@ -216,7 +271,9 @@ export function CheckInView({
         setSaid(t('checkIn.undone'));
       },
       async (error: unknown) => {
-        if (!(await door.closedAfter(error))) setSaid(t('checkIn.notRecorded'));
+        if (await door.closedAfter(error)) return;
+        if (refusedAsErased(error)) door.read();
+        else setSaid(t('checkIn.notRecorded'));
       },
     );
   };
@@ -312,6 +369,7 @@ export function CheckInView({
   const header = (
     <>
       {top}
+      <RefusedArrivals {...refused} />
       {looking && kind === 'phone' ? null : card}
       <View style={styles.searchRow}>
         <SearchField
@@ -366,6 +424,7 @@ export function CheckInView({
       <RowList
         items={rows.map((row) => {
           const side = row.companion ? 'companion' : 'guest';
+          const acts = open && !row.erased;
 
           return {
             key: row.id,
@@ -373,12 +432,12 @@ export function CheckInView({
             row: (
               <DoorLine
                 row={row}
-                open={open}
+                acts={acts}
                 big={kind === 'phone'}
-                failed={failed.has(row.id)}
+                failed={failed.has(row.id) && !row.erased}
                 under={
                   row.arrival == null &&
-                  open &&
+                  acts &&
                   arrivedUnder({
                     row: rowWidths[side],
                     button: buttonWidth,
@@ -399,10 +458,13 @@ export function CheckInView({
     </>
   );
 
+  const gone = new Set(
+    doorRows(t, checkIn, '', currentLocale()).flatMap((row) => (row.erased ? [row.id] : [])),
+  );
   const form =
     walkIn == null ? null : (
       <WalkInForm
-        form={walkIn}
+        form={walkIn.same != null && gone.has(walkIn.same.id) ? { ...walkIn, same: null } : walkIn}
         onChange={setWalkIn}
         onAdd={(allowDuplicate) => {
           const problem = walkInProblem(walkIn.name);
@@ -512,7 +574,7 @@ export function CheckInView({
 
 function DoorLine({
   row,
-  open,
+  acts,
   big,
   failed,
   under,
@@ -522,7 +584,8 @@ function DoorLine({
   onUndo,
 }: {
   row: DoorRow;
-  open: boolean;
+  /** Whether Arrived and Undo arrival show: never on an erased guest's row (sc-213108). */
+  acts: boolean;
   big: boolean;
   failed: boolean;
   /** Arrived under the name's lines, because the name's widest word has no room beside it (sc-96359). */
@@ -553,7 +616,7 @@ function DoorLine({
       id={row.id}
     />
   );
-  const trail = !open ? null : arrival != null ? (
+  const trail = !acts ? null : arrival != null ? (
     <TextAction
       label={t('checkIn.undo')}
       plain

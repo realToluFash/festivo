@@ -814,6 +814,32 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(queue.textContent).toContain('SMS · Automatic · Reminders to answer');
   });
 
+  it('names the cue’s owner and the cue for a text before a cue, in the count with the rest (sc-201663)', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/waiting': () =>
+        json({
+          held: [
+            {
+              id: 'd_1',
+              guestId: null,
+              guestName: 'Kemi Adebayo',
+              channel: 'sms',
+              messageId: null,
+              automatic: null,
+              cue: 'Speeches',
+            },
+          ],
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Waiting for credits, SMS · 1' }));
+
+    const queue = await screen.findByRole('list', { name: 'Waiting for credits' });
+    const row = within(queue).getByRole('listitem');
+    expect(row.querySelector('.mg-person-name')?.textContent).toBe('Kemi Adebayo');
+    expect(row.querySelector('.mg-held-line')?.textContent).toBe('SMS · Speeches');
+  });
+
   it('draws no Waiting for credits row while nothing waits (sc-3932)', async () => {
     onMessages();
 
@@ -7860,6 +7886,188 @@ describe('Messages while its list loads (sc-130896)', () => {
     expect(listRows()).toEqual([]);
     expect(paneBubbles()).toEqual([]);
   });
+});
+
+describe('Messages waits for both of its list’s requests (sc-214964)', () => {
+  const MESSAGES = 'GET /api/events/ev_1/messages';
+  const CONVERSATIONS = 'GET /api/events/ev_1/conversations';
+  const BOTH = [
+    { slow: CONVERSATIONS, other: MESSAGES },
+    { slow: MESSAGES, other: CONVERSATIONS },
+  ];
+  const FAILURES: { how: string; fail: Answer }[] = [
+    { how: 'HTTP 500', fail: () => problem('server_error', 500) },
+    {
+      how: 'a dropped connection',
+      fail: () => Promise.reject(new TypeError('Failed to fetch')),
+    },
+  ];
+  const FULL: Record<string, Answer> = {
+    [MESSAGES]: () =>
+      json({ messages: [{ ...SENT, state: 'sent', deliveries: SENT.deliveries.length }] }),
+    [CONVERSATIONS]: () =>
+      json({
+        waiting: 1,
+        notMatched: 0,
+        conversations: [
+          {
+            key: 'guest:g_1',
+            kind: 'guest',
+            guestId: 'g_1',
+            name: 'Marta Silva',
+            channel: 'email',
+            firstLine: 'Can I bring a guest?',
+            at: SENT.sentAt,
+            section: 'needsYou',
+            tag: null,
+            done: null,
+          },
+        ],
+      }),
+  };
+  const READ_ONLY = OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage');
+
+  function held(answer: Answer): { answer: Answer; arrive: () => Promise<void> } {
+    let open = (): void => {};
+    const waiting = new Promise<void>((done) => {
+      open = done;
+    });
+
+    return {
+      answer: async (body) => {
+        await waiting;
+        return answer(body);
+      },
+      arrive: () => act(async () => open()),
+    };
+  }
+
+  const guestRow = () => screen.queryByRole('button', { name: /Marta Silva/ });
+  const sentRow = () => screen.queryByRole('button', { name: /^Dinner starts at seven/ });
+
+  function drawsLoading(): void {
+    expect(screen.getAllByText('Loading messages…')).toHaveLength(1);
+    expect(document.querySelectorAll('.mg-list .mg-loading .mg-bones')).toHaveLength(6);
+    expect(document.querySelectorAll('.mg-pane.is-loading > .mg-bone-bubble')).toHaveLength(4);
+    expect(document.querySelector('.mg-in')).toBeNull();
+    expect(screen.queryByText('No conversations yet')).toBeNull();
+    expect(screen.queryByText('The messages did not load.')).toBeNull();
+    expect(guestRow()).toBeNull();
+    expect(sentRow()).toBeNull();
+  }
+
+  function drawsFailed(): void {
+    expect(screen.getByRole('alert').textContent).toContain('The messages did not load.');
+    expect(screen.queryByText('No conversations yet')).toBeNull();
+    expect(screen.queryByText('Loading messages…')).toBeNull();
+    expect(guestRow()).toBeNull();
+    expect(sentRow()).toBeNull();
+  }
+
+  async function answered(sent: { line: string }[], line: string): Promise<void> {
+    await waitFor(() => expect(sent.some((one) => one.line === line)).toBe(true));
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+  }
+
+  it.each(
+    BOTH.flatMap((one) => [
+      { ...one, who: 'an owner', permissions: OWNER_PERMISSIONS },
+      { ...one, who: 'a member who may only read', permissions: READ_ONLY },
+    ]),
+  )(
+    'draws no part of the list for $who until $slow answers',
+    async ({ slow, other, permissions }) => {
+      const late = held(FULL[slow]!);
+      signedInTo = membership({ id: 'org_1', name: 'Ìrè Events', permissions });
+      const sent = onMessages({ ...FULL, [slow]: late.answer }, { permissions });
+
+      await answered(sent, other);
+      drawsLoading();
+
+      await late.arrive();
+      const needsYou = await screen.findByRole('region', { name: /^Needs you/ });
+      expect(within(needsYou).getByRole('button', { name: /Marta Silva/ })).toBeTruthy();
+      expect(sentRow()).toBeTruthy();
+      expect(screen.queryByText('Loading messages…')).toBeNull();
+    },
+  );
+
+  it('never reads No conversations yet before a waiting guest arrives', async () => {
+    const late = held(FULL[CONVERSATIONS]!);
+    const sent = onMessages({ [CONVERSATIONS]: late.answer });
+
+    await answered(sent, MESSAGES);
+    drawsLoading();
+
+    await late.arrive();
+    await waitFor(() => expect(guestRow()).toBeTruthy());
+    expect(screen.queryByText('No conversations yet')).toBeNull();
+  });
+
+  it.each(BOTH.flatMap(({ slow }) => FAILURES.map((failure) => ({ ...failure, line: slow }))))(
+    'fails the whole list when $line ends in $how, and Try again asks for both',
+    async ({ line, fail }) => {
+      const answers = { ...FULL, [line]: fail };
+      const sent = onMessages(answers);
+      const reads = (one: string) => sent.filter((request) => request.line === one).length;
+      const tryAgain = () => fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      await screen.findByText('The messages did not load.');
+      await answered(sent, MESSAGES);
+      await answered(sent, CONVERSATIONS);
+      drawsFailed();
+
+      const before = { messages: reads(MESSAGES), conversations: reads(CONVERSATIONS) };
+      const failing = held(fail);
+      answers[line] = failing.answer;
+      tryAgain();
+      await waitFor(() => {
+        expect(reads(MESSAGES)).toBe(before.messages + 1);
+        expect(reads(CONVERSATIONS)).toBe(before.conversations + 1);
+      });
+      await act(() => new Promise((done) => setTimeout(done, 20)));
+      drawsLoading();
+
+      await failing.arrive();
+      await screen.findByText('The messages did not load.');
+      drawsFailed();
+
+      const late = held(FULL[line]!);
+      answers[line] = late.answer;
+      tryAgain();
+      await waitFor(() => expect(reads(line)).toBe(before.messages + 2));
+      await act(() => new Promise((done) => setTimeout(done, 20)));
+      drawsLoading();
+
+      await late.arrive();
+      await waitFor(() => expect(guestRow()).toBeTruthy());
+      expect(sentRow()).toBeTruthy();
+    },
+  );
+
+  it.each(BOTH)(
+    'keeps every drawn row when a refresh of $slow is slow, then fails',
+    async ({ slow }) => {
+      const answers = { ...FULL };
+      const sent = onMessages(answers);
+      const reads = () => sent.filter(({ line }) => line === slow).length;
+      await waitFor(() => expect(guestRow()).toBeTruthy());
+      const drawn = [guestRow(), sentRow()];
+      const before = reads();
+
+      const failing = held(() => problem('server_error', 500));
+      answers[slow] = failing.answer;
+      act(() => hubMessage(realtimeTopic('EventReplies', 'ev_1'))?.({ type: 'reply' }));
+      await waitFor(() => expect(reads()).toBeGreaterThan(before));
+      expect([guestRow(), sentRow()]).toEqual(drawn);
+      expect(screen.queryByText('Loading messages…')).toBeNull();
+
+      await failing.arrive();
+      await act(() => new Promise((done) => setTimeout(done, 20)));
+      expect([guestRow(), sentRow()]).toEqual(drawn);
+      expect(screen.queryByText('The messages did not load.')).toBeNull();
+    },
+  );
 });
 
 describe('Messages while the event loads (sc-130910)', () => {

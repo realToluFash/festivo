@@ -50,7 +50,7 @@ final class TokenController
         $body = self::parse($request);
         $delivery = $body['refreshTokenIn'] ?? RefreshTokenDelivery::Body;
 
-        $plain = $this->presented($request, $body, $delivery) ?? throw $this->refuse();
+        $plain = $this->presented($request, $body, $delivery) ?? throw new ApiException(ErrorCode::Unauthenticated, 'access.sign_in');
         $token = $this->find($plain);
         $successor = isset($body['renewal']) ? $this->tokenIssuer->successorFor($plain, $body['renewal']) : null;
 

@@ -1,5 +1,14 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Platform,
+  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -10,12 +19,16 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextField } from '../../components/Field.tsx';
+import { useWindowOrigin } from '../../components/Screen.tsx';
+import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
+import { useKeysUp } from '../../components/keyboardWatch.ts';
+import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell, useBellInPane } from '../events/EventFrame.tsx';
-import { BarWords, Words } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, BarWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { CoverThumb } from './CoverArt.tsx';
-import { Helper, type KitGlyph, KitMark, LOOK, PillButton } from './CoverEditorKit.tsx';
+import { FieldBox, Helper, type KitGlyph, KitMark, LOOK, PillButton } from './CoverEditorKit.tsx';
 import { NewEventCover, type PartActions } from './CoverPart.tsx';
 import { type Flow, type SavedCover, coverRowLine } from './coverEditorRules.ts';
 import { W } from './coverEditorWords.ts';
@@ -25,17 +38,30 @@ const EVENT_NAME = 'Adaeze & Tunde’s wedding';
 const ROW_INSET = 38;
 const END_SETTLES_MS = 400;
 const WIDE_TOP = 8;
-const OPENS_AT_COVER_MS = 1200;
+const AT_COVER_MS = 1200;
 
 function Heading({ glyph, title, aside }: { glyph: KitGlyph; title: string; aside?: string }) {
+  const stacked = useStacked();
+
   return (
     <View style={styles.heading}>
-      <View style={styles.tile}>
-        <KitMark name={glyph} size={16} ink={tokens.colorInkOnDark} weight={2.2} />
+      <View style={[styles.headingLine, stacked && styles.headingTop]}>
+        <AtFirstLine on={stacked} words={17} line={1.25} mark={28}>
+          <View style={styles.tile}>
+            <KitMark name={glyph} size={16} ink={tokens.colorInkOnDark} weight={2.2} />
+          </View>
+        </AtFirstLine>
+        <Words
+          size={17}
+          line={1.25}
+          weight="bold"
+          accessibilityRole="header"
+          accessible
+          style={styles.headingWords}
+        >
+          {titleWithInkRoom(title, Platform.OS)}
+        </Words>
       </View>
-      <Words size={17} line={1.25} weight="bold" accessibilityRole="header" accessible>
-        {title}
-      </Words>
       {aside != null && (
         <Words size={13} line={1.3} ink={tokens.colorInkSecondary} style={styles.aside} accessible>
           {aside}
@@ -328,16 +354,18 @@ function Typed({
 
   return (
     <View style={styles.field}>
-      <Label required={required}>{label}</Label>
-      <TextField
-        value={value}
-        onChangeText={setValue}
-        multiline={rows > 1}
-        maxLength={most}
-        accessibilityLabel={label}
-        style={[styles.box, rows > 1 && { height: rows * 22 + 26, textAlignVertical: 'top' }]}
-        testID={testID}
-      />
+      <FieldBox>
+        <Label required={required}>{label}</Label>
+        <TextField
+          value={value}
+          onChangeText={setValue}
+          multiline={rows > 1}
+          maxLength={most}
+          accessibilityLabel={label}
+          style={[styles.box, rows > 1 && { minHeight: rows * 22 + 26, textAlignVertical: 'top' }]}
+          testID={testID}
+        />
+      </FieldBox>
       {most != null && (
         <Words
           size={13}
@@ -368,14 +396,20 @@ function Picked({
   onPress: () => void;
   label: string;
 }) {
+  const stacked = useStacked();
+
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.box, styles.picked, across == null ? styles.shrink : { width: across }]}
+      style={[
+        styles.box,
+        styles.picked,
+        !stacked && (across == null ? styles.shrink : { width: across }),
+      ]}
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${value}`}
     >
-      <Words size={17} line={1.3} numberOfLines={1} style={styles.shrink}>
+      <Words size={17} line={1.3} numberOfLines={stacked ? undefined : 1} style={styles.shrink}>
         {value}
       </Words>
       <KitMark name={glyph} size={18} ink={tokens.colorInkSecondary} weight={2} />
@@ -394,10 +428,12 @@ function Moment({
   time: string;
   onPress: () => void;
 }) {
+  const stacked = useStacked();
+
   return (
     <View style={styles.field}>
       <Label required>{label}</Label>
-      <View style={styles.moment}>
+      <View style={[styles.moment, stacked && styles.momentStacked]}>
         <Picked value={day} glyph="calendar" onPress={onPress} label={`${label}, day`} />
         <Picked value={time} glyph="clock" across={96} onPress={onPress} label={`${label}, time`} />
       </View>
@@ -414,14 +450,16 @@ function Host({ name, onElse, testID }: { name: string; onElse: () => void; test
         <KitMark name="grip" size={18} ink={tokens.colorInkSecondary} weight={2} />
       </View>
       <View style={styles.shrink}>
-        <Label required>Host’s name</Label>
-        <TextField
-          value={value}
-          onChangeText={setValue}
-          accessibilityLabel="Host’s name"
-          style={[styles.box, styles.hostBox]}
-          testID={testID}
-        />
+        <FieldBox>
+          <Label required>Host’s name</Label>
+          <TextField
+            value={value}
+            onChangeText={setValue}
+            accessibilityLabel="Host’s name"
+            style={styles.box}
+            testID={testID}
+          />
+        </FieldBox>
       </View>
       <Pressable
         onPress={onElse}
@@ -454,17 +492,35 @@ export function NewEventForm({
 }) {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const windowOrigin = useWindowOrigin();
+  const origin = useRef(windowOrigin);
+  const keysUp = useKeysUp();
+  const page = useRef<ViewInstance>(null);
+  const [pageTop, setPageTop] = useState(0);
+  const { resized, scrolled, touched, dragged, glided } = useFocusedFieldInSight(
+    scroll,
+    offset,
+    origin,
+  );
   const went = useRef(false);
   const [seen, setSeen] = useState(0);
   const [card, setCard] = useState<{ y: number; tall: number } | null>(null);
+  const { pending } = flow;
 
+  useLayoutEffect(() => {
+    origin.current = windowOrigin;
+  }, [windowOrigin]);
+
+  // The form opens at its Cover photo card, and comes back to it with each new crop: the card grows with the crop, so its place is read until it has settled.
   useEffect(() => {
+    went.current = false;
     const later = setTimeout(() => {
       went.current = true;
-    }, OPENS_AT_COVER_MS);
+    }, AT_COVER_MS);
 
     return () => clearTimeout(later);
-  }, []);
+  }, [pending]);
 
   useEffect(() => {
     if (went.current || seen === 0 || card == null) return;
@@ -473,7 +529,7 @@ export function NewEventForm({
       y: wide ? Math.max(0, Math.min(card.y - 8, whole)) : card.y - 8,
       animated: false,
     });
-  }, [seen, card, wide]);
+  }, [seen, card, wide, pending]);
 
   const about = (
     <PageCard>
@@ -529,7 +585,7 @@ export function NewEventForm({
           way you want guests to see them.
         </Helper>
       </View>
-      <Host name="Adaeze Okafor" onElse={onElse} testID="demo.coverEditor.form.host1" />
+      <Host name="Adaeze Obi" onElse={onElse} testID="demo.coverEditor.form.host1" />
       <View style={styles.hair} />
       <Host name="Tunde Bakare" onElse={onElse} testID="demo.coverEditor.form.host2" />
       <View style={styles.hair} />
@@ -575,75 +631,100 @@ export function NewEventForm({
   );
 
   return (
-    <View style={[styles.form, { paddingTop: inset ? insets.top : 0 }]}>
-      <View style={[styles.bar, wide && styles.barWide]}>
-        <View style={styles.barTitle} pointerEvents="none">
-          <BarWords size={17} weight="bold" accessibilityRole="header" accessible>
-            New event
-          </BarWords>
-        </View>
-        <Pressable
-          onPress={onCancel}
-          style={({ pressed }) => [styles.barCancel, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={W.cancel}
-          testID="demo.coverEditor.form.cancel"
-        >
-          <BarWords size={17} ink={tokens.colorAccent}>
-            {W.cancel}
-          </BarWords>
-        </Pressable>
-      </View>
-      <ScrollView
-        ref={scroll}
-        style={styles.grow}
-        onLayout={(event) => setSeen(event.nativeEvent.layout.height)}
-        contentContainerStyle={wide ? styles.formWide : styles.formPhone}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        testID="demo.coverEditor.form"
+    <View
+      ref={page}
+      style={styles.form}
+      onLayout={() => page.current?.measureInWindow((_x, y) => setPageTop(y - windowOrigin))}
+    >
+      <KeyboardAvoidingView
+        style={[styles.grow, { paddingTop: inset ? insets.top : 0 }]}
+        behavior="padding"
+        keyboardVerticalOffset={pageTop}
       >
-        {wide ? (
-          <View style={styles.columns}>
-            <View style={styles.column}>
+        <View style={[styles.bar, wide && styles.barWide]}>
+          <View style={styles.barTitle} pointerEvents="none">
+            <BarWords size={17} weight="bold" accessibilityRole="header" accessible>
+              New event
+            </BarWords>
+          </View>
+          <Pressable
+            onPress={onCancel}
+            style={({ pressed }) => [styles.barCancel, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={W.cancel}
+            testID="demo.coverEditor.form.cancel"
+          >
+            <BarWords size={17} ink={tokens.colorAccent}>
+              {W.cancel}
+            </BarWords>
+          </Pressable>
+        </View>
+        <ScrollView
+          ref={scroll}
+          style={styles.grow}
+          onLayout={(event) => {
+            if (!keysUp) setSeen(event.nativeEvent.layout.height);
+            resized();
+          }}
+          scrollEventThrottle={16}
+          onScroll={(event) => {
+            offset.current = event.nativeEvent.contentOffset.y;
+            scrolled();
+          }}
+          onTouchStart={() => touched(true)}
+          onTouchEnd={() => touched(false)}
+          onTouchCancel={() => touched(false)}
+          onScrollBeginDrag={() => dragged(true)}
+          onScrollEndDrag={() => dragged(false)}
+          onMomentumScrollBegin={() => glided(true)}
+          onMomentumScrollEnd={() => glided(false)}
+          contentContainerStyle={wide ? styles.formWide : styles.formPhone}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          testID="demo.coverEditor.form"
+        >
+          {wide ? (
+            <View style={styles.columns}>
+              <View style={styles.column}>
+                {about}
+                {when}
+                {venue}
+              </View>
+              <View style={styles.column}>
+                {hosts}
+                {cover}
+                {zone}
+              </View>
+            </View>
+          ) : (
+            <>
               {about}
               {when}
               {venue}
-            </View>
-            <View style={styles.column}>
               {hosts}
               {cover}
               {zone}
-            </View>
+            </>
+          )}
+        </ScrollView>
+        <View
+          style={[
+            styles.foot,
+            wide && styles.footWide,
+            { paddingBottom: (keysUp ? 8 : Math.max(insets.bottom, 12)) + 4 },
+          ]}
+        >
+          <View style={wide && styles.create}>
+            <PillButton
+              label="Create event"
+              kind="primary"
+              wide
+              onPress={onElse}
+              testID="demo.coverEditor.form.create"
+            />
           </View>
-        ) : (
-          <>
-            {about}
-            {when}
-            {venue}
-            {hosts}
-            {cover}
-            {zone}
-          </>
-        )}
-      </ScrollView>
-      <View
-        style={[
-          styles.foot,
-          wide && styles.footWide,
-          { paddingBottom: Math.max(insets.bottom, 12) + 4 },
-        ]}
-      >
-        <View style={wide && styles.create}>
-          <PillButton
-            label="Create event"
-            kind="primary"
-            wide
-            onPress={onElse}
-            testID="demo.coverEditor.form.create"
-          />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -658,7 +739,9 @@ const styles = StyleSheet.create({
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24, marginTop: 4 },
   column: { flex: 1, minWidth: 0, gap: 16 },
   backPill: {
-    height: 44,
+    minHeight: 44,
+    flexShrink: 1,
+    paddingVertical: 8,
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
@@ -679,10 +762,20 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: LOOK.raised,
   },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 6 },
+  heading: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 12,
+    paddingBottom: 6,
+  },
+  headingLine: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headingTop: { alignItems: 'flex-start' },
+  headingWords: { flexShrink: 1, minWidth: 0 },
   tile: {
     width: 28,
     height: 28,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 8,
@@ -734,19 +827,21 @@ const styles = StyleSheet.create({
   label: {
     minHeight: 22,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    columnGap: 8,
   },
   required: {
-    height: 20,
+    minHeight: 20,
     justifyContent: 'center',
     paddingHorizontal: 8,
     borderRadius: 10,
     backgroundColor: LOOK.hair,
   },
   box: {
-    height: 48,
-    paddingVertical: 0,
+    minHeight: 48,
+    paddingVertical: 8,
     paddingHorizontal: 12,
     borderWidth: 1,
     borderColor: tokens.colorFieldBorder,
@@ -757,9 +852,9 @@ const styles = StyleSheet.create({
   picked: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   counter: { textAlign: 'right' },
   moment: { flexDirection: 'row', gap: 8 },
+  momentStacked: { flexDirection: 'column' },
   host: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingTop: 8, paddingBottom: 10 },
   hostGrip: { height: 48, justifyContent: 'center' },
-  hostBox: { marginTop: 6 },
   hostRemove: { width: 32, height: 48, alignItems: 'center', justifyContent: 'center' },
   hair: { height: 1, backgroundColor: LOOK.hair },
   addHost: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },

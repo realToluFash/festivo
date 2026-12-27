@@ -78,7 +78,7 @@ export const W = {
   twoFactorWrong: 'That code did not work. Enter the code your app shows now.',
   memberLine: 'Members open an event from its People page. Ask its lead or an admin to add you.',
   openEvents: 'Open Events',
-  endsLine: 'Access ends when the event concludes.',
+  endsLine: 'Your access ends when the event does.',
   openEvent: 'Open the event',
   signOut: 'Sign out',
   signedOut: 'Signed out.',

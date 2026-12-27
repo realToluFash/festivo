@@ -105,6 +105,8 @@ class ScreenReaderFocusModule : Module() {
 
     Constant("hasTabCycleView") { true }
     Constant("hasSheetTurnFocusView") { true }
+    Constant("hasHeaderExitView") { true }
+    Constant("hasUnofferedFocusView") { true }
 
     View(TabCycleView::class) {
       Prop("cycle") { view: TabCycleView, ids: List<String>? ->
@@ -114,6 +116,10 @@ class ScreenReaderFocusModule : Module() {
         view.dockedPanelFocus = dockedPanelFocus.takeIf { enabled }
       }
     }
+
+    View(HeaderExitView::class) {}
+
+    View(UnofferedFocusView::class) {}
 
     View(SheetTurnFocusView::class) {
       Prop("headingId") { view: SheetTurnFocusView, id: String -> view.headingId = id }

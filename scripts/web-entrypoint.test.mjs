@@ -93,12 +93,16 @@ describe('Paddle review preview', () => {
     },
   );
 
-  it.each(['/i/token', '/unsubscribe/guest', '/your-messages', '/b/token'])(
-    'keeps %s out of indexes whatever the switch says',
-    (uri) => {
-      expect(robotsFor(uri)).toBe('"noindex, nofollow"');
-    },
-  );
+  it.each([
+    '/i/token',
+    '/unsubscribe/guest',
+    '/your-messages',
+    '/b/token',
+    '/c/token',
+    '/crew/token',
+  ])('keeps %s out of indexes whatever the switch says', (uri) => {
+    expect(robotsFor(uri)).toBe('"noindex, nofollow"');
+  });
 
   it('lets crawlers fetch every page, so they can read the directive', () => {
     const lines = readFileSync('apps/web/public/robots.txt', 'utf8').trim().split('\n');
@@ -200,6 +204,45 @@ describe('the web access log', () => {
 
     expect(loggedUri(invitation)).toBe('/i/-');
     expect(loggedReferer(origin + invitation)).toBe('-');
+  });
+
+  it.each(['c', 'crew'])('masks the token of a /%s/ link in both logged fields', (page) => {
+    const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
+    const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
+
+    for (const suffix of ['', query]) {
+      expect(loggedUri(`/${page}/sample-token${suffix}`)).toBe(`/${page}/-`);
+      expect(loggedReferer(`${origin}/${page}/sample-token${suffix}`)).toBe('-');
+    }
+  });
+
+  it.each([
+    '/C/sample-token',
+    '/%63/sample-token',
+    '/%43rew/sample-token',
+    '/cr%65w%2Fsample-token',
+  ])('masks the referrer when a schedule link is written as %s', (path) => {
+    const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
+
+    expect(loggedReferer(origin + path)).toBe('-');
+  });
+
+  it('logs a path that only starts like a schedule link whole', () => {
+    const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
+
+    expect(loggedUri('/crews/list')).toBe('/crews/list');
+    expect(loggedUri('/config.json')).toBe('/config.json');
+  });
+
+  it('keeps the schedule links private however nginx decodes the path', () => {
+    const start = conf.indexOf('location ~* ^/(?<soirely_schedule_page>c|crew)/ {');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const location = conf.slice(start, conf.indexOf('\n    }', start));
+
+    expect(location).toContain('set $soirely_logged_uri /$soirely_schedule_page/-;');
+    expect(location).toContain('set $soirely_referrer_policy no-referrer;');
+    expect(location).toContain('set $soirely_robots "noindex, nofollow";');
+    expect(location).toContain('try_files /index.html =404;');
   });
 });
 

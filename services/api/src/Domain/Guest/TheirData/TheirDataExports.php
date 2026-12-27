@@ -173,7 +173,7 @@ final readonly class TheirDataExports
             throw new ApiException(ErrorCode::ExportUsed, 'their_data.export_used');
         }
 
-        $chunks = $this->preparedFiles->chunks($export, 'their_data.export_used');
+        $file = $this->preparedFiles->fetched($export, 'their_data.export_used');
 
         if (!$this->guestDataExportRepository->claimDownload($export, $this->clock->now())) {
             throw new ApiException(ErrorCode::ExportUsed, 'their_data.export_used');
@@ -184,7 +184,7 @@ final readonly class TheirDataExports
         ]);
         $this->entityManager->flush();
 
-        return new DownloadedArchive(Str\format('Their data %s.zip', $export->getAskedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d')), $chunks);
+        return new DownloadedArchive(Str\format('Their data %s.zip', $export->getAskedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d')), $file);
     }
 
     /**

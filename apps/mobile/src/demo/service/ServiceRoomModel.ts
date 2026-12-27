@@ -1,3 +1,5 @@
+import type { FireChoice } from './ServiceFireModel.ts';
+
 export const NOW = '20:24';
 export const AS_OF = '20:22';
 export const EVENT = 'Adaeze & Tunde’s wedding';
@@ -130,6 +132,8 @@ export interface RoomTable {
   covers: number;
   has: Partial<Record<Exclude<Word, 'behind'>, boolean>>;
   earlier?: string | undefined;
+  /** When a table fired after the room's course began; the others fired as it began. */
+  firedAt?: string | undefined;
   wait: number | null;
   waitUnheld?: number | null | undefined;
   seats: Seat[];
@@ -751,6 +755,7 @@ function dinnerRoom(): RoomTable[] {
     .filter((t) => !NOT_AT_DINNER.includes(t.n))
     .map((t) => ({
       ...t,
+      earlier: undefined,
       wait: t.wait == null ? null : Math.min(t.wait, 11),
       seats: t.seats.map((s) => ({
         ...s,
@@ -761,18 +766,6 @@ function dinnerRoom(): RoomTable[] {
         .filter((r) => r.closed != null || t.n === 3)
         .map((r) => (r.closed == null ? { ...r, opened: '21:15' } : r)),
     }));
-}
-
-/** What the app's Fire offers for a course already fired, for the wedding's dinner alone: its tables still to fire, and that the fired ones stay. Every other room keeps the note that names sc-4009's demo. */
-export function firedAnswer(r: Room): string | null {
-  if (r.name !== 'weddingDinner') return null;
-  const left = r.tables.filter((t) => t.has.notFired === true).length;
-  const offer =
-    left === 0
-      ? 'Every table already fired'
-      : `Now · ${left} ${left === 1 ? 'table' : 'tables'} still to fire`;
-
-  return `${offer}. Tables already fired for ${r.sitting.course.toLowerCase()} stay as they are.`;
 }
 
 const WAITING_FOR_CHOICE = [3, 9, 12, 14];
@@ -801,6 +794,9 @@ export interface Room {
   sitting: Sitting;
   /** How it’s going is drawn on its own sample, so a room that is not that sample does not offer it. */
   going: boolean;
+  /** The Fire sheet's choice while it is open, and what the last fire answered. */
+  fire: FireChoice | null;
+  fired: string[];
 }
 
 function withTable(tables: RoomTable[], n: number, f: (t: RoomTable) => RoomTable): RoomTable[] {
@@ -835,6 +831,8 @@ export function roomSeed(name: RoomStateName): Room {
     say: '',
     sitting: SITTING,
     going: true,
+    fire: null,
+    fired: [],
   };
   const t9 = { ...base, open: 9 };
   switch (name) {

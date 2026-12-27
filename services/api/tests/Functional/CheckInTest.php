@@ -197,7 +197,7 @@ final class CheckInTest extends ApiTestCase
         $read = $this->as($this->owner, 'GET', $this->checkIn());
 
         $row = Type\shape(['guests' => Type\vec(Type\dict(Type\string(), Type\mixed()))], true)->coerce($read)['guests'][0];
-        self::assertSame(['id', 'fullName', 'reply', 'repliedAt', 'code', 'walkIn', 'arrival', 'seat', 'companions'], Vec\keys($row));
+        self::assertSame(['id', 'fullName', 'erased', 'reply', 'repliedAt', 'code', 'walkIn', 'arrival', 'seat', 'companions'], Vec\keys($row));
         self::assertStringNotContainsString('adaeze@example.com', Json\encode($read));
         self::assertStringNotContainsString('Family', Json\encode($read));
     }
@@ -498,6 +498,63 @@ final class CheckInTest extends ApiTestCase
         $read = $this->arrive($stamped, '2030-11-14T18:30:00.000Z');
 
         self::assertSame('2030-11-14T19:30:00+01:00', Type\shape(['at' => Type\string()], true)->coerce($this->row($read, $stamped)['arrival'])['at']);
+    }
+
+    #[Test]
+    public function anErasedGuestStaysOnTheListAsErasedGuestWithTheirArrivalAndRefusesAnother(): void
+    {
+        $guest = $this->add(self::ADAEZE, ['Obi Okonkwo']);
+        $this->reply($this->token($guest), 'coming');
+        $kept = $this->add('Bisi Adewale');
+        $companion = $this->companionIds($guest)[0];
+        self::mockTime(new DateTimeImmutable(self::OPEN));
+        $this->arrive($guest);
+        $before = $this->arrive($companion);
+
+        $this->erase($guest);
+
+        $after = $this->as($this->owner, 'GET', $this->checkIn());
+        self::assertSame(200, $this->statusCode(), Json\encode($after));
+        $was = $this->row($before, $guest);
+        $wasCompanions = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($was['companions']);
+        self::assertSame(['at' => '2030-11-14T19:42:00+01:00', 'by' => 'Funmi Adeyemi'], $was['arrival']);
+        $gone = ['fullName' => 'Erased guest', 'erased' => true];
+        self::assertSame([...$was, ...$gone, 'code' => null, 'companions' => [[...$wasCompanions[0], ...$gone]]], $this->row($after, $guest));
+        self::assertSame($this->row($before, $kept), $this->row($after, $kept));
+        self::assertSame(['Bisi Adewale', false], [$this->row($after, $kept)['fullName'], $this->row($after, $kept)['erased']]);
+        self::assertSame($before['count'], $after['count']);
+        self::assertStringNotContainsString('Okonkwo', Json\encode($after));
+
+        $this->as($this->owner, 'DELETE', $this->checkIn() . '/arrivals/' . $guest);
+        self::assertSame([409, 'guest_erased'], [$this->statusCode(), $this->code()]);
+    }
+
+    #[Test]
+    public function aGuestMarkedErasedWhoseNameHasNotGoneYetIsNamedNeitherOnTheListNorByAWalkInOfThatName(): void
+    {
+        $guest = $this->add(self::ADAEZE);
+        self::em()->getConnection()->executeStatement('UPDATE guests SET erased_at = NOW(), link_token = NULL, check_in_code = NULL WHERE id = :id', ['id' => $guest]);
+        self::em()->clear();
+        self::mockTime(new DateTimeImmutable(self::OPEN));
+
+        self::assertStringNotContainsString('Adaeze', Json\encode($this->as($this->owner, 'GET', $this->checkIn())));
+
+        $added = $this->walkIn(self::ADAEZE);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($added));
+        self::assertNull($this->row($added, $guest)['arrival']);
+        $walkIn = Type\shape(['id' => Type\string()])->coerce($added['walkIn'] ?? null)['id'];
+        self::assertNotSame($guest, $walkIn);
+        self::assertSame([self::ADAEZE, true], [$this->row($added, $walkIn)['fullName'], $this->row($added, $walkIn)['walkIn']]);
+    }
+
+    private function erase(string $guest): void
+    {
+        $path = '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/their-data';
+        $covered = Type\shape(['records' => Type\vec(Type\shape(['id' => Type\string()], true))], true)->coerce($this->as($this->owner, 'GET', $path . '?guest=' . $guest));
+        $this->as($this->owner, 'POST', $path . '/erasures', ['guest' => $guest, 'records' => Vec\map($covered['records'], static fn (array $record): string => $record['id'])]);
+        self::assertSame(202, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
     }
 
     /** @return array<string, mixed> */

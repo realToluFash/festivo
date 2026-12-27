@@ -16,6 +16,7 @@ import {
   eventDayOf,
   neverReached,
   placeAmongTies,
+  shownPhase,
   wallOfZoned,
   visibleLength,
 } from '@soirely/domain';
@@ -41,6 +42,7 @@ import { Toast } from '../../../components/Toast.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { focusWhenFree } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
+import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { landOnControl, landOnNotice, useFocusOnceShown } from '../../../stepFocus.ts';
 import { FieldWrong } from './GuestFields.tsx';
@@ -79,7 +81,7 @@ import { shareSchedule, shareScheduleBridge } from './assistantShared.ts';
 import { NightSwitch } from './NightSwitch.tsx';
 import { RefusedPanel } from './SaveRefused.tsx';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
-import { CueLinks } from './CueLinks.tsx';
+import { ScheduleLinks } from './ScheduleLinks.tsx';
 import { useHubTopics } from './useHubTopics.ts';
 import { MovedHere } from './MovedHere.tsx';
 import { MoveDialog, MoveSteps } from './RunMove.tsx';
@@ -320,7 +322,11 @@ function ScheduleView({
   const [unrestored, setUnrestored] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [screens, setScreens] = useState(false);
-  const [cues, setCues] = useState(false);
+  const [links, setLinks] = useState<'shut' | 'open' | 'ended'>('shut');
+  const phase = shownPhase(event, useLoadedAt(event), useServerNow(Date.parse(event.endsAt)));
+  /** Finished or called off, every shared link has stopped, so managing them goes too (sc-212706). */
+  const offersLinks = acts && items.length > 0 && phase !== 'finished';
+  if (links === 'open' && !offersLinks) setLinks('ended');
   const [courses, setCourses] = useState<readonly MenuCourse[] | null>(null);
   const [courseOpen, setCourseOpen] = useState(false);
   const [moveTo, setMoveTo] = useState<string | null>(null);
@@ -360,6 +366,10 @@ function ScheduleView({
     document.getElementById(focusAfter.current)?.focus();
     focusAfter.current = null;
   });
+
+  useEffect(() => {
+    if (links === 'ended') document.getElementById(TITLE)?.focus();
+  }, [links]);
 
   useEffect(() => {
     if (arrival == null) return undefined;
@@ -708,15 +718,15 @@ function ScheduleView({
               {t('showOnScreen.open')}
             </button>
           )}
-          {acts && !ownersErased && items.some((one) => (one.ownerName ?? '').trim() !== '') && (
+          {offersLinks && (
             <button
-              id="ro-cues"
+              id="ro-links"
               type="button"
               className="gs-pill is-secondary ro-run"
-              onClick={() => setCues(true)}
+              onClick={() => setLinks('open')}
             >
               <Glyph name="link" size={17} weight={2.2} />
-              {t('cueLinks.open')}
+              {t('scheduleLinks.open')}
             </button>
           )}
           {acts && (
@@ -1012,12 +1022,12 @@ function ScheduleView({
           }}
         />
       )}
-      {cues && (
-        <CueLinks
+      {links === 'open' && (
+        <ScheduleLinks
           eventId={event.id}
           onClose={() => {
-            setCues(false);
-            focusAfter.current = 'ro-cues';
+            setLinks('shut');
+            focusAfter.current = 'ro-links';
           }}
         />
       )}

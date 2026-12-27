@@ -1,20 +1,23 @@
 import { type Href, router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SETTLED_MS } from '../../components/intoView.ts';
+import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
-import { FocusedBodyScroll, FocusedScreen } from '../../components/Summary.tsx';
+import { FocusedScreen } from '../../components/Summary.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
+import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { EventFrame } from '../events/EventFrame.tsx';
 import { shownEvent } from '../events/EventsModel.ts';
 import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { EventsShell } from '../events/Route.tsx';
-import { Words } from '../overviewStages/StageMarks.tsx';
+import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { AboutPage, NewEventForm } from './CoverBehind.tsx';
 import { LOOK, PillButton } from './CoverEditorKit.tsx';
@@ -39,7 +42,9 @@ import {
   editorDiscarded,
   editorKept,
   framed,
+  guestWarning,
   guestsMayOpen,
+  notSaved,
   opened,
   partCancelled,
   partChanged,
@@ -55,6 +60,7 @@ import {
   uploadAnswered,
 } from './coverEditorRules.ts';
 import { W } from './coverEditorWords.ts';
+import { PartScroll, partSight } from './PartScroll.tsx';
 
 const NOW = '2026-10-24T09:41:00Z';
 const TO_EVENT = '/demo/overview-stages?state=planning';
@@ -94,6 +100,9 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
       ? { flow: { ...first, closed: 'saved' }, toast: true }
       : { flow: first, toast: false };
   });
+  const [asLinked] = useState(flow);
+  const [sight] = useState(partSight);
+  const brought = useRef(notSaved(asLinked) ? guestWarning(asLinked) : null);
   const [leaving, setLeaving] = useState(false);
   const [more, setMore] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -157,9 +166,18 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   }, [saving]);
 
   const actions: PartActions = {
-    onUpload: () => change((now) => picked(now, hands, true)),
-    onAdjust: () => change(adjusting),
-    onRemove: () => change(removed),
+    onUpload: () => {
+      putKeysAway();
+      change((now) => picked(now, hands, true));
+    },
+    onAdjust: () => {
+      putKeysAway();
+      change(adjusting);
+    },
+    onRemove: () => {
+      putKeysAway();
+      change(removed);
+    },
     onDescribe: (typed) => change((now) => describedAs(now, typed)),
     onGuests: (on) => change((now) => guestsMayOpen(now, on)),
   };
@@ -225,7 +243,10 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
         verb={{
           label: partVerb(flow) === 'use' ? W.use : W.save,
           on: changed && flow.saving == null,
-          onPress: () => change(save),
+          onPress: () => {
+            putKeysAway();
+            change(save);
+          },
           busy: flow.saving != null,
           busyLabel: W.saving,
           testID: 'demo.coverEditor.part.save',
@@ -273,48 +294,25 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
         {hidesBody ? (
           <View />
         ) : (
-          <PartScroll phone={device === 'phone'} atEnd={atEnd}>
-            <CoverPartBody flow={flow} actions={actions} />
+          <PartScroll
+            phone={device === 'phone'}
+            atEnd={atEnd && flow === asLinked}
+            warning={guestWarning(flow)}
+            broughtRef={brought}
+            failed={notSaved(flow)}
+            noticed={flow.noticed}
+            sight={sight}
+          >
+            <CoverPartBody
+              flow={flow}
+              actions={actions}
+              sight={sight}
+              answer={flow.noticed === asLinked.noticed ? undefined : flow.noticed}
+            />
           </PartScroll>
         )}
       </FocusedScreen>
     </>
-  );
-}
-
-/** The part's own scroller on the boards' page colour. With `atEnd` it opens at its end, as boards 13, 22 and 27 are drawn. */
-function PartScroll({
-  phone,
-  atEnd,
-  children,
-}: {
-  phone: boolean;
-  atEnd: boolean;
-  children: React.ReactNode;
-}) {
-  const insets = useSafeAreaInsets();
-  const [box, setBox] = useState(0);
-  const [content, setContent] = useState(0);
-  const foot = phone ? insets.bottom : 0;
-  const end = atEnd && box > 0 && content > box ? content - box : 0;
-
-  return (
-    <View
-      style={[styles.partPage, phone ? styles.fill : styles.sheetFill, { marginBottom: -foot }]}
-      onLayout={(event) => setBox(event.nativeEvent.layout.height)}
-    >
-      <FocusedBodyScroll
-        style={styles.partScroll}
-        contentContainerStyle={[styles.partBody, { paddingBottom: 24 + foot }]}
-        contentOffset={{ x: 0, y: end }}
-        onContentSizeChange={(_, height) => setContent(height)}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        testID="demo.coverEditor.part.scroll"
-      >
-        {children}
-      </FocusedBodyScroll>
-    </View>
   );
 }
 
@@ -342,6 +340,7 @@ function EventPage({
   onElse: () => void;
 }) {
   const shell = useShell();
+  const insets = useSafeAreaInsets();
   const now = useMemo(() => new Date(NOW), []);
   const event = useMemo(() => {
     const wedding = sampleEvent('evt-wed-4');
@@ -365,29 +364,45 @@ function EventPage({
   };
 
   return (
-    <EventFrame
-      event={event}
-      now={now}
-      area="overview"
-      onArea={onArea}
-      more={more}
-      onMore={onMore}
-      fill
-      toast={toast ? { words: W.saved, onClose: onToastClose } : null}
-      phoneBack={{ label: 'Back to event', onPress: toEvent, plain: true }}
-    >
-      <View style={styles.page}>
-        <AboutPage
-          saved={flow.saved}
+    <View style={styles.fill}>
+      <EventFrame
+        event={event}
+        now={now}
+        area="overview"
+        onArea={onArea}
+        more={more}
+        onMore={onMore}
+        fill
+        phoneBack={{ label: 'Back to event', onPress: toEvent, plain: true }}
+      >
+        <View style={styles.page}>
+          <AboutPage
+            saved={flow.saved}
+            wide={device !== 'phone'}
+            atEnd={atEnd}
+            coverRow={coverRow}
+            onCover={onCover}
+            onBack={toEvent}
+            onElse={onElse}
+          />
+        </View>
+      </EventFrame>
+      {toast && (
+        <StageToast
+          words={W.saved}
+          good
+          onUndo={null}
+          onClose={onToastClose}
+          onHeight={() => undefined}
+          bottom={
+            device === 'phone'
+              ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceLg
+              : Math.max(insets.bottom, tokens.space3xl)
+          }
           wide={device !== 'phone'}
-          atEnd={atEnd}
-          coverRow={coverRow}
-          onCover={onCover}
-          onBack={toEvent}
-          onElse={onElse}
         />
-      </View>
-    </EventFrame>
+      )}
+    </View>
   );
 }
 
@@ -422,7 +437,7 @@ function FormHost({
     </View>
   );
 
-  if (device !== 'side')
+  if (device === 'phone')
     return (
       <View style={styles.fill}>
         {form}
@@ -431,7 +446,14 @@ function FormHost({
     );
 
   return (
-    <Landscape column={null} at="Today" search={false} events={[]} overlay={over}>
+    <Landscape
+      column={null}
+      at="Today"
+      search={false}
+      events={[]}
+      overlay={over}
+      uprightTop={device === 'upright' ? <></> : undefined}
+    >
       {form}
     </Landscape>
   );
@@ -440,6 +462,7 @@ function FormHost({
 /** Cancel after a move or a zoom, in the app's words: the way back first, then Discard. */
 function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
   const heading = useRef<TextHandle>(null);
+  const stacked = useStacked();
 
   useEffect(() => {
     const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
@@ -454,7 +477,12 @@ function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () =
       onAccessibilityEscape={onKeep}
       testID="demo.coverEditor.ask"
     >
-      <View style={styles.ask} accessibilityRole="alert">
+      <ScrollView
+        style={[styles.ask, stacked && styles.askWide]}
+        contentContainerStyle={styles.askBody}
+        alwaysBounceVertical={false}
+        accessibilityRole="alert"
+      >
         <Words
           ref={heading}
           size={20}
@@ -488,18 +516,14 @@ function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () =
           onPress={onDiscard}
           testID="demo.coverEditor.ask.discard"
         />
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  sheetFill: { flexShrink: 1, minHeight: 0 },
   page: { flex: 1, backgroundColor: LOOK.page },
-  partPage: { backgroundColor: LOOK.page },
-  partScroll: { flexGrow: 1, flexShrink: 1 },
-  partBody: { gap: 16, paddingTop: 8, paddingHorizontal: 20 },
   dimmed: { backgroundColor: tokens.scrimDialog },
   askScrim: {
     alignItems: 'center',
@@ -510,13 +534,14 @@ const styles = StyleSheet.create({
   ask: {
     width: 313,
     maxWidth: '100%',
-    gap: 8,
-    paddingTop: 20,
-    paddingHorizontal: 20,
-    paddingBottom: 16,
+    maxHeight: '100%',
+    flexGrow: 0,
+    flexShrink: 1,
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
     boxShadow: LOOK.layer,
   },
+  askWide: { width: '100%', maxWidth: 480 },
+  askBody: { gap: 8, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 16 },
   askLine: { paddingBottom: 8 },
 });

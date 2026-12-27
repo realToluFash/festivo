@@ -226,7 +226,9 @@ export function SeatingArrangePanel({
       row:
         section.id === arrange.backToSection ? (
           <View ref={edited}>
-            <Revealed line={edited}>{row}</Revealed>
+            <Revealed line={edited} words={section.name}>
+              {row}
+            </Revealed>
           </View>
         ) : (
           row

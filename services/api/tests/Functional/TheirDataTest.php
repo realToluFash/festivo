@@ -36,9 +36,12 @@ use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Enum\TableShape;
 use App\Locale\NameNormaliser;
+use App\Storage\ObjectStore;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\S3ClientFailingOnCue;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
+use AsyncAws\Core\Configuration;
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -81,10 +84,21 @@ final class TheirDataTest extends ApiTestCase
 
     private string $party;
 
+    private S3ClientFailingOnCue $s3;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->client->disableReboot();
+        $env = static fn (string $name): string => Type\string()->coerce($_SERVER[$name]);
+        $this->s3 = new S3ClientFailingOnCue(Configuration::create([
+            'endpoint' => $env('STORAGE_ENDPOINT'),
+            'region' => $env('STORAGE_REGION'),
+            'accessKeyId' => $env('STORAGE_KEY'),
+            'accessKeySecret' => $env('STORAGE_SECRET'),
+            'pathStyleEndpoint' => 'true',
+        ]));
+        self::getContainer()->set(ObjectStore::class, new ObjectStore($this->s3, $env('STORAGE_BUCKET_PRIVATE'), $env('STORAGE_BUCKET_PUBLIC'), $env('STORAGE_PUBLIC_ENDPOINT')));
         self::mockTime(new DateTimeImmutable('2026-11-05T14:20:07+00:00'));
         $this->owner = $this->account('owner@ire.events');
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
@@ -340,6 +354,20 @@ final class TheirDataTest extends ApiTestCase
         self::service(Connection::class)->executeStatement("UPDATE memberships SET role_id = (SELECT id FROM roles WHERE organisation_id = :org AND seeded_as = 'member') WHERE user_id = :user", ['org' => $this->organisation->getId()->toRfc4122(), 'user' => $admin->getId()->toRfc4122()]);
         $this->download($admin, $askedByAdmin);
         self::assertNotSame(200, $this->statusCode());
+    }
+
+    #[Test]
+    public function aStoreThatFailsIsAnErrorAndLeavesTheLinkUsable(): void
+    {
+        $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, null);
+        $id = Type\string()->coerce($this->exportOf($this->ask($adaeze))['id']);
+
+        $this->s3->unreachable = true;
+        $this->download($this->owner, $id);
+        self::assertSame(503, $this->statusCode());
+
+        $this->s3->unreachable = false;
+        self::assertNotSame([], $this->download($this->owner, $id));
     }
 
     #[Test]

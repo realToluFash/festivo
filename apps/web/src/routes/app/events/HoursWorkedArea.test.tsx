@@ -392,11 +392,22 @@ describe('Hours worked once the event’s staffing is erased (sc-206777)', () =>
     fireEvent.change(screen.getByLabelText('Clocked out, Time'), { target: { value: '01:00' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save times' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain(
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(
       'Not saved. This event’s staff details were erased, so its times can’t be corrected.',
     );
+    expect(document.activeElement).toBe(alert);
     expect(screen.queryByRole('button', { name: 'Save times' })).toBeNull();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1) as HTMLElement);
-    expect(await screen.findByText('Staff details were erased')).toBeDefined();
+
+    const close = screen.getAllByRole('button', { name: 'Close' }).at(-1) as HTMLElement;
+    const stops = [...document.querySelectorAll<HTMLElement>('a[href], button, input, select')];
+    const next = stops.find(
+      (one) => alert.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(next).toBe(close);
+
+    fireEvent.click(close);
+    const heading = await screen.findByRole('heading', { name: 'Staff details were erased' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 });

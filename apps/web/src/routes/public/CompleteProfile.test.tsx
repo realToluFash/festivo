@@ -404,6 +404,8 @@ describe('a few details', () => {
       expect(await screen.findByText(NO_TEXT)).toBeDefined();
       const field = screen.getByLabelText(/Mobile number/);
       expect(document.activeElement).toBe(field);
+      expect(field.closest('.field')?.classList).toContain('field-wrong');
+      expect(screen.getByLabelText('Code').closest('.field-wrong')).toBeNull();
       expect(field).toHaveProperty('value', '202 555 0148');
       expect(screen.getByLabelText('Full name')).toHaveProperty('value', 'Folake A.');
       expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toMatch(
@@ -413,6 +415,7 @@ describe('a few details', () => {
 
       fireEvent.change(field, { target: { value: '416 555 0134' } });
       expect(screen.queryByText(NO_TEXT)).toBeNull();
+      expect(field.closest('.field-wrong')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Carry on without it' })).toBeNull();
       expect(document.getElementById('phone-help')).not.toBeNull();
     });

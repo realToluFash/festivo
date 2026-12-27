@@ -149,6 +149,13 @@ class CueText
         $this->correction = $this->laterBySeconds >= $dueAtSeconds ? CueCorrection::Due : null;
     }
 
+    /** The text has yet to go and now gives the start as it stands, so nothing before this needs correcting. */
+    public function startMoved(): void
+    {
+        $this->laterBySeconds = 0;
+        $this->correction = null;
+    }
+
     public function getLaterBySeconds(): int
     {
         return $this->laterBySeconds;

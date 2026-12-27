@@ -1,46 +1,14 @@
-import i18next from 'i18next';
+import { type CrewItem, type CrewItemState, type CrewPage } from '@soirely/api-client';
 
-import {
-  AT_SPEECHES,
-  type CueLang,
-  type CueWorld,
-  LOCALES,
-  doneAt,
-  runningAt,
-} from './cueLinks.ts';
-import { LIVE_MARKS, type Mark, liveStarts, roundedToFive, timeText } from './guestProgramme.ts';
+import { AT_SPEECHES, type CueLang, type CueWorld, doneAt, runningAt } from './cueLinks.ts';
+import { LIVE_MARKS, type Mark, liveStarts, roundedToFive } from './guestProgramme.ts';
 import { type Item, dayOf, sampleItems } from './schedule.ts';
 import type { DemoLink } from './settings.ts';
 
-export type CrewState = 'ahead' | 'now' | 'done' | 'skipped';
-
-/** One item as the crew link's token endpoint answers it: never the owner's name, the note, a guest or lateness. */
-export interface CrewRow {
-  id: string;
-  title: string;
-  place: string | null;
-  role: string | null;
-  lasts: number | null;
-  /** Before the event the planned start; during it the cue page's expected start, rounded down to 5 minutes. */
-  startsAt: string;
-  state: CrewState;
-}
-
-export interface CrewDay {
-  day: string;
-  rows: readonly CrewRow[];
-}
-
 export type CrewAnswer =
-  | { kind: 'gone' }
-  | {
-      kind: 'order';
-      days: readonly CrewDay[];
-      /** The event day the page opens at; none before the event, on a single day or when today has no items. */
-      opensAt: string | null;
-    };
+  { kind: 'gone' } | Pick<Extract<CrewPage, { kind: 'order' }>, 'kind' | 'days' | 'opensAt'>;
 
-function stateOf(world: CueWorld, id: string): CrewState {
+function stateOf(world: CueWorld, id: string): CrewItemState {
   if (world.skipped.includes(id)) return 'skipped';
   if (doneAt(world.marks[id], world.at)) return 'done';
 
@@ -65,21 +33,21 @@ export function crewPage(world: CueWorld): CrewAnswer {
   const sorted = [...world.items].sort(
     (a, b) => startOf(a).localeCompare(startOf(b)) || a.starts.localeCompare(b.starts),
   );
-  const days = new Map<string, CrewRow[]>();
+  const days = new Map<string, CrewItem[]>();
 
   for (const one of sorted) {
     const day = dayOf(one.starts);
-    const row: CrewRow = {
+    const item: CrewItem = {
       id: one.id,
       title: one.title,
       place: written(one.place),
       role: written(one.role),
-      lasts: one.lasts,
+      lengthMinutes: one.lasts,
       startsAt: starts == null ? one.starts : roundedToFive(startOf(one)),
       state: stateOf(world, one.id),
     };
 
-    days.set(day, [...(days.get(day) ?? []), row]);
+    days.set(day, [...(days.get(day) ?? []), item]);
   }
 
   const today = dayOf(world.at);
@@ -87,155 +55,10 @@ export function crewPage(world: CueWorld): CrewAnswer {
   return {
     kind: 'order',
     days: [...days]
-      .map(([day, rows]) => ({ day, rows }))
+      .map(([day, items]) => ({ day, items }))
       .sort((a, b) => a.day.localeCompare(b.day)),
     opensAt: world.started && days.size > 1 && days.has(today) ? today : null,
   };
-}
-
-export function crewDayName(day: string, lang: CueLang): string {
-  const name = new Intl.DateTimeFormat(LOCALES[lang], {
-    timeZone: 'UTC',
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  }).format(new Date(`${day}T12:00:00Z`));
-
-  return name.charAt(0).toUpperCase() + name.slice(1);
-}
-
-export function crewTime(row: CrewRow, day: string, lang: CueLang): string {
-  return timeText({ startsAt: row.startsAt, day }, LOCALES[lang]);
-}
-
-export function underTitle(row: CrewRow): string {
-  return [row.place, row.role].filter((part) => part != null).join(' · ');
-}
-
-interface Words {
-  open: string;
-  crew: string;
-  warning: string;
-  copy: string;
-  preview: string;
-  replace: string;
-  copied: string;
-  copyRefused: string;
-  replaceTitle: string;
-  replaceBody: string;
-  replacedSaid: string;
-  notReplaced: string;
-  loading: string;
-  notLoaded: string;
-  previewLine: string;
-  title: string;
-  empty: string;
-}
-
-/** [l10n]'s copy from sc-212774. */
-export const CREW_WORDS: Record<CueLang, Words> = {
-  en: {
-    open: 'Schedule links',
-    crew: 'Crew link',
-    warning:
-      'Anyone with this link can see the full schedule, including items hidden from guests. Titles, places and roles appear as entered and may contain people’s names.',
-    copy: 'Copy crew link',
-    preview: 'Preview',
-    replace: 'Replace link',
-    copied: 'Crew link copied.',
-    copyRefused: 'Could not copy here. The crew link is selected. Press Ctrl+C or Command+C.',
-    replaceTitle: 'Replace the crew link?',
-    replaceBody: 'The old crew link will stop working. Copy and share the new link with the crew.',
-    replacedSaid: 'Crew link replaced.',
-    notReplaced: 'Could not replace the crew link. The old link still works. Try again.',
-    loading: 'Loading the schedule links…',
-    notLoaded: 'The schedule links did not load.',
-    previewLine: 'This is what the crew sees, in your language.',
-    title: 'Event schedule',
-    empty: 'Nothing is on the schedule yet.',
-  },
-  es: {
-    open: 'Enlaces del programa',
-    crew: 'Enlace para el equipo',
-    warning:
-      'Cualquier persona que tenga este enlace puede ver el programa completo, incluidos los elementos ocultos para los invitados. Los títulos, los espacios y las funciones se muestran tal como se han escrito y pueden incluir nombres de personas.',
-    copy: 'Copiar enlace',
-    preview: 'Vista previa',
-    replace: 'Sustituir enlace',
-    copied: 'Se ha copiado el enlace para el equipo.',
-    copyRefused:
-      'No se ha podido copiar el enlace para el equipo. Está seleccionado. Pulse Ctrl+C o Comando+C.',
-    replaceTitle: '¿Sustituir el enlace para el equipo?',
-    replaceBody:
-      'El enlace anterior dejará de funcionar. Copie el nuevo enlace y compártalo con el equipo.',
-    replacedSaid: 'Se ha sustituido el enlace para el equipo.',
-    notReplaced:
-      'No se ha podido sustituir el enlace para el equipo. El enlace anterior sigue funcionando. Vuelva a intentarlo.',
-    loading: 'Cargando los enlaces del programa…',
-    notLoaded: 'No se han podido cargar los enlaces del programa.',
-    previewLine: 'Así verá el equipo el programa. Esta vista se muestra en su idioma.',
-    title: 'Programa del evento',
-    empty: 'Aún no hay elementos en el programa.',
-  },
-  fr: {
-    open: 'Liens du programme',
-    crew: 'Lien pour l’équipe',
-    warning:
-      'Toute personne qui dispose de ce lien peut consulter le programme complet, y compris les éléments masqués aux invités. Les titres, les espaces et les rôles s’affichent tels qu’ils ont été saisis et peuvent contenir des noms de personnes.',
-    copy: 'Copier le lien',
-    preview: 'Aperçu',
-    replace: 'Remplacer le lien',
-    copied: 'Le lien pour l’équipe a été copié.',
-    copyRefused:
-      'Impossible de copier le lien pour l’équipe. Le lien est sélectionné. Appuyez sur Ctrl+C ou Commande+C.',
-    replaceTitle: 'Remplacer le lien pour l’équipe\u00a0?',
-    replaceBody:
-      'L’ancien lien cessera de fonctionner. Copiez le nouveau lien et partagez-le avec l’équipe.',
-    replacedSaid: 'Le lien pour l’équipe a été remplacé.',
-    notReplaced:
-      'Impossible de remplacer le lien pour l’équipe. L’ancien lien fonctionne toujours. Réessayez.',
-    loading: 'Chargement des liens du programme…',
-    notLoaded: 'Impossible de charger les liens du programme.',
-    previewLine: 'Voici ce que verra l’équipe. L’aperçu s’affiche dans votre langue.',
-    title: 'Programme de l’événement',
-    empty: 'Le programme ne contient encore aucun élément.',
-  },
-  pt: {
-    open: 'Ligações do programa',
-    crew: 'Ligação para a equipa',
-    warning:
-      'Qualquer pessoa com esta ligação pode consultar o programa completo, incluindo os itens ocultos para os convidados. Os títulos, os espaços e as funções aparecem tal como foram escritos e podem incluir nomes de pessoas.',
-    copy: 'Copiar ligação',
-    preview: 'Pré-visualização',
-    replace: 'Substituir ligação',
-    copied: 'Ligação para a equipa copiada.',
-    copyRefused:
-      'Não foi possível copiar a ligação para a equipa. A ligação está selecionada. Prima Ctrl+C ou Comando+C.',
-    replaceTitle: 'Substituir a ligação para a equipa?',
-    replaceBody:
-      'A ligação anterior deixará de funcionar. Copie a nova ligação e partilhe-a com a equipa.',
-    replacedSaid: 'Ligação para a equipa substituída.',
-    notReplaced:
-      'Não foi possível substituir a ligação para a equipa. A ligação anterior continua a funcionar. Tente novamente.',
-    loading: 'A carregar as ligações do programa…',
-    notLoaded: 'Não foi possível carregar as ligações do programa.',
-    previewLine: 'É este o programa que a equipa vê. A pré-visualização está no seu idioma.',
-    title: 'Programa do evento',
-    empty: 'Ainda não há itens no programa.',
-  },
-};
-
-/** Words the product already ships, read from its locale files so the two cannot drift. */
-export function stateWord(state: Exclude<CrewState, 'ahead'>, lang: CueLang): string {
-  const t = i18next.getFixedT(lang);
-
-  if (state === 'now') return t('runView.now');
-
-  return state === 'done' ? t('runView.done') : t('night.rowSkipped');
-}
-
-export function lastsWord(minutes: number, lang: CueLang): string {
-  return i18next.getFixedT(lang)('schedule.minutes', { count: minutes });
 }
 
 export function crewLinkOf(round = 0): string {
