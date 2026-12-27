@@ -51,13 +51,11 @@ final readonly class SpendChecker
             return $spent;
         }
 
-        if ($this->isFirstAlertOf($today)) {
-            $this->logger->critical(self::FAR_ABOVE_NORMAL, [
-                'day' => $today->format('Y-m-d'),
-                'total_usd' => Math\round($spent, 2),
-                'seven_day_mean_usd' => null === $mean ? null : Math\round($mean, 2),
-            ]);
-        }
+        $this->logger->critical(self::FAR_ABOVE_NORMAL, [
+            'day' => $today->format('Y-m-d'),
+            'total_usd' => Math\round($spent, 2),
+            'seven_day_mean_usd' => null === $mean ? null : Math\round($mean, 2),
+        ]);
 
         return $spent;
     }
@@ -96,15 +94,5 @@ final readonly class SpendChecker
         }
 
         return $spent;
-    }
-
-    /** Stored before the line is written, so two runs at once cannot both write it. */
-    private function isFirstAlertOf(DateTimeImmutable $day): bool
-    {
-        return 1 === $this->connection->executeStatement(
-            'INSERT INTO assistant_spend_alerts (day) VALUES (:day) ON CONFLICT DO NOTHING',
-            ['day' => $day],
-            ['day' => Types::DATE_IMMUTABLE],
-        );
     }
 }
