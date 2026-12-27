@@ -39,8 +39,10 @@ import { asideWords, promptFor, story, tied } from './seatingRoomWords.ts';
 const BOARD_HEIGHT = 700;
 const NUMBER_WIDE = 58;
 const LETTER_WIDE = 8;
-const MARK_AND_GAPS = 44;
-const NAME_LETTER_WIDE = 9;
+const MARK_WIDE = 20;
+const GAP = 12;
+const SMALL_GAP = 8;
+const NAME_LETTER_WIDE = 10;
 const ACTS_OPEN_MS = 60;
 
 type Chair = ReturnType<typeof sheetChairs>[number];
@@ -206,6 +208,7 @@ function ChairRow(props: RowProps) {
       ? seatingName(t, guest)
       : t(STATE_WORD[state] ?? 'seating.empty');
   const number = Math.max(NUMBER_WIDE, letters * LETTER_WIDE) * scale;
+  const gap = number > NUMBER_WIDE * scale ? SMALL_GAP : GAP;
   const offer = chairOffer({
     state,
     guestId: guest?.id ?? null,
@@ -227,7 +230,11 @@ function ChairRow(props: RowProps) {
             styles.words,
             stacked
               ? styles.wordsStacked
-              : { minWidth: number + MARK_AND_GAPS + longestOf(words) * NAME_LETTER_WIDE * scale },
+              : {
+                  columnGap: gap,
+                  minWidth:
+                    number + MARK_WIDE + 2 * gap + longestOf(words) * NAME_LETTER_WIDE * scale,
+                },
             pressed && shared.pressed,
           ]}
           accessibilityRole={offer.choosable ? 'button' : undefined}
