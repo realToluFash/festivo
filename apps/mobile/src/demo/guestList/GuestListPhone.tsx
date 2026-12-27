@@ -28,7 +28,7 @@ import {
 } from '../../components/SummaryOverlays.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { Chevron, Words } from '../overviewStages/StageMarks.tsx';
+import { Chevron, Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import {
   AllergyChip,
@@ -90,6 +90,7 @@ import {
 } from './guestListWords.ts';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
+import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const PINNED = 56;
@@ -527,10 +528,12 @@ export function GuestRow({
 function Drawn({
   section,
   count,
+  onLayout,
   children,
 }: {
   section: number;
   count: (section: number, by: number) => void;
+  onLayout: (event: LayoutChangeEvent) => void;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -539,28 +542,70 @@ function Drawn({
     return () => count(section, -1);
   }, [count, section]);
 
-  return children;
+  return <View onLayout={onLayout}>{children}</View>;
 }
 
 type Item =
-  | { kind: 'heading'; key: string; section: number }
-  | { kind: 'row'; key: string; section: number; row: Found; first: boolean; last: boolean };
+  | (Shaped & { kind: 'heading'; section: number })
+  | (Shaped & { kind: 'row'; section: number; row: Found; first: boolean; last: boolean });
 
-function itemsOf(view: Shown, sections: readonly Section[] | null): Item[] {
+const LIST_TOP = tokens.spaceSm;
+const TALL = { heading: 52, plain: 57, chips: 65.5, fold: 33, opened: 58, alone: 80 };
+
+function shapeOf(row: Found, says: boolean, open: boolean, caps: Capabilities): Shape {
+  const { guest } = row;
+  const { length } = guest.companions;
+  if (!row.own)
+    return {
+      shape: `alone ${row.companions.length} ${standingOf(guest)}`,
+      guess: row.companions.length * TALL.alone,
+    };
+  const chips = says || (caps.readsNeeds && guest.allergies.length > 0) || guest.group != null;
+  const fold = caps.folds && guest.companions.length > 0 && hasFilledFold(guest, caps.readsNeeds);
+
+  return {
+    shape: `${chips ? 'chips' : 'plain'}${fold ? ' fold' : ''}${open ? ` open ${length} ${standingOf(guest)}` : ''}`,
+    guess:
+      (chips ? TALL.chips : TALL.plain) +
+      (fold ? TALL.fold : 0) +
+      (open ? length * TALL.opened : 0),
+  };
+}
+
+function itemsOf(
+  view: Shown,
+  sections: readonly Section[] | null,
+  shape: (row: Found) => Shape,
+  scale: number,
+): Item[] {
   const groups = sections ?? [{ state: null, rows: view.rows }];
 
   return groups.flatMap((group, section) => [
     ...(group.state == null
       ? []
-      : [{ kind: 'heading' as const, key: `heading.${group.state}`, section }]),
-    ...group.rows.map((row, at) => ({
-      kind: 'row' as const,
-      key: row.guest.id,
-      section,
-      row,
-      first: at === 0,
-      last: at === group.rows.length - 1,
-    })),
+      : [
+          {
+            kind: 'heading' as const,
+            key: `heading.${group.state}`,
+            shape: 'heading',
+            guess: guessedAt(TALL.heading, scale),
+            section,
+          },
+        ]),
+    ...group.rows.map((row, at) => {
+      const { shape: name, guess } = shape(row);
+
+      return {
+        kind: 'row' as const,
+        key: row.guest.id,
+        shape: name,
+        guess: guessedAt(guess, scale),
+        section,
+        row,
+        first: at === 0,
+        last: at === group.rows.length - 1,
+      };
+    }),
   ]);
 }
 
@@ -670,8 +715,26 @@ export function PhoneList({
   const [head, setHead] = useState(0);
   const [past, setPast] = useState(false);
   const [asked, setAsked] = useState(0);
-  const items = useMemo(() => itemsOf(view, sections), [view, sections]);
   const says = beside || rowSaysReply(view);
+  const scale = useTextScale();
+  const inHandGuest = inHand?.guest ?? null;
+  const items = useMemo(
+    () =>
+      itemsOf(
+        view,
+        sections,
+        (row) =>
+          shapeOf(
+            row,
+            says,
+            foldOpen(row, view.choice, pressed, inHandGuest === row.guest.id),
+            caps,
+          ),
+        scale,
+      ),
+    [view, sections, says, pressed, inHandGuest, caps, scale],
+  );
+  const [heights] = useState(() => rowHeightsOf(LIST_TOP));
   const frame = useRef<ViewInstance>(null);
   const target = useRef<ViewInstance | null>(null);
   const offset = useRef(0);
@@ -781,7 +844,10 @@ export function PhoneList({
   const top = (
     <View
       style={styles.head}
-      onLayout={({ nativeEvent }: LayoutChangeEvent) => setHead(nativeEvent.layout.height)}
+      onLayout={({ nativeEvent }: LayoutChangeEvent) => {
+        setHead(nativeEvent.layout.height);
+        if (!beside) heights.headed(nativeEvent.layout.height);
+      }}
     >
       <GuestsTitle
         phone={!beside}
@@ -864,8 +930,16 @@ export function PhoneList({
           ref={list}
           data={items}
           keyExtractor={(item) => item.key}
+          getItemLayout={(_, index) => heights.layout(items, index)}
           renderItem={({ item }) => (
-            <Drawn section={item.section} count={drawn.count}>
+            <Drawn
+              key={scale}
+              section={item.section}
+              count={drawn.count}
+              onLayout={({ nativeEvent: { layout } }) =>
+                heights.measured(item, layout.height, layout.width, scale)
+              }
+            >
               {item.kind === 'heading' ? (
                 <View
                   ref={(node) => {
@@ -928,10 +1002,6 @@ export function PhoneList({
           initialScrollIndex={
             opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined
           }
-          onScrollToIndexFailed={({ index, averageItemLength }) => {
-            scrolls.asked();
-            list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
-          }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
@@ -962,7 +1032,7 @@ export function PhoneList({
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: tokens.opacityPressed },
-  content: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
+  content: { paddingTop: LIST_TOP, paddingHorizontal: tokens.spaceXxl },
   head: { paddingBottom: tokens.spaceXxs },
   headBeside: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
   draft: { marginTop: tokens.spaceLg },
