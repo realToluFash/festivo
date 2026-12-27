@@ -6,6 +6,7 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 
 import { TextField } from '../../components/Field.tsx';
@@ -29,9 +30,13 @@ import { PRESETS, readRoom } from './seatingRoomRules.ts';
 import { Sheet } from './SeatingRoomSheet.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import type { Start } from './seatingRoomStates.ts';
-import { type Sizes, presetSize, story } from './seatingRoomWords.ts';
+import { type Sizes, presetSize, story, tied } from './seatingRoomWords.ts';
 
 const BOARD_HEIGHT = 600;
+const MENU_WIDE = 320;
+const LETTER_WIDE = 8;
+const FORM_SIDES = 76;
+const FIELD_SIDES = 26;
 /** For the line under feet and inches, or the presets open over the fields they fill. */
 const FEET_TALLER = 36;
 /** Side by side, the two labels and their marks still have room at this size of text. */
@@ -81,7 +86,10 @@ export function StartSheet({
     width: checked.width ? problemOf('width', read.width) : null,
     length: checked.length ? problemOf('length', read.length) : null,
   };
-  const beside = useTextScale() <= BESIDE_UP_TO;
+  const scale = useTextScale();
+  const { width: across } = useWindowDimensions();
+  const longest = sizes.written(ROOM_MAXIMUM_CM).length * LETTER_WIDE * scale;
+  const beside = scale <= BESIDE_UP_TO && longest <= (across - FORM_SIDES) / 2 - FIELD_SIDES;
   const fields: Record<Side, RefObject<TextInputInstance | null>> = {
     width: useRef<TextInputInstance>(null),
     length: useRef<TextInputInstance>(null),
@@ -164,7 +172,10 @@ export function StartSheet({
                 </Labelled>
                 {problem != null && (
                   <View style={styles.problem}>
-                    <ErrorLine words={problem} testID={`demo.seatingRoom.start.${side}.error`} />
+                    <ErrorLine
+                      words={tied(problem)}
+                      testID={`demo.seatingRoom.start.${side}.error`}
+                    />
                   </View>
                 )}
               </View>
@@ -281,6 +292,7 @@ function Presets({
   const first = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
   const mark = useMarkSize(18);
+  const { width } = useWindowDimensions();
   const open = useCallback(() => anchorUnder(opener, setAt), []);
 
   useAnchorFollowsTurn(opener, at != null, setAt);
@@ -317,7 +329,7 @@ function Presets({
         opener={opener as RefObject<ScreenReaderTarget | null>}
         first={first as RefObject<ScreenReaderTarget | null>}
         onClose={() => setAt(null)}
-        width={320}
+        width={Math.min(MENU_WIDE, width - 2 * tokens.spaceLg)}
         align="start"
         below={8}
         testID="demo.seatingRoom.presets"

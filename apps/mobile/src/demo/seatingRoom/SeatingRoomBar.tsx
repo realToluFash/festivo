@@ -9,6 +9,7 @@ import { PillWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { type Bar, type BarPress, PRESS_WORDS } from './seatingRoomBar.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
+import { tied } from './seatingRoomWords.ts';
 
 /** What takes room from the list keeps to twice its size, or on a small phone it would leave no table in sight. */
 export const TWICE = 2;
@@ -41,7 +42,7 @@ function Body({ bar, busy, onPress, onTall }: BodyProps) {
       style={[
         styles.bar,
         under && styles.barUnder,
-        under && presses.length === 0 && styles.barAlone,
+        presses.length === 0 && (under ? styles.barAloneUnder : styles.barAlone),
       ]}
       onLayout={({ nativeEvent }) => onTall(nativeEvent.layout.height)}
       testID="demo.seatingRoom.bar"
@@ -55,11 +56,11 @@ function Body({ bar, busy, onPress, onTall }: BodyProps) {
           accessibilityRole={presses.includes('retry') ? 'alert' : undefined}
           maxFontSizeMultiplier={TWICE}
         >
-          {words}
+          {tied(words)}
         </Words>
         {detail != null && (
           <Words size={14} ink={DETAIL_INK} accessible maxFontSizeMultiplier={TWICE}>
-            {detail}
+            {tied(detail)}
           </Words>
         )}
       </View>
@@ -188,7 +189,8 @@ const styles = StyleSheet.create({
     boxShadow: BOARD.shadowCard,
   },
   barUnder: { flexDirection: 'column', alignItems: 'stretch', gap: 0, paddingTop: 12 },
-  barAlone: { paddingRight: 16, paddingBottom: 12 },
+  barAlone: { paddingRight: 16 },
+  barAloneUnder: { paddingRight: 16, paddingBottom: 12 },
   words: { flex: 1, minWidth: 0, gap: 4, paddingVertical: 8 },
   wordsUnder: { flex: 0, paddingVertical: 0, paddingRight: 10 },
   presses: { flexShrink: 0, flexDirection: 'row' },

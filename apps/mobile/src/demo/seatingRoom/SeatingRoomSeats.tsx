@@ -21,7 +21,16 @@ import {
 import type { BodyHandle } from '../writeToGuests/WriteLayer.tsx';
 import { useResultRoom } from './SeatingRoomBar.tsx';
 import type { Act, Floor, Sheet as SheetOf } from './seatingRoomFlow.ts';
-import { INK2, InfoLine, MARKED, Pill, Rule, SectionDot, shared } from './SeatingRoomParts.tsx';
+import {
+  INK2,
+  InfoLine,
+  MARKED,
+  Pill,
+  Rule,
+  SectionDot,
+  longestOf,
+  shared,
+} from './SeatingRoomParts.tsx';
 import { sectionInk } from './SeatingRoomPlaces.tsx';
 import { Sheet } from './SeatingRoomSheet.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
@@ -29,6 +38,9 @@ import { asideWords, promptFor, story, tied } from './seatingRoomWords.ts';
 
 const BOARD_HEIGHT = 700;
 const NUMBER_WIDE = 58;
+const LETTER_WIDE = 8;
+const MARK_AND_GAPS = 44;
+const NAME_LETTER_WIDE = 9;
 const ACTS_OPEN_MS = 60;
 
 type Chair = ReturnType<typeof sheetChairs>[number];
@@ -189,6 +201,8 @@ function ChairRow(props: RowProps) {
     state === 'taken' && guest != null
       ? seatingName(t, guest)
       : t(STATE_WORD[state] ?? 'seating.empty');
+  const numbered = t('seating.seatN', { n: seat });
+  const number = Math.max(NUMBER_WIDE, numbered.length * LETTER_WIDE) * scale;
   const offer = chairOffer({
     state,
     guestId: guest?.id ?? null,
@@ -208,7 +222,9 @@ function ChairRow(props: RowProps) {
           accessible
           style={({ pressed }) => [
             styles.words,
-            stacked && styles.wordsStacked,
+            stacked
+              ? styles.wordsStacked
+              : { minWidth: number + MARK_AND_GAPS + longestOf(words) * NAME_LETTER_WIDE * scale },
             pressed && shared.pressed,
           ]}
           accessibilityRole={offer.choosable ? 'button' : undefined}
@@ -216,9 +232,9 @@ function ChairRow(props: RowProps) {
           accessibilityState={offer.choosable ? { expanded: chosen, disabled: !opens } : {}}
           testID={`demo.seatingRoom.chair.${seat}`}
         >
-          <View style={[styles.number, !stacked && { minWidth: NUMBER_WIDE * scale }]}>
+          <View style={[styles.number, !stacked && { minWidth: number }]}>
             <PillWords size={15} weight="semibold" figures>
-              {t('seating.seatN', { n: seat })}
+              {numbered}
             </PillWords>
             {stacked && <ChairMark state={state} side={mark} />}
           </View>
@@ -317,15 +333,23 @@ const styles = StyleSheet.create({
   row: {
     minHeight: 48,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 12,
+    justifyContent: 'flex-end',
+    columnGap: 12,
+    rowGap: 4,
     paddingVertical: 6,
     paddingHorizontal: 16,
   },
-  rowStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 8, paddingVertical: 12 },
+  rowStacked: {
+    flexDirection: 'column',
+    flexWrap: 'nowrap',
+    alignItems: 'stretch',
+    rowGap: 8,
+    paddingVertical: 12,
+  },
   words: {
     flex: 1,
-    minWidth: 0,
     minHeight: 36,
     flexDirection: 'row',
     alignItems: 'center',

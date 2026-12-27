@@ -10,7 +10,7 @@ import { TWICE } from './SeatingRoomBar.tsx';
 import type { Short } from './seatingRoomFlow.ts';
 import { INK2, WideAction } from './SeatingRoomParts.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { chairPlace, placeCalled, story } from './seatingRoomWords.ts';
+import { chairPlace, placeCalled, story, tied } from './seatingRoomWords.ts';
 
 /** A question over everything. A press outside leaves it be: only its two buttons answer. */
 function Ask({
@@ -55,7 +55,7 @@ function Ask({
             {title}
           </Words>
           <Words size={15} line={1.45} ink={INK2} maxFontSizeMultiplier={TWICE} accessible>
-            {line}
+            {tied(line)}
           </Words>
           <View style={styles.actions}>
             <WideAction

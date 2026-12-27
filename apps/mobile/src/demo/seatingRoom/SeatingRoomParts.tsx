@@ -6,6 +6,7 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 
 import { TextField } from '../../components/Field.tsx';
@@ -385,6 +386,35 @@ export function SearchField({
   );
 }
 
+const LETTER_WIDE = 7.2;
+const PAGE_SIDES = 32;
+const SEGMENT_SIDES = [14, 8, 4] as const;
+
+/** In letters, the longest stretch of `words` with nowhere to turn a line. */
+export function longestOf(words: string): number {
+  return Math.max(...words.split(/[ -]/u).map((word) => word.length));
+}
+
+/** Side by side while each one's longest word fits whole, then one under another. */
+function useSegments(items: readonly (readonly [string, string])[]) {
+  const scale = useTextScale();
+  const stacked = useStacked();
+  const { width } = useWindowDimensions();
+  const letters = items.reduce((sum, [, words]) => sum + longestOf(words), 0);
+  const room = width - PAGE_SIDES - 8 - 2 * (items.length - 1);
+  const side = SEGMENT_SIDES.find(
+    (one) => letters * LETTER_WIDE * scale + 2 * one * items.length <= room,
+  );
+
+  return {
+    stacked: stacked || side == null,
+    fits: (words: string) => ({
+      minWidth: longestOf(words) * LETTER_WIDE * scale + 2 * (side ?? 0),
+      paddingHorizontal: side ?? SEGMENT_SIDES[0],
+    }),
+  };
+}
+
 export function Segments<Key extends string>({
   items,
   chosen,
@@ -396,7 +426,7 @@ export function Segments<Key extends string>({
   onChoose: (key: Key) => void;
   testID: string;
 }) {
-  const stacked = useStacked();
+  const { stacked, fits } = useSegments(items);
 
   return (
     <View
@@ -411,7 +441,11 @@ export function Segments<Key extends string>({
           <Pressable
             key={key}
             onPress={() => onChoose(key)}
-            style={[styles.segment, stacked && styles.segmentStacked, on && styles.segmentOn]}
+            style={[
+              styles.segment,
+              stacked ? styles.segmentStacked : fits(words),
+              on && styles.segmentOn,
+            ]}
             accessibilityRole="tab"
             accessibilityLabel={words}
             accessibilityState={{ selected: on }}
@@ -545,6 +579,7 @@ const styles = StyleSheet.create({
   dot: { width: 12, height: 12, borderRadius: 4 },
   switchLine: {
     minHeight: 52,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -595,10 +630,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 6,
-    paddingHorizontal: 14,
     borderRadius: 22,
   },
-  segmentStacked: { flexShrink: 0 },
+  segmentStacked: { flexShrink: 0, paddingHorizontal: 14 },
   segmentOn: { backgroundColor: tokens.colorCard, boxShadow: BOARD.shadowChosen },
   heading: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 8 },
   headingTile: { alignItems: 'center', justifyContent: 'center', borderRadius: 8 },

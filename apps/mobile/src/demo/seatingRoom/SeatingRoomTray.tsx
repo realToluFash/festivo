@@ -15,6 +15,7 @@ import {
   Words,
   useMarkSize,
   useStacked,
+  useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import {
@@ -134,7 +135,7 @@ export function TrayHead({
           {t('seating.moreUnsure', { count: tray.undecided })}
         </Words>
       )}
-      <View style={[styles.search, stacked && styles.searchStacked]}>
+      <View style={styles.search}>
         <SearchField value={search} onChange={onSearch} />
       </View>
       {!finding && tray.groups.length > 0 && (
@@ -370,6 +371,8 @@ function Needs({ cues }: { cues: readonly AccessCue[] }) {
   );
 }
 
+const FOUND_LEAST = 152;
+
 export const FoundRow = memo(function FoundRow({
   plan,
   guest,
@@ -386,6 +389,7 @@ export const FoundRow = memo(function FoundRow({
 }) {
   const { t } = useSpeech();
   const stacked = useStacked();
+  const scale = useTextScale();
   const { seat } = guest;
   const name = seatingName(t, guest);
   const place = seat == null ? '' : chairPlace(t, plan, seat);
@@ -395,7 +399,10 @@ export const FoundRow = memo(function FoundRow({
     <Slice>
       <View style={[styles.found, stacked && styles.foundStacked]}>
         <View
-          style={[styles.foundWho, stacked && styles.foundWhoStacked]}
+          style={[
+            styles.foundWho,
+            stacked ? styles.foundWhoStacked : { minWidth: FOUND_LEAST * scale },
+          ]}
           accessible
           accessibilityLabel={seat == null ? name : foundSaid(t, plan, name, seat)}
         >
@@ -464,7 +471,6 @@ const styles = StyleSheet.create({
   headStacked: { paddingVertical: 8 },
   more: { paddingHorizontal: 16, paddingBottom: 10 },
   search: { paddingHorizontal: 16, paddingBottom: 8 },
-  searchStacked: { paddingTop: 8 },
   chips: { gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
   chip: {
     minHeight: 44,
@@ -507,14 +513,17 @@ const styles = StyleSheet.create({
   found: {
     minHeight: 64,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 12,
+    justifyContent: 'flex-end',
+    columnGap: 12,
+    rowGap: 8,
     paddingVertical: 8,
     paddingLeft: 15,
     paddingRight: 11,
   },
-  foundStacked: { flexDirection: 'column', alignItems: 'stretch' },
-  foundWho: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  foundStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' },
+  foundWho: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   foundWhoStacked: { flex: 0 },
   showStacked: { alignSelf: 'stretch', justifyContent: 'center' },
   show: {

@@ -42,11 +42,21 @@ describe('the demo’s own words', () => {
 
   it('hold together where a line may turn', () => {
     expect(
-      ['Amaka Eze + 1', 'Not seated yet · 0', 'Near the stage · Round table · 0 of 10'].map(tied),
+      [
+        'Amaka Eze + 1',
+        'Not seated yet · 0',
+        'Near the stage · Round table · 0 of 10',
+        'La sala debe medir entre 2 m y 500 m.',
+        'between 6 ft 7 in and 1640 ft 5 in.',
+        'Escolha quem vai sentar em Table 3, lugar 10. É o último.',
+      ].map(tied),
     ).toEqual([
       'Amaka Eze +\u00a01',
       'Not seated yet\u00a0·\u00a00',
-      'Near the stage\u00a0· Round table\u00a0· 0 of 10',
+      'Near the stage\u00a0· Round table\u00a0· 0\u00a0of\u00a010',
+      'La sala debe medir entre 2\u00a0m y 500\u00a0m.',
+      'between 6\u00a0ft\u00a07\u00a0in and 1640\u00a0ft 5\u00a0in.',
+      'Escolha quem vai sentar em Table\u00a03, lugar\u00a010. É o último.',
     ]);
   });
 

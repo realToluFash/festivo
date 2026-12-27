@@ -43,7 +43,7 @@ import {
   ResultHeading,
   TrayHead,
 } from './SeatingRoomTray.tsx';
-import { type Sizes, story } from './seatingRoomWords.ts';
+import { type Sizes, story, tied } from './seatingRoomWords.ts';
 import { EDGE_FADE, useListPlaces, useOpensAt } from './useListPlaces.ts';
 
 const TABS: readonly (readonly [ListTab, string])[] = [
@@ -283,7 +283,7 @@ function PlanPage({
             <Segments
               items={TABS.map(([key, word]) => [
                 key,
-                t('seating.listTab', { word: t(word), n: tabRows(list.rows, key).length }),
+                tied(t('seating.listTab', { word: t(word), n: tabRows(list.rows, key).length })),
               ])}
               chosen={tab}
               onChoose={(next) => act({ act: 'tab', tab: next })}

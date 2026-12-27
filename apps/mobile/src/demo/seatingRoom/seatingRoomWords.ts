@@ -222,12 +222,15 @@ export function shortLine(
   });
 }
 
-/** No line starts with a middle dot or ends on a plus, and a count at the end keeps its word. */
+/** No line starts with a middle dot or ends on a plus, and a number keeps its word: “seat 9.”, “9 of 10”, “2 m”. */
 export function tied(words: string): string {
   return words
     .replace(/ · (?=[\d.,\s]+$)/u, '\u00a0·\u00a0')
     .replaceAll(' · ', '\u00a0· ')
-    .replace(/ \+ (?=\d)/gu, ' +\u00a0');
+    .replace(/ \+ (?=\d)/gu, ' +\u00a0')
+    .replace(/(?<!\d)(\d{1,3}) (\p{L}{1,3}) (?=\d{1,3}(?!\d))/gu, '$1\u00a0$2\u00a0')
+    .replace(/(\p{L}) (?=\d{1,3}(?:[.,]|$))/gu, '$1\u00a0')
+    .replace(/(\d) (?=(?:m|ft|in|pi|po|pol)\b)/gu, '$1\u00a0');
 }
 
 export function promptFor(t: Say, party: WaitingParty): string {

@@ -15,10 +15,19 @@ import {
 } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
-import { PillWords, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import {
+  PillWords,
+  Words,
+  useMarkSize,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import { INK2, Pill, Rule, Slice, WideAction, shared } from './SeatingRoomParts.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { asideWords, shortLine, story, tied } from './seatingRoomWords.ts';
+
+/** A table's mark, then its name beside “10 of 10”. A button that leaves less goes under them. */
+const SAID_LEAST = 180;
 
 export function sectionInk(plan: SeatingPlan, row: ListRow): string {
   const colour = plan.sections.find(({ id }) => id === row.item.one.sectionId)?.colour;
@@ -55,6 +64,7 @@ export const PlaceRow = memo(function PlaceRow({
 }: PlaceRowProps) {
   const { t } = useSpeech();
   const stacked = useStacked();
+  const scale = useTextScale();
   const { id, taken, seats, free } = row;
   const name = placeName(t, row);
   const line = `${sectionWords(t, plan, row)} · ${kindWords(t, row)}`;
@@ -84,7 +94,7 @@ export const PlaceRow = memo(function PlaceRow({
       <View style={[styles.place, picked != null && room === 'none' && styles.full]}>
         <View style={styles.line}>
           <View
-            style={styles.said}
+            style={[styles.said, !stacked && { minWidth: SAID_LEAST * scale }]}
             accessible
             accessibilityLabel={[
               placeOccupancySaid(t, name, { taken, seats: chairs }),
@@ -102,7 +112,7 @@ export const PlaceRow = memo(function PlaceRow({
                   {name}
                 </Words>
                 <PillWords size={14} weight="semibold" ink={INK2} figures>
-                  {t('seating.listCount', { taken, seats: chairs })}
+                  {tied(t('seating.listCount', { taken, seats: chairs }))}
                 </PillWords>
               </View>
               <Words size={13} line={1.35} ink={INK2}>
@@ -244,8 +254,15 @@ export function NoTables({ onAdd, ref }: { onAdd: (() => void) | null; ref: Ref<
 const styles = StyleSheet.create({
   place: { minHeight: 72, justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 15 },
   full: { opacity: 0.55 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  said: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  line: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    columnGap: 12,
+    rowGap: 8,
+  },
+  said: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   words: { flex: 1, minWidth: 0, gap: 2 },
   top: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   topStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
