@@ -1071,6 +1071,7 @@ const styles = StyleSheet.create({
   emptyHead: {
     minHeight: 48,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
   },

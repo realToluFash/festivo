@@ -73,7 +73,7 @@ const TOLD_AT: Record<Stage, keyof typeof TOLD> = {
 };
 
 export function GuestListScreen({ state }: { state: StateKey }) {
-  const page = <Page state={state} />;
+  const page = <GuestListPage state={state} />;
 
   return state === 'view' ? (
     <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
@@ -89,12 +89,20 @@ function guestsOf(start: Start): readonly Guest[] {
   return start.allInvited ? SORTED_ALL_INVITED : SORTED;
 }
 
-function Page({ state }: { state: StateKey }) {
+/** What a demo that adds to this list gives it: who is on it, how it opens, and where its ways in go. */
+export interface Within {
+  start: Start;
+  guests: readonly Guest[];
+  ways: Readonly<Record<string, () => void>>;
+}
+
+export function GuestListPage({ state, within }: { state: StateKey; within?: Within }) {
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
-  const [start] = useState(() => startOf(state, layout));
-  const guests = useMemo(() => guestsOf(start), [start]);
+  const [start] = useState(() => within?.start ?? startOf(state, layout));
+  const own = useMemo(() => guestsOf(start), [start]);
+  const guests = within?.guests ?? own;
   const [stage, setStage] = useState(start.stage);
   const [choice, setChoice] = useState(start.choice);
   const [typed, setTyped] = useState(start.typed);
@@ -162,7 +170,15 @@ function Page({ state }: { state: StateKey }) {
     tell(WORDS.madeLive);
   });
 
-  const onElse = useCallback((what: string) => tell(`${what} is not part of this demo.`), [tell]);
+  const ways = within?.ways;
+  const onElse = useCallback(
+    (what: string) => {
+      const way = ways?.[what];
+      if (way == null) tell(`${what} is not part of this demo.`);
+      else way();
+    },
+    [tell, ways],
+  );
   const narrow = () => {
     setPressed(pressedAfterNarrowing);
     setResets((times) => times + 1);

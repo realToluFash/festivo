@@ -15,10 +15,17 @@ import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { type Anchor, AnchoredMenu } from '../../components/SummaryOverlays.tsx';
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Mark, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
+import {
+  Mark,
+  Words,
+  useMarkSize,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import {
   type Choice,
@@ -376,6 +383,8 @@ export function Summary({
   onPress: () => void;
 }) {
   const notYet = notYetWords(totals);
+  const phone = useShellLayout() === 'phone';
+  const onOwnLine = useStacked() && phone;
 
   return (
     <Pressable
@@ -393,7 +402,7 @@ export function Summary({
           <Words size={size} weight="semibold" figures testID="demo.guestList.totals">
             {totalsWords(totals)}
           </Words>
-          {notYet != null && (
+          {notYet != null && !onOwnLine && (
             <Words size={size} ink={SECONDARY}>
               {' · '}
             </Words>
