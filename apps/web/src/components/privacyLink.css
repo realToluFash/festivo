@@ -1,0 +1,35 @@
+/* Privacy under the main button of a signed-out form (sc-206779): quiet beside the form's own actions, 44 high. */
+.privacy-link {
+  display: inline-flex;
+  align-items: center;
+  min-width: var(--sizeHit);
+  min-height: var(--sizeHit);
+  color: var(--colorInkSecondary);
+  text-decoration: none;
+}
+
+.privacy-link:hover {
+  text-decoration: underline;
+}
+
+.privacy-link:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+/* The redeem page's column: centred, nearer its button than the column's own gap. */
+.privacy-link.is-column {
+  align-self: center;
+  justify-content: center;
+  margin-top: calc(-1 * var(--spaceSm));
+  font: 500 17px/1.2 var(--fontFamily);
+}
+
+/* The cue page's card: its 20 px floor, and ink on white as every word there, so the line under it is what says it is a link. */
+.privacy-link.is-card {
+  align-self: flex-start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--colorInk);
+  font: 500 20px/1.4 var(--fontFamily);
+}

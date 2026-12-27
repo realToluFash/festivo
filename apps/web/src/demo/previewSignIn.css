@@ -1,0 +1,18 @@
+.preview-way-in {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.preview-comes-back {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spaceSm);
+}
+
+.preview-comes-back select {
+  min-height: 2.75rem;
+  max-width: 100%;
+  font: inherit;
+}

@@ -1,0 +1,13 @@
+# sc-66580: one press on the night. Takes EV, TRACK (day|place, url-encoded), ACTION (start|done|skip), ITEM, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/night?track=${TRACK}
+- extendedWaitUntil:
+    visible: { id: 'night\.${ACTION}\.${ITEM}' }
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn: { id: 'night\.${ACTION}\.${ITEM}' }
+- extendedWaitUntil:
+    notVisible: { id: 'night\.${ACTION}\.${ITEM}' }
+    timeout: 15000
+- takeScreenshot: ${SHOT}

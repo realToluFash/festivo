@@ -1,0 +1,40 @@
+# sc-147449 (qa7): the last demo states, from seatOver500, each seating-proposal state, for side-by-side pairs. Pass LAYOUT and ORIENT (PORTRAIT or LANDSCAPE_LEFT): the check turns the device to ORIENT, and LAYOUT only names the pictures. Each state waits on what only it shows, so a link that did not land fails here (the demo's words are English, so a word wait uses {{t:any:}} or the English itself).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatOver500
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- takeScreenshot: demo-seatOver500-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatOffline
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- takeScreenshot: demo-seatOffline-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatClosed
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.bar|seat.banner'
+    timeout: 20000
+- takeScreenshot: demo-seatClosed-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatLeftOutFr
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.leftOut'
+    timeout: 20000
+- takeScreenshot: demo-seatLeftOutFr-${LAYOUT}

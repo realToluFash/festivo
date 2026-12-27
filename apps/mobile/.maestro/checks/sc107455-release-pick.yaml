@@ -1,0 +1,41 @@
+# sc-107455: on the release build, Single sign-on > SAML 2.0 > Upload the file, up to the system picker.
+appId: com.soirely.app
+---
+- launchApp:
+    appId: com.soirely.app
+    stopApp: true
+- waitForAnimationToEnd
+- openLink: soirely://settings/sign-in-rules/single-sign-on
+- runFlow:
+    when:
+      visible: 'Open'
+    commands:
+      - tapOn:
+          text: 'Open'
+          index: 1
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'sso\.protocol\.saml'
+    timeout: 30000
+- takeScreenshot: sso-none
+- tapOn:
+    id: 'sso.protocol.saml'
+- tapOn:
+    id: 'sso.field.name'
+- eraseText: 60
+- inputText: Okta
+- hideKeyboard
+- assertVisible:
+    id: 'sso.way.file'
+- takeScreenshot: sso-saml_form
+- tapOn:
+    id: 'sso.way.file'
+- tapOn:
+    id: 'sso.file'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: 'sso.file'
+    timeout: 10000
+- takeScreenshot: picker

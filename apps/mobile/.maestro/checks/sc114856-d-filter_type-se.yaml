@@ -1,0 +1,23 @@
+# sc-114856: the app demo's Type menu at filter_type on an iPhone SE, swiped inside the menu to its foot.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=filter_type
+- extendedWaitUntil:
+    visible:
+      id: 'sc114856.never'
+    timeout: 5000
+    optional: true
+- takeScreenshot: top
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 35%, 40%
+          end: 35%, 8%
+          duration: 600
+- extendedWaitUntil:
+    visible:
+      id: 'sc114856.never'
+    timeout: 1500
+    optional: true
+- takeScreenshot: foot

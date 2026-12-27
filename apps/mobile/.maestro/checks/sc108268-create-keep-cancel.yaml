@@ -1,0 +1,34 @@
+# sc-108268: Keep editing then Cancel again at once; the second ask shows with the keys down, and Discard closes the window.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: 'Ask Typed'
+- tapOn:
+    id: 'createWalk.cancel'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.keep'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn:
+    id: 'createWalk.keep'
+    waitToSettleTimeoutMs: 1
+- tapOn:
+    id: 'createWalk.cancel'
+    waitToSettleTimeoutMs: 1
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.discard'
+    timeout: 3000
+- takeScreenshot: second-ask
+- tapOn:
+    id: 'createWalk.discard'
+- extendedWaitUntil:
+    notVisible:
+      id: 'createWalk'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: discarded

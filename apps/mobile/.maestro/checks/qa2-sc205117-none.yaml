@@ -1,0 +1,4 @@
+# sc-205117: the send check with nobody waiting, by each channel choice.
+appId: host.exp.Exponent
+---
+- runFlow: { file: qa2-sc205117-waits.yaml, env: { EV: '${W0}', LINE: 'no', SHOT: '${PRE}-none' } }
