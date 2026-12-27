@@ -39,28 +39,35 @@ final class AssistantSpendCheckTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function aDayAboveBothFiguresWritesOneLineAndASecondRunThatDayNone(): void
+    public function everyRunOnADayAboveBothFiguresWritesALineWithTheTotalAsItStands(): void
     {
         $this->spend('2027-01-19 12:00:00', 40);
         $this->spend('2027-01-15 12:00:00', 20);
         $this->spend(self::TODAY, 120);
 
         self::assertEqualsWithDelta(120.0, $this->check(), 1e-6);
-        self::assertSame([['level' => 'critical', 'message' => "The assistant's spend today is far above normal."]], $this->logger->records);
-        self::assertSame([['day' => '2027-01-20', 'total_usd' => 120.0, 'seven_day_mean_usd' => 30.0]], $this->logger->contexts);
+        $this->spend('2027-01-20 16:10:00', 25);
+        self::assertEqualsWithDelta(145.0, $this->check('2027-01-20 16:55:00'), 1e-6);
 
-        $this->check('2027-01-20 23:55:00');
-        self::assertCount(1, $this->logger->records);
+        $line = ['level' => 'critical', 'message' => "The assistant's spend today is far above normal."];
+        self::assertSame([$line, $line], $this->logger->records);
+        self::assertSame([
+            ['day' => '2027-01-20', 'total_usd' => 120.0, 'seven_day_mean_usd' => 30.0],
+            ['day' => '2027-01-20', 'total_usd' => 145.0, 'seven_day_mean_usd' => 30.0],
+        ], $this->logger->contexts);
     }
 
     #[Test]
-    public function theNextDayMayWriteItsOwnLine(): void
+    public function aRunAfterMidnightCountsOnlyTheNewDaysSpend(): void
     {
         $this->spend(self::TODAY, 120);
         $this->check();
-        $this->spend('2027-01-21 00:00:00', 400);
 
-        $this->check('2027-01-21 00:55:00');
+        self::assertSame(0.0, $this->check('2027-01-21 00:55:00'));
+        self::assertCount(1, $this->logger->records);
+
+        $this->spend('2027-01-21 01:00:00', 400);
+        $this->check('2027-01-21 01:55:00');
 
         self::assertSame(['2027-01-20', '2027-01-21'], Vec\map($this->logger->contexts, static fn (array $context): mixed => $context['day']));
     }
@@ -178,7 +185,6 @@ final class AssistantSpendCheckTest extends FunctionalTestCase
         self::assertSame(0, $tester->getStatusCode());
         self::assertSame('The assistant has spent USD 120.00 today (UTC).', Str\trim($tester->getDisplay()));
         self::assertSame($before, $connection->fetchAllAssociative('SELECT * FROM assistant_interactions ORDER BY id'));
-        self::assertSame(['2027-01-20'], $connection->fetchFirstColumn('SELECT day FROM assistant_spend_alerts'));
     }
 
     private function check(string $at = self::NOW): float
