@@ -216,6 +216,7 @@ final class OrganisationExportTest extends ApiTestCase
         'staff_link_texts' => "notifications: each text of a staff link, carrying the link's token only in the delivery",
         'sms_price_reads' => 'what Twilio charges to text a country, no organisation\'s data (sc-148721)',
         'whatsapp_rate_cards' => 'what Meta charges for a WhatsApp message, no organisation\'s data (sc-149052)',
+        'assistant_spend_alerts' => "the days Soirely's own assistant spend raised an alert, no organisation's data (sc-80909)",
         'whatsapp_subsidy_months' => "Soirely's monthly WhatsApp subsidy cap across all organisations (sc-46367)",
         'whatsapp_subsidised_messages' => "Soirely's own records of the Meta charges it covers for WhatsApp tap replies (sc-46367)",
         'shift_texts' => 'notifications: each change notice texted to a person on the staff, and where its delivery stands (sc-96965)',

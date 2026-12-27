@@ -288,4 +288,6 @@ A restore replays the deletions and runs the prune before the API opens.
 
 No product screen reads interactions, and no route returns them. Reading one outside the
 erasure job is operator database access only. `UsageCountedOnlyByTheMeterTest` fails for
-any class outside the meter, the recorder, the eraser and the remover that names the table.
+any class outside the meter, the recorder, the eraser, the remover, `CallTracer` and
+`SpendChecker` that names the table. `SpendChecker` reads the models and token counts alone, to
+price a day's spend (sc-80909, `docs/ops/assistant-credentials.md`).
