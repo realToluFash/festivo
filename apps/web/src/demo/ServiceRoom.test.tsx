@@ -82,6 +82,43 @@ describe('/demo/service-room (sc-4026)', () => {
     expect(within(first() as HTMLElement).getByText('Nothing waiting')).toBeTruthy();
   });
 
+  it('names each List value by its column to a screen reader once, in blocks or in a table (sc-215199)', async () => {
+    await open('list');
+    const row = screen.getAllByRole('row')[1] as HTMLElement;
+    expect(within(row).getAllByRole('cell')).toHaveLength(6);
+    expect(
+      [...row.querySelectorAll('.sr-label')].map((l) => [
+        l.textContent,
+        l.getAttribute('aria-hidden'),
+      ]),
+    ).toEqual(['Section', 'Covers', 'State', 'Wait', 'On it'].map((word) => [word, 'true']));
+  });
+
+  it('brings an opened table’s panel into view only where it stands under the room (sc-215199)', async () => {
+    const seen: string[] = [];
+    const before = Element.prototype.scrollIntoView;
+    const side = document.createElement('style');
+    document.head.append(side);
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.className);
+    };
+    try {
+      await open('populated');
+      side.textContent = '.sr-side { position: sticky; }';
+      fireEvent.click(button(NINE) as HTMLElement);
+      expect(seen).toEqual([]);
+      expect(document.activeElement?.id).toBe('sr-panel-title');
+
+      fireEvent.click(button('Close') as HTMLElement);
+      side.textContent = '.sr-side { position: static; }';
+      fireEvent.click(button(NINE) as HTMLElement);
+      expect(seen).toEqual(['hig-card sr-side sr-panel']);
+    } finally {
+      Element.prototype.scrollIntoView = before;
+      side.remove();
+    }
+  });
+
   it('takes a request nobody has, which also offers Done', async () => {
     await open('reqNobody');
     const card = within(panel())
