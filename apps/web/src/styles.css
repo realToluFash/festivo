@@ -6486,6 +6486,7 @@ button.members-row {
 
 .auth-bare .auth-main {
   padding-top: 88px;
+  padding-bottom: var(--space3xl);
 }
 
 .auth-column {
