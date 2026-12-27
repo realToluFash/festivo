@@ -11,7 +11,7 @@ import type { Act, Floor, Sheet as SheetOf } from './seatingRoomFlow.ts';
 import { INK2, MARKED, OfflineLine, Rule, TickDisc, shared } from './SeatingRoomParts.tsx';
 import { Sheet } from './SeatingRoomSheet.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { story } from './seatingRoomWords.ts';
+import { story, tied } from './seatingRoomWords.ts';
 
 const SHAPE_WORD: Record<TableShape, string> = {
   round: 'seating.shapeRound',
@@ -128,7 +128,7 @@ function ShapeRow({
           {name}
         </Words>
         <Words size={15} ink={INK2} figures>
-          {`${size} · ${places}`}
+          {tied(`${size} · ${places}`)}
         </Words>
       </View>
       {marked ? (
