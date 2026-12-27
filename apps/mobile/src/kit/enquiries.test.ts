@@ -21,6 +21,7 @@ import {
   erasedTitle,
   firstRefused,
   formOf,
+  ledByWords,
   markEnquiryDeleted,
   moneyWords,
   monthWords,
@@ -65,9 +66,19 @@ const ENQUIRY: Enquiry = {
   createdAt: '2026-12-08T08:15:00+00:00',
   closedAt: null,
   notes: [],
-  may: { edit: true, assign: true, delete: true, book: true, chooseLeader: true },
+  may: {
+    edit: true,
+    assign: true,
+    delete: true,
+    book: true,
+    chooseLeader: true,
+    createEvent: true,
+  },
   consultations: [],
   readsAsLeader: false,
+  event: null,
+  eventDeleted: false,
+  proposedLead: null,
   nextConsultation: null,
 };
 
@@ -116,6 +127,13 @@ describe('a row', () => {
     expect(personWords(null, t, true)).toBe('enquiries.notAssigned');
     expect(personWords(ENQUIRY.assignedTo, t, false)).toBe('Folake Adeyemi');
     expect(personWords(ENQUIRY.assignedTo, t, true)).toContain('enquiries.you');
+  });
+
+  it("names a consultation's leader without marking the reader (sc-31228)", () => {
+    expect(ledByWords(null, t)).toBeNull();
+    expect(ledByWords({ membershipId: 'm9', name: 'Folake Adeyemi', you: true }, t)).toBe(
+      'enquiries.consultations.ledBy {"name":"Folake Adeyemi"}',
+    );
   });
 });
 

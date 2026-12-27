@@ -15,8 +15,10 @@ const held = vi.hoisted(() => ({
   dirty: false,
   appState: null as ((next: string) => void) | null,
   follower: null as TopicFollower | null,
+  topics: null as string | readonly string[] | null,
   lines: 0,
   reconnects: 0,
+  refusals: 0,
   refused: false,
   sendFails: false,
   sent: [] as (OwnChoice | null)[],
@@ -84,7 +86,8 @@ vi.mock('react-native', () => ({
   },
 }));
 const t = (key: string, words?: { name?: string }) => `${key} ${words?.name ?? ''}`.trim();
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t, i18n: { language: 'en' } }) }));
+vi.mock('../../i18n/index.ts', () => ({ useShownLanguage: () => 'en' }));
 vi.mock('../../signedIn.ts', () => ({ useSignedIn: () => ({ account: { id: 'u_me' } }) }));
 vi.mock('../../config.ts', () => ({ config: { mercureUrl: 'https://hub.test/mercure' } }));
 vi.mock('../ReadOut.tsx', () => ({
@@ -107,7 +110,8 @@ vi.mock('../../api.ts', () => ({
   },
 }));
 vi.mock('../../followTopic.ts', () => ({
-  followTopic: (_topics: readonly string[], follower: TopicFollower) => {
+  followTopic: (topics: string | readonly string[], follower: TopicFollower) => {
+    held.topics = topics;
     held.follower = follower;
     held.lines += 1;
 
@@ -115,16 +119,24 @@ vi.mock('../../followTopic.ts', () => ({
       following: true,
       stop: () => (held.follower = null),
       reconnect: () => (held.reconnects += 1),
+      refused: () => (held.refusals += 1),
     };
   },
 }));
 
-const { usePlanPresence: planPresence } = await import('./usePlanPresence.ts');
+const { usePlanPresence: planPresence, usePlanLive: planLive } =
+  await import('./usePlanPresence.ts');
 
 const TOPIC = realtimeTopic('EventSeating', 'e1');
 const TABLE: OwnChoice = { kind: 'table', id: 't1', chair: null };
 
 let editor = true;
+const planHeard: unknown[] = [];
+let gaps = 0;
+const live = {
+  heard: (heard: unknown) => planHeard.push(heard),
+  gap: () => (gaps += 1),
+};
 let shown: ReturnType<typeof planPresence>;
 
 /** Runs the hook as React would: again after every state change, with each effect whose dependencies changed. */
@@ -132,7 +144,7 @@ function render(): void {
   for (let pass = 0; pass < 20; pass += 1) {
     held.at = 0;
     held.dirty = false;
-    shown = planPresence('e1', editor);
+    shown = planPresence('e1', editor, live);
     const queued = held.queued.splice(0);
     queued.forEach((run) => run());
     if (!held.dirty && held.queued.length === 0) return;
@@ -167,7 +179,8 @@ function hear(update: unknown): void {
 
 async function open(list: unknown[] = []): Promise<void> {
   held.listing = list;
-  await held.follower?.subscribe();
+  const subscription = await held.follower?.subscribe();
+  held.follower?.onToken?.(subscription?.token ?? '');
   held.follower?.onGap();
   await settled();
 }
@@ -178,11 +191,14 @@ describe('a tablet planner on the seating plan (sc-60716)', () => {
     held.slots = [];
     held.lines = 0;
     held.reconnects = 0;
+    held.refusals = 0;
     held.refused = false;
     held.sendFails = false;
     held.sent = [];
     held.heard = [];
     held.listing = [];
+    planHeard.length = 0;
+    gaps = 0;
     vi.stubGlobal(
       'fetch',
       vi.fn(() =>
@@ -322,6 +338,37 @@ describe('a tablet planner on the seating plan (sc-60716)', () => {
     expect(shown.people.map((one) => one.name)).toEqual(['Kemi Adeyemi']);
   });
 
+  it('subscribes as the app comes back to the front, not a render later (sc-133063)', async () => {
+    await open([subscription('u_kemi', 'Kemi Adeyemi')]);
+    held.appState?.('background');
+
+    held.appState?.('active');
+
+    expect(held.lines).toBe(2);
+  });
+
+  it('reads who is here on the line’s token though another view was asked to subscribe (sc-212279)', async () => {
+    held.listing = [subscription('u_kemi', 'Kemi Adeyemi')];
+
+    held.follower?.onToken?.('shared');
+    held.follower?.onGap();
+    await settled();
+
+    expect(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.headers).toEqual({
+      Authorization: 'Bearer shared',
+    });
+    expect(shown.people.map((one) => one.name)).toEqual(['Kemi Adeyemi']);
+  });
+
+  it('asks the line for a fresh token when the hub refuses the one it read with (sc-212279)', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 401 } as Response);
+
+    await open();
+
+    expect(shown.lost).toBe(true);
+    expect(held.refusals).toBe(1);
+  });
+
   it('leaves the plan when Seating closes', async () => {
     await open();
 
@@ -338,5 +385,101 @@ describe('a tablet planner on the seating plan (sc-60716)', () => {
     const everything = JSON.stringify([held.sent, shown.people, shown.rings, held.heard]);
     expect(everything).not.toContain('@');
     expect(everything).toContain('Kemi Adeyemi');
+  });
+
+  it('hands a colleague’s change to the plan, and keeps presence to itself (sc-5034)', async () => {
+    await open([subscription('u_kemi', 'Kemi Adeyemi')]);
+    hear(subscription('u_priya', 'Priya Shah'));
+    hear({ measurementSystem: 'metric', plan: null });
+
+    expect(planHeard).toEqual([
+      { kind: 'seating', seating: { measurementSystem: 'metric', plan: null } },
+    ]);
+  });
+
+  it('asks the plan to be read again at every line that opens, when a change may have been missed (sc-5034)', async () => {
+    await open();
+
+    expect(gaps).toBe(1);
+  });
+});
+
+describe('a phone planner on the seating plan (sc-5034)', () => {
+  let following = true;
+
+  function renderLive(): void {
+    for (let pass = 0; pass < 20; pass += 1) {
+      held.at = 0;
+      held.dirty = false;
+      planLive('e1', following, live);
+      const queued = held.queued.splice(0);
+      queued.forEach((run) => run());
+      if (!held.dirty && held.queued.length === 0) return;
+    }
+    throw new Error('the hook never settled');
+  }
+
+  beforeEach(() => {
+    following = true;
+    held.slots = [];
+    held.lines = 0;
+    held.follower = null;
+    held.topics = null;
+    held.sent = [];
+    planHeard.length = 0;
+    gaps = 0;
+    held.appState?.('active');
+    renderLive();
+  });
+
+  afterEach(() => {
+    unmount();
+  });
+
+  it('follows the plan’s seating topic alone, telling nobody what it chose', () => {
+    expect(held.lines).toBe(1);
+    expect(held.topics).toBe(TOPIC);
+    expect(held.sent).toEqual([]);
+  });
+
+  it('lands a colleague’s plan on the screen', () => {
+    held.follower?.onData(JSON.stringify({ measurementSystem: 'metric', plan: null }));
+
+    expect(planHeard).toEqual([
+      { kind: 'seating', seating: { measurementSystem: 'metric', plan: null } },
+    ]);
+  });
+
+  it('reads the plan again when the line opens again after a drop, as a change may have been missed', () => {
+    held.follower?.onGap();
+
+    expect(gaps).toBe(1);
+  });
+
+  it('follows nothing on a tablet, whose presence line carries the changes', () => {
+    unmount();
+    held.lines = 0;
+    following = false;
+    renderLive();
+
+    expect(held.lines).toBe(0);
+  });
+
+  it('follows the topic again as the app comes back to the front, not a render later (sc-133063)', () => {
+    held.appState?.('background');
+
+    held.appState?.('active');
+
+    expect(held.lines).toBe(2);
+  });
+
+  it('leaves the topic in the background and follows it again in front', () => {
+    held.appState?.('background');
+    renderLive();
+    expect(held.follower).toBeNull();
+
+    held.appState?.('active');
+    renderLive();
+    expect(held.lines).toBe(2);
   });
 });

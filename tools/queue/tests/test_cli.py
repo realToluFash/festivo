@@ -90,6 +90,72 @@ class History(unittest.TestCase):
         ])
 
 
+class Attachments(unittest.TestCase):
+    FILES = [
+        {"id": 11, "name": "post-6.zip", "size": 2048, "created_at": "2026-12-20T13:08:00Z",
+         "url": "https://media.app.shortcut.com/f/11"},
+        {"id": 12, "name": "review.md", "size": 300, "created_at": "2026-12-20T13:17:00Z",
+         "url": "https://media.app.shortcut.com/f/12"},
+        {"id": 13, "name": "../review.md", "size": 5, "created_at": "2026-12-20T13:31:00Z",
+         "url": "https://media.app.shortcut.com/f/13"},
+    ]
+
+    def run_command(self, **args):
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch("soirely_queue.cli.Shortcut") as shortcut:
+            shortcut.return_value.story.return_value = {"files": self.FILES}
+            shortcut.return_value.download.side_effect = lambda url: url.encode()
+            cli.cmd_attachments(mock.Mock(), mock.Mock(**{"story": "sc-197128", "get": None,
+                                                          "to": None, **args}))
+        return out.getvalue().splitlines(), shortcut.return_value.download
+
+    def test_the_list_is_one_line_per_file_and_downloads_nothing(self):
+        lines, download = self.run_command()
+        self.assertEqual(lines, ["11 post-6.zip · 2048 bytes · 2026-12-20 13:08",
+                                 "12 review.md · 300 bytes · 2026-12-20 13:17",
+                                 "13 ../review.md · 5 bytes · 2026-12-20 13:31"])
+        download.assert_not_called()
+
+    def test_get_saves_by_id_or_name_inside_the_folder_and_keeps_two_names_apart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lines, _ = self.run_command(get=["11", "review.md", "13"], to=folder)
+            saved = sorted(path.name for path in pathlib.Path(folder).iterdir())
+            self.assertEqual(saved, ["12-review.md", "13-review.md", "post-6.zip"])
+            self.assertEqual(pathlib.Path(folder, "post-6.zip").read_bytes(),
+                             b"https://media.app.shortcut.com/f/11")
+            self.assertFalse(pathlib.Path(folder).parent.joinpath("review.md").exists())
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(all(line.startswith(f"saved {folder}/") for line in lines))
+
+    def test_a_name_the_story_lacks_is_refused_before_anything_is_saved(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as parent:
+            folder = pathlib.Path(parent, "files")
+            with redirect_stdout(out), mock.patch("soirely_queue.cli.Shortcut") as shortcut, \
+                    self.assertRaisesRegex(cli.actions.Refused, "no file missing.png"):
+                shortcut.return_value.story.return_value = {"files": self.FILES}
+                cli.cmd_attachments(mock.Mock(), mock.Mock(
+                    story="sc-197128", get=["11", "missing.png"], to=str(folder)))
+            self.assertFalse(folder.exists())
+        shortcut.return_value.download.assert_not_called()
+
+    def test_a_name_of_dots_is_saved_under_its_id_inside_the_folder(self):
+        self.FILES = [{"id": 14, "name": "..", "size": 1, "created_at": "", "url": "u"},
+                      {"id": 15, "name": ".env", "size": 1, "created_at": "", "url": "u"}]
+        with tempfile.TemporaryDirectory() as folder:
+            self.run_command(get=["all"], to=folder)
+            self.assertEqual(sorted(p.name for p in pathlib.Path(folder).iterdir()),
+                             ["14", "env"])
+
+    def test_without_a_folder_it_saves_in_the_run_s_scratch(self):
+        with tempfile.TemporaryDirectory() as run, \
+                mock.patch.dict("os.environ", {"SQ_RUN_DIR": run}):
+            self.run_command(get=["all"])
+            self.assertEqual(
+                sorted(p.name for p in pathlib.Path(run, "attachments", "sc-197128").iterdir()),
+                ["12-review.md", "13-review.md", "post-6.zip"])
+
+
 class HelpTopic(unittest.TestCase):
     def test_help_names_one_command(self):
         out = io.StringIO()
@@ -399,3 +465,60 @@ class Brief(unittest.TestCase):
             "This is ops@tolu-mac: work only on this machine (disk, Docker, the role stacks, "
             "the manager). Shared duties belong to whichever machine holds the ops lease."))
         self.assertFalse(cli.brief([dict(row, kind="main", pool="ops")], "ops").startswith("This is"))
+
+
+class TerminalControl(unittest.TestCase):
+    """The page's `/terminal/…` controls, as `sq web` hands them to `control`."""
+
+    SESSION = "ab12cd34-0000-4000-8000-000000000000"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = pathlib.Path(folder.name) / "roles"
+        self.home.mkdir()
+        self.desk = mock.Mock()
+        self.desk.open.return_value = (200, {"id": "t1"})
+        self.desk.act.return_value = (200, {"data": "", "next": 0, "ended": False})
+        for patch in (mock.patch("soirely_queue.cli.open_db",
+                                 side_effect=lambda: store.connect(str(self.home / "q.db"))),
+                      mock.patch("soirely_queue.cli.home", return_value=self.home),
+                      mock.patch("soirely_queue.cli.TERMINALS", self.desk)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def logged(self):
+        path = self.home / "runs" / "controls.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()]
+
+    def test_an_open_is_handed_to_the_desk_and_logged_with_the_address_it_came_from(self):
+        found = (["claude", "attach", "ab12cd34"], "/checkout", {"TERM": "xterm-256color"})
+        with mock.patch("soirely_queue.cli.terminals.attach", return_value=found) as attach:
+            answer = cli.control("platform", "/terminal/open",
+                                 {"session": self.SESSION, "cols": 120, "rows": 40},
+                                 "192.168.1.20")
+        self.assertEqual(answer, (200, {"id": "t1"}))
+        self.assertEqual(attach.call_args.args[1:], (self.home, "platform", self.SESSION))
+        self.desk.open.assert_called_once_with(self.SESSION, *found, 120, 40)
+        entry = self.logged()[-1]
+        self.assertEqual((entry["action"], entry["session"], entry["from"], entry["said"],
+                          entry["failed"]),
+                         ("terminal/open", self.SESSION, "192.168.1.20", "opened", False))
+
+    def test_a_refused_open_reaches_no_terminal_and_is_logged_with_why(self):
+        status, answer = cli.control(mock.Mock(), "/terminal/open", {"session": self.SESSION},
+                                     "192.168.1.20")
+        self.assertEqual(status, 409)
+        self.assertIn("no worker on this machine recorded that session", answer["error"])
+        self.desk.open.assert_not_called()
+        entry = self.logged()[-1]
+        self.assertEqual((entry["session"], entry["from"], entry["said"], entry["failed"]),
+                         (self.SESSION, "192.168.1.20", answer["error"], True))
+
+    def test_a_read_a_write_a_resize_and_a_close_go_to_the_desk_and_open_no_database(self):
+        for path in ("/terminal/read", "/terminal/write", "/terminal/resize",
+                     "/terminal/close"):
+            asked = {"id": "t1", "after": 3}
+            self.assertEqual(cli.control("platform", path, asked, "x")[0], 200)
+            self.desk.act.assert_called_with(path, asked)
+        cli.open_db.assert_not_called()

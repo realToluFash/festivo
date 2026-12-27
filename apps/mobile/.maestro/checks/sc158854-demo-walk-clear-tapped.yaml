@@ -1,0 +1,12 @@
+# sc-158854: the demo at ?create=country-not-available-search on the iPad, keyboard up as it opens; taps iOS's clear button where it draws and leaves the cleared search on screen. iPad portrait only. Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/today?create=country-not-available-search
+- extendedWaitUntil: { visible: '{{t:createOrganisation.whereTitle}}', timeout: 30000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'createWalk.countries' }, timeout: 10000 }
+- takeScreenshot: walk-${LAYOUT}-clear-before-demo
+- tapOn: { point: '82%,34%' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:createOrganisation.whereTitle}}', timeout: 10000 }
+- takeScreenshot: walk-${LAYOUT}-clear-after-demo

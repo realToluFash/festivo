@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type ChangeNoticeScope,
   type CompanionSeat,
   GUEST_ANSWERS,
   GUEST_NAME_MAXIMUM,
@@ -14,18 +15,31 @@ import {
 } from '@soirely/api-client';
 import {
   GREET_AS_MAXIMUM,
+  answeredAsHousehold,
   formatPhone,
+  householdCount,
+  householdRefused,
   invitationLine,
   type LimitRefusal,
   limitRefusalOf,
+  listFormat,
   optOutLines,
   ownLanguageName,
+  ownState,
   phoneE164,
   phoneFields,
   repliedRefusal,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -33,6 +47,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { LimitRefusalDialog } from '../../../components/LimitRefusal.tsx';
 import { Ask, CardStep, Head, RowWords } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { useHandOver } from '../../../layers.ts';
 import { type Mesh } from '../../../mesh.ts';
 import { offButton } from '../../../offButton.ts';
 import { phoneProblemMessage } from '../../../phoneProblem.ts';
@@ -44,11 +59,21 @@ import {
   CompanionField,
   GreetAsField,
   GuestField,
+  HouseholdSwitch,
   LanguageField,
   PhoneField,
   PlacesStepper,
 } from './GuestFields.tsx';
+import { Amber } from './Amber.tsx';
+import {
+  GuestEditRecoveryPanel,
+  GuestEditRefreshPanel,
+  type RefreshState,
+} from './GuestEditRecoveryPanel.tsx';
+import { recoverGuestEdit, type Values } from './guestEditRecovery.ts';
+import { type HouseholdRefusal, householdRefusalOf } from './guestHousehold.ts';
 import { GroupField } from './GuestGroups.tsx';
+import { ReceiptRows } from './GuestReceipts.tsx';
 import { RecordForm } from './GuestRecord.tsx';
 import { AgreeForm } from './GuestWhatsApp.tsx';
 import { whatsAppRowOf } from './whatsAppConsent.ts';
@@ -57,6 +82,7 @@ import { choiceLine, groupRefusal, listOpen } from './guestGroups.ts';
 import { type Copy, IconLead, Invitation } from './GuestInvitation.tsx';
 import { languageNameInSentence } from '../settings/organisationDetails.ts';
 import { type Replies, askAgainLine, closedLine, decideBy } from './guestReplyBy.ts';
+import { TellSheet } from './TellGuests.tsx';
 import { type InvitationEvent, whatsAppHref } from './whatsAppSend.ts';
 import {
   type CompanionNeeds,
@@ -73,13 +99,16 @@ import {
   REPLY_KEY,
   type ReplyWord,
   type Typed,
+  companionFieldWords,
+  companionNameOrNull,
+  companionPlacesSummary,
   companionShown,
   firstProblem,
   isListed,
-  namedCount,
   newGuestOf,
   problemsOf,
   replyDate,
+  repliedKey,
   shownReply,
   staysBecause,
   violationProblems,
@@ -176,7 +205,10 @@ type Pane =
   | { kind: 'whatsApp'; tagged: TaggedGuest };
 
 type Replace =
-  { kind: 'none' } | { kind: 'asking'; busy: boolean } | { kind: 'failed' } | { kind: 'replaced' };
+  | { kind: 'none' }
+  | { kind: 'asking'; busy: boolean }
+  | { kind: 'failed' }
+  | { kind: 'replaced'; sent: boolean };
 
 type Unmark =
   | { kind: 'none' }
@@ -200,9 +232,11 @@ export function GuestColumn({
   invites,
   draft,
   flagged,
+  conversationSection,
   seatSection,
   companionSeat,
   onSendInvitation,
+  onSendReminder,
   onCopy,
   onLink,
   onReplace,
@@ -242,9 +276,12 @@ export function GuestColumn({
   flagged: boolean;
   /** sc-4025's Seat, under Reply; null without seating.read or anywhere to sit. */
   seatSection: ReactNode;
+  conversationSection: ReactNode;
   companionSeat: ((id: string) => string) | null;
   /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
   onSendInvitation: (() => void) | null;
+  /** Send reminder (sc-3981): New message with this guest alone chosen; null without messages.manage or while the event cannot send. */
+  onSendReminder: (() => void) | null;
   /** The whole link; refused 409 on a phase that does not invite. */
   onCopy: () => Promise<string>;
   /** The same link, read for Send on WhatsApp's address before any press, so a refusal says nothing. */
@@ -410,8 +447,19 @@ export function GuestColumn({
         country={country}
         focus={focus}
         onDirty={onDirty}
-        onCancel={(dirty) => {
+        manages={manages}
+        onLatest={(tagged) => {
+          setPane({ kind: 'edit', tagged });
+          onChanged(tagged.guest);
+        }}
+        onCancel={(dirty, refreshing) => {
           const back = () => {
+            if (refreshing) {
+              onDirty(false);
+              setPane({ kind: 'loading' });
+              setAttempt((n) => n + 1);
+              return;
+            }
             leave(pane.tagged);
             focus('edit');
           };
@@ -427,7 +475,7 @@ export function GuestColumn({
         onSaved={(tagged, changed) => {
           leave(tagged);
           if (changed) onSaved(tagged.guest);
-          focus('edit');
+          focus(tagged.guest.erasedAt == null ? 'edit' : 'guest-heading');
         }}
       />
     );
@@ -512,6 +560,7 @@ export function GuestColumn({
 
   return (
     <GuestView
+      eventId={eventId}
       guest={pane.tagged.guest}
       recorded={pane.recorded === true}
       onRecord={() => {
@@ -526,9 +575,11 @@ export function GuestColumn({
       invites={invites}
       draft={draft}
       flagged={flagged}
+      conversationSection={conversationSection}
       seatSection={seatSection}
       companionSeat={companionSeat}
       onSendInvitation={onSendInvitation}
+      onSendReminder={onSendReminder}
       onCopy={onCopy}
       onLink={onLink}
       onReplace={onReplace}
@@ -587,7 +638,12 @@ export function GuestColumn({
   );
 }
 
+function companionDisplayName(t: TFunction, name: string | null, erased?: boolean): string {
+  return erased === true ? t('theirData.erasedGuest') : (name ?? '');
+}
+
 function GuestView({
+  eventId,
   guest,
   recorded,
   onRecord,
@@ -599,9 +655,11 @@ function GuestView({
   invites,
   draft,
   flagged,
+  conversationSection,
   seatSection,
   companionSeat,
   onSendInvitation,
+  onSendReminder,
   onCopy,
   onLink,
   onReplace,
@@ -621,6 +679,7 @@ function GuestView({
   gone,
   onNotFound,
 }: {
+  eventId: string;
   guest: GuestDetails;
   /** Just recorded by Record a reply (sc-3787): "Reply recorded." above the card. */
   recorded: boolean;
@@ -634,9 +693,12 @@ function GuestView({
   draft: boolean;
   flagged: boolean;
   seatSection: ReactNode;
+  conversationSection: ReactNode;
   companionSeat: ((id: string) => string) | null;
   /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
   onSendInvitation: (() => void) | null;
+  /** Send reminder (sc-3981): New message with this guest alone chosen; null without messages.manage or while the event cannot send. */
+  onSendReminder: (() => void) | null;
   onCopy: () => Promise<string>;
   onLink: () => Promise<string>;
   onReplace: () => Promise<void>;
@@ -663,6 +725,7 @@ function GuestView({
   const heading = useId();
   const [copy, setCopy] = useState<Copy>({ kind: 'none' });
   const [replace, setReplace] = useState<Replace>({ kind: 'none' });
+  const [linkNotice, setLinkNotice] = useState<ChangeNoticeScope | null>(null);
   const [marking, setMarking] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
   const [unmark, setUnmark] = useState<Unmark>({ kind: 'none' });
@@ -683,8 +746,8 @@ function GuestView({
   const fetchLink = useEffectEvent(onLink);
 
   useEffect(() => {
-    if (replace.kind === 'replaced') focus('replace');
-  }, [replace.kind, focus]);
+    if (replace.kind === 'replaced' && linkNotice == null) focus('replace');
+  }, [replace.kind, linkNotice, focus]);
 
   useEffect(() => {
     if (gone && removing == null) notFound();
@@ -724,7 +787,15 @@ function GuestView({
         setCopy({ kind: 'none' });
         setLink(null);
         setLinkTurn((n) => n + 1);
-        setReplace({ kind: 'replaced' });
+        setReplace({ kind: 'replaced', sent: false });
+        if (onSendInvitation == null) return;
+        const scope: ChangeNoticeScope = { kind: 'link', guestId: guest.id };
+        void api.untoldChanges(eventId, scope).then(
+          (pending) => {
+            if (pending.guests > 0) setLinkNotice(scope);
+          },
+          () => undefined,
+        );
       },
       () => setReplace({ kind: 'failed' }),
     );
@@ -794,7 +865,34 @@ function GuestView({
     month: 'short',
     day: 'numeric',
   }).format(new Date(guest.added.at));
-  const names = guest.companions.map((one) => one.fullName);
+  const names = guest.companions.map((one) => companionDisplayName(t, one.fullName, one.erased));
+  const household = answeredAsHousehold(guest);
+  const companionRows = guest.companions.map((companion, at) => (
+    <li
+      key={companion.id}
+      className="desk-row"
+      {...(companion.arrival != null && guest.arrival == null
+        ? { tabIndex: -1, 'data-focus': `arrival-${companion.id}` }
+        : {})}
+    >
+      <MarkLead reply={companion.state} />
+      <div className="gs-row-words">
+        <RowWords
+          title={companionShown(t, guest.fullName, names, at)}
+          lines={[
+            companion.state === 'held'
+              ? t('guestList.heldCompanion')
+              : t('guestList.companionLine', { reply: t(REPLY_KEY[companion.state]) }),
+            ...(companion.arrival == null ? [] : [t('guestList.arrived')]),
+            ...(companionSeat == null ? [] : [companionSeat(companion.id)]),
+          ]}
+        />
+        {companion.namedByGuest && (
+          <span className="gs-named-by">{t('guestList.namedByGuest')}</span>
+        )}
+      </div>
+    </li>
+  ));
   const optOuts = optOutLines(guest);
   const dayOf = (at: string) => replyDate(at, timeZone, dateLocale());
   const whatsApp = optOuts.whatsApp == null ? whatsAppRowOf(t, guest, dayOf) : null;
@@ -822,7 +920,7 @@ function GuestView({
             how: t(`guestList.toldInLine.${recordedBy.how}`),
             date: replied,
           })
-        : t(guest.fromEmailLink === true ? 'guestList.repliedFromEmailLink' : 'guestList.replied', {
+        : t(repliedKey(guest), {
             reply: t(REPLY_KEY[guest.reply]),
             date: replied,
           })
@@ -848,7 +946,9 @@ function GuestView({
       {replace.kind === 'replaced' && (
         <p className="gs-ok" role="status">
           <Glyph name="tick" size={17} weight={2.6} />
-          {t('guestList.linkReplaced', { name: guest.fullName })}
+          {t(replace.sent ? 'guestList.linkReplacedSent' : 'guestList.linkReplaced', {
+            name: guest.fullName,
+          })}
         </p>
       )}
       {backOnList && (
@@ -962,22 +1062,52 @@ function GuestView({
                         how: t(`guestList.toldInLine.${recordedBy.how}`),
                         date: replied,
                       })
-                    : (decides ??
-                      t(
-                        guest.fromEmailLink === true
-                          ? 'guestList.repliedOnFromEmailLink'
-                          : 'guestList.repliedOn',
-                        { date: replied },
-                      )),
+                    : ((guest.whatsAppReplySource == null ? decides : null) ??
+                      t(repliedKey(guest, true), { date: replied })),
                 ]}
               />
             </li>
+            {household && (
+              <li className="desk-row">
+                <IconLead name="house" />
+                <RowWords title={t('guestList.answeredAsHousehold')} />
+              </li>
+            )}
+            {manages && guest.replyReceipts != null && (
+              <ReceiptRows receipts={guest.replyReceipts} timeZone={timeZone} />
+            )}
           </ul>
           {records && (
             <button type="button" className="desk-text" data-focus="record" onClick={onRecord}>
               {t('guestList.recordReply')}
             </button>
           )}
+        </section>
+      )}
+      {household && (
+        <section className="desk-block" aria-labelledby={`${heading}-household`}>
+          <Head
+            level={3}
+            title={
+              <span id={`${heading}-household`}>
+                {t('guestList.householdHeading')}
+                <span className="gs-group-count">
+                  {' · '}
+                  {t('guestList.householdComing', householdCount(guest))}
+                </span>
+              </span>
+            }
+          />
+          <ul className="desk-rows gs-rows">
+            <li className="desk-row">
+              <MarkLead reply={ownState(guest)} />
+              <RowWords
+                title={guest.fullName}
+                lines={[t('guestList.holderLine', { reply: t(REPLY_KEY[ownState(guest)]) })]}
+              />
+            </li>
+            {companionRows}
+          </ul>
         </section>
       )}
       {seatSection}
@@ -1073,44 +1203,20 @@ function GuestView({
               </li>
             </>
           )}
-          {guest.companions.length > 0 && (
-            <li className="desk-row">
-              <IconLead name="users" />
-              <RowWords
-                title={t('guestList.companionsNamed', {
-                  count: guest.companions.length,
-                  named: namedCount(names),
-                })}
-                lines={[t('guestList.placesFor')]}
-              />
-            </li>
+          {!household && (
+            <>
+              {guest.companions.length > 0 && (
+                <li className="desk-row">
+                  <IconLead name="users" />
+                  <RowWords
+                    title={companionPlacesSummary(t, guest.companions)}
+                    lines={[t('guestList.placesFor')]}
+                  />
+                </li>
+              )}
+              {companionRows}
+            </>
           )}
-          {guest.companions.map((companion, at) => (
-            <li
-              key={companion.id}
-              className="desk-row"
-              {...(companion.arrival != null && guest.arrival == null
-                ? { tabIndex: -1, 'data-focus': `arrival-${companion.id}` }
-                : {})}
-            >
-              <MarkLead reply={companion.state} />
-              <div className="gs-row-words">
-                <RowWords
-                  title={companionShown(t, guest.fullName, names, at)}
-                  lines={[
-                    companion.state === 'held'
-                      ? t('guestList.heldCompanion')
-                      : t('guestList.companionLine', { reply: t(REPLY_KEY[companion.state]) }),
-                    ...(companion.arrival == null ? [] : [t('guestList.arrived')]),
-                    ...(companionSeat == null ? [] : [companionSeat(companion.id)]),
-                  ]}
-                />
-                {companion.namedByGuest && (
-                  <span className="gs-named-by">{t('guestList.namedByGuest')}</span>
-                )}
-              </div>
-            </li>
-          ))}
           {guest.arrival != null && (
             <li className="desk-row">
               <IconLead name="tick" />
@@ -1176,6 +1282,7 @@ function GuestView({
           send={sends && link != null ? whatsAppHref(guest, event, link) : null}
           asked={asked}
           onSendInvitation={guest.walkIn === true ? null : onSendInvitation}
+          onSendReminder={onSendReminder}
           onCopy={copied}
           onSend={() => {
             if (!notYet) return;
@@ -1201,6 +1308,7 @@ function GuestView({
       ) : (
         !manages && <p className="gs-inset gs-read-only">{t('guestList.readOnlyInvited')}</p>
       )}
+      {acts && conversationSection}
       {answers && organisation != null && (
         <TheirData
           organisationId={organisation.id}
@@ -1234,6 +1342,17 @@ function GuestView({
 
             // The details were read before the arrival that refused the removal.
             onReadAgain().then(back, () => back(guest));
+          }}
+        />
+      )}
+      {linkNotice != null && (
+        <TellSheet
+          eventId={eventId}
+          timeZone={timeZone}
+          scope={linkNotice}
+          onClose={(_, submitted) => {
+            setLinkNotice(null);
+            if (submitted) setReplace({ kind: 'replaced', sent: true });
           }}
         />
       )}
@@ -1324,17 +1443,6 @@ function CopyByHand({ url }: { url: string }) {
   );
 }
 
-interface Values {
-  fullName: string;
-  email: string;
-  country: string;
-  number: string;
-  companions: readonly { id: string | null; name: string; needs: NeedsTyped }[];
-  language: string | null;
-  greetAs: string;
-  needs: NeedsTyped;
-}
-
 function valuesOf(guest: GuestDetails, country: string): Values {
   const phone = guest.mobile == null ? null : phoneFields(guest.mobile);
 
@@ -1345,13 +1453,28 @@ function valuesOf(guest: GuestDetails, country: string): Values {
     number: phone?.number ?? guest.mobile ?? '',
     companions: guest.companions.map((one) => ({
       id: one.id,
-      name: one.fullName ?? '',
-      needs: needsTypedOf(one.needs),
+      name: companionNameOrNull(one) ?? '',
+      needs: one.erased === true ? NO_NEEDS : needsTypedOf(one.needs),
+      arrived: one.arrival != null,
+      ...(one.erased === true ? { erased: true } : {}),
     })),
     language: guest.language,
     greetAs: guest.greetAs ?? '',
     needs: needsTypedOf(guest.needs),
+    household: guest.invitedAsHousehold === true,
   };
+}
+
+/** What the API would keep of the switch: off with no places (sc-5223). */
+function householdOf(values: Values): boolean {
+  return values.household && values.companions.length > 0;
+}
+
+/** Invited as a household goes off with the last place (sc-5223). */
+function settled(values: Values): Values {
+  return values.companions.length === 0 && values.household
+    ? { ...values, household: false }
+    : values;
 }
 
 function needsOf(values: Values, who: string): NeedsTyped {
@@ -1432,7 +1555,8 @@ function mobileOf(values: Values): string | null {
     : (phoneE164(number, values.country) ?? `${values.country} ${number}`);
 }
 
-type Field = 'fullName' | 'greetAs' | 'email' | 'mobile' | 'language' | 'companions' | 'needs';
+type Field =
+  'fullName' | 'greetAs' | 'email' | 'mobile' | 'language' | 'companions' | 'household' | 'needs';
 
 const FIELDS: readonly Field[] = [
   'fullName',
@@ -1441,6 +1565,7 @@ const FIELDS: readonly Field[] = [
   'mobile',
   'language',
   'companions',
+  'household',
   'needs',
 ];
 
@@ -1457,9 +1582,10 @@ function keptOf(values: Values): Record<Field, string> {
     companions: JSON.stringify(
       values.companions.map((one, at) => [one.id, sent.companions?.[at]?.fullName ?? null]),
     ),
+    household: JSON.stringify(householdOf(values)),
     needs: JSON.stringify([
       needsInputOf(values.needs),
-      ...values.companions.map((one) => needsInputOf(one.needs)),
+      ...values.companions.map((one) => needsInputOf(one.erased === true ? NO_NEEDS : one.needs)),
     ]),
   };
 }
@@ -1476,10 +1602,53 @@ function changedOf(values: Values, base: Values, held: readonly Field[] = []): r
   return FIELDS.filter((field) => held.includes(field) || now[field] !== was[field]);
 }
 
-/** Their version with only this host's changed fields taken from the form, so Keep mine overwrites nothing a colleague changed. */
-function mergedOf(values: Values, theirs: Values, changed: readonly Field[]): Values {
+function samePlaces(opened: Values, draft: Values): boolean {
+  return (
+    opened.companions.length === draft.companions.length &&
+    opened.companions.every((one, at) => one.id === draft.companions[at]?.id)
+  );
+}
+
+function renamedPlaces(opened: Values, draft: Values, latest: Values) {
+  const original = new Map(opened.companions.map((one) => [one.id, one.name.trim()]));
+  const current = new Map(latest.companions.map((one) => [one.id, one]));
+  return draft.companions.flatMap((one) => {
+    const place = current.get(one.id);
+    const name = one.name.trim();
+    return one.id != null &&
+      place?.erased !== true &&
+      name !== original.get(one.id) &&
+      name !== place?.name.trim()
+      ? [{ theirs: place?.name.trim(), yours: name }]
+      : [];
+  });
+}
+
+function keptNeeds(needs: Values['needs']): string {
+  return JSON.stringify(needsInputOf(needs));
+}
+
+function mergedOf(
+  values: Values,
+  theirs: Values,
+  changed: readonly Field[],
+  opened: Values,
+): Values {
   const mine = (field: Field) => changed.includes(field);
-  const held = new Set(theirs.companions.map((one) => one.id));
+  const current = new Map(theirs.companions.map((one) => [one.id, one]));
+  const prior = new Map(opened.companions.map((one) => [one.id, one]));
+  const drafted = new Map(values.companions.map((one) => [one.id, one]));
+  const matchingPlaces = samePlaces(opened, values);
+  const removedRenames = mine('companions')
+    ? values.companions
+        .filter(
+          (one) =>
+            one.id != null &&
+            !current.has(one.id) &&
+            one.name.trim() !== prior.get(one.id)?.name.trim(),
+        )
+        .map((one) => ({ ...one, id: null, erased: false }))
+    : [];
 
   return {
     fullName: mine('fullName') ? values.fullName : theirs.fullName,
@@ -1488,19 +1657,38 @@ function mergedOf(values: Values, theirs: Values, changed: readonly Field[]): Va
     country: mine('mobile') ? values.country : theirs.country,
     number: mine('mobile') ? values.number : theirs.number,
     language: mine('language') ? values.language : theirs.language,
-    companions: mine('companions')
-      ? values.companions.map((one) => (held.has(one.id) ? one : { ...one, id: null }))
-      : theirs.companions.map((one) => ({
-          ...one,
-          needs: mine('needs')
-            ? (values.companions.find((mineOne) => mineOne.id === one.id)?.needs ?? one.needs)
-            : one.needs,
-        })),
+    companions:
+      mine('companions') && !matchingPlaces
+        ? values.companions.map((one) => {
+            if (one.id == null) return one;
+            const latest = current.get(one.id);
+
+            if (latest?.erased === true) return latest;
+            return latest == null ? { ...one, id: null, erased: false } : one;
+          })
+        : [
+            ...theirs.companions.map((one) => {
+              const draft = drafted.get(one.id);
+              const before = prior.get(one.id);
+              if (one.erased === true || draft == null || before == null) return one;
+
+              return {
+                ...one,
+                name: draft.name.trim() !== before.name.trim() ? draft.name : one.name,
+                needs:
+                  mine('needs') && keptNeeds(draft.needs) !== keptNeeds(before.needs)
+                    ? draft.needs
+                    : one.needs,
+              };
+            }),
+            ...removedRenames,
+          ],
     needs: mine('needs') ? values.needs : theirs.needs,
+    household: mine('household') ? values.household : theirs.household,
   };
 }
 
-type Differs = readonly { key: Field; field: string; theirs: string; yours: string }[];
+type Differs = readonly { key: Field | 'group'; field: string; theirs: string; yours: string }[];
 
 /** Edit (sc-3773), in place in the guest's column: refused before sending, a duplicate asked about, a colleague's change (412) held at the top. */
 function EditForm({
@@ -1512,6 +1700,8 @@ function EditForm({
   focus,
   onDirty,
   onCancel,
+  manages,
+  onLatest,
   onGone,
   onSaved,
 }: {
@@ -1522,7 +1712,9 @@ function EditForm({
   country: string;
   focus: (...keys: string[]) => void;
   onDirty: (dirty: boolean) => void;
-  onCancel: (dirty: boolean) => void;
+  onCancel: (dirty: boolean, refreshing: boolean) => void;
+  manages: boolean;
+  onLatest: (tagged: TaggedGuest) => void;
   onGone: () => void;
   onSaved: (tagged: TaggedGuest, changed: boolean) => void;
 }) {
@@ -1540,12 +1732,41 @@ function EditForm({
     differs: Differs;
     sent: Values;
     changed: readonly Field[];
+    opened: Values;
+  } | null>(null);
+  const [saveRefused, setSaveRefused] = useState(false);
+  const recoveryStarted = useRef(false);
+  const [recovery, setRecovery] = useState<{ dropped: boolean } | null>(null);
+  const [refresh, setRefresh] = useState<{
+    at: RefreshState;
+    erased: boolean;
+    apply: (latest: TaggedGuest) => void;
+  } | null>(null);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const [recoveryConflict, setRecoveryConflict] = useState<{
+    rows: Differs;
+    chooseTheirs: (values: Values) => Values;
+    groupConflict: boolean;
   } | null>(null);
   const [failed, setFailed] = useState<boolean | string>(false);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const [household, setHousehold] = useState<{ at: HouseholdRefusal; words: string } | null>(null);
+  const [quiet, setQuiet] = useState(0);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLDivElement>(null);
+  const handOver = useHandOver();
+
+  function focusInEdit(key: string): void {
+    handOver(() => form.current?.querySelector<HTMLElement>(`[data-focus="${key}"]`) ?? null);
+  }
+
   const typed = typedOf(values);
   const problems: Problems = { ...(tried ? problemsOf(typed) : {}), ...refused };
   const [needsRefused, setNeedsRefused] = useState<Record<string, NeedsProblems>>({});
@@ -1556,6 +1777,16 @@ function EditForm({
   };
   const [group, setGroup] = useState<GroupChoice | undefined>(undefined);
   const [groupRefused, setGroupRefused] = useState<string | undefined>(undefined);
+  const householdBeforeEmptying = useRef<boolean | null>(null);
+  const draft = useRef({ values, group });
+  useLayoutEffect(() => {
+    draft.current = { values, group };
+  }, [values, group]);
+
+  const refreshing = refresh != null;
+  const saving = refresh == null ? busy : !refresh.erased && refresh.at === 'loading';
+  const saveHeld =
+    !manages || saveRefused || refreshing || recoveryConflict != null || conflict != null;
   const regrouped = groupChanged(host.group, group);
   const groupLine = groupRefused ?? (tried ? choiceLine(t, groups, group) : undefined);
   const dirty = kept(values) !== kept(base) || regrouped;
@@ -1565,7 +1796,7 @@ function EditForm({
   const onEscape = useEffectEvent((key: globalThis.KeyboardEvent) => {
     if (key.key !== 'Escape' || key.defaultPrevented || listOpen(key)) return;
     key.preventDefault();
-    onCancel(dirty);
+    onCancel(dirty, refreshing);
   });
 
   useEffect(() => {
@@ -1578,10 +1809,29 @@ function EditForm({
   });
 
   function change(next: Partial<Values>): void {
-    setValues((was) => ({ ...was, ...next }));
+    if (next.household != null || (next.companions != null && next.companions.length > 0)) {
+      householdBeforeEmptying.current = null;
+    } else if (next.companions?.length === 0 && values.household) {
+      householdBeforeEmptying.current = values.household;
+    }
+    setValues((was) => settled({ ...was, ...next }));
     setRefused({});
     setNeedsRefused({});
+    setHousehold(null);
     if (next.fullName != null && duplicate === 'asked') setDuplicate(null);
+  }
+
+  /** Refuses a change that would leave the Chief case untrue (sc-5223), under the control pressed. */
+  function householdRefuses(
+    next: { household: boolean; companions: readonly { id: string | null }[] },
+    at: HouseholdRefusal,
+  ): boolean {
+    setHousehold(null);
+    if (at !== 'places') setQuiet((was) => was + 1);
+    if (!householdRefused(host, next)) return false;
+    setHousehold({ at, words: t('guestList.householdWithout', { name: host.fullName }) });
+    focus(at);
+    return true;
   }
 
   function words(key: string): string | undefined {
@@ -1608,26 +1858,35 @@ function EditForm({
     );
   }
 
-  function differs(theirs: GuestDetails, sent: Values, changed: readonly Field[]): Differs {
+  function differs(
+    theirs: GuestDetails,
+    sent: Values,
+    changed: readonly Field[],
+    opened?: Values,
+  ): Differs {
     const mine = newGuestOf(typedOf(sent), false);
-    const theirNames = theirs.companions.map((one, at) =>
-      companionShown(
+    const erasedIds = new Set(
+      theirs.companions.filter((one) => one.erased === true).map((one) => one.id),
+    );
+    const theirPlaces = theirs.companions.map((one) =>
+      companionDisplayName(t, one.fullName, one.erased),
+    );
+    const myPlaces = sent.companions.map((one) =>
+      companionDisplayName(
         t,
-        theirs.fullName,
-        theirs.companions.map((c) => c.fullName),
-        at,
+        one.name,
+        one.erased === true || (one.id != null && erasedIds.has(one.id)),
       ),
     );
-    const myNames = sent.companions.map((_, at) =>
-      companionShown(
-        t,
-        mine.fullName,
-        sent.companions.map((c) => c.name),
-        at,
-      ),
+    const theirNames = theirPlaces.map((_, at) =>
+      companionShown(t, theirs.fullName, theirPlaces, at),
     );
+    const myNames = myPlaces.map((_, at) => companionShown(t, mine.fullName, myPlaces, at));
     const none = t('guestList.none');
     const mobile = mobileOf(sent);
+    const current = valuesOf(theirs, country);
+    const pairs = opened != null && samePlaces(opened, sent);
+    const namesToCompare = pairs ? renamedPlaces(opened, sent, current) : null;
     const rows: Differs = [
       {
         key: 'fullName',
@@ -1662,18 +1921,30 @@ function EditForm({
       {
         key: 'companions',
         field: t('guestList.companionsTitle'),
-        theirs: theirNames.join(', ') || none,
-        yours: myNames.join(', ') || none,
+        theirs:
+          (namesToCompare?.map(({ theirs }) => theirs || none) ?? theirNames).join(', ') || none,
+        yours: (namesToCompare?.map(({ yours }) => yours || none) ?? myNames).join(', ') || none,
+      },
+      {
+        key: 'household',
+        field: t('guestList.invitedAsHousehold'),
+        theirs:
+          theirs.invitedAsHousehold === true
+            ? t('guestList.householdOn')
+            : t('guestList.householdOff'),
+        yours:
+          sent.household && sent.companions.length > 0
+            ? t('guestList.householdOn')
+            : t('guestList.householdOff'),
       },
     ];
-    const their = valuesOf(theirs, country);
     const needs: Differs = changed.includes('needs')
       ? [
-          ...needsDiffers(t, their.needs, sent.needs, null),
+          ...needsDiffers(t, current.needs, sent.needs, null),
           ...sent.companions.flatMap((one, at) =>
             needsDiffers(
               t,
-              (one.id == null ? null : their.companions.find((c) => c.id === one.id)?.needs) ??
+              (one.id == null ? null : current.companions.find((c) => c.id === one.id)?.needs) ??
                 NO_NEEDS,
               one.needs,
               myNames[at] ?? one.name,
@@ -1683,17 +1954,232 @@ function EditForm({
       : [];
 
     return [
-      ...rows.filter((row) => changed.includes(row.key) && row.theirs !== row.yours),
+      ...rows.filter(
+        (row) => row.key !== 'group' && changed.includes(row.key) && row.theirs !== row.yours,
+      ),
       ...needs,
     ];
+  }
+
+  function recoverLatest(latest: TaggedGuest, opened: Values, original: GuestDetails): void {
+    if (latest.guest.erasedAt != null) {
+      onLatest(latest);
+      onSaved(latest, false);
+      return;
+    }
+
+    const current = valuesOf(latest.guest, country);
+    const groupOf = (guest: GuestDetails) => (guest.group == null ? null : { id: guest.group.id });
+    const recovered = recoverGuestEdit(
+      draft.current.values,
+      opened,
+      current,
+      keptOf,
+      draft.current.group,
+      groupOf(original),
+      groupOf(latest.guest),
+      householdBeforeEmptying.current,
+    );
+    householdBeforeEmptying.current = null;
+    const yours = settled(recovered.values);
+    const alternative = recovered.chooseTheirs(yours);
+    const names = (values: Values) =>
+      listFormat(dateLocale(), { style: 'long', type: 'conjunction' }).format(
+        values.companions
+          .filter((one) => one.id != null && recovered.names.includes(one.id))
+          .map((one) => one.name),
+      );
+    const none = t('guestList.none');
+    const group = recovered.group;
+    const groupName =
+      group == null
+        ? none
+        : 'name' in group
+          ? group.name
+          : (groups.find((one) => one.id === group.id)?.name ?? none);
+    const rows: Differs = [
+      ...differs(latest.guest, yours, recovered.fields),
+      ...(recovered.names.length === 0
+        ? []
+        : [
+            {
+              key: 'companions' as const,
+              field: t('guestList.companionsTitle'),
+              theirs: names(current),
+              yours: names(yours),
+            },
+          ]),
+      ...needsDiffers(t, alternative.needs, yours.needs, null),
+      ...yours.companions.flatMap((one, at) => {
+        const other = alternative.companions[at];
+
+        return other == null || one.erased === true
+          ? []
+          : needsDiffers(
+              t,
+              other.needs,
+              one.needs,
+              companionShown(
+                t,
+                yours.fullName,
+                yours.companions.map((place) => place.name),
+                at,
+              ),
+            );
+      }),
+      ...(recovered.groupConflict
+        ? [
+            {
+              key: 'group' as const,
+              field: t('guestGroups.group'),
+              theirs: latest.guest.group?.name ?? none,
+              yours: groupName,
+            },
+          ]
+        : []),
+    ];
+
+    setHost(latest.guest);
+    setBase(current);
+    setTag(latest.tag);
+    setValues(yours);
+    setGroup(recovered.group);
+    setHeld([]);
+    setRecovery({ dropped: recovered.dropped });
+    setRecoveryConflict(
+      rows.length === 0
+        ? null
+        : {
+            rows,
+            chooseTheirs: recovered.chooseTheirs,
+            groupConflict: recovered.groupConflict,
+          },
+    );
+    onLatest(latest);
+    focusInEdit(rows.length === 0 ? 'recovery' : 'conflict');
+  }
+
+  async function loadLatest(
+    erased: boolean,
+    apply: (latest: TaggedGuest) => void,
+    keepFocus = false,
+  ): Promise<void> {
+    const heading = erased ? 'recovery' : 'refresh';
+    setBusy(false);
+    setRefresh({ at: 'loading', erased, apply });
+    setConflict(null);
+    setRecovery(null);
+    setRecoveryConflict(null);
+    setDuplicate((was) => (!erased && was === 'kept' ? was : null));
+    setTried(false);
+    setRefused({});
+    setNeedsRefused({});
+    setGroupRefused(undefined);
+    setHousehold(null);
+    setSaid(null);
+    opened.closeAll();
+    if (!keepFocus) focusInEdit(heading);
+
+    let latest: TaggedGuest;
+    try {
+      latest = await api.guest(eventId, host.id);
+    } catch (error) {
+      if (!mounted.current) return;
+      if (error instanceof ApiError && error.status === 404) onGone();
+      else {
+        setRefresh({ at: 'failed', erased, apply });
+        focusInEdit(heading);
+      }
+      return;
+    }
+    if (!mounted.current) return;
+    setRefresh(null);
+    apply(latest);
+  }
+
+  function applyStale(
+    latest: TaggedGuest,
+    original: GuestDetails,
+    opened: Values,
+    changed: readonly Field[],
+  ): void {
+    if (
+      latest.guest.erasedAt != null ||
+      latest.guest.companions.some(
+        (one) =>
+          one.erased === true &&
+          !opened.companions.some((place) => place.id === one.id && place.erased === true),
+      )
+    ) {
+      recoveryStarted.current = true;
+      setDuplicate(null);
+      recoverLatest(latest, opened, original);
+      return;
+    }
+
+    const { values: sent, group: nextGroup } = draft.current;
+    const fields = changedOf(sent, opened, changed);
+    const rows = differs(latest.guest, sent, fields, opened);
+    const none = t('guestList.none');
+    const groupRows: Differs =
+      nextGroup !== undefined && groupChanged(latest.guest.group, nextGroup)
+        ? [
+            {
+              key: 'group',
+              field: t('guestGroups.group'),
+              theirs: latest.guest.group?.name ?? none,
+              yours:
+                nextGroup == null
+                  ? none
+                  : 'name' in nextGroup
+                    ? nextGroup.name
+                    : (groups.find((one) => one.id === nextGroup.id)?.name ?? none),
+            },
+          ]
+        : [];
+    const comparison = [...rows, ...groupRows];
+
+    if (comparison.length === 0) {
+      onLatest(latest);
+      onSaved(latest, false);
+    } else {
+      setConflict({ theirs: latest, differs: comparison, sent, changed: fields, opened });
+      onLatest(latest);
+      focusInEdit('conflict');
+    }
+  }
+
+  function resolveRecovery(useTheirs: boolean): boolean {
+    if (recoveryConflict == null) return false;
+    if (useTheirs) {
+      setValues((values) => settled(recoveryConflict.chooseTheirs(values)));
+      if (recoveryConflict.groupConflict) setGroup(undefined);
+    }
+    setRecoveryConflict(null);
+    focusInEdit(
+      useTheirs && recoveryConflict.rows[0]?.key !== 'fullName' ? 'recovery' : 'fullName',
+    );
+    return true;
   }
 
   async function send(
     allowDuplicate: boolean,
     against: string,
-    sending = values,
-    changed = changedOf(values, base, held),
+    {
+      from = 'save',
+      sending = values,
+      changed = changedOf(values, base, held),
+      baseAtWrite = base,
+      original = host,
+    }: {
+      from?: 'save' | 'keepMine' | 'duplicate';
+      sending?: Values;
+      changed?: readonly Field[];
+      baseAtWrite?: Values;
+      original?: GuestDetails;
+    } = {},
   ): Promise<void> {
+    if (!manages || saveRefused || refreshing || recoveryConflict != null || busy) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -1703,42 +2189,69 @@ function EditForm({
         host.id,
         {
           ...sent,
-          ...(regrouped && group !== undefined ? { group } : {}),
+          ...(group !== undefined && groupChanged(original.group, group) ? { group } : {}),
           needs: needsInputOf(sending.needs),
-          companions: sending.companions.map((one, at) => ({
-            id: one.id,
-            fullName: sent.companions?.[at]?.fullName ?? null,
-            needs: needsInputOf(one.needs),
-          })),
+          erasedCompanionIds: baseAtWrite.companions.flatMap((one) =>
+            one.erased === true && one.id != null ? [one.id] : [],
+          ),
+          companions: sending.companions.map((one, at) =>
+            one.erased === true
+              ? { id: one.id, fullName: null }
+              : {
+                  id: one.id,
+                  fullName: sent.companions?.[at]?.fullName ?? null,
+                  needs: needsInputOf(one.needs),
+                },
+          ),
+          ...(householdOf(sending) === (original.invitedAsHousehold === true)
+            ? {}
+            : { invitedAsHousehold: householdOf(sending) }),
         },
         against,
       );
 
-      onSaved(saved, true);
+      if (mounted.current) onSaved(saved, true);
     } catch (error) {
+      if (!mounted.current) return;
+      setConflict(null);
+      if (from === 'keepMine') focusInEdit('save');
       const limit = limitRefusalOf(error, 'guestAdded', t, dateLocale());
 
       if (limit != null) setLimited(limit);
       else if (error instanceof ApiError && error.status === 404) onGone();
-      else if (error instanceof ApiError && error.status === 412) {
-        try {
-          const theirs = await api.guest(eventId, host.id);
-          const rows = differs(theirs.guest, sending, changed);
-
-          if (rows.length === 0) onSaved(theirs, false);
-          else {
-            setConflict({ theirs, differs: rows, sent: sending, changed });
-            focus('conflict');
-          }
-        } catch (again) {
-          if (again instanceof ApiError && again.status === 404) onGone();
-          else setFailed(true);
-        }
+      else if (error instanceof ApiError && error.status === 403 && recoveryStarted.current) {
+        setSaveRefused(true);
+        setDuplicate(null);
+        setFailed(true);
+      } else if (
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.code === 'guest_erased'
+      ) {
+        recoveryStarted.current = true;
+        void loadLatest(true, (latest) => recoverLatest(latest, baseAtWrite, original));
+      } else if (error instanceof ApiError && error.status === 412) {
+        void loadLatest(
+          false,
+          (latest) => applyStale(latest, original, baseAtWrite, changed),
+          from === 'save',
+        );
       } else if (error instanceof ApiError && error.code === 'guest_arrived') {
         setFailed(error.problem.detail ?? true);
       } else if (error instanceof ApiError && error.code === 'guest_already_listed') {
         setDuplicate('asked');
         focus('duplicate');
+      } else if (
+        error instanceof ApiError &&
+        error.status === 422 &&
+        householdRefusalOf(error.problem.violations ?? []) != null
+      ) {
+        const refusal = householdRefusalOf(error.problem.violations ?? []);
+
+        if (refusal != null) {
+          setHousehold({ at: refusal.at, words: refusal.message });
+          focus(refusal.at);
+        }
       } else if (error instanceof ApiError && error.status === 422) {
         const violations = error.problem.violations ?? [];
         const found = violationProblems(violations, typedOf(sending));
@@ -1764,7 +2277,7 @@ function EditForm({
   }
 
   function save(): void {
-    if (busy || conflict != null) return;
+    if (busy || saveHeld) return;
     const found = problemsOf(typed);
     const first = firstProblem(found, values.companions.length);
     const needsFound = needsProblemsByWho(values);
@@ -1805,20 +2318,29 @@ function EditForm({
           {t('guestList.editGuest')}
         </h2>
         <div className="gs-col-actions">
-          <button type="button" className="desk-text" onClick={() => onCancel(dirty)}>
+          <button type="button" className="desk-text" onClick={() => onCancel(dirty, refreshing)}>
             {t('guestList.cancel')}
           </button>
           <button
             type="button"
-            className={conflict != null ? 'desk-text is-held' : 'desk-text'}
-            aria-busy={busy || undefined}
-            {...offButton(conflict != null || busy, { dim: false })}
+            className={saveHeld ? 'desk-text is-held' : 'desk-text'}
+            aria-busy={saving || undefined}
+            data-focus="save"
+            {...offButton(saveHeld || busy, { dim: false })}
             onClick={save}
           >
-            {busy ? t('guestList.saving') : t('guestList.save')}
+            {saving ? t('guestList.saving') : t('guestList.save')}
           </button>
         </div>
       </div>
+      <GuestEditRefreshPanel
+        at={refresh?.at ?? null}
+        erased={refresh?.erased ?? false}
+        onRetry={() => {
+          if (refresh?.at === 'failed') void loadLatest(refresh.erased, refresh.apply);
+        }}
+      />
+      {recovery != null && <GuestEditRecoveryPanel dropped={recovery.dropped} nothing={!dirty} />}
       {failed && (
         <p className="desk-error gs-refused" role="alert">
           <Glyph name="alert" size={15} weight={2.2} />
@@ -1826,10 +2348,10 @@ function EditForm({
         </p>
       )}
       <NeedsRefused count={needsFailingCount(needsProblems)} />
-      {conflict != null && (
+      {(conflict != null || recoveryConflict != null) && (
         <Amber title={t('guestList.conflict')} focusKey="conflict">
           <dl className="gs-differ">
-            {conflict.differs.map((row, at) => (
+            {(recoveryConflict?.rows ?? conflict?.differs ?? []).map((row, at) => (
               <div key={`${row.field}-${at}`} className="gs-differ-field">
                 <dt>{row.field}</dt>
                 <dd>
@@ -1843,24 +2365,33 @@ function EditForm({
               </div>
             ))}
           </dl>
-          <p className="gs-amber-line">{t('guestList.conflictLine')}</p>
+          <p className="gs-amber-line">
+            {t(
+              recoveryConflict == null
+                ? 'guestList.conflictLine'
+                : 'guestList.erasureRecovery.conflictLine',
+            )}
+          </p>
           <div className="gs-pair">
             <button
               type="button"
               className="gs-pill is-secondary"
+              {...offButton(busy)}
               onClick={() => {
+                if (busy || resolveRecovery(true) || conflict == null) return;
                 const theirs = valuesOf(conflict.theirs.guest, country);
 
                 setHost(conflict.theirs.guest);
                 setBase(theirs);
                 setValues(theirs);
+                setGroup(undefined);
                 setHeld([]);
                 setTag(conflict.theirs.tag);
                 setConflict(null);
                 setDuplicate(null);
                 setTried(false);
                 setRefused({});
-                focus('fullName');
+                focusInEdit('fullName');
               }}
             >
               {t('guestList.useTheirs')}
@@ -1869,18 +2400,27 @@ function EditForm({
               type="button"
               className="gs-pill is-secondary"
               aria-busy={busy || undefined}
+              {...offButton(busy)}
               onClick={() => {
+                if (busy || resolveRecovery(false) || conflict == null) return;
+                const original = conflict.theirs.guest;
                 const against = conflict.theirs.tag;
-                const theirs = valuesOf(conflict.theirs.guest, country);
-                const sending = mergedOf(conflict.sent, theirs, conflict.changed);
+                const theirs = valuesOf(original, country);
+                const sending = mergedOf(conflict.sent, theirs, conflict.changed, conflict.opened);
 
-                setHost(conflict.theirs.guest);
+                setHost(original);
                 setBase(theirs);
                 setHeld(conflict.changed);
                 setValues(sending);
+                draft.current = { values: sending, group };
                 setTag(against);
-                setConflict(null);
-                void send(duplicate === 'kept', against, sending, conflict.changed);
+                void send(duplicate === 'kept', against, {
+                  from: 'keepMine',
+                  sending,
+                  changed: conflict.changed,
+                  baseAtWrite: theirs,
+                  original,
+                });
               }}
             >
               {t('guestList.keepMine')}
@@ -1901,7 +2441,7 @@ function EditForm({
               aria-busy={busy || undefined}
               onClick={() => {
                 setDuplicate('kept');
-                void send(true, tag);
+                void send(true, tag, { from: 'duplicate' });
               }}
             >
               {t('guestList.saveAnyway')}
@@ -1972,24 +2512,33 @@ function EditForm({
           onOpen={(open) => opened.toggle('guest', open)}
           onChange={(needs) => change({ needs })}
         />
-        <EditCompanions
-          host={values.fullName.trim() === '' ? host.fullName : values.fullName.trim()}
-          companions={values.companions}
-          goesWith={(id) => {
-            const one = host.companions.find((each) => each.id === id);
-            const seat = one?.seat ?? null;
-            const meal = one?.meal === true;
+        {refreshing ? (
+          <p className="gs-amber-line">{t('guestList.erasureRecovery.placesWait')}</p>
+        ) : (
+          <EditCompanions
+            host={values.fullName.trim()}
+            companions={values.companions}
+            goesWith={(id) => {
+              const one = host.companions.find((each) => each.id === id);
+              const seat = one?.seat ?? null;
+              const meal = one?.meal === true;
 
-            return seat == null && !meal ? null : { seat, meal };
-          }}
-          arrivedOf={(id) => host.companions.some((one) => one.id === id && one.arrival != null)}
-          said={said}
-          words={words}
-          needs={{ problems: needsProblems, open: opened.open, toggle: opened.toggle }}
-          focus={focus}
-          onSaid={setSaid}
-          onChange={(companions) => change({ companions })}
-        />
+              return seat == null && !meal ? null : { seat, meal };
+            }}
+            arrivedOf={(id) => host.companions.some((one) => one.id === id && one.arrival != null)}
+            said={said}
+            words={words}
+            needs={{ problems: needsProblems, open: opened.open, toggle: opened.toggle }}
+            focus={focus}
+            household={values.household}
+            householdAt={household}
+            householdRefuses={householdRefuses}
+            householdClears={() => setHousehold(null)}
+            quiet={quiet}
+            onSaid={setSaid}
+            onChange={(next) => change(next)}
+          />
+        )}
       </div>
       {limited != null && (
         <LimitRefusalDialog
@@ -1999,26 +2548,6 @@ function EditForm({
           onBack={() => setLimited(null)}
         />
       )}
-    </div>
-  );
-}
-
-export function Amber({
-  title,
-  focusKey,
-  children,
-}: {
-  title: string;
-  focusKey: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="gs-amber" role="alert">
-      <h3 className="gs-amber-head" tabIndex={-1} data-focus={focusKey}>
-        <Glyph name="alert" size={17} weight={2.2} />
-        {title}
-      </h3>
-      {children}
     </div>
   );
 }
@@ -2033,6 +2562,11 @@ function EditCompanions({
   words,
   needs,
   focus,
+  household,
+  householdAt,
+  householdRefuses,
+  householdClears,
+  quiet,
   onSaid,
   onChange,
 }: {
@@ -2044,8 +2578,16 @@ function EditCompanions({
   words: (key: string) => string | undefined;
   needs: CompanionNeeds;
   focus: (...keys: string[]) => void;
+  household: boolean;
+  householdAt: { at: HouseholdRefusal; words: string } | null;
+  householdRefuses: (
+    next: { household: boolean; companions: readonly { id: string | null }[] },
+    at: HouseholdRefusal,
+  ) => boolean;
+  householdClears: () => void;
+  quiet: number;
   onSaid: (said: string) => void;
-  onChange: (companions: Values['companions']) => void;
+  onChange: (next: Partial<Values>) => void;
 }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
@@ -2058,21 +2600,36 @@ function EditCompanions({
   const count = companions.length;
   const seen = (at: number) => all || at < SHOWN_COMPANIONS || companions[at]?.id == null;
   const unseen = companions.filter((_, at) => !seen(at)).length;
-  const placeholder = (at: number) =>
-    at === 0 ? t('guestList.guestOf', { host }) : t('guestList.guestOfNth', { host, nth: at + 1 });
-  const shownAt = (at: number) => {
-    const name = companions[at]?.name.trim() ?? '';
+  const names = companions.map((one) => one.name);
+  const displayNames = companions.map((one) => companionDisplayName(t, one.name, one.erased));
+  const labelAt = (at: number) => t('guestList.companionName', { nth: at + 1, total: count });
+  function fieldWords(at: number) {
+    const field = companionFieldWords(t, host, displayNames, at, labelAt(at));
 
-    return name === '' ? placeholder(at) : name;
-  };
+    return companions[at]?.erased === true ? { ...field, placeholder: field.shown } : field;
+  }
 
   return (
     <fieldset className="gs-fieldset gs-companions">
       <legend className="gs-legend">{t('guestList.companionsTitle')}</legend>
       <PlacesStepper
         host={host}
-        names={companions.map((one) => one.name)}
+        names={names}
         arrived={companions.map((one) => arrivedOf(one.id))}
+        refusal={householdAt?.at === 'places' ? householdAt.words : undefined}
+        onPress={householdClears}
+        quiet={quiet}
+        refuses={(kept, added) => {
+          const after = [
+            ...kept.flatMap((at) => companions[at] ?? []),
+            ...Array.from({ length: added }, () => ({ id: null })),
+          ];
+
+          return householdRefuses(
+            { household: household && after.length > 0, companions: after },
+            'places',
+          );
+        }}
         onStep={(kept, added) => {
           const after = [
             ...kept.flatMap((at) => companions[at] ?? []),
@@ -2081,40 +2638,67 @@ function EditCompanions({
           const asks = companions.flatMap((one, at) => {
             const goes = kept.includes(at) ? null : goesWith(one.id);
 
-            return goes == null ? [] : [{ name: shownAt(at), ...goes }];
+            if (goes == null) return [];
+            const { shown } = fieldWords(at);
+
+            return [{ name: shown, ...goes }];
           });
 
           if (asks.length > 0) setAsking({ asks, after, at: null });
-          else onChange(after);
+          else onChange({ companions: after });
         }}
       />
+      {count > 0 && (
+        <HouseholdSwitch
+          on={household}
+          refusal={householdAt?.at === 'household' ? householdAt.words : undefined}
+          onPress={() => {
+            if (householdRefuses({ household: !household, companions }, 'household')) return;
+            onChange({ household: !household });
+          }}
+        />
+      )}
       {companions.map((companion, at) => {
         if (!seen(at)) return null;
-        const label = t('guestList.companionName', { nth: at + 1, total: count });
-        const shown = shownAt(at);
+        const label = labelAt(at);
+        const { placeholder, removeLabel, shown } = fieldWords(at);
 
         return (
           <div key={companion.id ?? `new-${at}`} className="gs-companion-block">
             <CompanionField
               at={at}
               name={companion.name}
-              host={host}
+              readOnly={companion.erased === true}
               label={label}
-              placeholder={placeholder(at)}
+              placeholder={placeholder}
+              removeLabel={removeLabel}
               error={words(`companion-${at}`)}
-              arrived={arrivedOf(companion.id)}
+              staysName={arrivedOf(companion.id) ? shown : undefined}
+              refusal={householdAt?.at === `remove-${at}` ? householdAt.words : undefined}
               onChange={(name) =>
-                onChange(companions.map((each, index) => (index === at ? { ...each, name } : each)))
+                onChange({
+                  companions: companions.map((each, index) =>
+                    index === at ? { ...each, name } : each,
+                  ),
+                })
               }
               onRemove={() => {
                 const after = companions.filter((_, index) => index !== at);
                 const goes = goesWith(companion.id);
 
+                if (
+                  householdRefuses(
+                    { household: household && after.length > 0, companions: after },
+                    `remove-${at}`,
+                  )
+                )
+                  return;
+
                 if (goes != null) {
                   setAsking({ asks: [{ name: shown, ...goes }], after, at });
                   return;
                 }
-                onChange(after);
+                onChange({ companions: after });
                 onSaid(t('guestList.removed', { name: shown }));
                 focus(`companion-${at + 1 < count ? at : at - 1}`, 'places');
               }}
@@ -2124,9 +2708,11 @@ function EditCompanions({
               typed={companion.needs}
               needs={needs}
               onChange={(next) =>
-                onChange(
-                  companions.map((each, index) => (index === at ? { ...each, needs: next } : each)),
-                )
+                onChange({
+                  companions: companions.map((each, index) =>
+                    index === at ? { ...each, needs: next } : each,
+                  ),
+                })
               }
             />
           </div>
@@ -2162,7 +2748,7 @@ function EditCompanions({
               return;
             }
             setAsking(null);
-            onChange(after);
+            onChange({ companions: after });
             if (at == null) {
               focus('places');
               return;

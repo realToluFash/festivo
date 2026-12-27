@@ -220,12 +220,164 @@
         margin-left: 0;
       }
       .settings {
-        margin-bottom: 20px;
         display: grid;
         gap: 12px;
       }
-      .settings[hidden] {
+      dialog.modal {
+        width: min(760px, calc(100vw - 32px));
+        max-height: calc(100vh - 48px);
+        padding: 0;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: 0 16px 48px rgba(10, 10, 10, 0.28);
+      }
+      dialog.modal::backdrop {
+        background: rgba(10, 10, 10, 0.45);
+      }
+      .modal-body {
+        padding: 20px;
+        display: grid;
+        gap: 14px;
+        min-width: 0;
+      }
+      .modal-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+      }
+      .modal-top h3 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 650;
+      }
+      .modal-body p {
+        margin: 0;
+      }
+      .queue-k {
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-3);
+        font-weight: 600;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        min-height: 24px;
+      }
+      .queue-list {
+        display: grid;
+        gap: 8px;
+      }
+      ol.queue {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 6px;
+      }
+      ol.queue li {
+        display: grid;
+        grid-template-columns: auto 2ch 1fr auto;
+        gap: 10px;
+        align-items: start;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface);
+      }
+      ol.queue li.held {
+        grid-template-columns: 1fr;
+        background: var(--surface-2);
+      }
+      ol.queue li.dragging {
+        opacity: 0.4;
+      }
+      ol.queue li.over-before {
+        box-shadow: 0 -3px 0 -1px var(--accent);
+      }
+      ol.queue li.over-after {
+        box-shadow: 0 3px 0 -1px var(--accent);
+      }
+      ol.queue .grip {
+        cursor: grab;
+        color: var(--text-3);
+        user-select: none;
+        letter-spacing: -2px;
+      }
+      ol.queue .n {
+        color: var(--text-3);
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+      ol.queue .reason {
+        overflow-wrap: anywhere;
+      }
+      ol.queue .facts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        align-items: center;
+        margin-top: 4px;
+        font-size: 12px;
+        color: var(--text-3);
+      }
+      ol.queue .moves {
+        display: flex;
+        gap: 4px;
+      }
+      ol.queue .moves button {
+        padding: 2px 8px;
+      }
+      .queue-add {
+        display: grid;
+        gap: 8px;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      .queue-add textarea,
+      .queue-add input {
+        font: inherit;
+        font-size: 13px;
+        min-width: 0;
+        padding: 6px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--text);
+      }
+      .queue-add textarea {
+        resize: vertical;
+      }
+      .queue-add input {
+        flex: 0 1 180px;
+      }
+      .terminal-panel {
+        display: grid;
+        gap: 12px;
+      }
+      #terminal {
+        height: min(560px, 70vh);
+        padding: 8px;
+        border-radius: 10px;
+        background: #121211;
+        overflow: hidden;
+      }
+      #terminal[hidden] {
         display: none;
+      }
+      button.link {
+        font: inherit;
+        font-size: 12px;
+        color: var(--accent);
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+        text-align: left;
       }
       .settings-fields {
         display: grid;
@@ -890,7 +1042,17 @@
   </head>
   <body>
     <nav class="machine-nav" id="machine-nav" aria-label="Machines" hidden></nav>
-    <div class="wrap" id="session-view" hidden></div>
+    <div class="wrap" id="session-view" hidden>
+      <div id="session-head"></div>
+      <section id="terminal-section" hidden>
+        <h2>Terminal <span class="count" id="terminal-state"></span></h2>
+        <div class="panel terminal-panel">
+          <div class="login-row" id="terminal-bar"></div>
+          <div id="terminal" hidden></div>
+        </div>
+      </section>
+      <div id="session-steps"></div>
+    </div>
     <div class="wrap" id="overview">
       <header>
         <div>
@@ -901,7 +1063,6 @@
       </header>
       <div class="alerts" id="alerts"></div>
       <div class="controls" id="controls" aria-live="polite"></div>
-      <div class="panel settings" id="settings" aria-live="polite" hidden></div>
       <div class="kpis" id="kpis"></div>
       <section id="logins-section" hidden>
         <h2>Logins <span class="count" id="logins-count"></span></h2>
@@ -946,6 +1107,12 @@
       </section>
       <footer>Refreshes every 5 seconds from <code>sq web</code> on this machine.</footer>
     </div>
+    <dialog class="modal" id="settings-modal" aria-label="Settings">
+      <div class="modal-body settings" id="settings" aria-live="polite"></div>
+    </dialog>
+    <dialog class="modal" id="queue-modal" aria-label="Queue">
+      <div class="modal-body" id="queue"></div>
+    </dialog>
     <div id="tip" role="tooltip"></div>
     <script>
       const TITLES = {
@@ -1451,6 +1618,12 @@
       };
       let settingsOpen = null;
 
+      function shownModal(id, open) {
+        const modal = document.getElementById(id);
+        if (open && !modal.open) modal.showModal();
+        if (!open && modal.open) modal.close();
+      }
+
       // A machine on an sq from before Codex sends no runtimes and no Codex homes, and
       // would refuse a field it does not know.
       function shownFields(d) {
@@ -1459,6 +1632,81 @@
 
       function accountFields(d) {
         return (d.accounts ? [ACCOUNT] : []).concat(d.codex_accounts ? [CODEX_HOME] : []);
+      }
+
+      // What the form holds for a field: an edit not yet saved, else the file's own value.
+      function formValue(s, f) {
+        const draft = s.draft || {};
+        return f.key in draft ? draft[f.key] || null : (f.value ?? null);
+      }
+
+      // The value a field takes effect as in the form: a cleared one falls back to defaults,
+      // and a cleared default to sq's floor.
+      function formChosen(s, fields, key) {
+        const f = fields.find((g) => g.key === key);
+        const own = f && formValue(s, f);
+        if (own) return own;
+        if (s.where === 'defaults') return f ? (f.floor ?? f.in_force) : null;
+        const base = s.data.defaults[key];
+        return base ? base.in_force : null;
+      }
+
+      // The runtimes the roles on this machine run on, as the form would leave them.
+      function runtimesInUse(s, fields) {
+        const d = s.data;
+        const chosen = s.where === 'defaults' ? formChosen(s, fields, 'runtime') : null;
+        return new Set(
+          Object.values(d.roles).map((r) => r.runtime.value || chosen || r.runtime.in_force),
+        );
+      }
+
+      // Only the account of the runtime the form is set to, and the budget Claude has.
+      function fieldsShown(s, fields) {
+        const d = s.data;
+        if (!d.runtimes) return fields;
+        const used =
+          s.where === 'defaults'
+            ? runtimesInUse(s, fields)
+            : new Set([formChosen(s, fields, 'runtime')]);
+        return fields.filter((f) => {
+          if (f.key === 'claudeConfigDir') return used.has('claude');
+          if (f.key === 'codexHome') return used.has('codex');
+          if (f.key === 'maxBudgetUsd') return formChosen(s, fields, 'runtime') !== 'codex';
+          return true;
+        });
+      }
+
+      // A change of runtime or model redraws the form: a model of another runtime, or an
+      // effort the model lacks, is put right so that a Save is not refused for it.
+      function settleForm(s) {
+        const d = s.data;
+        const fields = settingsFields(s);
+        s.draft = {};
+        for (const f of fields) {
+          const input = document.querySelector(`#settings-form [data-field="${f.key}"]`);
+          // The hidden budget clear is made by the form's runtime, and a number the browser
+          // cannot parse is left out, so each falls back to the file's own value.
+          if (!input || input.type === 'hidden') continue;
+          if (input.validity && input.validity.badInput) continue;
+          s.draft[f.key] = input.value;
+        }
+        if (!d.model_runtimes) return;
+        const role = s.where !== 'defaults';
+        const runtime = formChosen(s, fields, 'runtime');
+        const fits = (model) => !runtime || d.model_runtimes[model] === runtime;
+        let model = formChosen(s, fields, 'model');
+        if (!fits(model)) {
+          const first = Object.keys(d.models).find(fits);
+          s.draft.model = role && fits(d.defaults.model.in_force) ? '' : first || '';
+          model = formChosen(s, fields, 'model');
+        }
+        for (const key of ['effort', 'inboxEffort']) {
+          const held = formChosen(s, fields, key);
+          const takes = d.models[model] || [];
+          if (!held || takes.includes(held)) continue;
+          const inherited = (d.defaults[key] || {}).in_force;
+          s.draft[key] = role && takes.includes(inherited) ? '' : takes[0] || '';
+        }
       }
 
       // Each field as the form shows it: its own value, the one in force, and where that is set.
@@ -1506,18 +1754,19 @@
             : role
               ? `From defaults${f.from === 'role' ? '' : ` (${f.in_force ?? 'unset'})`}`
               : f.from === 'built-in'
-                ? `sq's floor (${f.in_force})`
+                ? `sq's floor (${f.floor ?? f.in_force})`
                 : 'Unset';
         const attrs = `data-field="${f.key}" aria-label="${esc(f.label)}"${controlsOn ? '' : ' disabled'}`;
+        const shown = formValue(s, f);
         if (FOLDERS[f.key]) {
           const folders = d[FOLDERS[f.key]];
           const blankAccount = `The machine's (${d.machine[f.key] || 'none'})`;
           // A folder in force that the logins do not list stays chosen, so a Save of
           // another field does not move the account to the first folder listed.
-          const listed = folders.some((a) => a.folder === f.value);
+          const listed = folders.some((a) => a.folder === shown);
           const kept =
-            f.value && !listed
-              ? `<option value="${esc(f.value)}" selected>${esc(`${f.value}: not listed`)}</option>`
+            shown && !listed
+              ? `<option value="${esc(shown)}" selected>${esc(`${shown}: not listed`)}</option>`
               : '';
           // A machine with no Codex home set has none to fall back on, so it may be cleared.
           const none = role || f.key === 'codexHome';
@@ -1525,26 +1774,34 @@
             .map((a) => {
               const who = a.account || 'not logged in';
               const on = a.roles.length ? `; ${a.roles.join(', ')}` : '';
-              return `<option value="${esc(a.folder)}"${a.folder === f.value ? ' selected' : ''}>${esc(`${a.folder}: ${who}${on}`)}</option>`;
+              return `<option value="${esc(a.folder)}"${a.folder === shown ? ' selected' : ''}>${esc(`${a.folder}: ${who}${on}`)}</option>`;
             })
             .join('')}</select>`;
         }
         if (['runtime', 'model', 'effort', 'inboxEffort'].includes(f.key)) {
-          const model = fields.find((g) => g.key === 'model').in_force;
+          const model = formChosen(s, fields, 'model');
+          const runtime = formChosen(s, fields, 'runtime');
           const options =
             f.key === 'runtime'
               ? d.runtimes
               : f.key === 'model'
-                ? Object.keys(d.models)
+                ? Object.keys(d.models).filter(
+                    (o) => !d.model_runtimes || !runtime || d.model_runtimes[o] === runtime,
+                  )
                 : d.models[model] || [];
-          // A model is named with what it runs on: a Save refuses one that does not match
-          // the role's runtime.
+          // ux draws on the design board, which Codex cannot.
+          const barred = (o) =>
+            f.key === 'runtime' && o === 'codex' && (d.no_codex || []).includes(s.where);
           const named = (o) =>
-            f.key === 'model' && d.model_runtimes ? `${o} (${d.model_runtimes[o]})` : o;
-          return `<select ${attrs}>${clearable ? `<option value="">${esc(blank)}</option>` : ''}${options
+            barred(o) ? 'codex (ux draws on the board, which Codex cannot)' : o;
+          const kept =
+            shown && !options.includes(shown)
+              ? `<option value="${esc(shown)}" selected>${esc(`${shown}: not for this ${f.key === 'model' ? 'runtime' : 'model'}`)}</option>`
+              : '';
+          return `<select ${attrs}>${clearable ? `<option value="">${esc(blank)}</option>` : ''}${kept}${options
             .map(
               (o) =>
-                `<option value="${esc(o)}"${o === f.value ? ' selected' : ''}>${esc(named(o))}</option>`,
+                `<option value="${esc(o)}"${o === shown ? ' selected' : ''}${barred(o) ? ' disabled' : ''}>${esc(named(o))}</option>`,
             )
             .join('')}</select>`;
         }
@@ -1552,13 +1809,13 @@
         const kind = NUMBERS.includes(f.key)
           ? ` type="number" min="${f.key === 'workers' ? 1 : 0}"${one ? ' max="1"' : ''} step="${f.key === 'workers' ? 1 : 'any'}"`
           : ' type="text" spellcheck="false" autocomplete="off"';
-        return `<input ${attrs}${kind} value="${esc(f.value ?? '')}" placeholder="${esc(blank)}" />`;
+        return `<input ${attrs}${kind} value="${esc(shown ?? '')}" placeholder="${esc(blank)}" />`;
       }
 
       function drawSettings() {
         const panel = document.getElementById('settings');
         const s = settingsOpen;
-        panel.hidden = !s;
+        shownModal('settings-modal', !!s);
         if (!s) return (panel.innerHTML = '');
         const name = s.m || localName || 'this machine';
         const title = s.where === 'defaults' ? `Defaults on ${name}` : `${s.where} on ${name}`;
@@ -1566,23 +1823,38 @@
           ? `<p class="control-said${s.failed ? ' fail' : ''}">${esc(s.said)}</p>`
           : '';
         if (!s.data) {
-          panel.innerHTML = `<div class="k"><b>${esc(title)}</b></div>${said || '<p class="role-title">Reading agents.json…</p>'}
+          panel.innerHTML = `<div class="modal-top"><h3>${esc(title)}</h3></div>${said || '<p class="role-title">Reading agents.json…</p>'}
       <div class="login-row"><button class="copy quiet" type="button" data-settings-close>Close</button></div>`;
           return;
         }
         if (s.where !== 'defaults' && !s.data.roles[s.where]) {
-          panel.innerHTML = `<div class="k"><b>${esc(title)}</b></div><p class="control-said fail">${esc(s.where)} is not listed in this machine's agents.json, so it has no settings to change here.</p>
+          panel.innerHTML = `<div class="modal-top"><h3>${esc(title)}</h3></div><p class="control-said fail">${esc(s.where)} is not listed in this machine's agents.json, so it has no settings to change here.</p>
       <div class="login-row"><button class="copy quiet" type="button" data-settings-close>Close</button></div>`;
           return;
         }
-        const fields = settingsFields(s);
-        panel.innerHTML = `<div class="k"><b>${esc(title)}</b></div>
+        const all = settingsFields(s);
+        if (!s.fresh && document.getElementById('settings-form')) settleForm(s);
+        s.fresh = false;
+        const fields = fieldsShown(s, all);
+        // A budget the file holds is cleared as the form leaves Claude, as Codex refuses it.
+        const budget = all.find((f) => f.key === 'maxBudgetUsd');
+        const keepBudget =
+          budget && !fields.includes(budget) && budget.value != null
+            ? '<input type="hidden" data-field="maxBudgetUsd" value="" />'
+            : '';
+        const warn =
+          s.where !== 'defaults' &&
+          (s.data.reads_board || []).includes(s.where) &&
+          formChosen(s, all, 'runtime') === 'codex'
+            ? `<p class="control-said fail" style="grid-column: 1 / -1">${esc(`${s.where} reads the board, and board work is skipped on Codex.`)}</p>`
+            : '';
+        panel.innerHTML = `<div class="modal-top"><h3>${esc(title)}</h3></div>
       <form class="settings-fields" id="settings-form">${fields
         .map(
           (f) =>
-            `<span>${esc(f.label)}</span>${settingsInput(s, f, fields)}<span class="role-title">${esc(inForce(s, f))}</span>`,
+            `<span>${esc(f.label)}</span>${settingsInput(s, f, all)}<span class="role-title">${esc(inForce(s, f))}</span>${f.key === 'runtime' ? warn : ''}`,
         )
-        .join('')}</form>${said}
+        .join('')}${keepBudget}</form>${said}
       <div class="login-row">${controlsOn ? `<button class="copy" type="button" data-settings-save${s.saving ? ' disabled' : ''}>Save</button>` : ''}<button class="copy quiet" type="button" data-settings-close>Close</button></div>`;
       }
 
@@ -1607,7 +1879,6 @@
           Object.assign(s, { said: error.message, failed: true });
         }
         if (s === settingsOpen) drawSettings();
-        document.getElementById('settings').scrollIntoView({ block: 'nearest' });
       }
 
       // Only what the form changed, a cleared field as null. A browser reads a number field it
@@ -1669,7 +1940,7 @@
           changes: saves,
           revision: s.data.revision,
         });
-        if (answer.settings) s.data = answer.settings;
+        if (answer.settings) Object.assign(s, { data: answer.settings, draft: null, fresh: true });
         Object.assign(s, { saving: false, said: answer.said, failed: !answer.ok });
         if (s === settingsOpen) drawSettings();
         refresh();
@@ -1688,7 +1959,7 @@
           });
           controlSaid = { text: answer.said, failed: !answer.ok };
           if (settingsOpen && settingsOpen.m === s.m && answer.settings) {
-            settingsOpen.data = answer.settings;
+            Object.assign(settingsOpen, { data: answer.settings, draft: null, fresh: true });
             drawSettings();
           }
         } catch (error) {
@@ -1708,6 +1979,263 @@
           drawSettings();
         }
       });
+
+      document.addEventListener('change', (event) => {
+        const key = event.target.dataset && event.target.dataset.field;
+        if (!settingsOpen || !settingsOpen.data || !['runtime', 'model'].includes(key)) return;
+        drawSettings();
+        const again = document.querySelector(`#settings-form [data-field="${key}"]`);
+        if (again) again.focus();
+      });
+
+      // The whole of one role's queue, read from the machine that counts it. `data` is as
+      // the server last gave it; a move shows at once and is put right by its answer.
+      let queueOpen = null;
+      const KINDS = { owner: 'added by you', inbox: 'comment', story: 'story' };
+
+      function queueButton(r, label, cls) {
+        const on = r.counted_on || machine || '';
+        return `<button class="${cls}" type="button" data-queue="${esc(r.role)}" data-queue-machine="${esc(on === localName ? '' : on)}">${esc(label)}</button>`;
+      }
+
+      function queueFacts(w) {
+        const facts = [`<span class="tag">${esc(KINDS[w.kind] || w.kind)}</span>`];
+        if (w.story_id)
+          facts.push(
+            (w.url
+              ? `<a class="session" href="${esc(w.url)}" target="_blank" rel="noopener">sc-${w.story_id}</a>`
+              : `sc-${w.story_id}`) + (w.story ? ` ${esc(w.story)}` : ''),
+          );
+        if (w.pr) facts.push(`#${w.pr}`);
+        facts.push(`item ${w.id}, waiting since ${esc(clock(w.at))}`);
+        if (w.shared.length && !w.worker) facts.push(`also offered to ${esc(w.shared.join(', '))}`);
+        if (w.placed) facts.push('<span class="tag">placed by you</span>');
+        return `<div class="facts">${facts.map((f) => `<span>${f}</span>`).join('')}</div>`;
+      }
+
+      function queueList(q) {
+        const d = q.data;
+        if (!d) return q.failed ? '' : '<p class="role-title">Reading the queue…</p>';
+        const off = q.busy ? ' disabled' : '';
+        const held = d.held.length
+          ? `<div class="queue-k"><span>Working on</span></div><ol class="queue">${d.held
+              .map(
+                (w) =>
+                  `<li class="held"><div><div class="reason"><span class="worker">${esc(w.worker)}</span>${esc(w.reason)}</div>${queueFacts(w)}</div></li>`,
+              )
+              .join('')}</ol>`
+          : '';
+        const placed = d.waiting.some((w) => w.placed);
+        const rows = d.waiting
+          .map((w, i) => {
+            const moves = controlsOn
+              ? `<span class="moves">${
+                  w.owned
+                    ? `<button class="copy quiet" type="button" data-queue-drop="${w.id}" title="Take this out of the queue"${off}>Remove</button>`
+                    : ''
+                }<button class="copy quiet" type="button" data-queue-move="${w.id}" data-to="0" title="Move to the top" aria-label="Move item ${w.id} to the top"${i === 0 ? ' disabled' : off}>⤒</button><button class="copy quiet" type="button" data-queue-move="${w.id}" data-to="${i - 1}" title="Move up" aria-label="Move item ${w.id} up"${i === 0 ? ' disabled' : off}>↑</button><button class="copy quiet" type="button" data-queue-move="${w.id}" data-to="${i + 1}" title="Move down" aria-label="Move item ${w.id} down"${i === d.waiting.length - 1 ? ' disabled' : off}>↓</button></span>`
+              : '<span></span>';
+            return `<li data-queue-item="${w.id}"${controlsOn ? ' draggable="true"' : ''}><span class="grip" aria-hidden="true">${controlsOn ? '⋮⋮' : ''}</span><span class="n">${i + 1}</span><div><div class="reason">${esc(w.reason)}</div>${queueFacts(w)}</div>${moves}</li>`;
+          })
+          .join('');
+        const waiting = `<div class="queue-k"><span>Waiting · ${d.waiting.length}</span>${
+          placed && controlsOn
+            ? `<button class="copy quiet" type="button" data-queue-reset${off}>Back to sq's order</button>`
+            : ''
+        }</div>${
+          d.waiting.length
+            ? `<ol class="queue">${rows}</ol>`
+            : '<div class="empty">Nothing is waiting for this role.</div>'
+        }`;
+        return held + waiting;
+      }
+
+      function drawQueueList() {
+        const q = queueOpen;
+        if (!q || q.dragging) return;
+        document.getElementById('queue-list').innerHTML = queueList(q);
+        const said = document.getElementById('queue-said');
+        said.textContent = q.said || '';
+        said.className = `control-said${q.failed ? ' fail' : ''}`;
+        said.hidden = !q.said;
+      }
+
+      // The shell is drawn once, so a refresh of the list leaves what is being typed alone.
+      function drawQueue() {
+        const q = queueOpen;
+        shownModal('queue-modal', !!q);
+        const body = document.getElementById('queue');
+        if (!q) return (body.innerHTML = '');
+        const name = q.m || localName || 'this machine';
+        const how = controlsOn
+          ? 'Drag an item, or use its arrows, to change the order. What you place stays first, in your order; anything new joins behind it in sq\u2019s order.'
+          : 'Controls are off on this page, so the queue can be read but not changed.';
+        const add = controlsOn
+          ? `<form class="queue-add" id="queue-add"><div class="queue-k"><span>Add to ${esc(q.role)}'s queue</span></div>
+      <textarea name="text" rows="3" maxlength="2000" required placeholder="What should ${esc(q.role)} do? It reads this as you write it." aria-label="What the role should do"></textarea>
+      <div class="login-row"><input name="story" placeholder="sc-123, if it is about a story" aria-label="Story, optional" autocomplete="off" spellcheck="false" /><button class="copy" type="submit">Add to queue</button></div></form>`
+          : '';
+        body.innerHTML = `<div class="modal-top"><div><h3>${esc(q.role)}'s queue on ${esc(name)}</h3><div class="role-title">${esc(TITLES[q.role] || '')}</div></div><button class="copy quiet" type="button" data-queue-close>Close</button></div>
+      <p class="role-title">${how}</p><p id="queue-said" hidden></p><div class="queue-list" id="queue-list"></div>${add}`;
+        drawQueueList();
+      }
+
+      async function readQueue() {
+        const q = queueOpen;
+        if (!q || q.busy || q.dragging) return;
+        try {
+          const response = await fetch(
+            (q.m ? `m/${encodeURIComponent(q.m)}/` : '') +
+              'queue.json?role=' +
+              encodeURIComponent(q.role),
+            { cache: 'no-store' },
+          );
+          const said = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(said.error || `it answered ${response.status}`);
+          if (q !== queueOpen || q.busy) return;
+          q.data = said;
+          if (q.unread) Object.assign(q, { unread: false, said: '', failed: false });
+        } catch (error) {
+          if (q !== queueOpen) return;
+          Object.assign(q, { unread: true, said: error.message, failed: true });
+        }
+        drawQueueList();
+      }
+
+      function openQueue(role, m) {
+        queueOpen = { m, role, data: null };
+        drawQueue();
+        readQueue();
+      }
+
+      async function changeQueue(path, body) {
+        const q = queueOpen;
+        if (!q || q.busy) return false;
+        q.busy = true;
+        drawQueueList();
+        let ok = false;
+        try {
+          const response = await fetch(path, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ machine: q.m, role: q.role, ...body }),
+          });
+          const said = await response.json().catch(() => ({}));
+          ok = response.ok;
+          if (said.queue && said.queue.waiting) q.data = said.queue;
+          Object.assign(q, {
+            said: said.said || said.error || `sq web answered ${response.status}`,
+            failed: !ok,
+          });
+        } catch (error) {
+          Object.assign(q, { said: error.message, failed: true });
+        }
+        q.busy = false;
+        if (q === queueOpen) drawQueueList();
+        refresh();
+        return ok;
+      }
+
+      // Everything down to the moved item, or to the last one already placed, is placed:
+      // an item's place is only kept by fixing what stands above it.
+      function moveQueue(id, to) {
+        const q = queueOpen;
+        if (!q || !q.data || q.busy) return;
+        const rows = q.data.waiting.slice();
+        const from = rows.findIndex((w) => w.id === id);
+        to = Math.max(0, Math.min(to, rows.length - 1));
+        if (from < 0 || from === to) return;
+        const [moved] = rows.splice(from, 1);
+        rows.splice(to, 0, moved);
+        const last = Math.max(to, ...rows.map((w, i) => (w.placed ? i : -1)));
+        q.data = { ...q.data, waiting: rows.map((w, i) => ({ ...w, placed: i <= last })) };
+        changeQueue('queue/order', { order: rows.slice(0, last + 1).map((w) => w.id) });
+      }
+
+      document.addEventListener('click', (event) => {
+        const open = event.target.closest('[data-queue]');
+        if (open) return openQueue(open.dataset.queue, open.dataset.queueMachine || '');
+        const move = event.target.closest('[data-queue-move]');
+        if (move) return moveQueue(Number(move.dataset.queueMove), Number(move.dataset.to));
+        const drop = event.target.closest('[data-queue-drop]');
+        if (drop) return changeQueue('queue/drop', { id: Number(drop.dataset.queueDrop) });
+        if (event.target.closest('[data-queue-reset]'))
+          return changeQueue('queue/order', { order: [] });
+        if (event.target.closest('[data-queue-close]')) {
+          queueOpen = null;
+          drawQueue();
+        }
+      });
+
+      document.addEventListener('submit', async (event) => {
+        if (event.target.id !== 'queue-add') return;
+        event.preventDefault();
+        const form = event.target;
+        const text = form.text.value.trim();
+        if (!text) return;
+        if (await changeQueue('queue/add', { text, story: form.story.value.trim() || null }))
+          form.reset();
+      });
+
+      const queueItem = (event) =>
+        event.target.closest && event.target.closest('[data-queue-item]');
+      function clearOver() {
+        for (const li of document.querySelectorAll('.over-before, .over-after'))
+          li.classList.remove('over-before', 'over-after');
+      }
+      document.addEventListener('dragstart', (event) => {
+        const li = queueItem(event);
+        if (!li || !queueOpen || queueOpen.busy) return;
+        queueOpen.dragging = Number(li.dataset.queueItem);
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', li.dataset.queueItem);
+        li.classList.add('dragging');
+      });
+      document.addEventListener('dragover', (event) => {
+        const li = queueItem(event);
+        if (!li || !queueOpen || !queueOpen.dragging) return;
+        event.preventDefault();
+        const box = li.getBoundingClientRect();
+        clearOver();
+        li.classList.add(event.clientY < box.top + box.height / 2 ? 'over-before' : 'over-after');
+      });
+      document.addEventListener('drop', (event) => {
+        const li = queueItem(event);
+        const q = queueOpen;
+        if (!li || !q || !q.dragging) return;
+        event.preventDefault();
+        const id = q.dragging;
+        const after = li.classList.contains('over-after');
+        const others = q.data.waiting.filter((w) => w.id !== id);
+        const at = others.findIndex((w) => w.id === Number(li.dataset.queueItem));
+        q.dragging = null;
+        clearOver();
+        if (at < 0) return drawQueueList();
+        moveQueue(id, at + (after ? 1 : 0));
+        drawQueueList();
+      });
+      document.addEventListener('dragend', () => {
+        if (!queueOpen) return;
+        queueOpen.dragging = null;
+        clearOver();
+        drawQueueList();
+      });
+
+      // Esc and a click outside close a modal as its Close button does. The press must
+      // begin outside too: a selection dragged out of a field ends on the backdrop.
+      for (const [id, closed] of [
+        ['settings-modal', () => settingsOpen && ((settingsOpen = null), drawSettings())],
+        ['queue-modal', () => queueOpen && ((queueOpen = null), drawQueue())],
+      ]) {
+        const modal = document.getElementById(id);
+        let pressed = null;
+        modal.addEventListener('close', closed);
+        modal.addEventListener('mousedown', (event) => (pressed = event.target));
+        modal.addEventListener('click', (event) => {
+          if (event.target === modal && pressed === modal) modal.close();
+          pressed = null;
+        });
+      }
 
       function roleCard(r) {
         const [cls, label] = STATES[r.state] || ['', r.state];
@@ -1735,6 +2263,7 @@
           tags.push(controlButton('stop', 'Stop', r.role, 'copy quiet control'));
         else if (r.state === 'stopped')
           tags.push(controlButton('start', 'Start', r.role, 'copy control'));
+        tags.push(queueButton(r, 'Queue', 'copy quiet control'));
         tags.push(settingsButton);
         const blocks = [];
         if (r.owner) blocks.push(`<div class="owner"><b>Waiting on you:</b> ${esc(r.owner)}</div>`);
@@ -1771,13 +2300,12 @@
       <div class="v ${l.failed ? 'fail' : 'muted'}">${esc(l.report || 'No report')}</div></div>`);
         }
         if (r.next.length) {
-          const more = r.waiting - r.next.length;
           blocks.push(`<div class="block"><div class="k"><span>Up next</span></div>
       <ol class="next">${r.next
         .slice(0, 3)
         .map((n) => `<li title="${esc(n.reason)}">${esc(n.reason)}</li>`)
         .join('')}</ol>
-      ${r.waiting > 3 ? `<div class="more">and ${r.waiting - 3} more</div>` : ''}</div>`);
+      ${r.waiting > 3 ? queueButton(r, `and ${r.waiting - 3} more`, 'link') : ''}</div>`);
         }
         if (r.note)
           blocks.push(`<div class="block"><div class="v muted">${esc(r.note)}</div></div>`);
@@ -1851,7 +2379,7 @@
               (
                 r,
               ) => `<tr><td><span class="role-chip">${esc(r.role)}</span> <span class="role-title">${esc(TITLES[r.role] || '')}</span></td>
-      <td class="num">${r.waiting ?? '?'}</td>
+      <td class="num">${r.waiting == null ? '?' : queueButton(r, String(r.waiting), 'link')}</td>
       <td class="report">${r.held ? '<b>Working on</b> ' + esc(r.held.reason) : esc((r.next[0] || {}).reason || (r.waiting === null ? `${r.counted_on} did not answer` : ''))}</td></tr>`,
             )
             .join('');
@@ -1875,11 +2403,11 @@
           const attach =
             (sq.config_dir ? `CLAUDE_CONFIG_DIR=${sq.config_dir} ` : '') +
             `claude attach ${now.session}`;
-          return `<div class="owner"><b>Waits for you:</b> the session stopped to ask something. <code>${esc(attach)}</code></div>`;
+          return `<div class="owner"><b>Waits for you:</b> the session stopped to ask something. ${now.session_id ? `<a class="session" href="${esc(sessionHref(now.session_id))}">Open it here</a>, or ` : ''}<code>${esc(attach)}</code></div>`;
         }
         if (now)
           return `<div class="tags"><span class="pill good live">Drawing now</span>
-      <span class="tag">session ${esc(now.session)}</span><span class="tag">started ${since(now.at)}</span>
+      ${now.session_id ? `<a class="session" href="${esc(sessionHref(now.session_id))}">ux-draw: watch it work</a>` : `<span class="tag">session ${esc(now.session)}</span>`}<span class="tag">started ${since(now.at)}</span>
       ${tries ? `<span class="tag">try ${tries + 1} of ${sq.max_tries}</span>` : ''}</div>`;
         if (tries >= sq.max_tries)
           return `<div class="tags"><span class="pill critical">Failed ${tries} times</span>
@@ -1988,10 +2516,16 @@
       function sessionPage(d) {
         const back = `<a class="back" href="#${esc(machineHash(machine))}">← All roles</a>`;
         if (!d)
-          return `${back}<header><div><div class="eyebrow">Session</div><h1>Loading…</h1></div></header>`;
+          return [
+            `${back}<header><div><div class="eyebrow">Session</div><h1>Loading…</h1></div></header>`,
+            '',
+          ];
         if (d.notFound)
-          return `${back}<header><div><div class="eyebrow">Session</div><h1>No such session</h1></div></header>
-      <div class="empty">No worker on ${machine ? esc(machine) : 'this machine'} recorded session ${esc(sessionId)}.</div>`;
+          return [
+            `${back}<header><div><div class="eyebrow">Session</div><h1>No such session</h1></div></header>
+      <div class="empty">No worker on ${machine ? esc(machine) : 'this machine'} recorded session ${esc(sessionId)}.</div>`,
+            '',
+          ];
         const end = d.ended;
         const failed = end && (end.stopped || (end.exit != null && String(end.exit) !== '0'));
         const took = end
@@ -2062,19 +2596,23 @@
           : d.steps.length
             ? `<ol class="steps">${d.steps.map(step).join('')}</ol>`
             : `<div class="empty">Nothing in the transcript yet.</div>`;
-        return `${back}<header><div><div class="eyebrow">Session · ${esc(TITLES[d.role] || d.role)}</div>
+        return [
+          `${back}<header><div><div class="eyebrow">Session · ${esc(TITLES[d.role] || d.role)}</div>
       <h1>${esc(d.worker)}</h1></div><div class="meta">${pills.join('<span class="sep">|</span>')}</div></header>
-      <section class="panel"><dl class="facts">${facts.join('')}</dl>${resume}${report}</section>
-      <section><h2>Steps <span class="count">${d.steps.length || ''}</span></h2>${steps}</section>`;
+      <section class="panel"><dl class="facts">${facts.join('')}</dl>${resume}${report}</section>`,
+          `<section><h2>Steps <span class="count">${d.steps.length || ''}</span></h2>${steps}</section>`,
+        ];
       }
 
       function renderSession() {
         const key = JSON.stringify([session, sessionFailing]);
         if (key === sessionShown) return;
         sessionShown = key;
-        const view = document.getElementById('session-view');
         const following = innerHeight + scrollY >= document.body.scrollHeight - 80;
-        view.innerHTML = sessionPage(session);
+        const [head, steps] = sessionPage(session);
+        document.getElementById('session-head').innerHTML = head;
+        document.getElementById('session-steps').innerHTML = steps;
+        drawTerminal();
         if (session && session.worker) document.title = `${session.worker} · session`;
         if (following && session && session.live) scrollTo(0, document.body.scrollHeight);
       }
@@ -2095,6 +2633,192 @@
         renderSession();
       }
 
+      // A live background session in a terminal: `claude attach` on the machine it runs on,
+      // its screen read and its keys written through this page. It is only a window on the
+      // session, so it is closed whenever nobody looks: on Detach, on leaving the session
+      // or the tab, and by the server once the page stops reading.
+      let terminal = null,
+        terminalSaid = '',
+        xtermLoaded = null;
+
+      function loadXterm() {
+        if (xtermLoaded) return xtermLoaded;
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = 'static/xterm/xterm.css';
+        document.head.appendChild(css);
+        const script = (src) =>
+          new Promise((resolve, reject) => {
+            const tag = document.createElement('script');
+            tag.src = src;
+            tag.onload = resolve;
+            tag.onerror = () => reject(new Error(`${src} did not load`));
+            document.head.appendChild(tag);
+          });
+        xtermLoaded = script('static/xterm/xterm.js')
+          .then(() => script('static/xterm/addon-fit.js'))
+          .catch((error) => {
+            xtermLoaded = null;
+            throw error;
+          });
+        return xtermLoaded;
+      }
+
+      function drawTerminal() {
+        const section = document.getElementById('terminal-section');
+        const mine = terminal && terminal.session === sessionId;
+        // A peer on an sq from before the terminal says nothing of `attach` at all.
+        const old = !!machine && !!session && session.live && !('attach' in session);
+        section.hidden = !(mine || old || (session && session.attach));
+        if (section.hidden) return;
+        if (old && !mine) {
+          document.getElementById('terminal').hidden = true;
+          document.getElementById('terminal-state').textContent = 'not on this machine yet';
+          document.getElementById('terminal-bar').innerHTML =
+            `<span class="role-title">${esc(machine)}'s sq web has no terminal yet; it gets one when its sq updates from main.</span>`;
+          return;
+        }
+        document.getElementById('terminal').hidden = !mine;
+        document.getElementById('terminal-state').textContent = mine
+          ? terminal.state === 'open'
+            ? 'attached: what you type goes to the session'
+            : 'attaching…'
+          : 'detached';
+        const bits = [];
+        if (mine)
+          bits.push(`<button class="copy quiet" type="button" data-terminal="detach">Detach</button>
+      <span class="role-title">Detaching closes this window on the session and frees its memory; the session goes on. It detaches by itself when you leave this page or tab.</span>`);
+        else if (controlsOn)
+          bits.push(`<button class="copy" type="button" data-terminal="attach">Open terminal</button>
+      <span class="role-title">Opens the live session here, as <code>claude attach</code> does: chat with it, or answer what it is waiting on.</span>`);
+        else
+          bits.push(
+            `<span class="role-title">Controls are off on this page, so the session can be watched but not opened.</span>`,
+          );
+        if (terminalSaid && !mine)
+          bits.push(`<span class="control-said fail">${esc(terminalSaid)}</span>`);
+        document.getElementById('terminal-bar').innerHTML = bits.join('');
+      }
+
+      async function attachTerminal() {
+        if (terminal || !sessionId) return;
+        const t = (terminal = { session: sessionId, m: machine || '', state: 'opening', after: 0 });
+        t.typed = '';
+        terminalSaid = '';
+        drawTerminal();
+        try {
+          await loadXterm();
+          if (t !== terminal) return;
+          t.xterm = new Terminal({
+            fontSize: 13,
+            scrollback: 3000,
+            cursorBlink: true,
+            theme: { background: '#121211', foreground: '#f0efec' },
+          });
+          t.fit = new FitAddon.FitAddon();
+          t.xterm.loadAddon(t.fit);
+          t.xterm.open(document.getElementById('terminal'));
+          t.fit.fit();
+          const opened = await postJSON('terminal/open', {
+            machine: t.m,
+            session: t.session,
+            cols: t.xterm.cols,
+            rows: t.xterm.rows,
+          });
+          if (t !== terminal) return closeTerminal(t.m, opened.id);
+          t.id = opened.id;
+          t.state = 'open';
+          t.xterm.onData((typed) => typeTerminal(t, typed));
+          t.xterm.onResize(({ cols, rows }) => {
+            postJSON('terminal/resize', { machine: t.m, id: t.id, cols, rows }).catch(() => {});
+          });
+          t.xterm.focus();
+          drawTerminal();
+          readTerminal(t);
+        } catch (error) {
+          if (t === terminal) detachTerminal(error.message);
+        }
+      }
+
+      async function readTerminal(t) {
+        while (t === terminal) {
+          let got;
+          try {
+            got = await postJSON('terminal/read', { machine: t.m, id: t.id, after: t.after });
+          } catch (error) {
+            if (t === terminal) detachTerminal(error.message);
+            return;
+          }
+          if (t !== terminal) return;
+          if (got.data) t.xterm.write(Uint8Array.from(atob(got.data), (c) => c.charCodeAt(0)));
+          t.after = got.next;
+          if (got.ended) return detachTerminal('The session closed the terminal.');
+        }
+      }
+
+      // One write at a time, in the order typed; what is typed meanwhile goes with the next.
+      async function typeTerminal(t, typed) {
+        t.typed += typed;
+        if (t.sending) return;
+        t.sending = true;
+        while (t === terminal && t.typed) {
+          // Never through a surrogate pair: half an emoji cannot be written.
+          const cut = /[\ud800-\udbff]/.test(t.typed[7999] || '') ? 7999 : 8000;
+          const data = t.typed.slice(0, cut);
+          t.typed = t.typed.slice(data.length);
+          try {
+            await postJSON('terminal/write', { machine: t.m, id: t.id, data });
+          } catch (error) {
+            if (t === terminal) detachTerminal(error.message);
+          }
+        }
+        t.sending = false;
+      }
+
+      function closeTerminal(m, id) {
+        if (!id) return;
+        fetch('terminal/close', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ machine: m, id }),
+          keepalive: true,
+        }).catch(() => {});
+      }
+
+      function detachTerminal(said) {
+        const t = terminal;
+        if (!t) return;
+        terminal = null;
+        terminalSaid = said || '';
+        closeTerminal(t.m, t.id);
+        if (t.xterm) t.xterm.dispose();
+        document.getElementById('terminal').innerHTML = '';
+        drawTerminal();
+      }
+
+      document.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-terminal]');
+        if (!button) return;
+        if (button.dataset.terminal === 'attach') attachTerminal();
+        else detachTerminal();
+      });
+      window.addEventListener('resize', () => {
+        if (terminal && terminal.fit && terminal.state === 'open') terminal.fit.fit();
+      });
+      // Back on the tab, the terminal that was closed for leaving it opens again.
+      let terminalAway = null;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && terminal) {
+          terminalAway = terminal.session;
+          detachTerminal();
+        } else if (!document.hidden && terminalAway) {
+          const session = terminalAway;
+          terminalAway = null;
+          if (session === sessionId && !terminal) attachTerminal();
+        }
+      });
+      window.addEventListener('pagehide', () => detachTerminal());
+
       function route() {
         const asked = new URLSearchParams(location.hash.slice(1));
         const shown = asked.get('machine') || null;
@@ -2106,8 +2830,13 @@
           controlSaid = null;
           settingsOpen = null;
           drawSettings();
+          queueOpen = null;
+          drawQueue();
           peerError = null;
           failing = false;
+          detachTerminal();
+          terminalSaid = '';
+          terminalAway = null;
           sessionId = null;
           document.getElementById('machine').textContent = machine || localName || 'Loading…';
           document.getElementById('overview').classList.add('waiting');
@@ -2115,6 +2844,9 @@
           refresh();
         }
         if (next !== sessionId) {
+          detachTerminal();
+          terminalSaid = '';
+          terminalAway = null;
           sessionId = next;
           session = null;
           sessionShown = '';
@@ -2211,7 +2943,9 @@
       function learnPeers(d) {
         peerNames = d.peers || [];
         localName = d.machine;
+        const had = controlsOn;
         controlsOn = !!d.controls;
+        if (had !== controlsOn && sessionId) drawTerminal();
       }
 
       async function findPeers() {
@@ -2242,6 +2976,7 @@
       if (machine) findPeers();
       else refresh();
       setInterval(refresh, 5000);
+      setInterval(readQueue, 5000);
       setInterval(followLogin, 2000);
       setInterval(() => {
         if (sessionId && (!session || session.live)) refreshSession();

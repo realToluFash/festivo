@@ -9,8 +9,11 @@ use App\Enum\AuditType;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\ORM\QueryBuilder;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Query\ResultSetMappingBuilder;
 use Doctrine\Persistence\ManagerRegistry;
+use Psl\Str;
 use Psl\Type;
 use Symfony\Component\Uid\Uuid;
 
@@ -39,23 +42,45 @@ final class AuditEntryRepository extends ServiceEntityRepository
      */
     public function findPage(AuditFilter $filter, ?array $after, int $limit): array
     {
-        $query = $this->filtered($filter)
-            ->orderBy('a.occurredAt', 'DESC')
-            ->addOrderBy('a.id', 'DESC')
-            ->setMaxResults($limit);
+        [$condition, $parameters, $types] = $filter->condition();
 
         if (null !== $after) {
-            $query->andWhere('a.occurredAt < :at OR (a.occurredAt = :at AND a.id < :id)')
-                ->setParameter('at', $after[0])
-                ->setParameter('id', $after[1], 'uuid');
+            $condition .= ' AND (a.occurred_at < :at OR (a.occurred_at = :at AND a.id < :id))';
+            $parameters = [...$parameters, 'at' => $after[0], 'id' => $after[1]];
+            $types = [...$types, 'at' => Types::DATETIME_IMMUTABLE, 'id' => 'uuid'];
         }
 
-        return Type\vec(Type\instance_of(AuditEntry::class))->coerce($query->getQuery()->getResult());
+        $entry = new ResultSetMappingBuilder($this->getEntityManager());
+        $entry->addRootEntityFromClassMetadata(AuditEntry::class, 'a');
+        $query = $this->getEntityManager()->createNativeQuery(Str\format(<<<'SQL'
+            SELECT %s
+            FROM   audit_entries a
+            WHERE  %s
+            ORDER  BY a.occurred_at DESC, a.id DESC
+            LIMIT  :limit
+            SQL, $entry->generateSelectClause(), $condition), $entry)->setParameter('limit', $limit, ParameterType::INTEGER);
+
+        foreach ($parameters as $name => $value) {
+            $query->setParameter($name, $value, $types[$name]);
+        }
+
+        return Type\vec(Type\instance_of(AuditEntry::class))->coerce($query->getResult());
     }
 
-    public function countMatching(AuditFilter $filter): int
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<AuditEntry> newest first
+     */
+    public function findNamed(array $ids): array
     {
-        return Type\int()->coerce($this->filtered($filter)->select('COUNT(a.id)')->getQuery()->getSingleScalarResult());
+        return Type\vec(Type\instance_of(AuditEntry::class))->coerce($this->createQueryBuilder('a')
+            ->where('a.id IN (:ids)')
+            ->setParameter('ids', $ids, ArrayParameterType::STRING)
+            ->orderBy('a.occurredAt', 'DESC')
+            ->addOrderBy('a.id', 'DESC')
+            ->getQuery()
+            ->getResult());
     }
 
     /** @return list<array{id: string, name: string}> each person who did something in the log, under the name they last did it by */
@@ -91,34 +116,5 @@ final class AuditEntryRepository extends ServiceEntityRepository
     private function menuParameters(AuditFilter $filter): array
     {
         return ['organisation' => $filter->organisationId->toRfc4122(), 'since' => $filter->since->format('Y-m-d H:i:s'), 'actions' => AuditType::actions()];
-    }
-
-    private function filtered(AuditFilter $filter): QueryBuilder
-    {
-        $query = $this->createQueryBuilder('a')
-            ->where('a.organisationId = :organisation')
-            ->andWhere('a.occurredAt >= :since')
-            ->andWhere('a.action IN (:actions)')
-            ->setParameter('organisation', $filter->organisationId, 'uuid')
-            ->setParameter('since', $filter->since)
-            ->setParameter('actions', AuditType::actions($filter->type));
-
-        if (null !== $filter->person) {
-            $query->andWhere("a.actorType = 'user' AND a.actorId = :person")->setParameter('person', $filter->person, 'uuid');
-        }
-
-        if (null !== $filter->event) {
-            $query->andWhere('a.eventId = :event')->setParameter('event', $filter->event, 'uuid');
-        }
-
-        if (null !== $filter->from) {
-            $query->andWhere('a.occurredAt >= :from')->setParameter('from', $filter->from);
-        }
-
-        if (null !== $filter->until) {
-            $query->andWhere('a.occurredAt < :until')->setParameter('until', $filter->until);
-        }
-
-        return $query;
     }
 }

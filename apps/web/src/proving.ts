@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 
 import { dateLocale } from './i18n/index.ts';
 import { PROVIDER_NAMES } from './providerSignIn.ts';
+import { inPreview } from './sitePreview.ts';
 
 export type ProveWith =
   | { password: string }
@@ -159,7 +160,10 @@ function provingRefusal(error: unknown, t: TFunction, providerName: string | nul
   if (refusal.kind === 'field')
     return {
       field: refusal.field,
-      message: refusal.field === 'password' ? t('waysCard.passwordWrong') : t('waysCard.codeWrong'),
+      message:
+        refusal.field === 'code'
+          ? t('waysCard.codeWrong')
+          : t(inPreview() ? 'waysCard.passwordWrongPreview' : 'waysCard.passwordWrong'),
     };
 
   return { field: 'failed', message: t('waysCard.failedBody') };

@@ -16,7 +16,7 @@ import {
   RecordScreen,
 } from '../../../src/components/EmailDomainsScreens.tsx';
 import { ConfettiSwitch } from '../../../src/components/ConfettiSwitch.tsx';
-import { readOut } from '../../../src/components/ReadOut.tsx';
+import { onceSendingSaid, readOut } from '../../../src/components/ReadOut.tsx';
 import { SETTLED_MS } from '../../../src/components/Screen.tsx';
 import type { ScreenReaderTarget } from '../../../src/components/screenReaderFocus.ts';
 import {
@@ -146,7 +146,9 @@ export default function EmailDomains() {
     setScheduling(true);
     setScheduleFailed(null);
     try {
-      setPage(await api.switchOnlyOursOn(organisation.id, domain));
+      const next = await api.switchOnlyOursOn(organisation.id, domain);
+      await onceSendingSaid(t('emailDomains.onlyAsk.schedule'));
+      setPage(next);
       setSaid(null);
       setLimiting(null);
     } catch {
@@ -180,6 +182,7 @@ export default function EmailDomains() {
         setCheck(verified);
         return;
       }
+      await onceSendingSaid(t('emailDomains.record.verifying'));
       setCheck({ kind: 'resting' });
       setRecord(null);
       setSaid({ kind: 'proved', domain, at: verified.at });
@@ -199,7 +202,9 @@ export default function EmailDomains() {
     setRemoving(true);
     setRemoveFailed(null);
     try {
-      setPage(await api.removeEmailDomain(organisation.id, domain));
+      const next = await api.removeEmailDomain(organisation.id, domain);
+      if (asked) await onceSendingSaid(t('emailDomains.remove'));
+      setPage(next);
       setRecord(null);
       setAsking(null);
       if (asked) {

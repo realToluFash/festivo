@@ -75,10 +75,10 @@ final readonly class EventCoverController
         $body = Input::body($request, Type\shape(['uploadKey' => Type\string()]));
         $organisation = $this->organisationRepository->find($organisationId) ?? throw ApiException::notFound('access.not_found');
 
-        return new JsonResponse(['preview' => $this->eventCoverEditor->preview($organisation, $body['uploadKey'])]);
+        return new JsonResponse($this->eventCoverEditor->preview($organisation, $body['uploadKey']));
     }
 
-    /** `uploadKey` is a new photo; left out, the saved photo keeps its file and takes the position and description. */
+    /** `uploadKey` is a new photo; left out, the saved photo keeps its file and takes the position and description. `guestsCanOpen` is Guests can open the whole picture (sc-203585). */
     #[Route('/api/events/{eventId}/cover', name: 'event_cover_update', methods: ['PUT'])]
     #[InEvent(Permission::EventsManage)]
     public function update(Request $request, string $eventId): JsonResponse
@@ -88,9 +88,10 @@ final readonly class EventCoverController
             'uploadKey' => Type\optional(Type\nullable(Type\string())),
             'position' => Type\int(),
             'description' => Type\optional(Type\nullable(Type\string())),
+            'guestsCanOpen' => Type\optional(Type\nullable(Type\bool())),
         ]));
 
-        $this->eventCoverEditor->set($event, $this->user(), $body['uploadKey'] ?? null, $body['position'], $body['description'] ?? null);
+        $this->eventCoverEditor->set($event, $this->user(), $body['uploadKey'] ?? null, $body['position'], $body['description'] ?? null, $body['guestsCanOpen'] ?? null);
 
         return new JsonResponse(['event' => $this->eventSerialiser->event($event, $this->grantsOn($event))]);
     }

@@ -11,12 +11,22 @@ describe('every close of the picker card keeps the value it shows (sc-22146)', (
   it('a tap on the dimmed area and the escape gesture take the held value, as Done does', () => {
     expect(layer).toContain('onPress={done}');
     expect(layer).toContain('onAccessibilityEscape={done}');
-    expect(layer).not.toMatch(/onPress=\{onClose\}|onAccessibilityEscape=\{onClose\}/);
+    expect(layer).toContain('onAccessibilityTap={done}');
+    expect(layer).not.toMatch(
+      /onPress=\{onClose\}|onAccessibilityEscape=\{onClose\}|onAccessibilityTap=\{onClose\}/,
+    );
   });
 
   it('the dimmed area is read as the Done words, never Cancel', () => {
     expect(layer).not.toContain('frame.cancel');
     expect(layer.match(/accessibilityLabel=\{t\('eventForm\.pickerDone'\)\}/)).not.toBeNull();
+  });
+
+  it('the modal holds the dimmed area as well as the card, so VoiceOver can read and activate it', () => {
+    const modal = layer.indexOf('accessibilityViewIsModal');
+    expect(modal).toBeGreaterThan(-1);
+    expect(modal).toBeLessThan(layer.indexOf('<Pressable'));
+    expect(layer.match(/accessibilityViewIsModal/g)).toHaveLength(1);
   });
 
   it('focus goes back to the button that opened the card', () => {

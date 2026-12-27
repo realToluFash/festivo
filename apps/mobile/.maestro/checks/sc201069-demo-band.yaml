@@ -1,0 +1,28 @@
+# sc-201069: the demo's Settings > Members > Priya (reach=on) turned by TURN (portrait or landscape), page at the top: before, with and after the Offline band, beside sc201069-member-band. Android only: the turn does nothing on iOS. Remove must be on screen without a scroll, so not a phone on its side. Vars: METRO_URL, HELPER_URL, TURN.
+appId: host.exp.Exponent
+---
+- runScript: { file: ../batch/helper.js, env: { ASK: '/${TURN}' } }
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/settings/members?state=priya&reach=on
+- extendedWaitUntil: { visible: { id: 'demo.reach' }, timeout: 60000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'members.remove' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: member-demo-before
+- tapOn: { id: 'demo.reach.soirely' }
+- tapOn: { id: 'members.remove' }
+- extendedWaitUntil: { visible: { id: 'members.remove.keep' }, timeout: 60000 }
+- takeScreenshot: member-demo-ask
+- tapOn: { id: 'members.remove.keep' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: member-demo-band
+- tapOn: { id: 'demo.reach.soirely' }
+- runFlow:
+    when: { visible: { id: 'offline.retry' } }
+    commands:
+      - tapOn: { id: 'offline.retry', optional: true }
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'members.remove' }
+- takeScreenshot: member-demo-cleared

@@ -40,6 +40,8 @@ export interface Bit {
   where?: Where;
   mark?: Delivery;
   clip?: boolean;
+  prose?: boolean;
+  lang?: string;
 }
 
 export function whereBits(where: Where, at: string): Bit[] {

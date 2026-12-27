@@ -13,7 +13,16 @@ import {
 
 import { type CodeSource } from '../codeCheck.ts';
 import { type ProveWith } from '../proving.ts';
-import { SAMPLE } from './rules.ts';
+import {
+  CODE_CASES,
+  CODE_CASE_NAMES,
+  type CodeCase,
+  NIGERIA_PHONE,
+  US_NUMBER,
+  US_PHONE,
+  codeCase,
+} from './numberNoText.ts';
+import { SAMPLE, sampleFields } from './rules.ts';
 import { type DemoLink, VIEWERS, type Viewer, settingsPath } from './settings.ts';
 
 export type Kind = 'email' | 'phone';
@@ -30,6 +39,7 @@ export interface Contact {
 export const PHONE_COUNTRY = SAMPLE.country;
 export const FIRST_PHONE = formatPhone(`${callingCode(SAMPLE.country) ?? ''}${SAMPLE.number}`);
 export const SECOND_PHONE = '+44 7700 900461';
+const SECOND_PHONE_TYPED = '7700 900461';
 export const WRONG_CODE = '482170';
 export const WRONG_FACTOR = '714 320';
 export const SEND_MS = 500;
@@ -75,6 +85,7 @@ export const KIND_WORDS = {
     otherLine: 'Can reach you, cannot sign you in',
     removeTitle: 'Remove this address?',
     linked: 'That address is already linked to an account.',
+    loading: 'Loading your email addresses…',
     madePrimary: (shown: string) =>
       `${shown} is now your primary address. Sign in with it from now on.`,
   },
@@ -87,6 +98,7 @@ export const KIND_WORDS = {
     otherLine: 'Can reach you',
     removeTitle: 'Remove this number?',
     linked: 'That number is already linked to an account.',
+    loading: 'Loading your phone numbers…',
     madePrimary: (shown: string) => `${shown} is now your primary number.`,
   },
 } as const;
@@ -168,10 +180,10 @@ export const CHANNEL_WORDS: Record<
 };
 
 export const HOME_ZONE: ZoneRow = {
-  id: 'Africa/Lagos',
-  city: 'Lagos',
-  country: 'Nigeria',
-  offset: '+01:00',
+  id: 'Europe/London',
+  city: 'London',
+  country: 'United Kingdom',
+  offset: '+00:00',
 };
 
 /** The app's sample of zones, offsets as they stand in November. */
@@ -198,9 +210,9 @@ export const ZONES: readonly ZoneRow[] = [
     aliases: ['Calcutta'],
     formerName: 'Calcutta',
   },
-  HOME_ZONE,
+  { id: 'Africa/Lagos', city: 'Lagos', country: 'Nigeria', offset: '+01:00' },
   { id: 'Europe/Lisbon', city: 'Lisbon', country: 'Portugal', offset: '+00:00' },
-  { id: 'Europe/London', city: 'London', country: 'United Kingdom', offset: '+00:00' },
+  HOME_ZONE,
   { id: 'America/Los_Angeles', city: 'Los Angeles', country: 'United States', offset: '-08:00' },
   { id: 'Africa/Luanda', city: 'Luanda', country: 'Angola', offset: '+01:00' },
   { id: 'Europe/Madrid', city: 'Madrid', country: 'Spain', offset: '+01:00' },
@@ -315,6 +327,11 @@ export function afterSending<T>(answer: () => T): Promise<T> {
   );
 }
 
+/** An answer that never comes, for a moment drawn while it sends. */
+export function held(): Promise<never> {
+  return new Promise(() => undefined);
+}
+
 /** What a save does in the sample: it goes after a moment, or the server's reason comes back. */
 export function sampleSave(refusal: string | null, saved: () => void): Promise<string | null> {
   return afterSending(() => {
@@ -326,13 +343,23 @@ export function sampleSave(refusal: string | null, saved: () => void): Promise<s
 
 /** The sample's code check: the code goes to the opening's channel, and only the sample's code verifies. */
 export function sampleCodeSource(start: DialogStart): CodeSource {
+  const sample = start.code;
   let route: PhoneCodeRoute | null =
-    start.channel === 'email' ? null : start.channel === 'text' ? 'sms_chosen' : 'whatsapp';
+    start.channel === 'email'
+      ? null
+      : sample?.sent === 'text'
+        ? 'sms_only'
+        : start.channel === 'text'
+          ? 'sms_chosen'
+          : 'whatsapp';
+  const refuseText = () => {
+    if (sample != null && sample.text !== 'open') throw sampleRefusal('phone_code_undeliverable');
+  };
 
   return {
     opening: () =>
       Promise.resolve({
-        cooldownSeconds: start.expired ? 0 : RESEND_FROM,
+        cooldownSeconds: start.expired || sample?.refused === 'resend' ? 0 : RESEND_FROM,
         codeState: start.expired ? 'expired' : 'live',
         route,
       }),
@@ -342,9 +369,15 @@ export function sampleCodeSource(start: DialogStart): CodeSource {
 
         return { primary: false };
       }),
-    resend: () => afterSending(() => RESEND_FROM),
+    resend: () =>
+      afterSending(() => {
+        if (route !== 'whatsapp' && route != null) refuseText();
+
+        return RESEND_FROM;
+      }),
     textInstead: () =>
       afterSending(() => {
+        refuseText();
         route = 'sms_chosen';
       }),
   };
@@ -374,6 +407,14 @@ export interface DialogStart {
   contact: string | null;
   channel: Channel;
   expired: boolean;
+  /** Add already pressed and its answer held, so the step stays on its sending moment (sc-149967). */
+  held: boolean;
+  /** The number's codes route, on a code screen for a number. */
+  code: CodeCase | null;
+  /** The country beside a number already typed; null starts from the account's. */
+  country: string | null;
+  /** The unverified number this one takes the place of, by id. */
+  replaces: string | null;
 }
 
 export function opening(kind: DialogKind, more: Partial<DialogStart> = {}): DialogStart {
@@ -386,6 +427,10 @@ export function opening(kind: DialogKind, more: Partial<DialogStart> = {}): Dial
     contact: null,
     channel: 'email',
     expired: false,
+    held: false,
+    code: null,
+    country: null,
+    replaces: null,
     ...more,
   };
 }
@@ -424,6 +469,11 @@ export const ACCOUNT_STATES = [
   'undeliverable',
   'undeliverableTwo',
   'undeliverableUnverified',
+  'addPhoneNoText',
+  'replacePhoneNoText',
+  'editFailedPhone',
+  'codeSpentRefused',
+  ...CODE_CASES,
 ] as const;
 
 export const WEB_MOMENTS = [
@@ -445,8 +495,10 @@ export const WEB_MOMENTS = [
   'addEmailShape',
   'addEmailLinked',
   'addEmailDiscard',
+  'addEmailSending',
   'added',
   'addPhoneShort',
+  'addPhoneSending',
   'verifyPhoneTexted',
   'languageSaved',
 ] as const;
@@ -552,12 +604,22 @@ export function accountStart(state: string, viewer: Viewer = VIEWERS.folake): Ac
         ...onlyPrimary,
         dialog: opening('addEmail', { typed: 'folake@lumen.studio', discarding: true }),
       };
+    case 'addEmailSending':
+      return {
+        ...onlyPrimary,
+        dialog: opening('addEmail', { typed: 'folake@lumen.studio', tried: true, held: true }),
+      };
     case 'added':
       return { ...REST, said: ACCOUNT_WORDS.added };
     case 'addPhone':
       return { ...REST, dialog: opening('addPhone') };
     case 'addPhoneShort':
       return { ...REST, dialog: opening('addPhone', { typed: '7400 12', tried: true }) };
+    case 'addPhoneSending':
+      return {
+        ...REST,
+        dialog: opening('addPhone', { typed: SECOND_PHONE_TYPED, tried: true, held: true }),
+      };
     case 'verifyEmail':
       return { ...REST, dialog: verify('email') };
     case 'verifyEmailWrong':
@@ -578,6 +640,40 @@ export function accountStart(state: string, viewer: Viewer = VIEWERS.folake): Ac
       return { ...proved, undeliverable: [EMAIL_1.id, EMAIL_2.id] };
     case 'undeliverableUnverified':
       return { ...REST, undeliverable: [EMAIL_2.id] };
+    case 'addPhoneNoText':
+    case 'replacePhoneNoText':
+      return {
+        ...REST,
+        phones: name === 'addPhoneNoText' ? [] : [PHONE_1],
+        dialog: opening('addPhone', { typed: US_NUMBER, country: 'US', tried: true }),
+      };
+    case 'editFailedPhone':
+      return {
+        ...REST,
+        phones: [PHONE_1, { ...PHONE_2, shown: NIGERIA_PHONE }],
+        dialog: editing({ ...PHONE_2, shown: NIGERIA_PHONE }),
+      };
+    case 'codeWhatsAppOnly':
+    case 'codeWhatsAppFails':
+    case 'codeWhatsAppFailed':
+    case 'codeTextCloses':
+    case 'codeTextRefused':
+    case 'codeResendRefused':
+    case 'codeCanada': {
+      const code = codeCase(name, PHONE_2.shown);
+
+      return {
+        ...REST,
+        phones: [PHONE_1, { ...PHONE_2, shown: code.phone }],
+        dialog: verify('whatsApp', { code }),
+      };
+    }
+    case 'codeSpentRefused':
+      return {
+        ...REST,
+        phones: [PHONE_1, { ...PHONE_2, shown: US_PHONE }],
+        dialog: verify('whatsApp', { expired: true, code: codeCase(name, US_PHONE) }),
+      };
     case 'verifyPhoneDone':
       return {
         ...proved,
@@ -585,6 +681,17 @@ export function accountStart(state: string, viewer: Viewer = VIEWERS.folake): Ac
         said: verifiedWords({ ...PHONE_2, verified: true }),
       };
   }
+}
+
+/** Add a phone number, opened on an unverified number to edit it. */
+export function editing(row: Contact): DialogStart {
+  const fields = sampleFields(row.shown);
+
+  return opening('addPhone', {
+    typed: fields?.number ?? '',
+    country: fields?.country ?? null,
+    replaces: row.id,
+  });
 }
 
 function account(state: string | undefined, name: string): DemoLink {
@@ -644,9 +751,21 @@ export const ACCOUNT_PAGES: readonly { name: string; states: readonly DemoLink[]
       account('addEmailShape', 'Add, not an address'),
       account('addEmailLinked', 'Add, already linked'),
       account('addEmailDiscard', 'Add, Cancel after typing'),
+      account('addEmailSending', 'Add, while it sends'),
       account('added', 'Added'),
       account('addPhone', 'Add a phone number'),
       account('addPhoneShort', 'Add, too short'),
+      account('addPhoneSending', 'Add a number, while it sends'),
+    ],
+  },
+  {
+    name: 'A number we can’t text (sc-201615)',
+    states: [
+      account('addPhoneNoText', 'Add a first number, refused'),
+      account('replacePhoneNoText', 'Add beside a verified primary, refused'),
+      ...CODE_CASES.map((state) => account(state, CODE_CASE_NAMES[state])),
+      account('codeSpentRefused', 'The code expired: press Send a new code to be refused'),
+      account('editFailedPhone', 'Use a different number, both places taken'),
     ],
   },
   {

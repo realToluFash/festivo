@@ -2,6 +2,7 @@ import type { ExpoConfig } from 'expo/config';
 
 import { withAuthenticatorQueried } from './plugins/withAuthenticatorQueried.ts';
 import { withFontScaleKept } from './plugins/withFontScaleKept.ts';
+import { withPredictiveBackOnAndroid17 } from './plugins/withPredictiveBackOnAndroid17.ts';
 import { withScheme } from './src/theme/tokens.ts';
 
 // icon.png and splash-icon.png are drawn on the base, so the native shell keeps it under every scheme.
@@ -35,6 +36,17 @@ const googleAppLink = process.env.EXPO_PUBLIC_GOOGLE_APP_LINK?.startsWith('https
 const webLink = process.env.EXPO_PUBLIC_WEB_URL?.startsWith('https://')
   ? new URL(process.env.EXPO_PUBLIC_WEB_URL)
   : null;
+
+// The passkeys' relying party (sc-86888): the app uses its passkeys only once its apple-app-site-association names the app.
+// Absent on a local stack, whose relying party localhost no associated domain can name, so that build offers no passkey.
+const relyingParty = /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(process.env.EXPO_PUBLIC_RELYING_PARTY ?? '')
+  ? process.env.EXPO_PUBLIC_RELYING_PARTY
+  : undefined;
+
+const associatedDomains = [
+  ...(webLink == null ? [] : [`applinks:${webLink.host}`]),
+  ...(relyingParty == null ? [] : [`webcredentials:${relyingParty}`]),
+];
 
 const verifiedLinks = [
   ...(appleAppLink == null
@@ -74,11 +86,21 @@ const config: ExpoConfig = {
     // Event day pushes are time-sensitive, so they break through Focus (sc-13214).
     entitlements: { 'com.apple.developer.usernotifications.time-sensitive': true },
     // Asked before Open Mail (sc-29071) and Add to my authenticator app (sc-40025) are shown, which iOS answers only for a scheme listed here.
-    infoPlist: { LSApplicationQueriesSchemes: ['message', 'otpauth', 'whatsapp', 'mailto'] },
-    ...(webLink == null ? {} : { associatedDomains: [`applinks:${webLink.host}`] }),
+    // Print new trays asks the printer itself over IPP, which local network privacy governs (sc-4018).
+    infoPlist: {
+      LSApplicationQueriesSchemes: ['message', 'otpauth', 'whatsapp', 'mailto'],
+      NSBonjourServices: ['_ipp._tcp', '_ipps._tcp'],
+      NSLocalNetworkUsageDescription:
+        'Soirely checks your ticket printer over your local network, so a ticket that does not print shows as Print failed.',
+    },
+    ...(associatedDomains.length === 0 ? {} : { associatedDomains }),
   },
   android: {
     package: 'com.soirely.app',
+    // EAS sets GOOGLE_SERVICES_JSON to the path of its secret file variable; the file is in no commit (sc-106955).
+    ...(process.env.GOOGLE_SERVICES_JSON
+      ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON }
+      : {}),
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       monochromeImage: './assets/adaptive-icon-mono.png',
@@ -150,7 +172,9 @@ const config: ExpoConfig = {
     // Absent is a legitimate state in development — src/config.ts explains
     // what it falls back to and why that is safe only on a simulator.
     apiUrl: process.env.EXPO_PUBLIC_API_URL,
+    webUrl: process.env.EXPO_PUBLIC_WEB_URL,
     environment: process.env.EXPO_PUBLIC_ENVIRONMENT ?? 'development',
+    privacyEmail: process.env.EXPO_PUBLIC_PRIVACY_EMAIL,
     mercureUrl: process.env.EXPO_PUBLIC_MERCURE_URL,
     // Google's endpoints and the iOS client's id; absent, src/config.ts uses the local sandbox.
     googleAuthorizeUrl: process.env.EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL,
@@ -167,7 +191,8 @@ const config: ExpoConfig = {
     appleServicesId: process.env.EXPO_PUBLIC_APPLE_SERVICES_ID,
     appleAppLink: process.env.EXPO_PUBLIC_APPLE_APP_LINK,
     appStoreId: process.env.EXPO_PUBLIC_APP_STORE_ID,
+    relyingParty,
   },
 };
 
-export default withAuthenticatorQueried(withFontScaleKept(config));
+export default withPredictiveBackOnAndroid17(withAuthenticatorQueried(withFontScaleKept(config)));

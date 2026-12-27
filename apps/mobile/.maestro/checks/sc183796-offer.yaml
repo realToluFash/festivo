@@ -1,0 +1,32 @@
+# sc-183796: Make live's offer, Also send Reminders to answer by SMS with its credit estimate and guest warning, in the account's language. ${EV} is a draft with SMS guests (some without email), a reply-by and a host; each run makes it live. Needs ${METRO_URL}, ${EV}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil:
+    visible:
+      id: 'events.card.step'
+    timeout: 60000
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn:
+    id: 'events.card.step'
+- extendedWaitUntil:
+    visible:
+      id: 'events.makeLive.confirm'
+    timeout: 15000
+- tapOn:
+    id: 'events.makeLive.confirm'
+- extendedWaitUntil:
+    visible:
+      id: 'events.makeLive.remindersTick'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'events.makeLive.remindersTick'
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible:
+    id: 'events.makeLive.remindersTick'
+- takeScreenshot: offer

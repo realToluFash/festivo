@@ -9,6 +9,7 @@ use App\Domain\User\Mail\AccountLanguage;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\User;
 use App\Enum\EventChangeKind;
+use App\Locale\FormerMember;
 use App\Locale\SupportedLocales;
 use Closure;
 use DateTimeImmutable;
@@ -30,6 +31,7 @@ final readonly class EventChangeWording
         private EntityManagerInterface $entityManager,
         private AccountLanguage $accountLanguage,
         private UserMailer $userMailer,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -52,7 +54,7 @@ final readonly class EventChangeWording
 
     public function title(EventChangeSummary $summary, string $locale): string
     {
-        return $this->translator->trans('eventChanges.title.' . $summary->leading->kind->value, ['name' => $summary->leading->actorName ?? ''], 'messages', $locale);
+        return $this->translator->trans('eventChanges.title.' . $summary->leading->kind->value, ['name' => $this->formerMember->named($summary->leading->actorName, $locale) ?? ''], 'messages', $locale);
     }
 
     public function subject(EventChangeSummary $summary, string $event, string $locale): string
@@ -81,13 +83,12 @@ final readonly class EventChangeWording
 
         if (null !== $other) {
             $key = Str\format('eventChanges.others.%s%s', null === $other->actorName ? 'support' : 'name', 0 === $summary->more ? '' : 'AndMore');
-            $lines[] = $this->translator->trans($key, ['name' => $other->actorName ?? '', 'count' => $summary->more], 'messages', $locale);
+            $lines[] = $this->translator->trans($key, ['name' => $this->formerMember->named($other->actorName, $locale) ?? '', 'count' => $summary->more], 'messages', $locale);
         }
 
         return $lines;
     }
 
-    /** The venue's address when its name stays and the address moves, so the line never reads "Hall A (was Hall A)" (AC 2). */
     public function newAddress(EventChangeSummary $summary): ?string
     {
         $venue = $summary->fields['venue'][1] ?? null;
@@ -99,39 +100,12 @@ final readonly class EventChangeWording
     private function sides(string $field, mixed $before, mixed $after, string $locale): array
     {
         if ('venue' === $field) {
-            return $this->venueSides($before, $after);
+            $venue = Type\nullable(Type\shape(['name' => Type\nullable(Type\string()), 'address' => Type\nullable(Type\string())]));
+
+            return VenueChange::sides($venue->coerce($before), $venue->coerce($after));
         }
 
         return [$this->value($field, Type\string()->coerce($before), $locale), $this->value($field, Type\string()->coerce($after), $locale), 'eventChanges.line.' . $field];
-    }
-
-    /**
-     * A kept name gives the address on each side, so the line never reads "Hall A (was Hall A)" (sc-144461).
-     *
-     * @return array{0: ?string, 1: ?string, 2: string}
-     */
-    private function venueSides(mixed $before, mixed $after): array
-    {
-        $venue = Type\nullable(Type\shape(['name' => Type\nullable(Type\string()), 'address' => Type\nullable(Type\string())]));
-        $was = $venue->coerce($before);
-        $is = $venue->coerce($after);
-
-        if (null !== $was && null !== $is && null !== $was['name'] && $was['name'] === $is['name']) {
-            return match (true) {
-                null === $is['address'] && null !== $was['address'] => [$was['address'], null, 'eventChanges.line.venueAddressRemoved'],
-                null === $was['address'] && null !== $is['address'] => [null, $is['address'], 'eventChanges.line.venueAddressAdded'],
-                default => [$was['address'], $is['address'], 'eventChanges.line.venue'],
-            };
-        }
-
-        $was = null === $was ? null : $was['name'] ?? $was['address'];
-        $is = null === $is ? null : $is['name'] ?? $is['address'];
-
-        return [$was, $is, match (true) {
-            null === $was => 'eventChanges.line.venueAdded',
-            null === $is => 'eventChanges.line.venueRemoved',
-            default => 'eventChanges.line.venue',
-        }];
     }
 
     private function value(string $field, string $stored, string $locale): string

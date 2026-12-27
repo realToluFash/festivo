@@ -14,6 +14,8 @@ import { Choices, Field } from '../../components/SettingsParts.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { NotFound } from '../public/NotFound.tsx';
 import { money } from '../app/settings/planAndBilling.ts';
+import { StaffContractOffer } from './StaffContractOffer.tsx';
+import { foundingFor } from './foundingOffer.ts';
 import '../../components/SettingsParts.css';
 import '../app/settings/contract.css';
 import './staffContract.css';
@@ -116,7 +118,7 @@ export function StaffContract() {
   if (loaded.kind === 'loading') return null;
   if (loaded.kind === 'failed')
     return (
-      <div className="ct-staff-page">
+      <div className="desk ct-staff-page">
         <main className="ct-staff" id="content">
           <p className="desk-line">{t('planAndBilling.failedLine')}</p>
         </main>
@@ -124,6 +126,26 @@ export function StaffContract() {
     );
 
   return <StaffForm details={loaded.form} />;
+}
+
+function contactField(index: number): string {
+  return `billingContacts[${String(index)}]`;
+}
+
+/** The errors once the contact at `removed` is gone: its own goes with it, and each later contact keeps its own. */
+function withoutContact(
+  errors: Record<string, string>,
+  removed: number,
+  count: number,
+): Record<string, string> {
+  const kept = { ...errors };
+  for (let at = removed; at < count; at += 1) {
+    const next = errors[contactField(at + 1)];
+    if (next == null) delete kept[contactField(at)];
+    else kept[contactField(at)] = next;
+  }
+
+  return kept;
 }
 
 function StaffForm({ details }: { details: StaffContractForm }) {
@@ -135,6 +157,14 @@ function StaffForm({ details }: { details: StaffContractForm }) {
   const [sent, setSent] = useState<Sent>('none');
   const [key, setKey] = useState(() => crypto.randomUUID());
   const name = details.organisation.name;
+  const offer = details.foundingOffer;
+  const founding = foundingFor({
+    start: form.startsOn,
+    end: form.endsOn,
+    lastStart: offer.lastStart,
+    hadContract: offer.hadContract,
+    prices: offer,
+  });
   const currencyName =
     new Intl.DisplayNames([locale], { type: 'currency' }).of(details.currency) ?? details.currency;
 
@@ -157,6 +187,14 @@ function StaffForm({ details }: { details: StaffContractForm }) {
       ...form,
       billingContacts: form.billingContacts.map((one, at) => (at === index ? value : one)),
     });
+
+  const removeContact = (index: number) => {
+    change({
+      ...form,
+      billingContacts: form.billingContacts.filter((_, at) => at !== index),
+    });
+    setErrors((shown) => withoutContact(shown, index, form.billingContacts.length));
+  };
 
   const save = () => {
     if (sent === 'asking') return;
@@ -207,7 +245,7 @@ function StaffForm({ details }: { details: StaffContractForm }) {
   };
 
   return (
-    <div className="ct-staff-page">
+    <div className="desk ct-staff-page">
       <header className="ct-staff-header">
         <p className="ct-strong">{t('support.contract.console')}</p>
         <p className="desk-line">{t('support.contract.staffLine', { name: details.staff })}</p>
@@ -272,18 +310,19 @@ function StaffForm({ details }: { details: StaffContractForm }) {
               error={errors.endsOn ?? null}
             />
           </div>
+          <StaffContractOffer
+            founding={founding}
+            organisation={name}
+            lastStart={offer.lastStart}
+            locale={locale}
+            priceWords={(amount) => money(amount, details.currency, locale)}
+          />
           <Field
             label={t('support.contract.price', { currency: details.currency })}
             value={form.price}
             onChange={set('price')}
             inputMode="numeric"
-            {...(details.listPrice == null
-              ? {}
-              : {
-                  help: t('support.contract.priceHelp', {
-                    price: money(details.listPrice, details.currency, locale),
-                  }),
-                })}
+            help={t('support.contract.priceHelp')}
             error={errors.price ?? null}
           />
           <div className="ct-pair">
@@ -333,19 +372,14 @@ function StaffForm({ details }: { details: StaffContractForm }) {
                   value={one}
                   onChange={contact(index)}
                   inputMode="email"
-                  error={errors[`billingContacts[${String(index)}]`] ?? null}
+                  error={errors[contactField(index)] ?? null}
                 />
                 {index > 0 && (
                   <button
                     type="button"
                     className="desk-text"
                     aria-label={t('support.contract.removeName', { number: index + 1 })}
-                    onClick={() =>
-                      change({
-                        ...form,
-                        billingContacts: form.billingContacts.filter((_, at) => at !== index),
-                      })
-                    }
+                    onClick={() => removeContact(index)}
                   >
                     {t('support.contract.remove')}
                   </button>

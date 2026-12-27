@@ -29,7 +29,7 @@ final readonly class ProposalChecker
     /**
      * @param ToolScope $scope running the tool's permission
      *
-     * @return array{parts: list<array<string, mixed>>, leftOut: list<array{part: mixed, reason: string}>}
+     * @return array{parts: list<array<string, mixed>>, leftOut: list<array{part: mixed, reason: string}>, about?: array<string, mixed>}
      */
     public function check(ToolScope $scope, AssistantTool $declaration, Proposal $proposal, string $locale): array
     {
@@ -46,7 +46,11 @@ final readonly class ProposalChecker
             }
         }
 
-        return ['parts' => $kept, 'leftOut' => $leftOut];
+        foreach ($proposal->leftOut as $out) {
+            $leftOut[] = ['part' => $out['part'], 'reason' => $this->translator->trans($out['reason'], $out['parameters'] ?? [], null, $locale)];
+        }
+
+        return [] === $proposal->about ? ['parts' => $kept, 'leftOut' => $leftOut] : ['parts' => $kept, 'leftOut' => $leftOut, 'about' => $proposal->about];
     }
 
     /** @param array<string, ProposalField> $shape */
@@ -78,6 +82,7 @@ final readonly class ProposalChecker
             ProposalField::Text => \is_string($value),
             ProposalField::Number => \is_int($value),
             ProposalField::Flag => \is_bool($value),
+            ProposalField::Conditions => \is_array($value) && \array_is_list($value) && Iter\all($value, static fn (mixed $condition): bool => \is_array($condition) && \is_string($condition['type'] ?? null)),
         };
     }
 

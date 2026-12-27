@@ -3,19 +3,14 @@ import {
   type AgainstPlanAfter,
   type AgainstPlanCategory,
   type AgainstPlanComparison,
+  type AgainstPlanFigures,
   type AgainstPlanQuote,
   type AgainstPlanLine,
 } from '@soirely/api-client';
-import { numberFormat, rowLine } from '@soirely/domain';
+import { categoryUnpriced, numberFormat, quoteUnpriced, rowLine } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import { budgetWords, wholeMoney } from './budgetArea.ts';
-
-export interface Pair {
-  label: string;
-  figure: string;
-  sub: string;
-}
+import { type Pair, budgetWords, excludingStaffPay, wholeMoney } from './budgetArea.ts';
 
 export type Fact = { words: string; notKnown?: boolean };
 
@@ -24,6 +19,8 @@ export interface QuoteRow {
   vendorId: string;
   vendor: string;
   planned: string | null;
+  /** What it covers was only staff pay since erased: Planned reads Not counted. */
+  notCounted: boolean;
   notPriced: number;
   /** None of its costs is priced: Planned reads Not priced, never 0. */
   unpriced: boolean;
@@ -34,7 +31,8 @@ export interface QuoteRow {
 export interface CategoryRow {
   category: string;
   name: string;
-  planned: string;
+  /** `null`: all of it was staff pay since erased, so Planned reads Not counted. */
+  planned: string | null;
   notPriced: number;
   unpriced: boolean;
   facts: readonly Fact[];
@@ -56,7 +54,18 @@ export interface AcrossRow extends QuoteRow {
 
 /** A planned line read as sc-84's line, so a cost's words are the Budget's own. */
 export function asLine(line: AgainstPlanLine): BudgetLine {
-  return { ...line, cost: { confirmed: line.planned, potential: line.planned } };
+  const { planned } = line;
+
+  return { ...line, cost: planned == null ? null : { confirmed: planned, potential: planned } };
+}
+
+/** What stands under Planned: the costs still without a price, and that erased staff pay is left out. */
+export function plannedSub(t: TFunction, plan: AgainstPlanFigures): string {
+  return excludingStaffPay(
+    t,
+    plan.notPriced === 0 ? '' : t('budget.notPricedCount', { count: plan.notPriced }),
+    plan.staffPayExcluded === true,
+  );
 }
 
 /** The card's four, in whole units: planned, committed, paid and still to pay, each its own figure. */
@@ -66,8 +75,8 @@ export function planPairs(t: TFunction, plan: AgainstPlanComparison, locale: str
   return [
     {
       label: t('againstPlan.planned'),
-      figure: money(plan.planned),
-      sub: plan.notPriced === 0 ? '' : t('budget.notPricedCount', { count: plan.notPriced }),
+      figure: plan.planned == null ? t('budget.notCounted') : money(plan.planned),
+      sub: plannedSub(t, plan),
     },
     {
       label: t('againstPlan.committed'),
@@ -90,25 +99,29 @@ export function planPairs(t: TFunction, plan: AgainstPlanComparison, locale: str
 /** After the event: a per head with nothing to divide by is left out, never 0 (pm, #25367). */
 export function afterPairs(
   t: TFunction,
+  plan: Pick<AgainstPlanComparison, 'planned' | 'staffPayExcluded' | 'currency'>,
   after: AgainstPlanAfter,
-  currency: string,
   locale: string,
 ): Pair[] {
-  const money = (amount: string) => wholeMoney(amount, currency, locale);
+  const money = (amount: string) => wholeMoney(amount, plan.currency, locale);
   const { perHead } = after;
+  const excluded = plan.staffPayExcluded === true;
+  const label = t('againstPlan.plannedPerHead');
 
   return [
-    perHead.planned == null
-      ? {
-          label: t('againstPlan.plannedPerHead'),
-          figure: t('budget.noFigure'),
-          sub: t('budget.nobodyYes'),
-        }
-      : {
-          label: t('againstPlan.plannedPerHead'),
-          figure: money(perHead.planned),
-          sub: t('againstPlan.saidYes', { count: after.accepted }),
-        },
+    excluded && plan.planned == null
+      ? { label, figure: t('budget.notCounted'), sub: t('budget.excludesStaffPay') }
+      : perHead.planned == null
+        ? { label, figure: t('budget.noFigure'), sub: t('budget.nobodyYes') }
+        : {
+            label,
+            figure: money(perHead.planned),
+            sub: excludingStaffPay(
+              t,
+              t('againstPlan.saidYes', { count: after.accepted }),
+              excluded,
+            ),
+          },
     ...(perHead.attended == null
       ? []
       : [
@@ -179,6 +192,7 @@ export function againstFacts(
       { words: t('againstPlan.notKnown'), notKnown: true },
       { words: t('budget.notPricedCount', { count: quote.notPriced }) },
     ];
+  if (quote.staffPayExcluded === true) return [{ words: t('budget.excludesStaffPay') }];
 
   return [{ words: varianceWords(t, quote, currency, locale) ?? '' }];
 }
@@ -209,8 +223,9 @@ function quoteRow(
     vendorId: quote.vendor.id,
     vendor: quote.vendor.name,
     planned: quote.coversNoCost ? null : quote.planned,
+    notCounted: !quote.coversNoCost && quote.planned == null,
     notPriced: quote.notPriced,
-    unpriced: !quote.coversNoCost && quote.notPriced === quote.lines.length,
+    unpriced: quoteUnpriced(quote),
     figures: moneyFacts(t, quote, currency, locale).join(' · '),
     against: againstFacts(t, quote, currency, locale),
   };
@@ -223,19 +238,24 @@ export function categoryRows(
   locale: string,
 ): CategoryRow[] {
   return plan.categories.map((row: AgainstPlanCategory) => {
-    const costs = row.quotes.reduce((count, quote) => count + quote.lines.length, row.lines.length);
     const base = {
       category: row.category,
       name: t(`vendors.categories.${row.category}`),
       planned: row.planned,
       notPriced: row.notPriced,
-      unpriced: costs > 0 && row.notPriced === costs,
+      unpriced: categoryUnpriced(row),
       quotes: [] as QuoteRow[],
     };
     const [quote, ...others] = row.quotes;
 
     if (quote == null)
-      return { ...base, vendorId: null, facts: [{ words: t('againstPlan.noQuote') }] };
+      return {
+        ...base,
+        vendorId: null,
+        facts: [
+          { words: row.planned == null ? t('budget.staffPayErased') : t('againstPlan.noQuote') },
+        ],
+      };
 
     if (others.length > 0 || row.lines.length > 0)
       return {

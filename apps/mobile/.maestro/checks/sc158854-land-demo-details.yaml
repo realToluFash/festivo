@@ -1,0 +1,6 @@
+# sc-158854: sc158854-demo-details.yaml with the iPad turned to LANDSCAPE_LEFT, for the landscape pair. Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- runFlow: sc158854-demo-details.yaml

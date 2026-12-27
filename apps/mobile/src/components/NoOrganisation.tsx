@@ -120,8 +120,8 @@ function Waiting({
         row={invitationRowOf(outcome)}
         said={said}
         answer={answer}
-        onAnswer={(yes) =>
-          void waiting.answer(invitation, yes ? 'accept' : 'decline').then(setAnswered)
+        onAnswer={(yes, sendingSaid) =>
+          void waiting.answer(invitation, yes ? 'accept' : 'decline', sendingSaid).then(setAnswered)
         }
         onOpen={() => {
           if (outcome?.kind === 'accepted') openJoined?.(outcome.organisationId);

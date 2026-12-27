@@ -99,6 +99,35 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('an invitation while sign-up is closed', () => {
+  it('opens the closed page when the link is refused', async () => {
+    __setSessionState({ status: 'signedOut', ended: false });
+    answering({ [LINK]: () => problem(403, 'signup_closed') });
+    open();
+
+    expect(await screen.findByRole('heading', { name: 'Soirely is not open yet' })).toBeDefined();
+  });
+
+  it('opens the closed page when registering is refused', async () => {
+    __setSessionState({ status: 'signedOut', ended: false });
+    answering({
+      [LINK]: () => json(PREVIEW),
+      'POST /api/auth/register': () => problem(403, 'signup_closed'),
+    });
+    open();
+
+    fireEvent.change(await screen.findByLabelText('Full name'), {
+      target: { value: 'Kemi Lawal' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'lagos-evening-air' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account and join' }));
+
+    expect(await screen.findByRole('heading', { name: 'Soirely is not open yet' })).toBeDefined();
+  });
+});
+
 describe('an invitation, signed out', () => {
   it('names who invited whom, and locks the address it was sent to', async () => {
     __setSessionState({ status: 'signedOut', ended: false });

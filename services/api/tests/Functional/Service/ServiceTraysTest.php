@@ -294,6 +294,21 @@ final class ServiceTraysTest extends ServiceTestCase
         self::assertSame(['onItsWay', 'onItsWay'], Vec\map(['Adaeze Obi', 'Bola Ade'], fn (string $name): mixed => $this->orderOf($name)['stage']), 'both plates, as one step');
     }
 
+    #[Test]
+    public function aTrayIsAFormerMembersOnceItsWaitersAccountIsDeletedAndNobodysOnceTheServicesNamesAreErased(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $tray = $this->startTray();
+        $waiterNow = fn (): mixed => Type\vec(Type\mixed_dict())->coerce($this->read()['trays'])[0]['waiter'];
+
+        $this->db()->executeStatement('UPDATE service_trays SET waiter_id = NULL WHERE id = :id', ['id' => $tray['id']]);
+        self::assertSame(['id' => '', 'name' => 'Former member'], $waiterNow());
+
+        $this->db()->executeStatement('UPDATE events SET service_attribution_erased_at = NOW() WHERE id = :id', ['id' => $this->event->getId()->toRfc4122()]);
+        self::assertNull($waiterNow());
+    }
+
     /** @param array<string, callable(): mixed> $refusals */
     private function assertEachRefused(array $refusals, string $stage): void
     {

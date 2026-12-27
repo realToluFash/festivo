@@ -6,6 +6,11 @@ export type LegalDoc = 'terms' | 'privacy';
 /** The words the web's footer uses (sc-28982). */
 export const LEGAL_WORDS: Record<LegalDoc, string> = { terms: 'Terms', privacy: 'Privacy' };
 
+/** The app's own words for a link (`legal.terms`, `legal.privacy`, sc-162095) when given its translator, else the web footer's English. */
+export function legalWord(doc: LegalDoc, t: ((key: `legal.${LegalDoc}`) => string) | null) {
+  return t == null ? LEGAL_WORDS[doc] : t(`legal.${doc}`);
+}
+
 export function legalDoc(asked: string | undefined): LegalDoc {
   return asked === 'privacy' ? 'privacy' : 'terms';
 }

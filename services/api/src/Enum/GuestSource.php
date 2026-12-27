@@ -9,5 +9,6 @@ enum GuestSource: string
 {
     case Typed = 'typed';
     case Contacts = 'contacts';
+    case Pasted = 'pasted';
     case Spreadsheet = 'spreadsheet';
 }

@@ -99,7 +99,7 @@ describe('A new enquiry’s rules (sc-31226)', () => {
 
 describe('The same client, warned before saving (sc-31226)', () => {
   it('matches a phone however it is typed, in the organisation’s country', () => {
-    for (const phone of ['07400 123456', '+44 7400 123456', '0044 7400 123456'])
+    for (const phone of ['07700 900701', '+44 7700 900701', '0044 7700 900701'])
       expect(duplicateOf(ENQUIRIES, 'phone', { ...typed, phone })?.id).toBe('enq-ada');
   });
 

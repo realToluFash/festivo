@@ -11,12 +11,14 @@ import {
   getCountryCallingCode,
   parsePhoneNumberFromString,
   validatePhoneNumberLength,
-} from 'libphonenumber-js/min';
+} from 'libphonenumber-js/max';
 
 import { emailProblem } from './forms.ts';
 import { COMPANIONS_MAXIMUM, GUEST_NAME_MAXIMUM, nameLength } from './guestForm.ts';
 import { foldedName, groupNameLength } from './guestGroups.ts';
 import { IMPORT_ROWS_MOST, importRowProblems } from './guestImportRows.ts';
+import { formatPhone, phoneOutOfLength } from './phone.ts';
+import type { PastedGuestRow } from './pastedGuestList.ts';
 import { upToVisible } from './visibleText.ts';
 
 export const IMPORT_BYTES_MOST = 5 * 1024 * 1024;
@@ -244,6 +246,9 @@ export type ProblemKind =
   | 'email'
   | 'noCode'
   | 'phoneLength'
+  | 'phoneInvalid'
+  | 'phoneChoices'
+  | 'rowDrop'
   | 'companions'
   | 'dietary'
   | 'group'
@@ -282,6 +287,7 @@ export interface ProblemDetail {
   suggestion?: string | null;
   country?: string | null;
   too?: 'short' | 'long';
+  multipleNumbers?: boolean;
   code?: string;
   ambiguous?: boolean;
   first?: number;
@@ -303,6 +309,12 @@ export interface ImportProblem {
 }
 
 export const DROP_FIX: ImportFix = { key: 'drop', outcome: 'drop' };
+
+const EMPTY_PHONE_FIX: ImportFix = {
+  key: 'phoneEmpty',
+  outcome: 'create',
+  patch: { mobile: null },
+};
 
 export interface Analysis {
   drafts: readonly Draft[];
@@ -542,27 +554,53 @@ function phoneCountry(country: string | null): CountryCode | null {
   return country != null && PHONE_COUNTRIES.has(country) ? (country as CountryCode) : null;
 }
 
+type NumberRead =
+  | { kind: 'ok'; mobile: NonNullable<Draft['mobile']> }
+  | { kind: 'length'; too: 'short' | 'long'; country: CountryCode | null }
+  | { kind: 'invalid'; country: CountryCode | null };
+
 type PhoneRead =
-  | { kind: 'none' }
-  | { kind: 'ok'; mobile: { countryCode: string; number: string } }
-  | { kind: 'noCode'; typed: string }
-  | { kind: 'length'; typed: string; too: 'short' | 'long'; country: string | null };
+  { kind: 'none' } | { kind: 'noCode'; typed: string } | (NumberRead & { typed: string });
 
 function readPhone(cell: string): PhoneRead {
   const typed = cell.trim();
   if (typed === '') return { kind: 'none' };
   const international = typed.replace(/^00/u, '+');
   if (!international.startsWith('+')) return { kind: 'noCode', typed };
-  const parsed = parsePhoneNumberFromString(international);
-  const length = validatePhoneNumberLength(international);
-  const country =
-    parsed?.country ?? parsed?.getPossibleCountries()[0] ?? mainCountry(parsed?.countryCallingCode);
 
-  if (parsed == null || country == null || length != null) {
-    return { kind: 'length', typed, too: length === 'TOO_LONG' ? 'long' : 'short', country };
+  return { ...readNumber(international), typed };
+}
+
+function readNumber(typed: string, home?: CountryCode): NumberRead {
+  const parsed = parsePhoneNumberFromString(
+    typed,
+    home == null ? { extract: false } : { defaultCountry: home, extract: false },
+  );
+  const country =
+    parsed?.country ??
+    parsed?.getPossibleCountries()[0] ??
+    mainCountry(parsed?.countryCallingCode) ??
+    home ??
+    null;
+
+  if (
+    country != null &&
+    parsed?.isValid() === true &&
+    (home == null || parsed.countryCallingCode === getCountryCallingCode(home))
+  ) {
+    return { kind: 'ok', mobile: { countryCode: country, number: parsed.number } };
   }
 
-  return { kind: 'ok', mobile: { countryCode: country, number: parsed.number } };
+  const too = phoneOutOfLength(typed, home);
+  if (too != null && validatePhoneNumberLength(typed, home) !== 'INVALID_COUNTRY') {
+    return { kind: 'length', too, country };
+  }
+
+  return { kind: 'invalid', country };
+}
+
+function readLocal(typed: string, country: CountryCode | null): NumberRead {
+  return country == null ? { kind: 'invalid', country } : readNumber(typed, country);
 }
 
 const SHARED_CODES: Readonly<Record<string, CountryCode>> = {
@@ -587,16 +625,6 @@ function mainCountry(code: string | undefined): CountryCode | null {
   const using = getCountries().filter((country) => getCountryCallingCode(country) === code);
 
   return using.length === 1 ? (using[0] ?? null) : null;
-}
-
-function withCountry(
-  typed: string,
-  country: CountryCode,
-): { countryCode: string; number: string } | null {
-  if (validatePhoneNumberLength(typed, country) != null) return null;
-  const parsed = parsePhoneNumberFromString(typed, country);
-
-  return parsed?.number == null ? null : { countryCode: country, number: parsed.number };
 }
 
 function editDistance(a: string, b: string): number {
@@ -650,17 +678,25 @@ function cellsOf(
 }
 
 function mostCommonCountry(phones: readonly PhoneRead[]): CountryCode | null {
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { country: CountryCode; count: number }>();
 
   for (const one of phones) {
-    if (one.kind === 'ok')
-      counts.set(one.mobile.countryCode, (counts.get(one.mobile.countryCode) ?? 0) + 1);
+    const country =
+      one.kind === 'ok'
+        ? phoneCountry(one.mobile.countryCode)
+        : one.kind === 'invalid'
+          ? one.country
+          : null;
+    if (country == null) continue;
+    const code = getCountryCallingCode(country);
+    const previous = counts.get(code);
+    counts.set(code, { country: previous?.country ?? country, count: (previous?.count ?? 0) + 1 });
   }
-  let best: string | null = null;
-  for (const [country, count] of counts)
-    if (best == null || count > (counts.get(best) ?? 0)) best = country;
 
-  return phoneCountry(best);
+  let best: { country: CountryCode; count: number } | null = null;
+  for (const one of counts.values()) if (best == null || one.count > best.count) best = one;
+
+  return best?.country ?? null;
 }
 
 export function callingCodeOf(country: string): string {
@@ -676,13 +712,39 @@ export function shownName(name: string): string {
     : name;
 }
 
+const PASTE_COLUMNS = (['name', 'phone', 'email', 'companions'] as const).map(
+  (meaning): ImportColumn => ({ meaning, heading: '', firsts: [], how: null }),
+);
+
+export function analysePastedImport(
+  rows: readonly PastedGuestRow[],
+  decisions: Decisions,
+  context: ImportContext,
+  refused: Refusals,
+): Analysis {
+  const sheet = rows.map((row) => ({
+    row: row.row,
+    cells: [row.name ?? '', row.numbers[0] ?? '', row.email ?? '', String(row.companions)],
+  }));
+  const analysis = analyse(sheet, PASTE_COLUMNS, context, { rows, decisions });
+
+  return withRefusals(analysis, refused, sheet, PASTE_COLUMNS);
+}
+
+function readCandidate(typed: string, phone: PhoneRead, country: CountryCode | null): NumberRead {
+  if (phone.kind === 'noCode') return readLocal(typed, country);
+  return phone.kind === 'none' ? { kind: 'invalid', country: null } : phone;
+}
+
 export function analyse(
   rows: readonly SheetRow[],
   columns: readonly ImportColumn[],
   context: ImportContext,
+  pasted?: { rows: readonly PastedGuestRow[]; decisions: Decisions },
 ): Analysis {
   const phones = rows.map((row) => readPhone(cellsOf(row, columns, 'phone')[0] ?? ''));
-  const common = mostCommonCountry(phones) ?? phoneCountry(context.homeCountry);
+  const home = phoneCountry(context.homeCountry);
+  const common = (pasted == null ? mostCommonCountry(phones) : null) ?? home;
   const goneIds = new Set(context.gone?.values());
   const guests = context.guests.filter((guest) => !goneIds.has(guest.id));
   const byEmail = new Map<string, number>();
@@ -694,12 +756,41 @@ export function analyse(
     const found: Omit<ImportProblem, 'id' | 'row' | 'name'>[] = [];
     const nameCell = cellsOf(row, columns, 'name')[0] ?? '';
     const emailCell = cellsOf(row, columns, 'email')[0] ?? '';
+    const numbers = pasted?.rows[index]?.numbers ?? [];
+    const picked = pasted?.decisions[`${row.row}:phoneChoices`];
     const phone = phones[index] ?? { kind: 'none' };
+    const candidates =
+      numbers.length > 1
+        ? numbers.map((typed, at) => ({
+            typed,
+            read: readCandidate(typed, at === 0 ? phone : readPhone(typed), home),
+          }))
+        : [];
+    const choices = candidates.flatMap(({ typed, read }) =>
+      read.kind === 'ok'
+        ? [
+            {
+              typed,
+              fix: {
+                key: 'useNumber',
+                value: formatPhone(read.mobile.number),
+                outcome: 'create' as const,
+                patch: { mobile: read.mobile },
+              },
+            },
+          ]
+        : [],
+    );
+    const chosen = choices.find(({ fix }) => fixId(fix) === picked);
+    const local =
+      phone.kind === 'noCode' && candidates.length === 0 ? readLocal(phone.typed, common) : null;
+    const added = local?.kind === 'ok' ? local.mobile : null;
+    const firstCandidate = candidates[0];
     const draft: Draft = {
       row: row.row,
       fullName: nameCell,
       email: null,
-      mobile: phone.kind === 'ok' ? phone.mobile : null,
+      mobile: phone.kind === 'ok' && candidates.length === 0 ? phone.mobile : null,
       companions: 0,
       allergies: [],
       diet: [],
@@ -709,7 +800,7 @@ export function analyse(
     };
 
     if (emailCell !== '') {
-      const suggestion = emailSuggestion(emailCell);
+      const suggestion = pasted == null ? emailSuggestion(emailCell) : null;
       const shaped = emailProblem(emailCell) == null;
       if (shaped && suggestion == null) draft.email = emailCell;
       else
@@ -736,11 +827,36 @@ export function analyse(
         });
     }
 
-    if (phone.kind === 'noCode') {
-      const added = common == null ? null : withCountry(phone.typed, common);
+    if (choices.length > 0) {
+      found.push({
+        kind: 'phoneChoices',
+        detail: { count: numbers.length },
+        inFile: numbers.join(' / '),
+        fixes: choices.map(({ fix }) => fix),
+      });
+    } else if (candidates.some(({ read }) => read.kind !== 'length') || phone.kind === 'invalid') {
+      found.push({
+        kind: 'phoneInvalid',
+        detail: { multipleNumbers: numbers.length > 1 },
+        inFile:
+          firstCandidate == null && phone.kind === 'invalid' ? phone.typed : numbers.join(' / '),
+        fixes: [EMPTY_PHONE_FIX],
+      });
+    } else if (firstCandidate?.read.kind === 'length') {
+      const { too, country } = firstCandidate.read;
+      found.push({
+        kind: 'phoneLength',
+        detail: { too, country },
+        inFile: firstCandidate.typed,
+        fixes: [EMPTY_PHONE_FIX],
+      });
+    } else if (phone.kind === 'noCode') {
       found.push({
         kind: 'noCode',
-        detail: { code: common == null ? '' : callingCodeOf(common) },
+        detail: {
+          code: common == null ? '' : callingCodeOf(common),
+          ...(pasted == null ? {} : { country: home }),
+        },
         inFile: phone.typed,
         fixes: [
           ...(added == null || common == null
@@ -749,13 +865,12 @@ export function analyse(
                 {
                   key: 'addCode',
                   value: callingCodeOf(common),
-                  done:
-                    parsePhoneNumberFromString(added.number)?.formatInternational() ?? added.number,
+                  done: formatPhone(added.number),
                   outcome: 'create' as const,
                   patch: { mobile: added },
                 },
               ]),
-          { key: 'phoneEmpty', outcome: 'create', patch: { mobile: null } },
+          EMPTY_PHONE_FIX,
         ],
       });
     } else if (phone.kind === 'length') {
@@ -763,15 +878,20 @@ export function analyse(
         kind: 'phoneLength',
         detail: { too: phone.too, country: phone.country },
         inFile: phone.typed,
-        fixes: [{ key: 'phoneEmpty', outcome: 'create', patch: { mobile: null } }],
+        fixes: [EMPTY_PHONE_FIX],
       });
     }
+
+    if (pasted != null && found[0]?.kind === 'email' && found.length > 1)
+      found.push(...found.splice(0, 1));
 
     if (nameCell === '') {
       const usable =
         draft.email ?? (emailCell !== '' && emailProblem(emailCell) == null ? emailCell : null);
       const phoneText =
-        phone.kind === 'ok' ? phone.mobile.number : phone.kind === 'none' ? null : phone.typed;
+        chosen?.typed ??
+        numbers[0] ??
+        (phone.kind === 'ok' ? phone.mobile.number : phone.kind === 'none' ? null : phone.typed);
       found.unshift({
         kind: 'noName',
         detail: {},
@@ -908,19 +1028,31 @@ export function analyse(
 
     const phoneCell = (cellsOf(row, columns, 'phone')[0] ?? '').trim();
     const email = (draft.email ?? '').toLowerCase();
-    const mobile = draft.mobile?.number ?? '';
-    const listed = guests.find(
-      (guest) =>
-        (email !== '' && guest.email != null && guest.email.toLowerCase() === email) ||
-        (mobile !== '' && guest.mobile === mobile),
-    );
+    const phoneDecision = pasted?.decisions[`${row.row}:noCode`];
+    const possibleMobile =
+      numbers.length === 1 && phoneDecision !== 'phoneEmpty' ? (draft.mobile ?? added) : null;
+    const mobile =
+      pasted == null
+        ? (draft.mobile?.number ?? '')
+        : (chosen?.fix.patch.mobile.number ?? possibleMobile?.number ?? '');
+    const dropped = pasted?.decisions[`${row.row}:rowDrop`] === 'drop';
+
+    const listed = dropped
+      ? undefined
+      : guests.find(
+          (guest) =>
+            (email !== '' && guest.email != null && guest.email.toLowerCase() === email) ||
+            (mobile !== '' && guest.mobile === mobile),
+        );
     const firstByEmail = email === '' ? undefined : byEmail.get(email);
     const firstByMobile = mobile === '' ? undefined : byMobile.get(mobile);
     const fileDetail = {
       ...(groupCell.trim() === '' ? {} : { group: groupCell.trim() }),
       ...(dietaryCell === '' ? {} : { typed: dietaryCell }),
     };
-    if (listed != null) {
+    if (dropped) {
+      found.push({ kind: 'rowDrop', detail: {}, inFile: '', fixes: [] });
+    } else if (listed != null) {
       const same = email !== '' && listed.email?.toLowerCase() === email ? 'email' : 'mobile';
       found.push({
         kind: 'onList',
@@ -947,14 +1079,19 @@ export function analyse(
         fixes: [{ key: 'keepOne', value: first, outcome: 'merge' }],
       });
     }
-    if (email !== '' && !byEmail.has(email)) byEmail.set(email, row.row);
-    if (mobile !== '' && !byMobile.has(mobile)) byMobile.set(mobile, row.row);
+    if (!dropped && !(listed != null && pasted?.decisions[`${row.row}:onList`] === 'skip')) {
+      if (email !== '' && !byEmail.has(email)) byEmail.set(email, row.row);
+      if (mobile !== '' && !byMobile.has(mobile)) byMobile.set(mobile, row.row);
+    }
 
     drafts.push(draft);
     for (const one of found)
       problems.push({
         ...one,
-        id: `${row.row}:${one.kind}`,
+        id:
+          pasted != null && one.kind === 'twice'
+            ? `${row.row}:twice:${String(one.detail.first)}`
+            : `${row.row}:${one.kind}`,
         row: row.row,
         name: nameCell === '' ? null : shownName(nameCell),
       });
@@ -969,6 +1106,9 @@ const FIELD_OF_KIND: Readonly<Record<ProblemKind, string | null>> = {
   email: 'email',
   noCode: 'mobile',
   phoneLength: 'mobile',
+  phoneInvalid: 'mobile',
+  phoneChoices: 'mobile',
+  rowDrop: null,
   companions: 'companions',
   dietary: 'needs',
   group: 'group',
@@ -1104,7 +1244,9 @@ export type Decisions = Readonly<Record<string, string>>;
 
 /** What a decision records: the fix's key, and its number where one problem offers several, as companions do. */
 export function fixId(fix: ImportFix): string {
-  return fix.key === 'companions' ? `companions:${String(fix.value)}` : fix.key;
+  return fix.key === 'companions' || fix.key === 'useNumber'
+    ? `${fix.key}:${String(fix.value)}`
+    : fix.key;
 }
 
 export function fixesOf(problem: ImportProblem): readonly ImportFix[] {
@@ -1149,10 +1291,155 @@ export function shownProblems(
 ): ImportProblem[] {
   if (filter === 'all') return [...problems];
   const decided = filter === 'decided';
+  const closed = closedRows(problems, decisions);
 
-  return problems.filter(
-    (problem) => (decidedFix(problem, problems, decisions) != null) === decided,
+  return problems.filter((problem) => !stillOpen(problem, decisions, closed) === decided);
+}
+
+function closedRows(problems: readonly ImportProblem[], decisions: Decisions): Set<number> {
+  const closed = new Set<number>();
+  for (const problem of problems) {
+    const own = decisions[problem.id];
+    if (own == null) continue;
+    const fix = fixesOf(problem).find((one) => fixId(one) === own);
+    if (fix?.outcome === 'drop' || fix?.outcome === 'skip') closed.add(problem.row);
+  }
+
+  return closed;
+}
+
+const LIKE_KINDS: ReadonlySet<ProblemKind> = new Set<ProblemKind>(['noCode', 'group', 'dietary']);
+
+/** Letter for letter, ends trimmed: a looser match would put a fix on a row whose own buttons never offered it (sc-147758). */
+function likeKey(problem: ImportProblem, fix: ImportFix): string | null {
+  if (!LIKE_KINDS.has(problem.kind) || fix.outcome === 'drop') return null;
+  const like = problem.kind === 'noCode' ? '' : problem.inFile.trim();
+
+  return [problem.kind, like, fixId(fix), String(fix.value ?? '')].join('\n');
+}
+
+function ownFix(problem: ImportProblem, decisions: Decisions): ImportFix | null {
+  const own = decisions[problem.id];
+
+  return own == null ? null : (fixesOf(problem).find((fix) => fixId(fix) === own) ?? null);
+}
+
+function stillOpen(
+  problem: ImportProblem,
+  decisions: Decisions,
+  closed: ReadonlySet<number>,
+): boolean {
+  return ownFix(problem, decisions) == null && !closed.has(problem.row);
+}
+
+export function likeProblems(
+  problems: readonly ImportProblem[],
+  decisions: Decisions,
+  id: string,
+): string[] {
+  const at = problems.find((problem) => problem.id === id);
+  const fix = at == null ? null : ownFix(at, decisions);
+  const key = at == null || fix == null ? null : likeKey(at, fix);
+  if (key == null) return [];
+  const closed = closedRows(problems, decisions);
+
+  return problems
+    .filter(
+      (other) =>
+        other.id !== id &&
+        stillOpen(other, decisions, closed) &&
+        other.fixes.some((one) => likeKey(other, one) === key),
+    )
+    .map((other) => other.id);
+}
+
+export function applyLike(decisions: Decisions, ids: readonly string[], key: string): Decisions {
+  return { ...decisions, ...Object.fromEntries(ids.map((id) => [id, key])) };
+}
+
+export interface Bulk {
+  key: string;
+  ids: readonly string[];
+}
+
+export type Bulks = Readonly<Record<string, Bulk>>;
+
+/** The problems a press decided that are still decided by it, which Undo all returns. */
+export function stillBulk(bulk: Bulk | undefined, decisions: Decisions): string[] {
+  return bulk == null ? [] : bulk.ids.filter((id) => decisions[id] === bulk.key);
+}
+
+export function forgetProblem(bulks: Bulks, id: string): Bulks {
+  return Object.fromEntries(
+    Object.entries(bulks)
+      .filter(([at]) => at !== id)
+      .map(([at, bulk]) => [at, { ...bulk, ids: bulk.ids.filter((one) => one !== id) }]),
   );
+}
+
+export interface UndonePress {
+  decisions: Decisions;
+  bulks: Bulks;
+  back: readonly string[];
+}
+
+export function undoPress(decisions: Decisions, bulks: Bulks, id: string): UndonePress {
+  const back = stillBulk(bulks[id], decisions);
+  const gone = new Set(back);
+  const left = Object.fromEntries(Object.entries(bulks).filter(([at]) => at !== id));
+
+  return {
+    decisions: Object.fromEntries(Object.entries(decisions).filter(([at]) => !gone.has(at))),
+    bulks: back.reduce(forgetProblem, left),
+    back,
+  };
+}
+
+export type LikeOffer = { kind: 'apply' | 'undoAll'; count: number } | null;
+
+/** How many problems still to decide offer each fix, counted once per screen so a 5,000-row file never walks every row per row. */
+export type LikeCounts = ReadonlyMap<string, number>;
+
+export function likeCounts(problems: readonly ImportProblem[], decisions: Decisions): LikeCounts {
+  const closed = closedRows(problems, decisions);
+  const counts = new Map<string, number>();
+  for (const problem of problems) {
+    if (!stillOpen(problem, decisions, closed)) continue;
+    for (const fix of problem.fixes) {
+      const key = likeKey(problem, fix);
+      if (key != null) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+
+  return counts;
+}
+
+export function likeOffer(
+  problem: ImportProblem,
+  decisions: Decisions,
+  bulks: Bulks,
+  counts: LikeCounts,
+): LikeOffer {
+  const back = stillBulk(bulks[problem.id], decisions);
+  if (back.length > 0) return { kind: 'undoAll', count: back.length };
+  const fix = ownFix(problem, decisions);
+  const key = fix == null ? null : likeKey(problem, fix);
+  const count = key == null ? 0 : (counts.get(key) ?? 0);
+
+  return count > 0 ? { kind: 'apply', count } : null;
+}
+
+/** Still to decide keeps the problem just decided in view while it offers a press (sc-147758). */
+export function shownHeld(
+  problems: readonly ImportProblem[],
+  decisions: Decisions,
+  filter: ImportFilter,
+  held: string | null,
+): ImportProblem[] {
+  if (filter !== 'open' || held == null) return shownProblems(problems, decisions, filter);
+  const closed = closedRows(problems, decisions);
+
+  return problems.filter((problem) => problem.id === held || stillOpen(problem, decisions, closed));
 }
 
 export type RowFate = 'create' | 'update' | 'skip' | 'drop' | 'merge' | 'open';
@@ -1170,7 +1457,7 @@ export interface ImportPlan {
   people: number;
 }
 
-export function planOf(analysis: Analysis, decisions: Decisions): ImportPlan {
+export function planOf(analysis: Analysis, decisions: Decisions, pasted = false): ImportPlan {
   const byRow = new Map<number, ImportProblem[]>();
   for (const problem of analysis.problems)
     byRow.set(problem.row, [...(byRow.get(problem.row) ?? []), problem]);
@@ -1181,7 +1468,7 @@ export function planOf(analysis: Analysis, decisions: Decisions): ImportPlan {
 
   for (const draft of analysis.drafts) {
     const own = byRow.get(draft.row) ?? [];
-    const fixes = own.map((problem) => decidedFix(problem, analysis.problems, decisions));
+    const fixes = own.map((problem) => decidedFix(problem, own, decisions));
     let next: Draft = { ...draft };
     let fate: RowFate = 'create';
 
@@ -1201,7 +1488,17 @@ export function planOf(analysis: Analysis, decisions: Decisions): ImportPlan {
     finals.set(draft.row, next);
   }
 
+  if (pasted) {
+    for (const { row, into } of merges) {
+      if (fates.get(into) === 'open') {
+        fates.set(row, 'open');
+        fixed -= 1;
+      }
+    }
+    merges.reverse();
+  }
   for (const merge of merges) {
+    if (pasted && fates.get(merge.row) === 'open') continue;
     const into = finals.get(merge.into);
     const from = finals.get(merge.row);
     if (into == null || from == null) continue;

@@ -96,7 +96,7 @@ describe('A scheduled message’s refused save (sc-3963)', () => {
     expect(within(list()).queryByRole('heading', { name: /^Scheduled/u })).toBeNull();
     expect(
       within(list()).getByRole('link', {
-        name: `${SUBJECT}, To Guests who… Is coming · on their page · told by Email and SMS, 09:00`,
+        name: `${SUBJECT}, To Guests who… Is coming · Folake Adeyemi · Email and SMS · Reached 94 of 96, 09:00, Not reached · 2`,
       }),
     ).toBeDefined();
   });
@@ -171,17 +171,25 @@ describe('A scheduled message while its event is paused, finished, or too late (
     },
   );
 
-  it('reads Editing. with no time while paused, and keeps the paused line', SLOW, async () => {
-    await messages('scheduledPausedEdit');
+  it(
+    'reads Editing. with no time while paused, keeps the paused line and the time, and focuses the message',
+    SLOW,
+    async () => {
+      await messages('scheduledPausedEdit');
 
-    expect(within(pane()).getByText('Editing.')).toBeDefined();
-    expect(within(pane()).queryByText(/^Editing\. It still goes/u)).toBeNull();
-    expect(within(pane()).getByText(PAUSED)).toBeDefined();
+      expect(within(pane()).getByText('Editing.')).toBeDefined();
+      expect(within(pane()).queryByText(/^Editing\. It still goes/u)).toBeNull();
+      expect(within(pane()).getByText(PAUSED)).toBeDefined();
+      expect(within(pane()).getByText('Thu, Nov 5, 09:00 London time')).toBeDefined();
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(document.querySelector('[data-focus="body"]')),
+      );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(within(pane()).getByText(PAUSED)).toBeDefined();
-    expect(within(pane()).queryByText(/^Goes /u)).toBeNull();
-  });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(within(pane()).getByText(PAUSED)).toBeDefined();
+      expect(within(pane()).queryByText(/^Goes /u)).toBeNull();
+    },
+  );
 
   it('reads Cancelled by Soirely with the reason, no actions, in Done', SLOW, async () => {
     await messages('scheduledFinished');
@@ -234,5 +242,132 @@ describe('A scheduled message while its event is paused, finished, or too late (
         name: `${SUBJECT}, To Guests who… Is coming · Sat, Oct 31, 09:00, Not sent: too late`,
       }),
     ).toBeDefined();
+  });
+});
+
+describe('A scheduled message that went opens onto who it reached (sc-166191)', () => {
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+    resetSample();
+    resetInbox();
+  });
+
+  const ROW = `${SUBJECT}, To Guests who… Is coming · Folake Adeyemi · Email and SMS`;
+
+  function row(reached: number, tag: string | null): HTMLElement {
+    return within(list()).getByRole('link', {
+      name: `${ROW} · Reached ${reached} of 96, 09:00${tag == null ? '' : `, ${tag}`}`,
+    });
+  }
+
+  function person(name: string) {
+    return within(screen.getByText(name).closest('li') as HTMLElement);
+  }
+
+  async function whoItReached(): Promise<void> {
+    await refused('editSent', 'Not saved. This message has already been sent.');
+
+    expect(within(pane()).getByText('Folake Adeyemi · 09:00')).toBeDefined();
+    expect(within(pane()).getByText('Reached 94 of 96 · seen by 3 on their page')).toBeDefined();
+    fireEvent.click(within(pane()).getByRole('button', { name: 'Who it reached' }));
+    await screen.findByRole('heading', { level: 2, name: 'Reached 94 of 96' });
+  }
+
+  it('draws the receipt under it, and Who it reached names the two it missed', SLOW, async () => {
+    await whoItReached();
+
+    const cant = screen.getByRole('region', { name: 'Can’t be told · 2' });
+
+    expect([...cant.querySelectorAll('.mg-people > li')].map((one) => one.textContent)).toEqual([
+      'TFTomás FerreiraEmail · Not sent · Address is bouncingSMS · No phone numberTheir page · Not seen yetFix email addressAdd a phone numberMark as told in person',
+      'JRJoaquín RuizNo email addressNo phone numberTheir page · Not seen yetAdd an email addressAdd a phone numberMark as told in person',
+    ]);
+    for (const name of ['Fix email address', 'Add a phone number', 'Mark as told in person'])
+      expect(person('Tomás Ferreira').getByRole('button', { name })).toBeDefined();
+    for (const name of ['Add an email address', 'Add a phone number', 'Mark as told in person'])
+      expect(person('Joaquín Ruiz').getByRole('button', { name })).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    expect(
+      within(screen.getByRole('menu', { name: 'Filter' }))
+        .getAllByRole('menuitemradio')
+        .map((item) => item.getAttribute('aria-label')),
+    ).toEqual([
+      'Everyone · 96',
+      'Not reached · 2',
+      'Can’t be told · 2',
+      'Reached · 94',
+      'Marked as told · 0',
+    ]);
+    expect(row(94, 'Not reached · 2')).toBeDefined();
+  });
+
+  it('keeps a guest sent again under In progress, still not reached', SLOW, async () => {
+    await whoItReached();
+
+    fireEvent.click(person('Tomás Ferreira').getByRole('button', { name: 'Fix email address' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Email address' }), {
+      target: { value: 'tomas.ferreira@gmail.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to Tomás Ferreira again' }));
+
+    const progress = await screen.findByRole('region', { name: 'In progress · 1' });
+
+    expect(within(progress).getByText('Tomás Ferreira')).toBeDefined();
+    expect(within(progress).getByRole('button', { name: 'Mark as told in person' })).toBeDefined();
+    expect(
+      within(screen.getByRole('region', { name: 'Can’t be told · 1' })).getByText('Joaquín Ruiz'),
+    ).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: 'Reached 94 of 96' })).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    expect(
+      within(screen.getByRole('menu', { name: 'Filter' }))
+        .getAllByRole('menuitemradio')
+        .map((item) => item.getAttribute('aria-label')),
+    ).toEqual([
+      'Everyone · 96',
+      'Not reached · 2',
+      'In progress · 1',
+      'Can’t be told · 1',
+      'Reached · 94',
+      'Marked as told · 0',
+    ]);
+    expect(row(94, 'Not reached · 2')).toBeDefined();
+  });
+
+  it('keeps the row and the receipt agreeing through a mark and its Undo', SLOW, async () => {
+    await whoItReached();
+
+    fireEvent.click(
+      person('Tomás Ferreira').getByRole('button', { name: 'Mark as told in person' }),
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 'Reached 95 of 96' })).toBeDefined();
+    expect(row(95, 'Not reached · 1')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Marked as told · 1' }));
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Marked as told · 1' })).getByRole('button', {
+        name: 'Undo',
+      }),
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 'Reached 94 of 96' })).toBeDefined();
+    expect(row(94, 'Not reached · 2')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Not reached · 2' }));
+    fireEvent.click(
+      person('Tomás Ferreira').getByRole('button', { name: 'Mark as told in person' }),
+    );
+    fireEvent.click(person('Joaquín Ruiz').getByRole('button', { name: 'Mark as told in person' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Reached 96 of 96' })).toBeDefined();
+    expect(row(96, null)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: SUBJECT }));
+    await screen.findByRole('heading', { level: 2, name: SUBJECT });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(within(pane()).getByText('Reached 96 of 96 · seen by 3 on their page')).toBeDefined();
   });
 });

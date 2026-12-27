@@ -1,0 +1,9 @@
+# sc-12923: where the end-of-shift push lands: its place, the person's night for EVENT, with their clock card and Clock out.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}/my-night
+- extendedWaitUntil: { visible: 'Clock out', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: 'Clock out', timeout: 5000 }
+- takeScreenshot: clock-card

@@ -2,6 +2,7 @@ import {
   ApiError,
   type BriefingTextScope,
   type StaffEntry,
+  type StaffShift,
   type StaffTextCheck as TextCheck,
   type StaffTextResult,
   realtimeTopic,
@@ -17,13 +18,17 @@ import { followReadingAgain } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { rosterLines } from '../../kit/cantMakeIt.ts';
 import { BRIEFING_WORDS, noteOf } from '../../kit/staffBriefing.ts';
+import { staffSendState } from '../../kit/staffNotices.ts';
 import {
   briefingDue,
+  endsSentence,
+  staffLinkTextSummary,
   cannotBeReached,
   noticeClock,
   noticeLines,
   roleHolds,
   sendsAgain,
+  staffTimes,
 } from '@soirely/domain';
 import { linkWord, rowLine } from '../../kit/staffRoster.ts';
 import { owedCount, resultLines, rowLinkWord } from '../../kit/staffText.ts';
@@ -41,18 +46,26 @@ import { Skeleton } from '../Skeleton.tsx';
 import { HeadCount, Row, RowList, SectionHead } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import {
+  StopRefusalLine,
+  refusedByStop,
+  useMessagesStop,
+  useStopRefusal,
+} from '../MessagesStop.tsx';
 import { BriefWord, BriefingCard } from './BriefingCard.tsx';
 import {
   CopiedTrail,
   CopyActs,
   CopyOutcomeLines,
+  copyTrail,
   offersCopy,
   useBriefingCopy,
 } from './BriefingCopy.tsx';
 import { BriefingPanel, type BriefingSide } from './BriefingPanel.tsx';
-import { NoticeLines, ReminderCard, UnreachableMark } from './StaffNotices.tsx';
+import { NoticeLines, ReminderCard, UnreachableMark, useStaffReminder } from './StaffNotices.tsx';
 import { LinkMark } from './StaffParts.tsx';
 import { StaffTextCheck } from './StaffTextCheck.tsx';
+import { StaffingErased } from './StaffingErased.tsx';
 import { openedFrom } from './openedEntry.ts';
 
 /** Under the AC's ten seconds from a change on the web, while no line to the hub is open. */
@@ -62,11 +75,20 @@ const BACK_FOCUS_MS = 350;
 type Seen =
   | { kind: 'loading' }
   | { kind: 'failed' }
-  | { kind: 'shown'; staff: StaffEntry[]; rules: string | null };
+  | {
+      kind: 'shown';
+      staff: StaffEntry[];
+      shifts: StaffShift[];
+      rules: string | null;
+      erased: boolean;
+    };
+
+type EventHours = { startsAt: string; endsAt: string; timeZone: string };
 
 /** The roster, with the house rules the briefing shows. */
-function readRoster(eventId: string) {
-  return api.staffPlan(eventId).then((plan) => ({ staff: plan.staff, rules: plan.rules }));
+async function readRoster(eventId: string) {
+  const { staff, shifts, rules, erased = false } = await api.staffPlan(eventId);
+  return { staff, shifts, rules, erased };
 }
 
 /** The event's Staff in the app (sc-77903, sc-77904), as /demo/events/evt-wed-4?area=staff draws it: the briefing and the reminder above the roster on every layout (sc-138190), the roster to read, in the API's roster order, each person opening their own link, and Text links to {n} at its head. */
@@ -74,15 +96,17 @@ export function StaffRosterList({
   eventId,
   when,
   manages,
-  finished = false,
+  eventFinished,
+  reloadEvent,
   entries,
   tell,
 }: {
   eventId: string;
   /** The event's own days and zone, which every time on a notice line is read in. */
-  when: { startsAt: string; endsAt: string; timeZone: string };
+  when: EventHours;
   manages: boolean;
-  finished?: boolean;
+  eventFinished: boolean;
+  reloadEvent: () => void;
   /** Hours and Who's here: after the briefing card where it shows, and above the Roster heading in every state. */
   entries: ReactNode;
   tell: (words: string | null) => void;
@@ -93,12 +117,22 @@ export function StaffRosterList({
   const phone = kind === 'phone';
   const dock = briefingDock(kind, height);
   const clock = noticeClock(when, locale);
-  const acts = manages && !finished;
   const [side, setSide] = useState<BriefingSide | null>(null);
   const copyOpener = useRef<ViewInstance | null>(null);
   const rulesOpener = useRef<ViewInstance | null>(null);
   const previewOpener = useRef<ViewInstance | null>(null);
   const [seen, setSeen] = useState<Seen>({ kind: 'loading' });
+  const staff = seen.kind === 'shown' ? seen.staff : null;
+  const reminder = useStaffReminder(eventId, staff);
+  const [openedFinished] = useState(eventFinished);
+  const [refusedAsFinished, setRefusedAsFinished] = useState(false);
+  const { finished, acts, over } = staffSendState({
+    manages,
+    eventFinished,
+    concluded: reminder.card?.concluded,
+    refused: refusedAsFinished,
+    openedFinished,
+  });
   const [answer, setAnswer] = useState(0);
   const [round, setRound] = useState(0);
   const ticket = useRef(0);
@@ -124,14 +158,17 @@ export function StaffRosterList({
   const [briefFailed, setBriefFailed] = useState(false);
   const [costFailed, setCostFailed] = useState(false);
   const [briefResult, setBriefResult] = useState<{ lines: string[]; held: string[] } | null>(null);
+  const stop = useMessagesStop();
+  const stopRefusal = useStopRefusal('copyWorks');
+  const [stopped, setStopped] = useState<{ at: string; press: number } | null>(null);
 
   const read = useCallback(() => {
     const mine = ++ticket.current;
     readRoster(eventId).then(
-      ({ staff, rules }) => {
+      ({ staff, shifts, rules, erased }) => {
         if (mine !== ticket.current) return;
         held.current = staff;
-        setSeen({ kind: 'shown', staff, rules });
+        setSeen({ kind: 'shown', staff, shifts, rules, erased });
       },
       () => {
         if (mine !== ticket.current || held.current != null) return;
@@ -139,6 +176,14 @@ export function StaffRosterList({
       },
     );
   }, [eventId, setSeen]);
+
+  useEffect(() => {
+    if (finished && !openedFinished) read();
+  }, [finished, openedFinished, read]);
+
+  useEffect(() => {
+    if (finished && !eventFinished) reloadEvent();
+  }, [finished, eventFinished, reloadEvent]);
 
   useEffect(() => {
     read();
@@ -182,21 +227,68 @@ export function StaffRosterList({
       held.current = held.current.map((one) => (one.id === entry.id ? entry : one));
   }
 
+  function tookAll(staff: StaffEntry[]): void {
+    ++ticket.current;
+    held.current = staff;
+    setSeen((was) => (was.kind === 'shown' ? { ...was, staff } : was));
+  }
+
   function said(words: string): void {
     tell(words);
     readOut(words);
   }
 
+  function finishAfterRefusal(): void {
+    setBrief(null);
+    setBulkCheck(null);
+    setRefusedAsFinished(true);
+    reminder.read();
+  }
+
+  /** The staffing was erased while this was open: any check closes and the roster reads again. */
+  function erasedMeanwhile(error: unknown): boolean {
+    if (!(error instanceof ApiError && error.is('staffing_erased'))) return false;
+    setBrief(null);
+    setBulkCheck(null);
+    read();
+
+    return true;
+  }
+
+  /** Where the stop refused a send: `bulk`, a briefing scope, or `row.{id}` for one person's Send again. */
+  function refuse(at: string): void {
+    setStopped((was) => ({ at, press: (was?.press ?? 0) + 1 }));
+  }
+
+  const stopAt = (scope: BriefingTextScope | StaffEntry) =>
+    typeof scope === 'string' ? scope : `row.${scope.id}`;
+
+  const refusedAt = (at: string, testID: string) =>
+    stopped?.at === at ? (
+      <StopRefusalLine refusal={stopRefusal} press={stopped.press} testID={testID} />
+    ) : null;
+
   async function askBulk(): Promise<void> {
-    if (bulkBusy != null) return;
+    if (!acts || bulkBusy != null) return;
+    if (stop != null) {
+      refuse('bulk');
+      return;
+    }
     setBulkBusy('check');
     try {
       const check = await api.checkStaffLinkTexts(eventId);
       setBulkFailed(false);
       if (check.people > 0) setBulkCheck(check);
+      else if (check.unpriced > 0) tookAll((await api.textStaffLinks(eventId, null, true)).staff);
       else read();
-    } catch {
-      said(t('staffLink.notIssued'));
+    } catch (error) {
+      if (erasedMeanwhile(error)) return;
+      if (concluded(error)) {
+        finishAfterRefusal();
+        return;
+      }
+      if (refusedByStop(error)) refuse('bulk');
+      else said(t('staffLink.notIssued'));
       read();
     } finally {
       setBulkBusy(null);
@@ -204,18 +296,26 @@ export function StaffRosterList({
   }
 
   async function textAll(): Promise<void> {
-    if (bulkBusy != null) return;
+    if (!acts || bulkBusy != null) return;
     setBulkBusy('text');
     setBulkFailed(false);
     try {
-      const answer = await api.textStaffLinks(eventId);
-      ++ticket.current;
-      held.current = answer.staff;
-      setSeen((was) => (was.kind === 'shown' ? { ...was, staff: answer.staff } : was));
+      const answer = await api.textStaffLinks(eventId, bulkCheck?.rates);
+      tookAll(answer.staff);
       setBulkCheck(null);
       const lines = resultLines(t, answer.result);
       if (lines.length > 0) said(lines.join(' '));
-    } catch {
+    } catch (error) {
+      if (erasedMeanwhile(error)) return;
+      if (concluded(error)) {
+        finishAfterRefusal();
+        return;
+      }
+      if (refusedByStop(error)) {
+        setBulkCheck(null);
+        refuse('bulk');
+        return;
+      }
       setBulkFailed(true);
       readOut(t('staffLink.notIssued'));
     } finally {
@@ -223,8 +323,19 @@ export function StaffRosterList({
     }
   }
 
+  /** Only people no text can be priced for are left: nothing goes, and their rows come back saying why. */
+  async function recordUnpriced(scope: BriefingTextScope | StaffEntry): Promise<void> {
+    if (typeof scope === 'string')
+      tookAll((await api.sendBriefingTexts(eventId, scope, null, true)).staff);
+    else took((await api.sendBriefingTextAgain(eventId, scope.id, null, true)).staff);
+  }
+
   async function askBrief(scope: BriefingTextScope | StaffEntry): Promise<void> {
-    if (briefBusy != null) return;
+    if (!acts || briefBusy != null) return;
+    if (stop != null) {
+      refuse(stopAt(scope));
+      return;
+    }
     setBriefResult(null);
     if (typeof scope !== 'string') againOpener.current = againButtons.current.get(scope.id) ?? null;
     setBriefBusy('check');
@@ -238,14 +349,19 @@ export function StaffRosterList({
       setBriefFailed(false);
       if (check.people > 0) setBrief({ scope, check });
       else {
+        if (check.unpriced > 0) await recordUnpriced(scope);
+        else read();
         setBrief(null);
-        read();
       }
     } catch (error) {
-      if (concluded(error)) {
+      if (erasedMeanwhile(error)) return;
+      if (refusedByStop(error)) {
         setBrief(null);
-        said(t('eventEnd.alreadyOver'));
-        read();
+        refuse(stopAt(scope));
+        return;
+      }
+      if (concluded(error)) {
+        finishAfterRefusal();
         return;
       }
       setCostFailed(true);
@@ -255,7 +371,7 @@ export function StaffRosterList({
   }
 
   async function sendBrief(): Promise<void> {
-    if (brief == null || briefBusy != null) return;
+    if (!acts || brief == null || briefBusy != null) return;
     setBriefBusy('text');
     setBriefFailed(false);
     try {
@@ -263,14 +379,12 @@ export function StaffRosterList({
       let result: StaffTextResult;
       let heldIds: string[];
       if (typeof scope === 'string') {
-        const answer = await api.sendBriefingTexts(eventId, scope);
-        ++ticket.current;
-        held.current = answer.staff;
-        setSeen((was) => (was.kind === 'shown' ? { ...was, staff: answer.staff } : was));
+        const answer = await api.sendBriefingTexts(eventId, scope, brief.check?.rates);
+        tookAll(answer.staff);
         result = answer.result;
         heldIds = answer.heldPeople.map(({ id }) => id);
       } else {
-        const answer = await api.sendBriefingTextAgain(eventId, scope.id);
+        const answer = await api.sendBriefingTextAgain(eventId, scope.id, brief.check?.rates);
         took(answer.staff);
         result = answer.result;
         heldIds = answer.heldPeople.map(({ id }) => id);
@@ -280,10 +394,14 @@ export function StaffRosterList({
       setBriefResult({ lines, held: heldIds });
       if (lines.length > 0) readOut(lines.join(' '));
     } catch (error) {
-      if (concluded(error)) {
+      if (erasedMeanwhile(error)) return;
+      if (refusedByStop(error)) {
         setBrief(null);
-        said(t('eventEnd.alreadyOver'));
-        read();
+        refuse(stopAt(brief.scope));
+        return;
+      }
+      if (concluded(error)) {
+        finishAfterRefusal();
         return;
       }
       setBriefFailed(true);
@@ -300,11 +418,10 @@ export function StaffRosterList({
     setTimeout(() => moveScreenReaderFocus(back.current ?? head.current), BACK_FOCUS_MS);
   }
 
-  const staff = seen.kind === 'shown' ? seen.staff : null;
   const counted = staff != null && staff.length > 0;
   const people = counted ? t('staffRoster.people', { count: staff.length }) : null;
-  const texting = manages && staff != null && staff.some((one) => !one.contactsErased);
   const owed = staff == null ? 0 : owedCount(staff);
+  const summary = acts && staff != null && owed === 0 ? staffLinkTextSummary(staff) : null;
 
   let body;
   if (seen.kind === 'loading')
@@ -329,6 +446,7 @@ export function StaffRosterList({
         />
       </View>
     );
+  else if (seen.erased) body = <StaffingErased hoursOf={eventId} testID="staff.staffingErased" />;
   else if (seen.staff.length === 0)
     body = (
       <View style={styles.empty} testID="staff.empty">
@@ -340,7 +458,8 @@ export function StaffRosterList({
         </Text>
       </View>
     );
-  else
+  else {
+    const rosterClock = staffTimes(when, seen.shifts, locale);
     body = (
       <>
         {!manages && (
@@ -353,16 +472,35 @@ export function StaffRosterList({
         )}
         <RowList
           items={seen.staff.map((entry) => {
-            const word = rowLinkWord(t, linkWord(t, entry.link), entry, locale);
-            const line = rowLine(t, entry, locale);
             const note = noteOf(entry, t, finished);
+            const word = rowLinkWord(
+              t,
+              linkWord(t, entry.link),
+              entry,
+              locale,
+              phone ? note?.kind : undefined,
+            );
+            const line = rowLine(t, entry, rosterClock);
             const changed = entry.briefing === 'changed';
+            const trail = changed ? copyTrail(t, entry.briefingCopy, locale) : null;
             const unreachable = cannotBeReached(entry);
+            const briefingWord = unreachable
+              ? t('notices.unreachable')
+              : t(BRIEFING_WORDS[entry.briefing]);
+            const statuses = phone
+              ? t('staffRoster.rowBriefingStatuses', { link: word, briefing: briefingWord })
+              : [word, briefingWord].join('. ');
             const cants = rosterLines(t, entry.job?.name ?? null, entry.shifts, locale);
             const lines = [
               ...cants.map((words) => ({ mark: 'cant' as const, words })),
               ...noticeLines(entry, finished, clock, t),
             ];
+            const status = [
+              statuses,
+              ...(note == null ? [] : [note.line]),
+              ...lines.map((one) => one.words),
+            ].join('. ');
+            const notice = status.trimEnd();
 
             return {
               key: entry.id,
@@ -414,11 +552,11 @@ export function StaffRosterList({
                             style={styles.secondary}
                             testID={`staff.briefing.${entry.id}.note`}
                           >
-                            {note}
+                            {note.line}
                           </Text>
                         )}
                         <NoticeLines person={entry.id} lines={lines} />
-                        {changed && <CopiedTrail one={entry} />}
+                        {trail != null && <CopiedTrail trail={trail} accessible={false} />}
                       </>
                     }
                     opens
@@ -429,12 +567,10 @@ export function StaffRosterList({
                           ? t('staffRoster.cantMakeItName', { name: entry.fullName })
                           : entry.fullName,
                       line,
-                      status: [
-                        word,
-                        unreachable ? t('notices.unreachable') : t(BRIEFING_WORDS[entry.briefing]),
-                        ...(note == null ? [] : [note]),
-                        ...lines.map((one) => one.words),
-                      ].join('. '),
+                      status:
+                        trail == null
+                          ? status
+                          : `${notice}${endsSentence(notice) ? ' ' : '. '}${trail.words}`,
                     })}
                     testID={`staff.row.${entry.id}`}
                   />
@@ -462,6 +598,7 @@ export function StaffRosterList({
                       />
                     </View>
                   )}
+                  {refusedAt(`row.${entry.id}`, `staff.briefing.${entry.id}.stop.refused`)}
                   {side?.kind !== 'copy' &&
                     (copying.held?.id === entry.id || (changed && copying.missed === entry.id)) && (
                       <View style={styles.rowActs}>
@@ -480,6 +617,7 @@ export function StaffRosterList({
         )}
       </>
     );
+  }
 
   const roster = (
     <View style={styles.head} testID="staff.roster">
@@ -497,7 +635,7 @@ export function StaffRosterList({
           right={people == null ? undefined : <HeadCount text={people} />}
         />
       </View>
-      {texting && owed > 0 && (
+      {acts && owed > 0 && (
         <View style={phone ? undefined : styles.bulkBeside} testID="staff.bulkHead">
           <SecondaryButton
             ref={bulkOpener}
@@ -513,9 +651,10 @@ export function StaffRosterList({
           )}
         </View>
       )}
-      {texting && owed === 0 && (
-        <Text size={15} weight="medium" style={styles.secondary} testID="staff.allSent">
-          {t('staffText.allSent')}
+      {acts && owed > 0 && refusedAt('bulk', 'staff.stop.refused')}
+      {summary != null && (
+        <Text size={15} weight="medium" style={styles.secondary} testID={`staff.${summary}`}>
+          {summary === 'pending' ? t('staffText.pending') : t('staffText.allSent')}
         </Text>
       )}
       {copying.over && side?.kind !== 'copy' && (
@@ -533,7 +672,7 @@ export function StaffRosterList({
       one={false}
       title={t('staffText.checkMany', { count: bulkCheck?.people ?? 0 })}
       goLabel={t('staffText.bulk', { count: bulkCheck?.people ?? 0 })}
-      open={bulkCheck != null}
+      open={acts && bulkCheck != null}
       opener={bulkOpener}
       phone={phone}
       sending={bulkBusy === 'text'}
@@ -558,13 +697,18 @@ export function StaffRosterList({
       </View>
     );
 
-  const reminder = (
+  if (seen.erased) return <View style={styles.page}>{roster}</View>;
+
+  const reminderCard = (
     <ReminderCard
       eventId={eventId}
+      reminder={reminder}
+      finished={finished}
       manages={manages}
       billing={organisation != null && roleHolds(organisation, 'billing.manage')}
       organisationId={organisation?.id ?? null}
-      roster={seen.staff}
+      over={over}
+      onRefused={finishAfterRefusal}
     />
   );
   const card = (
@@ -572,13 +716,18 @@ export function StaffRosterList({
       people={seen.staff}
       acts={acts}
       manages={manages}
+      timeZone={when.timeZone}
       openCopy={() => setSide({ kind: 'copy' })}
       openSend={(scope) => void askBrief(scope)}
+      stopRefused={
+        refusedAt('unsent', 'briefing.stop.refused') ??
+        refusedAt('changed', 'briefing.stop.refused')
+      }
       sending={briefBusy === 'check' && typeof brief?.scope === 'string' ? brief.scope : null}
       openSendRef={sendOpener}
       openChangedRef={changedOpener}
       result={
-        briefResult == null
+        finished || briefResult == null
           ? null
           : {
               lines: briefResult.lines,
@@ -648,7 +797,7 @@ export function StaffRosterList({
                 briefingDue(seen.staff, brief?.scope === 'changed' ? 'changed' : 'unsent').length,
             })
       }
-      open={brief != null}
+      open={acts && brief != null}
       countsStopped={false}
       perChannel
       cost={{
@@ -692,7 +841,7 @@ export function StaffRosterList({
   return (
     <View style={styles.page}>
       {card}
-      {reminder}
+      {reminderCard}
       {entries}
       {roster}
       {textCheck}

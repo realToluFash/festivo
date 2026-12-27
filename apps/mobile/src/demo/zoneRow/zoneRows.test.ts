@@ -53,6 +53,13 @@ describe('the shared time zone row', () => {
     expect(pickerRows(EN, 'Africa/Lagos', '+13:15', 'en')).toEqual([]);
   });
 
+  it('shows the whole zone list again for a search of only spaces', () => {
+    const all = pickerRows(EN, 'Europe/London', '', 'en');
+
+    expect(pickerRows(EN, 'Europe/London', 'zzqq', 'en')).toHaveLength(0);
+    expect(pickerRows(EN, 'Europe/London', '   ', 'en')).toEqual(all);
+  });
+
   it('lists a held zone the list lacks first, by its city alone', () => {
     const rows = pickerRows(EN, 'Asia/Calcutta', '', 'en');
     expect(rows[0]).toEqual({ id: 'Asia/Calcutta', title: 'Calcutta', line: null });

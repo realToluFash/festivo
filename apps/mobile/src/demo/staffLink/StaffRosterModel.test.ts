@@ -35,6 +35,22 @@ describe('the event’s Staff in the app (sc-77903)', () => {
     expect(names.at(-1)).toBe('Chinedu Eze');
   });
 
+  it('sorts a row that names its day by its first start, across a new year too (sc-197123)', () => {
+    const at = (id: string, startsAt: string) => ({
+      ...sampleRoster()[0]!,
+      id,
+      name: id,
+      shift: 'words the order does not read',
+      spans: [{ startsAt, endsAt: startsAt }],
+    });
+    const ids = rosterOrder([
+      at('jan', '2027-01-01T01:00:00Z'),
+      at('late', '2026-12-31T22:00:00Z'),
+      at('early', '2026-12-31T15:00:00Z'),
+    ]).map((one) => one.id);
+    expect(ids).toEqual(['early', 'late', 'jan']);
+  });
+
   it('reads a person with no number as Add a mobile number, and everyone after the erasure as removed', () => {
     const ada = sampleRoster().find((one) => one.id === 'ada');
     const kunle = sampleRoster().find((one) => one.id === 'kunle');
@@ -51,13 +67,15 @@ describe('the event’s Staff in the app (sc-77903)', () => {
   });
 
   it('reads several shifts as the first with +{n} more, wherever the shift is written (sc-3908)', () => {
-    expect(shiftWithMore({ shift: 'Saturday 15:00 to 23:00', more: 1 })).toBe(
-      'Saturday 15:00 to 23:00 +1 more',
-    );
-    expect(shiftWithMore({ shift: 'Saturday 15:00 to 23:00', more: 0 })).toBe(
+    expect(
+      shiftWithMore({ shift: 'Saturday 15:00 to 23:00', more: ['Sunday 12:00 to 18:00'] }),
+    ).toBe('Saturday 15:00 to 23:00 +1 more');
+    expect(shiftWithMore({ shift: 'Saturday 15:00 to 23:00', more: [] })).toBe(
       'Saturday 15:00 to 23:00',
     );
-    expect(shiftWithMore({ shift: null, more: 2 })).toBeNull();
+    expect(
+      shiftWithMore({ shift: null, more: ['Sunday 12:00 to 18:00', 'Monday 12:00 to 18:00'] }),
+    ).toBeNull();
   });
 
   it('reads what a link screen changed, and leaves out someone removed', () => {

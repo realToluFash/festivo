@@ -12,9 +12,11 @@ use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
 use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
 use App\Entity\BillingAccount;
+use App\Entity\Invoice;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
+use DateTimeImmutable;
 use LogicException;
 use Psl\Math;
 use Psl\Vec;
@@ -77,6 +79,28 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         }
     }
 
+    public function paidUpgradePreview(Subscription $subscription, Price $price, BillingInterval $interval): array
+    {
+        $next = BillingInterval::Month === $interval ? $price->monthly : $price->yearly;
+
+        return $this->answer('paidUpgradePreview', [
+            'due' => $this->due,
+            'dueBeforeTax' => $this->due,
+            'next' => $next,
+            'nextBeforeTax' => $next,
+        ]);
+    }
+
+    public function scheduleSolo(Subscription $subscription, Price $price, BillingInterval $interval, DateTimeImmutable $at): SubscriptionState
+    {
+        return $this->answer('scheduleSolo', $this->held ?? throw new LogicException('No scheduled subscription was scripted.'));
+    }
+
+    public function keepAgency(Subscription $subscription, Price $price, BillingInterval $interval): SubscriptionState
+    {
+        return $this->answer('keepAgency', $this->held ?? throw new LogicException('No updated subscription was scripted.'));
+    }
+
     public function cancelAtPeriodEnd(Subscription $subscription): ?SubscriptionState
     {
         return $this->answer('cancelAtPeriodEnd', $this->held);
@@ -134,6 +158,11 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         }
     }
 
+    public function updateContact(BillingAccount $account): void
+    {
+        $this->answer(__FUNCTION__ . ' ' . $account->getContactEmail(), '');
+    }
+
     public function invoicePdf(string $invoiceRef): string
     {
         $this->asked[] = 'invoicePdf ' . $invoiceRef;
@@ -160,5 +189,15 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         $this->asked[] = $asked;
 
         return $with;
+    }
+
+    public function refund(Invoice $invoice, ?int $amount, string $reason): string
+    {
+        throw new LogicException('Nothing here asks for a refund.');
+    }
+
+    public function refundsOf(Invoice $invoice): array
+    {
+        throw new LogicException('Nothing here reads refunds.');
     }
 }

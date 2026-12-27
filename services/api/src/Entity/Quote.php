@@ -36,7 +36,7 @@ class Quote
     private string $covers;
 
     #[ORM\Column(type: Types::BIGINT)]
-    private string $amountMinor;
+    private int $amountMinor;
 
     /** A day in the event's time zone. */
     #[ORM\Column(type: Types::DATE_IMMUTABLE)]
@@ -53,7 +53,7 @@ class Quote
         $this->id = Uuid::v7();
         $this->engagement = $engagement;
         $this->covers = $covers;
-        $this->amountMinor = (string) $amountMinor;
+        $this->amountMinor = $amountMinor;
         $this->quotedOn = $quotedOn;
         $this->reference = $reference;
     }
@@ -75,7 +75,7 @@ class Quote
 
     public function getAmountMinor(): int
     {
-        return (int) $this->amountMinor;
+        return $this->amountMinor;
     }
 
     public function getQuotedOn(): DateTimeImmutable

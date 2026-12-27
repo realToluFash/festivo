@@ -115,7 +115,43 @@ the development error preview) have nowhere to put an attribute. They are listed
 `FrameworkRoutes`, each public, and a framework route not on that list is refused at boot
 like any other.
 
+## The preview gate comes first (sc-202137)
+
+While `PADDLE_REVIEW_PREVIEW=1`, public sign-up is closed and `PaddleReviewAccess` narrows
+what every policy lets through. `AccessListener` asks it once the route's policy is known and
+before that policy is applied:
+
+- **A public route is a 404 unless it is named.** `PUBLIC_ROUTES` lists what signing in, the
+  public pages and the refusal of sign-up need. `KEPT_OPEN_ROUTES` lists the providers'
+  webhooks, which prove themselves by signature or shared secret, and the opt-out links in
+  messages already sent. A new `#[PublicAccess]` route is closed in preview until it is added
+  to one of them; `PaddleReviewAccessTest` fails for a webhook or unsubscribe route left out.
+- **A signed-out join link** (`invitations_link`, `request_links_link`) gets
+  **403 `signup_closed`**, so a client can show the closed page.
+- **An account reaches its routes only if approved**: its UUID is in
+  `PADDLE_REVIEW_ACCOUNT_IDS`. Any other account gets **403**, before the onboarding gate.
+- **Nobody founds an organisation**: `orgs_create` is a 404, for an approved account too.
+
+**The web answers every refused sign-in alike in preview**, whatever the API's code: "Soirely
+is not open yet" and the support address, from `isPreviewRefusal` in `apps/web/src/sitePreview.ts`.
+The password reset routes are a 404 for every account, so no screen on the web offers a reset
+while `inPreview()`. Ops recovers a reviewer's access privately.
+
+**Checkout has a switch of its own.** The routes in `CHECKOUT_ROUTES`, those that open a
+Paddle payment, are a 404 in preview and whenever `PADDLE_CHECKOUT_ENABLED=0`, so opening
+sign-up does not open payment. `deploy/README.md` says when each setting changes.
+
 ## The order of the checks
+
+Before any policy, `AccessListener` asks whether the session may be on the route at all. **A
+session opened on the public deletion page reaches only routes marked
+`#[OpenToAccountDeletion]`** and gets **403** everywhere else, public routes included
+(sc-206806). `TokenIssuer::issueForDeletion()` makes that session. The attribute goes on the
+method, or on the class for every route in it, beside the policy and never instead of it:
+the policy below is still checked. Besides the deletion's own routes it is on what a sole
+owner needs first: the members list, ownership transfer, deleting the organisation, and
+the second factor. Mark another route only if somebody deleting their account cannot finish
+without it, because whoever holds that session never signed in.
 
 For `#[InEvent]`:
 
@@ -129,17 +165,24 @@ For `#[InEvent]`:
    at its end or its early end, gets **409 `event_concluded`** instead (sc-3918, 27 Nov).
 3. **A Member's role on the event is found.** A Member with no role on it gets the same
    **404**. An Owner's or an Admin's grants are the organisation's.
-4. **Then the permission**, from the role on the event for a Member. A member without it gets **403 `permission_required`**, with
+4. **Then the permission**, from the role on the event for a Member. With `orHolding:`, holding either of the two permissions is enough, and the refusal names the first (sc-4029). A member without it gets **403 `permission_required`**, with
    the permission named in a `permission` member of the problem. Never an internal policy
    name, never a trace.
 5. **Then the plan, for a change to a setting a plan unlocks**, on `#[InOrganisation]` only
    for now. A route that names one with `#[InOrganisation(…, feature: PlanFeature::…)]` refuses a request that is not `GET`,
    `HEAD` or `OPTIONS` with **403 `plan_required`**, the feature named in a `feature` member,
-   unless the organisation's plan unlocks it (`Plan::unlocks()`, the one list). Reading stays
+   unless the organisation's plan includes the feature. Reading stays
    open, so a client can show the setting locked. The permission is asked first: the plan
    says nothing to somebody who could not change the setting on any plan. `MembershipDirectory`
    puts the organisation's plan on every `Grants` it hands out (sc-581), asking
    `Entitlements::of()`, which reads the current subscription and nothing else (sc-3927).
+
+   When a plan includes a feature with fixed behavior, changing its settings requires
+   a service-level check of `Entitlement::unlocksSetting()`. Every plan includes guest data
+   deletion, so the controller's `feature:` check passes on every plan.
+   `GuestDataRetentions::requireControls()` enforces access to the Enterprise controls
+   for changing the retention period, placing holds and releasing holds. It checks the
+   setting entitlement and refuses changes whenever the fixed period applies.
 
 `#[InOrganisation]` is steps 2, 4 and 5, and `feature:` works with `orOnAnEvent` too. With
 `orOnAnEvent`, a non-member holding a live grant on one of the organisation's events gets

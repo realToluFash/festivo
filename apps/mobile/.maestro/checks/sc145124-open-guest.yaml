@@ -1,0 +1,16 @@
+# Opens ${ID}'s details on ${EV}'s Guests by finding ${FIND}. Vars: METRO_URL, EV, FIND, ID.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'guests\.search' }
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${FIND}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${ID}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${ID}' }
+- extendedWaitUntil: { visible: { id: 'guest\.${ID}' }, timeout: 20000 }
+- waitForAnimationToEnd

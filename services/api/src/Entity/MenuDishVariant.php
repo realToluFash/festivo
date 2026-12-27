@@ -42,7 +42,7 @@ class MenuDishVariant
 
     /** In the event's currency's minor unit; null is unpriced, never zero. */
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $costMinor;
+    private ?int $costMinor;
 
     /** The library Last price's currency when it was not the event's, so the copy's Cost is left for the host to set. */
     #[ORM\Column(type: Types::STRING, length: 3, nullable: true)]
@@ -63,7 +63,7 @@ class MenuDishVariant
         $this->forChildren = $forChildren;
         $this->allergens = $allergens;
         $this->diets = $diets;
-        $this->costMinor = null === $costMinor ? null : (string) $costMinor;
+        $this->costMinor = $costMinor;
         $this->position = $position;
     }
 
@@ -111,7 +111,7 @@ class MenuDishVariant
 
     public function getCostMinor(): ?int
     {
-        return null === $this->costMinor ? null : (int) $this->costMinor;
+        return $this->costMinor;
     }
 
     public function getPricedIn(): ?string
@@ -134,7 +134,7 @@ class MenuDishVariant
     /** A cost saved clears the line saying the library priced it in another currency. */
     public function setCostMinor(?int $costMinor): void
     {
-        $this->costMinor = null === $costMinor ? null : (string) $costMinor;
+        $this->costMinor = $costMinor;
 
         if (null !== $costMinor) {
             $this->pricedIn = null;

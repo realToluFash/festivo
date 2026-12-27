@@ -1,4 +1,4 @@
-import type { EmailDomainsPage, OrganisationExportPage } from '@soirely/api-client';
+import type { EmailDomainsPage, OrganisationExportPage, PlanComparison } from '@soirely/api-client';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -76,8 +76,11 @@ const FREE_PLAN = {
 
 const AMOUNTS = { email: 2500, assistantDrafts: 5, storageBytes: 2_000_000_000, credits: 50 };
 
-const COMPARISON = {
+const COMPARISON: PlanComparison = {
   current: 'free',
+  billingCountry: 'US',
+  country: 'US',
+  sold: true,
   currency: 'USD',
   tax: { name: 'sales_tax', shown: 'plus' },
   features: ['audit_log'],
@@ -88,6 +91,7 @@ const COMPARISON = {
       sales: 'self_serve',
       listPricePublished: true,
       price: { month: 0, year: 0 },
+      basePrice: { month: 0, year: 0 },
       limits: { liveEvents: 2, peoplePerEvent: 100, teamSeats: 3, ...AMOUNTS },
       features: [],
       changes: null,
@@ -98,6 +102,7 @@ const COMPARISON = {
       sales: 'contract',
       listPricePublished: false,
       price: null,
+      basePrice: null,
       limits: { liveEvents: null, peoplePerEvent: null, teamSeats: null, ...AMOUNTS },
       features: ['audit_log'],
       changes: {

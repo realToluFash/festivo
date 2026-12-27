@@ -5,16 +5,23 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Organisation\Handover\ResponsibleFields;
+use App\Entity\AccountDeletion;
+use App\Entity\AppleAuthorisation;
 use App\Entity\AuditExport;
 use App\Entity\BudgetShareLink;
+use App\Entity\BudgetTemplate;
 use App\Entity\CalendarFeed;
 use App\Entity\Consultation;
+use App\Entity\ConversationDone;
+use App\Entity\ConversationSender;
+use App\Entity\CreditCorrection;
 use App\Entity\CreditPackPurchase;
 use App\Entity\DoorCode;
 use App\Entity\DoorCodeRedemption;
 use App\Entity\EmailAddress;
 use App\Entity\Enquiry;
 use App\Entity\EnquiryNote;
+use App\Entity\Event;
 use App\Entity\EventChange;
 use App\Entity\EventMute;
 use App\Entity\EventPerson;
@@ -24,12 +31,15 @@ use App\Entity\GuestDataHold;
 use App\Entity\GuestErasure;
 use App\Entity\GuestImport;
 use App\Entity\GuestMessage;
+use App\Entity\GuestMessageClosedAttempt;
+use App\Entity\GuestMessageTold;
 use App\Entity\GuestReplyLook;
 use App\Entity\GuestRequest;
 use App\Entity\GuestWhatsAppConsent;
 use App\Entity\Invitation;
 use App\Entity\JoinOfferDismissal;
 use App\Entity\KitchenCopy;
+use App\Entity\KitchenCopyClosedAttempt;
 use App\Entity\KnownDevice;
 use App\Entity\MealAnswer;
 use App\Entity\Membership;
@@ -42,6 +52,7 @@ use App\Entity\Passkey;
 use App\Entity\PasskeyChallenge;
 use App\Entity\PasswordResetToken;
 use App\Entity\PasswordSetCode;
+use App\Entity\PaymentRefund;
 use App\Entity\PhoneNumber;
 use App\Entity\PlateChange;
 use App\Entity\PlatesPerTrip;
@@ -52,12 +63,15 @@ use App\Entity\RefreshToken;
 use App\Entity\ScheduledPayment;
 use App\Entity\ScheduleItem;
 use App\Entity\SchedulePress;
+use App\Entity\SeatingArrangementSave;
 use App\Entity\SeatingFeature;
+use App\Entity\SeatingLayout;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
 use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
+use App\Entity\ServiceAsk;
 use App\Entity\ServiceFiring;
 use App\Entity\ServiceItem;
 use App\Entity\ServiceQueue;
@@ -69,6 +83,8 @@ use App\Entity\ServiceTray;
 use App\Entity\SignInProof;
 use App\Entity\SsoAttempt;
 use App\Entity\SsoHandoff;
+use App\Entity\SsoProvider;
+use App\Entity\StaffBatch;
 use App\Entity\StaffLinkText;
 use App\Entity\StaffMember;
 use App\Entity\StaffRate;
@@ -108,18 +124,28 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
 
     /** Every other field naming a person, and why it is not work a departing member hands over. */
     private const array NOT_WORK = [
+        AccountDeletion::class . '::user' => self::ACCOUNT,
+        AppleAuthorisation::class . '::user' => self::ACCOUNT,
         AuditExport::class . '::askedBy' => self::REQUEST,
         BudgetShareLink::class . '::createdBy' => self::HISTORY,
+        BudgetTemplate::class . '::savedBy' => self::HISTORY,
         CalendarFeed::class . '::user' => self::ACCOUNT,
         Consultation::class . '::bookedBy' => self::HISTORY,
         Consultation::class . '::ledBy' => self::UNLED,
+        ConversationDone::class . '::doneBy' => self::HISTORY,
+        ConversationSender::class . '::matchedBy' => self::HISTORY,
+        CreditCorrection::class . '::askedBy' => self::REQUEST,
+        CreditCorrection::class . '::decidedBy' => self::HISTORY,
         CreditPackPurchase::class . '::openedBy' => self::HISTORY,
+        PaymentRefund::class . '::askedBy' => self::REQUEST,
+        PaymentRefund::class . '::decidedBy' => self::HISTORY,
         DoorCode::class . '::madeBy' => self::HISTORY,
         DoorCodeRedemption::class . '::user' => self::WHO_JOINED,
         EmailAddress::class . '::user' => self::ACCOUNT,
         Enquiry::class . '::assignedTo' => self::UNASSIGNED,
         Enquiry::class . '::createdBy' => self::HISTORY,
         EnquiryNote::class . '::author' => self::HISTORY,
+        Event::class . '::madeLiveBy' => self::HISTORY,
         EventChange::class . '::actor' => self::HISTORY,
         EventMute::class . '::user' => self::ACCOUNT,
         EventPerson::class . '::grantedBy' => self::HISTORY,
@@ -132,8 +158,11 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         GuestDataHold::class . '::heldBy' => self::HISTORY,
         GuestErasure::class . '::askedBy' => self::REQUEST,
         GuestImport::class . '::importedBy' => self::HISTORY,
+        GuestImport::class . '::reversedBy' => self::HISTORY,
         GuestMessage::class . '::cancelledBy' => self::HISTORY,
         GuestMessage::class . '::createdBy' => self::HISTORY,
+        GuestMessageClosedAttempt::class . '::createdBy' => self::HISTORY,
+        GuestMessageTold::class . '::markedBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
         GuestRequest::class . '::raisedBy' => self::HISTORY,
         GuestRequest::class . '::closedBy' => self::HISTORY,
@@ -143,6 +172,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         Invitation::class . '::invitedBy' => self::HISTORY,
         JoinOfferDismissal::class . '::user' => self::ACCOUNT,
         KitchenCopy::class . '::recordedBy' => self::HISTORY,
+        KitchenCopyClosedAttempt::class . '::recordedBy' => self::HISTORY,
         KnownDevice::class . '::user' => self::ACCOUNT,
         MealAnswer::class . '::chosenBy' => self::HISTORY,
         Membership::class . '::user' => self::MEMBERSHIP,
@@ -168,12 +198,15 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SchedulePress::class . '::pressedBy' => self::HISTORY,
         ScheduledPayment::class . '::cancelledBy' => self::HISTORY,
         ScheduledPayment::class . '::paidBy' => self::HISTORY,
+        SeatingArrangementSave::class . '::savedBy' => self::HISTORY,
         SeatingFeature::class . '::changedBy' => self::HISTORY,
+        SeatingLayout::class . '::savedBy' => self::HISTORY,
         SeatingPlan::class . '::changedBy' => self::HISTORY,
         SeatingRow::class . '::changedBy' => self::HISTORY,
         SeatingSeat::class . '::changedBy' => self::HISTORY,
         SeatingSection::class . '::changedBy' => self::HISTORY,
         SeatingTable::class . '::changedBy' => self::HISTORY,
+        ServiceAsk::class . '::askedBy' => self::HISTORY,
         ServiceFiring::class . '::firedBy' => self::HISTORY,
         ServiceItem::class . '::changedBy' => self::HISTORY,
         ServiceQueue::class . '::changedBy' => self::HISTORY,
@@ -186,9 +219,11 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SignInProof::class . '::user' => self::ACCOUNT,
         SsoAttempt::class . '::startedBy' => self::REQUEST,
         SsoHandoff::class . '::user' => self::ACCOUNT,
+        SsoProvider::class . '::testedBy' => self::HISTORY,
         StaffMember::class . '::account' => self::ROSTER,
         StaffMember::class . '::briefCopyBy' => self::HISTORY,
         StaffMember::class . '::linkBy' => self::HISTORY,
+        StaffBatch::class . '::addedBy' => self::HISTORY,
         StaffLinkText::class . '::beforeBy' => self::HISTORY,
         StaffLinkText::class . '::sentBy' => self::HISTORY,
         StaffMember::class . '::member' => self::ROSTER,

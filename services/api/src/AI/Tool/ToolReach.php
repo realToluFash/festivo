@@ -7,6 +7,7 @@ namespace App\AI\Tool;
 use App\AI\Interfaces\ReachedEventLoaderInterface;
 use App\Entity\Event;
 use App\Enum\Permission;
+use App\Http\Access\Grants;
 use App\Http\Access\Interfaces\EventDirectoryInterface;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Exception\ApiException;
@@ -50,6 +51,19 @@ final readonly class ToolReach
     public function holds(ToolScope $scope, Event $event, Permission $permission): bool
     {
         return $this->membershipDirectory->grantsOnEvent($scope->user, $event->getOrganisation()->getId(), $event->getId())?->holds($permission) ?? false;
+    }
+
+    /** The person's grants on an event already reached, for a resource that reads what its route shows each role (sc-3992). */
+    public function grants(ToolScope $scope, Event $event): Grants
+    {
+        return $this->membershipDirectory->grantsOnEvent($scope->user, $event->getOrganisation()->getId(), $event->getId()) ?? throw self::notFound();
+    }
+
+    /** Whether the person holds this on the conversation's event, which no resource has loaded: what a turn says it was not given (sc-3992). */
+    public function holdsOnScopeEvent(ToolScope $scope, Permission $permission): bool
+    {
+        return null !== $scope->eventId
+            && ($this->membershipDirectory->grantsOnEvent($scope->user, $scope->organisationId, $scope->eventId)?->holds($permission) ?? false);
     }
 
     private static function notFound(): ApiException

@@ -45,6 +45,7 @@ import {
 } from './GuestNeeds.ts';
 import { type GroupNeedsStart, shownProblem } from './GuestNeedsStart.ts';
 import { W } from './GuestsWords.ts';
+import { useOtherCursor } from './useOtherCursor.ts';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 
@@ -505,6 +506,9 @@ function NeedsGroup<T extends string>({
   testID: string;
 }) {
   const otherOn = ticked.includes('other' as T);
+  const ownField = useRef<TextInputInstance>(null);
+  const field = otherRef ?? ownField;
+  const tick = useOtherCursor(otherOn, field, onTick);
 
   return (
     <View style={styles.group}>
@@ -530,7 +534,7 @@ function NeedsGroup<T extends string>({
               label={nameOf(code)}
               group={title}
               on={ticked.includes(code)}
-              onPress={() => onTick(code)}
+              onPress={() => tick(code)}
               testID={`${testID}.${code}`}
             />
           </View>
@@ -539,7 +543,7 @@ function NeedsGroup<T extends string>({
       {otherOn && (
         <Field label={other.label} error={other.error}>
           <TextField
-            ref={otherRef}
+            ref={field}
             value={other.value}
             wrong={other.error != null}
             onChangeText={other.onChange}
@@ -853,6 +857,10 @@ export function useGroupChoice(start: GroupNeedsStart, guestName: string | null,
 
   return {
     name: pickName(groups, pick),
+    isNew: pick != null && 'name' in pick,
+    error: taken == null ? null : GW.taken(taken),
+    onOpen: () => setPicking(true),
+    fieldRef: ref,
     field,
     over,
     reset: () => setPick(null),

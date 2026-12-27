@@ -2,6 +2,7 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { SearchField } from '../components/SearchField.tsx';
+import { offButton } from '../offButton.ts';
 import {
   type ChooseView,
   type Flag,
@@ -17,7 +18,9 @@ import {
   pickedOf,
 } from './messagesChoose.ts';
 import type { Audience } from './messagesTo.ts';
+import type { LeftOut } from './guestsRemind.ts';
 import { MW } from './messagesWords.ts';
+import { useFooterWords } from './useFooterWords.ts';
 import './messagesChoose.css';
 
 const SKELETON_ROWS = 7;
@@ -235,10 +238,12 @@ export function ChoosePanel({
 /** The guests chosen one by one, back in To: each removable, the first six shown and "{n} more" opening the picker. */
 export function ChosenChips({
   to,
+  off = false,
   onPick,
   onMore,
 }: {
   to: Audience;
+  off?: boolean;
   onPick: (to: Audience) => void;
   onMore: () => void;
 }) {
@@ -255,6 +260,7 @@ export function ChosenChips({
           <button
             type="button"
             aria-label={chw.filled(CHW.remove, { name: guest.name })}
+            {...offButton(off)}
             onClick={() => onPick(choseAudience(chosenIds(to).filter((id) => id !== guest.id)))}
           >
             <Glyph name="clear" size={13} weight={2.6} />
@@ -263,11 +269,54 @@ export function ChosenChips({
       ))}
       {left > 0 && (
         <li>
-          <button type="button" className="desk-text mgc-more" onClick={onMore}>
+          <button type="button" className="desk-text mgc-more" {...offButton(off)} onClick={onMore}>
             {chw.filled(CHW.more, { count: left })}
           </button>
         </li>
       )}
     </ul>
+  );
+}
+
+/** sc-3981: who Send reminder left out, while To is still the guests it chose. The region is in the page before it fills, so a screen reader hears it and focus stays where it is; Change opens the picker, where any of them can be added back. */
+export function LeftOutLine({
+  to,
+  leftOut,
+  off = false,
+  onChange,
+}: {
+  to: Audience;
+  leftOut: (LeftOut & { to: Audience }) | undefined;
+  off?: boolean;
+  onChange: () => void;
+}) {
+  const words = useFooterWords();
+  const line = leftOut != null && leftOut.to === to ? words.leftOut(leftOut) : null;
+  const [said, setSaid] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSaid(line), 0);
+
+    return () => window.clearTimeout(timer);
+  }, [line]);
+
+  return (
+    <div role="status" className="mgc-left">
+      {said != null && (
+        <p className="mgc-left-line" lang={words.lang}>
+          <Glyph name="info" size={16} weight={2.4} />
+          <span className="mgc-left-words">{said}</span>
+          <button
+            type="button"
+            className="desk-text"
+            data-to="left-out"
+            {...offButton(off)}
+            onClick={onChange}
+          >
+            {words.leftOutChange}
+          </button>
+        </p>
+      )}
+    </div>
   );
 }

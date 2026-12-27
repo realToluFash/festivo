@@ -4,24 +4,27 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Doctrine\Interfaces\ServiceAttributionInterface;
 use App\Doctrine\Type\MillisecondDateTimeType;
 use App\Enum\ItemState;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Psl\Iter;
+use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
 /**
  * One course item's state at its station, the same for every plate that has it (sc-4005). An item with no row is Ready.
  *
- * @phpstan-type RunOutRecord array{at: string, by: string, availableAt: ?string, availableBy: ?string}
- * @phpstan-type Standing array{with: ?string, at: string, by: string}
+ * @phpstan-type RunOutRecord array{at: string, by: ?string, availableAt: ?string, availableBy: ?string}
+ * @phpstan-type Standing array{with: ?string, ask: bool, at: string, by: ?string}
+ * @phpstan-type StoredStanding array{with: ?string, ask?: bool, at: string, by: ?string}
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'service_items')]
 #[ORM\UniqueConstraint(name: 'uniq_service_item', columns: ['course_id', 'item_key'])]
-class ServiceItem
+class ServiceItem implements ServiceAttributionInterface
 {
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -60,7 +63,7 @@ class ServiceItem
     #[ORM\Column(type: Types::JSON, options: ['default' => '[]'])]
     private array $runOuts = [];
 
-    /** @var ?Standing the bulk choice that stands while it is run out: the item key it is served as, or null for without */
+    /** @var ?StoredStanding the bulk choice that stands while it is run out: the item key it is served as, or null for without; or each guest asked at their table (sc-59426) */
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $standing = null;
 
@@ -141,7 +144,7 @@ class ServiceItem
     /** @return ?Standing */
     public function getStanding(): ?array
     {
-        return ItemState::RunOut === $this->state ? $this->standing : null;
+        return ItemState::RunOut !== $this->state || null === $this->standing ? null : [...$this->standing, 'ask' => $this->standing['ask'] ?? false];
     }
 
     /** @return list<string> */
@@ -186,15 +189,21 @@ class ServiceItem
         $this->raisedAt = null;
     }
 
-    public function stand(?string $with, DateTimeImmutable $at, User $by): void
+    public function stand(?string $with, bool $ask, DateTimeImmutable $at, User $by): void
     {
-        $this->standing = ['with' => $with, 'at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122()];
+        $this->standing = ['with' => $with, 'ask' => $ask, 'at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122()];
     }
 
-    /** @param list<string> $guests */
-    public function waiting(array $guests, DateTimeImmutable $at): void
+    public function endStanding(): void
     {
-        if (Iter\any($guests, fn (string $guest): bool => !Iter\contains($this->waitingGuests, $guest))) {
+        $this->standing = null;
+    }
+
+    /** @param list<string> $guests
+     *  @param list<string> $quiet those of them asked at their tables, who raise no alert by starting to wait */
+    public function waiting(array $guests, array $quiet, DateTimeImmutable $at): void
+    {
+        if (Iter\any($guests, fn (string $guest): bool => !Iter\contains($this->waitingGuests, $guest) && !Iter\contains($quiet, $guest))) {
             $this->raisedAt = $at;
         }
 
@@ -225,5 +234,32 @@ class ServiceItem
         $this->readyIn = $snapshot['readyIn'];
         $this->changedAt = null === $snapshot['changedAt'] ? null : new DateTimeImmutable($snapshot['changedAt']);
         $this->changedBy = $changedBy;
+    }
+
+    public function clearAttribution(): void
+    {
+        $this->changedBy = null;
+        $this->runOuts = self::unattributedRunOuts($this->runOuts);
+        $this->standing = null === $this->standing ? null : self::unattributedStanding($this->standing);
+    }
+
+    /**
+     * @param list<RunOutRecord> $runOuts
+     *
+     * @return list<RunOutRecord>
+     */
+    public static function unattributedRunOuts(array $runOuts): array
+    {
+        return Vec\map($runOuts, static fn (array $one): array => [...$one, 'by' => null, 'availableBy' => null]);
+    }
+
+    /**
+     * @param StoredStanding $standing
+     *
+     * @return StoredStanding
+     */
+    public static function unattributedStanding(array $standing): array
+    {
+        return [...$standing, 'by' => null];
     }
 }

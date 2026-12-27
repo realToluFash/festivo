@@ -6,9 +6,11 @@ namespace App\Domain\Guest\Http;
 
 use App\Domain\Guest\GuestListPages;
 use App\Domain\Guest\GuestNeedsRecord;
+use App\Domain\Guest\Link\LinkReplacementReader;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Reminder\AskAgainSends;
 use App\Domain\Guest\Reply\GuestAskAgain;
+use App\Domain\Guest\Reply\ReplyReceiptRows;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Entity\Event;
@@ -23,6 +25,7 @@ use App\Enum\GuestReply;
 use App\Enum\GuestStanding;
 use App\Enum\MealAnswerKind;
 use App\Enum\NeedKind;
+use App\Locale\FormerMember;
 use App\Locale\GuestLanguage;
 use App\Locale\SupportedLocales;
 use App\Repository\GuestGroupRepository;
@@ -35,9 +38,8 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** An event's guest list, each companion under their host; the clients sort it by name (sc-1468). Greet as goes to every reader, as how the guest is addressed and not a way to reach them (sc-3960). Without `contacts` the contact, language and needs keys are left out, not sent empty: Language goes with the contact details (sc-3790), needs with guests.manage (sc-3777), and so do the opt-outs (sc-3969) and the WhatsApp agreement (sc-3950). */
+/** An event's guest list, each companion under their host; the clients sort it by name (sc-1468). Greet as goes to every reader, as how the guest is addressed and not a way to reach them (sc-3960). Without `contacts` the contact, language and needs keys are left out, not sent empty: Language goes with the contact details (sc-3790), needs with guests.manage (sc-3777), and so do the opt-outs (sc-3969), the WhatsApp agreement (sc-3950) and a guest's reply receipts (sc-4328). */
 final readonly class GuestSerialiser
 {
     public function __construct(
@@ -50,8 +52,11 @@ final readonly class GuestSerialiser
         private GuestSuppressions $guestSuppressions,
         private WhatsAppConsents $whatsAppConsents,
         private AskAgainSends $askAgainSends,
+        private ReplyReceiptRows $replyReceiptRows,
+        private LinkReplacementReader $linkReplacementReader,
         private ClockInterface $clock,
-        private TranslatorInterface $translator,
+        private GuestName $guestName,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -184,11 +189,13 @@ final readonly class GuestSerialiser
 
         return [
             'id' => $host->getId()->toRfc4122(),
-            'fullName' => $this->name($host),
+            'fullName' => $this->guestName->of($host),
             'erasedAt' => $host->getErasedAt()?->format(\DATE_ATOM),
             'greetAs' => $host->getGreetAs(),
             'group' => null === $group ? null : self::group($group),
             'walkIn' => $host->isWalkIn(),
+            'invitedAsHousehold' => $host->isInvitedAsHousehold(),
+            'coming' => !$host->isInvitedAsHousehold() || !$host->isNotComingByGuest(),
             'arrival' => CheckInSerialiser::arrival($host, $zone),
             ...$contacts ? [
                 'email' => $host->getEmail(),
@@ -201,12 +208,12 @@ final readonly class GuestSerialiser
             'repliedAt' => GuestReply::NoReply === $reply ? null : $host->getRepliedAt()?->setTimezone($zone)->format(\DATE_ATOM),
             'replySource' => GuestReply::NoReply === $reply ? null : $host->getReplySource()?->value,
             'replyRecorded' => GuestReply::NoReply === $reply || null === $recordedHow ? null : [
-                'by' => $host->getReplyRecordedBy() ?? '',
+                'by' => $this->formerMember->named($host->getReplyRecordedBy()) ?? '',
                 'how' => $recordedHow->value,
             ],
             'askAgain' => GuestAskAgain::host($host, $send),
             'repliesReopened' => null === $reopenedAt ? null : [
-                'by' => $host->getRepliesReopenedBy() ?? '',
+                'by' => $this->formerMember->named($host->getRepliesReopenedBy()) ?? '',
                 'at' => $reopenedAt->setTimezone($zone)->format(\DATE_ATOM),
             ],
             'invitation' => null === $invitedAt ? null : [
@@ -219,21 +226,15 @@ final readonly class GuestSerialiser
                 'seat' => $seats[$companion->getId()->toRfc4122()] ?? null,
                 'meal' => $meals[$companion->getId()->toRfc4122()] ?? false,
                 'id' => $companion->getId()->toRfc4122(),
-                'fullName' => $this->name($companion),
+                'fullName' => $this->guestName->of($companion),
                 'erased' => $companion->isErased(),
-                'state' => self::companionState(GuestStanding::of($reply, companion: true, invited: $host->isInvited(), notComingByGuest: $companion->isNotComingByGuest())),
+                'state' => self::companionState(GuestStanding::of($reply, companion: true, invited: $host->isInvited(), notComingByGuest: $companion->isNotComingByGuest(), household: $host->isInvitedAsHousehold())),
                 'coming' => !$companion->isNotComingByGuest(),
                 'namedByGuest' => $companion->isNamedByGuest(),
                 'arrival' => CheckInSerialiser::arrival($companion, $zone),
                 ...$needsOf($companion),
             ]),
         ];
-    }
-
-    /** An erased guest or companion reads Erased guest wherever the list or the details name them, on every client (sc-30193). */
-    private function name(Guest $person): ?string
-    {
-        return $person->isErased() ? $this->translator->trans('guest.erased_name') : $person->getFullName();
     }
 
     /**
@@ -276,6 +277,8 @@ final readonly class GuestSerialiser
                 'organisationLanguage' => SupportedLocales::narrow($host->getEvent()->getOrganisation()->getLocale()),
                 'optOuts' => $this->optOuts($host),
                 'whatsAppConsent' => $this->whatsAppConsent($host),
+                'replyReceipts' => $this->replyReceiptRows->of($host),
+                'linkReplacement' => $this->linkReplacementReader->of($host),
             ] : [],
             'added' => [
                 'at' => $host->getCreatedAt()->format(\DATE_ATOM),

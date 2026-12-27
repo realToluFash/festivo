@@ -93,7 +93,7 @@ export const ENQUIRIES: readonly Enquiry[] = [
     date: '2027-06-12',
     assignedTo: 'folake',
     changedAt: '2026-11-18T08:15:00Z',
-    phone: '+447400123456',
+    phone: '+447700900701',
     email: 'ada@example.com',
     notes: 'Garden ceremony, about 120 guests, budget around £30,000.',
     bestWay: 'whatsapp',
@@ -227,13 +227,13 @@ export const ENQUIRIES: readonly Enquiry[] = [
     date: '2027-02-14',
     assignedTo: 'tunde',
     changedAt: '2026-11-10T13:00:00Z',
-    phone: '+2348035550199',
+    phone: '+447700900704',
     email: null,
-    notes: 'Twenty-fifth, in Lagos.',
+    notes: 'Twenty-fifth, in London.',
     bestWay: 'text',
     guests: 30,
-    where: 'Lagos',
-    budget: { amount: '2500000', currency: 'NGN' },
+    where: 'London',
+    budget: { amount: '8000', currency: 'GBP' },
     foundVia: 'fair',
     lost: null,
     notesList: [
@@ -241,7 +241,7 @@ export const ENQUIRIES: readonly Enquiry[] = [
         id: 'n1',
         author: 'tunde',
         at: '2026-11-10T13:00:00Z',
-        text: 'Twenty-fifth, in Lagos.',
+        text: 'Twenty-fifth, in London.',
         edited: false,
       },
     ],
@@ -461,7 +461,7 @@ export function startOf(state: EnquiryState): Start {
     case 'results':
       return { ...start, typed: 'oka' };
     case 'onePhone':
-      return { ...start, typed: '07400 123456' };
+      return { ...start, typed: '07700 900701' };
     case 'noMatch':
       return { ...start, typed: '0803 555 0142' };
     case 'assignedToMe':
@@ -469,7 +469,7 @@ export function startOf(state: EnquiryState): Start {
     case 'member':
       return { ...start, typed: 'oka', viewer: { person: PEOPLE.tunde, mine: false } };
     case 'memberNoMatch':
-      return { ...start, typed: '07400 123456', viewer: { person: PEOPLE.tunde, mine: false } };
+      return { ...start, typed: '07700 900701', viewer: { person: PEOPLE.tunde, mine: false } };
     case 'offline':
       return { ...start, offline: true };
     case 'failed':

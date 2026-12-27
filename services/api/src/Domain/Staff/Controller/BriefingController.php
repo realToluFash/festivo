@@ -7,6 +7,8 @@ namespace App\Domain\Staff\Controller;
 use App\Domain\Staff\Briefing\Briefings;
 use App\Domain\Staff\Briefing\BriefingTexts;
 use App\Domain\Staff\Briefing\HouseRulesEditor;
+use App\Domain\Staff\Erasure\StaffingWrite;
+use App\Domain\Staff\Http\SealedRates;
 use App\Domain\Staff\Http\StaffSerialiser;
 use App\Domain\Staff\Link\MyNight;
 use App\Domain\Staff\Link\StaffLinks;
@@ -45,6 +47,7 @@ final readonly class BriefingController
 
     /** Answers the link with its plain token once, as the Link column's copy does; refused 409 `conflict` with no mobile number. */
     #[Route('/api/events/{eventId}/staff/{staffId}/briefing/link', name: 'staff_briefing_copy', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function copy(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
@@ -55,6 +58,7 @@ final readonly class BriefingController
 
     /** Refused 409 `conflict` before a copy from the briefing. */
     #[Route('/api/events/{eventId}/staff/{staffId}/briefing/sent', name: 'staff_briefing_mark_sent', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function markSent(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
@@ -65,6 +69,7 @@ final readonly class BriefingController
 
     /** sc-3931's check before a briefing send: `people` is its {n}. */
     #[Route('/api/events/{eventId}/briefing/texts/check', name: 'staff_briefing_texts_check', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function checkTexts(Request $request, string $eventId): JsonResponse
     {
@@ -73,16 +78,18 @@ final readonly class BriefingController
 
     /** The result counts each person in one line only, and names those held for credits, each with their own Copy link. */
     #[Route('/api/events/{eventId}/briefing/texts', name: 'staff_briefing_texts_send', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function sendTexts(Request $request, string $eventId): JsonResponse
     {
         $event = $this->event($eventId);
 
-        return new JsonResponse([...$this->sent($this->briefingTexts->send($event, self::scope($request), $this->user())), ...$this->staffSerialiser->list($event)]);
+        return new JsonResponse([...$this->sent($this->briefingTexts->send($event, self::scope($request), $this->user(), SealedRates::in($request), SealedRates::unpricedOnly($request))), ...$this->staffSerialiser->list($event)]);
     }
 
     /** Send again's check; refused 409 `conflict` where Send again would not show on their row. */
     #[Route('/api/events/{eventId}/staff/{staffId}/briefing/text/check', name: 'staff_briefing_text_check', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function checkAgain(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
@@ -91,10 +98,11 @@ final readonly class BriefingController
 
     /** Send again; refused 409 `conflict` where it would not show on their row. */
     #[Route('/api/events/{eventId}/staff/{staffId}/briefing/text', name: 'staff_briefing_text_send', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
-    public function sendAgain(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
+    public function sendAgain(Request $request, #[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
-        $sent = $this->sent($this->briefingTexts->send($entry->getEvent(), $entry, $this->user()));
+        $sent = $this->sent($this->briefingTexts->send($entry->getEvent(), $entry, $this->user(), SealedRates::in($request), SealedRates::unpricedOnly($request)));
 
         return new JsonResponse([...$sent, 'staff' => $this->staffSerialiser->entry($entry)]);
     }
@@ -124,7 +132,7 @@ final readonly class BriefingController
     /** @return BriefingTexts::UNSENT|BriefingTexts::CHANGED */
     private static function scope(Request $request): string
     {
-        return Input::body($request, Type\shape(['scope' => Type\union(Type\literal_scalar(BriefingTexts::UNSENT), Type\literal_scalar(BriefingTexts::CHANGED))]))['scope'];
+        return Input::body($request, Type\shape(['scope' => Type\union(Type\literal_scalar(BriefingTexts::UNSENT), Type\literal_scalar(BriefingTexts::CHANGED))], true))['scope'];
     }
 
     /**

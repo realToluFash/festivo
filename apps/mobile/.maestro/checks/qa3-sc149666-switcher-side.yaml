@@ -1,0 +1,49 @@
+# sc-149666 (qa3): from Today's switcher on the iPad on its side, name then Continue; step 2 must show its search, list, Back and Continue.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/
+- tapOn:
+    id: 'tab-today|frame.home'
+    optional: true
+- tapOn:
+    id: 'frame.organisation|home.switchOrganisation'
+- extendedWaitUntil:
+    visible:
+      id: 'switcher.heading'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: 'switcher.tile.create'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'switcher.tile.create'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.name'
+    timeout: 10000
+- tapOn:
+    id: 'createWalk.name'
+- inputText: Delta
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.back'
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.search'
+    timeout: 5000
+- assertVisible:
+    id: 'createWalk.countries'
+- assertVisible:
+    id: 'createWalk.primary'
+- takeScreenshot: step2

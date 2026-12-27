@@ -6,11 +6,14 @@ import { POPULATION } from './messagesPopulation.ts';
 import { TW } from './messagesToWords.ts';
 import { MW } from './messagesWords.ts';
 import { type ChooseView, chooseSeedOf, isChooseState } from './messagesChoose.ts';
+import { type CountPlan, countPlanOf, opensUnnamed } from './messagesCount.ts';
+import { previewCountPlanOf } from './messagesPreviewCount.ts';
 
 /** Who gets it (sc-3957): conditions on the event's guests, counted live, saved under a name, and resolved when a message goes. */
 export { TW };
 
 const mw = demoWords(MW);
+export const READER = 'Folake Adeyemi';
 const tw = demoWords(TW);
 const NUMBER = new Intl.NumberFormat('en-US');
 const COLLATOR = new Intl.Collator('en', { sensitivity: 'base' });
@@ -38,6 +41,8 @@ export interface OneGuest {
   email: boolean;
   mobile: boolean;
   invited: string | null;
+  /** Why a text cannot go to their mobile number, when it cannot. */
+  noText?: string;
 }
 
 export type Audience =
@@ -224,6 +229,38 @@ export function whoMatches(
 
 export const MESSAGES_WORLD: World = { all: POPULATION.length, matches: whoMatches };
 
+const waitedOn = (guest: SampleGuest): boolean => guest.invited && guest.reply === 'none';
+
+/** The same event once everyone invited has replied (sc-203614). */
+export const REPLIED_WORLD: World = {
+  all: POPULATION.filter((guest) => !waitedOn(guest)).length,
+  matches: (conditions, groups) =>
+    whoMatches(conditions, groups).filter((guest) => !waitedOn(guest)),
+};
+
+/** The same event once nobody is coming any more (sc-204243). */
+const NOBODY_COMING_WORLD: World = {
+  all: POPULATION.length,
+  matches: (conditions, groups) =>
+    whoMatches(conditions, groups).filter((guest) => guest.reply !== 'coming'),
+};
+
+export function worldOf(state: MessagesState | null): World {
+  switch (state) {
+    case 'countPendingNobody':
+    case 'countNobody':
+    case 'countSwitched':
+    case 'countFailedNobody':
+      return REPLIED_WORLD;
+    case 'editCountPendingNobody':
+    case 'editCountNobody':
+    case 'editCountFailedNobody':
+      return NOBODY_COMING_WORLD;
+    default:
+      return MESSAGES_WORLD;
+  }
+}
+
 export function countIn(
   conditions: readonly Condition[],
   groups: readonly Group[],
@@ -311,6 +348,21 @@ export function audienceWords(audience: Audience, groups: readonly Group[]): str
     .join(' ');
 }
 
+/** A sending or sent conversation's row, as the product builds it: its audience, who sent it, how, then its status (pm, 13 Dec, on sc-144027). */
+export function sentLine(
+  to: Audience | string,
+  groups: readonly Group[],
+  channels: readonly string[],
+  status: string,
+): string {
+  return [
+    typeof to === 'string' ? to : toLine(to, groups),
+    READER,
+    ...(channels.length === 0 ? [] : [mw.listed(channels)]),
+    status,
+  ].join(' · ');
+}
+
 export function toLine(audience: Audience, groups: readonly Group[]): string {
   if (audience.kind === 'all') return MW.toAll;
   if (audience.kind === 'who' && audience.pick === 'chosen') return MW.toChosen;
@@ -318,8 +370,13 @@ export function toLine(audience: Audience, groups: readonly Group[]): string {
   return mw.filled(MW.toAudience, { audience: audienceWords(audience, groups) });
 }
 
-/** The To chip: a quick pick as "Coming · 96", a saved audience by its name, one guest by theirs, else Guests who… with its count. */
-export function chipWords(audience: Audience, book: Book, world: World = MESSAGES_WORLD): string {
+/** The To chip: a quick pick as "Coming · 96", a saved audience by its name, one guest by theirs, else Guests who… with its count; the name alone while the count is not known. */
+export function chipWords(
+  audience: Audience,
+  book: Book,
+  world: World = MESSAGES_WORLD,
+  count: number | null = countOf(audience, book.groups, world),
+): string {
   if (audience.kind === 'all') return `${MW.allGuests} · ${NUMBER.format(world.all)}`;
   if (audience.kind === 'guest') return audience.guest.name;
   if (audience.pick === 'chosen') {
@@ -328,21 +385,43 @@ export function chipWords(audience: Audience, book: Book, world: World = MESSAGE
     return chosen === 0 ? MW.chooseGuests : `${MW.chooseGuests} · ${NUMBER.format(chosen)}`;
   }
 
-  const count = countIn(audience.conditions, book.groups, world);
   const pick = pickOf(audience, book);
   const kept = !changedFrom(audience, book);
 
-  if (kept && isQuick(pick)) return `${quickWord(pick)} · ${NUMBER.format(count ?? 0)}`;
+  if (kept && isQuick(pick))
+    return count == null ? quickWord(pick) : `${quickWord(pick)} · ${NUMBER.format(count)}`;
 
   const lead = (kept ? savedOf(book, pick)?.name : null) ?? MW.guestsWho;
 
   return count == null ? lead : `${lead} · ${countWords(count)}`;
 }
 
+/** To with no guest chosen, or no condition added yet. */
+export function nobodyIn(audience: Audience): boolean {
+  if (audience.kind !== 'who') return false;
+
+  return audience.pick === 'chosen'
+    ? (audience.chosen ?? []).length === 0
+    : audience.conditions.length === 0;
+}
+
+/** Whether both are the same guests, whatever To calls them: a name kept for the conditions changes nobody. */
+export function sameGuests(one: Audience, other: Audience): boolean {
+  if (one.kind === 'guest' && other.kind === 'guest') return one.guest.name === other.guest.name;
+  if (one.kind !== 'who' || other.kind !== 'who') return one.kind === other.kind;
+  if ((one.pick === 'chosen') !== (other.pick === 'chosen')) return false;
+
+  const partsOf = (to: typeof one) =>
+    [...new Set<string>(to.pick === 'chosen' ? to.chosen : to.conditions)].sort().join('|');
+
+  return partsOf(one) === partsOf(other);
+}
+
+/** Refused for nobody only on a known zero: pass null while the count is not known. */
 export function refusalOf(
   audience: Audience,
   groups: readonly Group[],
-  world: World = MESSAGES_WORLD,
+  count: number | null = countOf(audience, groups),
 ): string | null {
   if (audience.kind !== 'who' || audience.pick === 'chosen') return null;
   if (audience.conditions.length === 0) return MW.noCondition;
@@ -351,7 +430,7 @@ export function refusalOf(
 
   if (gone != null) return tw.filled(TW.deletedSend, { group: gone.name });
 
-  return countIn(audience.conditions, groups, world) === 0 ? MW.nobodyLine : null;
+  return count === 0 ? MW.nobodyLine : null;
 }
 
 export function nameLength(name: string): number {
@@ -406,6 +485,13 @@ export function without(book: Book, id: string): Book {
 }
 
 export const LONG_NAME = 'Everyone on the bride’s side who hasn’t replied, with mobiles';
+/** The most Name this audience takes, 60 characters, for the To row at 1024 px (sc-162660). */
+export const LONGEST_NAME = 'Everyone on the bride’s side who hasn’t replied, with mobile';
+const LONGEST: Saved = {
+  id: 'longest',
+  name: LONGEST_NAME,
+  conditions: ['notReplied', 'hasMobile'],
+};
 export const TAKEN_NAME = 'élodie’s friends';
 export const NEW_NAME = 'Reminder: Family, no reply';
 
@@ -450,6 +536,8 @@ export function bookOf(state: MessagesState | null): Book {
       return { ...BOOK, saved: [...SAVED, ...MORE_SAVED] };
     case 'saved':
       return { ...BOOK, saved: [...SAVED, FAMILY_REMINDER] };
+    case 'toRowSaved':
+      return { ...BOOK, saved: [...SAVED, LONGEST] };
     case 'renamed':
       return withName(BOOK, 'elodie', 'Élodie’s friends');
     case 'deletedPicked':
@@ -501,6 +589,10 @@ export function toSeedOf(state: MessagesState | null): ToSeed | null {
       return writing(WHO_MANY, 'saved:familyReminder');
     case 'savedChanged':
       return writing(['coming', 'hasEmail'], 'saved:comingMobile');
+    case 'toRowAll':
+      return { kind: 'compose', to: { kind: 'all' }, open: false };
+    case 'toRowSaved':
+      return writing(LONGEST.conditions, 'saved:longest', false);
     case 'audienceMenu':
     case 'rename':
     case 'renamed':
@@ -622,6 +714,7 @@ export const SENT_TO_MESSAGES: Record<
     subject: string;
     body: readonly Segment[];
     to: Audience;
+    channels: readonly string[];
     day: string;
     row: string;
     at: string;
@@ -634,6 +727,7 @@ export const SENT_TO_MESSAGES: Record<
       { kind: 'text', text: ', please reply by Friday so we can plan the tables.' },
     ],
     to: { kind: 'who', conditions: ['notReplied', 'group:family'], pick: 'who' },
+    channels: [MW.email, MW.sms],
     day: 'Thu, Oct 29',
     row: 'Oct 29',
     at: '10:00',
@@ -645,6 +739,7 @@ export const SENT_TO_MESSAGES: Record<
       { kind: 'text', text: ', a reminder to reply on your page by Friday.' },
     ],
     to: { kind: 'who', conditions: ['group:work', 'notReplied'], pick: 'who' },
+    channels: [MW.email, MW.sms],
     day: 'Fri, Oct 30',
     row: 'Oct 30',
     at: '09:00',
@@ -679,7 +774,12 @@ export function sentToRow(id: SentToId, groups: readonly Group[]): Row {
     line:
       id === 'reminder'
         ? `${tw.filled(TW.nobodyDueRow, { time: message.at })} · ${TW.sentNothing}`
-        : `${toLine(message.to, groups)} · ${mw.filled(MW.reached, { count, total: count })}`,
+        : sentLine(
+            message.to,
+            groups,
+            message.channels,
+            mw.filled(MW.reached, { count, total: count }),
+          ),
     when: message.row,
     lead: { kind: 'many' },
     tag: null,
@@ -694,20 +794,29 @@ export interface ToApi {
   manage: boolean;
   view: () => ToView;
   addresses: boolean;
+  world: World;
+  plan: CountPlan | null;
+  /** Whether New message, Send invitations or Edit opens with To already counted, as a state's link shows it. */
+  countedAtOpen: () => boolean;
+  unnamedAtOpen: boolean;
+  everyoneReplied: () => void;
   refused: (audience: Audience | undefined) => string | null;
   viewed: () => void;
 }
 
 /** The event's groups and saved audiences, kept in the page's memory only; nothing is sent. */
-export function useTo(state: MessagesState | null): ToApi {
+export function useTo(state: MessagesState | null, writing: boolean): ToApi {
   const [book, setBook] = useState(() => bookOf(state));
   const shown = useRef(false);
+  const [seeded] = useState(writing);
+  const [allReplied, setAllReplied] = useState(false);
   const view = useCallback(() => (shown.current ? VIEW : viewOf(state, bookOf(state))), [state]);
   const refused = useCallback(
     (audience: Audience | undefined) =>
       shown.current ? null : refusedFirst(state, audience, bookOf(state).groups),
     [state],
   );
+  const countedAtOpen = useCallback(() => seeded && !shown.current, [seeded]);
   const viewed = useCallback(() => {
     shown.current = true;
   }, []);
@@ -716,9 +825,18 @@ export function useTo(state: MessagesState | null): ToApi {
     state,
     book,
     setBook,
-    manage: state !== 'noManage' && state !== 'stoppedNoManage' && state !== 'readOnly',
+    manage:
+      state !== 'noManage' &&
+      state !== 'stoppedNoManage' &&
+      state !== 'readOnly' &&
+      state !== 'manyDoneReadOnly',
     view,
     addresses: state !== 'chooseNoAddresses',
+    world: allReplied ? REPLIED_WORLD : worldOf(state),
+    plan: allReplied ? null : (countPlanOf(state) ?? previewCountPlanOf(state)),
+    countedAtOpen,
+    unnamedAtOpen: opensUnnamed(state),
+    everyoneReplied: () => setAllReplied(true),
     refused,
     viewed,
   };

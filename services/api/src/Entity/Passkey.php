@@ -43,7 +43,7 @@ class Passkey
     private bool $backedUp;
 
     #[ORM\Column(type: Types::BIGINT)]
-    private string $signCount;
+    private int $signCount;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $lastUsedAt = null;
@@ -57,7 +57,7 @@ class Passkey
         $this->publicKey = $publicKey;
         $this->aaguid = $aaguid;
         $this->backedUp = $backedUp;
-        $this->signCount = (string) $signCount;
+        $this->signCount = $signCount;
     }
 
     public function getId(): Uuid
@@ -97,12 +97,12 @@ class Passkey
 
     public function getSignCount(): int
     {
-        return (int) $this->signCount;
+        return $this->signCount;
     }
 
     public function setSignCount(int $signCount): void
     {
-        $this->signCount = (string) $signCount;
+        $this->signCount = $signCount;
     }
 
     public function setLastUsedAt(DateTimeImmutable $lastUsedAt): void

@@ -1,8 +1,6 @@
-import { StyleSheet, View } from 'react-native';
-
-import { tokens } from '../../theme/tokens.ts';
+import { WhatsAppTapLine, WhatsAppTapMessage } from '../../components/messages/WhatsAppTap.tsx';
 import { W } from './MessagesWords.ts';
-import { DayRule, MetaLine, SoirelyCard, SystemLine } from './Stream.tsx';
+import { DayRule } from './Stream.tsx';
 import { type TapItem, lineWords } from './TapStates.ts';
 
 export function tapParts(items: readonly TapItem[]) {
@@ -13,19 +11,23 @@ export function tapParts(items: readonly TapItem[]) {
       case 'today':
         return <DayRule key={key} text={W.today} />;
       case 'line':
-        return <SystemLine key={key} mark="wa" text={lineWords(item)} />;
+        return <WhatsAppTapLine key={key} line={lineWords(item)} />;
       case 'message':
-        return <SoirelyCard key={key} mark="wa" lines={item.lines} bits={[item.receipt]} />;
+        return (
+          <WhatsAppTapMessage
+            key={key}
+            lines={item.lines}
+            receipt={
+              item.receipt.mark == null
+                ? undefined
+                : { mark: item.receipt.mark, word: item.receipt.word }
+            }
+          />
+        );
       default:
         return (
-          <View key={key} style={styles.under} testID="messages.tap.notSent">
-            <MetaLine bits={[{ word: item.word, mark: item.mark }]} />
-          </View>
+          <WhatsAppTapMessage key={key} lines={[]} receipt={{ word: item.word, mark: item.mark }} />
         );
     }
   });
 }
-
-const styles = StyleSheet.create({
-  under: { paddingLeft: 15 + tokens.spaceSm },
-});

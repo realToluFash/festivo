@@ -33,6 +33,7 @@ final readonly class GuestPageEvent
             // The hosts' own words, shown only once it is over and never translated (sc-6476).
             'thankYou' => GuestPagePhase::Finished === $phase ? $event->getThankYou() : null,
             'startsAt' => $event->getStartsAt()->format(\DATE_ATOM),
+            'endsAt' => $event->getEndsAt()->format(\DATE_ATOM),
             'timeZone' => $event->getTimeZone(),
             'venue' => null === $venue ? null : ['name' => $venue->name, 'address' => $venue->address?->formatted, 'placeId' => $venue->address?->placeId],
             'arrivalNote' => $event->getArrivalNote(),

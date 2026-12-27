@@ -13,7 +13,7 @@ const WEEKDAYS = ['Saturday', 'Sunday', 'Monday'];
 
 export const SHIFT = { start: h(17), end: h(25) };
 export const EVENT = 'Adébáyọ̀ at 60';
-export const VENUE = 'Eko Hotel';
+export const VENUE = 'The Savoy';
 export const JOB = 'Waiter · Section B';
 export const LEAD = 'Dayo Okafor';
 export const CLOCK_IN = h(16, 58);

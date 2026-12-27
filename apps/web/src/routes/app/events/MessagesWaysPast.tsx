@@ -1,15 +1,16 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
-import { askPress, type OwnerAsk, sendWithoutOf } from '@soirely/domain';
+import { askNotSentLine, askPress, type OwnerAsk, sendWithoutOf } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { dateLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { can, useSessionState } from '../../../session.ts';
 
-/** The ways past too few credits, under the wait lines (sc-114844): the one Send without, then Add credits for whoever holds billing.manage, or Ask an owner. */
+/** The ways past too few credits, under the wait lines (sc-114844): the one Send without, then Add credits for whoever holds billing.manage, or Ask an owner. Without onWithout there is no Send without: the resend's own ticks leave a channel out (sc-3966). */
 export function WaysPast({
   check,
   channels,
@@ -21,7 +22,7 @@ export function WaysPast({
   channels: readonly GuestMessageChannel[];
   event: { id: string; organisationId: string };
   sending: boolean;
-  onWithout: (without: GuestMessageChannel[]) => void;
+  onWithout?: (without: GuestMessageChannel[]) => void;
 }) {
   const { t } = useTranslation();
   const state = useSessionState();
@@ -32,7 +33,7 @@ export function WaysPast({
 
   if (held === 0) return null;
 
-  const way = sendWithoutOf(check, channels);
+  const way = onWithout == null ? null : sendWithoutOf(check, channels);
   const manages =
     session != null &&
     session.organisation?.id === event.organisationId &&
@@ -45,7 +46,7 @@ export function WaysPast({
           type="button"
           className="button mg-waits-without"
           {...offButton(sending)}
-          onClick={() => onWithout(way.without)}
+          onClick={() => onWithout?.(way.without)}
         >
           {t(`eventMessages.${way.key}`)}
         </button>
@@ -65,10 +66,13 @@ export function WaysPast({
 export function AskOwner({
   event,
   pill = false,
+  assistant = false,
 }: {
   event: { id: string; organisationId: string };
   /** The reminder card draws it as a secondary pill (sc-96965). */
   pill?: boolean;
+  /** The assistant's Questions only draws it as the panel's own pill (sc-3982). */
+  assistant?: boolean;
 }) {
   const { t } = useTranslation();
   const [ask, setAsk] = useState<OwnerAsk>({ now: 'ready' });
@@ -81,12 +85,18 @@ export function AskOwner({
   }, [ask.now]);
 
   return (
-    <div className={pill ? 'sv-ask' : 'mg-waits-ask'}>
+    <div className={assistant ? undefined : pill ? 'sv-ask' : 'mg-waits-ask'}>
       {ask.now !== 'sent' && (
         <button
           type="button"
           className={
-            pill ? 'gs-pill is-secondary sv-short-act' : asking ? 'desk-text is-busy' : 'desk-text'
+            assistant
+              ? 'ap-pill is-secondary'
+              : pill
+                ? 'gs-pill is-secondary sv-short-act'
+                : asking
+                  ? 'desk-text is-busy'
+                  : 'desk-text'
           }
           aria-busy={asking}
           {...offButton(asking, { dim: false })}
@@ -97,7 +107,11 @@ export function AskOwner({
       )}
       <div role="status">
         {ask.now === 'sent' && (
-          <p ref={said} tabIndex={-1} className={pill ? 'sv-asked' : 'mg-waits-asked'}>
+          <p
+            ref={said}
+            tabIndex={-1}
+            className={assistant ? 'ap-sent' : pill ? 'sv-asked' : 'mg-waits-asked'}
+          >
             <Glyph name="tick" size={15} weight={2.8} />
             {t('eventMessages.ownersSent', { count: ask.owners })}
           </p>
@@ -107,7 +121,7 @@ export function AskOwner({
         {ask.now === 'notSent' && (
           <p className={pill ? 'rs-missed' : 'desk-error'}>
             <Glyph name="alert" size={15} weight={pill ? 2.2 : 2.3} />
-            {t('eventMessages.askNotSent')}
+            {askNotSentLine(ask, t, 'eventMessages', dateLocale())}
           </p>
         )}
       </div>

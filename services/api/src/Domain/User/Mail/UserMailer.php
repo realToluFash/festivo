@@ -49,8 +49,11 @@ final readonly class UserMailer
      * @param ?string               $source            what it is about, when a second queueing of it must not send again
      * @param ?MailAttachment       $attachment        held in the queued payload until the worker sends it
      * @param bool                  $headed            the first paragraph is the email's heading line
+     * @param ?Uuid                 $organisation      the organisation it speaks for, when a stop of its messages holds it back
+     * @param ?MailTiming           $timing            due later rather than now, under a key that cancels it while it waits
+     * @param list<?User>           $naming            whoever else its words name, so that deleting their account takes them out of the stored copy
      */
-    public function send(AccountMail $mail, string $address, ?string $locale, string $subjectKey, array $paragraphs, array $subjectParameters = [], ?MailCode $code = null, ?string $source = null, ?MailAttachment $attachment = null, bool $headed = false): void
+    public function send(AccountMail $mail, string $address, ?string $locale, string $subjectKey, array $paragraphs, array $subjectParameters = [], ?MailCode $code = null, ?string $source = null, ?MailAttachment $attachment = null, bool $headed = false, ?Uuid $organisation = null, ?MailTiming $timing = null, array $naming = []): void
     {
         ($this->notificationScheduler)()->scheduleForPerson(
             $mail->typeName(),
@@ -66,9 +69,19 @@ final readonly class UserMailer
                 ...(null === $attachment ? [] : ['attachment' => $attachment->stored()]),
                 ...(null === $code ? [] : ['code' => $code->code]),
                 ...($headed ? ['headed' => true] : []),
+                ...NamedPeople::stored($naming),
             ],
-            null === $code ? null : $this->clock->now()->modify(Str\format('+%d minutes', $code->lifetimeMinutes)),
+            null === $code ? $timing?->sendBy : $this->clock->now()->modify(Str\format('+%d minutes', $code->lifetimeMinutes)),
+            $organisation,
+            $timing?->dueAt,
+            $timing?->cancellationKey,
         );
+    }
+
+    /** Takes back every email still waiting under a `MailTiming` key. */
+    public function cancel(string $cancellationKey): void
+    {
+        ($this->notificationScheduler)()->cancel($cancellationKey);
     }
 
     /** Every send to one address is to one person, whatever account holds it then. */

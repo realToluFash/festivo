@@ -54,12 +54,14 @@ const PLACES: readonly (readonly [Tab, GlyphName])[] = [
 
 export function SidebarPlace({
   label,
+  badge,
   glyph,
   on,
   onPress,
   testID,
 }: {
   label: string;
+  badge?: { name: string; words: string } | null | undefined;
   glyph: GlyphName;
   on: boolean;
   onPress: () => void;
@@ -81,20 +83,27 @@ export function SidebarPlace({
       ]}
       accessibilityRole="tab"
       accessibilityState={{ selected: on }}
-      accessibilityLabel={label}
+      accessibilityLabel={badge?.name ?? label}
       testID={testID}
     >
       {measure}
       <Glyph name={glyph} size={glyphSide(ROOMS.place, fontScale, size)} ink={ink} />
-      <Text
-        size={size}
-        weight={weight}
-        allowFontScaling={false}
-        accessible={false}
-        style={[styles.grow, { color: ink }]}
-      >
-        {label}
-      </Text>
+      <View style={styles.grow}>
+        <Text
+          size={size}
+          weight={weight}
+          allowFontScaling={false}
+          accessible={false}
+          style={{ color: ink }}
+        >
+          {label}
+        </Text>
+        {badge && (
+          <Text size={12.5} weight="medium" accessible={false} style={styles.secondary}>
+            {badge.words}
+          </Text>
+        )}
+      </View>
     </Pressable>
   );
 }

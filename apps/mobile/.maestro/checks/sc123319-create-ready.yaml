@@ -13,8 +13,6 @@ appId: host.exp.Exponent
 - inputText: 'Portugal'
 - tapOn:
     id: 'createWalk.country.PT'
-- hideKeyboard:
-    optional: true
 - waitForAnimationToEnd: { timeout: 3000 }
 - tapOn:
     id: 'createWalk.primary'

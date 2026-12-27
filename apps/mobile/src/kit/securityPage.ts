@@ -66,6 +66,16 @@ export function cardLine(said: string | null, on: boolean, t: TFunction): Securi
   return on ? null : { kind: 'todo', text: t('security.why') };
 }
 
+/** Where focus goes once a change is done. TalkBack says the line its focus lands on, so on Android focus goes to the done line alone and the line is not read out as well (sc-147569); VoiceOver hears it read out, then focus goes to the card's words (sc-133512). */
+export function resultFocus(os: string): 'line' | 'card' {
+  return os === 'android' ? 'line' : 'card';
+}
+
+/** The done line's words to read out as they appear, or null where focus says them. */
+export function resultReadOut(line: SecurityLine, os: string): string | null {
+  return line?.kind === 'done' && resultFocus(os) === 'card' ? line.text : null;
+}
+
 export function passwordLine(ways: Ways, t: TFunction): string {
   return ways.password ? t('security.passwordSet') : t('waysCard.notSetUp');
 }

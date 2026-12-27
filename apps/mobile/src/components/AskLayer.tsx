@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { type GoesTo, leaveQuestion } from './backToField.ts';
 import { Glyph } from './Glyph.tsx';
 import { holdKeysUnderLayer } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
@@ -16,6 +18,7 @@ import { SETTLED_MS } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { Title, useWholeWords } from './Title.tsx';
+import { sendingName } from '../kit/readOut.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { TextAction, TurningMark } from './SummaryRows.tsx';
@@ -37,7 +40,10 @@ export interface AskProps {
   /** `busy` while the answer is out: the turning mark and these words in Ink 2, off. None once nothing is left to decide. */
   confirm: AskConfirm | null;
   onKeep: () => void;
-  onConfirm?: () => void;
+  /** `onKeep` names a field here to go back to, with the keys up, rather than the one the ask opened over. The same ref while the ask is open. */
+  goesTo?: GoesTo;
+  /** `sendingSaid` is awaited before the answer closes the ask (sc-166076). */
+  onConfirm?: (sendingSaid: () => Promise<void>) => void;
   /** The line says the question no longer stands, with the alert mark, and is read out. */
   alert?: boolean;
   /** Why the answer did not go, under the line with the alert mark and read out; the verb tries again. */
@@ -60,6 +66,7 @@ export function AskLayer({
   keep,
   confirm,
   onKeep,
+  goesTo,
   onConfirm,
   alert = false,
   failed = null,
@@ -76,6 +83,8 @@ export function AskLayer({
   const heading = useRef<TextHandle>(null);
   const confirmed = useRef(false);
   const kept = useRef(false);
+  const [goes] = useState(goesTo);
+  const sendingSaid = useSendingWords(confirm?.busy);
   const keepAsk = () => {
     kept.current = true;
     onKeep();
@@ -125,7 +134,7 @@ export function AskLayer({
           label={confirm.label}
           onPress={() => {
             confirmed.current = true;
-            onConfirm?.();
+            onConfirm?.(sendingSaid);
           }}
           removes={confirm.removes ?? false}
           maxFontSizeMultiplier={actionScale}
@@ -136,7 +145,7 @@ export function AskLayer({
           disabled
           style={styles.busy}
           accessibilityRole="button"
-          accessibilityLabel={confirm.busy}
+          accessibilityLabel={sendingName(Platform.OS, confirm.label, confirm.busy)}
           accessibilityState={{ disabled: true, busy: true }}
           testID={confirm.testID}
         >
@@ -155,7 +164,6 @@ export function AskLayer({
     </View>
   );
 
-  useSendingWords(confirm?.busy);
   useReadOut(alert ? line : failed);
 
   // The keys go down as the ask opens, so its buttons show whole, and on Android the field under it takes no focus while it is open (sc-117893). They come back to the field only when the person picks Keep editing or escapes; a push, a link or a parent dropping the ask leaves them down (sc-108268).
@@ -163,11 +171,11 @@ export function AskLayer({
     const giveKeysBack = holdKeysUnderLayer();
 
     return () => {
-      const field = giveKeysBack(kept.current && !confirmed.current);
+      const field = leaveQuestion(giveKeysBack, kept.current && !confirmed.current, goes);
       if (field == null) return;
       setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
     };
-  }, []);
+  }, [goes]);
 
   useEffect(() => {
     if (failed != null) confirmed.current = false;
@@ -254,7 +262,8 @@ export function AskLayer({
         <ScrollView
           style={styles.grow}
           contentContainerStyle={styles.inside}
-          scrollEnabled={tall}
+          // Android drops TalkBack hover events inside a disabled scroll view (sc-199322).
+          scrollEnabled={tall || Platform.OS === 'android'}
           bounces={false}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={(_width, height) => setInside(height)}
@@ -317,6 +326,8 @@ const styles = StyleSheet.create({
   busy: {
     minHeight: tokens.sizeHit,
     minWidth: tokens.sizeHit,
+    // Without it Yoga sizes this to the words' full width plus the mark, and the mark leaves the dialog's padding (sc-213754).
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceXs,

@@ -8,9 +8,21 @@ const home = readFileSync(join('src', 'components', 'EventsHome.tsx'), 'utf8');
 
 describe("Events' two tiles (sc-23284)", () => {
   it('sit above Search on the home and on results, and not on a first run', () => {
-    expect(screen).toMatch(/\{tiles\}\s*\{searchRow\(false\)\}\s*\{results\}/u);
-    expect(screen).toMatch(/\{tiles\}\s*\{searchRow\(searchOff\)\}\s*<EventsHome/u);
-    expect(screen).toMatch(/hasNoEvents\(load\) \? \(\s*<EventsFirstRun/u);
+    expect(screen).toContain("const showsSearch = load.kind === 'loaded' && !hasNoEvents(load);");
+    expect(screen).toMatch(
+      /<Arrived style=\{styles\.stack\}>\s*\{showsSearch \? \(\s*<>\s*\{tiles\}\s*\{searchRow\(results == null && searchOff\)\}\s*<\/>\s*\) : \(\s*<EventsFirstRun/u,
+    );
+    expect(screen).toMatch(
+      /const anchoredRows =\s*reads && load.kind === 'loaded' && showsSearch \? \(\s*<Arrived style=\{styles\.afterSearch\}>\s*\{results \?\? \(\s*<EventsHome/u,
+    );
+    expect(screen).toMatch(
+      /<ListAndPage\b[^]*?list=\{\s*<>\s*\{wayIn\}\s*\{list\}\s*<\/>\s*\}[^]*?offlineAnchoredRows=\{anchoredRows\}/u,
+    );
+  });
+
+  it('uses the list gap around loaded Search (sc-200699)', () => {
+    expect(screen).toContain('stack: { gap: LIST_GAP }');
+    expect(screen).toContain('afterSearch: { marginTop: LIST_GAP }');
   });
 
   it('count every unfinished event the organisation loaded, whatever the tab or search', () => {
@@ -48,9 +60,9 @@ describe("Events' two tiles (sc-23284)", () => {
     );
   });
 
-  it('forget the chosen tile on Switch organisation', () => {
+  it('keeps the chosen tile inside the organisation-scoped screen', () => {
     expect(screen).toMatch(
-      /const tile = chosenTile\.in === organisationId \? chosenTile : \{ in: organisationId, tile: null \};/u,
+      /<EventsForOrganisation\s+key=\{read\.key\}[\s\S]*?function EventsForOrganisation[\s\S]*?const \[tile, setTile\] = useState<GuestTile \| null>\(null\);/u,
     );
   });
 

@@ -1,10 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import { LEGAL_WORDS, legalDoc, linkNote } from './legalLinks.ts';
+import en from '../i18n/locales/en.json';
+import es from '../i18n/locales/es.json';
+import fr from '../i18n/locales/fr.json';
+import pt from '../i18n/locales/pt.json';
+import { type LegalDoc, LEGAL_WORDS, legalDoc, legalWord, linkNote } from './legalLinks.ts';
 
 describe('Terms and Privacy from inside the app (sc-29938)', () => {
   it('uses the web footer’s words', () => {
     expect(LEGAL_WORDS).toEqual({ terms: 'Terms', privacy: 'Privacy' });
+  });
+
+  it('reads the app’s own words in Settings, in every language, and English elsewhere (sc-74249)', () => {
+    for (const catalogue of [en, es, fr, pt]) {
+      const t = (key: `legal.${LegalDoc}`) =>
+        catalogue.legal[key === 'legal.terms' ? 'terms' : 'privacy'];
+
+      expect(legalWord('terms', t)).toBe(catalogue.legal.terms);
+      expect(legalWord('privacy', t)).toBe(catalogue.legal.privacy);
+    }
+    expect([legalWord('terms', null), legalWord('privacy', null)]).toEqual(['Terms', 'Privacy']);
   });
 
   it('opens Terms unless Privacy is asked for', () => {

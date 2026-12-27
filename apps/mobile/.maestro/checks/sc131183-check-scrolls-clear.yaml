@@ -1,6 +1,11 @@
 # sc-131183 follow-up: on a phone, New message's check card taller than the room above the composer scrolls clear of it, so its last action (Change it, messages.check.change) can be reached. Needs EV, a live event with guests who agreed to WhatsApp. Run with --lang pt, where the card is tallest.
-# On an iPhone hideKeyboard fails and a tap outside the composer keeps the keys up, so run it there after `qa-env keys off --se`: the body is typed with no on-screen keys, and the check opens with the keys down. The flow fails at the iOS step before Send if the keys are up (the space key is on screen); it waits for the keys to settle first, so keys that arrive late fail there rather than catching the Send tap. A batch's launch of Expo Go can bring the keys back after `keys off`; the keys-up case is sc137714-check-scrolls-clear-keys-up.yaml.
+# On iOS the harness types the body through the simulator's hardware keyboard (sc-167478).
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
 - extendedWaitUntil:
@@ -20,7 +25,17 @@ appId: host.exp.Exponent
     id: messages.channel.whatsapp
 - tapOn:
     id: messages.body
-- inputText: 'Gates open at five.'
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /keys?to=off&text=Gates%20open%20at%20five.
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - inputText: 'Gates open at five.'
 - waitForAnimationToEnd
 - runFlow:
     when: { platform: Android }
@@ -30,7 +45,9 @@ appId: host.exp.Exponent
     when: { platform: iOS }
     commands:
       - assertNotVisible:
-          text: 'space'
+          text: '(?i)(shift|delete|return)'
+- assertVisible:
+    text: 'Gates open at five\.'
 - tapOn:
     id: messages.send
 - extendedWaitUntil:

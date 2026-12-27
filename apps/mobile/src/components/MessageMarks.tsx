@@ -2,10 +2,19 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { tokens } from '../theme/tokens.ts';
+import { Glyph } from './Glyph.tsx';
 import { ShapeMark } from './StatusMark.tsx';
 
 export type MarkKey =
-  'delivered' | 'sent' | 'sending' | 'bounced' | 'notsent' | 'unconfirmed' | 'optout' | 'none';
+  | 'delivered'
+  | 'sent'
+  | 'sending'
+  | 'waiting'
+  | 'bounced'
+  | 'notsent'
+  | 'unconfirmed'
+  | 'optout'
+  | 'none';
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -59,6 +68,20 @@ const PATHS = {
 
 export type MarkName = keyof typeof PATHS;
 
+export function WhereMark({
+  where,
+  ink,
+  size = 14,
+}: {
+  where: 'page' | 'email' | 'sms' | 'wa';
+  ink: string;
+  size?: number;
+}) {
+  if (where === 'email') return <Glyph name="mail" size={size} ink={ink} />;
+
+  return <MessageGlyph name={where} size={size} ink={ink} />;
+}
+
 /** Messaging's own marks, drawn as the boards draw them; always beside the words that say the same. */
 export function MessageGlyph({
   name,
@@ -103,6 +126,8 @@ export function DeliveryMark({ mark, side = 14 }: { mark: MarkKey; side?: number
       return <ShapeMark kind="yes" side={side} ink={tokens.colorInk} />;
     case 'sending':
       return <ShapeMark kind="waiting" side={side} ink={tokens.colorAttention} />;
+    case 'waiting':
+      return <MessageGlyph name="clock" size={side} ink={tokens.colorAttentionText} weight={2.4} />;
     case 'none':
       return <ShapeMark kind="ended" side={side} ink={ink2} />;
     case 'sent':

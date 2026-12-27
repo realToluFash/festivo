@@ -78,6 +78,9 @@ export const TW = {
   countOffline: 'Counting needs a connection.',
   notSavedOffline: 'Not saved. Check your connection and try again.',
   notDeletedOffline: 'Not deleted. Check your connection and try again.',
+  savedNotLoaded: 'Your saved audiences did not load.',
+  checkConnection: 'Check your connection and try again.',
+  loading: 'Loading…',
 } as const;
 
 export const CHW = {
@@ -93,6 +96,7 @@ export const CHW = {
   noEmail: 'No email address',
   bouncing: 'Address is bouncing',
   complained: 'Reported an earlier email as spam',
+  notLoaded: 'The guests did not load.',
 } as const;
 
 const NUMBER = new Intl.NumberFormat('en-US');

@@ -1,0 +1,87 @@
+# sc-147449 (qa3): tablet, a proposal whose last row TABLE was refused as changed: upright the bar and Review; on its side Assistant · proposal, the banner and TABLE's dashed chairs in the List; then TABLE's Discard clears them, upright too. Pass EVENT, TABLE, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- runFlow:
+    when: { visible: { id: assistant.close } }
+    commands:
+      - tapOn: { id: assistant.close }
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 40000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-upright-bar
+- tapOn:
+    id: seat.review
+- extendedWaitUntil:
+    visible:
+      id: seat.changed.${TABLE}
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-upright-review
+- tapOn:
+    id: assistant.close
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: seat.banner
+    timeout: 15000
+- takeScreenshot: ${SHOT}-land-closed
+- tapOn:
+    id: seating.view.list
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.row\.${TABLE}'
+    timeout: 15000
+- assertVisible:
+    id: seat.banner
+- takeScreenshot: ${SHOT}-land-list
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 20000
+- swipe:
+    start: 88%, 70%
+    end: 88%, 20%
+    duration: 1200
+- extendedWaitUntil:
+    visible:
+      id: seat.discard.${TABLE}
+    timeout: 15000
+- takeScreenshot: ${SHOT}-land-panel-refused
+- tapOn:
+    id: seat.discard.${TABLE}
+- extendedWaitUntil:
+    notVisible:
+      id: seat.banner
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-land-discarded
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.input
+    timeout: 10000
+- assertNotVisible:
+    id: seat.banner
+- takeScreenshot: ${SHOT}-land-list-cleared
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 15000
+- assertNotVisible:
+    id: seat.bar
+- takeScreenshot: ${SHOT}-upright-cleared

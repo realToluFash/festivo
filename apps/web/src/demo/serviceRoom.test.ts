@@ -7,6 +7,7 @@ import {
   OFFLINE_ACTION,
   alertsOf,
   ariaSort,
+  closedLine,
   decline,
   done,
   flaggedSeats,
@@ -154,6 +155,13 @@ describe('requests in the panel (sc-4026)', () => {
     const r = roomSeed('closedFirst');
     expect(tableOf(r, 9)?.requests.find((q) => q.id === 'blind')?.closed?.by).toBe('Grace Udo');
     expect(r.notice.blind).toBe('Not closed. Grace Udo closed this request at 20:23.');
+  });
+
+  it('says Someone closed it first when the closer’s name was erased', () => {
+    const r = roomSeed('closedFirstUnnamed');
+    const blind = tableOf(r, 9)?.requests.find((q) => q.id === 'blind');
+    expect(blind == null ? '' : closedLine(blind)).toBe('Done · Someone · 20:23');
+    expect(r.notice.blind).toBe('Not closed. Someone closed this request at 20:23.');
   });
 
   it('sends nothing on a blank decline', () => {

@@ -13,6 +13,7 @@ import {
 import { scrollAsked } from '../kit/focusBack.ts';
 import { type ToastRest, restAboveToast } from '../kit/toastRest.ts';
 import { tokens } from '../theme/tokens.ts';
+import { watchCheckedField } from './focusedField.ts';
 import { keyboardTopNow } from './keyboardWatch.ts';
 import type { ScreenScrollView } from './Screen.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
@@ -33,7 +34,7 @@ export interface Sight {
 
 /** What bringIntoView reads of a scroll: a screen's, or one in its own window. */
 export type SightScroll = Pick<ScreenScrollView, 'ref' | 'offset' | 'origin'> &
-  Partial<Pick<ScreenScrollView, 'scrollHolding'>>;
+  Partial<Pick<ScreenScrollView, 'scrollHolding'>> & { topInset?: number; bottomInset?: number };
 
 export function bringIntoView(
   scroll: SightScroll | null,
@@ -64,15 +65,20 @@ export function bringIntoView(
       kept((keptAt) =>
         scrollHost.measureInWindow((_sx, y, _sw, scrollHeight) => {
           const keyboardTop = aboveKeys ? keyboardTopNow(scroll.origin.current) : null;
-          const shown = shownAboveKeys(keyboardTop, { y, height: scrollHeight });
+          const topInset = scroll.topInset ?? 0;
+          const shown = shownAboveKeys(keyboardTop, {
+            y: y + topInset,
+            height: Math.max(0, scrollHeight - topInset - (scroll.bottomInset ?? 0)),
+          });
           const at = {
             contentY,
             height,
-            offset: scroll.offset.current,
+            offset: scroll.offset.current + topInset,
             shown,
             margin: tokens.spaceLg,
           };
-          const to = foot ? offsetShowingFoot(at) : settledOffsetKeeping(at, when, keptAt);
+          const sightOffset = foot ? offsetShowingFoot(at) : settledOffsetKeeping(at, when, keptAt);
+          const to = sightOffset == null ? null : Math.max(0, sightOffset - topInset);
           if (to != null && holding && scroll.scrollHolding != null) scroll.scrollHolding(to);
           else if (to != null) view.scrollTo({ y: to, animated });
           measured({ to });
@@ -254,6 +260,33 @@ export function followIntoView(
     unwatch();
     stopLanding();
   });
+}
+
+const answersBroughtIn = new WeakSet<object>();
+
+/** followIntoView for a notice answering a tap, once for each `answer` object, as its notice may mount again with an old one: no field comes back over it meanwhile, and it jumps where the scroll says so. A client check ends it, as the field the check names is what comes into view then (sc-149434). */
+export function answerIntoView(
+  scroll: ScreenScrollView,
+  shown: () => ScreenReaderTarget | null,
+  answer: unknown,
+): () => void {
+  if (typeof answer === 'object' && answer !== null) {
+    if (answersBroughtIn.has(answer)) return () => {};
+    answersBroughtIn.add(answer);
+  }
+
+  // A code step closing takes the keys with it, and Android's avoiding view grows back after.
+  const end = followIntoView(scroll, shown, {
+    alsoOnHide: true,
+    answering: scroll.answering,
+    jump: scroll.jumps.current,
+  });
+  const unwatch = watchCheckedField(end);
+
+  return () => {
+    unwatch();
+    end();
+  };
 }
 
 /** Brings the Field a client check focused into view (sc-20721). With the keys up, a lift group's rule keeps it instead, as it may keep less than the whole box and a scroll to the box would undo it (sc-97734); with no on-screen keys a group moves nothing, so the box comes wholly into view as on any step until keys arrive (pm, 2 Dec 2026). */

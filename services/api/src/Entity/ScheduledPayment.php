@@ -39,13 +39,13 @@ class ScheduledPayment
     private string $description;
 
     #[ORM\Column(type: Types::BIGINT)]
-    private string $amountMinor;
+    private int $amountMinor;
 
     #[ORM\Column(type: Types::DATE_IMMUTABLE)]
     private DateTimeImmutable $dueOn;
 
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $paidAmountMinor = null;
+    private ?int $paidAmountMinor = null;
 
     #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $paidOn = null;
@@ -79,7 +79,7 @@ class ScheduledPayment
         $this->id = Uuid::v7();
         $this->engagement = $engagement;
         $this->description = $description;
-        $this->amountMinor = (string) $amountMinor;
+        $this->amountMinor = $amountMinor;
         $this->dueOn = $dueOn;
     }
 
@@ -100,7 +100,7 @@ class ScheduledPayment
 
     public function getAmountMinor(): int
     {
-        return (int) $this->amountMinor;
+        return $this->amountMinor;
     }
 
     public function getDueOn(): DateTimeImmutable
@@ -111,7 +111,7 @@ class ScheduledPayment
     public function amend(string $description, int $amountMinor, DateTimeImmutable $dueOn): void
     {
         $this->description = $description;
-        $this->amountMinor = (string) $amountMinor;
+        $this->amountMinor = $amountMinor;
         $this->dueOn = $dueOn;
     }
 
@@ -132,7 +132,7 @@ class ScheduledPayment
 
     public function getPaidAmountMinor(): ?int
     {
-        return null === $this->paidAmountMinor ? null : (int) $this->paidAmountMinor;
+        return $this->paidAmountMinor;
     }
 
     public function getPaidOn(): ?DateTimeImmutable
@@ -172,7 +172,7 @@ class ScheduledPayment
 
     public function markPaid(int $amountMinor, DateTimeImmutable $paidOn, ?string $reference, DateTimeImmutable $at, User $by): void
     {
-        $this->paidAmountMinor = (string) $amountMinor;
+        $this->paidAmountMinor = $amountMinor;
         $this->paidOn = $paidOn;
         $this->paidReference = $reference;
         $this->paidAt = $at;

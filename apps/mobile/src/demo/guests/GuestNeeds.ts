@@ -269,6 +269,11 @@ export function savedNeeds(needs: Needs): Needs {
   };
 }
 
+/** sc-190502: only the host's own tick of Other takes the cursor; a form opening on an Other already ticked leaves the keys down. */
+export function otherTickTakesCursor(code: string, otherOn: boolean): boolean {
+  return code === 'other' && !otherOn;
+}
+
 export function toggled<T>(list: readonly T[], one: T): T[] {
   return list.includes(one) ? list.filter((each) => each !== one) : [...list, one];
 }

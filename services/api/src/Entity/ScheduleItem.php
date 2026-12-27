@@ -90,6 +90,10 @@ class ScheduleItem
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $courseRemovedAt = null;
 
+    /** Its place among the items on its track with the same planned start, as Move put them (sc-3894); ties after that go by id, which keeps the order of items added before Move existed. */
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $tieOrder = 0;
+
     /** Who last changed it, named in a colleague's refused save. */
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
@@ -106,7 +110,7 @@ class ScheduleItem
         $this->event = $event;
         $this->title = $title;
         $this->startsAt = $startsAt;
-        $this->changedBy = $changedBy;
+        $this->setChangedBy($changedBy);
     }
 
     public function getId(): Uuid
@@ -199,9 +203,10 @@ class ScheduleItem
         $this->skipped = $skipped;
     }
 
+    /** Nobody, once the event's staffing was erased (sc-206777). */
     public function setChangedBy(?User $changedBy): void
     {
-        $this->changedBy = $changedBy;
+        $this->changedBy = $this->event->isStaffingErased() ? null : $changedBy;
     }
 
     public function getChangedBy(): ?User
@@ -252,7 +257,24 @@ class ScheduleItem
         $this->note = $note;
         $this->fixedTime = $fixedTime;
         $this->showToGuests = $showToGuests;
-        $this->changedBy = $by;
+        $this->setChangedBy($by);
+    }
+
+    public function getTieOrder(): int
+    {
+        return $this->tieOrder;
+    }
+
+    public function placeAmongTies(int $tieOrder): void
+    {
+        $this->tieOrder = $tieOrder;
+    }
+
+    /** A planned start changed on its own, as Move and its Undo change it (sc-3894). */
+    public function plan(DateTimeImmutable $startsAt, ?User $by): void
+    {
+        $this->startsAt = $startsAt;
+        $this->setChangedBy($by);
     }
 
     /** Doctrine takes another instance as a change even at the same instant, and that would bump the version of an item a press left as it was (sc-83209). */

@@ -14,15 +14,26 @@ import {
   type FloorItem,
   footprintOf,
   isRoundShape,
+  leastUsedColour,
   overlapping,
   sidesOf,
 } from '@soirely/domain';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  type TextInputInstance,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { SETTLED_MS } from '../../kit/keyboard.ts';
+import { breakableName, linesFor } from '../../kit/nameBreaks.ts';
 import {
   type FieldKind,
   fieldText,
@@ -32,20 +43,39 @@ import {
 } from '../../kit/seatingArrange.ts';
 import { type ListRow, listRows } from '../../kit/seatingList.ts';
 import { namedOn } from '../../kit/seatingPresence.ts';
-import { kindWords, sectionWords, sideWords } from '../../kit/seatingWords.ts';
+import { SECTION_INSET, SECTION_SWATCH } from '../../kit/seatingRowRoom.ts';
+import { sectionNameRefused } from '../../kit/seatingSectionName.ts';
+import { SELECT_CHEVRON, SELECT_SIZE } from '../../kit/seatingValueRoom.ts';
+import {
+  kindWords,
+  noSectionLine,
+  sectionLine,
+  sectionWords,
+  sideWords,
+} from '../../kit/seatingWords.ts';
 import { newestOf } from '../../kit/seatingWrites.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
-import { OnOffSwitch } from '../OnOffSwitch.tsx';
+import { onceKeysDownThen, putKeysDownThen } from '../keyboardWatch.ts';
+import { RadioMark } from '../RadioMark.tsx';
 import { ReadOut } from '../ReadOut.tsx';
+import { focusScreenReaderWithFallback, moveKeys } from '../screenReaderFocus.ts';
+import { screenReaderNow } from '../screenReaderNow.ts';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
-import { TextAction } from '../SummaryRows.tsx';
-import { Text } from '../Text.tsx';
+import { RowList, TextAction } from '../SummaryRows.tsx';
+import { Text, type TextHandle } from '../Text.tsx';
 import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
+import { SeatingLinkHead } from './SeatingLinkHead.tsx';
 import { ChairMark, SECTION_INK } from './SeatingMarks.tsx';
+import { SelectPair, SnapRow } from './SeatingPanelFit.tsx';
 import { ColleagueNote } from './SeatingPresence.tsx';
-import type { SeatingArrange } from './useSeatingArrange.ts';
+import { RefusalInSight, Revealed } from './SeatingReveal.tsx';
+import { SeatingSectionActions } from './SeatingSectionActions.tsx';
+import { SeatingSectionRow } from './SeatingSectionRow.tsx';
+import { SeatingSwatch } from './SeatingSwatch.tsx';
+import { OfflineNote } from './SeatingSheets.tsx';
+import { type SeatingArrange, sectionField } from './useSeatingArrange.ts';
 
 const SHAPE_KEY: Record<TableShape, string> = {
   round: 'seating.shapeRound',
@@ -54,7 +84,10 @@ const SHAPE_KEY: Record<TableShape, string> = {
   cocktail: 'seating.shapeCocktail',
 };
 const ROTATIONS = Array.from({ length: 360 / SEATING_LIMITS.rotationStep }, (_, i) => i * 15);
-const SWATCH = 16;
+const CHOICE_SWATCH = 16;
+
+/** All that someone who cannot change the plan sees in Arrange. */
+const ROOM = { kind: 'room' } as const;
 
 type Select = 'section' | 'shape' | 'rotation';
 
@@ -64,24 +97,54 @@ export function SeatingArrangePanel({
   seating,
   plan,
   arrange,
+  manages,
   editable,
   refused,
   colleagues,
   onMark,
   onDeletePlan,
+  layoutSection,
+  manageSectionFocus,
 }: {
   event: OrganisationEvent;
   seating: Seating;
   plan: SeatingPlan;
   arrange: SeatingArrange;
+  manages: boolean;
   editable: boolean;
   refused: string | null;
   colleagues: Readonly<Record<string, readonly ColleagueRing[]>>;
   onMark: (row: ListRow, seat: number) => void;
   onDeletePlan: () => void;
+  layoutSection?:
+    ((headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
+  manageSectionFocus: boolean;
 }) {
   const { t } = useTranslation();
-  const { shows } = arrange;
+  const shows = manages ? arrange.shows : ROOM;
+  const addSectionOpener = useRef<ViewInstance>(null);
+  const sectionClosed = useRef(false);
+  const edited = useRef<ViewInstance>(null);
+
+  useEffect(() => {
+    if (shows.kind !== 'room' || !sectionClosed.current) return;
+    sectionClosed.current = false;
+    const opener = addSectionOpener.current;
+    if (!manageSectionFocus || opener == null || screenReaderNow() === false) return;
+
+    let cancelled = false;
+    moveKeys(opener);
+    const stopWaiting = onceKeysDownThen(() => {
+      if (screenReaderNow() === false) return;
+      void focusScreenReaderWithFallback(opener, () =>
+        cancelled ? null : addSectionOpener.current,
+      );
+    }, SETTLED_MS);
+    return () => {
+      cancelled = true;
+      stopWaiting();
+    };
+  }, [shows.kind, manageSectionFocus]);
 
   if (shows.kind === 'roomSettings')
     return (
@@ -90,12 +153,25 @@ export function SeatingArrangePanel({
         seating={seating}
         plan={plan}
         arrange={arrange}
+        off={!editable}
         onDeletePlan={onDeletePlan}
       />
     );
   if (shows.kind === 'sectionAdd' || shows.kind === 'sectionEdit')
-    return <SectionForm event={event} plan={plan} arrange={arrange} />;
-  const row = arrange.chosenRow;
+    return (
+      <SectionForm
+        event={event}
+        plan={plan}
+        arrange={arrange}
+        off={!editable}
+        layout={shows.kind === 'sectionAdd' ? layoutSection : undefined}
+        manageAddSectionFocus={manageSectionFocus && shows.kind === 'sectionAdd'}
+        onClose={() => {
+          sectionClosed.current = true;
+        }}
+      />
+    );
+  const row = manages ? arrange.chosenRow : null;
   if (row != null && arrange.chair != null && row.item.kind === 'table')
     return (
       <ChairPanel
@@ -123,28 +199,70 @@ export function SeatingArrangePanel({
       />
     );
   const side = (cm: number) => sideWords(t, dateLocale(), cm, seating.measurementSystem);
-  const sectionLine = (section: SeatingPlan['sections'][number]) =>
-    t('seating.sectionLine', {
-      colour: t(`seating.colours.${section.colour}`),
-      tables: t('seating.summaryTables', { count: section.tables }),
-      seats: t('seating.seatsCount', { count: section.seats }),
+  const { tables, rows, singleSeats } = plan.withoutSection;
+  const sections = plan.sections.map((section) => {
+    const row = (
+      <SeatingSectionRow
+        name={section.name}
+        line={sectionLine(t, section)}
+        swatch={<SeatingSwatch ink={SECTION_INK[section.colour]} side={SECTION_SWATCH} />}
+        edit={
+          editable
+            ? {
+                label: t('seating.edit'),
+                said: t('seating.editNamed', { name: section.name }),
+                onPress: () => arrange.setShows({ kind: 'sectionEdit', id: section.id }),
+                testID: `seating.section.${section.id}.edit`,
+              }
+            : undefined
+        }
+        testID={`seating.section.${section.id}`}
+      />
+    );
+
+    return {
+      key: section.id,
+      inset: SECTION_INSET,
+      row:
+        section.id === arrange.backToSection ? (
+          <View ref={edited}>
+            <Revealed line={edited}>{row}</Revealed>
+          </View>
+        ) : (
+          row
+        ),
+    };
+  });
+  if (tables + rows + singleSeats > 0)
+    sections.push({
+      key: 'none',
+      inset: SECTION_INSET,
+      row: (
+        <SeatingSectionRow
+          name={t('seating.noSection')}
+          line={noSectionLine(t, plan.withoutSection)}
+          swatch={<SeatingSwatch ink={null} side={SECTION_SWATCH} />}
+          testID="seating.section.none"
+        />
+      ),
     });
 
   return (
     <View style={styles.gap}>
       <View>
-        <View style={styles.head}>
-          <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
-            {t('seating.room')}
-          </Text>
-          {editable && (
-            <TextAction
-              label={t('seating.roomSettings')}
-              onPress={() => arrange.setShows({ kind: 'roomSettings' })}
-              testID="seating.roomSettings"
-            />
-          )}
-        </View>
+        <SeatingLinkHead
+          title={t('seating.room')}
+          link={
+            editable && (
+              <TextAction
+                label={t('seating.roomSettings')}
+                wraps
+                onPress={() => arrange.setShows({ kind: 'roomSettings' })}
+                testID="seating.roomSettings"
+              />
+            )
+          }
+        />
         <Text size={15} weight="medium" style={styles.secondary}>
           {plan.roomName == null
             ? t('seating.roomLineUnnamed', {
@@ -158,64 +276,37 @@ export function SeatingArrangePanel({
               })}
         </Text>
       </View>
-      {editable ? (
-        <View style={styles.switchRow}>
-          <Text size={15} weight="semibold" style={styles.grow}>
-            {t('seating.snap')}
-          </Text>
-          <OnOffSwitch
-            on={arrange.snapOn}
-            words={{ on: t('seating.on'), off: t('seating.off') }}
-            label={t('seating.snap')}
-            onChange={arrange.setSnapOn}
-            testID="seating.snap"
-          />
-        </View>
-      ) : (
-        <Text size={14} weight="medium" style={styles.secondary}>
-          {t('seating.readOnly')}
-        </Text>
+      {manages && (
+        <SnapRow
+          words={{ snap: t('seating.snap'), on: t('seating.on'), off: t('seating.off') }}
+          on={arrange.snapOn}
+          disabled={!editable}
+          onChange={arrange.setSnapOn}
+        />
       )}
-      <View style={styles.gapSmall}>
-        <View style={styles.head}>
-          <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
-            {t('seating.sectionsCount', { count: plan.sections.length })}
-          </Text>
-          {editable && plan.sections.length < SEATING_LIMITS.sectionsMaximum && (
-            <TextAction
-              label={t('seating.addASection')}
-              glyph="plus"
-              onPress={() => arrange.setShows({ kind: 'sectionAdd' })}
-              testID="seating.addSection"
-            />
-          )}
-        </View>
-        {plan.sections.length === 0 ? (
+      <View>
+        <SeatingLinkHead
+          title={t('seating.sectionsCount', { count: plan.sections.length })}
+          link={
+            editable &&
+            plan.sections.length < SEATING_LIMITS.sectionsMaximum && (
+              <TextAction
+                ref={addSectionOpener}
+                label={t('seating.addASection')}
+                glyph="plus"
+                wraps
+                onPress={() => arrange.setShows({ kind: 'sectionAdd' })}
+                testID="seating.addSection"
+              />
+            )
+          }
+        />
+        {sections.length === 0 ? (
           <Text size={14} weight="medium" style={styles.secondary}>
             {t('seating.noSections')}
           </Text>
         ) : (
-          plan.sections.map((section) => (
-            <Pressable
-              key={section.id}
-              disabled={!editable}
-              onPress={() => arrange.setShows({ kind: 'sectionEdit', id: section.id })}
-              style={({ pressed }) => [styles.sectionRow, pressed && styles.pressed]}
-              accessibilityRole={editable ? 'button' : undefined}
-              accessibilityLabel={`${section.name}, ${sectionLine(section)}`}
-              testID={`seating.section.${section.id}`}
-            >
-              <View style={[styles.swatch, { backgroundColor: SECTION_INK[section.colour] }]} />
-              <View style={styles.grow}>
-                <Text size={15} weight="semibold" accessible={false}>
-                  {section.name}
-                </Text>
-                <Text size={13} weight="medium" accessible={false} style={styles.secondary}>
-                  {sectionLine(section)}
-                </Text>
-              </View>
-            </Pressable>
-          ))
+          <RowList items={sections} />
         )}
       </View>
       {plan.tables.length + plan.rows.length + plan.singleSeats.length === 0 && editable && (
@@ -265,7 +356,7 @@ function ApplyField({
   label: string;
   value: string;
   unit?: string | undefined;
-  refusal: string | undefined;
+  refusal: { words: string } | undefined;
   off: boolean;
   numeric?: boolean;
   onApply: (text: string) => void;
@@ -273,17 +364,18 @@ function ApplyField({
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const apply = () => {
-    if (draft == null) return;
+    if (draft == null || off) return;
     if (draft !== value) onApply(draft);
     setDraft(null);
   };
 
   return (
-    <Field label={label} error={refusal}>
+    <Field label={label} error={refusal?.words} errorAttempt={refusal}>
       <UnitField
         value={draft ?? value}
         unit={unit}
         editable={!off}
+        style={off && styles.offInk}
         wrong={refusal != null}
         keyboardType={numeric ? 'numbers-and-punctuation' : 'default'}
         returnKeyType="done"
@@ -322,10 +414,17 @@ function SelectBox({
         accessibilityValue={{ text: value }}
         testID={testID}
       >
-        <Text size={16} weight="medium" accessible={false} style={styles.grow}>
-          {value}
+        <Text
+          size={SELECT_SIZE}
+          weight="medium"
+          accessible={false}
+          style={[styles.grow, off && styles.offInk]}
+        >
+          {breakableName(value)}
         </Text>
-        {!off && <Glyph name="down" size={16} ink={tokens.colorInkSecondary} weight={2.2} />}
+        {!off && (
+          <Glyph name="down" size={SELECT_CHEVRON} ink={tokens.colorInkSecondary} weight={2.2} />
+        )}
       </Pressable>
     </Field>
   );
@@ -432,6 +531,35 @@ function ItemFields({
   const nameKey = item.kind === 'row' ? 'label' : 'name';
   const nameValue = item.kind === 'row' ? item.one.label : item.one.name;
   const over = overlapsWith(plan, row, arrange.name);
+  const sectionName = section?.name ?? t('seating.noSection');
+  const sectionSelect = (
+    <SelectBox
+      label={t('seating.section')}
+      value={sectionName}
+      off={off}
+      onOpen={() => setSelect('section')}
+      testID="seating.select.section"
+    />
+  );
+  const nameField = (
+    <ApplyField
+      label={t(item.kind === 'row' ? 'seating.label' : 'seating.name')}
+      value={nameValue}
+      refusal={refusal(nameKey)}
+      off={off}
+      onApply={(typed) => {
+        if (typed.trim() === '') {
+          arrange.refuse(
+            nameKey,
+            t(item.kind === 'row' ? 'seating.notSaved' : 'seating.tableBlank'),
+          );
+          return;
+        }
+        change(nameKey, { [nameKey]: typed.trim() });
+      }}
+      testID="seating.field.name"
+    />
+  );
 
   return (
     <View style={styles.gap}>
@@ -446,11 +574,6 @@ function ItemFields({
       {named.map((ring) => (
         <ColleagueNote key={ring.userId} ring={ring} />
       ))}
-      {off && (
-        <Text size={14} weight="medium" style={styles.secondary}>
-          {t('seating.readOnly')}
-        </Text>
-      )}
       {item.kind === 'row' && (
         <RowSeats
           plan={plan}
@@ -462,35 +585,16 @@ function ItemFields({
           onMark={onMark}
         />
       )}
-      <ApplyField
-        label={t(item.kind === 'row' ? 'seating.label' : 'seating.name')}
-        value={nameValue}
-        refusal={refusal(nameKey)}
-        off={off}
-        onApply={(typed) => {
-          if (typed.trim() === '') {
-            arrange.refuse(
-              nameKey,
-              t(item.kind === 'row' ? 'seating.notSaved' : 'seating.tableBlank'),
-            );
-            return;
-          }
-          change(nameKey, { [nameKey]: typed.trim() });
-        }}
-        testID="seating.field.name"
-      />
-      <Two>
-        <Half>
-          <SelectBox
-            label={t('seating.section')}
-            value={section?.name ?? t('seating.noSection')}
-            off={off}
-            onOpen={() => setSelect('section')}
-            testID="seating.select.section"
-          />
-        </Half>
-        {item.kind === 'table' && (
-          <Half>
+      {item.kind === 'row' ? (
+        <SelectPair values={[sectionName]} first={nameField} second={sectionSelect} />
+      ) : (
+        nameField
+      )}
+      {item.kind === 'table' && (
+        <SelectPair
+          values={[sectionName, t(SHAPE_KEY[item.one.shape])]}
+          first={sectionSelect}
+          second={
             <SelectBox
               label={t('seating.shape')}
               value={t(SHAPE_KEY[item.one.shape])}
@@ -498,9 +602,10 @@ function ItemFields({
               onOpen={() => setSelect('shape')}
               testID="seating.select.shape"
             />
-          </Half>
-        )}
-      </Two>
+          }
+        />
+      )}
+      {item.kind === 'seat' && sectionSelect}
       {item.kind === 'seat' && (
         <SingleSeatState
           plan={plan}
@@ -716,10 +821,10 @@ function ItemFields({
           testID="seating.select.rotation"
         />
       )}
-      {refusal('rotation') != null && <Said words={refusal('rotation')!} />}
-      {refusal('shape') != null && <Said words={refusal('shape')!} />}
+      {refusal('rotation') != null && <Said words={refusal('rotation')!.words} />}
+      {refusal('shape') != null && <Said words={refusal('shape')!.words} />}
       {over != null && <Said words={t('seating.overlaps', { name: over })} tone="amber" />}
-      {!off && <ItemActions event={event} row={row} arrange={arrange} />}
+      <ItemActions event={event} row={row} arrange={arrange} off={off} />
       <Sheet
         open={select != null}
         onClose={() => setSelect(null)}
@@ -731,6 +836,7 @@ function ItemFields({
           <Choices
             title={t(`seating.${select}`)}
             choices={choicesOf(t, plan, select, item)}
+            off={off}
             onPick={(value) => {
               setSelect(null);
               if (select === 'section')
@@ -791,10 +897,12 @@ function choicesOf(
 function Choices({
   title,
   choices,
+  off,
   onPick,
 }: {
   title: string;
   choices: { value: string; label: string; ink?: string | null; on: boolean }[];
+  off: boolean;
   onPick: (value: string) => void;
 }) {
   return (
@@ -803,28 +911,28 @@ function Choices({
         <Text size={22} weight="bold" accessibilityRole="header">
           {title}
         </Text>
+        {off && <OfflineNote />}
       </View>
       <SheetScrollView style={styles.choiceList} contentContainerStyle={styles.choices}>
         {choices.map((choice) => (
           <Pressable
             key={choice.value}
             onPress={() => onPick(choice.value)}
+            disabled={off}
             style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
             accessibilityRole="radio"
-            accessibilityState={{ checked: choice.on }}
+            accessibilityState={{ checked: choice.on, disabled: off }}
             accessibilityLabel={choice.label}
             testID={`seating.choice.${choice.value}`}
           >
             <View style={[styles.radio, choice.on && styles.radioOn]} />
-            {choice.ink !== undefined && (
-              <View
-                style={[
-                  styles.swatch,
-                  choice.ink == null ? styles.swatchNone : { backgroundColor: choice.ink },
-                ]}
-              />
-            )}
-            <Text size={16} weight={choice.on ? 'semibold' : 'medium'} accessible={false}>
+            {choice.ink !== undefined && <SeatingSwatch ink={choice.ink} side={CHOICE_SWATCH} />}
+            <Text
+              size={16}
+              weight={choice.on ? 'semibold' : 'medium'}
+              accessible={false}
+              style={off && styles.offInk}
+            >
               {choice.label}
             </Text>
           </Pressable>
@@ -848,10 +956,12 @@ function ItemActions({
   event,
   row,
   arrange,
+  off,
 }: {
   event: OrganisationEvent;
   row: ListRow;
   arrange: SeatingArrange;
+  off: boolean;
 }) {
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
@@ -863,30 +973,33 @@ function ItemActions({
       : item.kind === 'row'
         ? 'seating.deleteRow'
         : 'seating.deleteSeat';
-  const duplicate = () =>
+  const duplicate = () => {
+    const answered = arrange.whenAnswered();
     arrange.write(
       async (latest) => {
         const version = newestOf(latest, item).one.version;
         if (item.kind === 'table') {
           const made = await api.duplicateSeatingTable(event.id, item.one.id, version);
-          arrange.choose(made.tableId);
+          answered.choose(made.tableId);
           return made.seating;
         }
         if (item.kind === 'row') {
           const made = await api.duplicateSeatingRow(event.id, item.one.id, version);
-          arrange.choose(made.rowId);
+          answered.choose(made.rowId);
           return made.seating;
         }
         const made = await api.duplicateSeatingItems(event.id, [
           { kind: 'seat', id: item.one.id, version },
         ]);
-        arrange.choose(made.chosen[0] ?? null);
+        answered.choose(made.chosen[0] ?? null);
         return made.seating;
       },
       { item },
     );
+  };
   const confirm = () => {
     setAsking(false);
+    const answered = arrange.whenAnswered();
     arrange.write(
       (latest) => {
         const { version } = newestOf(latest, item).one;
@@ -896,19 +1009,27 @@ function ItemActions({
             ? api.deleteSeatingRow(event.id, item.one.id, version)
             : api.deleteSingleSeat(event.id, item.one.id, version);
       },
-      { item, done: () => arrange.choose(null) },
+      { item, done: () => answered.choose(null) },
     );
   };
 
   return (
-    <View style={styles.actions}>
-      <TextAction label={t('seating.duplicate')} onPress={duplicate} testID="seating.duplicate" />
-      <TextAction
-        label={t(remove)}
-        removes
-        onPress={() => setAsking(true)}
-        testID="seating.delete"
-      />
+    <>
+      {!off && (
+        <View style={styles.actions}>
+          <TextAction
+            label={t('seating.duplicate')}
+            onPress={duplicate}
+            testID="seating.duplicate"
+          />
+          <TextAction
+            label={t(remove)}
+            removes
+            onPress={() => setAsking(true)}
+            testID="seating.delete"
+          />
+        </View>
+      )}
       <Sheet
         open={asking}
         onClose={() => setAsking(false)}
@@ -925,22 +1046,25 @@ function ItemActions({
               ? t('seating.nobodySeated')
               : t('seating.seatedHereGoBack', { count: row.taken })}
           </Text>
+          {off && <OfflineNote />}
           <View style={styles.actions}>
             <TextAction
               label={t('seating.keepIt')}
               onPress={() => setAsking(false)}
               testID="seating.ask.keep"
             />
-            <TextAction
-              label={t('seating.deleteNamedGo', { name: arrange.name(row) })}
-              removes
-              onPress={confirm}
-              testID="seating.ask.confirm"
-            />
+            {!off && (
+              <TextAction
+                label={t('seating.deleteNamedGo', { name: arrange.name(row) })}
+                removes
+                onPress={confirm}
+                testID="seating.ask.confirm"
+              />
+            )}
           </View>
         </View>
       </Sheet>
-    </View>
+    </>
   );
 }
 
@@ -949,12 +1073,14 @@ function RoomSettings({
   seating,
   plan,
   arrange,
+  off,
   onDeletePlan,
 }: {
   event: OrganisationEvent;
   seating: Seating;
   plan: SeatingPlan;
   arrange: SeatingArrange;
+  off: boolean;
   onDeletePlan: () => void;
 }) {
   const { t } = useTranslation();
@@ -997,7 +1123,7 @@ function RoomSettings({
         label={t('seating.roomName')}
         value={plan.roomName ?? ''}
         refusal={arrange.refusals.roomName}
-        off={false}
+        off={off}
         onApply={(typed) =>
           arrange.write(
             (latest) =>
@@ -1018,7 +1144,7 @@ function RoomSettings({
             value={fieldText(t, locale, 'room', plan.widthCm, system)}
             unit={system === 'us' ? undefined : metricUnit(locale, 'meter')}
             refusal={arrange.refusals.widthCm}
-            off={false}
+            off={off}
             numeric
             onApply={(typed) => room('widthCm', typed)}
             testID="seating.field.roomWidth"
@@ -1030,7 +1156,7 @@ function RoomSettings({
             value={fieldText(t, locale, 'room', plan.lengthCm, system)}
             unit={system === 'us' ? undefined : metricUnit(locale, 'meter')}
             refusal={arrange.refusals.lengthCm}
-            off={false}
+            off={off}
             numeric
             onApply={(typed) => room('lengthCm', typed)}
             testID="seating.field.roomLength"
@@ -1048,6 +1174,7 @@ function RoomSettings({
       <TextAction
         label={t('seating.deletePlan')}
         removes
+        off={off}
         onPress={onDeletePlan}
         testID="seating.deletePlan"
       />
@@ -1078,14 +1205,82 @@ function BackHead({ title, onBack }: { title: string; onBack: () => void }) {
   );
 }
 
+function CloseHead({
+  title,
+  line,
+  onClose,
+  focusOnOpen,
+}: {
+  title: string;
+  line?: string | undefined;
+  onClose: () => void;
+  focusOnOpen: boolean;
+}) {
+  const { t } = useTranslation();
+  const heading = useRef<TextHandle>(null);
+  const laidOut = useRef(false);
+  const closing = useRef(false);
+
+  const focusHeading = () => {
+    const target = heading.current;
+    if (laidOut.current || target == null) return;
+    laidOut.current = true;
+    if (screenReaderNow() === false) return;
+    void focusScreenReaderWithFallback(target, () => (closing.current ? null : heading.current));
+  };
+
+  return (
+    <View style={styles.titleBlock}>
+      <View style={styles.head}>
+        <Text
+          ref={heading}
+          onLayout={focusOnOpen ? focusHeading : undefined}
+          size={20}
+          weight="bold"
+          accessibilityRole="header"
+          style={[styles.grow, styles.title]}
+        >
+          {title}
+        </Text>
+        <Pressable
+          onPress={() => {
+            closing.current = true;
+            onClose();
+          }}
+          style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={t('seating.close')}
+          testID="seating.section.close"
+        >
+          <Glyph name="x" size={18} ink={tokens.colorInk} weight={2.4} />
+        </Pressable>
+      </View>
+      {line != null && (
+        <Text size={14} weight="medium" style={[styles.secondary, styles.line]}>
+          {line}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 function SectionForm({
   event,
   plan,
   arrange,
+  off,
+  layout,
+  manageAddSectionFocus,
+  onClose,
 }: {
   event: OrganisationEvent;
   plan: SeatingPlan;
   arrange: SeatingArrange;
+  off: boolean;
+  layout:
+    ((headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
+  manageAddSectionFocus: boolean;
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const editing =
@@ -1094,62 +1289,117 @@ function SectionForm({
           arrange.shows.kind === 'sectionEdit' ? one.id === arrange.shows.id : false,
         ) ?? null)
       : null;
-  const [name, setName] = useState(editing?.name ?? '');
-  const [colour, setColour] = useState<SectionColour | null>(editing?.colour ?? null);
+  const field = sectionField(editing?.id ?? null);
+  const refusal = arrange.refusals[field];
+  const [added, setAdded] = useState('');
+  const name = editing == null ? added : (arrange.sectionName ?? editing.name);
+  const [colour, setColour] = useState<SectionColour>(
+    editing?.colour ??
+      leastUsedColour(
+        SECTION_COLOURS,
+        plan.sections.map((one) => one.colour),
+      ),
+  );
   const [asking, setAsking] = useState(false);
   const opener = useRef<ViewInstance>(null);
-  const checked = (typed: string): string | null => {
-    const trimmed = typed.trim();
-    if (trimmed === '') return t('seating.sectionBlank');
-    if (trimmed.length > SEATING_LIMITS.sectionNameMaximum) return t('seating.sectionLong');
-    if (
-      plan.sections.some(
-        (one) =>
-          one.id !== editing?.id && one.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase(),
-      )
-    )
-      return t('seating.sectionTaken', { name: trimmed });
-    return null;
-  };
+  const nameField = useRef<TextInputInstance>(null);
+  const cancelClose = useRef<(() => void) | null>(null);
+  const adding = useRef(false);
+  const { fontScale } = useWindowDimensions();
+  const alone = fontScale > 1;
+
+  useLayoutEffect(() => () => cancelClose.current?.(), []);
+
   const back = () => arrange.setShows({ kind: 'room' });
-  const changeSection = (changes: { name?: string; colour?: SectionColour }) => {
+  const close = () => {
+    if (cancelClose.current != null) return;
+    const finishClose = () => {
+      onClose();
+      back();
+    };
+    if (manageAddSectionFocus && screenReaderNow() !== false && Keyboard.isVisible()) {
+      cancelClose.current = putKeysDownThen(finishClose, SETTLED_MS, nameField.current);
+      return;
+    }
+    finishClose();
+  };
+  const addSection = () => {
+    if (off || adding.current || cancelClose.current != null) return;
+    const refused = sectionNameRefused(t, plan.sections, null, name);
+    if (refused != null) {
+      arrange.refuse(field, refused);
+      return;
+    }
+    adding.current = true;
+    void arrange
+      .write(() => api.addSeatingSection(event.id, { name: name.trim(), colour }), {
+        field,
+        done: arrange.whenAnswered().closeForm,
+      })
+      .finally(() => {
+        adding.current = false;
+      });
+  };
+  const changeColour = (to: SectionColour) => {
     if (editing == null) return;
-    arrange.write(
-      (latest) =>
-        api.changeSeatingSection(
-          event.id,
-          editing.id,
-          changes,
-          latest?.plan?.sections.find((one) => one.id === editing.id)?.version ?? editing.version,
-        ),
-      {
-        field: 'section',
-      },
+    arrange.write((latest) =>
+      api.changeSeatingSection(
+        event.id,
+        editing.id,
+        { colour: to },
+        latest?.plan?.sections.find((one) => one.id === editing.id)?.version ?? editing.version,
+      ),
     );
   };
 
-  return (
-    <View style={styles.gap}>
-      <BackHead title={editing == null ? t('seating.addASection') : editing.name} onBack={back} />
-      <Field label={t('seating.name')} error={arrange.refusals.section}>
-        <TextField
-          value={name}
-          wrong={arrange.refusals.section != null}
-          onChangeText={(typed) => {
-            setName(typed);
-            arrange.clearRefusal('section');
-          }}
-          onBlur={() => {
-            if (editing == null || name.trim() === editing.name) return;
-            const refused = checked(name);
-            if (refused != null) arrange.refuse('section', refused);
-            else changeSection({ name: name.trim() });
-          }}
-          accessibilityLabel={t('seating.name')}
-          testID="seating.field.section"
+  const headAndName = (
+    <>
+      {editing == null ? (
+        <CloseHead
+          title={t('seating.addASection')}
+          focusOnOpen={manageAddSectionFocus}
+          onClose={close}
         />
-      </Field>
-      <Text size={15} weight="semibold">
+      ) : (
+        <CloseHead
+          title={editing.name}
+          line={t('seating.appliesOnLeaveOrPick')}
+          focusOnOpen={false}
+          onClose={arrange.closeSection}
+        />
+      )}
+      <RefusalInSight refusal={editing == null ? null : refusal}>
+        <Field label={t('seating.name')} error={refusal?.words} errorAttempt={refusal}>
+          <TextField
+            ref={nameField}
+            value={name}
+            editable={!off}
+            style={off && styles.offInk}
+            wrong={refusal != null}
+            onChangeText={(typed) => {
+              if (editing != null) {
+                arrange.typeSectionName(typed);
+                return;
+              }
+              setAdded(typed);
+              arrange.clearRefusal(field);
+            }}
+            onBlur={() => {
+              if (editing != null) arrange.applySectionName();
+            }}
+            returnKeyType="done"
+            submitBehavior="blurAndSubmit"
+            onSubmitEditing={editing == null ? addSection : undefined}
+            accessibilityLabel={t('seating.name')}
+            testID="seating.field.section"
+          />
+        </Field>
+      </RefusalInSight>
+    </>
+  );
+  const colourField = (
+    <>
+      <Text size={tokens.typeButton.size} weight="medium">
         {t('seating.colour')}
       </Text>
       <View style={styles.colours} accessibilityRole="radiogroup">
@@ -1158,46 +1408,61 @@ function SectionForm({
             key={one}
             onPress={() => {
               setColour(one);
-              if (editing != null) changeSection({ colour: one });
+              if (editing != null) changeColour(one);
             }}
-            style={[styles.colour, colour === one && styles.colourOn]}
+            disabled={off}
+            style={[styles.colour, alone && styles.colourAlone]}
             accessibilityRole="radio"
-            accessibilityState={{ checked: colour === one }}
+            accessibilityState={{ checked: colour === one, disabled: off }}
             accessibilityLabel={t(`seating.colours.${one}`)}
             testID={`seating.colour.${one}`}
           >
+            <RadioMark on={colour === one} />
             <View style={[styles.colourFill, { backgroundColor: SECTION_INK[one] }]} />
+            <Text
+              size={15}
+              weight={colour === one ? 'semibold' : 'medium'}
+              accessible={false}
+              {...(!alone && {
+                numberOfLines: linesFor(t(`seating.colours.${one}`)),
+                adjustsFontSizeToFit: true,
+                minimumFontScale: 0.75,
+              })}
+              style={[styles.grow, off && styles.offInk]}
+            >
+              {breakableName(t(`seating.colours.${one}`))}
+            </Text>
           </Pressable>
         ))}
       </View>
+    </>
+  );
+  const buttons = (
+    <SeatingSectionActions
+      cancelLabel={t('seating.cancel')}
+      addLabel={t('seating.addSection')}
+      disabled={off}
+      onCancel={back}
+      onAdd={addSection}
+      addTestID="seating.section.add"
+    />
+  );
+
+  if (layout != null) return layout(headAndName, colourField, buttons);
+
+  return (
+    <View style={styles.gap}>
+      {headAndName}
+      {colourField}
       {editing == null ? (
-        <TextAction
-          label={t('seating.addSection')}
-          onPress={() => {
-            const refused = checked(name);
-            if (refused != null) {
-              arrange.refuse('section', refused);
-              return;
-            }
-            arrange.write(
-              () =>
-                api.addSeatingSection(event.id, {
-                  name: name.trim(),
-                  ...(colour == null ? {} : { colour }),
-                }),
-              { field: 'section', done: back },
-            );
-          }}
-          testID="seating.section.add"
-        />
+        buttons
       ) : (
         <>
-          <Text size={13} weight="medium" style={styles.secondary}>
-            {t('seating.appliesOnLeaveOrPick')}
-          </Text>
           <TextAction
             label={t('seating.deleteSectionDots')}
             removes
+            off={off}
+            consequence={t('seating.sectionStays')}
             onPress={() => setAsking(true)}
             testID="seating.section.delete"
           />
@@ -1215,23 +1480,26 @@ function SectionForm({
               <Text size={15} weight="medium">
                 {t('seating.sectionStays')}
               </Text>
+              {off && <OfflineNote />}
               <View style={styles.actions}>
                 <TextAction
                   label={t('seating.keepIt')}
                   onPress={() => setAsking(false)}
                   testID="seating.ask.keep"
                 />
-                <TextAction
-                  label={t('seating.deleteSection')}
-                  removes
-                  onPress={() => {
-                    setAsking(false);
-                    arrange.write(() => api.deleteSeatingSection(event.id, editing.id), {
-                      done: back,
-                    });
-                  }}
-                  testID="seating.ask.confirm"
-                />
+                {!off && (
+                  <TextAction
+                    label={t('seating.deleteSection')}
+                    removes
+                    onPress={() => {
+                      setAsking(false);
+                      arrange.write(() => api.deleteSeatingSection(event.id, editing.id), {
+                        done: arrange.whenAnswered().closeForm,
+                      });
+                    }}
+                    testID="seating.ask.confirm"
+                  />
+                )}
               </View>
             </View>
           </Sheet>
@@ -1244,19 +1512,10 @@ function SectionForm({
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   gap: { gap: 14 },
-  gapSmall: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
+  offInk: { color: tokens.colorInkTertiary },
   pressed: { opacity: tokens.opacityPressed },
   head: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
-  switchRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  sectionRow: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-  },
-  swatch: { width: SWATCH, height: SWATCH, borderRadius: 4 },
-  swatchNone: { borderWidth: 1.5, borderColor: tokens.seatEdge },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: tokens.spaceSm },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   two: { flexDirection: 'row', gap: tokens.spaceMd },
@@ -1267,6 +1526,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceSm,
     paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
     borderRadius: tokens.spaceMd,
     borderWidth: 1,
     borderColor: tokens.colorFieldBorder,
@@ -1303,16 +1563,25 @@ const styles = StyleSheet.create({
   ask: { gap: tokens.spaceLg, padding: tokens.spaceXxl },
   back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   backMark: { transform: [{ rotate: '180deg' }] },
-  colours: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
-  colour: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  titleBlock: { gap: 2 },
+  title: { letterSpacing: 20 * -0.015, lineHeight: 24 },
+  line: { lineHeight: 14 * 1.4 },
+  close: {
+    width: tokens.sizeHit,
+    height: tokens.sizeHit,
+    borderRadius: tokens.sizeHit / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
+    backgroundColor: tokens.colorInset,
   },
-  colourOn: { borderColor: tokens.colorInk },
-  colourFill: { width: 32, height: 32, borderRadius: 16 },
+  colours: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceLg },
+  colour: {
+    width: '46%',
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+  },
+  colourAlone: { width: '100%' },
+  colourFill: { width: 16, height: 16, borderRadius: 8 },
 });

@@ -51,10 +51,19 @@ function stayed(guest: Guest): StayedGuest | null {
   return why == null ? null : { id: guest.id, fullName: guest.fullName, why };
 }
 
+export function staysInRowOrder(stays: StayedGuest[], rowIds: readonly string[]): StayedGuest[] {
+  if (stays.length < 2) return stays;
+  const positions = new Map(rowIds.map((id, index) => [id, index]));
+  const position = (id: string) => positions.get(id) ?? rowIds.length;
+
+  return [...stays].sort((a, b) => position(a.id) - position(b.id));
+}
+
 /** {n} counts only the guests it will remove; who has arrived, or whose companion has, is named and stays (sc-1454). */
 export function removeQuestion(
   guests: readonly Guest[],
   selected: ReadonlySet<string>,
+  rowIds: readonly string[],
 ): RemoveQuestion {
   const picked = chosen(guests, selected);
   const goes = picked.filter((one) => stayed(one) == null);
@@ -63,7 +72,10 @@ export function removeQuestion(
     goes: goes.length,
     companions: goes.reduce((sum, one) => sum + one.companions.length, 0),
     replied: goes.filter((one) => one.reply !== 'noReply').length,
-    stays: picked.map(stayed).filter((one) => one != null),
+    stays: staysInRowOrder(
+      picked.map(stayed).filter((one) => one != null),
+      rowIds,
+    ),
   };
 }
 
@@ -127,6 +139,37 @@ export function alreadyLine(t: TFunction, already: readonly string[]): string {
   });
 }
 
+/** Who the bar's Send invitations holds of a selection (sc-166734): every selected guest but a walk-in, whom Not yet invited never counts; companions follow their guest. */
+export function inviteesOf(guests: readonly Guest[], selected: ReadonlySet<string>): string[] {
+  return chosen(guests, selected)
+    .filter((one) => shownReply(one) !== 'walkIn')
+    .map((one) => one.id);
+}
+
+export interface Reminder {
+  /** The selected guests Hasn't replied matches (sc-3957): invited, with no reply. */
+  chosen: string[];
+  /** Coming, Not sure yet or Not coming. */
+  replied: number;
+  /** Not yet invited, or a walk-in. */
+  notInvited: number;
+}
+
+/** Who Send reminder reminds of a selection (sc-3981); companions follow their guest and are never counted. */
+export function reminderOf(guests: readonly Guest[], selected: ReadonlySet<string>): Reminder {
+  const reminder: Reminder = { chosen: [], replied: 0, notInvited: 0 };
+
+  for (const one of chosen(guests, selected)) {
+    const reply = shownReply(one);
+
+    if (reply === 'noReply') reminder.chosen.push(one.id);
+    else if (reply === 'notYetInvited' || reply === 'walkIn') reminder.notInvited += 1;
+    else reminder.replied += 1;
+  }
+
+  return reminder;
+}
+
 export type Action =
   | { kind: 'mark'; how: GuestInvitationHow; ids: readonly string[] }
   | { kind: 'move'; to: { id: string } | { name: string } }
@@ -139,6 +182,8 @@ export type Line =
   | { kind: 'moved'; moved: MovedTogether }
   | { kind: 'removed'; removed: RemovedTogether }
   | { kind: 'undone'; guests: number }
+  /** Every selected guest left out, so Send reminder opened nothing (sc-3981); the selection stays. */
+  | { kind: 'nobody'; replied: number; notInvited: number }
   | { kind: 'failed'; action: Action };
 
 function counted(
@@ -203,6 +248,14 @@ export function lineWords(t: TFunction, line: Line): string[] {
     }
     case 'undone':
       return [t('guestSelect.undone', { count: line.guests })];
+    case 'nobody':
+      return [
+        t('guestSelect.nobodyToRemind'),
+        ...(line.replied > 0 ? [t('guestSelect.selectedReplied', { count: line.replied })] : []),
+        ...(line.notInvited > 0
+          ? [t('guestSelect.selectedNotInvited', { count: line.notInvited })]
+          : []),
+      ];
     case 'failed':
       return [t('guestSelect.failed')];
   }

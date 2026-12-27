@@ -339,6 +339,7 @@ export interface RowProps {
   titleMayBeAddress?: boolean;
   titleLines?: number | undefined;
   line?: string | undefined;
+  lineHiddenFromAccessibility?: boolean;
   /** Under the title in place of a plain line: a line with its own mark. */
   below?: ReactNode;
   lead?: ReactNode;
@@ -362,6 +363,7 @@ export interface RowProps {
   accessibilityRole?: AccessibilityRole;
   accessibilityState?: AccessibilityState;
   testID?: string | undefined;
+  nativeID?: string | undefined;
   ref?: Ref<ViewInstance> | undefined;
 }
 
@@ -371,6 +373,7 @@ export function Row({
   titleMayBeAddress = false,
   titleLines,
   line,
+  lineHiddenFromAccessibility = false,
   below,
   lead,
   tag,
@@ -391,6 +394,7 @@ export function Row({
   accessibilityRole = 'button',
   accessibilityState,
   testID,
+  nativeID,
   ref,
 }: RowProps) {
   const pressed = onPress != null;
@@ -449,6 +453,9 @@ export function Row({
             weight="medium"
             wholeLines={ROW_LINE}
             accessible={grouped ? false : undefined}
+            importantForAccessibility={
+              lineHiddenFromAccessibility ? 'no-hide-descendants' : undefined
+            }
             style={styles.secondary}
           >
             {line}
@@ -486,6 +493,7 @@ export function Row({
         accessible={grouped}
         accessibilityLabel={accessibilityLabel}
         testID={testID}
+        nativeID={nativeID}
       >
         {words}
       </View>
@@ -508,6 +516,7 @@ export function Row({
       }
       aria-invalid={invalid}
       testID={testID}
+      nativeID={nativeID}
     >
       {words}
     </TapPressable>
@@ -559,11 +568,13 @@ export function TextAction({
   after,
   wraps = false,
   drawnAt,
+  hit,
   consequence,
   checking,
   accessibilityLabel,
   maxFontSizeMultiplier,
   testID,
+  nativeID,
   ref,
 }: {
   label: string;
@@ -579,6 +590,8 @@ export function TextAction({
   wraps?: boolean;
   /** The label's size already grown to the text size by the caller, drawn as it is (sc-75214). */
   drawnAt?: number | undefined;
+  /** The least width and height of its tap target, where the kit's 44 is too small. */
+  hit?: number | undefined;
   consequence?: string;
   /** Checking before it opens its Ask: the label stays with the turning mark after it, these words take the consequence's place and are read out, and a tap does nothing (sc-120407). */
   checking?: string | null | undefined;
@@ -586,6 +599,7 @@ export function TextAction({
   /** Set by a caller that steps its labels down to keep each word whole (sc-13496). */
   maxFontSizeMultiplier?: number | undefined;
   testID?: string | undefined;
+  nativeID?: string | undefined;
   ref?: Ref<ViewInstance> | undefined;
 }) {
   const ink = off
@@ -603,10 +617,15 @@ export function TextAction({
       ref={ref}
       onPress={off || busy ? undefined : onPress}
       disabled={off}
-      style={({ pressed }) => [...actionBox(wraps, busy), pressed && !busy && styles.pressed]}
+      style={({ pressed }) => [
+        ...actionBox(wraps, busy),
+        hit != null && { minWidth: hit, minHeight: hit },
+        pressed && !busy && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityState={off ? { disabled: true } : busy ? { busy: true } : undefined}
       accessibilityLabel={accessibilityLabel ?? label}
+      nativeID={nativeID}
       testID={testID}
     >
       {glyph != null && <Glyph name={glyph} size={17} ink={ink} weight={2.3} />}

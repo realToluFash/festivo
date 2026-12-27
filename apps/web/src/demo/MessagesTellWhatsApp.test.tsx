@@ -55,6 +55,7 @@ describe('Who it reached: Tell on WhatsApp at a desk (sc-115363)', () => {
 
       expect(screen.getAllByRole('link', { name: /^Tell on WhatsApp, / })).toHaveLength(5);
       expect(rowOf('Diego Herrera').queryByRole('link', { name: /Tell on WhatsApp/u })).toBeNull();
+      expect(rowOf('Diego Herrera').getByText('Stopped texts')).toBeTruthy();
       expect(rowOf('Joaquín Ruiz').queryByRole('link', { name: /Tell on WhatsApp/u })).toBeNull();
 
       const tell = rowOf('Olumide Bello').getByRole('link', { name: TELL });
@@ -107,7 +108,7 @@ describe('Who it reached: Tell on WhatsApp at a desk (sc-115363)', () => {
       expect(said()).toContain('Olumide Bello is marked as told.');
       await vi.waitFor(() => expect(document.activeElement?.tagName).toBe('H3'));
       expect(
-        rowOf('Olumide Bello').getByText('Marked as told by Folake Adeyemi at 09:44'),
+        rowOf('Olumide Bello').getByText('Marked as told by Folake Adeyemi · 09:44'),
       ).toBeDefined();
     },
   );

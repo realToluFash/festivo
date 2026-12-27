@@ -12,6 +12,7 @@ import {
   sameGroup,
   typedProblem,
 } from './GuestNeeds.ts';
+import { matchStartOf } from './AddMatch.ts';
 import { type AddState, type EditState, KWAME_SAVED } from './GuestsModel.ts';
 import type { SampleGuest } from './GuestsSample.ts';
 
@@ -20,6 +21,17 @@ export const THEIR_GROUP: GuestGroup = { id: 'g-family', name: 'Family', people:
 export const NEW_GROUP = 'Family';
 export const LONG_GROUP = 'The friends we met on the walking holiday in the Lake District';
 export const LIMIT_TYPED = 'Cousins';
+
+/** sc-190502: two Other drafts, the allergy's ticked and the diet's unticked with its words kept for a retick. */
+export const OTHER_KIWI = 'Kiwi';
+export const OTHER_COMPANION = 'Kofi Owusu';
+export const OTHER_PORK = 'No pork';
+export const OTHER_DRAFTS = needsOf({
+  allergies: ['other'],
+  otherAllergy: OTHER_KIWI,
+  diet: ['vegetarian'],
+  otherDiet: OTHER_PORK,
+});
 
 export const OTHER_LONG = 'Raw onion, raw garlic and anything pickled, which she says '.repeat(2);
 export const NOTE_LONG = 'Seat her away from the speakers; she asked us twice. '
@@ -121,6 +133,16 @@ export function groupNeedsStart(
       return { ...base, needs: needsOf({ note: NOTE_LONG }), open: true, checked: true };
     case 'companionNeeds':
       return { ...base, companionOpen: [0] };
+    case 'otherTick':
+      return { ...base, open: true, companionOpen: [0] };
+    case 'otherDrafts':
+      return { ...base, needs: OTHER_DRAFTS, open: true };
+    case 'otherSaved':
+      return {
+        ...base,
+        needs: needsOf({ allergies: ['other'], otherAllergy: OTHER_KIWI }),
+        open: true,
+      };
     case 'editOffline':
       return { ...base, pick: { name: NEW_GROUP }, needs: KWAME_SAVED };
     default:
@@ -159,6 +181,18 @@ export function addNeedsStart(
     companionNeeds: [],
     companionOpen: [],
   };
+
+  const match = matchStartOf(state);
+  if (match != null)
+    return {
+      ...empty,
+      pick: pickOf(empty.groups, match.draft.group),
+      needs: match.draft.needs,
+      companionNeeds: [...match.draft.companionNeeds],
+    };
+
+  if (state === 'addOtherTick')
+    return { ...empty, open: true, companionNeeds: [NO_NEEDS], companionOpen: [0] };
 
   return state === 'addGroupNeeds'
     ? {

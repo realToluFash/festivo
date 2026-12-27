@@ -158,7 +158,7 @@ final readonly class OwnerClaimHandler
         [$claim, $foundNow] = $this->entityManager->wrapInTransaction(function () use ($organisation, $by): array {
             $claim = $this->lockedOpen($organisation);
 
-            if (null === $claim || !$claim->getClaimant()->getId()->equals($by->getId())) {
+            if (null === $claim || true !== $claim->getClaimant()?->getId()->equals($by->getId())) {
                 throw new ApiException(ErrorCode::OwnerClaimEnded, $this->translator->trans('owner_claims.ended'));
             }
 
@@ -192,7 +192,7 @@ final readonly class OwnerClaimHandler
                 : ApiException::notFound('access.not_found');
         }
 
-        if (true === $this->ownerClaimRepository->findOpenIn($organisation)?->getClaimant()->getId()->equals($by->getId())) {
+        if (true === $this->ownerClaimRepository->findOpenIn($organisation)?->getClaimant()?->getId()->equals($by->getId())) {
             throw new ApiException(ErrorCode::OwnerClaimOwn, $this->translator->trans('owner_claims.own'));
         }
 
@@ -222,7 +222,7 @@ final readonly class OwnerClaimHandler
                 return new ApiException(ErrorCode::OwnerClaimEnded, $this->translator->trans('owner_claims.ended'));
             }
 
-            if (!$claim->getClaimant()->getId()->equals($by->getId())) {
+            if (true !== $claim->getClaimant()?->getId()->equals($by->getId())) {
                 return new ApiException(ErrorCode::Forbidden, $this->translator->trans('owner_claims.not_claimant'));
             }
 
@@ -300,7 +300,8 @@ final readonly class OwnerClaimHandler
                 return $this->lapse($claim, OwnerClaimOutcome::RecordRemoved, $passesAt);
             }
 
-            $membership = $this->administratorMembership($claim->getClaimant(), $organisation);
+            $claimant = $claim->getClaimant();
+            $membership = null === $claimant ? null : $this->administratorMembership($claimant, $organisation);
 
             if (null === $membership) {
                 return $this->lapse($claim, OwnerClaimOutcome::ClaimantGone, $passesAt);
@@ -426,7 +427,7 @@ final readonly class OwnerClaimHandler
             'roleId' => [$before->getId()->toRfc4122(), $owner->getId()->toRfc4122()],
         ]);
         $this->record(self::PASSED, $claim, null, [
-            'claimant' => [null, $claim->getClaimant()->getId()->toRfc4122()],
+            'claimant' => [null, $claim->getClaimant()?->getId()->toRfc4122()],
             'domain' => [null, $claim->getDomain()],
             'record' => [null, $claim->getRecordValue()],
         ]);

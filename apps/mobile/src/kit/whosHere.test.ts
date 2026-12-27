@@ -93,9 +93,8 @@ describe("Who's here", () => {
   });
 
   it('follows the number as it is typed', () => {
-    expect(doorLabel(t, blankDoor('NG'), false)).toBe('whosHere.add');
-    expect(doorLabel(t, { ...blankDoor('NG'), number: '803' }, false)).toBe('whosHere.addCopy');
-    expect(doorLabel(t, blankDoor('NG'), true)).toBe('whosHere.adding');
+    expect(doorLabel(t, blankDoor('NG'))).toBe('whosHere.add');
+    expect(doorLabel(t, { ...blankDoor('NG'), number: '803' })).toBe('whosHere.addCopy');
   });
 
   it('reads job · station, leaving out what they have none of', () => {

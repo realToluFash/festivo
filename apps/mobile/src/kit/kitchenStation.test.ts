@@ -26,10 +26,14 @@ import {
   refusedAccess,
   rememberPick,
   runOutTaken,
+  shownStationNames,
+  shownStations,
   stationAsOf,
   stationTime,
   stationView,
+  stationsMoved,
   stationsView,
+  topOfHere,
   topicMessage,
   undoCloses,
   undoOpen,
@@ -118,6 +122,8 @@ function read(
       standing: null,
       waiting: one.waiting ?? 0,
       runOuts: [],
+      asks: [],
+      asking: null,
     })),
     tables: [
       {
@@ -443,6 +449,65 @@ describe('stationView', () => {
     expect(view(given)).toEqual([['Bisi Lawal', false]]);
   });
 
+  it('moves a tray already here back under Heading here while it is paused, and Carry on faces it again (sc-34107)', () => {
+    const p = (id: string, guest: string) =>
+      plate(id, guest, 'main', ['jollof'], { stage: 'dishing', trayId: 'x' });
+    const pause = { at: at(5), by: { id: 'lead', name: 'Ada Lead' } };
+    const unmarkedPass: Parameters<typeof tray>[2] = [
+      { id: PASS, marks: [] },
+      {
+        id: GRILL,
+        marks: [
+          ['p1', 'jollof'],
+          ['p2', 'jollof'],
+        ],
+      },
+    ];
+    const markedHere: Parameters<typeof tray>[2] = [
+      { id: PASS, marks: [] },
+      {
+        id: GRILL,
+        marks: [
+          ['p1', 'jollof', 'on', 4],
+          ['p2', 'jollof'],
+        ],
+      },
+    ];
+    const view = (
+      stops: Parameters<typeof tray>[2],
+      paused: NonNullable<ServiceTray['paused']> | null,
+      shown: string = GRILL,
+    ) => {
+      const { heading, here } = stationView(
+        shown,
+        [
+          read(
+            MAIN,
+            [...ITEMS],
+            [
+              { id: 'a', seat: '1', order: p('p1', 'a') },
+              { id: 'b', seat: '2', order: p('p2', 'b') },
+            ],
+            [tray('x', ['p1', 'p2'], stops, { paused })],
+          ),
+        ],
+        now,
+        say,
+        PASS,
+      );
+      return {
+        heading: heading.map((row) => [row.id, row.paused, row.needs.map((need) => need.count)]),
+        here: here.map((one) => [one.tray.id, one.tray.hereSince]),
+      };
+    };
+
+    expect(view(unmarkedPass, pause)).toEqual({ heading: [['x', true, [2]]], here: [] });
+    expect(view(markedHere, pause)).toEqual({ heading: [['x', true, [1]]], here: [] });
+    expect(view(unmarkedPass, null)).toEqual({ heading: [], here: [['x', at(1)]] });
+    expect(view(markedHere, null)).toEqual({ heading: [], here: [['x', at(1)]] });
+    expect(view(unmarkedPass, pause, PASS)).toEqual({ heading: [], here: [['x', at(1)]] });
+  });
+
   it('has a tray here by its earlier stops, by a mark at this stop, and at the Pass as it starts', () => {
     const byEarlier = tray(
       't',
@@ -676,6 +741,97 @@ describe('openingStation', () => {
   });
 });
 
+describe('the stations the screen shows and its title names (sc-36034)', () => {
+  const list = (allYours: string[]) => ({
+    event: 'Adaeze & Tunde’s wedding',
+    you: 'Gbenga Salami',
+    stations: [
+      { id: PASS, name: 'Pass', people: [] },
+      { id: GRILL, name: 'Grill', people: [] },
+      { id: COLD, name: 'Fryer', people: [] },
+    ],
+    yours: allYours[0] ?? null,
+    allYours,
+    fired: [],
+  });
+
+  it('are both of a disher’s two, whichever of them is open', () => {
+    const two = list([GRILL, COLD]);
+
+    expect(shownStations(two, GRILL).map((one) => one.id)).toEqual([GRILL, COLD]);
+    expect(shownStationNames(two, GRILL, 'en')).toBe('Grill and Fryer');
+    expect(shownStationNames(two, COLD, 'en')).toBe('Grill and Fryer');
+    expect(shownStationNames(two, GRILL, 'es')).toBe('Grill y Fryer');
+  });
+
+  it('join in the copy’s English on a phone set to American', () => {
+    const three = list([PASS, GRILL, COLD]);
+
+    expect(shownStationNames(three, GRILL, 'en-US')).toBe('Pass, Grill and Fryer');
+  });
+
+  it('are the one picked when it is not theirs, and their own when they are on one', () => {
+    expect(shownStationNames(list([GRILL, COLD]), PASS, 'en')).toBe('Pass');
+    expect(shownStationNames(list([GRILL]), GRILL, 'en')).toBe('Grill');
+    expect(shownStationNames(list([]), GRILL, 'en')).toBe('Grill');
+  });
+
+  it('leave the screen where it is while theirs are the same, whatever station was picked', () => {
+    expect(stationsMoved([GRILL, COLD], list([GRILL, COLD]))).toBeNull();
+    expect(stationsMoved([GRILL, COLD], list([COLD, GRILL]))).toBeNull();
+    expect(stationsMoved([GRILL], list([]))).toBeNull();
+  });
+
+  it('move the screen when the lead adds, swaps or takes one', () => {
+    expect(stationsMoved([GRILL], list([GRILL, COLD]))).toEqual({
+      opens: GRILL,
+      station: 'Fryer',
+      asWellAs: 'Grill',
+    });
+    expect(stationsMoved([GRILL], list([COLD]))).toEqual({
+      opens: COLD,
+      station: 'Fryer',
+      asWellAs: null,
+    });
+    expect(stationsMoved([GRILL, COLD], list([GRILL]))).toEqual({
+      opens: GRILL,
+      station: 'Grill',
+      asWellAs: null,
+    });
+  });
+
+  it('take the screen’s move from stationsMoved alone, never from the station on screen', () => {
+    const view = readFileSync(
+      new URL('../components/station/KitchenStationView.tsx', import.meta.url),
+      'utf8',
+    );
+    const effect =
+      /useEffect\(\(\) => \{(?:(?!useEffect\()[\s\S])*?yours\.current = list\.allYours;[\s\S]*?\n {2}\}, \[[^\]]*\]\);/u.exec(
+        view,
+      )?.[0] ?? '';
+
+    expect(effect).toMatch(
+      /const to = stationsMoved\(was, list\);\s+if \(to == null\) return;\s+setStation\(to\.opens\);/u,
+    );
+    expect(effect.match(/setStation\([^;]*\);/gu)).toEqual([
+      'setStation(openingStation(list, picked));',
+      'setStation(to.opens);',
+    ]);
+    expect(effect).not.toMatch(/(?<![.'])\bstation\b(?!:)/u);
+    expect(effect).toContain('}, [loaded, picked, t]);');
+  });
+
+  it('name the title, its spoken label and the title Back shows', () => {
+    const view = readFileSync(
+      new URL('../components/station/KitchenStationView.tsx', import.meta.url),
+      'utf8',
+    );
+
+    expect(view.match(/t\('station\.title(Said)?', \{ station: shownNames \}\)/g)).toHaveLength(3);
+    expect(view).not.toMatch(/t\('station\.title(Said)?', \{ station: (?!shownNames )/);
+  });
+});
+
 describe('undo after a mark (sc-4015)', () => {
   const marked = Date.parse(at(0));
   const mark: StationMark = {
@@ -704,6 +860,8 @@ describe('undo after a mark (sc-4015)', () => {
         standing: null,
         waiting: 0,
         runOuts: [],
+        asks: [],
+        asking: null,
       },
     ],
   });
@@ -812,6 +970,8 @@ describe('a mark kept offline, and its Not sent line (sc-4015)', () => {
         standing: null,
         waiting: 0,
         runOuts: [],
+        asks: [],
+        asking: null,
       },
     ],
   });
@@ -1103,6 +1263,89 @@ describe('the Pass sees every tray (sc-4012)', () => {
       ]).here,
     ).toHaveLength(0);
     expect(view(PASS, [{ ...noPassItem(), plates: [] }]).here).toHaveLength(0);
+  });
+
+  it('keeps a paused tray as you face it, marked Paused after the trays not paused, and back in its place by start time on Carry on (sc-34107)', () => {
+    const pause = { at: at(5), by: { id: 'lead', name: 'Ada Lead' } };
+    const started = (id: string, minute: number, paused = false) => ({
+      ...noPassItem(),
+      id,
+      steps: [{ step: 'start' as const, at: at(minute), by: 'w' }],
+      paused: paused ? pause : null,
+    });
+    const shown = (...trays: ServiceTray[]) => {
+      const { heading, here } = view(PASS, trays);
+
+      expect(heading).toEqual([]);
+      return {
+        here: here.map((one) => [one.tray.id, one.tray.paused]),
+        top: topOfHere(here),
+      };
+    };
+
+    expect(shown(started('c', 3, true), started('a', 1, true), started('b', 2))).toEqual({
+      here: [
+        ['b', false],
+        ['a', true],
+        ['c', true],
+      ],
+      top: { framed: true, arrivedFirst: false },
+    });
+    expect(shown(started('c', 3, true), started('a', 1), started('b', 2))).toEqual({
+      here: [
+        ['a', false],
+        ['b', false],
+        ['c', true],
+      ],
+      top: { framed: true, arrivedFirst: true },
+    });
+    expect(shown(started('b', 2, true), started('a', 1, true)).top).toEqual({
+      framed: false,
+      arrivedFirst: false,
+    });
+    expect(shown(started('a', 1)).top).toEqual({ framed: false, arrivedFirst: false });
+  });
+
+  it('keeps the Pass’s paused tray after the trays not paused for a disher on the Pass and another station (sc-34107)', () => {
+    const p = (id: string, guest: string, trayId: string) =>
+      plate(id, guest, 'main', ['jollof'], { stage: 'dishing', trayId });
+    const trayOf = (id: string, plateId: string, minute: number, paused: boolean) =>
+      tray(
+        id,
+        [plateId],
+        [
+          { id: PASS, marks: [] },
+          { id: GRILL, marks: [[plateId, 'jollof']] },
+        ],
+        {
+          steps: [{ step: 'start', at: at(minute), by: 'w' }],
+          paused: paused ? { at: at(5), by: { id: 'w', name: 'Chidi Okafor' } } : null,
+        },
+      );
+    const both = stationsView(
+      [station(PASS), station(GRILL)],
+      [
+        read(
+          MAIN,
+          items,
+          [
+            { id: 'a', seat: '1', order: p('p1', 'a', 'old') },
+            { id: 'b', seat: '2', order: p('p2', 'b', 'new') },
+          ],
+          [trayOf('old', 'p1', 1, true), trayOf('new', 'p2', 2, false)],
+        ),
+      ],
+      now,
+      say,
+      PASS,
+    );
+
+    expect(both.here.map((one) => [one.tray.id, one.tray.station])).toEqual([
+      ['new', 'Pass'],
+      ['new', 'Grill'],
+      ['old', 'Pass'],
+    ]);
+    expect(both.heading.map((one) => [one.id, one.station])).toEqual([['old', 'Grill']]);
   });
 
   const owing = (marks: ('on' | 'notOn' | null)[], later: 'on' | null = null) =>

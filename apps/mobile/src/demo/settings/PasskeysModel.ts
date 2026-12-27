@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+
 import { dayOf } from './SecuritySample.ts';
 
 export type Unlock = 'faceId' | 'touchId' | 'passkey';
@@ -58,28 +60,20 @@ export function unlockOf(ios: boolean, enrolled: 'faceId' | 'touchId' | null): U
 }
 
 const CHOICE: Record<Unlock, { title: string; line: string }> = {
-  faceId: {
-    title: 'Use Face ID',
-    line: 'Saves a passkey and asks for your face each time you sign in.',
-  },
-  touchId: {
-    title: 'Use Touch ID',
-    line: 'Saves a passkey and asks for your fingerprint each time you sign in.',
-  },
-  passkey: {
-    title: 'Use a passkey',
-    line: 'Saves a passkey and asks for your screen lock each time you sign in.',
-  },
+  faceId: { title: 'passkey.faceId', line: 'passkey.faceIdLine' },
+  touchId: { title: 'passkey.touchId', line: 'passkey.touchIdLine' },
+  passkey: { title: 'passkey.use', line: 'passkey.useLine' },
 };
 
-export function passkeyChoice(unlock: Unlock): { title: string; line: string } {
-  return CHOICE[unlock];
+export function passkeyChoice(unlock: Unlock, t: TFunction): { title: string; line: string } {
+  const keys = CHOICE[unlock];
+
+  return { title: t(keys.title), line: t(keys.line) };
 }
 
-export const APP_CHOICE = {
-  title: 'Use an authenticator app',
-  line: 'Asks for a 6-digit code from an app on your phone each time you sign in.',
-};
+export function appChoice(t: TFunction): { title: string; line: string } {
+  return { title: t('passkey.useApp'), line: t('passkey.useAppLine') };
+}
 
 export function factorCount(factors: Factors): number {
   return factors.passkeys.length + (factors.app == null ? 0 : 1);
@@ -94,13 +88,15 @@ export interface FactorRow {
   removable: boolean;
 }
 
-export function factorRows(factors: Factors, locale: string): FactorRow[] {
+export function factorRows(factors: Factors, locale: string, t: TFunction): FactorRow[] {
   const removable = factorCount(factors) > 1;
   const rows: (FactorRow & { at: Date })[] = factors.passkeys.map((passkey) => ({
     id: passkey.id,
     kind: 'passkey',
-    title: passkey.provider ?? 'Passkey',
-    line: `${passkey.synced ? 'Synced' : 'This device only'} · Added ${dayOf(passkey.added, locale)}`,
+    title: passkey.provider ?? t('passkey.name'),
+    line: t(passkey.synced ? 'passkey.syncedAdded' : 'passkey.deviceOnlyAdded', {
+      day: dayOf(passkey.added, locale),
+    }),
     removable,
     at: passkey.added,
   }));
@@ -108,8 +104,8 @@ export function factorRows(factors: Factors, locale: string): FactorRow[] {
     rows.push({
       id: 'authenticator',
       kind: 'app',
-      title: 'Authenticator app',
-      line: `Turned on ${dayOf(factors.app, locale)}`,
+      title: t('passkey.appName'),
+      line: t('passkey.appOn', { day: dayOf(factors.app, locale) }),
       removable,
       at: factors.app,
     });
@@ -141,77 +137,62 @@ export function withoutFactor(factors: Factors, id: string): Factors {
     : { ...factors, passkeys: factors.passkeys.filter((passkey) => passkey.id !== id) };
 }
 
-export const CARD_LINE =
-  'Add a passkey only on your own phone or computer, never on a shared or venue device.';
-
 export function removeAsk(
   row: FactorRow,
   email: string,
+  t: TFunction,
 ): { title: string; line: string; keep: string; confirm: string; removes: true } {
   if (row.kind === 'app')
     return {
-      title: 'Remove the authenticator app?',
-      line: `Its codes stop working for Soirely at once. Your passkeys and recovery codes still work. We will email ${email}.`,
-      keep: 'Keep the app',
-      confirm: 'Remove the app',
+      title: t('passkey.removeAppTitle'),
+      line: t('passkey.removeAppLine', { email }),
+      keep: t('passkey.keepApp'),
+      confirm: t('passkey.removeApp'),
       removes: true,
     };
 
   return {
-    title: 'Remove this passkey?',
-    line: `${row.title} · ${row.line}. It stops working for Soirely at once, but stays in your password manager until you delete it there. We will email ${email}.`,
-    keep: 'Keep the passkey',
-    confirm: 'Remove the passkey',
+    title: t('passkey.removeTitle'),
+    line: t('passkey.removeLine', { factor: row.title, line: row.line, email }),
+    keep: t('passkey.keepPasskey'),
+    confirm: t('passkey.removePasskey'),
     removes: true,
   };
 }
 
-export function removedLine(row: FactorRow, email: string): string {
-  return row.kind === 'app'
-    ? `Authenticator app removed. We emailed ${email}.`
-    : `Passkey removed. Delete it from your password manager too if you no longer want it. We emailed ${email}.`;
+export function removedLine(row: FactorRow, email: string, t: TFunction): string {
+  return t(row.kind === 'app' ? 'passkey.removedApp' : 'passkey.removed', { email });
 }
 
-export function addedLine(kind: 'app' | 'passkey', email: string): string {
-  return kind === 'app'
-    ? `Authenticator app added. We emailed ${email}.`
-    : `Passkey added. We emailed ${email}.`;
+export function addedLine(kind: 'app' | 'passkey', email: string, t: TFunction): string {
+  return t(kind === 'app' ? 'passkey.addedApp' : 'passkey.added', { email });
 }
 
 export type PasskeyStep = 'signIn' | 'confirm' | 'reset';
 
-export const WAITING = 'Waiting for your passkey…';
-export const PASSKEY_REFUSED =
-  'That passkey did not work. Use a passkey again, or use a code instead.';
-
-export function waitingWords(step: PasskeyStep, email: string): { title: string; intro: string } {
+export function waitingWords(
+  step: PasskeyStep,
+  email: string,
+  t: TFunction,
+): { title: string; intro: string } {
   switch (step) {
     case 'signIn':
-      return {
-        title: 'Use your passkey',
-        intro: `Confirm it’s you with a passkey saved for ${email}.`,
-      };
+      return { title: t('passkey.waitTitle'), intro: t('passkey.signInLead', { email }) };
     case 'confirm':
-      return {
-        title: 'Confirm it’s you',
-        intro: 'Use your passkey to confirm this change.',
-      };
+      return { title: t('waysCard.proveTitle'), intro: t('passkey.confirmLead') };
     case 'reset':
-      return {
-        title: 'Confirm it’s you',
-        intro: `Use your passkey before you set a new password for ${email}.`,
-      };
+      return { title: t('waysCard.proveTitle'), intro: t('passkey.resetLead', { email }) };
   }
 }
 
-export function changeLead(change: 'remove' | 'addPasskey' | 'addApp'): string {
+export function changeLead(change: 'remove' | 'addPasskey' | 'addApp', t: TFunction): string {
   switch (change) {
     case 'remove':
-      return 'Confirm it’s you before you remove it.';
+      return t('passkey.leadRemove');
     case 'addPasskey':
-      return 'Confirm it’s you before you add a passkey.';
+      return t('passkey.leadAdd');
     case 'addApp':
-      return 'Confirm it’s you before you add an authenticator app.';
+      return t('passkey.leadAddApp');
   }
 }
 
@@ -220,23 +201,23 @@ export function passkeyLead(
   proof:
     'link' | 'unlink' | 'everywhere' | 'turnOff' | 'newCodes' | 'remove' | 'addPasskey' | 'addApp',
   email: string,
+  t: TFunction,
 ): string {
   return proof === 'remove' || proof === 'addPasskey' || proof === 'addApp'
-    ? changeLead(proof)
-    : waitingWords('confirm', email).intro;
+    ? changeLead(proof, t)
+    : waitingWords('confirm', email, t).intro;
 }
 
 /** Use a code instead with passkeys and no app: the code a member has is a recovery code (lead, 23 Nov). */
-export const RECOVERY_INSTEAD = {
-  lead: 'Enter one of your recovery codes.',
-  help: 'One of the codes you saved when you turned on two-factor. Each works once.',
-} as const;
+export function recoveryInstead(t: TFunction): { lead: string; help: string } {
+  return { lead: t('passkey.recoveryLead'), help: t('passkey.recoveryHelp') };
+}
 
 /** The app's step when two-factor is already on with passkeys (pm, 23 Nov): today's controls, words that are true. */
-export const ADD_APP = {
-  title: 'Add an authenticator app',
-  verb: 'Add the app',
-  help: 'The app is added only once the code matches. Your passkeys keep working either way.',
-} as const;
-
-export const PASSKEY_ON = 'Two-factor is on. Every sign-in now asks for your passkey.';
+export function addApp(t: TFunction): { title: string; verb: string; help: string } {
+  return {
+    title: t('passkey.addApp'),
+    verb: t('passkey.addAppVerb'),
+    help: t('passkey.addAppHelp'),
+  };
+}

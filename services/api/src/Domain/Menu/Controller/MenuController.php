@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Menu\Controller;
 
 use App\Domain\Menu\ChoiceRules;
+use App\Domain\Menu\CostRules;
 use App\Domain\Menu\CourseRules;
 use App\Domain\Menu\DefaultRules;
 use App\Domain\Menu\DishRules;
 use App\Domain\Menu\Http\MenuSerialiser;
 use App\Domain\Menu\ItemRules;
 use App\Domain\Menu\MenuEditor;
+use App\Domain\Menu\Model\DishCost;
 use App\Domain\Menu\Pick\MenuReasks;
 use App\Domain\Menu\VariantRules;
 use App\Entity\Event;
@@ -50,6 +52,7 @@ final readonly class MenuController
         private DishRepository $dishRepository,
         private CourseRules $courseRules,
         private DishRules $dishRules,
+        private CostRules $costRules,
         private MenuEditor $menuEditor,
         private MenuReasks $menuReasks,
         private MenuSerialiser $menuSerialiser,
@@ -182,7 +185,7 @@ final readonly class MenuController
         return $this->menu($event, Response::HTTP_CREATED, ['dishId' => $added->getId()->toRfc4122()]);
     }
 
-    /** `items` (sc-34230) left out keeps them. An allergen added asks again those who picked it with it recorded (sc-3913). */
+    /** `items` (sc-34230) left out keeps them. An allergen added asks again those who picked it with it recorded (sc-3913). `cost` (sc-100), on a dish without variants and with budget.read, is its Cost per cover in the event's currency, left out to keep it; `toLibrary` makes it the library's Last price too. */
     #[Route('/api/events/{eventId}/menu/dishes/{dishId}', name: 'menu_dishes_change', methods: ['PUT'])]
     #[InEvent(Permission::MenuManage)]
     public function changeDish(Request $request, string $eventId, #[InThisEvent('dishId')] MenuDish $dish): JsonResponse
@@ -195,16 +198,58 @@ final readonly class MenuController
             'containsNone' => Type\optional(Type\bool()),
             'diets' => Type\optional(Type\vec(Type\string())),
             'items' => Type\optional(ItemRules::sent()),
+            'cost' => Type\optional(CostRules::sent()),
+            'toLibrary' => Type\optional(Type\bool()),
         ]));
-        $details = [] === $this->menuDishVariantRepository->findOnDish($dish)
+        $plain = [] === $this->menuDishVariantRepository->findOnDish($dish);
+        $this->refuseCostUnseen($event, [$body]);
+        $toLibrary = $body['toLibrary'] ?? false;
+
+        if ($toLibrary && null === $this->membershipDirectory->grantsIn($this->user(), $event->getOrganisation()->getId())) {
+            throw ApiException::permissionRequired(Permission::MenuManage);
+        }
+
+        $details = $plain
             ? $this->dishRules->details($body['name'], $body['description'] ?? null, $body['allergens'] ?? [], $body['containsNone'] ?? false, $body['diets'] ?? [], null, null)
             : $this->dishRules->named($body['name'], $body['description'] ?? null);
+        $cost = null;
+
+        if ($plain && Iter\contains_key($body, 'cost')) {
+            [$price, $refused] = $this->costRules->cost($body['cost'], $event->getCurrency(), 'cost');
+
+            if ([] !== $refused) {
+                throw CostRules::refusedIn($refused, $event->getCurrency());
+            }
+
+            $cost = new DishCost($price, $toLibrary, $event->getCurrency());
+        }
         $items = Iter\contains_key($body, 'items')
             ? $this->itemRules->dishItems($body['items'], $dish, Vec\map($this->menuDishVariantRepository->findOnDish($dish), static fn (MenuDishVariant $one): string => $one->getName()), ...$this->menuDishChoiceRepository->findOnDish($dish))
             : null;
-        $this->menuEditor->changeDish($event, $dish, $details, $items, $this->user(), self::askAgain($request));
+        $this->menuEditor->changeDish($event, $dish, $details, $items, $this->user(), self::askAgain($request), $cost);
 
         return $this->menu($event, Response::HTTP_OK, ['dishId' => $dish->getId()->toRfc4122()]);
+    }
+
+    /** Costs (sc-164045): `costs` lists a `dish`, a `variant` for one priced by its variants, and its `cost` sent as Edit dish sends one, null to leave it unpriced. Saved all together or none, never the library's Last price; menu.manage and budget.read both. */
+    #[Route('/api/events/{eventId}/menu/costs', name: 'menu_costs_change', methods: ['PUT'])]
+    #[InEvent(Permission::MenuManage)]
+    public function changeCosts(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        if (!$this->seesPrices($event)) {
+            throw ApiException::permissionRequired(Permission::BudgetRead);
+        }
+
+        $body = Input::body($request, Type\shape(['costs' => Type\vec(Type\shape([
+            'dish' => Type\string(),
+            'variant' => Type\optional(Type\nullable(Type\string())),
+            'cost' => CostRules::sent(),
+        ]))]));
+        $this->menuEditor->priceMenu($event, $body['costs'], $this->user());
+
+        return $this->menu($event);
     }
 
     #[Route('/api/events/{eventId}/menu/dishes/{dishId}', name: 'menu_dishes_remove', methods: ['DELETE'])]
@@ -309,9 +354,15 @@ final readonly class MenuController
     }
 
     /** Sent as `?askAgain=1` once the host has confirmed the people a change asks again (sc-3913). */
-    private static function askAgain(Request $request): bool
+    private static function askAgain(Request $request): bool|string
     {
-        return $request->query->getBoolean('askAgain');
+        if (!$request->query->getBoolean('askAgain')) {
+            return false;
+        }
+
+        $scope = Input::query($request, Type\shape(['noticeId' => Type\optional(Type\string())]));
+
+        return isset($scope['noticeId']) && Uuid::isValid($scope['noticeId']) ? $scope['noticeId'] : true;
     }
 
     /** @param array<string, mixed> $more */
@@ -320,10 +371,10 @@ final readonly class MenuController
         return new JsonResponse(['menu' => $this->menuSerialiser->menu($event, $this->seesPrices($event))] + $more, $status);
     }
 
-    /** @param list<array<string, mixed>> $variants */
-    private function refuseCostUnseen(Event $event, array $variants): void
+    /** @param list<array<string, mixed>> $sent dishes or variants */
+    private function refuseCostUnseen(Event $event, array $sent): void
     {
-        if (Iter\any($variants, static fn (array $one): bool => Iter\contains_key($one, 'cost')) && !$this->seesPrices($event)) {
+        if (Iter\any($sent, static fn (array $one): bool => Iter\contains_key($one, 'cost') || Iter\contains_key($one, 'toLibrary')) && !$this->seesPrices($event)) {
             throw ApiException::permissionRequired(Permission::BudgetRead);
         }
     }

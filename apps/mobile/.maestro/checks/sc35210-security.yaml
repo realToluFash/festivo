@@ -8,12 +8,10 @@ appId: host.exp.Exponent
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: sc35210-security
-- tapOn:
-    id: 'security.password'
-- extendedWaitUntil:
-    visible:
-      id: 'security.change.screen'
-    timeout: 10000
+- runFlow:
+    file: ../open-password-row.yaml
+    env:
+      OPENS: 'security.change.screen'
 - scrollUntilVisible:
     element:
       id: 'security.change.forgot'

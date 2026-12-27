@@ -24,8 +24,10 @@ final class SchedulePressRepository extends ServiceEntityRepository
         return $this->findBy(['event' => $event, 'setAside' => false], ['pressedAt' => 'ASC', 'idempotencyKey' => 'ASC']);
     }
 
-    public function findOneByKey(User $by, string $key): ?SchedulePress
+    /** The person's own press, or on an event whose staffing was erased the one press of its own under that key, which no longer says whose it was (sc-206777). */
+    public function findOneByKey(Event $event, User $by, string $key): ?SchedulePress
     {
-        return $this->findOneBy(['pressedBy' => $by, 'idempotencyKey' => $key]);
+        return $this->findOneBy(['pressedBy' => $by, 'idempotencyKey' => $key])
+            ?? ($event->isStaffingErased() ? $this->findOneBy(['event' => $event, 'pressedBy' => null, 'idempotencyKey' => $key]) : null);
     }
 }

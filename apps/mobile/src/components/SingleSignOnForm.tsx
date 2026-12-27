@@ -19,6 +19,7 @@ import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { Pressable, StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { pickedName } from '../kit/pickedName.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
@@ -53,6 +54,7 @@ export function SingleSignOnForm({
   const { t } = useTranslation();
   const [draft, setDraft] = useState<SsoDraft>(emptySsoDraft);
   const [pressed, setPressed] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [faults, setFaults] = useState<SsoFaults>({});
   const [refused, setRefused] = useState<{ field: SsoFieldKey; words: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -88,6 +90,7 @@ export function SingleSignOnForm({
     setRefused(null);
     setFailed(false);
     if (failing != null) {
+      reportRefusal();
       focusChecked(inputs[failing]);
       return;
     }
@@ -104,6 +107,7 @@ export function SingleSignOnForm({
         return;
       }
       setRefused(refusal);
+      reportRefusal();
       focusRefused(inputs[refusal.field]);
     }
   }
@@ -120,6 +124,7 @@ export function SingleSignOnForm({
       <Field
         label={label}
         error={error}
+        errorAttempt={errorAttempt}
         help={options.help}
         labelAction={
           secret
@@ -186,6 +191,7 @@ export function SingleSignOnForm({
             <Metadata
               draft={draft}
               error={errorOf('metadata')}
+              errorAttempt={errorAttempt}
               busy={saving}
               onWay={(way) => {
                 setDraft((now) => ({ ...now, way }));
@@ -239,6 +245,7 @@ export function SingleSignOnForm({
 function Metadata({
   draft,
   error,
+  errorAttempt,
   busy,
   onWay,
   onFile,
@@ -246,6 +253,7 @@ function Metadata({
 }: {
   draft: SsoDraft;
   error: string | null;
+  errorAttempt?: unknown;
   busy: boolean;
   onWay: (way: SsoMetadataWay) => void;
   onFile: (file: { name: string; xml: string }) => void;
@@ -286,7 +294,7 @@ function Metadata({
       {draft.way === 'url' ? (
         url
       ) : (
-        <Field label={ways.file} error={error}>
+        <Field label={ways.file} error={error} errorAttempt={errorAttempt}>
           <View style={styles.file}>
             {draft.metadataFile != null && <Code text={draft.metadataFile.name} size={15} />}
             <TextAction

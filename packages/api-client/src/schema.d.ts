@@ -29,12 +29,12 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     VendorDirectory: {
-      vendors?: (string | null)[];
+      vendors?: unknown[];
       page?: number;
       total?: number;
       inUse?: number;
       archived?: number;
-      categories?: (string | null)[];
+      categories?: unknown[];
     };
     /** @enum {string} */
     TableShape: 'round' | 'rectangular' | 'head' | 'cocktail';

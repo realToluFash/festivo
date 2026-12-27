@@ -25,7 +25,6 @@ export const W = {
   snap: 'Snap to grid',
   on: 'On',
   off: 'Off',
-  sections: 'Sections',
   addSection: 'Add a section',
   addSectionVerb: 'Add section',
   noSection: 'No section',
@@ -96,6 +95,7 @@ export const W = {
   canView: 'Can view',
   showNotYet: 'Also show Not sure yet and No reply',
   withoutSeat: 'Without a seat',
+  accessNeeds: 'Access needs',
   searchByName: 'Search by name',
   nobodyHere: 'Nobody here yet. Pick a guest in Seat, then this table.',
   everyoneSeated: 'Everyone who is coming has a seat.',
@@ -125,7 +125,7 @@ export const W = {
   paperSize: 'Paper size',
   tableListsLine: 'Guests in chair order',
   tableCardsLine: 'Folded once',
-  floorPlanLine: 'The room on one page',
+  floorPlanLine: 'The room on one page, or in several parts',
   whoSitsWhereLine: 'For the door',
   a4: 'A4',
   letter: 'US Letter',
@@ -168,7 +168,18 @@ export const say = {
   },
   justChanged: (name: string) => `${name} just changed this. Your change was not saved.`,
   sectionLine: (colour: string, tables: number, seats: number) =>
-    `${colour} · ${plural(tables, 'table', 'tables')} · ${plural(seats, 'seat', 'seats')}`,
+    [
+      colour,
+      plural(tables, 'table', 'tables'),
+      ...(seats > 0 ? [plural(seats, 'seat', 'seats')] : []),
+    ].join(' · '),
+  noSectionLine: (tables: number, rows: number, singles: number, seats: number) =>
+    [
+      ...(tables > 0 ? [plural(tables, 'table', 'tables')] : []),
+      ...(rows > 0 ? [plural(rows, 'row', 'rows')] : []),
+      ...(singles > 0 ? [plural(singles, 'single seat', 'single seats')] : []),
+      ...(seats > 0 ? [plural(seats, 'seat', 'seats')] : []),
+    ].join(' · '),
   sectionTaken: (name: string) => `This plan already has a section called ${name}.`,
   deleteAsk: (name: string) => `Delete ${name}?`,
   sectionDeleteBody: (tables: number, rows: number, singles: number) => {
@@ -192,6 +203,7 @@ export const say = {
     `Row ${label} added in the nearest free space, with ${n} seats.`,
   titleLine: (shape: string, section: string, of: string) => `${shape} · ${section} · ${of}`,
   of: (filled: number, usable: number) => `${filled} of ${usable}`,
+  listLine: (of: string, section: string) => `${of} · ${section}`,
   shapeReset: (shape: string, size: string, seats: number) =>
     `Size reset to the ${shape} default, ${size}. Seats kept at ${seats}.`,
   squeeze: (seats: number, size: string) => `${seats} seats will be tight at a ${size} table.`,
@@ -225,6 +237,7 @@ export const say = {
     `${name} just moved ${table}. Your change was not saved.`,
   where: (across: string, down: string) => `${across} across · ${down} down`,
   widthTip: (size: string) => `Width ${size}`,
+  diameterTip: (size: string) => `Diameter ${size}`,
   moreOnPlan: (n: number) => `${n} more on this plan`,
   onPlan: (first: string, others: number) =>
     others === 0 ? `${first} is on this plan` : `${first} and ${plural(others, 'other', 'others')}`,

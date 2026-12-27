@@ -1,9 +1,10 @@
 import { type Ref, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router';
 
-import { Arriving, arriveAt, enter, pageStart, unasked } from '../pageArrival.ts';
+import { Arriving, arriveAt, enter, focusHandled, pageStart, unasked } from '../pageArrival.ts';
 import { retitle } from '../pageTitle.ts';
 import { SkipLinkSlot } from '../skipLinkSlot.ts';
+import { useBeingDeleted } from '../useBeingDeleted.ts';
 import { ReleaseBand } from './ReleaseBand.tsx';
 
 /** Focus goes where an opened page begins (WCAG 2.2 SC 2.4.3), and the tab names the page (SC 2.4.2). */
@@ -15,6 +16,7 @@ export function PageArrival() {
   const stopArriving = useRef<(() => void) | null>(null);
   const [arriving, setArriving] = useState(false);
   const [skipLinkSlot, setSkipLinkSlot] = useState<HTMLDivElement | null>(null);
+  useBeingDeleted();
 
   useEffect(() => {
     const ask = () => {
@@ -51,6 +53,9 @@ export function PageArrival() {
 
     window.scrollTo(0, 0);
     enter(document.getElementById('content'), navigationType === 'POP');
+    if (navigationType !== 'POP' && focusHandled(location.state)) return;
+
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ArrivalNotice reads this when the focus target mounts.
     setArriving(true);
     stopArriving.current = arriveAt(pageStart, () => {
       stopArriving.current = null;

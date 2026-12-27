@@ -1,7 +1,8 @@
 import { DemoBell } from './DemoBell.tsx';
 import { DemoOffline } from './DemoOffline.tsx';
 import { type Provider as ApiProvider } from '@soirely/api-client';
-import { formattingLocale } from '@soirely/domain';
+import { formatTimeOfDay, formattingLocale } from '@soirely/domain';
+import i18next from 'i18next';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -9,6 +10,7 @@ import { useNavigate } from 'react-router';
 import { Glyph } from '../components/Glyph.tsx';
 import { Lead } from '../components/AccountParts.tsx';
 import { Bones } from '../components/GeneralParts.tsx';
+import { FieldError } from '../components/FieldError.tsx';
 import { KeptAction, Openable, SaidLine, ShieldCard } from '../components/SecurityParts.tsx';
 import {
   ASK_WORDS as A,
@@ -17,6 +19,7 @@ import {
   FACTOR_LOADING_MS,
   type Device,
   type DialogStart,
+  type EverywhereRefusal,
   NEW_CODES,
   OFF,
   PROOF_MINUTES,
@@ -33,6 +36,7 @@ import {
   dayOf,
   deviceLine,
   devicesOf,
+  everywhereRetryAt,
   keptByRule,
   linkedProviders,
   onlyWayIn,
@@ -57,6 +61,8 @@ import {
   SetupDialog,
 } from '../components/SecurityDialogs.tsx';
 import { afterSending } from './account.ts';
+import { PreviewWords } from './PreviewWords.tsx';
+import { proveWords } from './previewWords.ts';
 import {
   sampleActivate,
   sampleBegin,
@@ -126,6 +132,9 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
   const later = useLater();
   const [loadMs, setLoadMs] = useState(FACTOR_LOADING_MS);
   const [deviceLoad, setDeviceLoad] = useState(start.devices);
+  const [everywhereRefused, setEverywhereRefused] = useState<EverywhereRefusal | null>(
+    start.everywhereRefused,
+  );
   const keyFails = useRef(start.keyFails);
   const keyTry = useRef<ReturnType<typeof sampleEnrol> | null>(null);
   const [devicesTry, setDevicesTry] = useState(0);
@@ -266,6 +275,11 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
     setLoadMs(SEND_MS);
     setPage((now) => ({ ...now, factor: 'loading' }));
   }
+
+  useEffect(() => {
+    if (start.everywhereRefused == null) return;
+    focusWhenFree(() => document.getElementById('security-everywhere-error'));
+  }, [start.everywhereRefused]);
 
   useEffect(() => {
     if (start.open == null) return;
@@ -449,11 +463,31 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
           {deviceLoad === 'loaded' && <p className="desk-foot">{W.devicesFoot}</p>}
         </section>
         {deviceLoad === 'loaded' && others > 0 && (
-          <RedAction
-            label={W.everywhere}
-            line={W.everywhereHint}
-            onClick={() => setAsk('everywhere')}
-          />
+          <>
+            <RedAction
+              label={W.everywhere}
+              line={W.everywhereHint}
+              onClick={() => {
+                setEverywhereRefused(null);
+                setAsk('everywhere');
+              }}
+            />
+            {everywhereRefused != null && (
+              <FieldError
+                id="security-everywhere-error"
+                message={
+                  everywhereRefused === 'limited'
+                    ? t('devices.everywhereLimitedBody', {
+                        time: formatTimeOfDay(everywhereRetryAt(), locale),
+                      })
+                    : everywhereRefused === 'limitedSoon'
+                      ? t('devices.everywhereLimitedSoon')
+                      : t('devices.everywhereFailedBody')
+                }
+                focusable
+              />
+            )}
+          </>
         )}
       </div>
       {ask === 'unlink' && openProvider != null && (
@@ -549,6 +583,9 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
               you.email,
             ).lead
           }
+          {...(start.preview && {
+            wrong: i18next.getFixedT('en')('waysCard.passwordWrongPreview'),
+          })}
           onClose={() => setDialog(null)}
           onPassed={() =>
             dialog.purpose != null && setDialog(factorStep(dialog.purpose, dialog.provider))
@@ -607,7 +644,18 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
           />
         </AddAppWords>
       )}
-      {dialog?.kind === 'change' && (
+      {dialog?.kind === 'change' && start.preview && (
+        <PreviewWords>
+          <ChangePasswordDialog
+            start={dialog}
+            email={you.email}
+            change={(current, next) => sampleChange(current, next, others)}
+            onClose={() => setDialog(null)}
+            onChanged={() => done(R.changed(others), { devices: here(page) })}
+          />
+        </PreviewWords>
+      )}
+      {dialog?.kind === 'change' && !start.preview && (
         <ChangePasswordDialog
           start={dialog}
           email={you.email}
@@ -670,7 +718,19 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
       {dialog?.kind === 'prove' &&
         (dialog.purpose === 'link' ||
           dialog.purpose === 'unlink' ||
-          dialog.purpose === 'everywhere') && (
+          dialog.purpose === 'everywhere') &&
+        (start.preview ? (
+          <PreviewWords>
+            <PreviewProve
+              dialog={dialog}
+              purpose={dialog.purpose}
+              page={page}
+              email={you.email}
+              onClose={() => setDialog(null)}
+              onProved={(purpose, provider) => provedFor(purpose, provider)}
+            />
+          </PreviewWords>
+        ) : (
           <ProveSample
             dialog={dialog}
             purpose={dialog.purpose}
@@ -679,7 +739,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
             onClose={() => setDialog(null)}
             onProved={(purpose, provider) => provedFor(purpose, provider)}
           />
-        )}
+        ))}
       {dialog?.kind === 'setup' && (
         <SetupDialog
           start={dialog}
@@ -712,23 +772,37 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
 
 const ID: Record<Provider, ApiProvider> = { Google: 'google', Apple: 'apple' };
 
-/** Confirm it's you for a link, an unlink or signing out everywhere else; with no password, the provider comes back at once. */
-function ProveSample({
-  dialog,
-  purpose,
-  page,
-  email,
-  onClose,
-  onProved,
-}: {
+interface ProveSampleProps {
   dialog: DialogStart;
   purpose: 'link' | 'unlink' | 'everywhere';
   page: SecurityPage;
   email: string;
   onClose: () => void;
   onProved: (purpose: Purpose, provider: Provider | null) => void;
-}) {
-  const asks = proveAsks(purpose, dialog.provider, page, email);
+}
+
+function PreviewProve(props: ProveSampleProps) {
+  const { t } = useTranslation();
+
+  return (
+    <ProveSample
+      {...props}
+      words={proveWords(t, props.purpose, props.dialog.provider, props.email)}
+    />
+  );
+}
+
+/** Confirm it's you for a link, an unlink or signing out everywhere else; with no password, the provider comes back at once. */
+function ProveSample({
+  dialog,
+  purpose,
+  page,
+  email,
+  words,
+  onClose,
+  onProved,
+}: ProveSampleProps & { words?: ReturnType<typeof proveWords> }) {
+  const asks = { ...proveAsks(purpose, dialog.provider, page, email), ...words };
   const by = asks.provider == null ? null : ID[asks.provider];
 
   return (
@@ -830,10 +904,12 @@ function stepLead(purpose: Purpose | null, provider: Provider | null, email: str
 /** Confirm it's you's first step for a member with passkeys: the password, then the passkey in its own step. */
 function PasswordFirst({
   lead,
+  wrong = 'That password is not right. Try again, or reset it from Your password.',
   onClose,
   onPassed,
 }: {
   lead: string;
+  wrong?: string;
   onClose: () => void;
   onPassed: () => void;
 }) {
@@ -852,7 +928,7 @@ function PasswordFirst({
     window.setTimeout(() => {
       setBusy(false);
       if (typed === SAMPLE.password) return onPassed();
-      setError('That password is not right. Try again, or reset it from Your password.');
+      setError(wrong);
       input.current?.focus();
     }, SEND_MS);
   }

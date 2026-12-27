@@ -36,6 +36,12 @@ final class ServiceTrayRepository extends ServiceEntityRepository
         return [] === $ids ? [] : $this->findBy(['id' => $ids], ['id' => 'ASC']);
     }
 
+    /** @return list<ServiceTray> every tray of the event, oldest first */
+    public function findOnEvent(Event $event): array
+    {
+        return $this->findBy(['event' => $event], ['id' => 'ASC']);
+    }
+
     /** @return list<ServiceTray> the event's trays with a plate still to serve, oldest first */
     public function findOpenOn(Event $event): array
     {

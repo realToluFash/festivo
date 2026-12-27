@@ -1,13 +1,13 @@
 import type { NotificationItem } from '@soirely/api-client';
 import {
-  feedAllRead,
+  feedReadingAll,
+  feedWithAllReadCounted,
   feedWithAllReadRefused,
   feedWithArrival,
   feedWithLiveRead,
   feedWithMissed,
   feedWithPage,
-  feedWithRead,
-  feedWithReadsUndone,
+  type LoadedFeed,
   readSettled,
   readerZoneOf,
   whenShown,
@@ -21,15 +21,22 @@ import { api } from '../api.ts';
 import { markPushAsked, pushAskDue, turnOnAppPush } from '../appPush.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { SECTION_HREF } from '../kit/appNav.ts';
-import { markAllRead } from '../kit/notificationFeed.ts';
+import { markAllRead, readOpened } from '../kit/notificationFeed.ts';
 import { appPlace, bellOpens, withNotice } from '../kit/notificationPlace.ts';
 import { type ScreenOffline, keepsWhatLoaded, useOffline } from '../offline.ts';
-import { arrivalsSeen, countedSince, setUnread, useArrivals } from '../notificationsUnread.ts';
+import {
+  arrivalsSeen,
+  holdUnreadForReadAll,
+  setUnread,
+  useArrivals,
+} from '../notificationsUnread.ts';
 import { tokens } from '../theme/tokens.ts';
 import { type BellRowData, BellBody, BellFrame, BellMute } from './BellParts.tsx';
+import { bellRowContext } from './bellRowContext.ts';
 import { useEventMute } from './MuteEventCard.tsx';
 import { Notice } from './Notice.tsx';
 import { OfflineBand } from './OfflineBand.tsx';
+import { OfflineBandBounds, useOfflineBandGuard } from './OfflineBandGuard.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Refreshing } from './Refreshing.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -41,7 +48,7 @@ import { rereadOrganisations, useSignedIn } from '../signedIn.ts';
 type Feed =
   | { status: 'loading' }
   | { status: 'failed' }
-  | { status: 'loaded'; items: NotificationItem[]; unread: number; next: string | null };
+  | (LoadedFeed<NotificationItem> & { status: 'loaded' });
 
 export type FeedWhere =
   | { kind: 'screen'; onBack: () => void }
@@ -82,6 +89,9 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
     reload: () => refetch.current(),
     focusTitle: () => moveScreenReaderFocus(heading.current),
   });
+  const bandGuard = useOfflineBandGuard(stale != null, {
+    enabled: where.kind !== 'framed' && opened,
+  });
 
   useLayoutEffect(() => {
     onOffline?.({ stale, refreshing });
@@ -102,9 +112,9 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
         status: 'loaded',
         items: loaded.items,
         unread: loaded.unreadCount,
+        unreadVersion: loaded.unreadVersion,
         next: loaded.next,
       });
-      setUnread(loaded.unreadCount);
     }, notLoaded);
   }, [watch, notLoaded]);
 
@@ -152,7 +162,7 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
       setFeed((current) =>
         current.status === 'loaded'
           ? {
-              ...feedWithMissed(current, { items: page.items, unread: page.unreadCount }),
+              ...feedWithMissed(current, page),
               status: 'loaded',
             }
           : current,
@@ -191,8 +201,13 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
   useReadOut(said?.words ?? null, { answer: said });
 
   useEffect(() => {
-    if (feed.status === 'loaded') setUnread(feed.unread);
+    if (feed.status === 'loaded') {
+      setUnread({ unreadCount: feed.unread, unreadVersion: feed.unreadVersion });
+      holdUnreadForReadAll(feed.readingAll != null);
+    }
   }, [feed]);
+
+  useEffect(() => () => holdUnreadForReadAll(false), []);
 
   async function answerPush(turnOn: boolean): Promise<void> {
     nextAction();
@@ -205,25 +220,10 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
   function openItem(item: NotificationItem): void {
     nextAction();
     if (!item.read) {
-      setFeed((current) =>
-        current.status === 'loaded'
-          ? { ...feedWithRead(current, item.id), status: 'loaded' }
-          : current,
-      );
-      const seen = arrivalsSeen();
-      void api.readNotification(item.id).then(
-        (answer) => {
-          if (!countedSince(seen, answer.unreadCount)) return;
-          setFeed((current) =>
-            current.status === 'loaded' ? { ...current, unread: answer.unreadCount } : current,
-          );
-        },
-        () =>
-          setFeed((current) =>
-            current.status === 'loaded'
-              ? { ...feedWithReadsUndone(current, [item.id]), status: 'loaded' }
-              : current,
-          ),
+      void readOpened<NotificationItem>(api, item.id, (next) =>
+        setFeed((current) =>
+          current.status === 'loaded' ? { ...next(current), status: 'loaded' } : current,
+        ),
       );
     }
 
@@ -246,7 +246,7 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
 
     const before = feed;
     nextAction();
-    setFeed({ ...feedAllRead(feed), status: 'loaded' });
+    setFeed({ ...feedReadingAll(feed), status: 'loaded' });
     const seen = arrivalsSeen();
     const outcome = await markAllRead(api);
     if (!('left' in outcome)) {
@@ -264,8 +264,11 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
 
     setSaid({ words: t(outcome.said) });
     const { left } = outcome;
-    if (!countedSince(seen, left)) return;
-    setFeed((current) => (current.status === 'loaded' ? { ...current, unread: left } : current));
+    setFeed((current) =>
+      current.status === 'loaded'
+        ? { ...feedWithAllReadCounted(current, left), status: 'loaded' }
+        : current,
+    );
   }
 
   function showMore(after: string): void {
@@ -293,10 +296,9 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
       category: item.category,
       title: item.title,
       lines: item.lines,
-      where:
-        item.eventName == null
-          ? when(item.createdAt)
-          : t('notifications.whereWhen', { event: item.eventName, when: when(item.createdAt) }),
+      where: bellRowContext(item, when, (event, time) =>
+        t('notifications.whereWhen', { event, when: time }),
+      ),
       unread: !item.read,
       muted: item.muted,
       more:
@@ -391,7 +393,12 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
         onPress: () => void readAll(),
         testID: 'notifications.markAllRead',
       }}
-      band={<OfflineBand stale={stale} inFront={opened} />}
+      band={
+        <OfflineBandBounds onBounds={bandGuard.onBounds}>
+          <OfflineBand stale={stale} inFront={opened} />
+        </OfflineBandBounds>
+      }
+      bandGuard={bandGuard.layer}
       testID={where.kind === 'screen' ? 'notifications.screen' : 'notifications.popover'}
     >
       {body}

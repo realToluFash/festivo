@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SAMPLE_GUESTS } from '../events/GuestCounts.ts';
 import { TO_FIGURES } from '../messages/MessagesSample.ts';
 import { sampleOnEvent } from '../people/PeopleSample.ts';
+import { type PayerKey } from './BudgetSample.ts';
 import { BUDGET_BOARDS } from './BudgetBoards.ts';
 import {
   AS_OF,
@@ -15,6 +16,7 @@ import {
   budgetStateOf,
   canMark,
   cardThing,
+  categoriesIn,
   categoryState,
   ceilingRowOf,
   ceilingState,
@@ -28,6 +30,7 @@ import {
   dueItemOf,
   dueNowSettled,
   eventsOf,
+  figureLine,
   ledgerFor,
   linkWords,
   money,
@@ -39,6 +42,10 @@ import {
   payerPaid,
   payersOf,
   perHeadOf,
+  headsOf,
+  upperLiveOf,
+  upperWords,
+  ALL_REPLIED,
   planOf,
   reduce,
   referenceTooLong,
@@ -53,6 +60,10 @@ import {
   whole,
   wholeState,
   LIVE_CHANGE,
+  coveredLines,
+  planFor,
+  onlyErased,
+  staffPayErased,
 } from './BudgetModel.ts';
 import {
   CEILINGS,
@@ -128,6 +139,69 @@ describe('the costs add up exactly to the total', () => {
     expect(money(head.ifAll)).toBe('£173.38');
     expect(whole(head.settled)).toBe('£206');
     expect(whole(head.ifAll)).toBe('£173');
+  });
+});
+
+describe('one figure, with no Per head cost (sc-149071)', () => {
+  it('prints settled and if everybody comes as the same amount', () => {
+    const totals = totalsOf(startOf('one_figure', REMOVED_PAYER).lines);
+
+    expect(whole(totals.settled)).toBe(whole(totals.ifAll));
+    expect(say.range(whole(totals.settled), whole(totals.ifAll))).toBe(whole(totals.settled));
+    expect(whole(totalsOf().settled)).not.toBe(whole(totalsOf().ifAll));
+  });
+
+  it('says replies do not change one figure, and which is which of two', () => {
+    const one = totalsOf(startOf('one_figure', REMOVED_PAYER).lines);
+    const two = totalsOf();
+
+    expect(figureLine(whole(one.settled), whole(one.ifAll))).toBe(W.fixedShare);
+    expect(figureLine(whole(two.settled), whole(two.ifAll))).toBe(W.rangeLine);
+  });
+});
+
+describe('a live change that moves only the upper figure (sc-160227)', () => {
+  const up = upperLiveOf('live_upper', 'en-US');
+  const down = upperLiveOf('live_upper_down', 'en-US');
+
+  it('opens on one figure, and a guest invited with no reply makes it a range', () => {
+    const before = totalsOf(startOf('live_upper', REMOVED_PAYER).lines);
+    const after = totalsOf(up?.lines);
+
+    expect(figureLine(whole(before.settled), whole(before.ifAll))).toBe(W.fixedShare);
+    expect(after.settled).toBe(before.settled);
+    expect(figureLine(whole(after.settled), whole(after.ifAll))).toBe(W.rangeLine);
+  });
+
+  it('names the upper figure and the printed difference, up and down', () => {
+    expect(up?.words).toBe(
+      'The guest counts changed, so the settled total is the same and the upper figure went up by £90.',
+    );
+    expect(down?.words).toBe(
+      'The guest counts changed, so the settled total is the same and the upper figure went down by £90.',
+    );
+    expect(totalsOf(down?.lines).ifAll).toBe(totalsOf(ALL_REPLIED).ifAll);
+  });
+
+  it('says the total is the same when the printed upper figure did not move, never by £0', () => {
+    expect(upperWords('Dinner was added', 230000, 230040, 'en-US')).toBe(
+      'Dinner was added, so the total is the same.',
+    );
+  });
+
+  it('puts the words on the live line and washes per head, not the cost rows', () => {
+    if (up == null) throw new Error('live_upper arrives with a change');
+    const changed = reduce(startOf('live_upper', REMOVED_PAYER), {
+      type: 'headsChange',
+      ...up,
+    });
+
+    expect(changed).toMatchObject({ wash: 'heads', liveLine: true, liveSays: up.words });
+    expect([washes(changed, 'perHead'), washes(changed, 'totals')]).toEqual([true, false]);
+    expect(perHeadOf(totalsOf(changed.lines), headsOf(changed.lines)).settled).toBe(
+      perHeadOf(totalsOf(ALL_REPLIED), headsOf(ALL_REPLIED)).settled,
+    );
+    expect(upperLiveOf('live_update', 'en-US')).toBeNull();
   });
 });
 
@@ -651,6 +725,24 @@ describe('the gaps of 8 Nov: refusals, ceilings and the reminder on the Budget t
     expect(cardThing(ledgerFor('nothing_due'), totals, m.ceilings)).toEqual({ kind: 'nothing' });
   });
 
+  it('shows each category state once beside headings with none (sc-210908)', () => {
+    const m = startOf('ceiling_every_state', REMOVED_PAYER);
+
+    expect(
+      categoriesIn(m.lines).map((category) => [
+        category,
+        categoryState(category, m.lines, m.ceilings),
+      ]),
+    ).toEqual([
+      ['Catering', 'overIf'],
+      ['Venue', null],
+      ['Flowers', 'within'],
+      ['Photography', 'close'],
+      ['Music', 'over'],
+      ['Transport', null],
+    ]);
+  });
+
   it('takes a ceiling set elsewhere as it arrives, washing what it moved with no sentence', () => {
     const totals = totalsOf();
     const set = startOf('ceiling_live_set', REMOVED_PAYER);
@@ -822,6 +914,8 @@ const SPEC_STATES = [
   'scrolled',
   'loading',
   'live_update',
+  'live_upper',
+  'live_upper_down',
   'not_live',
   'reconnecting',
   'never_loaded',
@@ -859,6 +953,7 @@ const SPEC_STATES = [
   'refused_currency',
   'refused_plan',
   'ceiling_categories_only',
+  'ceiling_every_state',
   'ceiling_live_set',
   'ceiling_live_changed',
   'ceiling_live_cleared',
@@ -884,7 +979,50 @@ const SPEC_STATES = [
   // sc-93 #136134, 7 Dec: figures on screen, and Soirely answers a refresh with an error.
   'not_updated',
   'due_not_updated',
+  // sc-149071, 11 Dec: the two figures are one amount, so the card prints one.
+  'one_figure',
+  // sc-168874, 14 Dec: a payer after a server error, Send held for current figures.
+  'payer_not_updated',
+  // sc-206777, 24 Dec: the event's staffing erased, its Staff line counting nothing.
+  'staff_erased',
+  'staff_erased_range',
+  'staff_erased_only',
+  'payers_staff_erased',
+  'payers_staff_erased_only',
+  'payer_erased_fixed',
+  'payer_erased_only',
+  'payer_erased_zero',
+  'payer_erased_none',
 ] as const;
+
+describe('Who is paying once staff pay is erased (sc-206777)', () => {
+  const m = startOf('payers_staff_erased', '');
+  const share = (key: PayerKey) => shareOf(payerOf(key, m.payerList), m.lines, m.payerList);
+
+  it('leaves a fixed staff amount out of the share and keeps the other costs', () => {
+    expect(share('obi')).toEqual(shareOf(payerOf('obi')));
+    expect(share('bakare')).toEqual(shareOf(payerOf('bakare')));
+  });
+
+  it('counts nothing for the payer who covered only staff', () => {
+    expect(share('ifeoma')).toEqual({ settled: 0, ifAll: 0 });
+    expect(onlyErased(coveredLines(payerOf('ifeoma', m.payerList), m.lines))).toBe(true);
+  });
+
+  it('tells a true £0 apart: the candles are priced, and still counted', () => {
+    const bisi = coveredLines(payerOf('bisi', m.payerList), m.lines);
+
+    expect(share('bisi')).toEqual({ settled: 0, ifAll: 0 });
+    expect(onlyErased(bisi)).toBe(false);
+    expect(staffPayErased(bisi)).toBe(true);
+  });
+
+  it('adds up without staff pay', () => {
+    const { has, noPayer } = payersOf(m.lines, m.payerList);
+
+    expect(has.settled + noPayer).toBe(totalsOf(m.lines).settled);
+  });
+});
 
 describe('every state the spec names has a link on the demo home', () => {
   it('lists the app’s states, and only those', () => {
@@ -920,5 +1058,10 @@ describe('every state the spec names has a link on the demo home', () => {
     for (const word of words) {
       expect(word).not.toMatch(/\b(AM|PM)\b|—/u);
     }
+  });
+
+  it('has no quotes or payments where Staff was the only cost', () => {
+    expect(planFor(startOf('staff_erased_only', ''))).toMatchObject({ committed: 0, paid: 0 });
+    expect(planFor(startOf('staff_erased', '')).committed).toBe(1890000);
   });
 });

@@ -1,8 +1,8 @@
 import { type Account, type Membership, primaryEmailAddress } from '@soirely/api-client';
 import { roleName } from '@soirely/domain';
 import { Redirect, router } from 'expo-router';
-import { type Ref, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { type Ref, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { DESTINATION_HREF } from '../kit/appNav.ts';
@@ -18,14 +18,17 @@ import { AnswerHeading } from './AnswerHeading.tsx';
 import { AppFrame, FrameBodySwitched, useOpenSwitcher } from './AppFrame.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
+import type { SightScroll } from './intoView.ts';
 import { LinkedNotice } from './LinkedNotice.tsx';
 import { NoOrganisation } from './NoOrganisation.tsx';
 import { homeShown } from './landedScreen.ts';
 import { Screen, useFocusOnAnswer } from './Screen.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
+import { screenReaderNow } from './screenReaderNow.ts';
 import { NOTICE_PLACES, type NoticePlace, SignInRulesNotices } from './SignInRulesNotices.tsx';
 import { cardFrame } from './cardFrame.ts';
 import { Text, type TextHandle } from './Text.tsx';
+import { focusBeforeNoticeCloses } from './todayNoticeFocus.ts';
 import { TodayLanding } from './TodayLanding.tsx';
 
 /** The signed-in home, `AppSettings-*` state `home`: where the app opens once somebody is in. */
@@ -72,8 +75,35 @@ function TodayBody({
   organisation: Membership;
   onOffline: (offline: ScreenOffline) => void;
 }) {
-  const { place, onClosed } = useNextAfterClosed();
+  const { place, giveHeading, onClosed, targetAfter } = useNextAfterClosed<ScreenReaderTarget>();
   const { kind } = useLayout();
+  const noticeScroll = useRef<SightScroll | null>(null);
+  const stopClosing = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => stopClosing.current?.(), []);
+
+  const closeSignInNotice = (at: NoticePlace, dismiss: () => void) => {
+    if (stopClosing.current != null) return;
+    const closed = (focused: boolean) => {
+      stopClosing.current = null;
+      dismiss();
+      if (!focused) onClosed(at);
+    };
+    const scroll = noticeScroll.current;
+    const target = targetAfter(at);
+    if (
+      Platform.OS !== 'android' ||
+      kind !== 'phone' ||
+      screenReaderNow() === false ||
+      scroll == null ||
+      target == null
+    ) {
+      closed(false);
+      return;
+    }
+
+    stopClosing.current = focusBeforeNoticeCloses(scroll, target, closed);
+  };
   const below = (
     <>
       <LinkedNotice wordsRef={place('linked')} onDismissed={() => onClosed('linked')} />
@@ -81,7 +111,7 @@ function TodayBody({
         key={organisation.id}
         organisation={organisation}
         place={place}
-        onClosed={onClosed}
+        closeNotice={closeSignInNotice}
       />
     </>
   );
@@ -91,6 +121,8 @@ function TodayBody({
       account={account}
       organisation={organisation}
       onOffline={onOffline}
+      firstHeading={giveHeading}
+      noticeScroll={noticeScroll}
       notices={
         <>
           <FrameBodySwitched />
@@ -129,7 +161,10 @@ function HomeBody() {
           key={organisation.id}
           organisation={organisation}
           place={place}
-          onClosed={onClosed}
+          closeNotice={(at, dismiss) => {
+            dismiss();
+            onClosed(at);
+          }}
         />
       )}
       {account != null && organisation != null && (
@@ -169,25 +204,36 @@ function HomeBody() {
 }
 
 /** A notice closed with its own button hands focus to the next notice under it, or to the heading when none is left (sc-11173). */
-function useNextAfterClosed() {
+function useNextAfterClosed<Heading extends ScreenReaderTarget = TextHandle>() {
   const [places] = useState(() => stepOpeners<ViewInstance>());
-  const heading = useRef<TextHandle>(null);
+  const heading = useRef<Heading>(null);
   const [last, setLast] = useState<{ at: NoticePlace } | null>(null);
+  const targetAfter = useCallback(
+    (closed: NoticePlace) => {
+      const after = NOTICE_PLACES.slice(NOTICE_PLACES.indexOf(closed) + 1);
+      const notice = after.map((at) => places.target(at, null)).find((view) => view != null);
+
+      return notice ?? heading.current;
+    },
+    [places],
+  );
   const next = useMemo<RefObject<ScreenReaderTarget | null>>(
     () => ({
       get current() {
-        const after = last == null ? [] : NOTICE_PLACES.slice(NOTICE_PLACES.indexOf(last.at) + 1);
-        const notice = after.map((at) => places.target(at, null)).find((view) => view != null);
-
-        return notice ?? heading.current;
+        return last == null ? heading.current : targetAfter(last.at);
       },
     }),
-    [last, places],
+    [last, targetAfter],
   );
   useFocusOnAnswer(last ?? undefined, next);
+  const giveHeading = useCallback((view: Heading | null) => {
+    heading.current = view;
+  }, []);
 
   return {
     heading,
+    giveHeading,
+    targetAfter,
     place: (at: NoticePlace): Ref<ViewInstance> => places.ref(at),
     onClosed: (at: NoticePlace) => setLast({ at }),
   };

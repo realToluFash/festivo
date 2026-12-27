@@ -1,3 +1,4 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { ApiError, type ApiClient, type CompanyDomains } from '@soirely/api-client';
 import { companyDomainProblem, domainOf, normaliseDomain } from '@soirely/domain';
 import { setStringAsync } from 'expo-clipboard';
@@ -10,7 +11,7 @@ import { ConfettiSwitch } from './ConfettiSwitch.tsx';
 import { FailureLine } from './FailureLine.tsx';
 import { Field, focusChecked, focusRefused, keysStayDown, TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
-import { readOut } from './ReadOut.tsx';
+import { onceSendingSaid, readOut } from './ReadOut.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import {
   Ask,
@@ -139,7 +140,9 @@ export function DomainsSection({
     setNotRemoved(null);
 
     try {
-      setList(await calls.removeCompanyDomain(organisation.id, domain));
+      const next = await calls.removeCompanyDomain(organisation.id, domain);
+      await onceSendingSaid(t('companyDomains.confirmRemove'));
+      setList(next);
       if (added === domain) setAdded(null);
       setRemoving(null);
       onToast(t('companyDomains.removed', { domain }));
@@ -303,7 +306,7 @@ function AddDomainScreen({
   const typed = useRef('');
   const input = useRef<TextInputInstance>(null);
   const [filled, setFilled] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const example = domainOf(list.ownAddress) ?? 'example.com';
@@ -366,6 +369,7 @@ function AddDomainScreen({
       <Field
         label={t('companyDomains.field')}
         error={error}
+        errorAttempt={errorAttempt}
         help={
           list.ownAddress == null
             ? t('companyDomains.helpNoAddress', { count: list.most })
@@ -471,7 +475,9 @@ export function RequestsSection({
     setNotReplaced(null);
 
     try {
-      setLink(await calls.replaceRequestLink(organisation.id));
+      const next = await calls.replaceRequestLink(organisation.id);
+      await onceSendingSaid(t('requestLink.replaceConfirm'));
+      setLink(next);
       setReplacing(false);
       setReplaced(true);
       readOut(t('requestLink.flash.replaced'));

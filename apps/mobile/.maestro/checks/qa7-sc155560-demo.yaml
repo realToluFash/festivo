@@ -1,0 +1,19 @@
+# sc-155560 AC 5: the app's design demo, New event, Eko typed in Address on the iPhone SE, then one slow swipe up from Address. Run `keys on --se` first.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events?state=new
+- extendedWaitUntil: { visible: { id: 'events.new.create' }, timeout: 30000 }
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    { element: { id: 'events.new.venue.address' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'events.new.venue.address' }
+- eraseText: 80
+- inputText: 'Eko'
+- extendedWaitUntil: { visible: { id: 'events.new.venue.credit.logo' }, timeout: 15000 }
+- evalScript: ${(function(){var t=Date.now()+2500;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'events.new.venue.address' }
+- takeScreenshot: rest
+- swipe: { from: { id: 'events.new.venue.address' }, direction: UP, duration: 2500 }
+- evalScript: ${(function(){var t=Date.now()+800;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'events.new.venue.credit.logo' }
+- takeScreenshot: after-swipe

@@ -1,8 +1,9 @@
+import type { SeatingGuest } from '@soirely/api-client';
 import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import '../../../i18n/index.ts';
-import { readyWords } from './autoSeat.ts';
+import { proposedChairWord, readyWords } from './autoSeat.ts';
 
 const t = i18next.getFixedT('en');
 
@@ -18,5 +19,15 @@ describe('readyWords', () => {
     [{ guests: 1, tables: 1, leftOver: 0 }, 'Proposal ready: 1 guest at 1 table.'],
   ])('reads %o as "%s"', (proposed, said) => {
     expect(readyWords(t, proposed)).toBe(said);
+  });
+});
+
+describe('proposedChairWord', () => {
+  it('names a proposed guest, and reads a companion with no name of their own as held (sc-3993)', () => {
+    const guest = (fullName: string | null) => ({ fullName }) as SeatingGuest;
+
+    expect(proposedChairWord(t, guest('Amaka Bello'))).toBe('Proposed: Amaka Bello');
+    expect(proposedChairWord(t, guest(null))).toBe('Proposed: held for a companion');
+    expect(proposedChairWord(t, guest(' '))).toBe('Proposed: held for a companion');
   });
 });

@@ -108,6 +108,14 @@ final readonly class BudgetSources
     /** @return list<SourceLine> the costs as they would come across, never their quantities; without `vendors` every cost at its planned rate */
     public function lines(BudgetSource $source, Event $into, bool $margin): array
     {
+        $lines = $this->sourced($source, $into, $margin);
+
+        return $into->isStaffingErased() ? Vec\filter($lines, static fn (SourceLine $line): bool => CostBasis::PerStaffHour !== $line->basis) : $lines;
+    }
+
+    /** @return list<SourceLine> */
+    private function sourced(BudgetSource $source, Event $into, bool $margin): array
+    {
         $same = $source->currency === $into->getCurrency();
         $markups = $margin && $same ? $this->markups($source) : null;
 
@@ -157,7 +165,7 @@ final readonly class BudgetSources
             ? [null, null, null, null]
             : [$line->getMarkupTenths(), $line->getClientPriceMinor(), ...BudgetMargin::sourceOf($line->getClientPriceMinor(), $line->getMarkupTenths(), $line->getCategory(), $markups)];
 
-        if (CostBasis::PerStaffHour === $line->getBasis()) {
+        if (!$line->getBasis()->isPriced()) {
             return new SourceLine($line->getLabel(), $line->getCategory(), $line->getBasis(), null, null, false, $same ? $fallback : null, $own, $price, $source, $tenths);
         }
 

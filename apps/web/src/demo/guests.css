@@ -13,18 +13,20 @@
   --gsAmberRing: color-mix(in srgb, var(--colorAttention) 45%, var(--colorAttentionTint));
 }
 
+/* As the product's top (sc-3773): the title keeps its words whole and the buttons wrap under it at a phone's width (sc-160238). */
 .gs-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spaceLg);
+  gap: var(--spaceMd) var(--spaceLg);
   min-height: var(--sizeHit);
 }
 
 .gs-title {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 auto;
   font: 700 28px/1.12 var(--fontFamily);
   letter-spacing: -0.02em;
+  overflow-wrap: break-word;
 }
 
 .gs-title:focus {
@@ -1378,4 +1380,32 @@
   color: var(--colorInkSecondary);
   font: 600 12.5px/1.3 var(--fontFamily);
   white-space: nowrap;
+}
+
+/* sc-5223: Invited as a household, under Places for companions. */
+.gs-household {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+}
+
+.gs-household-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceSm) var(--spaceLg);
+}
+
+.gs-household-switch.is-wrong .general-track {
+  box-shadow: 0 0 0 2px var(--colorBroken);
+}
+
+.gs-tick .gs-named-by {
+  align-self: center;
+}
+
+.gs-companion .desk-box:has(> input[readonly]) {
+  background: var(--colorInset);
+  border-color: var(--colorInsetBorder);
 }

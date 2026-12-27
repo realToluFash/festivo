@@ -7,6 +7,8 @@ namespace App\Domain\Guest\Link;
 use App\Audit\Auditor;
 use App\Domain\Guest\GuestListPublisher;
 use App\Domain\Guest\Invitation\GuestInvitations;
+use App\Domain\Messaging\ChangeNotices\ChangeLine;
+use App\Domain\Messaging\ChangeNotices\PendingNotices;
 use App\Domain\Messaging\GuestMessages\InvitationWording;
 use App\Domain\Messaging\GuestReplies\GuestReplyRecorder;
 use App\Entity\Event;
@@ -16,17 +18,21 @@ use App\Enum\Actor;
 use App\Enum\GuestReply;
 use App\Http\Exception\ApiException;
 use App\Repository\GuestRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Encoding\Base64;
 use Psl\SecureRandom;
 use Psl\Str;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 
 /** One current link per guest (sc-1526): issued when they are added, copied only while the event may invite, replaced at any time. */
 final readonly class InvitationLinks
 {
     public const string REPLACED = 'guest.link_replaced';
+
+    public const string TRACKED_NOTICE = 'noticeTracked';
 
     public const string FLAGGED = 'guest.link_flagged';
 
@@ -40,6 +46,8 @@ final readonly class InvitationLinks
         private GuestInvitations $guestInvitations,
         private GuestListPublisher $guestListPublisher,
         private GuestReplyRecorder $guestReplyRecorder,
+        private PendingNotices $pendingNotices,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -72,10 +80,24 @@ final readonly class InvitationLinks
     /** Never limited by the phase: ending a link that has leaked is always possible. The audit holds who and when, never the token. */
     public function replace(Guest $guest, User $by): void
     {
-        $guest->replaceLink(self::token(), self::token());
-        $this->auditor->record(self::REPLACED, 'Guest', $guest->getId(), Actor::User, $by->getId(), $by->getName());
-        $this->entityManager->flush();
-        $this->guestListPublisher->publish($guest->getEvent());
+        $event = $guest->getEvent();
+        $this->entityManager->wrapInTransaction(function () use ($event, $guest, $by): void {
+            $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            $this->entityManager->refresh($guest);
+            $guest->replaceLink(self::token(), self::token());
+            $replacement = $this->auditor->record(
+                self::REPLACED,
+                'Guest',
+                $guest->getId(),
+                Actor::User,
+                $by->getId(),
+                $by->getName(),
+                changes: [self::TRACKED_NOTICE => [null, true]],
+                occurredAt: $this->clock->now(),
+            );
+            $this->pendingNotices->recordPendingNotice($guest, ChangeLine::LINK, $replacement->getId()->toRfc4122());
+        });
+        $this->guestListPublisher->publish($event);
     }
 
     /** The guest a token opens: null for an unknown or replaced token and for a deleted event's, so all three answer alike. */

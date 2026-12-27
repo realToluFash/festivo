@@ -45,7 +45,7 @@ describe('no organisation, with invitations waiting (sc-75471)', () => {
 
     const joining = invitationRowOf(sending(invited, ALAMEDA, true).outcomes[ALAMEDA]);
     if (joining.kind !== 'answers') throw new Error(joining.kind);
-    expect(i18n.t(joining.accept.label)).toBe('Joining…');
+    expect(i18n.t(joining.accept.busyLabel)).toBe('Joining…');
     expect(joining.accept).toMatchObject({ off: true, busy: true });
     expect(joining.decline).toMatchObject({ off: true, busy: false });
   });

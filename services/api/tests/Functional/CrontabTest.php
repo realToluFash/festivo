@@ -17,7 +17,7 @@ use Symfony\Component\Console\Command\Command;
 final class CrontabTest extends FunctionalTestCase
 {
     #[Test]
-    public function everyPruneRunsOnceADay(): void
+    public function everyPruneRunsAtLeastOnceADay(): void
     {
         $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
         $prunes = Vec\sort(Vec\filter(
@@ -29,12 +29,34 @@ final class CrontabTest extends FunctionalTestCase
             Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
             static fn (string $line): ?string => Regex\first_match(
                 $line,
-                '/^\d{1,2} \d{1,2} \* \* \* php \/app\/bin\/console (app:prune-[a-z-]+) --no-interaction$/',
+                '/^(?:\d{1,2} \d{1,2}|\*\/5 \*|\* \*) \* \* \* php \/app\/bin\/console (app:prune-[a-z-]+) --no-interaction$/',
             )[1] ?? null,
         )));
 
         self::assertNotEmpty($prunes);
         self::assertSame($prunes, $scheduled);
+    }
+
+    #[Test]
+    public function anExpiredPhoneSignInIsDeletedWithinFiveMinutesWithItsAdultConfirmation(): void
+    {
+        self::assertContains(
+            '*/5 * * * * php /app/bin/console app:prune-phone-sign-ins --no-interaction',
+            Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
+        );
+    }
+
+    #[Test]
+    public function organisationsByCountryAreCountedOnlyOnMondaysAt8(): void
+    {
+        $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
+        $lines = Vec\filter(
+            Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
+            static fn (string $line): bool => Str\contains($line, 'app:organisations-by-country:count'),
+        );
+
+        self::assertTrue($application->has('app:organisations-by-country:count'));
+        self::assertSame(['0 8 * * 1 php /app/bin/console app:organisations-by-country:count --no-interaction'], $lines);
     }
 
     #[Test]
@@ -93,6 +115,18 @@ final class CrontabTest extends FunctionalTestCase
         self::assertTrue($application->has('app:two-factor-recovery:expire'));
         self::assertContains(
             '*/5 * * * * php /app/bin/console app:two-factor-recovery:expire --no-interaction',
+            Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
+        );
+    }
+
+    #[Test]
+    public function anOverrideReachingItsDateIsRecordedEveryMinute(): void
+    {
+        $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
+
+        self::assertTrue($application->has('app:support-overrides:record-lapsed'));
+        self::assertContains(
+            '* * * * * php /app/bin/console app:support-overrides:record-lapsed --no-interaction',
             Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
         );
     }

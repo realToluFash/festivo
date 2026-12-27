@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { answered, checkFrom, left, tapped, triedAgain } from './leadsCheck.ts';
@@ -28,5 +30,14 @@ describe('Leave and Remove check what the person leads before their Ask (sc-1204
     expect(left('notLoaded')).toBe('notLoaded');
     expect(checkFrom(null)).toBe('idle');
     expect(checkFrom('checking')).toBe('checking');
+  });
+
+  it('keeps the demo Remove opener wrapped while it checks', () => {
+    const person = readFileSync(new URL('./MembersPerson.tsx', import.meta.url), 'utf8');
+    const remove = person
+      .match(/<TextAction\b[\s\S]*?\/>/gu)
+      ?.find((action) => action.includes('testID="members.remove"'));
+
+    expect(remove).toMatch(/^\s+wraps\s*$/mu);
   });
 });

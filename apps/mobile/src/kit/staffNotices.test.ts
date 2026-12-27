@@ -9,7 +9,7 @@ import { init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
-import { flipReminder, shortfallWay } from './staffNotices.ts';
+import { flipReminder, shortfallWay, staffSendState } from './staffNotices.ts';
 
 beforeAll(() =>
   init({
@@ -39,6 +39,44 @@ function person(more: Partial<StaffEntry> = {}): StaffEntry {
 
 const words = (one: StaffEntry, finished = false) =>
   noticeLines(one, finished, CLOCK, t).map((line) => line.words);
+
+describe('send controls on an open Staff screen', () => {
+  const live = {
+    manages: true,
+    eventFinished: false,
+    concluded: null,
+    refused: false,
+    openedFinished: false,
+  };
+
+  it('removes both send actions and shows one over notice when the reminder learns that the event ended', () => {
+    expect(staffSendState(live)).toEqual({ finished: false, acts: true, over: false });
+    const ended = { ...live, concluded: 'ended' } as const;
+    const closed = { finished: true, acts: false, over: true };
+    expect(staffSendState(ended)).toEqual(closed);
+    expect(staffSendState({ ...ended, eventFinished: true, refused: true })).toEqual(closed);
+  });
+
+  it('closes send controls on refusal before the updated reminder arrives', () => {
+    expect(staffSendState({ ...live, refused: true })).toEqual({
+      finished: true,
+      acts: false,
+      over: true,
+    });
+  });
+
+  it('opens an already finished event without announcing a transition', () => {
+    expect(staffSendState({ ...live, eventFinished: true, openedFinished: true })).toEqual({
+      finished: true,
+      acts: false,
+      over: false,
+    });
+  });
+
+  it('keeps send controls hidden with staff.read alone', () => {
+    expect(staffSendState({ ...live, manages: false }).acts).toBe(false);
+  });
+});
 
 describe('a change notice on the tablet (sc-97614)', () => {
   const waiting = person({

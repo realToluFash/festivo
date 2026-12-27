@@ -4,7 +4,7 @@ import { MESSAGE_MOST, messageCount } from '../steps/rules.ts';
 import { SAMPLE } from './samples.ts';
 
 export type JoinLanguage = 'en' | 'fr';
-export type JoinMessageStart = 'empty' | 'long' | 'lines' | 'over';
+export type JoinMessageStart = 'empty' | 'short' | 'long' | 'lines' | 'over';
 
 export interface JoinCopy {
   title: string;
@@ -43,7 +43,9 @@ export function joinLanguage(param: string | undefined): JoinLanguage {
 }
 
 export function joinStart(param: string | undefined): JoinMessageStart {
-  return param === 'long' || param === 'lines' || param === 'over' ? param : 'empty';
+  return param === 'short' || param === 'long' || param === 'lines' || param === 'over'
+    ? param
+    : 'empty';
 }
 
 /** Typing is never stopped at the most, as on the real screen: a paste cut off there loses words nobody chose to drop. */
@@ -54,6 +56,8 @@ export function messageTooLong(message: string): boolean {
 /** What a state starts with: QA's two checks, 500 letters in one run and 40 one-word lines, and one letter past the most. */
 export function startingMessage(start: JoinMessageStart): string {
   switch (start) {
+    case 'short':
+      return SAMPLE.joinMessage;
     case 'long':
       return SAMPLE.joinMessageLong;
     case 'lines':

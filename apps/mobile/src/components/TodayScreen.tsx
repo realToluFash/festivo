@@ -1,4 +1,14 @@
-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefCallback,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Animated,
   Dimensions,
@@ -15,12 +25,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WORDS_GO, restingPlaces, wordsGoFrom } from '../layout/todayFold.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
-import type { Moment } from '../kit/today.ts';
+import type { Moment, ShownEvent } from '../kit/today.ts';
+import { SKELETON_AFTER_MS } from '../kit/skeleton.ts';
 import {
   Band,
   bandBody,
   coverBody,
   PhoneTabBar,
+  phoneTabBarClearance,
   SHEET_RISE,
   type Tab,
   TodayCover,
@@ -28,46 +40,101 @@ import {
   tabBarFoot,
 } from './TodayCover.tsx';
 import { sidePadding } from './bodyEdges.ts';
+import type { SightScroll } from './intoView.ts';
+import { EventsFailed } from './Events.tsx';
+import { Pending } from './Pending.tsx';
+import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { TitleCap } from './Text.tsx';
 import { FirstRun, NeedsYou, ThisWeek, YourEvents } from './TodayParts.tsx';
 import { TodaySidebar } from './TodaySidebar.tsx';
 
 export const TAB_BAR = 64;
+type FirstHeading = RefCallback<ScreenReaderTarget> | undefined;
 const BELOW_HEAD = 28;
+
+/** Today's events still on their way, or refused: only the body waits (sc-87600). On its side the sidebar lists what its own last read listed. */
+export interface TodayWaiting {
+  state: 'loading' | 'failed';
+  onRetry: () => void;
+  sidebar: readonly ShownEvent[];
+}
 
 /** Today, drawn for the device: a cover the sheet rises over on a phone and an upright iPad, a sidebar and a banner on its side. */
 export function TodayScreen({
   moment,
   onTab,
   notices,
+  firstHeading,
+  noticeScroll,
+  waiting,
 }: {
   moment: Moment;
   onTab: (tab: Tab) => void;
   /** The account's and the organisation's notices, at the top of the page. */
   notices?: ReactNode;
+  /** Given the first heading under the notices, where focus goes once the last of them is closed. */
+  firstHeading?: RefCallback<ScreenReaderTarget> | undefined;
+  noticeScroll?: RefObject<SightScroll | null> | undefined;
+  /** In place of the body, under the same cover and tabs, so the notices above it stay mounted when the events land. */
+  waiting?: TodayWaiting | undefined;
 }) {
   const { kind } = useLayout();
 
   return kind === 'tabletLandscape' ? (
-    <Landscape moment={moment} onTab={onTab} notices={notices} />
+    <Landscape
+      moment={moment}
+      onTab={onTab}
+      notices={notices}
+      firstHeading={firstHeading}
+      waiting={waiting}
+    />
   ) : (
-    <Scrolled moment={moment} onTab={onTab} phone={kind === 'phone'} notices={notices} />
+    <Scrolled
+      moment={moment}
+      onTab={onTab}
+      phone={kind === 'phone'}
+      notices={notices}
+      firstHeading={firstHeading}
+      noticeScroll={noticeScroll}
+      waiting={waiting}
+    />
   );
 }
 
-function Body({ moment, wide }: { moment: Moment; wide: boolean }) {
+function Waiting({ waiting }: { waiting: TodayWaiting }) {
+  return waiting.state === 'loading' ? (
+    <View style={styles.loading}>
+      <Pending after={SKELETON_AFTER_MS} stacked />
+    </View>
+  ) : (
+    <EventsFailed onRetry={waiting.onRetry} testID="today.retry" />
+  );
+}
+
+function Body({
+  moment,
+  wide,
+  firstHeading,
+}: {
+  moment: Moment;
+  wide: boolean;
+  firstHeading: FirstHeading;
+}) {
   const { width } = useWindowDimensions();
 
-  if (moment.kind === 'first') return <FirstRun wide={wide} />;
+  if (moment.kind === 'first') return <FirstRun wide={wide} headingRef={firstHeading} />;
 
   const below = moment.needs == null ? tokens.spaceXxs : BELOW_HEAD;
-  const needs = <NeedsYou moment={moment} wide={wide} top={tokens.spaceXxs} />;
+  const needs = (
+    <NeedsYou moment={moment} wide={wide} top={tokens.spaceXxs} headingRef={firstHeading} />
+  );
+  const weekHeading = moment.needs == null ? firstHeading : undefined;
 
   if (!wide)
     return (
       <>
         {needs}
-        <ThisWeek moment={moment} wide={false} top={below} />
+        <ThisWeek moment={moment} wide={false} top={below} headingRef={weekHeading} />
         <YourEvents moment={moment} layout="carousel" top={BELOW_HEAD} />
       </>
     );
@@ -80,7 +147,7 @@ function Body({ moment, wide }: { moment: Moment; wide: boolean }) {
       {needs}
       <View style={styles.side}>
         <View style={{ width: week }}>
-          <ThisWeek moment={moment} wide top={below} />
+          <ThisWeek moment={moment} wide top={below} headingRef={weekHeading} />
         </View>
         <View style={styles.grow}>
           <YourEvents moment={moment} layout="list" top={below} />
@@ -95,17 +162,25 @@ function Scrolled({
   onTab,
   phone,
   notices,
+  firstHeading,
+  noticeScroll,
+  waiting,
 }: {
   moment: Moment;
   onTab: (tab: Tab) => void;
   phone: boolean;
   notices: ReactNode;
+  firstHeading: FirstHeading;
+  noticeScroll: RefObject<SightScroll | null> | undefined;
+  waiting: TodayWaiting | undefined;
 }) {
   const insets = useSafeAreaInsets();
   const layout = phone ? 'phone' : 'portrait';
   const [offset] = useState(() => new Animated.Value(0));
-  const [folded, setFolded] = useState(false);
+  const [scrolledPastFold, setScrolledPastFold] = useState(false);
   const scroller = useRef<ScrollViewInstance>(null);
+  const scrollY = useRef(0);
+  const origin = useRef(0);
   // The cover grows past the board's height when its words wrap, so the fold follows what it measures.
   const [body, setBody] = useState(() => coverBody(moment, layout));
   // At the accessibility sizes the tablet's band grows past its body to keep the live line whole, so the fold follows what the band measures.
@@ -118,6 +193,17 @@ function Scrolled({
     bandFoot: insets.top + bandHeight,
     screen: height,
   };
+  useImperativeHandle(
+    noticeScroll,
+    () => ({
+      ref: scroller,
+      offset: scrollY,
+      origin,
+      topInset: phone ? fold.bandFoot : 0,
+      bottomInset: phone ? phoneTabBarClearance(insets.bottom) : 0,
+    }),
+    [fold.bandFoot, insets.bottom, phone],
+  );
   const foldAt = body - bandHeight - SHEET_RISE;
   const bandFrom = foldAt - tokens.space3xl;
   const places = phone ? restingPlaces(fold) : [0, foldAt];
@@ -133,12 +219,19 @@ function Scrolled({
     outputRange: [1, 0],
     extrapolate: 'clamp',
   });
+  useEffect(() => {
+    if (noticeScroll == null) return;
+    const listener = offset.addListener(({ value }) => {
+      scrollY.current = value;
+    });
+    return () => offset.removeListener(listener);
+  }, [noticeScroll, offset]);
   const onScroll = useMemo(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { y: offset } } }], {
         useNativeDriver: true,
         listener: (event: NativeSyntheticEvent<NativeScrollEvent>) =>
-          setFolded(event.nativeEvent.contentOffset.y >= foldAt - tokens.spaceLg),
+          setScrolledPastFold(event.nativeEvent.contentOffset.y >= foldAt - tokens.spaceLg),
       }),
     [offset, foldAt],
   );
@@ -149,6 +242,20 @@ function Scrolled({
     },
     [onTab],
   );
+  const isWaiting = waiting != null;
+  // A body that shrinks under the offset does not reliably scroll on iOS, so a Today that starts waiting is put back open itself.
+  useEffect(() => {
+    if (!isWaiting) return;
+    scroller.current?.scrollTo({ y: 0, animated: false });
+    offset.setValue(0);
+    scrollY.current = 0;
+  }, [isWaiting, offset]);
+  const [waitedBefore, setWaitedBefore] = useState(isWaiting);
+  if (waitedBefore !== isWaiting) {
+    setWaitedBefore(isWaiting);
+    if (isWaiting) setScrolledPastFold(false);
+  }
+  const folded = scrolledPastFold && !isWaiting;
   const foot = tabBarFoot(insets.bottom);
   const [greeting, setGreeting] = useState<number | null>(null);
 
@@ -161,10 +268,11 @@ function Scrolled({
         onScroll={onScroll}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        snapToOffsets={places}
+        // A waiting body is too short to fold under, so the cover stays open at its full height.
+        snapToOffsets={waiting == null ? places : undefined}
         snapToEnd={false}
         contentContainerStyle={{
-          minHeight: height + foldAt,
+          minHeight: waiting != null ? undefined : height + foldAt,
           paddingBottom: phone ? foot + TAB_BAR + tokens.space6xl : insets.bottom + tokens.space6xl,
         }}
       >
@@ -186,7 +294,11 @@ function Scrolled({
         >
           {notices}
           <TitleCap.Provider value={greeting}>
-            <Body moment={moment} wide={!phone} />
+            {waiting != null ? (
+              <Waiting waiting={waiting} />
+            ) : (
+              <Body moment={moment} wide={!phone} firstHeading={firstHeading} />
+            )}
           </TitleCap.Provider>
         </View>
       </Animated.ScrollView>
@@ -213,13 +325,17 @@ function Landscape({
   moment,
   onTab,
   notices,
+  firstHeading,
+  waiting,
 }: {
   moment: Moment;
   onTab: (tab: Tab) => void;
   notices: ReactNode;
+  firstHeading: FirstHeading;
+  waiting: TodayWaiting | undefined;
 }) {
   const insets = useSafeAreaInsets();
-  const events = moment.events.map(({ event }) => event);
+  const events = waiting?.sidebar ?? moment.events.map(({ event }) => event);
   const below = moment.needs == null ? 0 : BELOW_HEAD;
   const [greeting, setGreeting] = useState<number | null>(null);
 
@@ -237,15 +353,24 @@ function Landscape({
           />
           {notices}
           <TitleCap.Provider value={greeting}>
-            {moment.kind === 'first' ? (
+            {waiting != null ? (
+              <View style={styles.waitingPad}>
+                <Waiting waiting={waiting} />
+              </View>
+            ) : moment.kind === 'first' ? (
               <View style={styles.firstPad}>
-                <FirstRun wide />
+                <FirstRun wide headingRef={firstHeading} />
               </View>
             ) : (
               <View style={styles.columns}>
                 <View style={styles.grow}>
-                  <NeedsYou moment={moment} wide top={0} />
-                  <ThisWeek moment={moment} wide top={below} />
+                  <NeedsYou moment={moment} wide top={0} headingRef={firstHeading} />
+                  <ThisWeek
+                    moment={moment}
+                    wide
+                    top={below}
+                    headingRef={moment.needs == null ? firstHeading : undefined}
+                  />
                 </View>
                 <View style={styles.events}>
                   <YourEvents moment={moment} layout="list" top={0} />
@@ -289,6 +414,8 @@ const styles = StyleSheet.create({
     gap: 18,
   },
   firstPad: { paddingTop: tokens.spaceSm },
+  waitingPad: { marginTop: tokens.spaceSm },
+  loading: { alignItems: 'center', paddingVertical: tokens.space5xl },
   columns: {
     flexDirection: 'row',
     alignItems: 'flex-start',

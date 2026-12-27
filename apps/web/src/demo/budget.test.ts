@@ -18,9 +18,12 @@ import {
   rateWords,
   shortDay,
   totals,
+  figureLine,
   whole,
   wholeRange,
 } from './budget.ts';
+import { headsOf, linesOf, sumLines } from './budgetHome.ts';
+import { BUDGET_WORDS } from './budgetWords.ts';
 
 const NAMES: Record<string, string> = {
   v3: 'Bloom & Co',
@@ -42,6 +45,20 @@ describe('the wedding’s budget (spec §1)', () => {
 
     expect(sum).toEqual({ settled: 1973000, ifAll: 2306000, notPriced: 2 });
     expect(wholeRange(sum.settled, sum.ifAll)).toBe('£19,730 to £23,060');
+  });
+
+  it('reads one figure, and what one figure means, once everybody has replied (sc-149071)', () => {
+    const sum = sumLines(linesOf('one_figure'), headsOf('one_figure'));
+
+    expect(wholeRange(sum.settled, sum.ifAll)).toBe('£19,730');
+    expect(figureLine(sum.settled, sum.ifAll)).toBe(BUDGET_WORDS.repliesDoNot);
+    expect(figureLine(1973000, 2306000)).toBe(BUDGET_WORDS.rangeLine);
+  });
+
+  it('compares the figures as printed, in whole pounds', () => {
+    expect(wholeRange(230000, 230040)).toBe('£2,300');
+    expect(figureLine(230000, 230040)).toBe(BUDGET_WORDS.repliesDoNot);
+    expect(wholeRange(230000, 240000)).toBe('£2,300 to £2,400');
   });
 
   it('adds its cost rows, as shown in the minor unit, up to the total exactly', () => {

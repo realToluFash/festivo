@@ -6,6 +6,7 @@ import {
   zoneLabel,
 } from '@soirely/domain';
 import { useLocalSearchParams } from 'expo-router';
+import type { TFunction } from 'i18next';
 import { createRef, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { type ScrollViewInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -31,11 +32,20 @@ import {
   type Contact,
   type ContactKind,
   KIND_KEYS,
+  type NotAdded,
   promotedWords,
   verifiedWords,
   verifyWords,
   zoneLine,
 } from '../../kit/accountPage.ts';
+import { DeleteFlow, DeleteSection } from '../deleteAccount/DeleteFlow.tsx';
+import {
+  type Flow,
+  deleteStart,
+  fromAccount,
+  fromNight,
+} from '../deleteAccount/deleteAccountModel.ts';
+import { useDeletion } from '../deleteAccount/useDeletion.ts';
 import { SAMPLE } from '../samples.ts';
 import {
   type AccountScreen,
@@ -43,19 +53,27 @@ import {
   accountProof,
   accountStart,
   accountStateOf,
+  ADD_SENDING_MS,
   addRefusal,
   type Channel,
   CHANNEL_LINE,
   COUNTDOWN_SECONDS,
+  editing,
+  entered,
+  type NumberStart,
+  numberRefusal,
+  PART_CODE,
   sampleContinue,
   type Verifying,
   WRONG_CODE,
 } from './AccountModel.ts';
 import { useCountdown, useZoneHeld } from './AccountParts.tsx';
-import { VerifyPasteScreen } from './AccountVerifyPaste.tsx';
+import { type Sending, VerifyPasteScreen } from './AccountVerifyPaste.tsx';
 import { HOME_ZONE, PHONE_COUNTRY, phoneShown, sentCodeProblem, ZONES } from './AccountSample.ts';
 import { saveName, useSavedName, useStarts } from './savedName.ts';
 import { SummaryPage } from './SummaryPage.tsx';
+import { codeCase, NO_TEXT } from '../numberNoText.ts';
+import { useWhatsAppFails } from '../useWhatsAppFails.ts';
 
 export { ACCOUNT_STATES } from './AccountModel.ts';
 
@@ -78,10 +96,16 @@ export function AccountSection() {
   const name = accountStateOf(state);
   const starts = useStarts();
 
-  return <AccountPage key={`${name}:${starts}`} start={accountStart(name, t)} />;
+  return (
+    <AccountPage
+      key={`${name}:${starts}:${state ?? ''}`}
+      start={accountStart(name, t)}
+      deleting={deleteStart(state ?? '')}
+    />
+  );
 }
 
-function AccountPage({ start }: { start: AccountStart }) {
+function AccountPage({ start, deleting }: { start: AccountStart; deleting: Flow | null }) {
   const { t } = useTranslation();
   const shell = useShell();
   const clear = useRowClear();
@@ -98,6 +122,7 @@ function AccountPage({ start }: { start: AccountStart }) {
   const [ask, setAsk] = useState(start.ask);
   const [screen, setScreen] = useState<AccountScreen | null>(start.screen);
   const [verifying, setVerifying] = useState<Verifying | null>(start.verifying);
+  const [draft, setDraft] = useState<NumberStart | null>(start.draft);
   const [visit, setVisit] = useState(0);
   const zoneWaiting = useZoneHeld(start.zoneHeld);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -180,7 +205,8 @@ function AccountPage({ start }: { start: AccountStart }) {
   }
 
   function verify(kind: ContactKind, row: Contact, target: Target): void {
-    setVerifying({ kind, id: row.id, stage: 'entering' });
+    const code = kind === 'phone' ? { code: codeCase('', row.shown) } : {};
+    setVerifying({ kind, id: row.id, stage: 'entering', ...code });
     show('verify', target);
   }
 
@@ -214,7 +240,10 @@ function AccountPage({ start }: { start: AccountStart }) {
         sendRef={targets.send}
         promoteRef={targets.promote}
         removeRef={targets.remove}
-        onAdd={() => show(adding, adding)}
+        onAdd={() => {
+          setDraft(null);
+          show(adding, adding);
+        }}
         onBlock={(id, block) => {
           blocks.current[id] = block;
         }}
@@ -253,10 +282,12 @@ function AccountPage({ start }: { start: AccountStart }) {
 
   const openedKind: ContactKind = emails.some((row) => row.id === opened) ? 'email' : 'phone';
   const proof = accountProof(t);
+  const deleteOpener = useRef<ViewInstance>(null);
+  const deletion = useDeletion(deleting);
 
   return (
     <>
-      <SummaryPage title={t('account.title')} scrollRef={scroll}>
+      <SummaryPage title={t('account.title')} scrollRef={scroll} showsRefreshing>
         <YouCard
           name={name}
           email={primaryEmail}
@@ -295,7 +326,12 @@ function AccountPage({ start }: { start: AccountStart }) {
           />
         </View>
         {contacts('phone')}
+        <DeleteSection
+          opener={deleteOpener}
+          onOpen={() => deletion.setFlow(shell.viewer === 'noOrg' ? fromNight() : fromAccount())}
+        />
       </SummaryPage>
+      <DeleteFlow deletion={deletion} opener={deleteOpener} />
       <Ask
         open={ask === 'promote' && openedRow != null}
         opener={opener}
@@ -359,30 +395,41 @@ function AccountPage({ start }: { start: AccountStart }) {
           return Promise.resolve(null);
         }}
       />
-      {(['email', 'phone'] as const).map((kind) => (
-        <AddScreen
-          key={`${kind}.${visit}`}
-          kind={kind}
-          open={screen === (kind === 'email' ? 'addEmail' : 'addPhone')}
-          startCountry={first ? start.phoneCountry : PHONE_COUNTRY}
-          opener={opener}
-          onClose={() => setScreen(null)}
-          onAdd={({ typed, country }) => {
-            const [rows, setRows] = rowsOf(kind);
-            const shown = kind === 'email' ? typed : phoneShown(country, typed);
-            const refused = addRefusal(kind, shown, rows, t);
-            if (refused == null) {
-              setRows([
-                ...rows,
-                { id: `${kind}-${shown}`, shown, verified: false, primary: false },
-              ]);
-              done(t('contacts.added'));
-            }
-
-            return Promise.resolve(refused);
-          }}
-        />
-      ))}
+      <AddScreen
+        key={`email.${visit}`}
+        kind="email"
+        open={screen === 'addEmail'}
+        startCountry={PHONE_COUNTRY}
+        opener={opener}
+        onClose={() => setScreen(null)}
+        onAdd={({ typed }) =>
+          afterSending(emailRefusal(typed, emails, t), () => {
+            setEmails([...emails, unverified('email', typed)]);
+            done(t('contacts.added'));
+          })
+        }
+      />
+      <AddScreen
+        kind="phone"
+        key={`phone.${visit}`}
+        open={screen === 'addPhone'}
+        startCountry={first ? start.phoneCountry : PHONE_COUNTRY}
+        draft={draft}
+        startRefused={
+          first && draft?.tried === true
+            ? numberRefusal(draft.number, draft.country, phones, t)
+            : null
+        }
+        opener={opener}
+        onClose={() => setScreen(null)}
+        onAdd={({ typed, country }) =>
+          afterSending(numberRefusal(typed, country, phones, t), () => {
+            const row = unverified('phone', phoneShown(country, typed));
+            setPhones(entered(phones, row, draft?.replaces ?? null));
+            done(t('contacts.added'));
+          })
+        }
+      />
       <ConfirmScreen
         key={`confirm.${visit}`}
         open={screen === 'confirm' && openedRow != null}
@@ -404,6 +451,10 @@ function AccountPage({ start }: { start: AccountStart }) {
           start={first ? verifying.stage : 'entering'}
           opener={opener}
           onClose={() => setScreen(null)}
+          onEdit={(row) => {
+            setDraft(editing(row));
+            show('addPhone', 'addPhone');
+          }}
           onVerified={(row) => {
             const [rows, setRows] = rowsOf(verifying.kind);
             setRows(rows.map((each) => (each.id === row.id ? { ...each, verified: true } : each)));
@@ -416,6 +467,29 @@ function AccountPage({ start }: { start: AccountStart }) {
   );
 }
 
+function unverified(kind: ContactKind, shown: string): Contact {
+  return { id: `${kind}-${shown}`, shown, verified: false, primary: false };
+}
+
+function emailRefusal(typed: string, rows: readonly Contact[], t: TFunction): NotAdded | null {
+  const words = addRefusal('email', typed, rows, t);
+
+  return words == null ? null : { words, closed: false };
+}
+
+/** The sample's add answer, after the time it takes: why it was refused, or null once `taken` has run. */
+function afterSending<Refusal>(
+  refused: Refusal | null,
+  taken: () => void,
+): Promise<Refusal | null> {
+  return new Promise((resolve) =>
+    setTimeout(() => {
+      if (refused == null) taken();
+      resolve(refused);
+    }, ADD_SENDING_MS),
+  );
+}
+
 /** The sample's code: only the demo's own passes, and a new one waits the demo's countdown. */
 function SampleVerify({
   open,
@@ -424,6 +498,7 @@ function SampleVerify({
   start,
   opener,
   onClose,
+  onEdit,
   onVerified,
 }: {
   open: boolean;
@@ -432,14 +507,34 @@ function SampleVerify({
   start: Verifying['stage'];
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
+  onEdit: (row: Contact) => void;
   onVerified: (row: Contact) => void;
 }) {
   const { t } = useTranslation();
+  const { code } = verifying;
   const [channel, setChannel] = useState<Channel>(
-    verifying.kind === 'email' ? 'email' : 'whatsApp',
+    verifying.kind === 'email' ? 'email' : code?.sent === 'text' ? 'textOnly' : 'whatsApp',
   );
+  const { failed, sentAgain } = useWhatsAppFails(code?.fails ?? 'never');
+  const textClosed = code != null && code.text !== 'open';
+  const texted = channel === 'text' || channel === 'textOnly';
+  const [closed, setClosed] = useState(code?.refused ?? null);
+  const refused = start === 'refused';
   const [expired, setExpired] = useState(start === 'expired');
-  const countdown = useCountdown(COUNTDOWN_SECONDS, start !== 'expired');
+  const countdown = useCountdown(
+    COUNTDOWN_SECONDS,
+    start !== 'expired' && !refused && closed !== 'resend',
+  );
+  const [note, setNote] = useState<{ words: string; answer: object } | null>(
+    closed == null ? null : { words: NO_TEXT[closed], answer: {} },
+  );
+  const answer = (words: string) => setNote({ words, answer: {} });
+  const refuse = (which: 'text' | 'resend'): Promise<Sending> => {
+    setClosed(which);
+    answer(expired ? NO_TEXT.spent : NO_TEXT[which]);
+
+    return Promise.resolve('refused');
+  };
   const words = verifyWords(CHANNEL_LINE[channel], row?.shown ?? '', t);
 
   return (
@@ -452,9 +547,9 @@ function SampleVerify({
       errors={codeErrors(words, t)}
       spent={expired ? words.expired : null}
       wait={countdown.left}
-      prefill={start === 'wrong' ? WRONG_CODE : ''}
+      prefill={start === 'wrong' ? WRONG_CODE : refused ? PART_CODE : ''}
       startError={start === 'wrong' ? 'wrong' : null}
-      autoFocus={start === 'entering'}
+      autoFocus={start === 'entering' || refused}
       opener={opener}
       onClose={onClose}
       onVerify={(typed) => {
@@ -466,19 +561,36 @@ function SampleVerify({
         return Promise.resolve({ error: problem, checked: problem !== 'wrong' });
       }}
       onResend={() => {
+        if (refused) {
+          answer(t('verifyEmail.failedBody'));
+          return Promise.resolve('failed');
+        }
+        if (texted && textClosed) return refuse('resend');
+        sentAgain();
+        if (closed == null) setNote(null);
         setExpired(false);
         countdown.restart();
 
-        return Promise.resolve(true);
+        return Promise.resolve('sent');
       }}
       onTextInstead={
-        channel === 'whatsApp'
+        channel === 'whatsApp' && !failed && code?.text !== 'closed' && closed == null
           ? () => {
+              if (refused) {
+                answer(t('verifyPhone.textInsteadFailed'));
+                return Promise.resolve('failed');
+              }
+              if (textClosed) return refuse('text');
               setChannel('text');
-              return Promise.resolve();
+              return Promise.resolve('sent');
             }
           : null
       }
+      undelivered={failed ? NO_TEXT.failed(row?.shown ?? '') : null}
+      onEdit={() => {
+        if (row != null) onEdit(row);
+      }}
+      note={note}
     />
   );
 }

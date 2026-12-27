@@ -48,6 +48,11 @@ export interface Pickable {
   email: string | null;
   mobile: boolean;
   flag: Flag | null;
+  /** sc-201616's sample: their number's country, and what their texts and emails did. */
+  country?: string;
+  stopped?: boolean;
+  bounces?: boolean;
+  seen?: boolean;
 }
 
 const one = (
@@ -71,7 +76,7 @@ const CELLS: readonly [string | null, Reply, number, number, number][] = [
   ['work', 'notComing', 4, 3, 1],
   ['work', 'notSure', 2, 2, 0],
   [null, 'coming', 56, 53, 13],
-  [null, 'none', 17, 15, 5],
+  [null, 'none', 12, 12, 2],
   [null, 'notComing', 6, 5, 2],
   [null, 'notSure', 4, 4, 1],
 ];
@@ -96,6 +101,11 @@ function populated(): SampleGuest[] {
     ...['Bisi Adewale', 'Camille Dubois', 'Kemi Bankole', 'Kwame Mensah', 'Lucía Ortega'].map(
       (name) => one(name, 'coming', null, true, true),
     ),
+    one('Dr Emeka Nwosu', 'none', null, true, true),
+    one('Nadia Haddad', 'none', null, true, false),
+    one('Oluwaseun Ajayi', 'none', null, false, true),
+    one('Tomás Ferreira', 'none', null, true, false),
+    one('Yusuf Ibrahim', 'none', null, false, true),
     one('Joaquín Ruiz', 'none', null, false, false, false),
     one('Mei Lin Chen', 'none', null, false, false, false),
     ...made,
@@ -185,6 +195,25 @@ export const PICKABLE: readonly Pickable[] = POPULATION.map((guest, index) => ({
   mobile: guest.mobile,
   flag: flagOf(guest.name, guest.email),
 })).sort((a, b) => BY_NAME.compare(a.name, b.name));
+
+let seated: readonly Pickable[] = [];
+
+/** These guests in place of any of the same name, so each state's own details win over an earlier state's. */
+export function seat(people: readonly Pickable[]): void {
+  const names = new Set(people.map((one) => one.name));
+
+  seated = [...seated.filter((one) => !names.has(one.name)), ...people];
+}
+
+export function pickables(): readonly Pickable[] {
+  return seated.length === 0
+    ? PICKABLE
+    : [...PICKABLE, ...seated].sort((a, b) => BY_NAME.compare(a.name, b.name));
+}
+
+export function pickedOf(ids: readonly string[]): readonly Pickable[] {
+  return pickables().filter((one) => ids.includes(one.id));
+}
 
 export function idOf(name: string): string {
   return PICKABLE.find((guest) => guest.name === name)?.id ?? '';

@@ -19,13 +19,12 @@ import { Notice } from './Notice.tsx';
 export function SignInRulesNotices({
   organisation,
   place,
-  onClosed,
+  closeNotice,
 }: {
   organisation: Membership;
   /** Each notice's words by its place on Home, for focus to land on the one after a closed notice. */
   place?: ((at: NoticePlace) => Ref<ViewInstance>) | undefined;
-  /** A notice was closed with its own button, so focus goes to the item after it (sc-11173). */
-  onClosed?: ((at: NoticePlace) => void) | undefined;
+  closeNotice: (at: NoticePlace, dismiss: () => void) => void;
 }) {
   const { t } = useTranslation();
   const [putOff, setPutOff] = useState(false);
@@ -95,10 +94,7 @@ export function SignInRulesNotices({
               <QuietButton
                 inset
                 label={t('signInRules.gateLater')}
-                onPress={() => {
-                  setPutOff(true);
-                  onClosed?.('twoFactor');
-                }}
+                onPress={() => closeNotice('twoFactor', () => setPutOff(true))}
                 testID="signInRules.later"
               />
             </>
@@ -127,10 +123,7 @@ export function SignInRulesNotices({
               <QuietButton
                 inset
                 label={t('signInRules.changedClose')}
-                onPress={() => {
-                  markRulesSeen(organisation);
-                  onClosed?.('changed');
-                }}
+                onPress={() => closeNotice('changed', () => markRulesSeen(organisation))}
                 testID="signInRules.close"
               />
             </>

@@ -25,7 +25,7 @@ const CARD_SIZE: Record<LayoutKind, CardSize> = {
   tabletPortrait: 'wide',
   tabletLandscape: 'compact',
 };
-const LIST_HEIGHT: Record<LayoutKind, number> = {
+export const GUESTS_CARD_HEIGHT: Record<LayoutKind, number> = {
   phone: 180,
   tabletPortrait: 170,
   tabletLandscape: 140,
@@ -59,7 +59,7 @@ export function GuestsCard({
   return (
     <SummaryCard
       size={CARD_SIZE[kind]}
-      height={LIST_HEIGHT[kind]}
+      height={GUESTS_CARD_HEIGHT[kind]}
       backdrop={event == null ? undefined : <CardBackdrop event={event} />}
       testID="guests.card"
     >
@@ -116,6 +116,7 @@ export function GuestCover({
   name,
   line,
   step = null,
+  also = null,
   nameRef,
 }: {
   kind: LayoutKind;
@@ -125,6 +126,8 @@ export function GuestCover({
   name: string;
   line: string | null;
   step?: StepProps | null;
+  /** Send reminder, in glass beside Record a reply, under it where the card is too narrow for both (sc-155983). */
+  also?: StepProps | null;
   nameRef: Ref<TextHandle>;
 }) {
   return (
@@ -144,9 +147,10 @@ export function GuestCover({
       </View>
       <CardSays text={name} heading ref={nameRef} />
       {line != null && <OnCard text={line} />}
-      {step != null && (
+      {(step != null || also != null) && (
         <View style={styles.foot}>
-          <StepButton {...step} />
+          {step != null && <StepButton {...step} />}
+          {also != null && <GlassStep {...also} />}
         </View>
       )}
     </SummaryCard>

@@ -32,6 +32,9 @@ export function saidInFullMs(os: string, words: string, keyboardClosing = false)
   return TALKBACK_SETTLE_MS + afterKeyboard + spokenMs(words);
 }
 
+/** What TalkBack says from the press of a button going busy, "disabled" and then "<name>, busy", or as the text changes under the keyboard's Send, is still being said as its sending words are handed over a settle later, and they wait behind it about this long; errs slow, as a French name runs long (sc-166076). */
+export const TALKBACK_BUSY_AHEAD_MS = 2500;
+
 /** What VoiceOver says as the control it was on goes or is pressed, said before words queued behind it; errs slow. */
 export const VOICEOVER_AHEAD_MS = 1500;
 
@@ -142,4 +145,20 @@ export function howToReadOutOnFrame(
   return waiting == null
     ? { shown: before, handOver: null, takeBack: false }
     : { shown: waiting.before, handOver: null, takeBack: true };
+}
+
+/** The name a button sending its words is read by: TalkBack says a focused button's new name only now and then, so on Android the button keeps the name it had, and the words are read out on both platforms whichever way the send came (sc-162335). */
+export function sendingName(os: string, name: string, sending: string | undefined): string {
+  return sending == null || os === 'android' ? name : sending;
+}
+
+/** Words handed over as one commit's buttons go busy: a button sending its own words, and buttons showing only the turning mark. */
+export interface BusyTurn {
+  sent: boolean;
+  turning: string[];
+}
+
+/** What a button showing only the turning mark has said for it as it goes busy: nothing when a button beside it says its sending words, and once however many turn together (sc-170868). */
+export function turningSaid({ sent, turning }: BusyTurn): string | null {
+  return sent ? null : (turning[0] ?? null);
 }

@@ -1,6 +1,6 @@
 import {
   type BudgetSource,
-  type BudgetSourceGroup,
+  type BudgetSourceGroupKind,
   type CalibrationCategory,
   type CalibrationVendor,
   type CostBasis,
@@ -30,7 +30,11 @@ export function fromEvents(t: TFunction, count: number): string {
   return t(count < 3 ? 'budgetTemplates.fewEvents' : 'budgetTemplates.events', { count });
 }
 
-export function groupName(t: TFunction, group: BudgetSourceGroup, type: string): string | null {
+export function groupName(
+  t: TFunction,
+  group: { kind: BudgetSourceGroupKind },
+  type: string,
+): string | null {
   if (group.kind === 'same_type') return t(`budgetTemplates.typeGroup.${type}`);
   if (group.kind === 'other_types') return t('budgetTemplates.otherTypes');
   if (group.kind === 'templates') return t('budgetTemplates.templates');
@@ -38,20 +42,19 @@ export function groupName(t: TFunction, group: BudgetSourceGroup, type: string):
   return null;
 }
 
-export function sourceLine(t: TFunction, source: BudgetSource, locale: string): string {
-  const on =
-    source.startsOn == null
-      ? null
-      : new Intl.DateTimeFormat(locale, {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          timeZone: 'UTC',
-        }).format(new Date(`${source.startsOn}T00:00:00Z`));
+export function sourceDay(day: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+}
 
+export function sourceLine(t: TFunction, source: BudgetSource, locale: string): string {
   return [
     source.kind === 'template' ? t('budgetTemplates.aTemplate') : null,
-    on,
+    source.startsOn == null ? null : sourceDay(source.startsOn, locale),
     source.city,
     t('budgetTemplates.costs', { count: source.costs }),
     t('budgetTemplates.inCurrency', { currency: source.currency }),

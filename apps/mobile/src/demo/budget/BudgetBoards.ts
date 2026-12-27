@@ -8,6 +8,11 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   scrolled: ['scrolled', 'The ceiling, Against plan, Who is paying, the costs'],
   loading: ['loading', 'The card’s place and the rows as shapes'],
   live_update: ['live', 'Dinner goes to £70.00 a head; what it moved washes'],
+  live_upper: ['live, only the upper figure', 'A guest invited: one figure becomes a range'],
+  live_upper_down: [
+    'live, the upper figure down',
+    'That guest not coming: the range goes back to one figure',
+  ],
   not_live: ['not live', 'Figures as of 09:32; Mark paid needs a connection'],
   reconnecting: ['reconnecting', 'Getting the latest figures…'],
   never_loaded: ['never loaded', 'No figures and no zeros'],
@@ -17,6 +22,7 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   ],
   no_lines: ['no costs yet', 'Costs are added on a computer; Who is paying opens'],
   nothing_due: ['nothing due, near the end', 'The card says the ceiling, no step; Nothing is due.'],
+  one_figure: ['one figure', 'No Per head cost: one figure, Replies do not change this.'],
   mark_paid_open: ['Mark paid', 'sc-88’s form, £840.00 filled in'],
   mark_paid_earlier: ['Mark paid, an earlier date', 'Date paid Mon, Nov 2, from the calendar'],
   marked_paid: ['marked paid', 'The row stays with Undo; the card moves on'],
@@ -29,6 +35,10 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   ceiling_categories_only: [
     'categories only',
     'No whole-event ceiling; Catering and Flowers keep theirs',
+  ],
+  ceiling_every_state: [
+    'every category state',
+    'Over if all come, Within, Close and Over; Venue and Transport have no ceiling',
   ],
   ceiling_live_set: [
     'a ceiling set on the web',
@@ -45,6 +55,30 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   reminder_overdue: ['the reminder, overdue', 'Overdue · last reminder; it opens Due now'],
   reminder_mixed: ['the reminder, mixed', '1 overdue, 2 due in the next 3 days'],
   reminder_due: ['the reminder, coming due', '2 due in the next 3 days on one event'],
+  staff_erased: [
+    'staff pay erased',
+    'Staff reads Not counted; the total, per head and Planned exclude staff pay',
+  ],
+  staff_erased_range: ['staff pay erased, a range', 'The same words under two figures'],
+  staff_erased_only: [
+    'staff pay erased, no other cost',
+    'Not counted in place of the total and per head',
+  ],
+  payers_staff_erased: [
+    'payers, staff pay erased',
+    'Each share leaves it out; Not counted where it was all of it',
+  ],
+  payers_staff_erased_only: [
+    'payers, staff pay erased, no other cost',
+    'One payer, and Not counted throughout',
+  ],
+  payer_erased_fixed: [
+    'a payer, a fixed staff amount erased',
+    'Mr and Mrs Obi’s other costs, and no amount for Staff',
+  ],
+  payer_erased_only: ['a payer who covered only staff', 'Their share reads Not counted'],
+  payer_erased_zero: ['a payer left with a cost worth £0', 'A true £0, and Excludes staff pay.'],
+  payer_erased_none: ['a payer with no staff pay', 'Unchanged, with no extra words'],
   payers: ['Who is paying', 'A row per payer with its link’s state'],
   payer_never_sent: ['a payer, never sent', 'Send to Adaeze and Tunde'],
   payer_opened: ['a payer, opened', 'Opened 3 times, Send again'],
@@ -52,6 +86,10 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   no_costs: ['payers, no costs', 'Each payer’s name and note, no zeros'],
   payer_removed: ['a payer removed', 'Removed on the web while the list was open'],
   offline: ['a payer, offline', 'Sending a link needs a connection'],
+  payer_not_updated: [
+    'a payer, not updated',
+    'Sending a link comes back once the figures are up to date',
+  ],
   send_failed: ['the link not created', 'Nothing has been sent, Try again'],
   long_name: ['a long name (pt)', 'The 100-character name wraps in the action'],
   payers_loading: ['payers, loading', 'The card’s place and the rows as shapes'],

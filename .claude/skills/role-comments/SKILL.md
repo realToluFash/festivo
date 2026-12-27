@@ -80,9 +80,10 @@ tagged comment, because a line inside a report is not in anybody's inbox.
 
 ## 2. Answering
 
-Reply **in the thread** — `sq <role> comment sc-N --reply-to <id> --text "…"` — never as a
-new top-level comment. The reply goes on the thread's root, and its header addresses the
-asker unless you add `--to`:
+Reply **in the thread** — `sq <role> comment sc-N --reply-to <id> --to <asker> --text "…"`
+— never as a new top-level comment. The reply goes on the thread's root. Every reply
+chooses: `--to <asker>` when it gives them something to do, `--untagged` when it only
+confirms. sq refuses a reply that chooses neither, since a tag wakes the asker for a run:
 
 ```text
 [qa] (from pm)
@@ -114,6 +115,12 @@ the address the person typed.
 A tagged comment is **open for role X** while its thread has no reply whose header reads
 `(from X)`. A comment tagged for three roles stays open for each role that has not
 replied, and closed for each one that has.
+
+Two kinds of open comment wake nobody on their own, because the story's move already
+queues the role: the notes sq posts as it moves a story (a review passed or failed, a
+merge handed to QA), and a comment to the testers on a story in `Ready For QA`. The role
+reads them in its run on the story. So a tester is never asked to test a story that is
+already in `Ready For QA`: the move is the ask.
 
 ## 4. The inbox routine
 

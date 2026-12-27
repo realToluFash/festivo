@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Messaging;
 use App\Domain\Messaging\Controller\MailWebhookController;
 use App\Domain\Messaging\EmailAddressHash;
 use App\Domain\Messaging\EmailSuppressions;
+use App\Domain\Messaging\Webhook\MailProviderGate;
 use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\User\Mail\UserMailer;
 use App\Enum\AccountMail;
@@ -106,7 +107,7 @@ final class MailWebhookTest extends ApiTestCase
 
         foreach ([['', self::RANGES], [self::secret(), ''], ['', '']] as [$secret, $ranges]) {
             $request = Request::create('/api/webhooks/mail', 'POST', server: ['REMOTE_ADDR' => '127.0.0.1', 'PHP_AUTH_USER' => 'postmark', 'PHP_AUTH_PW' => ''], content: $bounce);
-            $response = new MailWebhookController(self::service(MailWebhook::class), $secret, $ranges, 'test')->report($request);
+            $response = new MailWebhookController(self::service(MailWebhook::class), new MailProviderGate($ranges, 'test'), $secret)->report($request);
             self::assertSame(401, $response->getStatusCode());
         }
 
@@ -120,7 +121,7 @@ final class MailWebhookTest extends ApiTestCase
         $delivery = $this->sentTo('ada@example.test');
         $bounce = Json\encode(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'ada@example.test', 'Metadata' => ['delivery' => $delivery]]);
         [$user, $password] = Str\split(self::secret(), ':', 2);
-        $controller = new MailWebhookController(self::service(MailWebhook::class), self::secret(), self::RANGES, 'prod');
+        $controller = new MailWebhookController(self::service(MailWebhook::class), new MailProviderGate(self::RANGES, 'prod'), self::secret());
         $at = static fn (string $scheme): Request => Request::create($scheme . '://api.example.test/api/webhooks/mail', 'POST', server: ['REMOTE_ADDR' => '127.0.0.1', 'PHP_AUTH_USER' => $user, 'PHP_AUTH_PW' => $password], content: $bounce);
 
         self::assertSame(401, $controller->report($at('http'))->getStatusCode());

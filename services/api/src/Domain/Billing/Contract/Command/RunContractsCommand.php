@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Contract\Command;
 
+use App\Domain\Billing\Contract\CardCancels;
 use App\Domain\Billing\Contract\ContractCalendar;
 use App\Domain\Billing\Contract\ContractStanding;
 use App\Domain\Billing\Contract\ContractTerms;
@@ -28,7 +29,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
-/** Hourly, so each organisation's day begins on time in its own zone (sc-613): the invoice of a contract save Soirely did not keep is cancelled (sc-121152), terms start and end, the renewal and invoice emails go once each, an invoice's only while it is listed Due and only with the provider's PDF attached, tried again each hour until it gives one and sent late rather than skipped, and an invoice 30 days overdue makes the organisation read-only from the next day. */
+/** Hourly, so each organisation's day begins on time in its own zone (sc-613): the invoice of a contract save Soirely did not keep is cancelled (sc-121152), terms start and end, the card subscription a term took over from is cancelled until Paddle confirms it and its unused days refunded (sc-170199), the renewal and invoice emails go once each, an invoice's only while it is listed Due and only with the provider's PDF attached, tried again each hour until it gives one and sent late rather than skipped, and an invoice 30 days overdue makes the organisation read-only from the next day. */
 #[AsCommand(name: 'app:billing:contracts', description: 'Cancel the invoices of contract saves that did not finish, start and end contract terms, email renewals and overdue invoices, and make read-only what is 30 days overdue')]
 final readonly class RunContractsCommand
 {
@@ -36,6 +37,7 @@ final readonly class RunContractsCommand
         private ContractRepository $contractRepository,
         private ContractInvoiceRepository $contractInvoiceRepository,
         private ContractTerms $contractTerms,
+        private CardCancels $cardCancels,
         private ContractStanding $contractStanding,
         private ContractMailer $contractMailer,
         private UnkeptSaves $unkeptSaves,
@@ -75,6 +77,12 @@ final readonly class RunContractsCommand
                         $contract->setRenewalRemindedAt($now);
                     });
                 }
+            });
+        }
+
+        foreach ($this->cardCancels->open() as $cancel) {
+            $this->safely(Str\format('card subscription %s', $cancel->getSubscriptionRef()), function () use ($cancel): void {
+                $this->cardCancels->settle($cancel);
             });
         }
 

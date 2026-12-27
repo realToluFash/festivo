@@ -7,6 +7,8 @@ namespace App\Domain\Menu\Pick;
 use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\Headcount\HeadcountCalculator;
 use App\Domain\Menu\DishRules;
+use App\Domain\Messaging\ChangeNotices\ChangeLine;
+use App\Domain\Messaging\ChangeNotices\PendingNotices;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\MealAnswer;
@@ -34,6 +36,7 @@ final readonly class MenuReasks
         private HeadcountCalculator $headcountCalculator,
         private GuestNeedsRecord $guestNeedsRecord,
         private ClockInterface $clock,
+        private PendingNotices $pendingNotices,
     ) {
     }
 
@@ -79,7 +82,7 @@ final readonly class MenuReasks
     }
 
     /** @param list<Asked> $asked a person once; someone already Menu changed is not counted again */
-    public function ask(MenuCourse $course, array $asked, bool $askAgain): void
+    public function ask(MenuCourse $course, array $asked, bool|string $askAgain): void
     {
         $byPerson = [];
 
@@ -102,22 +105,31 @@ final readonly class MenuReasks
             ]);
         }
 
+        foreach ($fresh as [$answer]) {
+            $person = $answer->getPerson();
+            $this->pendingNotices->recordPendingNotice($person->getHost() ?? $person, ChangeLine::MENU, \is_string($askAgain) ? $askAgain : null);
+        }
+
         foreach ($byPerson as $id => [$answer, $one]) {
             $answer->askAgain($one['why'], $one['ways'] ?? null, $one['recorded'][$id] ?? []);
         }
     }
 
     /** A course that starts asking guests asks everyone coming, once anyone has picked anything; nobody has an answer to mark. */
-    public function askEveryone(Event $event, MenuCourse $course, bool $askAgain): void
+    public function askEveryone(Event $event, MenuCourse $course, bool|string $askAgain): void
     {
-        if ($askAgain) {
-            return;
-        }
-
         $room = Vec\filter($this->headcountCalculator->coming($event), static fn (Guest $person): bool => null !== $person->getFullName());
         $picked = Iter\any($this->mealAnswerRepository->findOnEvent($event), static fn (MealAnswer $answer): bool => HeadcountCalculator::isComing($answer->getPerson()));
 
         if ([] === $room || !$picked) {
+            return;
+        }
+
+        if ($askAgain) {
+            foreach ($room as $person) {
+                $this->pendingNotices->recordPendingNotice($person->getHost() ?? $person, ChangeLine::MENU, \is_string($askAgain) ? $askAgain : null);
+            }
+
             return;
         }
 

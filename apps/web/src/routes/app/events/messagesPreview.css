@@ -270,6 +270,7 @@
 }
 
 .mg-preview {
+  container: mg-preview / inline-size;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -284,6 +285,12 @@
   grid-template-columns: 52% 1fr;
   align-items: start;
   gap: var(--spaceXxl);
+}
+
+@container mg-preview (width < 30rem) {
+  .mg-preview-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .mg-page {
@@ -317,6 +324,7 @@
 .mg-page-name,
 .mg-page-when {
   position: relative;
+  z-index: 2;
 }
 
 .mg-page-name {
@@ -463,12 +471,28 @@
 
 .mg-preview-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spaceXl);
+  gap: var(--spaceXs) var(--spaceXl);
   padding: var(--spaceXs) var(--spaceXs) var(--spaceXs) 14px;
   border-radius: 22px;
   background: var(--colorCard);
   box-shadow: var(--mgFloat);
+}
+
+.mg-preview-bar > .desk-text {
+  max-width: 100%;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+
+.mg-preview-bar > .mg-send {
+  margin-left: auto;
+}
+
+.mg-preview-bar > .mg-save {
+  margin-left: auto;
 }
 
 .mg-insert-list button:hover {

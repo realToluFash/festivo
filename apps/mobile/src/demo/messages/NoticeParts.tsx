@@ -12,6 +12,7 @@ import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, WW, say } from './Me
 import type { Extra, Refusal } from './NoticeStates.ts';
 import { NW, sayNotice } from './NoticeWords.ts';
 import { DayRule, GuestBubble, SystemLine } from './Stream.tsx';
+import type { AskKeeper } from './KeptAsk.ts';
 import { useOwnerAsk } from './useOwnerAsk.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -31,16 +32,28 @@ export function noticeExtras(extras: readonly Extra[], name: string) {
             mark="slash"
             text={
               extra.channel === 'sms'
-                ? sayNotice.stoppedTexts(name, extra.time)
-                : sayNotice.stoppedWhatsApp(name, extra.time)
+                ? sayNotice.stoppedTexts(name)
+                : sayNotice.stoppedWhatsApp(name)
             }
           />
         );
       case 'started':
-        return <SystemLine key={key} mark="sms" text={sayNotice.startedTexts(name, extra.time)} />;
+        return <SystemLine key={key} mark="sms" text={sayNotice.startedTexts(name)} />;
       case 'shared':
         return (
           <SystemLine key={key} mark="group" text={sayNotice.shareNumberLast(extra.count, name)} />
+        );
+      case 'byHand':
+        return (
+          <SystemLine
+            key={key}
+            glyph="tick"
+            text={
+              extra.address == null
+                ? sayNotice.matchedLineNoAddress(name, extra.by)
+                : say.matchedLine(name, extra.by, extra.address)
+            }
+          />
         );
       default:
         return (
@@ -49,7 +62,11 @@ export function noticeExtras(extras: readonly Extra[], name: string) {
             text={extra.text}
             where="email"
             when={extra.time}
-            more={[{ word: sayNotice.attachmentsNotKept(extra.attachments), clip: true }]}
+            more={
+              extra.attachments === 0
+                ? []
+                : [{ word: sayNotice.attachmentsNotKept(extra.attachments), clip: true }]
+            }
           />
         );
     }
@@ -137,8 +154,16 @@ export function RefusedLines({
 }
 
 /** Ask an owner in the notice's wait, for a member without billing.manage, as sc-3963's check has it. */
-export function NoticeAsk({ start, owners = 2 }: { start: Ask; owners?: number }) {
-  const { ask, onAsk, sentRef } = useOwnerAsk(start);
+export function NoticeAsk({
+  start,
+  owners = 2,
+  keeper,
+}: {
+  start: Ask;
+  owners?: number;
+  keeper?: AskKeeper;
+}) {
+  const { ask, onAsk, sentRef, notSent } = useOwnerAsk(start, undefined, keeper);
   const sent = say.ownersAsked(owners);
 
   if (ask === 'sent')
@@ -162,7 +187,7 @@ export function NoticeAsk({ start, owners = 2 }: { start: Ask; owners?: number }
       </View>
       {ask === 'failed' && (
         <ReadOut
-          words={WW.askFailed}
+          words={notSent}
           interrupts
           accessibilityRole="alert"
           style={styles.row}
@@ -172,7 +197,7 @@ export function NoticeAsk({ start, owners = 2 }: { start: Ask; owners?: number }
             <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.3} />
           </View>
           <Text size={13.5} weight="semibold" style={[styles.grow, styles.line, styles.broken]}>
-            {WW.askFailed}
+            {notSent}
           </Text>
         </ReadOut>
       )}

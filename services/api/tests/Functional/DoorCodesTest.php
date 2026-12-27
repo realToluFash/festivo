@@ -383,6 +383,122 @@ final class DoorCodesTest extends ApiTestCase
         self::assertSame(0, self::em()->getRepository(User::class)->count(['origin' => AccountOrigin::Staff]), 'and no account was ever made');
     }
 
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function unconfirmed(): iterable
+    {
+        yield 'missing' => [[]];
+        yield 'false' => [['adultConfirmed' => false]];
+        yield 'null' => [['adultConfirmed' => null]];
+        yield 'a word, not a JSON true' => [['adultConfirmed' => 'true']];
+    }
+
+    /** @param array<string, mixed> $confirmation */
+    #[DataProvider('unconfirmed')]
+    #[Test]
+    public function withoutTheAdultConfirmationNoCodeGoesAndNothingIsKept(array $confirmation): void
+    {
+        $code = $this->code('can_view');
+
+        $refused = $this->sendFor($code, 'Tolú', '+2348031110001', $confirmation);
+
+        self::assertSame(422, $this->statusCode(), Json\encode($refused));
+        self::assertSame(ErrorCode::ValidationFailed->type(), $refused['type'] ?? null);
+        self::assertSame([['propertyPath' => 'adultConfirmed', 'message' => 'Confirm that you are 18 or older to continue.', 'code' => 'adult_confirmation_required']], $refused['violations'] ?? null);
+        self::assertSame(0, $this->signInsKept());
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->sent);
+        self::assertSame(0, self::em()->getRepository(DoorCodeRedemption::class)->count([]));
+
+        $this->sendFor($code, 'Tolú', '+2348031110001');
+        self::assertSame(200, $this->statusCode(), 'a refusal starts no cooldown on the number');
+    }
+
+    #[Test]
+    public function aBlankNameAndAMissingAdultConfirmationAreBothNamed(): void
+    {
+        $refused = $this->sendFor($this->code('can_view'), ' ', '+2348031110001', []);
+
+        self::assertSame(422, $this->statusCode());
+        self::assertSame(['name', 'adultConfirmed'], Vec\map(
+            Type\vec(Type\shape(['propertyPath' => Type\string()], true))->coerce($refused['violations'] ?? null),
+            static fn (array $one): string => $one['propertyPath'],
+        ));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function adultWords(): iterable
+    {
+        yield 'es' => ['es', 'Para continuar, confirme que tiene 18 años o más.'];
+        yield 'fr' => ['fr', 'Pour continuer, confirmez que vous avez 18 ans ou plus.'];
+        yield 'pt' => ['pt', 'Para continuar, confirme que tem 18 ou mais anos.'];
+    }
+
+    #[DataProvider('adultWords')]
+    #[Test]
+    public function theAdultRefusalIsInTheRequestsLanguage(string $language, string $words): void
+    {
+        $refused = $this->sendFor($this->code('can_view'), 'Tolú', '+2348031110001', [], $language);
+
+        self::assertStringContainsString($words, Json\encode($refused));
+    }
+
+    #[Test]
+    public function anAttemptNeverConfirmedIsRefusedAtTheCodeEvenWhenConfirmedThere(): void
+    {
+        $code = $this->code('can_view');
+        $handle = Type\string()->coerce($this->sendFor($code, 'Tolú', '+2348031110001')['handle'] ?? null);
+        self::em()->getConnection()->executeStatement('UPDATE phone_sign_ins SET adult_confirmed = false');
+        self::em()->clear();
+        $accounts = self::em()->getRepository(User::class)->count([]);
+
+        $this->client->request('POST', '/api/door-codes/' . $code . '/sign-in', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['handle' => $handle, 'code' => $this->codeTo('+2348031110001')]));
+        $plain = $this->last();
+        self::assertSame(422, $this->statusCode(), Json\encode($plain));
+        self::assertStringContainsString('adult_confirmation_required', Json\encode($plain));
+
+        $this->client->request('POST', '/api/door-codes/' . $code . '/sign-in', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['handle' => $handle, 'code' => $this->codeTo('+2348031110001'), 'adultConfirmed' => true]));
+        self::assertSame(422, $this->statusCode(), Json\encode($this->last()));
+        self::assertArrayNotHasKey('accessToken', $this->last());
+        self::assertSame($accounts, self::em()->getRepository(User::class)->count([]));
+        self::assertSame(0, self::em()->getRepository(DoorCodeRedemption::class)->count([]));
+    }
+
+    #[Test]
+    public function aConfirmationIsForItsOwnDoorCodeAndNumberAlone(): void
+    {
+        $first = $this->code('can_view');
+        $second = $this->code('can_check_in');
+        $handle = Type\string()->coerce($this->sendFor($first, 'Tolú', '+2348031110001')['handle'] ?? null);
+
+        $this->signInFor($second, $handle, $this->codeTo('+2348031110001'));
+        self::assertSame(ErrorCode::VerificationCodeExpired->type(), $this->last()['type'] ?? null, 'another code\'s attempt opens nothing here');
+        self::assertArrayNotHasKey('accessToken', $this->last());
+
+        $this->sendFor($first, 'Tolú', '+2348031110002', []);
+        self::assertSame(422, $this->statusCode(), 'another number is asked again');
+        self::assertSame(1, $this->signInsKept());
+    }
+
+    #[Test]
+    public function theAdultConfirmationGoesWithTheAttemptAndIsWrittenNowhereElse(): void
+    {
+        $code = $this->code('can_view');
+        $handle = Type\string()->coerce($this->sendFor($code, 'Tolú', '+2348031110001')['handle'] ?? null);
+        $connection = self::em()->getConnection();
+        self::assertSame(1, $connection->fetchOne('SELECT COUNT(*) FROM phone_sign_ins WHERE adult_confirmed'));
+
+        $this->signInFor($code, $handle, $this->codeTo('+2348031110001'));
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(0, $connection->fetchOne('SELECT COUNT(*) FROM phone_sign_ins WHERE adult_confirmed'));
+        self::assertSame(0, $connection->fetchOne("SELECT COUNT(*) FROM audit_entries a WHERE to_jsonb(a)::text ILIKE '%adult%'"));
+    }
+
+    private function signInsKept(): int
+    {
+        return (int) self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM phone_sign_ins');
+    }
+
     /** sc-142524: a sign-in code WhatsApp leaves silent is texted by the minute's run, with no screen reading its state. */
     #[Test]
     public function aSilentSignInCodeIsTextedByTheMinutesRun(): void
@@ -544,11 +660,11 @@ final class DoorCodesTest extends ApiTestCase
         $small = $this->code('can_view', useCap: 2);
 
         foreach (\range(1, 4) as $n) {
-            $signIn->send($small, 'Crew', '+234803112000' . $n, 'NG', Request::create('/', server: ['REMOTE_ADDR' => '203.0.113.' . $n]));
+            $signIn->send($small, 'Crew', '+234803112000' . $n, 'NG', true, Request::create('/', server: ['REMOTE_ADDR' => '203.0.113.' . $n]));
         }
 
         try {
-            $signIn->send($small, 'Crew', '+2348031120099', 'NG', Request::create('/', server: ['REMOTE_ADDR' => '203.0.113.50']));
+            $signIn->send($small, 'Crew', '+2348031120099', 'NG', true, Request::create('/', server: ['REMOTE_ADDR' => '203.0.113.50']));
             self::fail('a fifth send on a code of two');
         } catch (ApiException $refusal) {
             self::assertSame(ErrorCode::TooManyAttempts, $refusal->errorCode);
@@ -558,11 +674,11 @@ final class DoorCodesTest extends ApiTestCase
         $source = Request::create('/', server: ['REMOTE_ADDR' => '198.51.100.7']);
 
         foreach (\range(10, 39) as $n) {
-            $signIn->send($big, 'Crew', '+23480311300' . $n, 'NG', $source);
+            $signIn->send($big, 'Crew', '+23480311300' . $n, 'NG', true, $source);
         }
 
         try {
-            $signIn->send($big, 'Crew', '+2348031130099', 'NG', $source);
+            $signIn->send($big, 'Crew', '+2348031130099', 'NG', true, $source);
             self::fail('a thirty-first send from one source');
         } catch (ApiException $refusal) {
             self::assertSame(ErrorCode::TooManyAttempts, $refusal->errorCode);
@@ -817,10 +933,14 @@ final class DoorCodesTest extends ApiTestCase
         return $this->signInFor($code, Type\string()->coerce($sent['handle']), $this->codeTo($number));
     }
 
-    /** @return array<string, mixed> */
-    private function sendFor(string $code, string $name, string $number): array
+    /**
+     * @param array<string, mixed> $confirmation
+     *
+     * @return array<string, mixed>
+     */
+    private function sendFor(string $code, string $name, string $number, array $confirmation = ['adultConfirmed' => true], string $language = 'en'): array
     {
-        $this->client->request('POST', '/api/door-codes/' . \rawurlencode($code) . '/sign-in/send', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['name' => $name, 'number' => $number, 'countryCode' => 'NG']));
+        $this->client->request('POST', '/api/door-codes/' . \rawurlencode($code) . '/sign-in/send', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => $language], content: Json\encode(['name' => $name, 'number' => $number, 'countryCode' => 'NG', ...$confirmation]));
 
         return $this->last();
     }

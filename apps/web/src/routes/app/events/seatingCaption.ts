@@ -1,44 +1,17 @@
-import { useEffect, useState } from 'react';
+import { textWidth } from '../../../textWidth.ts';
 
 const CAPTION_INSET = 12;
 const CAPTION_HALF = 8;
 const BANNER_GAP = 12;
 
 export const CAPTION_FONT = '600 12.5px "Instrument Sans", sans-serif';
+export const NAME_FONT = '600 12px "Instrument Sans", sans-serif';
 
-let pen: CanvasRenderingContext2D | null | undefined;
-
-/** Measured in its font in a browser; where there is no canvas, the caller's estimate. */
-export function textWidth(text: string, font: string, estimate: (text: string) => number): number {
-  if (pen === undefined)
-    pen = navigator.userAgent.includes('jsdom')
-      ? null
-      : document.createElement('canvas').getContext('2d');
-  if (pen == null) return estimate(text);
-  pen.font = font;
-  return pen.measureText(text).width;
-}
-
-const captionWidth = (text: string) =>
+export const captionWidth = (text: string) =>
   textWidth(text, CAPTION_FONT, (shown) => Array.from(shown).length * 6.6);
 
-/** Draws once more as each font arrives, so text measured in the fallback is measured again. */
-export function useFontsArrived(fonts: readonly string[]): void {
-  const [, setArrived] = useState(0);
-
-  useEffect(() => {
-    let live = true;
-    const arrived = () => {
-      if (live) setArrived((n) => n + 1);
-    };
-    void document.fonts?.ready.then(arrived);
-    for (const font of fonts) void document.fonts?.load?.(font).then(arrived);
-
-    return () => {
-      live = false;
-    };
-  }, [fonts]);
-}
+export const nameWidth = (text: string) =>
+  textWidth(text, NAME_FONT, (shown) => Array.from(shown).length * 6.2);
 
 export interface CaptionWords {
   line: (name: string | null) => string;

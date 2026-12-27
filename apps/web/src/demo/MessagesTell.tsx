@@ -1,8 +1,13 @@
 import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../components/Glyph.tsx';
-import { type Told, MW, changeId, channelWord, many } from './messages.ts';
+import { ChangeMessagePanel, ChangeSheetItem } from '../routes/app/events/ChangeNoticeItems.tsx';
+import { type Told, MW, changeId, many } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
+import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
+
 import {
   type Figures,
   type Flow,
@@ -10,16 +15,22 @@ import {
   READY,
   byName,
   changeFor,
+  creditsWords,
   figuresArrive,
+  guestsAffected,
+  heldWords,
   lineWords,
   pressSend,
+  quietWords,
   sentWords,
   sheetOf,
   titleOf,
 } from './messagesTell.ts';
-import { WhereGlyph } from './MessagesParts.tsx';
+import { SendPills } from './MessagesParts.tsx';
 import { Dialog } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
+
+const TELL_AT = 'tell';
 
 export interface Sent {
   allTold: boolean;
@@ -48,6 +59,7 @@ export function TellDialog({
   /** A change the save made beside the guests' message (sc-3780: Reply by moved with the start). */
   before?: string | null;
 }) {
+  const { t } = useTranslation();
   const noteId = useId();
   const hintId = useId();
   const peopleId = useId();
@@ -55,6 +67,7 @@ export function TellDialog({
   const [flow, setFlow] = useState(flowFirst);
   const [seeing, setSeeing] = useState(false);
   const body = useRef<HTMLDivElement>(null);
+  const stop = useSendingStopped('composer', TELL_AT);
   const send = useMemo<RefObject<HTMLElement | null>>(
     () => ({
       get current() {
@@ -70,6 +83,20 @@ export function TellDialog({
   const shown = flow.figures === 'shown';
   const of = sheet.figures;
   const after = of.balance - of.credits;
+  const waits = quietWords(of);
+  const held = heldWords(of, t);
+
+  const clearRefusal = useRef(stop.clear);
+
+  useEffect(() => {
+    clearRefusal.current = stop.clear;
+  });
+  useEffect(() => () => clearRefusal.current(), []);
+
+  useEffect(() => {
+    if (stop.refusals === 0) return;
+    body.current?.querySelector<HTMLElement>(`[data-focus="${STOPPED_FOCUS}"]`)?.focus();
+  }, [stop.refusals]);
 
   useEffect(() => {
     if (flow.figures !== 'loading') return;
@@ -87,6 +114,7 @@ export function TellDialog({
       {...(flowFirst === READY ? {} : { first: send })}
       onDismiss={onNotNow}
       onConfirm={() => {
+        if (stop.confirm()) return;
         const pressed = pressSend(flow);
 
         setFlow(pressed.flow);
@@ -96,18 +124,13 @@ export function TellDialog({
       }}
     >
       <div ref={body} className="mg-tell">
+        <StoppedAbove stop={stop} />
+        <StoppedSlot stop={stop} />
         {sheet.who != null && <p className="mg-tell-who">{sheet.who}</p>}
         <div className="mg-tell-figures" aria-busy={!shown}>
           <p className="mg-tell-label">{MW.sentBy}</p>
           {shown ? (
-            <ul className="mg-pills">
-              {of.pills.map((pill) => (
-                <li key={pill.channel}>
-                  <WhereGlyph where={pill.channel} size={15} />
-                  {channelWord(pill.channel)} · {pill.count}
-                </li>
-              ))}
-            </ul>
+            <SendPills pills={of.pills} />
           ) : (
             <span className="mg-tell-shapes">
               <span className="skeleton-bar mg-tell-shape" />
@@ -149,14 +172,16 @@ export function TellDialog({
         <div className="mg-tell-part">
           <p className="mg-tell-label">{MW.message}</p>
           {sheet.parts == null ? (
-            <TellBox lines={sheet.lines} />
+            <ChangeMessagePanel lines={sheet.lines} />
           ) : (
             sheet.parts.map((part) => (
-              <div key={part.heading} className="mg-tell-change">
-                <p className="mg-tell-head">{part.heading}</p>
-                <TellBox lines={part.lines} />
-                <p className="mg-tell-hint">{part.who}</p>
-              </div>
+              <ChangeSheetItem
+                key={part.heading}
+                heading={part.heading}
+                audience={guestsAffected(part.guests)}
+              >
+                <ChangeMessagePanel lines={part.lines} />
+              </ChangeSheetItem>
             ))
           )}
           {sheet.hints.map((hint) => (
@@ -188,15 +213,27 @@ export function TellDialog({
           ) : (
             of.credits > 0 && (
               <p className="mg-tell-credits">
-                {many('textsAndWhatsAppUse', of.credits)}
-                <br />
-                {many('balanceAfter', after)}
+                {creditsWords(of)}
+                {held == null && (
+                  <>
+                    <br />
+                    {many('balanceAfter', after)}
+                  </>
+                )}
               </p>
             )
           )}
-          {shown && of.held != null && <p className="mg-tell-hint">{many('held', of.held)}</p>}
-          {shown && of.quiet != null && (
-            <p className="mg-tell-hint">{many('quiet', of.quiet.count, { time: of.quiet.time })}</p>
+          {shown && held != null && (
+            <p className="mg-tell-wait is-held">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {held}
+            </p>
+          )}
+          {shown && waits != null && (
+            <p className="mg-tell-wait">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {waits}
+            </p>
           )}
           {flow.line === 'early' && (
             <p key={flow.presses} className="mg-tell-hint" role="status">
@@ -284,18 +321,5 @@ export function UntoldBanner() {
         />
       )}
     </>
-  );
-}
-
-function TellBox({ lines }: { lines: readonly string[] }) {
-  return (
-    <p className="mg-tell-box">
-      {lines.map((line, index) => (
-        <span key={line}>
-          {index > 0 && <br />}
-          {line}
-        </span>
-      ))}
-    </p>
   );
 }

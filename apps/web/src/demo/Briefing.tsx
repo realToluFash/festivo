@@ -24,6 +24,7 @@ import {
   noteOf,
   onShift,
   resultLines,
+  sendsAgain,
   stoppedFor,
   sendTo,
 } from './briefing.ts';
@@ -35,6 +36,8 @@ import { ISSUE_MS, SAMPLE_LINK, copyIssued, plainItem } from './staffLink.ts';
 import { QUIET_ENDS } from './staffText.ts';
 import { Select } from './Stations.tsx';
 import { NoticeLines, ReminderCard, UnreachableWord } from './Notices.tsx';
+import { BRIEFING_REFUSAL, BRIEFING_REFUSAL_ID, briefingPressed } from './rosterStopped.ts';
+import { StoppedRefusal } from './SendingStopped.tsx';
 import {
   type Concluded,
   NW,
@@ -132,6 +135,7 @@ export function useBriefing({
   const [stuck, setStuck] = useState(first?.checkAt === 'loading');
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
+  const [stopRefused, setStopRefused] = useState(0);
   const [result, setResult] = useState(first?.result ?? null);
   const [remindOn, setRemindOn] = useState(first?.notices?.on ?? true);
   const [remindNotSaved, setRemindNotSaved] = useState(first?.notices?.notSaved ?? false);
@@ -167,6 +171,7 @@ export function useBriefing({
   const notices = first.notices;
   const sends = acts && sendsOffered(first.live, concluded);
   const rows = sorted(people) as Person[];
+  const firstOnShift = rows.find((one) => one.shift != null) ?? rows[0];
   const here = (id: string) => people.find((one) => one.id === id);
   const shown = (id: string) => here(id) as Person;
   const all = dueAll(people);
@@ -251,10 +256,16 @@ export function useBriefing({
       focus('sv-over');
       return;
     }
-    setStuck(false);
     setSendFailed(false);
+    const pressed = briefingPressed(first?.messagesStopped === true, target);
+    setStopRefused((was) => (pressed.refused ? was + 1 : 0));
+    if (pressed.check == null) {
+      focus(BRIEFING_REFUSAL_ID);
+      return;
+    }
+    setStuck(false);
     setCheckAt('loading');
-    setCheck(target);
+    setCheck(pressed.check);
   }
 
   const due =
@@ -354,6 +365,7 @@ export function useBriefing({
             sent: notices.sent,
             concluded,
             balance: credits,
+            now: notices.now,
           },
           cost,
         )}
@@ -443,19 +455,18 @@ export function useBriefing({
             <Glyph name="pen" size={16} weight={2.3} />
             {acts ? BW.editRules : BW.rules}
           </button>
-          <button
-            id="bf-preview"
-            type="button"
-            className="desk-text"
-            aria-expanded={side?.kind === 'preview'}
-            onClick={() => {
-              const firstOne = rows.find((one) => one.shift != null) ?? rows[0];
-              if (firstOne != null) open({ kind: 'preview', id: firstOne.id });
-            }}
-          >
-            <Glyph name="eye" size={16} weight={2.3} />
-            {BW.previewAs}
-          </button>
+          {firstOnShift != null && (
+            <button
+              id="bf-preview"
+              type="button"
+              className="desk-text"
+              aria-expanded={side?.kind === 'preview'}
+              onClick={() => open({ kind: 'preview', id: firstOnShift.id })}
+            >
+              <Glyph name="eye" size={16} weight={2.3} />
+              {BW.previewAs}
+            </button>
+          )}
         </div>
         {result != null && (
           <div className="bf-result" id="bf-result" tabIndex={-1}>
@@ -494,6 +505,14 @@ export function useBriefing({
             <Glyph name="alert" size={15} weight={2.2} />
             {BW.sendFailed}
           </p>
+        )}
+        {stopRefused > 0 && check == null && (
+          <StoppedRefusal
+            key={stopRefused}
+            id={BRIEFING_REFUSAL_ID}
+            words={BRIEFING_REFUSAL}
+            mark={<span className="bf-mark is-none" aria-hidden="true" />}
+          />
         )}
       </section>
       {reminder}
@@ -728,7 +747,7 @@ function BriefCell({
       )}
       {changedActs && (
         <span className="rs-link-acts">
-          {sends && !one.heldText && !one.waitText && one.stopped !== true && (
+          {sends && sendsAgain(one) && (
             <button
               id={place === 'fact' ? `bf-fact-again-${one.id}` : `bf-again-${one.id}`}
               type="button"

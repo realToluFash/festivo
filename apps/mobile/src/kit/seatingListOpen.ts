@@ -13,14 +13,15 @@ export function toggledRow(open: string | null, id: string): string | null {
   return open === id ? null : id;
 }
 
-/** While a party is picked, the "Now pick a table for…" bar shows unless a sheet or a short row's sheet is over the room; a short row's party line in place under its row keeps it, and its Cancel closes that line too (sc-138425, #145113). */
+/** While a party is picked, the "Now pick a table for…" bar shows unless a sheet or a short row's sheet is over the room; a short or swap choice in place, under a List row or in a tablet's Floor plan or Tables, keeps it, and its Cancel closes that choice too (sc-138425, #145113, sc-187723). */
 export function pickBar(open: { kind: string; inPlace?: boolean } | null): {
   shown: boolean;
   cancelCloses: boolean;
 } {
   const short = open?.kind === 'short';
+  const inView = (short || open?.kind === 'swap') && open?.inPlace === true;
 
-  return { shown: open == null || (short && open.inPlace === true), cancelCloses: short };
+  return { shown: open == null || inView, cancelCloses: short || inView };
 }
 
 /** A switch of View closes the open row and its chosen chair, as the demo does (sc-138425). */
@@ -32,7 +33,7 @@ export function openAfterView(
   return was === now ? open : null;
 }
 
-/** What one of an open row's chairs offers: a pill beside it while a guest is picked, or, with nobody picked, the Seats sheet's actions once it is chosen (sc-4027). */
+/** What one of an open row's chairs offers: a pill beside it while a guest is picked, which stays offline for the caller to draw off (sc-5034), or, with nobody picked, the Seats sheet's actions once it is chosen (sc-4027). */
 export interface ChairOffer {
   pill: 'seat' | 'swap' | 'beingMoved' | null;
   choosable: boolean;
@@ -52,7 +53,6 @@ export function chairOffer({
   editable: boolean;
   chosen: boolean;
 }): ChairOffer {
-  if (!editable) return { pill: null, choosable: false, acts: [] };
   if (party != null) {
     const pill =
       state === 'taken' && guestId === party.lead.id
@@ -65,6 +65,7 @@ export function chairOffer({
 
     return { pill, choosable: false, acts: [] };
   }
+  if (!editable) return { pill: null, choosable: false, acts: [] };
 
   return {
     pill: null,
@@ -152,4 +153,37 @@ export function revealBy({
   const room = tapped - (pane.y + top);
 
   return Math.max(0, Math.min(below, room));
+}
+
+/** `revealBy` for a List inside a column that scrolls too (sc-203931). The column goes first, by no more than brings the List's foot into it: a List at its own end cannot show what is below the screen. */
+export function revealInColumn({
+  column,
+  pane,
+  top,
+  opened,
+  gap,
+  tapped,
+}: Parameters<typeof revealBy>[0] & { column: { y: number; height: number } }): {
+  column: number;
+  pane: number;
+} {
+  const columnEnd = column.y + column.height;
+  const paneEnd = pane.y + pane.height;
+  const by = Math.min(
+    Math.max(0, paneEnd - columnEnd),
+    revealBy({ pane: column, top: 0, opened, gap, tapped }),
+  );
+  const from = Math.max(column.y, pane.y + top - by);
+  const to = Math.min(columnEnd, paneEnd - by);
+
+  return {
+    column: by,
+    pane: revealBy({
+      pane: { y: from, height: to - from },
+      top: 0,
+      opened: { y: opened.y - by, height: opened.height },
+      gap,
+      tapped: tapped - by,
+    }),
+  };
 }

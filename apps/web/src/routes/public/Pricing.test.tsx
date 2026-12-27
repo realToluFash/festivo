@@ -1,10 +1,12 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 
+import { PLAN_FEATURE_ORDER } from '../../planFeatures.ts';
 import { cssRule, mediaBlock, stylesheet } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
-import { FEATURES_BEFORE_LOAD, startCountry } from './pricing.ts';
+import { startCountry } from './pricing.ts';
 
 const LIMITS = {
   liveEvents: 1,
@@ -25,7 +27,7 @@ function pricing(country: string, over: Record<string, unknown> = {}) {
     currency: gb ? 'GBP' : 'USD',
     tax: gb ? { name: 'vat', shown: 'included' } : { name: 'sales_tax', shown: 'plus' },
     features: ['seating', 'budget'],
-    offer: gb ? { discountBasisPoints: 4000, months: 12, lastStart: '2027-03-31' } : null,
+    offer: { discountBasisPoints: 4000, months: 12, lastStart: '2027-05-16' },
     plans: [
       {
         plan: 'free',
@@ -39,10 +41,35 @@ function pricing(country: string, over: Record<string, unknown> = {}) {
         plan: 'enterprise',
         sales: 'contract',
         price: gb ? { month: 23880, year: 238800 } : { month: 24900, year: 249000 },
-        foundingPrice: gb ? { month: 14328, year: 143280 } : null,
+        foundingPrice: gb ? { month: 14328, year: 143280 } : { month: 14940, year: 149400 },
         limits: { ...LIMITS, liveEvents: null },
         features: ['seating', 'budget'],
       },
+    ],
+    ...over,
+  };
+}
+
+function fourPlanPricing(country: string, over: Record<string, unknown> = {}) {
+  const response = pricing(country);
+  const [free, enterprise] = response.plans;
+  const gb = country === 'GB';
+
+  return {
+    ...response,
+    plans: [
+      free,
+      {
+        ...free,
+        plan: 'solo',
+        price: gb ? { month: 4680, year: 46800 } : { month: 4900, year: 49000 },
+      },
+      {
+        ...free,
+        plan: 'agency',
+        price: gb ? { month: 11880, year: 118800 } : { month: 12900, year: 129000 },
+      },
+      enterprise,
     ],
     ...over,
   };
@@ -56,6 +83,17 @@ function answering(answer: (country: string) => unknown) {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
+  });
+}
+
+function loadingPrices() {
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    const url = new URL(String(input), 'http://api.test');
+    if (url.pathname === '/api/pricing/offer') {
+      return Promise.resolve(new Response(JSON.stringify({ offer: pricing('').offer })));
+    }
+
+    return new Promise(() => {});
   });
 }
 
@@ -84,6 +122,10 @@ function featureCells(): string[][] {
   );
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 31) });
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -100,23 +142,46 @@ describe('Where the Country picker starts (sc-131639)', () => {
 });
 
 describe('Pricing (sc-131639)', () => {
+  it('offers Solo and Agency at both intervals and keeps the founding offer on Enterprise', async () => {
+    answering((country) => fourPlanPricing(country));
+    open(['en-US']);
+
+    await screen.findByRole('region', { name: 'Enterprise' });
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(['Free', 'Solo', 'Agency', 'Enterprise']);
+    expect(plan('Solo').textContent).toContain('$49 plus sales tax a month');
+    expect(plan('Solo').textContent).toContain('or $490 plus sales tax a year');
+    expect(plan('Agency').textContent).toContain('$129 plus sales tax a month');
+    expect(plan('Agency').textContent).toContain('or $1,290 plus sales tax a year');
+    for (const name of ['Solo', 'Agency']) {
+      expect(
+        within(plan(name)).getByRole('link', { name: 'Get started' }).getAttribute('href'),
+      ).toBe('/register');
+      expect(within(plan(name)).queryByText(/Introductory offer/u)).toBeNull();
+    }
+    expect(within(plan('Enterprise')).getByText(/Introductory offer/u)).toBeDefined();
+  });
+
   it('shows Enterprise with VAT, the tax line and the founding offer in the United Kingdom', async () => {
     const asked = answering((country) => pricing(country));
     open(['en-GB']);
 
     const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
 
-    expect(String(asked.mock.calls[0]?.[0])).toContain('/api/pricing?country=GB');
+    expect(
+      asked.mock.calls.some(([input]) => String(input).includes('/api/pricing?country=GB')),
+    ).toBe(true);
     expect(enterprise.textContent).toContain('£238.80 a month');
     expect(enterprise.textContent).toContain('or £2,388 a year');
     expect(enterprise.textContent).toContain('Sold by contract');
     expect(enterprise.textContent).toContain('Prices include VAT.');
-    expect(enterprise.textContent).toContain('Founding offer: 40% off');
+    expect(enterprise.textContent).toContain('Introductory offer: 40% off');
     expect(enterprise.textContent).toContain('£143.28 a month');
     expect(enterprise.textContent).toContain('or £1,432.80 a year');
-    expect(enterprise.textContent).toContain('starts on or before 31 March 2027.');
+    expect(enterprise.textContent).toContain('starts on or before 16 May 2027.');
     expect(within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
-      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20founding%20offer%2C%20United%20Kingdom',
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20introductory%20offer%2C%20United%20Kingdom',
     );
     expect(enterprise.textContent).toContain('support@soirely.com');
     expect(within(enterprise).getByText('Unlimited')).toBeDefined();
@@ -132,7 +197,39 @@ describe('Pricing (sc-131639)', () => {
     expect(valueOf(within(free).getByText('Seating'))).toBe('Included');
   });
 
-  it('shows the price before sales tax with no tax line and no offer in the United States', async () => {
+  it.each([
+    ['en', 'en-GB', 'Introductory offer', '16 May 2027', 'After'],
+    ['es', 'es-ES', 'Oferta de lanzamiento', '16 de mayo de 2027', 'Después'],
+    ['fr', 'fr-FR', 'Offre de lancement', '16 mai 2027', 'Après'],
+    ['pt', 'pt-PT', 'Oferta de lançamento', '16 de maio de 2027', 'Depois'],
+  ])(
+    'renders the introductory price and terms in %s',
+    async (lang, browser, heading, date, after) => {
+      await i18next.changeLanguage(lang);
+      try {
+        answering((country) => pricing(country, { currency: 'GBP' }));
+        open([browser]);
+
+        const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
+        const block = enterprise.querySelector('.pr-offer');
+        expect(block?.textContent).toContain(heading);
+        expect(block?.textContent).toContain('40');
+        expect(block?.textContent).toContain('12');
+        expect(block?.textContent).toContain(date);
+        expect(block?.querySelector('.pr-offer-after')?.textContent).toContain(after);
+        expect(block?.querySelector('.pr-offer-after')?.querySelectorAll('.pr-whole')).toHaveLength(
+          3,
+        );
+        expect(block?.textContent).not.toMatch(/pricing\.|\{\{/u);
+      } finally {
+        await act(async () => {
+          await i18next.changeLanguage('en');
+        });
+      }
+    },
+  );
+
+  it('shows the price before sales tax with no tax line, and the founding offer, in the United States (sc-158854)', async () => {
     answering((country) => pricing(country));
     open(['en']);
 
@@ -141,9 +238,10 @@ describe('Pricing (sc-131639)', () => {
     expect(enterprise.textContent).toContain('$249 plus sales tax a month');
     expect(enterprise.textContent).toContain('or $2,490 plus sales tax a year');
     expect(enterprise.textContent).not.toContain('Prices include');
-    expect(enterprise.textContent).not.toContain('Founding offer');
+    expect(enterprise.textContent).toContain('Introductory offer: 40% off');
+    expect(enterprise.textContent).toContain('$149.40');
     expect(within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
-      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20United%20States',
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20introductory%20offer%2C%20United%20States',
     );
     expect(plan('Free').textContent).toContain('$0 a month');
   });
@@ -164,6 +262,54 @@ describe('Pricing (sc-131639)', () => {
     expect(String(asked.mock.calls.at(-1)?.[0])).toContain('country=GB');
   });
 
+  it('keeps the prices and asks nothing when the country already shown is chosen (qa7 #160525)', async () => {
+    const asked = answering((country) => pricing(country));
+    open(['en-GB']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+    const before = asked.mock.calls.length;
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'united k' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.click(field);
+    fireEvent.click(screen.getByRole('option', { name: 'United Kingdom' }));
+
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(plan('Enterprise').textContent).toContain('£238.80 a month');
+    expect(asked.mock.calls.length).toBe(before);
+  });
+
+  it('keeps loading until the prices come when the country already shown is chosen first (qa7 #160525)', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    open(['en-GB']);
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.click(screen.getByRole('option', { name: 'United Kingdom' }));
+    expect(screen.getByRole('status').textContent).toBe('Loading the plans…');
+    expect(asked).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      answer(
+        new Response(JSON.stringify(pricing('GB')), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    expect((await screen.findByRole('region', { name: 'Enterprise' })).textContent).toContain(
+      '£238.80 a month',
+    );
+  });
+
   it('says no country matches what was typed', async () => {
     answering((country) => pricing(country));
     open(['en']);
@@ -173,6 +319,414 @@ describe('Pricing (sc-131639)', () => {
     fireEvent.change(field, { target: { value: 'Atlantis' } });
 
     expect(screen.getByText('No country matches “Atlantis”.')).toBeDefined();
+  });
+
+  describe('the Country picker’s keys (sc-153875)', () => {
+    function picker(): HTMLInputElement {
+      answering((country) => pricing(country));
+      open(['en-GB']);
+
+      return screen.getByRole<HTMLInputElement>('combobox', { name: 'Country' });
+    }
+
+    const press = (field: HTMLElement, key: string) => fireEvent.keyDown(field, { key });
+    const type = (field: HTMLElement, value: string) => {
+      fireEvent.click(field);
+      fireEvent.change(field, { target: { value } });
+    };
+
+    function expectClosedOn(field: HTMLInputElement, name: string) {
+      expect(field.value).toBe(name);
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(field.getAttribute('aria-activedescendant')).toBeNull();
+    }
+
+    it.each<[string, string, (field: HTMLElement) => void]>([
+      [
+        'Enter',
+        'France',
+        (field) => {
+          type(field, 'fra');
+          press(field, 'Enter');
+        },
+      ],
+      [
+        'a click',
+        'France',
+        (field) => {
+          type(field, 'fra');
+          fireEvent.click(screen.getByRole('option', { name: 'France' }));
+        },
+      ],
+      [
+        'Escape',
+        'United Kingdom',
+        (field) => {
+          fireEvent.click(field);
+          press(field, 'ArrowDown');
+          press(field, 'ArrowDown');
+          press(field, 'Escape');
+        },
+      ],
+      [
+        'leaving the field',
+        'United Kingdom',
+        (field) => {
+          type(field, 'ger');
+          fireEvent.blur(field);
+        },
+      ],
+    ])('keep the country on Enter once %s has closed the list', (_, name, closeList) => {
+      const field = picker();
+
+      closeList(field);
+      expectClosedOn(field, name);
+
+      press(field, 'Enter');
+      press(field, 'Enter');
+      expectClosedOn(field, name);
+    });
+
+    it('open the list on Down with no country highlighted, then start at the first', () => {
+      const field = picker();
+      type(field, 'fra');
+      press(field, 'Escape');
+
+      press(field, 'ArrowDown');
+      expect(screen.getByRole('listbox')).toBeDefined();
+      expect(field.getAttribute('aria-activedescendant')).toBeNull();
+
+      press(field, 'ArrowDown');
+      const [first] = screen.getAllByRole('option');
+      expect(field.getAttribute('aria-activedescendant')).toBe(first?.id);
+
+      press(field, 'Enter');
+      expectClosedOn(field, 'Afghanistan');
+    });
+
+    it('scroll the list no further than the highlighted country needs', () => {
+      const scrolled: [string, unknown][] = [];
+      vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+        this: Element,
+        how,
+      ) {
+        scrolled.push([this.id, how]);
+      });
+
+      const field = picker();
+      fireEvent.click(field);
+      expect(scrolled).toEqual([]);
+
+      for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp']) {
+        press(field, key);
+        expect(scrolled.at(-1)).toEqual([
+          field.getAttribute('aria-activedescendant'),
+          { block: 'nearest' },
+        ]);
+      }
+      expect(scrolled).toHaveLength(3);
+
+      const list = screen.getByRole('listbox');
+      const second = screen.getAllByRole('option')[1];
+      if (second == null) throw new Error('fewer than two countries');
+      list.scrollTop = 20;
+      fireEvent.mouseMove(second, { clientX: 30, clientY: 70 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(second.id);
+      expect(scrolled).toHaveLength(3);
+      expect(list.scrollTop).toBe(20);
+
+      type(field, 'a');
+      const first = screen.getByRole('option', { selected: true });
+      expect(first).toBe(screen.getAllByRole('option')[0]);
+      expect(list.scrollTop).toBe(0);
+
+      list.scrollTop = 200;
+      type(field, 'an');
+      expect(screen.getByRole('option', { selected: true })).toBe(screen.getAllByRole('option')[0]);
+      expect(list.scrollTop).toBe(0);
+      expect(scrolled).toHaveLength(5);
+    });
+
+    it('brings the highlighted endpoint back after the list is wheeled away', () => {
+      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+      const field = picker();
+      type(field, 'a');
+
+      const list = screen.getByRole('listbox');
+      const options = screen.getAllByRole('option');
+      const first = options[0];
+      const last = options.at(-1);
+      if (first == null || last == null || first === last) {
+        throw new Error('fewer than two countries match a');
+      }
+      expect(field.getAttribute('aria-activedescendant')).toBe(first.id);
+
+      fireEvent.wheel(list, { deltaY: 200 });
+      list.scrollTop = 200;
+      scroll.mockClear();
+      press(field, 'ArrowUp');
+      expect(field.getAttribute('aria-activedescendant')).toBe(first.id);
+      expect(list.scrollTop).toBe(0);
+      expect(scroll.mock.contexts).toEqual([first]);
+
+      for (let index = 1; index < options.length; index += 1) press(field, 'ArrowDown');
+      expect(field.getAttribute('aria-activedescendant')).toBe(last.id);
+
+      fireEvent.wheel(list, { deltaY: -200 });
+      list.scrollTop = 0;
+      scroll.mockClear();
+      press(field, 'ArrowDown');
+      expect(field.getAttribute('aria-activedescendant')).toBe(last.id);
+      expect(scroll.mock.contexts).toEqual([last]);
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+      press(field, 'Enter');
+      expectClosedOn(field, last.textContent ?? '');
+    });
+
+    it('shade only the active country, which a pointer makes active by moving onto it and not by resting under a scroll (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const shaded = () => options().filter((option) => option.classList.contains('is-active'));
+      const third = options()[2];
+      if (third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(third, { clientX: 40, clientY: 90 });
+      expect(shaded()).toEqual([third]);
+      expect(field.getAttribute('aria-activedescendant')).toBe(third.id);
+
+      for (let step = 0; step < 20; step += 1) {
+        press(field, 'ArrowDown');
+        fireEvent.mouseMove(options()[step + 2] ?? third, { clientX: 40, clientY: 90 });
+        expect(shaded()).toHaveLength(1);
+        expect(shaded()[0]?.id).toBe(field.getAttribute('aria-activedescendant'));
+        expect(shaded()[0]).toBe(options()[step + 3]);
+      }
+
+      const chosen = shaded()[0]?.textContent;
+      fireEvent.mouseLeave(screen.getByRole('listbox'));
+      expect(shaded()[0]?.textContent).toBe(chosen);
+      press(field, 'Enter');
+      expectClosedOn(field, chosen ?? '');
+    });
+
+    it('keep the country Down reached while the pointer moves off the list across the row it rested on (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const reached = options()[3];
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached?.id);
+
+      fireEvent.mouseMove(second, { clientX: 120, clientY: 62 });
+      fireEvent.mouseMove(second, { clientX: 300, clientY: 64 });
+      fireEvent.mouseLeave(second);
+      fireEvent.mouseLeave(screen.getByRole('listbox'));
+      expect(options().filter((option) => option.classList.contains('is-active'))).toEqual([
+        reached,
+      ]);
+      press(field, 'Enter');
+      expectClosedOn(field, reached?.textContent ?? '');
+    });
+
+    it('let the pointer take the active row again once it reaches another row after Down (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      fireEvent.mouseMove(second, { clientX: 80, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(third.id);
+
+      fireEvent.mouseLeave(second);
+      fireEvent.mouseMove(third, { clientX: 80, clientY: 90 });
+      fireEvent.mouseLeave(third);
+      fireEvent.mouseMove(second, { clientX: 80, clientY: 60 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(second.id);
+    });
+
+    it('keep the country Down reached when its scroll brings another row under a still pointer that then leaves (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const reached = options()[3];
+      fireEvent.mouseLeave(second, { clientX: 40, clientY: 60 });
+      fireEvent.mouseEnter(third, { clientX: 40, clientY: 60 });
+      fireEvent.mouseMove(third, { clientX: 300, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached?.id);
+
+      fireEvent.mouseLeave(third, { clientX: 400, clientY: 62 });
+      press(field, 'Enter');
+      expectClosedOn(field, reached?.textContent ?? '');
+    });
+
+    it('keep the country a Down after a scroll reached while the still pointer then moves inside its row (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      fireEvent.mouseLeave(second, { clientX: 40, clientY: 60 });
+      fireEvent.mouseEnter(third, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      const reached = options()[4];
+      fireEvent.mouseMove(third, { clientX: 300, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached?.id);
+
+      fireEvent.mouseLeave(third, { clientX: 400, clientY: 62 });
+      press(field, 'Enter');
+      expectClosedOn(field, reached?.textContent ?? '');
+    });
+
+    it('keep the country Down reached when its scroll brings a row under a pointer resting on the field (sc-163970)', () => {
+      const field = picker();
+      fireEvent.mouseMove(field, { clientX: 40, clientY: 60 });
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const reached = options()[3];
+      const row = options()[1];
+      if (reached == null || row == null) throw new Error('fewer than four countries match a');
+
+      fireEvent.mouseEnter(row, { clientX: 40, clientY: 60 });
+      fireEvent.mouseMove(row, { clientX: 300, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached.id);
+
+      fireEvent.mouseLeave(row, { clientX: 400, clientY: 62 });
+      fireEvent.mouseLeave(screen.getByRole('listbox'));
+      press(field, 'Enter');
+      expectClosedOn(field, reached.textContent ?? '');
+    });
+
+    it('keep the country Down reached when the list opened under a still pointer and then scrolled (sc-163970)', () => {
+      const field = picker();
+      fireEvent.mouseMove(document.body, { clientX: 40, clientY: 60 });
+      fireEvent.focus(field);
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseEnter(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const reached = options()[3];
+      fireEvent.mouseLeave(second, { clientX: 40, clientY: 60 });
+      fireEvent.mouseEnter(third, { clientX: 40, clientY: 60 });
+      fireEvent.mouseMove(third, { clientX: 300, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached?.id);
+
+      fireEvent.mouseLeave(third, { clientX: 400, clientY: 62 });
+      press(field, 'Enter');
+      expectClosedOn(field, reached?.textContent ?? '');
+    });
+
+    it('keep the first match typing chose while a resting pointer moves inside its row (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const third = options()[2];
+      if (third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(third, { clientX: 40, clientY: 90 });
+      fireEvent.change(field, { target: { value: 'an' } });
+      const first = options()[0];
+      const row = options()[2];
+      if (row == null) throw new Error('fewer than three countries match an');
+      fireEvent.mouseMove(row, { clientX: 300, clientY: 92 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(first?.id);
+
+      fireEvent.mouseLeave(row, { clientX: 400, clientY: 92 });
+      press(field, 'Enter');
+      expectClosedOn(field, first?.textContent ?? '');
+    });
+
+    it('let a pointer reach the row it rested on before typing emptied the list and filled it again (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const third = screen.getAllByRole('option')[2];
+      if (third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(third, { clientX: 40, clientY: 90 });
+      fireEvent.change(field, { target: { value: 'azzzz' } });
+      expect(screen.queryAllByRole('option')).toEqual([]);
+      fireEvent.change(field, { target: { value: 'a' } });
+
+      const row = screen.getAllByRole('option')[2];
+      if (row == null) throw new Error('fewer than three countries match a');
+      fireEvent.mouseEnter(row, { clientX: 400, clientY: 92 });
+      fireEvent.mouseMove(row, { clientX: 400, clientY: 92 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(row.id);
+      press(field, 'Enter');
+      expectClosedOn(field, row.textContent ?? '');
+    });
+
+    it('let a pointer that left the list take the row it rested on again when it comes back to it (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second] = options();
+      if (second == null) throw new Error('fewer than two countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      fireEvent.mouseLeave(second, { clientX: 400, clientY: 60 });
+      fireEvent.mouseMove(second, { clientX: 80, clientY: 60 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(second.id);
+    });
+
+    it('forget the row a click chose once the list closes, so a pointer reaching it after a reopen takes it (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const fourth = screen.getAllByRole('option')[3];
+      if (fourth == null) throw new Error('fewer than four countries match a');
+
+      fireEvent.mouseMove(fourth, { clientX: 40, clientY: 100 });
+      fireEvent.click(fourth);
+      expect(screen.queryByRole('listbox')).toBeNull();
+
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const row = screen.getAllByRole('option')[3];
+      if (row == null) throw new Error('fewer than four countries');
+      fireEvent.mouseMove(row, { clientX: 80, clientY: 100 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(row.id);
+    });
+
+    it('make the row a moving pointer reaches the one Enter takes (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      press(field, 'ArrowDown');
+      const fifth = screen.getAllByRole('option')[4];
+      if (fifth == null) throw new Error('fewer than five countries match a');
+
+      fireEvent.mouseMove(fifth, { clientX: 40, clientY: 200 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(fifth.id);
+      press(field, 'Enter');
+      expectClosedOn(field, fifth.textContent ?? '');
+    });
   });
 
   it('shows the refusal in place of the prices and buttons where the plans are not sold, and keeps the rows', async () => {
@@ -189,6 +743,7 @@ describe('Pricing (sc-131639)', () => {
 
     expect(enterprise.textContent).toContain('Soirely’s plans are not sold in Russia.');
     expect(within(enterprise).queryByRole('link')).toBeNull();
+    expect(enterprise.textContent).not.toContain('Introductory offer');
     expect(enterprise.textContent).not.toContain('Prices include');
     expect(enterprise.textContent).toContain('Live events');
   });
@@ -206,12 +761,13 @@ describe('Pricing (sc-131639)', () => {
     const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
 
     expect(enterprise.textContent).toContain('Sold by contract');
-    expect(enterprise.textContent).toContain('Founding offer: 40% off');
+    expect(within(enterprise).getByText('Introductory offer')).toBeDefined();
+    expect(enterprise.textContent).not.toContain('40%');
     expect(enterprise.textContent).not.toContain('£');
     expect(enterprise.textContent).not.toContain('Prices include');
     expect(
       within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href'),
-    ).toContain('founding%20offer');
+    ).toContain('introductory%20offer');
   });
 
   it('says the plans did not load when the prices fail', async () => {
@@ -224,6 +780,156 @@ describe('Pricing (sc-131639)', () => {
     expect(screen.queryByRole('region', { name: 'Enterprise' })).toBeNull();
   });
 
+  it('shows only the confirmed Enterprise offer and contact when prices are rate-limited', async () => {
+    let answerOffer: (response: Response) => void = () => undefined;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = new URL(String(input), 'http://api.test');
+      if (url.pathname === '/api/pricing/offer') {
+        return new Promise<Response>((resolve, reject) => {
+          answerOffer = resolve;
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        });
+      }
+
+      return Promise.resolve(new Response(null, { status: 429 }));
+    });
+    open(['en-GB']);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('The plans did not load. Reload the page to try again.');
+    expect(screen.queryByRole('region', { name: 'Enterprise' })).toBeNull();
+
+    await act(() => {
+      answerOffer(Response.json({ offer: pricing('GB').offer }));
+    });
+
+    const enterprise = screen.getByRole('region', { name: 'Enterprise' });
+    expect(
+      alert.compareDocumentPosition(enterprise) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(['Enterprise']);
+    expect(within(enterprise).getByText('Introductory offer')).toBeDefined();
+    expect(enterprise.textContent).toContain(
+      'For an organisation’s first Enterprise contract, of up to 12 months, that starts on or before 16 May 2027.',
+    );
+    expect(enterprise.textContent).not.toMatch(/%|£|After|Sold by contract|Prices include/u);
+    expect(enterprise.querySelector('dl')).toBeNull();
+    expect(within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20introductory%20offer%2C%20United%20Kingdom',
+    );
+
+    function chooseCountry(name: string) {
+      const field = screen.getByRole('combobox', { name: 'Country' });
+      fireEvent.click(field);
+      fireEvent.change(field, { target: { value: name } });
+      fireEvent.click(screen.getByRole('option', { name }));
+    }
+
+    chooseCountry('France');
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('region', { name: 'Enterprise' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Talk to us' })).toBeNull();
+    await act(() => {
+      answerOffer(Response.json({ offer: pricing('FR').offer }));
+    });
+
+    expect(screen.getByRole('alert').textContent).toBe(alert.textContent);
+    const franceEnterprise = screen.getByRole('region', { name: 'Enterprise' });
+    expect(within(franceEnterprise).getByText('Introductory offer')).toBeDefined();
+    expect(
+      within(franceEnterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href'),
+    ).toBe(
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20introductory%20offer%2C%20France',
+    );
+
+    chooseCountry('Iraq');
+    await screen.findByRole('alert');
+    await act(() => {
+      answerOffer(Response.json({ offer: null }));
+    });
+    expect(screen.getByRole('alert')).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Enterprise' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Talk to us' })).toBeNull();
+  });
+
+  it.each([
+    [
+      { month: 23880, year: null },
+      { month: 14328, year: null },
+      '£143.28 a month',
+      '£238.80 a month',
+    ],
+    [
+      { month: null, year: 238800 },
+      { month: null, year: 143280 },
+      '£1,432.80 a year',
+      '£2,388 a year',
+    ],
+    [null, null, null, null],
+  ])(
+    'shows only matching VAT-inclusive periods for GB Enterprise (%j)',
+    async (price, foundingPrice, intro, standard) => {
+      answering((country) =>
+        pricing(country, {
+          tax: { name: 'vat', shown: 'plus' },
+          plans: pricing(country).plans.map((one) =>
+            one.plan === 'enterprise' ? { ...one, price, foundingPrice } : one,
+          ),
+        }),
+      );
+      open(['en-GB']);
+
+      const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
+      expect(within(enterprise).getByText('Introductory offer')).toBeDefined();
+      expect(enterprise.textContent).not.toContain('40%');
+      expect(enterprise.textContent).not.toContain('plus VAT');
+      if (intro != null) {
+        expect(enterprise.textContent).toContain(intro);
+        expect(enterprise.textContent).toContain(
+          `After 16 May 2027, new contracts are ${standard}.`,
+        );
+        expect(enterprise.textContent).toContain('Prices include VAT.');
+      } else {
+        expect(enterprise.textContent).not.toContain('£');
+        expect(enterprise.textContent).not.toContain('Prices include VAT.');
+      }
+      expect(within(enterprise).getByRole('link', { name: 'Talk to us' })).toBeDefined();
+    },
+  );
+
+  it('shows the regular Enterprise card when the cutoff is unset', async () => {
+    answering((country) => pricing(country, { offer: null }));
+    open(['en-GB']);
+
+    const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
+    expect(enterprise.querySelector('.pr-offer')).toBeNull();
+    expect(enterprise.textContent).toContain('£238.80 a month');
+    expect(within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20United%20Kingdom',
+    );
+  });
+
+  it('expires the offer and updates the subject on an open page at UTC midnight', async () => {
+    vi.setSystemTime(new Date('2027-05-16T23:59:59Z'));
+    answering((country) => pricing(country));
+    open(['en-GB']);
+
+    const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
+    expect(enterprise.querySelector('.pr-offer')).not.toBeNull();
+    act(() => {
+      vi.setSystemTime(new Date('2027-05-17T00:00:00Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    await waitFor(() => expect(enterprise.querySelector('.pr-offer')).toBeNull());
+    expect(enterprise.textContent).toContain('£238.80 a month');
+    expect(
+      within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href'),
+    ).not.toContain('introductory');
+  });
+
   it('draws each loading plan with the lines and rows the country will show, so nothing moves when they arrive', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 7) });
     const shape = (plans: Element[]) =>
@@ -233,19 +939,32 @@ describe('Pricing (sc-131639)', () => {
         talk: one.querySelector('.pr-talk') != null,
         rows: [...one.querySelectorAll('.pr-row dt')].map((dt) => dt.textContent),
       }));
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+    loadingPrices();
     const loading = open(['en-GB']);
+    await act(async () => {});
     const before = shape([...document.querySelectorAll('.pr-plan-loading')]);
     loading.unmount();
     vi.restoreAllMocks();
 
-    answering((country) => pricing(country, { features: FEATURES_BEFORE_LOAD }));
+    answering((country) =>
+      fourPlanPricing(country, { features: [...PLAN_FEATURE_ORDER].reverse() }),
+    );
     open(['en-GB']);
     await screen.findByRole('region', { name: 'Enterprise' });
 
     expect(before).toEqual(shape([...document.querySelectorAll('.pr-plan')]));
-    expect(before[1]?.lines).toEqual(['pr-month', 'pr-year', 'pr-contract', 'pr-tax']);
-    expect(before[1]?.offer).toBe(true);
+    expect(before[0]?.rows.slice(-7)).toEqual([
+      'Guest data deletion',
+      'Margin',
+      'Enquiries',
+      'Branding',
+      'Email domains',
+      'Audit log',
+      'API',
+    ]);
+    expect(before[1]?.lines).toEqual(['pr-month', 'pr-year', 'pr-tax']);
+    expect(before[2]?.lines).toEqual(['pr-month', 'pr-year', 'pr-tax']);
+    expect(before.map((card) => card.offer)).toEqual([false, false, false, true]);
   });
 
   it('holds each feature value at the wider of its two words, loading and loaded (dev4 #140913)', async () => {
@@ -259,7 +978,7 @@ describe('Pricing (sc-131639)', () => {
     open(['en-GB']);
     await screen.findByRole('region', { name: 'Enterprise' });
 
-    expect(whileLoading).toHaveLength(2 * FEATURES_BEFORE_LOAD.length);
+    expect(whileLoading).toHaveLength(4 * PLAN_FEATURE_ORDER.length);
     for (const words of whileLoading) {
       expect(words).toEqual(expect.arrayContaining(['Included', 'Not included']));
     }
@@ -269,14 +988,27 @@ describe('Pricing (sc-131639)', () => {
     }
   });
 
-  it('draws no tax line and no offer on a loading Enterprise in the United States', () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+  it('draws no tax line, and the offer, on a loading Enterprise in the United States (sc-158854)', async () => {
+    loadingPrices();
     open(['en-US']);
+    await act(async () => {});
 
-    const enterprise = document.querySelectorAll('.pr-plan-loading')[1];
+    const enterprise = document.querySelector('.pr-plan-enterprise.pr-plan-loading');
     expect(enterprise?.querySelector('.pr-tax')).toBeNull();
-    expect(enterprise?.querySelector('.pr-offer')).toBeNull();
+    expect(enterprise?.querySelector('.pr-offer')).not.toBeNull();
     expect(enterprise?.querySelector('.pr-month')?.textContent).toContain('plus sales tax');
+  });
+
+  it('draws no offer on a loading Enterprise in Iraq or Cuba, where plans are not sold (sc-158854)', () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+
+    for (const language of ['en-IQ', 'en-CU']) {
+      const loading = open([language]);
+      expect(
+        document.querySelector('.pr-plan-enterprise.pr-plan-loading')?.querySelector('.pr-offer'),
+      ).toBeNull();
+      loading.unmount();
+    }
   });
 
   it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {
@@ -288,12 +1020,12 @@ describe('Pricing (sc-131639)', () => {
     loading.unmount();
     vi.restoreAllMocks();
 
-    answering((country) => pricing(country));
+    answering((country) => fourPlanPricing(country));
     const loaded = open(['en-US']);
     await screen.findByRole('region', { name: 'Enterprise' });
 
-    expect(whileLoading).toEqual([' plus sales tax a month']);
-    expect(monthWords()).toEqual([' plus sales tax a month']);
+    expect(whileLoading).toEqual(Array.from({ length: 3 }, () => ' plus sales tax a month'));
+    expect(monthWords()).toEqual(Array.from({ length: 3 }, () => ' plus sales tax a month'));
     loaded.unmount();
 
     open(['en-GB']);
@@ -328,12 +1060,21 @@ describe('The front page (sc-131639)', () => {
   it('has a Pricing link beside Sign in that opens /pricing', () => {
     render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />);
 
-    expect(screen.getByRole('link', { name: 'Pricing' }).getAttribute('href')).toBe('/pricing');
+    expect(
+      within(screen.getByRole('banner'))
+        .getByRole('link', { name: 'Pricing' })
+        .getAttribute('href'),
+    ).toBe('/pricing');
   });
 });
 
 describe('The plans’ buttons (sc-131639)', () => {
   const PRICING = stylesheet(import.meta.dirname, 'pricing.css');
+
+  it('lets the four-plan column set its desktop width (sc-181851)', () => {
+    expect(cssRule('.auth-column-wide')).toContain('max-width: none');
+    expect(cssRule('.pr-four-column', PRICING)).toContain('max-width: 1200px');
+  });
 
   it('are the button’s own 44 at a desk, though the sign-in column makes its buttons 40', () => {
     expect(cssRule('.auth-column .button')).toContain('--buttonHit: var(--sizeControlDesktop)');

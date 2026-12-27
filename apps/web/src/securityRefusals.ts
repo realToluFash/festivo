@@ -4,6 +4,7 @@ import { type TFunction } from 'i18next';
 
 import { dateLocale } from './i18n/index.ts';
 import { PROVIDER_NAMES } from './providerSignIn.ts';
+import { inPreview } from './sitePreview.ts';
 
 export type ChangeRefusal =
   | { field: 'currentPassword'; message: string }
@@ -28,7 +29,10 @@ export function changeRefusal(error: unknown, t: TFunction): ChangeRefusal {
   if (!(error instanceof ApiError))
     return { field: 'failed', message: t('passwordCard.failedBody') };
   if (error.is('invalid_credentials'))
-    return { field: 'currentPassword', message: t('passwordCard.wrongCurrent') };
+    return {
+      field: 'currentPassword',
+      message: t(inPreview() ? 'passwordCard.wrongCurrentPreview' : 'passwordCard.wrongCurrent'),
+    };
   if (error.is('too_many_attempts')) return { field: 'paused', message: pausedWords(error, t) };
 
   const violation = error.is('validation_failed')
@@ -108,6 +112,17 @@ export function forgotRefusal(error: unknown, t: TFunction): string {
   return until == null
     ? t('recovery.failedBody')
     : t('recovery.limitedBody', { time: formatTimeOfDay(until, dateLocale()) });
+}
+
+/** Sign out everywhere else, refused: a limit states when it lifts, anything else that it did not go. */
+export function everywhereRefusal(error: unknown, t: TFunction): string {
+  if (!(error instanceof ApiError) || !error.is('too_many_attempts'))
+    return t('devices.everywhereFailedBody');
+  const until = liftsAt(error);
+
+  return until == null
+    ? t('devices.everywhereLimitedSoon')
+    : t('devices.everywhereLimitedBody', { time: formatTimeOfDay(until, dateLocale()) });
 }
 
 /** Set up two-factor's first code, refused. */

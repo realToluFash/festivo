@@ -30,6 +30,16 @@ export function outsidePlaces(role: OutsideEvent['role']): readonly EventPlace[]
   return isServiceLevel(role) ? ['overview'] : READING_PLACES;
 }
 
+/** The areas this person's navigation shows: their level's, held from outside, less those their role does not open. */
+export function shownPlaces(
+  role: OutsideEvent['role'] | null,
+  hidden: readonly EventPlace[],
+): EventPlace[] {
+  return (role == null ? EVENT_PLACES : outsidePlaces(role)).filter(
+    (place) => !hidden.includes(place),
+  );
+}
+
 export function outsideMore(role: OutsideEvent['role']): readonly EventPlace[] {
   const tabs = outsideTabs(role);
 

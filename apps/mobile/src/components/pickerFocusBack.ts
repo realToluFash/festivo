@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, TextInput } from 'react-native';
 
+import { pickerOpened } from './focusedField.ts';
 import { blurNatively, letGoInert } from './keyboardWatch.ts';
 import { useFocusOnAnswer } from './Screen.tsx';
 import { type ScreenReaderTarget, useScreenReaderOn } from './screenReaderFocus.ts';
@@ -40,6 +41,7 @@ export function usePickerFocusBack(
 
   return {
     opening: (tapped) => {
+      pickerOpened();
       opener.current = tapped;
       if (Platform.OS === 'android' && (readerOn || (ownWindow && !Keyboard.isVisible())))
         heldBehind.current = TextInput.State.currentlyFocusedInput();

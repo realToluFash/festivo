@@ -356,6 +356,27 @@
   color: var(--markInfoInk);
 }
 
+.myn-delete {
+  align-self: stretch;
+  margin-top: var(--spaceMd);
+  padding-top: var(--spaceSm);
+  border-top: 1px solid var(--colorInsetBorder);
+}
+
+.myn-delete-foot {
+  display: none;
+}
+
+.myn-delete-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .myn-you-bar {
   display: none;
 }
@@ -434,6 +455,10 @@
 
   .myn-you-foot {
     display: none;
+  }
+
+  .myn-delete-foot {
+    display: block;
   }
 
   .myn-you-bar {

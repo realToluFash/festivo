@@ -1,9 +1,12 @@
 import { filtered, formattingLocale, searching, wallDay } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -12,12 +15,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
-import { Text } from '../../components/Text.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { Text, type TextHandle } from '../../components/Text.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
   FIGURE_OPENS,
   type GuestCounts,
+  type Guests,
   type GuestsTile,
   GUEST_WORDS as G,
   eventsOfTile,
@@ -69,7 +74,14 @@ import {
   summaryLine,
   withoutTab,
 } from './EventsModel.ts';
-import { CLOCKS, DINER, EVENTS, OFFLINE_AS_OF, READER_ZONE } from './EventsSample.ts';
+import {
+  CLOCKS,
+  DINER,
+  EVENTS,
+  OFFLINE_AS_OF,
+  READER_ZONE,
+  type SampleEvent,
+} from './EventsSample.ts';
 import { liveOneDayClock, seedRunOfShow, stepless } from './LiveOneDay.ts';
 import { KeepsHeight } from './LiveOneDayParts.tsx';
 import { W, say } from './EventsWords.ts';
@@ -91,9 +103,22 @@ import { Notice } from '../../components/Notice.tsx';
 import { EventsFailed } from '../../components/Events.tsx';
 import { ListTop } from '../../components/ListTop.tsx';
 import { sideInsets } from '../../components/bodyEdges.ts';
-import { OfflineBand as ProductOfflineBand } from '../../components/OfflineBand.tsx';
+import {
+  OfflineBand as ProductOfflineBand,
+  useOfflineBand,
+} from '../../components/OfflineBand.tsx';
 import { LIST_EDGES, LIST_GAP } from '../../components/listFrame.ts';
 import { openEvent } from './openEvent.ts';
+import {
+  OfflineAnchoredRows,
+  OfflineBandMeasure,
+  OfflineBandOverlay,
+  useOfflineRowsAnchor,
+  useOfflineScrollInset,
+} from '../../components/OfflineScrollHold.tsx';
+import { BandBounds, useReach } from '../bandHolds/Reach.tsx';
+import { useKeysOn, useSearchAtTop } from '../../components/eventsSearchKeyboard.ts';
+import { barAwayForSearch } from '../../kit/eventsSearchKeyboard.ts';
 import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 
@@ -107,6 +132,17 @@ const TILE_OF: Partial<Record<ListState, GuestsTile>> = {
   tileReplied: 'replied',
   tileRepliedNone: 'replied',
 };
+
+type Opens = (id: string, query?: Readonly<Record<string, string>>) => void;
+
+export interface ListFeed {
+  events: readonly SampleEvent[];
+  now: Date;
+  guests: Readonly<Record<string, Guests>>;
+  reads: boolean;
+  creates: boolean;
+  open: Opens;
+}
 
 /** The card's step from the list: the event opens where the step is. */
 export function stepFrom(
@@ -125,32 +161,48 @@ export function EventsList({
   state,
   deleted,
   wayIn = null,
+  feed = null,
 }: {
   state: ListState | null;
   deleted: string | null;
   wayIn?: ReactNode;
+  feed?: ListFeed | null;
 }) {
   const shell = useShell();
-  const viewing = readsOnly(state);
+  const viewing = feed?.reads ?? readsOnly(state);
+  const open: Opens = feed?.open ?? openEvent;
   const takes = viewing ? readerTakes : () => true;
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const shownLocale = dateLocale();
-  const now = useMemo(
+  const sampleNow = useMemo(
     () => (state === 'liveOneDay' ? liveOneDayClock(state) : new Date(CLOCKS.reader)),
     [state],
   );
+  const now = feed?.now ?? sampleNow;
   const start = useMemo(() => listStart(state), [state]);
   const [tab, setTab] = useState(start.tab);
   const [typed, setTyped] = useState(start.typed);
   const [searched, setSearched] = useState(start.typed);
   const [filters, setFilters] = useState<Filters>(start.filters);
   const [pastShown, setPastShown] = useState(start.pastShown);
-  const [offline, setOffline] = useState(state === 'offline' || state === 'eventsOffline');
+  const [offlineState, setOffline] = useState(state === 'offline' || state === 'eventsOffline');
+  const reach = useReach();
+  const offline = offlineState || reach?.band != null;
+  const titleRef = useRef<TextHandle>(null);
+
+  // An answered Try again moves focus to the page's title, as the product's band does (sc-22586).
+  useEffect(() => {
+    reach?.onAnswered(() => moveScreenReaderFocus(titleRef.current));
+
+    return () => reach?.onAnswered(null);
+  }, [reach]);
   const [failed, setFailed] = useState(state === 'failed');
   const [moreFailed, setMoreFailed] = useState(state === 'pastFailed');
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const filterRef = useRef<ViewInstance>(null);
   const field = useRef<TextInputInstance>(null);
+  const searchBox = useRef<ViewInstance>(null);
+  const searchKeysUp = useKeysOn(field);
   const asks = state === 'firstAsk';
   const [making, setMaking] = useState(() => (isNewState(state) ? 1 : 0));
   const [newOpen, setNewOpen] = useState(() => isNewState(state));
@@ -162,7 +214,9 @@ export function EventsList({
   const loading = state === 'loading';
   const first = state === 'first' || state === 'eventsFirst' || asks;
   const wide = shell.layout !== 'phone';
+  const fed = feed?.events;
   const events = useMemo(() => {
+    if (fed != null) return fed;
     if (first) return [];
     seedRunOfShow(state);
     const all = stateEventsOf(state, deleted);
@@ -170,10 +224,11 @@ export function EventsList({
     if (state === 'pausedCard' || state === 'pausedReader') return pausedFirst(all, now, locale);
 
     return emptied == null ? all : withoutTab(all, emptied, now, locale);
-  }, [first, deleted, state, now, locale]);
+  }, [fed, first, deleted, state, now, locale]);
   const home = useMemo(() => homeOf(events, now, locale), [events, now, locale]);
   const looking = searching(searched) || filtered(filters);
-  const [sample, setSample] = useState(() => sampleGuestsOf(state));
+  const [sampled, setSample] = useState(() => sampleGuestsOf(state));
+  const sample = feed?.guests ?? sampled;
   const [tile, setTile] = useState<GuestsTile | null>(
     state == null ? null : (TILE_OF[state] ?? null),
   );
@@ -189,7 +244,7 @@ export function EventsList({
     () => (looking ? resultsOf(events, searched, filters, now, locale) : null),
     [looking, events, searched, filters, now, locale],
   );
-  const hosts = useMemo(() => hostNames(EVENTS, locale), [locale]);
+  const hosts = useMemo(() => hostNames(fed ?? EVENTS, locale), [fed, locale]);
   const filterWords = useFilterWords(filters, shownLocale);
   const calendar: Calendar = {
     today: wallDay(now, READER_ZONE),
@@ -231,10 +286,13 @@ export function EventsList({
           notReplied={figures.notReplied}
           locale={locale}
           inset={inset}
+          open={open}
         />
       )
     );
   };
+  const onStep = (event: Shown, step: Extract<CardStep, { kind: 'button' }>) =>
+    feed == null ? stepFrom(event, step, shell.tell) : feed.open(event.id);
   const row = (event: Shown, everyPhase: boolean) => ({
     key: event.id,
     inset: 60,
@@ -247,7 +305,7 @@ export function EventsList({
           tag={rowTag(event, everyPhase)}
           value={wide ? (howSoon(event, now) ?? undefined) : undefined}
           opens
-          onPress={() => openEvent(event.id)}
+          onPress={() => open(event.id)}
           testID={`events.row.${event.id}`}
         />
         {guestLine(event, 60)}
@@ -271,10 +329,11 @@ export function EventsList({
       <ListTop
         kind={kindOf(shell.layout)}
         title={W.events}
+        titleRef={titleRef}
         pill={<OrgPill />}
         bell={<ListTopEnd />}
         primary={
-          asks || !createsIn(state)
+          asks || !(feed?.creates ?? createsIn(state))
             ? undefined
             : {
                 label: W.newEvent,
@@ -354,49 +413,8 @@ export function EventsList({
   const shownMore =
     tab === 'past' ? Math.max(0, Math.min(pastShown, tabEvents.length) - PAST_PAGE) : 0;
 
-  return (
-    <ListFrame
-      offline={offline ? () => setOffline(false) : null}
-      overlay={
-        <>
-          <EventsFilterMenu
-            at={menuAt}
-            onAt={setMenuAt}
-            opener={filterRef}
-            filters={filters}
-            onFilters={setFilters}
-            hosts={hosts}
-            calendar={calendar}
-          />
-          {newScreen}
-        </>
-      }
-    >
-      {top}
-      <SearchRow
-        offline={offline}
-        field={
-          <SearchField
-            typed={typed}
-            off={offline}
-            width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
-            onTyped={setTyped}
-            onSearch={() => setSearched(typed)}
-            onClear={clearSearch}
-            ref={field}
-          />
-        }
-        filter={
-          <FilterButton
-            ref={filterRef}
-            {...filterWords}
-            wraps={!wide}
-            off={offline}
-            open={menuAt != null}
-            onPress={() => anchorUnder(filterRef, setMenuAt)}
-          />
-        }
-      />
+  const afterSearch = (
+    <View style={styles.blocks}>
       {tile != null && results == null ? (
         <>
           <View style={styles.tileShown}>
@@ -452,13 +470,10 @@ export function EventsList({
                         wide={wide}
                         {...(height != null && { height })}
                         onOpen={() =>
-                          openEvent(
-                            card.id,
-                            card.id === DINER.id ? { state: 'liveOneDay' } : undefined,
-                          )
+                          open(card.id, card.id === DINER.id ? { state: 'liveOneDay' } : undefined)
                         }
                         takes={takes}
-                        onStep={(step) => stepFrom(card, step, shell.tell)}
+                        onStep={(step) => onStep(card, step)}
                         testID="events.card"
                       />
                     )}
@@ -469,9 +484,9 @@ export function EventsList({
                     now={now}
                     locale={shownLocale}
                     wide={wide}
-                    onOpen={() => openEvent(card.id)}
+                    onOpen={() => open(card.id)}
                     takes={takes}
-                    onStep={(step) => stepFrom(card, step, shell.tell)}
+                    onStep={(step) => onStep(card, step)}
                     testID="events.card"
                   />
                 )}
@@ -510,6 +525,61 @@ export function EventsList({
           onClearFilters={() => setFilters(NO_FILTERS)}
         />
       )}
+    </View>
+  );
+
+  return (
+    <ListFrame
+      offline={offlineState ? () => setOffline(false) : null}
+      held
+      typing={
+        barAwayForSearch(Platform.OS, shell.layout === 'phone', searchKeysUp) ? searchBox : null
+      }
+      typed={typed}
+      rows={afterSearch}
+      overlay={
+        <>
+          <EventsFilterMenu
+            at={menuAt}
+            onAt={setMenuAt}
+            opener={filterRef}
+            filters={filters}
+            onFilters={setFilters}
+            hosts={hosts}
+            calendar={calendar}
+          />
+          {newScreen}
+        </>
+      }
+    >
+      {top}
+      <SearchRow
+        offline={offline}
+        withBand
+        field={
+          <View ref={searchBox} style={shell.layout === 'phone' && styles.searchBox}>
+            <SearchField
+              typed={typed}
+              off={offline}
+              width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
+              onTyped={setTyped}
+              onSearch={() => setSearched(typed)}
+              onClear={clearSearch}
+              ref={field}
+            />
+          </View>
+        }
+        filter={
+          <FilterButton
+            ref={filterRef}
+            {...filterWords}
+            wraps={!wide}
+            off={offline}
+            open={menuAt != null}
+            onPress={() => anchorUnder(filterRef, setMenuAt)}
+          />
+        }
+      />
     </ListFrame>
   );
 }
@@ -517,29 +587,105 @@ export function EventsList({
 /** The list in its frame: the tab bar on the phone, the capsule upright, the app's sidebar on its side. */
 export function ListFrame({
   offline,
+  held = false,
+  typing = null,
+  typed = '',
+  rows,
   overlay,
   children,
 }: {
   offline: (() => void) | null;
+  /** The loaded list: with the demo's connection on, its band comes and goes with the rows held still, and it pulls to refresh (sc-188919). */
+  held?: boolean;
+  /** Search, while an Android phone's keyboard is up for it: the bottom navigation hides and the field goes to the top of the list (sc-201410). */
+  typing?: RefObject<ViewInstance | null> | null;
+  typed?: string;
+  rows?: ReactNode;
   overlay?: ReactNode;
   children: ReactNode;
 }) {
   const shell = useShell();
   const insets = useSafeAreaInsets();
-  const band = offline != null && <OfflineBand onRetry={offline} />;
+  const reach = useReach();
+  const reaching = reach != null && held;
+  const list = useRef<ScrollViewInstance>(null);
+  const rest = useSearchAtTop(list, typing, typed);
+  const at = useSampleOfflineTime(OFFLINE_AS_OF);
+  const stale =
+    offline != null
+      ? { at, retry: offline, unanswered: 0 }
+      : reaching && reach.band != null
+        ? { ...reach.band, retry: reach.tryAgain }
+        : null;
+  const offlineBand = useOfflineBand(stale, true);
+  const scrollInset = useOfflineScrollInset(reaching && offlineBand.drawn);
+  const bandExpected = stale != null;
+  const anchor = useOfflineRowsAnchor(scrollInset.inset);
+  const bandDrawn = reaching ? scrollInset.inset > 0 : offlineBand.drawn;
+  const bandLayout = useMemo(
+    () => ({ expected: bandExpected, drawn: bandDrawn }),
+    [bandExpected, bandDrawn],
+  );
+  const band = reaching ? (
+    <OfflineBandOverlay {...scrollInset}>
+      <BandBounds>{offlineBand.band}</BandBounds>
+    </OfflineBandOverlay>
+  ) : (
+    offlineBand.band
+  );
+  const content = (
+    <OfflineBandMeasure.Provider value={bandLayout}>
+      {rows === undefined ? (
+        children
+      ) : (
+        <>
+          <View collapsable={false} style={styles.blocks}>
+            {children}
+          </View>
+          <OfflineAnchoredRows
+            inset={reaching ? scrollInset.inset : undefined}
+            onLayout={reaching ? anchor.onRowsLayout : undefined}
+          >
+            {rows}
+          </OfflineAnchoredRows>
+        </>
+      )}
+    </OfflineBandMeasure.Provider>
+  );
+  const scroll = {
+    maintainVisibleContentPosition: reaching ? anchor.maintainVisibleContentPosition : undefined,
+    onContentSizeChange: reaching ? anchor.onContentSizeChange : undefined,
+    onScrollBeginDrag: reaching ? anchor.onScrollBeginDrag : undefined,
+    onScroll: reaching ? anchor.onScroll : undefined,
+    scrollEventThrottle: 16,
+    refreshControl: reaching ? (
+      <RefreshControl refreshing={reach.refreshing} onRefresh={reach.refresh} />
+    ) : undefined,
+  };
 
   if (shell.layout === 'landscape')
     return (
       <Landscape column={null} at="Events" overlay={overlay}>
-        {band}
-        <ScrollView
-          style={styles.grow}
-          contentContainerStyle={[styles.pane, LIST_EDGES.tabletLandscape]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {children}
-        </ScrollView>
+        {!reaching && band}
+        <View style={styles.grow}>
+          {reaching && band}
+          <ScrollView
+            {...scroll}
+            style={styles.grow}
+            contentContainerStyle={[
+              styles.pane,
+              LIST_EDGES.tabletLandscape,
+              reaching && {
+                paddingTop: LIST_EDGES.tabletLandscape.paddingTop + scrollInset.inset,
+                minHeight: anchor.minHeight,
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {content}
+          </ScrollView>
+        </View>
       </Landscape>
     );
 
@@ -549,23 +695,41 @@ export function ListFrame({
   return (
     <View style={styles.page}>
       {phone ? <View style={{ height: insets.top }} /> : <PortraitTop at="Events" />}
-      {band}
-      <View style={[styles.grow, phone && sideInsets('phone', insets)]}>
-        <ScrollView
-          style={styles.grow}
-          contentContainerStyle={[
-            styles.blocks,
-            phone
-              ? [LIST_EDGES.phone, { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 }]
-              : [LIST_EDGES.tabletPortrait, { paddingBottom: insets.bottom + tokens.space6xl * 2 }],
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {children}
-        </ScrollView>
+      {!reaching && band}
+      <View style={styles.grow}>
+        {reaching && band}
+        <View style={[styles.grow, phone && sideInsets('phone', insets)]}>
+          <ScrollView
+            ref={list}
+            {...scroll}
+            style={styles.grow}
+            contentContainerStyle={[
+              styles.blocks,
+              phone
+                ? [LIST_EDGES.phone, { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 }]
+                : [
+                    LIST_EDGES.tabletPortrait,
+                    { paddingBottom: insets.bottom + tokens.space6xl * 2 },
+                  ],
+              reaching && {
+                paddingTop:
+                  (phone ? LIST_EDGES.phone.paddingTop : LIST_EDGES.tabletPortrait.paddingTop) +
+                  scrollInset.inset,
+                minHeight: anchor.minHeight,
+              },
+              rest != null && {
+                paddingBottom: rest.covered + tokens.space6xl,
+                minHeight: Math.max(rest.minHeight, anchor.minHeight ?? 0),
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {content}
+          </ScrollView>
+        </View>
       </View>
-      {phone && (
+      {phone && typing == null && (
         <>
           <TabBarFade />
           <PhoneTabBar bottom={foot} onTab={shell.onTab} at="Events" />
@@ -583,19 +747,21 @@ function GuestLine({
   notReplied,
   locale,
   inset,
+  open,
 }: {
   event: Shown;
   coming: number;
   notReplied: number;
   locale: string;
   inset: number;
+  open: Opens;
 }) {
   return (
     <View style={[styles.line, { marginLeft: inset }]} testID={`events.line.${event.id}`}>
       <FigureLink
         words={G.coming(coming, locale)}
         opens={G.comingOpens(event.name)}
-        onPress={() => openEvent(event.id, { area: 'guests', filter: FIGURE_OPENS.coming })}
+        onPress={() => open(event.id, { area: 'guests', filter: FIGURE_OPENS.coming })}
         testID={`events.line.${event.id}.coming`}
       />
       <Text
@@ -611,7 +777,7 @@ function GuestLine({
       <FigureLink
         words={G.notReplied(notReplied, locale)}
         opens={G.notRepliedOpens(event.name)}
-        onPress={() => openEvent(event.id, { area: 'guests', filter: FIGURE_OPENS.notReplied })}
+        onPress={() => open(event.id, { area: 'guests', filter: FIGURE_OPENS.notReplied })}
         testID={`events.line.${event.id}.notReplied`}
       />
     </View>
@@ -725,6 +891,12 @@ export function OfflineBand({
   onRetry: () => void;
   at?: string;
 }) {
+  const at = useSampleOfflineTime(clock);
+
+  return <ProductOfflineBand stale={{ at, retry: onRetry, unanswered: 0 }} inFront />;
+}
+
+function useSampleOfflineTime(clock: string) {
   const [at] = useState(() => {
     const day = new Date();
     day.setHours(Number(clock.slice(0, 2)), Number(clock.slice(3)), 0, 0);
@@ -732,7 +904,7 @@ export function OfflineBand({
     return day;
   });
 
-  return <ProductOfflineBand stale={{ at, retry: onRetry, unanswered: 0 }} inFront />;
+  return at;
 }
 
 /** sc-23284: a tile that narrows Events to no event says why, as an emptied tab does; Clear stays beside the line above. */
@@ -759,6 +931,7 @@ const styles = StyleSheet.create({
   accent: { color: tokens.colorAccentText },
   figures: { fontVariant: ['tabular-nums'] },
   blocks: { gap: LIST_GAP },
+  searchBox: { flexDirection: 'row', flexGrow: 1, flexBasis: 220 },
   pane: { paddingBottom: tokens.space6xl * 2, gap: LIST_GAP },
   guests: { flexDirection: 'row', gap: tokens.spaceMd },
   guest: {

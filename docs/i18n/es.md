@@ -50,6 +50,107 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Recuperación en la hoja de cocina** (sc-209123). Use «Volver a comprobar»
+  para consultar el estado de la copia. La confirmación «Esta copia no se ha
+  guardado» se comparte con la API y se mantiene si se entregó otra copia a cocina.
+
+- **Comprobar si las mesas están compartidas** (sc-209491). Use «Comprobar el estado»
+  y «Comprobando el estado…». Los dos avisos dejan abierta la posibilidad de que las mesas
+  estén compartidas. Si se confirma que no se han podido dejar de compartir, indique cómo
+  volver a intentarlo.
+
+- **Tarjeta de invitación y portada** (sc-204385). Use «tarjeta de invitación» para el diseño que
+  abre el invitado y «Portada» para la sección de edición. El interruptor, la fila de Portada y el
+  registro de actividad comparten «Los invitados pueden abrir la imagen completa».
+
+- **Destinos sin SMS** (sc-203179). «SMS no disponibles ({{country}})», con el
+  nombre del país tal como aparece en el selector. Si hay código del proveedor,
+  añádalo dentro del mismo paréntesis. Sin país ni código, la web, la aplicación
+  y la API muestran «SMS no disponibles para este destino».
+
+- **sc-202222.** Las tres negativas por país muestran el nombre del destino entre
+  paréntesis, por ejemplo «(Estados Unidos)» o «(Nigeria)». Para omitir el número, el botón
+  dice «Continuar sin número».
+
+- **Política de reembolso** (sc-202262, `web:legal.refund`). Use el mismo nombre en el enlace del pie, el encabezado y el título de la pestaña. «Contacto» abre el correo de asistencia. El menú del pie de la página de inicio se anuncia como «Información legal y estado del servicio».
+
+- **sc-190946.** Use «oferta de lanzamiento» y «precio estándar». En el formulario, cite el campo «Descuento, %» y conserve «Founding customer», el motivo exacto que debe introducir el personal.
+
+- **Mensaje de seguimiento de un cambio enviado** (sc-198316, `web|mobile:tellGuests.chip*`). Junto a «Para», la fila y el editor muestran el mismo grupo original. La cifra indica cuántos destinatarios siguen en la lista y se omite si es cero.
+
+- **SMS pendientes con enlaces para el personal** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). «Hay SMS pendientes con enlaces para el personal.» abarca los SMS en espera, retenidos y en curso de envío. El estado de cada persona indica el motivo y la hora.
+
+- **Recordatorios de respuesta por WhatsApp** (sc-187570, sc-181859). En la revisión del envío,
+  «Enviar también recordatorios de respuesta por WhatsApp». La estimación menciona WhatsApp
+  aunque la casilla ya esté marcada. En Mensajes automáticos, «También por WhatsApp» comparte
+  la estimación «Aproximadamente … créditos». Durante el cálculo se usa `briefing.working`.
+  Si falta la estimación, se indica que no está disponible. Si es cero, se omite. El aviso
+  `savedAsk_*` indica la fecha en el huso horario del evento y se aplica a todos los canales.
+
+- **Respuesta individual en Mensajes** (sc-188083, `web|mobile:eventMessages.onGuestPage`). La etiqueta bajo la respuesta es «En la página del invitado». En los justificantes de grupo se usa «En su página».
+
+- **Avisos registrados en A quién ha llegado** (sc-187811). El estado vacío abarca los avisos
+  en persona y por WhatsApp. Tras el punto medio se muestra la hora o la fecha con la hora,
+  según el día.
+
+- **17 dic. 2026. El plan que permite continuar** (sc-184897). En la hoja de límites, se
+  usan «eventos publicados», «personas por evento» y «plazas de equipo» tanto en la web como
+  en la aplicación. En el bloqueo se lee «Disponible con el plan {{plan}}». En el menú y en
+  el correo al propietario se nombra la función, Consultas o Margen, y se hace la
+  concordancia.
+
+- **17 dic. 2026. Invitados afectados por cada cambio** (sc-184419). La ficha del cambio enviado y la ventana Avisar a los invitados usan la misma línea: «1 invitado afectado», «2 invitados afectados», «1 000 000 de invitados afectados». Si no se conoce la cifra, «Número de invitados no disponible».
+
+- **Avisos por WhatsApp en A quién ha llegado** (sc-183930, `web:eventMessages.who`).
+  «Avisar por WhatsApp» abre el chat. «Registrar aviso» guarda la confirmación y da
+  paso a «Aviso registrado», el estado común a los dos canales.
+
+- **16 dic. 2026. Encabezado de un cambio enviado** (sc-182576). Para una persona, «en su página», con «· aviso por {{channels}}» cuando hubo aviso. El texto junto a «Para» en la respuesta de seguimiento es «Una persona que ya no está en la lista de invitados».
+
+- **16 dic. 2026. Prefijos en listas pegadas** (sc-181236, `web:guestImport.paste.noCode|noCodeInvalid`). En los avisos de una lista pegada, el nombre del país va entre paréntesis después del prefijo. Así se puede mostrar el nombre tal como llega, con independencia del artículo que lleve en una frase.
+
+- **15 dic. 2026. Conversaciones de invitados en Mensajes** (sc-173030 para sc-3976). «Pendiente de usted» es el nombre de la sección a la que vuelve la conversación cuando llega otra respuesta. Un remitente queda «vinculado» a un invitado. «Cambiar de invitado» mueve los mensajes en este evento y conserva los datos de contacto. En el editor, la respuesta aparece en la página y Soirely envía un «aviso» por el canal elegido.
+
+- **15 dic. 2026. Aviso de espera en Avisar a los invitados** (sc-175678, `web|mobile:tellGuests`). Para los dos canales de pago, «SMS o mensaje de WhatsApp» en singular y «mensajes por SMS y WhatsApp» en plural. La frase «Los correos se enviarán de todos modos.» aparece si el envío incluye correo.
+
+- **15 dic. 2026. Avisos de cambios en un evento** (sc-152062, sc-4330). Use
+  **Avisar a los invitados** para la acción del anfitrión y **Finalizado antes
+  de tiempo** cuando se cancela lo que quedaba de un evento de varios días.
+  **Nueva fecha** y **Nuevas fechas** describen el nuevo calendario, aunque
+  el anterior tuviera otro número de días. **Dirección añadida** mantiene el
+  nombre del lugar. En los avisos, trate de usted a quien los recibe.
+
+- **15 dic. 2026. El límite del asistente de presupuesto** (sc-174823,
+  `web|mobile:budgetAssist.overLimit`). La misma frase en la web y en la
+  aplicación, con «100.000», como en las demás cantidades en es-ES.
+
+- **14 dic. 2026. El recordatorio para fichar la salida** (sc-173978 para sc-12923, `messagesCounts:staff.clock_out_reminder.*` y `staff.shift_text.clock_out`). En la pantalla bloqueada, «Salida sin fichar» va antes del nombre del evento. En el SMS, «falta fichar la salida» indica qué queda por hacer y «Fiche al salir» dice cuándo. El texto fijo del SMS cabe en GSM-7.
+
+- **14 dic. 2026. Importar una lista pegada** (sc-172642 para sc-171854). La fuente es la **lista pegada**. La **lista de invitados** es la del evento. El límite de la lista pegada se expresa en filas y el aforo del evento, en personas, incluidos los acompañantes.
+
+- **14 dic. 2026. La línea de la nota del borrador y las excepciones del personal de Soirely** (sc-164136, QA #172181, `enquiryDraft.fromNote`, `web:support.billing.overrides.*`, `audit.what.organisation.override_*`, `audit.field.override.*`). `{{date}}` llega ya como tiempo relativo («hace 7 minutos», «ayer»), así que la línea dice «De la nota escrita {{date}}», nunca «de» ante la fecha. Override es **excepción** (femenino): «Añadir excepción», «Terminar ahora», «Terminada por»; las funciones concuerdan («Activada», «Desactivada»). Las excepciones se **terminan** (no «finalizan»). Los nombres de los límites y las funciones son los de Comparar planes.
+- **13 dic. 2026. De una consulta a un evento, el borrador del asistente y los mensajes suspendidos** (sc-164136 para sc-31232, sc-31233 y sc-161250, `web:enquiryEvent.*|enquiryDraft.*|messagesStopped.*`, `mobile:enquiries.event.*|enquiryDraft.*|messagesStop.*`, `enquiries.*` y `audit.what.enquiry.*` de la API). Won es **Ganada**; Lead, **Responsable** (como el rol del evento); Create event, **Crear evento**; Dismiss, **Descartar**. «Redactar» es el verbo del borrador. Los mensajes que Soirely frena en una organización están **suspendidos** (no «detenidos», que es lo que hace un invitado con STOP). Antes de ir es el nombre de la función, entre «».
+- **13 dic. 2026. La prueba de Enterprise que da el personal de Soirely y su prórroga** (sc-163879 para sc-147457, `web:support.billing.trial.*|planAndBilling.trial.*|planAndBilling.status.trial`, `emails+intl-icu:trial.*`, `emails:planEnquiry.trialEnds`, `audit.what.organisation.trial_*`, `billing.trial_*`, `validation.trial_*` de la API). Trial es **prueba** (femenino): «la prueba de Enterprise», el estado «En prueba»; extender es **prorrogar**, no «ampliar». Se habla de usted. Gratuito y Enterprise son nombres de plan, sin artículo («vuelve a Gratuito», «el plan Gratuito»). `extendedLine_many` es «de días». El registro de auditoría muestra «Soporte de Soirely», como el nombre de la consola.
+- **13 dic. 2026. La escaleta que redacta el asistente en Programa** (sc-161481 para sc-3995, `web|mobile:runningOrder.*`, `assistant.left_out.schedule.*|looked_at.schedule` de la API). Running order es **escaleta** (como `runView`) y lo que se propone se aplica al **programa**; un borrador son **líneas**, cada una un **elemento**. Descartar y Aceptar siguen a `seatAssist`; «Dejados fuera» también; su línea `leftOutLine` es invariable: «Fuera de la propuesta:». Los títulos van entre «» tras dos puntos para no tener que concordar: «Descartado: «{{title}}»». Los motivos de `left_out.schedule` siguen a «Motivo:» sin sujeto. `many` lleva «de» («de elementos del programa»); min no.
+- **13 dic. 2026. El resumen del asistente y lo atrasado en Resumen** (sc-160715 para sc-3992, `web:assistant.summarise|whatsLate`, `assistant.looked_at.seating_numbers|budget_totals|message_counts|timeline` de la API). Los dos botones son infinitivo y pregunta: «Resumir dónde estamos», «¿Qué está atrasado?» («atrasado», como `timeline.overdue`). Lo que el asistente ha consultado va tras «Ha consultado:» con artículo y sin concordar con nada: «la sala en cifras», «los totales del presupuesto», «los recuentos de mensajes». `timeline` dice «ninguna fecha» en 0 y `many` lleva «de» («1 000 000 de fechas»).
+- **13 dic. 2026. El asistente propone asientos en Plano de mesas** (sc-160662 para sc-3993, `web:seatAssist.*`, `web:assistant.draftsLeft|draftCosts|credits*|draftingOff|addCredits`, `assistant.left_out.seating.*|looked_at.seating_plan|without_seat*` y `seating.assistant_proposal_changed` de la API). Lo que hace el asistente es **proponer**, y lo que queda es una **propuesta** que se acepta o se descarta; «Sentar por grupos» sigue siendo el nombre de la otra función. Quien no tiene asiento aparece como **Sin sentar** y, de vuelta en la lista, **«Sin asiento»**; **Dejados fuera** son los que el asistente no ha podido colocar y su motivo («Motivo:») sigue a `left_out.seating.*`, en minúscula y sin punto, en plural porque habla del invitado y su grupo. `seatedAt` y `seatedAll` van como «Sentados en Mesa 3: 4», sin participio que concuerde con la cuenta; el nombre del grupo en `chipGroup` va entre «», sin artículo, porque no se sabe su género. `changed` concuerda con las mesas («ha cambiado», «han cambiado») y `_many` lleva «de». Los borradores y los créditos son los del glosario: borrador del asistente incluido, «Queda 1 crédito».
+- **13 dic. 2026. Antes de ir: el correo, el SMS, el WhatsApp y la tarjeta** (sc-152062 para sc-4329, `messages:before_you_come.*`, `web|mobile:eventMessages.automatic.before*|gone_*`). Before you come es **Antes de ir**, igual en el correo, la fila y la confirmación, entre «» en la frase. Los mensajes dicen «El evento {event} se celebra el {date}» y el correo no concuerda con nada de lo que escribió el anfitrión. «Mi página» es el botón y «su página», el texto; el código de check-in es **código de acceso**. «Más, sin nombre todavía» no lleva «de» en `many`, porque no hay sustantivo. En el SMS, «a las {time}» y «Datos y pase de entrada» mantienen el texto fijo en GSM-7.
+- **12 dic. 2026. El panel del asistente en la web** (sc-153068 para sc-3982, `web:assistant.*`). Asistente es **el asistente**; se habla de usted y el asistente, en primera persona, solo en `explainsOnly`. Una pregunta que se conserva es «Se ha conservado su pregunta.»; sin conexión, «No tiene conexión.». `lookedAt` es «Ha consultado:» y `unseen` «un invitado que usted no puede ver».
+- **12 dic. 2026. El asistente en la app** (sc-3983, `mobile:assistant.*`). Las mismas frases que el panel de la web (sc-153068), clave por clave.
+- **12 dic. 2026. Guardar una sala como distribución** (sc-159808 para sc-4718, `web:seating.layouts.*`, `messages:seating.layout_*|validation.seating_layout_*`). _Layout_ es «distribución» (femenino; «disposición» queda para otra cosa), el plano es «el plano» y la sala «la sala». Ninguna cadena concuerda con `{{name}}`: «Distribución eliminada: {{name}}.», nunca «{{name}} eliminada». «Qué no se guarda» lleva la pregunta en la cabecera («Qué se guarda» / «Qué no se guarda»). «Todavía no se sienta a nadie» es impersonal, sin sujeto. La página es «Mesas», como en la navegación.
+- **12 dic. 2026. Un país donde Soirely no se vende** (sc-158854, `web:createOrganisation.notAvailable`, `mobile:forms.countryNotReleased`, `validation.country_not_released` de la API). Una sola frase sin nombre de país, «Soirely no está disponible en este país.», porque ya no es solo Nigeria y así nada depende del artículo.
+- **12 dic. 2026. Cómo fue el servicio, leído al terminar** (sc-156370 para sc-4029, `web|mobile:howServiceWent.*`, `messagesCounts:how_service_went.*`, `messages:service.not_ended`). Es la forma en pasado de «Cómo va»: título «Cómo fue el servicio». Course es **pase** y fired **marchado**; el recuento va como etiqueta, «Pases marchados: 2 de 3», para que nada concuerde con la cifra. Section es **zona** y station **zona de cocina** (en la columna, para no confundirlas); waiter, **camarero**; request, **petición**. Las cabeceras del CSV (API) dicen lo mismo, palabra por palabra, que las columnas de la pantalla. «Not again» queda «Sin repetir» a falta de ver la pantalla: si QA lee otra cosa, se corrige.
+- **12 dic. 2026. Un segundo agotado y el cambio definitivo** (sc-59384, `messages:service.replacement_final`). A un invitado cambiado en un agotado anterior del mismo elemento no se le vuelve a elegir: «ya se le cambió el elemento… y ese cambio es definitivo». Replacement es **cambio** aquí, sin género para el invitado.
+- **12 dic. 2026. Mover un elemento del programa** (sc-153610 para sc-3894, `web:runMove.*`, `mobile:night.move*|moved_*|moves_*`, `run_of_show.place_not_offered|move_changed_since|move_outside|move_undo_stale` de la API). Move es **mover**; deshacer es **deshacer** («No se ha deshecho. …, así que el movimiento se mantiene»). Los huecos `{earliest}` y `{end}` llevan día y hora («sáb, 12 dic, 01:14»): van tras «entre», sin «las» (qa7, #158566). El título de `move_undo_stale` dice «movimiento», nunca «cambio de orden». «Nothing was moved» es «No se ha movido nada». El título va entre «» solo en la frase de arriba; en las filas va sin comillas.
+- **12 dic. 2026. Preguntar a un invitado en su mesa qué prefiere** (sc-152733 para sc-59426, `mobile:service.ask.*|runOut.heldAsking|going.runOut.ask*`, `web:going.runOut.ask*|saidAsk*`, `service.needsConnection.ask|answer`, `messages:service.ask_guest_invalid|answer_guest_invalid`). Ask es **Preguntar**, en la mesa; el estado es «Preguntando en la mesa», sin participio que concuerde con el invitado. «{{item}}: agotado» como en sc-147767. `many` lleva «de invitados». Now es **Ahora**; Change, **Cambiar**; la respuesta del invitado es **respuesta**, no «elección», que es lo que decide el responsable de sala.
+- **12 dic. 2026. Las necesidades alimentarias frente al menú** (sc-153731 para sc-3916, `web:dietaryNeeds.*`, `guestNeeds.dietAfterNothing.*`). Cada fila es una etiqueta con dos puntos, «Vegetarianos: 4», «Alergia al huevo: 3», porque la lista no puede concordar con el número; las dietas van en plural de personas y los alérgenos como «Alergia a…» (la celiaquía, «Celiaquía (gluten)»), como en Sala. Course es **pase** y dish **plato**; {{course}} va entre comillas y la etiqueta de una línea es «Plato {{dish}}: apto / no apto». `cannotEat.*` sigue a «no puede comer», y `dietAfterNothing.*` a «no hay nada» (vegetariano, sin cerdo). `showNamesOf` empieza por las palabras de `showNames` (WCAG 2.5.3). `many` lleva «de».
+- **11 dic. 2026. Una corrección en todas las filas similares** (sc-151497 para sc-147758, `web:guestImport.like|undoAll|liked|undoneAll|likeName`). El botón es «Aplicar a {{count}} filas similares»; el aviso nombra primero la corrección, «{{fix}}: aplicado a 3 filas más.», con «aplicado» en masculino porque concuerda con la acción, no con la fila. Lo que queda va como etiqueta, «Por decidir: {{open}}», para que el verbo no tenga que concordar con el número, como `columnCounts`. Undo all es «Deshacer en las {{count}}» y su aviso, «Deshecho en {{count}} filas.».
+- **11 dic. 2026. Para qué sirven las necesidades del invitado** (sc-150513 para sc-3778 y sc-5344, `web:guestKitchen.consent`). «Esto ayuda a {{hosts}} a planificar su comida, dónde se sentará y cómo podrá entrar y moverse por el lugar. Solo se comparte con las personas y los servicios que ayudan a organizar el evento.» Nada concuerda con `{{hosts}}` (regla del 14 nov.): el sujeto es «esto», y «a {{hosts}}» es la a personal. Ya no hay lista cerrada de quién lo ve, ni proveedores ni IA; los nombra el aviso de privacidad. «Se comparte» evita decir quién lo envía.
+- **11 dic. 2026. Importaciones hasta ahora y revertir una importación** (sc-149698 para sc-3783, `web:guestImport.runs.*`, `errors:import_not_reversible|import_reversed`, `guest_import.*reversed|not_reversible` y `audit.what.guests.import_reverse*` de la API). Reverse es **revertir** y su sustantivo, **reversión**; **deshacer** queda para el Undo del aviso, que deshace la reversión. `_many` lleva «de» cuando nombra algo.
+- **11 dic. 2026. «Next» en la tarjeta de la pantalla de bloqueo es «Después:»** (sc-66956, QA de qa7, `mobile:runOfShowCard.next*`, `messagesCounts:run_of_show.card.next`, `notificationSettings.note.event_day`). «A continuación: Despedida · hacia las 02:00» ocupaba dos líneas y dejaba fuera la última. La nota de Día del evento nombra la tarjeta igual: «Ahora y Después». Dentro de la app, el bloque Ahora sigue con «A continuación».
+- **11 dic. 2026. La línea de acciones por enviar en la tarjeta de la pantalla de bloqueo** (sc-66956, QA de qa7, `mobile:runOfShowCard.asOfWaiting*`). Tiene que caber en una línea del iPhone, porque iOS muestra cuatro y «A continuación» puede ocupar dos: «Actualizado a las 14:59 · 2 por enviar», sin «acciones». En la escaleta, dentro de la app, sigue «acciones pendientes de enviar».
+- **11 dic. 2026. Las mesas en la app, sin conexión e Imprimir** (sc-147466 para sc-5034, `mobile:seating.changesNeedConnection`, `mobile:seatingPrint.*`). «Para … se necesita conexión», como al exportar. La línea bajo cada documento concuerda con su nombre («Tarjetas de mesa», «Dobladas una vez»). `ready` pone `{{document}}` delante con dos puntos para que nada concuerde con él; the share sheet es «el menú Compartir».
+- **11 dic. 2026. El invitado retenido en Siguiente por un elemento agotado** (sc-151978 para sc-59384, `mobile:service.runOut.held*`). La sección se titula como el estado, **Esperando elección · n**, no «Retenido». {{items}} y {{item}} pueden ser listas, así que nunca son sujeto de un verbo: «Primero, en su próxima bandeja: {{items}}» y «Lo que sustituya a {{item}} irá después». Here es «una de sus bandejas».
 - **10 dic. 2026. Un elemento agotado y la elección de lo que se sirve en su lugar** (sc-147767 para sc-59384, `web|mobile:service.going.runOut.*|runOut.*`, `mobile:station.runOut.*`, `messages:service.item_*|replacement_*`). Run out es **Agotado**, y concuerda con «elemento»: «{{item}}: agotado», nunca «se ha agotado», que obligaría a concordar en número con el nombre del menú. Waiting for a choice es **Esperando elección**, como «Esperando a cocina». Mark available again es **Marcar disponible de nuevo**; el botón que confirma Run out es **Marcar agotado**. Guests still to come son **los invitados que vengan después**. El plural `many` lleva «de» ante un nombre («de invitados»).
 - **10 dic. 2026. El interruptor del asistente en Datos y control, sus negativas y sus líneas de auditoría** (sc-145321 para sc-3991, `web:dataControl.assistant*|lockedLine`, `messages:assistant.off|owner_required`, `errors:assistant_off`, `audit.what.assistant.*`, `audit.field.assistant`). Assistant es **Asistente** y AI model, **un modelo de IA**. El estado del interruptor concuerda con «el asistente»: «Activado», «Desactivado». Un guardado fallido dice en qué posición sigue: «No se ha guardado, así que el asistente sigue activado.»
 - **10 dic. 2026. Los borradores del asistente, desactivados** (sc-144532 para sc-3989, `messages:assistant.drafting_off`, `errors:drafting_off`). «Drafting is off» se escribe con el término del glosario: **los borradores del asistente están desactivados**, nunca «los borradores» a secas, que se lee como el borrador de un evento. La fecha va tras «hasta el» («hasta el 1 de diciembre»). El título de `errors:drafting_off` es «Los borradores del asistente están desactivados.»
@@ -79,7 +180,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **8 dic. 2026. En qué se gastaron los créditos** (sc-134178 para sc-134121, `web:planAndBilling.usageLines.*`). Cada línea bajo SMS y WhatsApp es un nombre sin cifra ni dos puntos: la cantidad va aparte. «Mensajes a invitados», «Recordatorios de respuesta», «Enlaces de indicaciones», «Enlace del personal», «Briefing del personal» y «Otros».
 - **6 dic. 2026. Créditos, paquetes y lo que espera créditos** (sc-132784 para sc-3932, `web|mobile:eventMessages.held.*`, `web:planAndBilling.packs.*`, `billing.pack_not_priced|packs_not_sold_here`). Los mensajes retenidos están «a la espera de créditos» y el correo «ya se ha enviado»; el orden es «en el que quedaron retenidos», como Retenido. Los créditos que se compran «no caducan»; los incluidos «no se acumulan» al renovarse. Los paquetes cuentan créditos: `_many` lleva «de». El saldo anunciado es «Ahora tiene {n} crédito(s)». Las líneas «SMS · n» y «WhatsApp · n» no cambian (`same-as-english.json`).
 - **6 dic. 2026. Un código de puerta con turno** (sc-4286 para sc-234, `web|mobile:doorCodes.shift*|noShift*|notPutOn|placesFree_*`, `redeem.notOnFull|notOnEnded`). Shift es **turno**, como en el resto del personal; quien se une «pasa a» el turno y «ficha su entrada». `placesFree` cuenta por el total de plazas, así que «plaza(s) libre(s)» concuerda con `{{count}}` y `_many` lleva «de». «Sin turno» es la opción y también `shiftLock`.
-- **6 dic. 2026. La espera de una sola persona** (sc-129780, `web:eventMessages.smsWaits_one|bothWaits_one|whatsAppWaits_one`). Con una persona, la línea termina en «hora local de esa persona»; «hora de cada una» queda para `_many` y `_other`.
+- **6 dic. 2026. La espera de una sola persona** (sc-129780, sc-205117, `web|mobile:eventMessages.smsWaits_one|bothWaits_one|whatsAppWaits_one`). Con una persona, la línea termina en «hora local de esa persona»; «hora de cada una» queda para `_many` y `_other`.
 - **5 dic. 2026. Cuándo volver a preguntar a quien aún no lo sabe** (sc-126575 para sc-1363, `web:guest.askAgain.*`, `web|mobile:guestList.*AskedAgain*`, `audit.*ask_again*|askAgain`). Ask again es **volver a preguntar**; la opción del invitado es «No volver a preguntarme», igual en la página y en el registro de auditoría. En la lista del anfitrión, «se le volverá a preguntar», sin género.
 - **5 dic. 2026. Sentar a un invitado desde el teléfono** (sc-127084 para sc-4027, `mobile:seating.*`). Mover a un invitado es **trasladar** y el cambio entre dos, **intercambiar**, como en la web. El hueco numerado es **asiento** y el mueble, **silla**. El interruptor dice **Activado / Desactivado**. El botón de la ficha de un invitado sin asiento es **Sentar** (`seating.seatGuest`); el título de la tarjeta, **Asiento** (`seating.seatBlock`).
 - **6 dic. 2026. Una importación sin respuesta y sus negativas** (sc-130269 para sc-127254, `web:guestImport.failed`, `guest_import.idempotency_key_*` de la API). Sin saber si se creó, «No sabemos si se han creado los invitados», en primera persona del plural y sin género; «no se creará a nadie dos veces». Las negativas siguen a `run_of_show.idempotency_key_*` con «importación»: «No se ha creado a nadie.». La cabecera **Idempotency-Key** no se traduce.
@@ -99,6 +200,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **2 dic. 2026. Las palabras rápidas de Añadir petición** (sc-120901 para sc-120206, `mobile:service.floor.requests.quick|useQuick`). El rótulo es «Se ha pedido en este evento», con verbo, porque «Pedido en este evento» se lee como el sustantivo. El nombre para el lector de pantalla es «Usar «{{words}}»», con las palabras del personal entre comillas y sin traducir.
 - **2 dic. 2026. Pagar en la tabla de facturas** (sc-118807, QA). `web:planAndBilling.taxInvoices.payNow` es **Pagar**, sin «ahora», para que quepa en la columna; `payNowName` sigue siendo «Pagar ahora la factura {{number}}» y empieza por el texto visible.
 - **2 dic. 2026. Impuestos, facturas y precios por país, y el contrato Enterprise** (sc-118807 para sc-3940 y sc-613, `web:planAndBilling.taxInvoices|taxNames|contract|compare.plusTax|notSold`, `web:readOnly.contractOverdue_*`, `web:support.contract.*`, `billing.*` y `validation.contract_*` de la API, `emails:planEnquiry.notSold`, `emails+intl-icu:contract.*`). Factura, **no** «recibo»; los estados son femeninos con ella («Pagada», «Pendiente», «Fallida», «Reembolsada»). El número fiscal es «identificación fiscal» en la etiqueta y «número de identificación fiscal» en la frase, y se **quita**, como Remove en todas partes; el nombre del impuesto va tras «número de» (`rejected`, `unchecked`), así que IVA, GST y «impuesto sobre las ventas» valen sin concordar (GST e IVA en `same-as-english.json`). Las cuatro frases del tax ID de la API pasan a _usted_ y repiten el vocabulario de la web. `invoice_not_payable` es «Esta factura no se puede pagar aquí.»: también la devuelve el pago alojado de una factura de contrato, que se paga por transferencia. El contrato tiene **vigencia** (la duración) y **precio de toda la vigencia**; «Del {{start}} al {{end}}» y «El {{date}}» llevan artículo masculino porque las fechas llegan con el día de la semana. `net_30` es «Pago a 30 días». Orden de compra es **orden de compra**. Un contrato que lleva retraso «lleva N días de retraso», como `timeline.overdue`; `many` es «1 000 000 de días» y «de créditos». Los contadores dicen «N de 100 caracteres», sin concordar con N. El correo de renovación y los tres recordatorios hablan de la «vigencia» y de la factura «adjunta». La nota de consulta a Soirely dice «en el país de facturación: {country}», porque «su país» no dice de quién (el inglés conserva «their country» hasta que [dev] mueva `TaxAndInvoicesTest.php:449`).
+- **11 dic. 2026. Los créditos de un mensaje programado son una estimación** (sc-149678 para sc-3963 y sc-148721, `web|mobile:eventMessages.laterWorkedOut|goesAt`). La línea dice con todas las letras que los créditos son **una estimación** y que se vuelven a calcular en el momento del envío, «al igual que quién lo recibe».
 - **2 dic. 2026. Envío con créditos insuficientes** (sc-116087, `eventMessages.*`, `creditAsk.*`). En Nuevo mensaje se reutilizan **Consultar a un propietario** y el aviso de fallo de la hoja de límites. La confirmación y el enlace del correo llevan el nombre **Plan y facturación**. El asunto comienza por «Solicitud de créditos» para que se lea en una bandeja estrecha.
 
 - **1 dic. 2026. Revisar antes de enviar, diez segundos para cancelar y los mensajes programados** (sc-116068 para sc-3963, `web|mobile:eventMessages.sendingIn|later|whenItGoes|laterRule|scheduledSaid|goesAt|editing|changeWhen|tooLateWhy_*|pausedWaits_*|nobodyDue*` y `notSaved*`, y los `validation.guest_message_later_*` y `guest_message.version_required|changed_since|edit_*` de la API). Schedule como verbo es **Programar** y el estado **Programado**, que concuerda con «mensaje»; nunca «Agendar», y nada que ver con «el programa» del evento. «When it goes» es **Cuándo enviarlo**, y Change when, **Cambiar fecha y hora**. «Goes {{when}}» es «Se enviará el {{when}}»: {{when}} trae día, fecha, hora y «hora de {{city}}», en minúscula porque sigue a la hora; por eso `zoneLine` pone la zona al final: «Zona horaria del evento: {{zone}}». «Live again» es **vuelve a estar publicado**, como en `eventPause`; restored, **restaurar**, como en `eventDelete`. Las denegaciones de guardar siguen el patrón de la casa: «No se ha guardado. …». «Worked out again» son los créditos que **se vuelven a calcular en el momento del envío**. Soirely y WhatsApp quedan iguales (`same-as-english.json`).
@@ -1048,3 +1150,67 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **9 dic. 2026. Una organización en Gratuito sale al instante de la cuenta** (sc-139136 para sc-138979, `web:planAndBilling.account.leaveLineNow|said.leftNow`, `emails+intl-icu:billingAccount.left.*`). Lo ya hecho es «ya paga por separado» (futuro: «pagará por separado»); «pays on its own» sigue siendo «paga por su cuenta».
 - **9 dic. 2026. Borrado de una consulta** (sc-31235). Erase the client's details, «Borró los datos del cliente»; Delete enquiry, «Eliminó la consulta».
 - **10 dic. 2026. La etiqueta al arrastrar o redimensionar una mesa** (sc-147242 para sc-5033, `mobile:seating.dragWhere|dragWidth`). Nombre y valor, con las palabras de los campos: «Horizontal {{across}} · Vertical {{down}}», «Ancho {{size}}», sin dos puntos. Es una etiqueta junto al dedo, así que no usa la forma de frase («en horizontal»), más larga.
+- **12 dic. 2026. El recuento de la cola que espera elección** (sc-153688 para sc-148469, `web:service.queue.line.choice*`, `mobile:service.queue.choice*`). Como en sc-147767: **{{count}} esperando elección**, en las tres categorías, sin «de» porque no hay nombre.
+
+- **12 dic. 2026. El recuento de elecciones en la mesa** (sc-152733, qa3, `web|mobile:service.going.runOut.askCount_*`). Es una etiqueta con dos puntos que no concuerda con el número: «Elecciones en la mesa: 1 de 7»; las tres formas son iguales.
+
+- **13 Dec 2026. The reply receipt email and its row** (sc-152062 for sc-4328, `messages:reply_receipt.*`, `web|mobile:guestList.replyReceived`). Reply received is Respuesta recibida. The email says what the guest answered in the second person with no verb agreeing with `{hosts}`: the host-recorded line is a passive, "registrada/enregistrée/registada por {hosts}".
+
+- **13 dic. 2026. Rehacer, Restaurar y la línea de lo omitido** (sc-5029, `web:seating.redo|restore|undoSkipped*|redoSkipped*|kept*`). Redo es **Rehacer**; Restore, en los cambios que no se guardaron, es **Restaurar** (igual que en la biblioteca de platos y en proveedores; es el portugués el que usa «Repor» allí; `membersScreen.restore` y `quotes.restore` dicen «Restablecer», otra acción: no los alinee). Lo omitido se dice sin la palabra del botón y sin concordar con mesa, fila, asiento ni elemento de la sala: «{{table}} ha cambiado desde entonces. Esta parte no se ha deshecho.» Siempre en pretérito perfecto, también «Se ha eliminado…» y «No se ha restaurado nada.»
+- **14 dic. 2026. La línea vacía de Invitados con alerta en Cómo fue el servicio** (sc-4029, `web|mobile:howServiceWent.empty.flags`). Sigue al inglés de pm: «Ningún invitado con alerta tenía un pedido que servir.» No dice que nadie tuviera alerta, porque puede haberla sin pedido por servir (qa2 #168468).
+- **14 dic. 2026. Un hogar invitado responde junto** (sc-171524 para sc-5223, `web:guestHousehold.*|guestList.household*`, `messages:validation.guest_household_*`). Household es **hogar**; quien figura en la invitación es el **titular de la invitación** o «la persona invitada». El recuento es un sustantivo, «Asistencia: 3 de 4», nunca «3 de 4 vienen», que no concuerda con 1. Los anfitriones ({{hosts}}) van como complemento agente («modificada por {{hosts}}») para no concordar un verbo con una lista. En el resumen, «Asistencia» y «Ausencia» sirven tanto para un nombre como para varios.
+- **14 dic. 2026 (sc-3966)** `eventMessages.receipt.pageOnly|who.pageOnlyCount_*`: "pageOnly": "Solo en su página", sin concordar con nadie; `_one`, `_many` y `_other` iguales.
+
+- En el menú, use «coste por comensal» para el evento y «último precio» para la biblioteca. «Sin coste indicado» también sirve cuando todavía se desconoce el importe. (sc-173979)
+
+- **14 dic. 2026. Avisos al entrar en vigor el contrato y registro de auditoría** (sc-173977). En los avisos, «suscripción con pago por tarjeta». El registro de auditoría identifica la referencia como **Suscripción de Paddle**. Si Paddle no efectuó el reembolso, el aviso indica cómo hacerlo desde **Facturación** en la consola de asistencia.
+
+- **Facturas anuladas** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). Use
+  «Anulada» en las dos tablas de facturación. La etiqueta concuerda con «factura».
+
+- **16 dic. 2026. Mensajes desde la página de invitados** (sc-182260 para sc-3978,
+  `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). «Visto a
+  las {{time}}» y «Aún no se ha visto» indican si se ha abierto la página con el mensaje.
+  La opción «Impedir que {{guest}} escriba desde su página» afecta al envío desde esa página.
+
+- **16 dic. 2026. Conversaciones terminadas en la web** (sc-173030). El aviso al intentar poner una conversación en espera cita el encabezado de la sección, «Terminadas».
+
+- **Comparar planes** (sc-183694). Los nombres **Solo** y **Agency** conservan su grafía. En Comparar planes, «plaza de equipo» sigue el glosario y la forma `many` lleva «de» ante el sustantivo.
+
+- **17 dic. 2026. Baja de SMS en una respuesta** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). La línea de entrega dice «Envió STOP por SMS». En el editor, la fecha y la hora locales van entre paréntesis y el texto explica que enviar START permite volver a recibir SMS. Se mantienen las palabras clave en mayúsculas.
+
+- **18 dic. 2026. Recuperar una edición tras el borrado de datos** (sc-189520).
+  Se borran los datos de un acompañante y su plaza sigue contando en el total.
+  Si se conservan cambios pendientes, siguen «en el formulario» hasta pulsar «Guardar».
+
+- **Cancelaciones en Facturación** (sc-204965). Use «solicitud de cancelación» para el mensaje
+  del comprador y «acuse de recibo» para la confirmación de que ha llegado. El personal
+  «remite» la solicitud a Paddle. Paddle da de baja el plan y confirma el reembolso.
+  Use «pruebas del aviso» y «plazo de cancelación». El caso, la consola y el registro de
+  auditoría identifican al equipo como «Soporte de Soirely».
+
+- **25 dic. 2026. Partir del programa de otro evento** (sc-207077). El **evento de origen**
+  es el evento anterior elegido. En la vista previa, distinga la **duración prevista** de la
+  **duración real**. El aviso de conflicto solo menciona la nueva vista previa cuando está
+  disponible.
+
+- **Eliminación de los datos del personal después de un evento** (sc-206833).
+  Use «Se eliminaron los datos del personal» en la ficha de la web y de la aplicación.
+  En el Presupuesto compartido, indique qué pagos quedan fuera de las cifras.
+
+- **Informe del servicio tras eliminar los datos del personal** (sc-207793).
+  En la configuración y el correo, indique la ruta Resumen › Cómo fue el
+  servicio › Descargar CSV. Si no hay informe, indique que se eliminarán de
+  todos modos los nombres del personal. Si falta el nombre de quien llevaba
+  una bandeja en pausa, use «La bandeja está en pausa». En el historial, use
+  «Alguien» cuando no se pueda mostrar el nombre.
+
+- **Eliminar una cuenta** (sc-207050). Use «eliminar definitivamente» cuando
+  termine el plazo de restauración, y «en forma codificada» para los datos
+  de contacto que se conservan para impedir nuevos envíos. El enlace lleva
+  al «Aviso de privacidad».
+
+- **Pegar una lista del personal** (sc-210740). Use «Puesto y turno para todos»
+  para la asignación común y «prefijo internacional» para el teléfono. Si cambia
+  la lista del personal, confirme que no se ha añadido a nadie. Si se pierde la
+  conexión, indique que se puede pulsar Añadir de nuevo sin cambiar nada.

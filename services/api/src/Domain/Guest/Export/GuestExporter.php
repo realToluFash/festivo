@@ -16,6 +16,7 @@ use App\Enum\GuestExportFormat;
 use App\Enum\GuestReply;
 use App\Enum\GuestStanding;
 use App\Enum\NeedKind;
+use App\Locale\NeedWords;
 use App\Repository\GuestRepository;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -38,6 +39,7 @@ final readonly class GuestExporter
         private GuestRepository $guestRepository,
         private GuestNeedsRecord $guestNeedsRecord,
         private TranslatorInterface $translator,
+        private NeedWords $needWords,
         private Auditor $auditor,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
@@ -118,7 +120,7 @@ final readonly class GuestExporter
             $person->getFullName() ?? '',
             $companion ? $host->getFullName() ?? '' : '',
             $host->getGroup()?->getName() ?? '',
-            $this->translator->trans('guest_export.reply.' . self::replyKey(GuestStanding::of($reply, $companion, $host->isInvited(), $person->isNotComingByGuest()))),
+            $this->translator->trans('guest_export.reply.' . self::replyKey(GuestStanding::of($reply, $companion, $host->isInvited(), $person->isNotComingByGuest(), $host->isInvitedAsHousehold()))),
             null === $repliedAt ? '' : self::day($repliedAt, $zone),
             $companion ? '' : $host->getEmail() ?? '',
             $companion ? '' : $host->getMobile() ?? '',
@@ -136,7 +138,7 @@ final readonly class GuestExporter
             $needs->codesOf($kind),
             fn (string $code): string => NeedKind::OTHER === $code && null !== $other
                 ? $other
-                : $this->translator->trans('guest_export.' . $kind->value . '.' . $code),
+                : $this->needWords->of($kind, $code),
         ), ', ');
     }
 

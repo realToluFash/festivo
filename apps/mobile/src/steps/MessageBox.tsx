@@ -33,6 +33,7 @@ export function MessageBox({
   onChangeText,
   onBlur,
   line,
+  lineAttempt,
   count,
   submitting = false,
   autoFocus = false,
@@ -43,6 +44,7 @@ export function MessageBox({
   value: string;
   onChangeText: (text: string) => void;
   onBlur: () => void;
+  lineAttempt?: unknown;
   line: string | null;
   count: string;
   /** A request runs: what was typed is held, and the focus and the keys stay. */
@@ -117,7 +119,7 @@ export function MessageBox({
         </UnseenName>
         {focused && <FocusEdge wrong={refused != null} />}
       </View>
-      {line != null && <Says words={line} />}
+      {line != null && <Says words={line} attempt={lineAttempt} />}
       <Plain>{count}</Plain>
     </View>
   );

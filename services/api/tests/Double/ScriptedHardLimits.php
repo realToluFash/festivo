@@ -62,6 +62,11 @@ final class ScriptedHardLimits implements HardLimitsInterface
         return $this->hardLimits->standing($organisation, $limit, $event);
     }
 
+    public function limitLift(Organisation $organisation, CatalogueLimit $limit, int $needed): ?array
+    {
+        return $this->hardLimits->limitLift($organisation, $limit, $needed);
+    }
+
     public function requireRoomForCopy(Organisation $organisation, int $people): void
     {
         if ($this->consult(__FUNCTION__)) {

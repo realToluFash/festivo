@@ -1,0 +1,17 @@
+# sc-172313: from an open guest's details, scrolled past Edit, open Edit and scroll to the companion places.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      id: 'guest.edit'
+    direction: UP
+- tapOn:
+    id: 'guest.edit'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.form.save'
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.addCompanion'
+    direction: DOWN

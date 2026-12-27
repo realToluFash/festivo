@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 PR_FIELDS = """
 number title url state isDraft headRefName headRefOid baseRefName mergedAt body updatedAt
@@ -30,6 +31,7 @@ QUERY = """
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     open: pullRequests(states: OPEN, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
       nodes { %s }
     }
     merged: pullRequests(states: MERGED, first: 15, orderBy: {field: UPDATED_AT, direction: DESC}) {
@@ -38,6 +40,22 @@ query($owner: String!, $name: String!) {
   }
 }
 """ % (OPEN_FIELDS, PR_FIELDS)
+
+# The open pull requests past the first 30, a page at a time: one nobody has touched for a
+# day is as much somebody's to finish as the newest.
+MORE_OPEN = """
+query($owner: String!, $name: String!, $after: String!) {
+  repository(owner: $owner, name: $name) {
+    open: pullRequests(states: OPEN, first: 30, after: $after,
+                       orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes { %s }
+    }
+  }
+}
+""" % OPEN_FIELDS
+OPEN_PAGES = 10
+REST_PAGE = 100
 
 LEAD_HEADER = "## Review (from lead)"
 # The last line of the lead's review, written by `sq lead review` and read back here.
@@ -69,6 +87,9 @@ class OutOfTime(GitHubError):
     """The deadline passed before gh answered."""
 
 
+# A gh call outside a deadline still stops here: a dead connection must not hold a tick.
+CALL_SECONDS = 30
+
 _deadline = None
 
 
@@ -85,10 +106,10 @@ def deadline(at, clock=time.monotonic):
 
 def gh(*args, stdin=None):
     what = f"gh {args[0]} {args[1] if len(args) > 1 else ''}"
-    left = None
+    left = CALL_SECONDS
     if _deadline:
         at, clock = _deadline
-        left = at - clock()
+        left = min(at - clock(), CALL_SECONDS)
         if left <= 0:
             raise OutOfTime(f"out of time before {what}")
     try:
@@ -140,10 +161,18 @@ def pull_requests(owner, name, known=None):
     try:
         out = gh("api", "graphql", "-f", f"query={QUERY}", "-F", f"owner={owner}",
                  "-F", f"name={name}")
+        repo = json.loads(out)["data"]["repository"]
+        opened, page = list(repo["open"]["nodes"]), repo["open"].get("pageInfo") or {}
+        for _ in range(OPEN_PAGES - 1):
+            if not page.get("hasNextPage"):
+                break
+            out = gh("api", "graphql", "-f", f"query={MORE_OPEN}", "-F", f"owner={owner}",
+                     "-F", f"name={name}", "-f", f"after={page['endCursor']}")
+            more = json.loads(out)["data"]["repository"]["open"]
+            opened, page = opened + more["nodes"], more.get("pageInfo") or {}
     except RateLimited:
         return rest_pull_requests(owner, name, known or {})
-    repo = json.loads(out)["data"]["repository"]
-    return [slim(node) for node in repo["open"]["nodes"] + repo["merged"]["nodes"]]
+    return [slim(node) for node in opened + repo["merged"]["nodes"]]
 
 
 def checks(node):
@@ -178,10 +207,18 @@ def lead_verdicts(reviews):
     return lead
 
 
+def suffix_story(title):
+    found = SUFFIX.search(title or "")
+    return int(found.group(1)) if found else None
+
+
 def story_of(branch, title):
     """The story a pull request is for: the (sc-N) its title ends with, else its branch, else
     the first story its title names. A title may mention another story it works on."""
-    found = SUFFIX.search(title or "") or STORY.search(branch) or STORY.search(title or "")
+    suffix = suffix_story(title)
+    if suffix:
+        return suffix
+    found = STORY.search(branch) or STORY.search(title or "")
     return int(found.group(1)) if found else None
 
 
@@ -256,7 +293,10 @@ def merged_for_story(story_id):
     owner, name = repository()
     found = api(f"search/issues?q=repo:{owner}/{name}+is:pr+is:merged+%22sc-{story_id}%22"
                 "&per_page=30")
-    prs = [pull(item["number"]) for item in (found or {}).get("items", [])]
+    numbers = [item["number"] for item in (found or {}).get("items", [])
+               if suffix_story(item.get("title")) in (None, story_id)]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        prs = list(pool.map(pull, numbers))
     return sorted((pr for pr in prs if pr["story_id"] == story_id), key=lambda pr: pr["number"])
 
 
@@ -309,7 +349,13 @@ def rest_checks(owner, name, sha):
 def rest_pull_requests(owner, name, known):
     base = f"repos/{owner}/{name}/pulls"
     main = api(f"repos/{owner}/{name}/git/ref/heads/main")["object"]["sha"]
-    opened = api(f"{base}?state=open&sort=updated&direction=desc&per_page=30")
+    opened, number = [], 1
+    while number <= OPEN_PAGES:
+        found = api(f"{base}?state=open&sort=updated&direction=desc&per_page={REST_PAGE}"
+                    + (f"&page={number}" if number > 1 else ""))
+        opened, number = opened + found, number + 1
+        if len(found) < REST_PAGE:
+            break
     closed = api(f"{base}?state=closed&sort=updated&direction=desc&per_page=30")
     out = []
     for pull, merged in [(p, False) for p in opened] + \
@@ -380,10 +426,18 @@ def rest_pr_checks(number):
     return out
 
 
+def run_gh(*args):
+    """gh through subprocess for the calls whose exit status matters; bounded like gh()."""
+    try:
+        return subprocess.run(["gh", *args], capture_output=True, text=True,
+                              timeout=CALL_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise OutOfTime(f"out of time in gh {args[0]} {args[1]}") from None
+
+
 def pr_checks(number):
-    out = subprocess.run(["gh", "pr", "checks", str(number), "-R", "/".join(repository()),
-                          "--json", "name,state,bucket,link,workflow"],
-                         capture_output=True, text=True)
+    out = run_gh("pr", "checks", str(number), "-R", "/".join(repository()),
+                 "--json", "name,state,bucket,link,workflow")
     # It exits 1 for a failing check too, so the limit is told apart by what it says.
     if out.returncode and LIMITED.search(out.stderr):
         return rest_pr_checks(number)
@@ -395,23 +449,44 @@ def pr_checks(number):
 JOB_LINK = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
 
 
-def failed_log(link=None, run=None, tail=60):
-    """The last lines of a failed job's log, from a check's link or a whole run's id."""
+def failed_log(link, tail=40):
+    """The last lines of a failed job's log, from a check's link."""
     match = JOB_LINK.search(link or "")
-    if match:
-        args = [match.group(1), "--job", match.group(2)]
-    elif run:
-        args = [str(run)]
-    else:
+    if not match:
         return ""
-    result = subprocess.run(["gh", "run", "view", *args, "-R", "/".join(repository()),
-                             "--log-failed"], capture_output=True, text=True)
+    args = [match.group(1), "--job", match.group(2)]
+    result = run_gh("run", "view", *args, "-R", "/".join(repository()), "--log-failed")
+    return log_tail(result.stdout, tail)
+
+
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def log_tail(log, tail):
+    """The lines up to the job's first error. gh can name every step UNKNOWN STEP and hand
+    back the whole job, whose last lines are only the cleanup after it."""
     lines = []
-    for line in result.stdout.splitlines():
+    for line in log.splitlines():
         # Each line is "<job>\t<step>\t<timestamp> <text>"; the text is what matters.
-        text = line.split("\t", 2)[-1]
+        text = ANSI.sub("", line.split("\t", 2)[-1])
         lines.append(text.split(" ", 1)[1] if text[:4].isdigit() and " " in text else text)
-    return "\n".join(lines[-tail:])
+    end = next((n + 1 for n, text in enumerate(lines) if text.startswith("##[error]")),
+               len(lines))
+    return "\n".join(lines[max(end - tail, 0):end])
+
+
+def run_jobs(run_id):
+    out = gh("run", "view", str(run_id), "-R", "/".join(repository()), "--json", "jobs")
+    return json.loads(out)["jobs"]
+
+
+def job_log(run_id, job_id, tail=40):
+    """A failed job's last lines; GitHubError with gh's first line when there is no log."""
+    result = run_gh("run", "view", str(run_id), "--job", str(job_id),
+                    "-R", "/".join(repository()), "--log-failed")
+    if result.returncode:
+        raise GitHubError((result.stderr.strip().splitlines() or ["gh failed"])[0])
+    return log_tail(result.stdout, tail)
 
 
 def rerun_failed(run_id):

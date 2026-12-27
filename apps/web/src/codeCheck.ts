@@ -1,6 +1,6 @@
 import { ApiError, type CodeState, type PhoneCodeRoute } from '@soirely/api-client';
-import { codeWording } from '@soirely/domain';
-import { useEffect, useRef, useState } from 'react';
+import { type CodeReach, FULL_REACH, codeWording, retryAfterMs } from '@soirely/domain';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from './api.ts';
 import { type CodeStatus, codeRefusal, openingStatus } from './codeScreen.ts';
@@ -9,16 +9,21 @@ import { useResendCountdown } from './resendCountdown.ts';
 export type Checked =
   { verified: true; primary: boolean } | { verified: false; refusal: CodeStatus };
 
-/** What a resend leaves: a new code on its way, a wait the server named, or nothing sent. */
-export type Resent = 'sent' | 'wait' | 'failed';
+/** What a resend leaves: a new code on its way, a wait the server named, nothing sent, or no way to send one. */
+export type Resent = 'sent' | 'wait' | 'failed' | 'refused';
+
+/** Which press found that no text can go to the number (sc-201615). */
+export type NoText = 'text' | 'resend';
 
 /** Where a code goes and how it is checked: the API's for an address or a number of your own, the demo's sample. */
 export interface CodeSource {
-  opening: () => Promise<{
-    cooldownSeconds: number;
-    codeState: CodeState;
-    route: PhoneCodeRoute | null;
-  }>;
+  opening: () => Promise<
+    {
+      cooldownSeconds: number;
+      codeState: CodeState;
+      route: PhoneCodeRoute | null;
+    } & Partial<CodeReach>
+  >;
   verify: (code: string) => Promise<{ primary: boolean }>;
   resend: () => Promise<number>;
   textInstead: () => Promise<void>;
@@ -43,11 +48,13 @@ export function apiCodeSource(kind: 'email' | 'phone', id?: string): CodeSource 
 
 /** A refused resend that says how long to wait, in seconds; null when it says nothing usable. */
 export function retryAfter(error: unknown): number | null {
-  if (!(error instanceof ApiError)) return null;
+  const ms = retryAfterMs(error);
 
-  const seconds = Number(error.response?.headers.get('Retry-After'));
+  return ms > 0 ? ms / 1000 : null;
+}
 
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+export function isUndeliverable(error: unknown): boolean {
+  return error instanceof ApiError && error.is('phone_code_undeliverable');
 }
 
 /** A refusal that ends the check, as a sign-up that has run out: true once the page has left. */
@@ -62,6 +69,8 @@ export function useCodeCheck(
   const email = kind === 'email';
   const [status, setStatus] = useState<CodeStatus>({ kind: 'entering' });
   const [route, setRoute] = useState<PhoneCodeRoute | null>(null);
+  const [reach, setReach] = useState<CodeReach>(FULL_REACH);
+  const [noText, setNoText] = useState<NoText | null>(null);
   const [primary, setPrimary] = useState<boolean | null>(null);
   const [texted, setTexted] = useState(false);
   const [textingFailed, setTextingFailed] = useState(false);
@@ -72,7 +81,15 @@ export function useCodeCheck(
     resendIn: email ? 'verifyEmail.resendIn' : 'verifyPhone.resendIn',
   });
   const { begin } = resending;
-  const wording = codeWording(route);
+  const wording = codeWording(route, reach);
+
+  const follow = useCallback((opening: Awaited<ReturnType<CodeSource['opening']>>): void => {
+    setRoute(opening.route);
+    setReach({
+      textAvailable: opening.textAvailable ?? true,
+      whatsAppFailed: opening.whatsAppFailed ?? false,
+    });
+  }, []);
 
   useEffect(() => {
     leavesNow.current = leaves;
@@ -85,11 +102,11 @@ export function useCodeCheck(
 
     source
       .opening()
-      .then(({ cooldownSeconds, codeState, route: sent }) => {
+      .then((opening) => {
         if (!live) return;
-        begin(cooldownSeconds);
-        setRoute(sent);
-        setStatus((now) => openingStatus(now, codeState));
+        begin(opening.cooldownSeconds);
+        follow(opening);
+        setStatus((now) => openingStatus(now, opening.codeState));
       })
       .catch((error: unknown) => {
         if (live) leavesNow.current?.(error, 'opening');
@@ -98,7 +115,7 @@ export function useCodeCheck(
     return () => {
       live = false;
     };
-  }, [opens, source, begin]);
+  }, [opens, source, begin, follow]);
 
   // While the code is on WhatsApp, the server may hand it to SMS: the line follows within a few seconds.
   useEffect(() => {
@@ -107,12 +124,12 @@ export function useCodeCheck(
     const watching = setInterval(() => {
       source
         .opening()
-        .then((opening) => setRoute(opening.route))
+        .then(follow)
         .catch(() => {});
     }, 5000);
 
     return () => clearInterval(watching);
-  }, [email, wording.watch, source]);
+  }, [email, wording.watch, source, follow]);
 
   /** Null once the page has left. */
   async function verify(code: string): Promise<Checked | null> {
@@ -142,9 +159,17 @@ export function useCodeCheck(
       try {
         resending.countDown(await source.resend());
         setStatus({ kind: 'entering' });
+        setNoText(null);
+        setReach((now) => ({ ...now, whatsAppFailed: false }));
         resent = 'sent';
       } catch (error) {
         if (leaves?.(error, 'answer')) return;
+
+        if (isUndeliverable(error)) {
+          setNoText('resend');
+          resent = 'refused';
+          return;
+        }
 
         const seconds = retryAfter(error);
         resent = seconds == null ? 'failed' : 'wait';
@@ -157,14 +182,14 @@ export function useCodeCheck(
     if (resent === 'sent' && !email)
       void source
         .opening()
-        .then((opening) => setRoute(opening.route))
+        .then(follow)
         .catch(() => {});
 
     return resent;
   }
 
-  /** True once the code is on its way by text. */
-  async function textInstead(): Promise<boolean> {
+  /** `refused` leaves the code, its channel and the countdown as they were, and takes the offer away. */
+  async function textInstead(): Promise<'texted' | 'failed' | 'refused'> {
     setTextingFailed(false);
 
     try {
@@ -172,11 +197,17 @@ export function useCodeCheck(
       setRoute('sms_chosen');
       setTexted(true);
 
-      return true;
-    } catch {
+      return 'texted';
+    } catch (error) {
+      if (isUndeliverable(error)) {
+        setReach((now) => ({ ...now, textAvailable: false }));
+        setNoText('text');
+
+        return 'refused';
+      }
       setTextingFailed(true);
 
-      return false;
+      return 'failed';
     }
   }
 
@@ -198,6 +229,7 @@ export function useCodeCheck(
     primary,
     texted,
     textingFailed,
+    noText,
     verify,
     resend,
     textInstead,

@@ -36,6 +36,7 @@ describe('the handoff’s rules (sc-55397)', () => {
     expect(handoff('state=no_area')).toBe(`/demo/events/${HANDOFF_EVENT}/run`);
     expect(handoff('area=seating')).toBe(`/demo/events/${HANDOFF_EVENT}/seating`);
     expect(handoff('area=overview')).toBe(`/demo/events/${HANDOFF_EVENT}`);
+    expect(handoff('area=service')).toBe(`/demo/events/${HANDOFF_EVENT}/service`);
   });
 
   it('opens another area’s handoff from Menu, keeping a long name long', () => {

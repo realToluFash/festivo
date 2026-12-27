@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { useRegistrationSource, withRegistrationSource } from '../registrationSource.ts';
 import type { useResendCountdown } from '../resendCountdown.ts';
 
 /** The parts creating an account shares across its steps (WebNewAccount, page 27). */
@@ -24,11 +25,16 @@ export function SignedInAs({ email, onSignOut }: { email: string; onSignOut: () 
 /** `onSignIn` runs before the way to sign-in, as an invitation holds its link there; `question` replaces "Already have an account?". */
 export function HaveAccount({ onSignIn, question }: { onSignIn?: () => void; question?: string }) {
   const { t } = useTranslation();
+  const source = useRegistrationSource();
 
   return (
     <div className="auth-new">
       <span>{question ?? t('register.haveAccount')}</span>
-      <Link className="button auth-new-button" to="/sign-in" onClick={onSignIn}>
+      <Link
+        className="button auth-new-button"
+        to={withRegistrationSource('/sign-in', source)}
+        onClick={onSignIn}
+      >
         {t('register.signIn')}
       </Link>
     </div>

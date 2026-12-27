@@ -7,6 +7,7 @@ import {
   contactOf,
   invitationLine,
   optOutLines,
+  repliedKey,
   repliedRefusal,
   rowWords,
   startTicks,
@@ -209,6 +210,18 @@ describe('the people of a guest list', () => {
     expect(first.map((one) => one.id)).toEqual(['g1', 'g2']);
     expect(peopleOf(list)).toBe(first);
     expect(peopleOf([...list])).not.toBe(first);
+  });
+});
+
+describe('repliedKey', () => {
+  it.each([
+    ['whatsAppButton', 'guestList.repliedFromWhatsAppButton'],
+    ['whatsAppLink', 'guestList.repliedFromWhatsAppLink'],
+    ['whatsAppReminderButton', 'guestList.repliedFromWhatsAppReminderButton'],
+    ['whatsAppReminderLink', 'guestList.repliedFromWhatsAppReminderLink'],
+  ] as const)('names a reply from %s by its own line', (whatsAppReplySource, key) => {
+    expect(repliedKey({ whatsAppReplySource })).toBe(key);
+    expect(repliedKey({ whatsAppReplySource }, true)).toBe(key.replace('replied', 'repliedOn'));
   });
 });
 

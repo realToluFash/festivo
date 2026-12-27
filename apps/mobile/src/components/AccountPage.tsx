@@ -9,6 +9,7 @@ import {
   formatTimeOfDay,
   listedContacts,
   lockLiftsAt,
+  phoneFields,
   PROOF_MINUTES,
   rereadAfterRefusal,
   zoneLabel,
@@ -22,6 +23,7 @@ import { createRef, type RefObject, useContext, useEffect, useMemo, useRef, useS
 import { View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountDeletion } from '../accountDeletion.ts';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
@@ -31,12 +33,16 @@ import {
   type Contact,
   type ContactKind,
   KIND_KEYS,
+  noTextWords,
+  type NotAdded,
+  type NumberDraft,
   promotedWords,
   verifiedWords,
   verifyWords,
   zoneLine,
 } from '../kit/accountPage.ts';
 import { codeHelp } from '../kit/waysProof.ts';
+import { noTextMessage } from '../phoneProblem.ts';
 import { PROVIDER_NAMES } from '../providerSignIn.ts';
 import { heldProof } from '../recentProof.ts';
 import { rereadAccount } from '../signedIn.ts';
@@ -50,6 +56,7 @@ import { NameScreen } from './AccountName.tsx';
 import { type CodeSays, VerifyScreen } from './AccountVerify.tsx';
 import { ZoneScreen } from './AccountZone.tsx';
 import { useProof } from './ConfirmItsYou.tsx';
+import { DeleteFlow, DeleteSection } from './DeleteAccount.tsx';
 import { SETTLED_MS, ScreenScroll } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { useShellLayout } from './settingsShell.ts';
@@ -91,6 +98,7 @@ export function AccountPage({
   const [acting, setActing] = useState(false);
   const [screen, setScreen] = useState<Screen | null>(null);
   const [verifying, setVerifying] = useState<{ kind: ContactKind; id: string } | null>(null);
+  const [draft, setDraft] = useState<NumberDraft | null>(null);
   const [visit, setVisit] = useState(0);
   const blocks = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const changes = useRef<Partial<Record<string, ViewInstance | null>>>({});
@@ -112,6 +120,8 @@ export function AccountPage({
     },
   }));
   const from = useRef<Target>('card');
+  const deleteOpener = useRef<ViewInstance>(null);
+  const deletion = useAccountDeletion();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const opener = useMemo<RefObject<ScreenReaderTarget | null>>(
     () => ({
@@ -208,6 +218,7 @@ export function AccountPage({
     what: 'promote' | 'remove',
     proof: string | null,
     atOnce: boolean,
+    sendingSaid: () => Promise<void> = async () => {},
   ): Promise<void> {
     if (acting) return;
     setActing(true);
@@ -220,6 +231,7 @@ export function AccountPage({
           : api.makePhonePrimary(row.id));
       else
         await (kind === 'email' ? api.removeEmailAddress(row.id) : api.removePhoneNumber(row.id));
+      await sendingSaid();
       await onChanged();
       const words =
         what === 'promote'
@@ -228,6 +240,7 @@ export function AccountPage({
       if (atOnce) doneAtOnce(words);
       else done(words);
     } catch (refusal) {
+      await sendingSaid();
       const changed = await rereadAfterRefusal(codeOf(refusal), rereadAccount);
       const message = rowRefusal(refusal, kind, t);
       setAsk(null);
@@ -238,6 +251,18 @@ export function AccountPage({
     } finally {
       setActing(false);
     }
+  }
+
+  /** The number WhatsApp could not reach, opened to be edited; the new one takes its place (sc-201615). */
+  function editFailed(id: string): void {
+    const held = account.phoneNumbers.find((phone) => phone.id === id);
+    const fields = phoneFields(held?.number ?? '');
+    setDraft({
+      country: fields?.country ?? held?.countryCode ?? '',
+      number: fields?.number ?? held?.number ?? '',
+      replaces: id,
+    });
+    show('addPhone', 'addPhone');
   }
 
   /** While there is room, the add screen; at the most an account holds, the address that is not primary, opened in place. */
@@ -259,13 +284,13 @@ export function AccountPage({
     );
   }
 
-  function promoteEmail(row: Contact): void {
+  function promoteEmail(row: Contact, sendingSaid: () => Promise<void>): void {
     const proof = heldProof();
     // An address signs the account in, so it is proved first; a proof still standing is enough.
     if (proof == null) {
       setAsk(null);
       show('confirm', 'promote');
-    } else void act('email', row, 'promote', proof, false);
+    } else void act('email', row, 'promote', proof, false, sendingSaid);
   }
 
   const contacts = (kind: ContactKind) => {
@@ -278,11 +303,15 @@ export function AccountPage({
         rows={rows}
         opened={opened}
         error={rowError != null && rowError.id === opened ? rowError.message : null}
+        errorAttempt={rowError}
         addRef={targets[adding]}
         sendRef={targets.send}
         promoteRef={targets.promote}
         removeRef={targets.remove}
-        onAdd={() => show(adding, adding)}
+        onAdd={() => {
+          setDraft(null);
+          show(adding, adding);
+        }}
         onBlock={(id, block) => {
           blocks.current[id] = block;
         }}
@@ -350,6 +379,8 @@ export function AccountPage({
         />
       </View>
       {contacts('phone')}
+      <DeleteSection checking={deletion.checking} onOpen={deletion.open} opener={deleteOpener} />
+      <DeleteFlow deletion={deletion} opener={deleteOpener} />
       <Ask
         open={ask === 'promote' && openedRow != null}
         opener={opener}
@@ -369,8 +400,8 @@ export function AccountPage({
         onKeep={() => {
           if (!acting) setAsk(null);
         }}
-        onConfirm={() => {
-          if (openedRow != null) promoteEmail(openedRow);
+        onConfirm={(sendingSaid) => {
+          if (openedRow != null) promoteEmail(openedRow, sendingSaid);
         }}
         testID="account.promote"
       />
@@ -394,8 +425,9 @@ export function AccountPage({
         onKeep={() => {
           if (!acting) setAsk(null);
         }}
-        onConfirm={() => {
-          if (openedRow != null) void act(openedKind, openedRow, 'remove', null, false);
+        onConfirm={(sendingSaid) => {
+          if (openedRow != null)
+            void act(openedKind, openedRow, 'remove', null, false, sendingSaid);
         }}
         testID="account.remove"
       />
@@ -446,13 +478,15 @@ export function AccountPage({
           kind={kind}
           open={screen === (kind === 'email' ? 'addEmail' : 'addPhone')}
           startCountry={account.organisationCountry ?? ''}
+          draft={kind === 'phone' ? draft : null}
           opener={opener}
           onClose={() => setScreen(null)}
-          onAdd={async ({ typed, country }) => {
+          onAdd={async ({ typed, country }, sendingSaid) => {
             try {
               await (kind === 'email'
                 ? api.addEmailAddress(typed)
-                : api.addPhoneNumber(country, typed));
+                : api.addPhoneNumber(country, typed, draft?.replaces ?? undefined));
+              await sendingSaid();
               await onChanged();
               done(t('contacts.added'));
 
@@ -460,7 +494,9 @@ export function AccountPage({
             } catch (refusal) {
               await rereadAfterRefusal(codeOf(refusal), rereadAccount);
 
-              return addRefusal(refusal, kind, t);
+              return kind === 'phone'
+                ? numberRefusal(refusal, { typed, country, saved: phones.length > 0 }, t)
+                : { words: addRefusal(refusal, kind, t), closed: false };
             }
           }}
         />
@@ -484,6 +520,7 @@ export function AccountPage({
           row={verifyRow}
           opener={opener}
           onClose={() => setScreen(null)}
+          onUseAnother={() => editFailed(verifyRow.id)}
           onVerified={async (primary) => {
             await onChanged();
             done(verifiedWords({ ...verifyRow, primary }, verifying.kind, t));
@@ -543,11 +580,6 @@ function ConfirmStep({
       opener={opener}
       onClose={onClose}
       onContinue={async (password, code): Promise<ConfirmSays | null> => {
-        const blank = {
-          password: via === 'password' && password === '' ? t('waysCard.passwordBlank') : null,
-          code: proving.codeAsked && code.trim() === '' ? t('waysCard.codeBlank') : null,
-        };
-        if (blank.password != null || blank.code != null) return { ...blank, checked: true };
         const outcome = await proving.submit(password, code);
         if (outcome.kind === 'proved') {
           onProved(outcome.proof);
@@ -574,6 +606,7 @@ function VerifyStep({
   row,
   opener,
   onClose,
+  onUseAnother,
   onVerified,
 }: {
   open: boolean;
@@ -581,13 +614,15 @@ function VerifyStep({
   row: Contact;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
+  onUseAnother: () => void;
   onVerified: (primary: boolean) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const email = kind === 'email';
   const check = useCodeCheck(kind, row.id);
   const { status, setStatus, cooldown, wording } = check;
-  const [resendFailed, setResendFailed] = useState(false);
+  // A new one with each failed tap, as useCodeCheck's textingFailed.
+  const [resendFailed, setResendFailed] = useState<object | null>(null);
   const line: CodeLine = email ? 'email' : wording.line;
   const words = verifyWords(line, row.shown, t);
   const spent =
@@ -596,6 +631,11 @@ function VerifyStep({
       : status.kind === 'exhausted'
         ? words.exhausted
         : null;
+  const refusedWords = noTextWords(
+    check.noText?.which ?? null,
+    { spent: spent != null, undelivered: wording.undelivered },
+    t,
+  );
 
   return (
     <VerifyScreen
@@ -610,10 +650,9 @@ function VerifyStep({
       startError={null}
       opener={opener}
       onClose={onClose}
+      refusesFirst={codeProblem}
       onVerify={async (typed): Promise<CodeSays | null> => {
-        const problem = codeProblem(typed);
-        if (problem != null) return { error: problem, checked: true };
-        setResendFailed(false);
+        setResendFailed(null);
         setStatus({ kind: 'verifying' });
         const checked = await check.verify(cleanCode(typed));
         if (checked.verified) {
@@ -627,17 +666,28 @@ function VerifyStep({
       }}
       onResend={async () => {
         const resent = await check.resend();
-        setResendFailed(resent === 'failed');
+        setResendFailed(resent === 'failed' ? {} : null);
 
-        return resent === 'sent';
+        return resent;
       }}
-      onTextInstead={!email && wording.offerText ? check.textInstead : null}
+      onTextInstead={
+        !email && wording.offerText
+          ? () => {
+              setResendFailed(null);
+              return check.textInstead();
+            }
+          : null
+      }
+      undelivered={wording.undelivered ? t('verifyPhone.undelivered', { number: row.shown }) : null}
+      onUseAnother={onUseAnother}
       note={
-        check.textingFailed != null
-          ? t('verifyPhone.textInsteadFailed')
-          : resendFailed
-            ? t('verifyEmail.failedBody')
-            : null
+        check.noText != null && refusedWords != null
+          ? { words: refusedWords, answer: check.noText }
+          : resendFailed != null
+            ? { words: t('verifyEmail.failedBody'), answer: resendFailed }
+            : check.textingFailed != null
+              ? { words: t('verifyPhone.textInsteadFailed'), answer: check.textingFailed }
+              : null
       }
     />
   );
@@ -659,6 +709,27 @@ function rowRefusal(refusal: unknown, kind: ContactKind, t: TFunction): string {
     return email ? t('contacts.refusedLastVerified') : t('contacts.refusedLastVerifiedPhone');
 
   return t('contacts.failed');
+}
+
+function numberRefusal(
+  refusal: unknown,
+  { typed, country, saved }: { typed: string; country: string; saved: boolean },
+  t: TFunction,
+): NotAdded {
+  if (refusal instanceof ApiError && refusal.is('phone_code_undeliverable'))
+    return {
+      words: noTextMessage(
+        saved ? 'contacts.noTextSaved' : 'contacts.noTextFirst',
+        typed,
+        country,
+        t,
+      ),
+      closed: true,
+    };
+  if (refusal instanceof ApiError && refusal.is('conflict'))
+    return { words: refusal.problem.detail ?? t('contacts.failed'), closed: false };
+
+  return { words: addRefusal(refusal, 'phone', t), closed: false };
 }
 
 function addRefusal(refusal: unknown, kind: ContactKind, t: TFunction): string {

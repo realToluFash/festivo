@@ -1,4 +1,5 @@
 import type { StaffEntry, StaffLink } from '@soirely/api-client';
+import { type StaffTimes, rangeWords } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { clockAt } from './myNight.ts';
@@ -23,21 +24,32 @@ export function handedOut(link: StaffLink): boolean {
 }
 
 /** Job · station · first shift with "+{n} more", each with its own words where it is missing. */
-export function rowLine(t: TFunction, entry: StaffEntry, locale: string): string {
+export function rowLine(t: TFunction, entry: StaffEntry, clock: string | StaffTimes): string {
   return [
     entry.job?.name ?? t('staffRoster.noJob'),
     entry.station?.name ?? t('staffRoster.noStation'),
-    shiftLine(t, entry, locale) ?? t('staffRoster.noShift'),
+    shiftLine(t, entry, clock) ?? t('staffRoster.noShift'),
   ].join(' · ');
 }
 
-export function shiftLine(t: TFunction, entry: StaffEntry, locale: string): string | null {
-  const [first, ...rest] = [...entry.shifts].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+export function shiftLine(
+  t: TFunction,
+  entry: StaffEntry,
+  clock: string | StaffTimes,
+): string | null {
+  const [first, ...rest] = [...entry.shifts].sort((a, b) =>
+    typeof clock === 'string'
+      ? a.startsAt.localeCompare(b.startsAt)
+      : Date.parse(a.startsAt) - Date.parse(b.startsAt),
+  );
   if (first == null) return null;
-  const shift = t('staffRoster.shift', {
-    start: clockAt(first.startsAt, locale),
-    end: clockAt(first.endsAt, locale),
-  });
+  const shift =
+    typeof clock === 'string'
+      ? t('staffRoster.shift', {
+          start: clockAt(first.startsAt, clock),
+          end: clockAt(first.endsAt, clock),
+        })
+      : rangeWords(first.startsAt, first.endsAt, clock, t);
 
   return rest.length === 0 ? shift : t('staffRoster.more', { shift, count: rest.length });
 }

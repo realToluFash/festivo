@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Service;
 
+use App\Domain\Guest\GuestNeedsRecord;
+use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Service\Model\ServingTable;
 use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\GuestRequest;
 use App\Entity\SeatingSection;
 use App\Entity\ServiceItem;
@@ -42,6 +45,7 @@ final readonly class RoomWaits
         private ServiceItemRepository $serviceItemRepository,
         private ServiceSectionBehindRepository $serviceSectionBehindRepository,
         private CourseFigures $courseFigures,
+        private GuestNeedsRecord $guestNeedsRecord,
         private ClockInterface $clock,
     ) {
     }
@@ -102,7 +106,7 @@ final readonly class RoomWaits
             'tables' => Vec\map(Vec\values($waits), static fn (array $one): array => ['key' => $one['key'], 'wait' => $one['wait'], 'behind' => $one['behind']]),
             'sections' => Vec\map($sections, static fn (array $one): array => ['id' => $one['id'], 'behind' => $one['behind']]),
             'behindAfter' => self::BEHIND_MINUTES,
-            'alerts' => $manage ? $this->alerts($event, $sections, $plates, ($figures ?? $this->courseFigures->of($event, $now))['alerts'] ?? [], $now) : null,
+            'alerts' => $manage ? $this->alerts($event, $tables, $sections, $plates, ($figures ?? $this->courseFigures->of($event, $now))['alerts'] ?? [], $now) : null,
         ];
     }
 
@@ -184,13 +188,14 @@ final readonly class RoomWaits
     }
 
     /**
+     * @param list<ServingTable>                                                                                                              $tables
      * @param list<array{id: ?string, section: ?SeatingSection, name: ?string, behind: bool, longest: ?TableWait, since: ?DateTimeImmutable}> $sections
      * @param list<ServicePlate>                                                                                                              $plates
      * @param list<array<string, mixed>>                                                                                                      $more     the alerts only the current course's figures raise (sc-34107)
      *
      * @return list<array<string, mixed>>
      */
-    private function alerts(Event $event, array $sections, array $plates, array $more, DateTimeImmutable $now): array
+    private function alerts(Event $event, array $tables, array $sections, array $plates, array $more, DateTimeImmutable $now): array
     {
         $alerts = $more;
 
@@ -215,13 +220,24 @@ final readonly class RoomWaits
             }
         }
 
-        foreach ($plates as $plate) {
+        $concerns = Vec\filter($plates, static function (ServicePlate $plate): bool {
             $sent = $plate->getSentBack();
             $last = $sent[Iter\count($sent) - 1] ?? null;
 
-            if (null !== $last && SentBackReason::AllergyConcern->value === $last['reason'] && PlateStage::Served !== $plate->getStage()) {
-                $alerts[] = ['kind' => 'allergy', 'id' => 'allergy:' . $plate->getId()->toRfc4122(), 'table' => $plate->getTableKey(), 'plate' => $plate->getId()->toRfc4122(), 'guestId' => $plate->getGuest()->getId()->toRfc4122(), 'since' => new DateTimeImmutable($last['at'])];
-            }
+            return null !== $last && SentBackReason::AllergyConcern->value === $last['reason'] && PlateStage::Served !== $plate->getStage();
+        });
+        $needs = [] === $concerns ? [] : $this->guestNeedsRecord->of(Vec\map($concerns, static fn (ServicePlate $plate): Guest => $plate->getGuest()));
+
+        $seats = Dict\from_entries(Vec\flat_map($tables, static fn (ServingTable $table): array => Vec\map(
+            $table->guests,
+            static fn (array $at): array => [$at['guest']->getId()->toRfc4122(), $at['seat']],
+        )));
+
+        foreach ($concerns as $plate) {
+            $sent = $plate->getSentBack();
+            $guest = $plate->getGuest();
+            $id = $guest->getId()->toRfc4122();
+            $alerts[] = ['kind' => 'allergy', 'id' => 'allergy:' . $plate->getId()->toRfc4122(), 'table' => $plate->getTableKey(), 'plate' => $plate->getId()->toRfc4122(), 'guest' => ['id' => $id, 'name' => $guest->getFullName(), 'seat' => $seats[$id] ?? null, 'flags' => ServiceRules::flags($needs[$id] ?? GuestNeeds::none())], 'since' => new DateTimeImmutable($sent[Iter\count($sent) - 1]['at'])];
         }
 
         $newestFirst = Vec\sort($alerts, static fn (array $a, array $b): int => $b['since'] <=> $a['since'] ?: $a['id'] <=> $b['id']);

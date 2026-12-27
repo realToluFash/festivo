@@ -33,6 +33,8 @@ export interface Schedule {
   /** The latest: the event's end. */
   latest: string;
   itemsMaximum: number;
+  /** Who ran it was erased a year on (sc-206777), and nobody can be named again. */
+  staffingErased?: boolean;
   items: ScheduleItem[];
 }
 
@@ -49,6 +51,25 @@ export interface ScheduleItemDetails {
   showToGuests: boolean;
   /** A course on the event's menu to link, or null to clear it (needs menu.read); left out, the item keeps its link (sc-3898). */
   courseId?: string | null;
+  /** On an add only, sent by Undo after a delete: the place among its track's items that start then, counted from 0; left out, it goes after them. */
+  amongTies?: number;
+}
+
+/** Where Move puts an item on its track (sc-3894). */
+export type MoveTo = { to: 'start' } | { to: 'end' } | { to: 'after'; after: string };
+
+/** One item as Undo puts it back: its version after the move, and its wall-clock start and place among the items that start with it before it. */
+export interface MoveUndo {
+  id: string;
+  version: number;
+  startsAt: string;
+  tieOrder: number;
+}
+
+export interface ScheduleMoved {
+  schedule: Schedule;
+  moved: number;
+  undo: MoveUndo[];
 }
 
 /** Done, Start now or Skip on the night screen (sc-3895). */
@@ -171,6 +192,23 @@ export function asSchedule(raw: unknown): Schedule | null {
   const rows = items.map(asScheduleItem);
 
   return rows.every((row) => row != null)
-    ? { timeZone, earliest, latest, itemsMaximum, items: rows as ScheduleItem[] }
+    ? {
+        timeZone,
+        earliest,
+        latest,
+        itemsMaximum,
+        staffingErased: raw.staffingErased === true,
+        items: rows as ScheduleItem[],
+      }
     : null;
+}
+
+export function isMoveUndo(raw: unknown): raw is MoveUndo {
+  return (
+    isRecord(raw) &&
+    typeof raw.id === 'string' &&
+    typeof raw.version === 'number' &&
+    typeof raw.startsAt === 'string' &&
+    typeof raw.tieOrder === 'number'
+  );
 }

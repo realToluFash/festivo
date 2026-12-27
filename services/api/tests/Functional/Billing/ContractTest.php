@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Billing;
 
 use App\Domain\Billing\Contract\Command\RunContractsCommand;
+use App\Domain\Billing\FirstUsSubscriptionAlert;
+use App\Domain\Billing\Pricing\FoundingOffer;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
@@ -28,6 +30,8 @@ use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\RecordingLogger;
+use App\Tests\Double\RecordingOwnerAlertSender;
 use App\Tests\Traits\OnboardsAccounts;
 use Closure;
 use DateTimeImmutable;
@@ -39,9 +43,11 @@ use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
 use Psl\Ref;
 use Psl\Str;
 use Psl\Type;
@@ -57,6 +63,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** sc-613: staff put an organisation on an Enterprise contract, Paddle invoices it, its webhooks follow the payment, 30 days overdue is read-only that never stops a live event, and the term ends in a renewal or in Free with nothing deleted. */
 final class ContractTest extends ApiTestCase
@@ -182,6 +189,117 @@ final class ContractTest extends ApiTestCase
 
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
         self::assertStringContainsString('"amount":"50001"', Json\encode(Iter\last($sent->value)[1] ?? null));
+    }
+
+    #[Test]
+    #[TestWith(['2027-05-16', '2027-05-16', '2027-06-15', 19900, 11940])]
+    #[TestWith(['2027-05-16', '2027-05-16', '2028-05-15', 199000, 119400])]
+    #[TestWith(['2028-04-15', '2028-02-29', '2029-02-28', 199000, 119400])]
+    public function staffCanRecordAFirstGbContractAtTheFoundingPrice(string $cutoff, string $starts, string $ends, int $base, int $introductory): void
+    {
+        self::getContainer()->set(FoundingOffer::class, new FoundingOffer($cutoff));
+        $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'London Events', 'GB', 'Europe/London');
+        $sent = $this->paddle(...self::issued('txn_1', (string) $introductory, 'GBP'));
+
+        $answer = $this->as($this->staff, 'GET', $this->contractFormPath());
+        self::assertSame(200, $this->statusCode(), Json\encode($answer));
+        self::assertSame('GBP', $answer['currency']);
+        self::assertSame([
+            'lastStart' => $cutoff,
+            'hadContract' => false,
+            'monthlyPrice' => 19900,
+            'annualPrice' => 199000,
+        ], $answer['foundingOffer']);
+
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form([
+            'startsOn' => $starts,
+            'endsOn' => $ends,
+            'price' => (string) Math\div($base, 100),
+            'discount' => '40',
+            'discountReason' => 'Founding customer',
+        ]));
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertStringContainsString('"amount":"' . $introductory . '"', Json\encode(Iter\last($sent->value)[1] ?? null));
+    }
+
+    #[Test]
+    #[TestWith(['', '2027-04-15', '2028-04-14', 'validation.contract_founding_unconfigured', []])]
+    #[TestWith(['2027-04-15', '2027-04-16', '2028-04-15', 'validation.contract_founding_starts_after_cutoff', ['%date%' => '15 April 2027']])]
+    #[TestWith(['2027-04-15', '2027-04-15', '2028-04-15', 'validation.contract_founding_term_too_long', []])]
+    #[TestWith(['2028-04-15', '2028-02-29', '2029-03-01', 'validation.contract_founding_term_too_long', []])]
+    /** @param array<string, string> $parameters */
+    public function anIneligibleFoundingDiscountIsRefusedBesideItsReason(string $cutoff, string $starts, string $ends, string $key, array $parameters): void
+    {
+        self::getContainer()->set(FoundingOffer::class, new FoundingOffer($cutoff));
+        $sent = $this->paddle();
+
+        $body = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form([
+            'startsOn' => $starts,
+            'endsOn' => $ends,
+            'discount' => '40',
+            'discountReason' => '  fOuNdInG cUsToMeR  ',
+        ]));
+
+        self::assertSame(422, $this->statusCode(), Json\encode($body));
+        self::assertSame([
+            'discountReason' => self::service(TranslatorInterface::class)->trans($key, $parameters, locale: 'en'),
+        ], $this->violations($body));
+        self::assertSame([], $sent->value);
+        $this->assertNothingSaved();
+    }
+
+    #[Test]
+    public function anEligibleFoundingDiscountStillRequiresFortyPercent(): void
+    {
+        self::getContainer()->set(FoundingOffer::class, new FoundingOffer('2027-04-15'));
+        $sent = $this->paddle();
+
+        $body = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form([
+            'startsOn' => '2027-04-15',
+            'endsOn' => '2027-05-14',
+            'discount' => '35',
+            'discountReason' => 'Founding customer',
+        ]));
+
+        self::assertSame(422, $this->statusCode(), Json\encode($body));
+        self::assertSame([
+            'discountReason' => self::service(TranslatorInterface::class)->trans('validation.contract_founding_discount', locale: 'en'),
+        ], $this->violations($body));
+        self::assertSame([], $sent->value);
+        $this->assertNothingSaved();
+    }
+
+    #[Test]
+    public function theFirstFoundingContractKeepsItsPriceAndARepeatCannotUseTheDiscount(): void
+    {
+        self::getContainer()->set(FoundingOffer::class, new FoundingOffer('2027-04-15'));
+        $sent = $this->paddle(...self::issued('txn_1', '60000'));
+        $partial = $this->form([
+            'startsOn' => '2027-04-15',
+            'endsOn' => '2027-04-27',
+            'price' => '600',
+            'discount' => '40',
+            'discountReason' => 'Founding customer',
+        ]);
+        $this->as($this->staff, 'POST', $this->contractsPath(), $partial);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertStringContainsString('"amount":"36000"', Json\encode(Iter\last($sent->value)[1] ?? null));
+
+        $repeat = $this->as($this->staff, 'GET', $this->contractFormPath());
+        self::assertTrue($repeat['foundingOffer']['hadContract']);
+
+        $repeatRefusal = $this->as($this->staff, 'POST', $this->contractsPath(), [...$partial, 'startsOn' => '2027-04-14']);
+        self::assertSame(422, $this->statusCode(), Json\encode($repeatRefusal));
+        self::assertSame([
+            'discountReason' => self::service(TranslatorInterface::class)->trans('validation.contract_founding_repeat_contract', ['%organisation%' => $this->organisation->getName()], locale: 'en'),
+        ], $this->violations($repeatRefusal));
+        self::mockTime(new DateTimeImmutable('2027-04-16T00:00:00Z'));
+        self::assertSame(
+            [[60000, 4000, 'Founding customer', '2027-04-15', '2027-04-27']],
+            self::connection()->fetchAllNumeric('SELECT price, discount_basis_points, discount_reason, starts_on, ends_on FROM contracts'),
+        );
     }
 
     #[Test]
@@ -660,6 +778,22 @@ final class ContractTest extends ApiTestCase
         );
         self::assertSame(0, self::connection()->fetchOne("SELECT count(*) FROM scheduled_notifications WHERE type = 'billing.status'"), 'a contract\'s emails are its own, not a card\'s');
         self::assertSame(0, self::connection()->fetchOne('SELECT count(*) FROM billing_accounts WHERE payment_method_type IS NOT NULL'), 'a bank transfer is not a payment method');
+    }
+
+    #[Test]
+    public function aCapturedPaymentOfAUsContractInvoiceAlertsTheOwner(): void
+    {
+        $sender = new RecordingOwnerAlertSender();
+        self::getContainer()->set(FirstUsSubscriptionAlert::class, new FirstUsSubscriptionAlert(self::connection(), $sender, new RecordingLogger()));
+        $this->started();
+        self::assertSame(0, self::connection()->fetchOne('SELECT count(*) FROM first_us_subscription_alerts'));
+
+        self::mockTime(new DateTimeImmutable('2026-11-02T09:00:00Z'));
+        $this->deliver($this->invoiceEvent('evt_contract_paid', 'transaction.completed', '2026-11-02T09:00:00Z', 'completed', '0'));
+
+        self::assertSame(['paid', 0], $this->listedAndOwed());
+        self::assertCount(1, $sender->attempts);
+        self::assertSame('First paid subscription from a US organisation on 2026-11-02 (UTC). See sc-201497.', $sender->attempts[0]['message']);
     }
 
     #[Test]
@@ -1165,14 +1299,14 @@ final class ContractTest extends ApiTestCase
     }
 
     /** @return list<mixed> */
-    private static function issued(string $ref, string $total): array
+    private static function issued(string $ref, string $total, string $currency = 'USD'): array
     {
         return [
             ['data' => []],
             ['data' => ['id' => 'ctm_1']],
             ['data' => []],
             ['data' => ['id' => 'add_1']],
-            ['data' => ['id' => $ref, 'status' => 'billed', 'invoice_number' => 'SOI-' . $ref, 'billed_at' => self::SIGNED, 'updated_at' => self::SIGNED, 'currency_code' => 'USD', 'custom_data' => ['contract_id' => 'a contract'], 'details' => ['totals' => ['grand_total' => $total]]]],
+            ['data' => ['id' => $ref, 'status' => 'billed', 'invoice_number' => 'SOI-' . $ref, 'billed_at' => self::SIGNED, 'updated_at' => self::SIGNED, 'currency_code' => $currency, 'custom_data' => ['contract_id' => 'a contract'], 'details' => ['totals' => ['grand_total' => $total]]]],
         ];
     }
 
@@ -1267,7 +1401,12 @@ final class ContractTest extends ApiTestCase
                 'subscription_id' => null,
                 'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'contract_id' => Type\string()->coerce(self::connection()->fetchOne('SELECT id FROM contracts ORDER BY created_at LIMIT 1'))],
                 'details' => ['totals' => ['grand_total' => '249000', 'balance' => $balance]],
-                'payments' => [['status' => 'captured', 'method_details' => ['type' => 'wire_transfer']]],
+                'payments' => '0' === $balance ? [[
+                    'status' => 'captured',
+                    'amount' => '249000',
+                    'captured_at' => $occurredAt,
+                    'method_details' => ['type' => 'wire_transfer'],
+                ]] : [],
             ],
         ];
     }
@@ -1389,6 +1528,11 @@ final class ContractTest extends ApiTestCase
             Type\vec(Type\shape(['propertyPath' => Type\string(), 'message' => Type\string()], true))->coerce($body['violations'] ?? null),
             static fn (array $violation): array => [$violation['propertyPath'], $violation['message']],
         ));
+    }
+
+    private function contractFormPath(): string
+    {
+        return '/api/support/organisations/' . $this->organisation->getId()->toRfc4122() . '/contract';
     }
 
     private function contractsPath(): string

@@ -87,7 +87,7 @@ function SignInRulesPage({ start }: { start: SignInRulesStart }) {
   const pane = shell.layout === 'landscape';
 
   return (
-    <SummaryPage title={title}>
+    <SummaryPage title={title} showsRefreshing>
       <SummaryCard
         size={shell.layout === 'portrait' ? 'wide' : 'page'}
         height={card.step == null ? 170 : 210}

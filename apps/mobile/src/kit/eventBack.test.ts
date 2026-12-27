@@ -105,6 +105,7 @@ const IN_THE_APP = new Set([
     'edit',
     'floor',
     'hours',
+    'how-service-went',
     'index',
     'my-night',
     'night',

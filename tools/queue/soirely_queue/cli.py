@@ -10,11 +10,12 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 from . import (actions, agents, controls, dashboard, digests, github, launchd, logins, machine,
                payloads, permissions, remote, roles, runlog, runner, runtimes, sessions, settings,
-               shared, store, sync, systemd, update, work)
+               shared, store, sync, systemd, terminals, update, work)
 from . import text as T
 from . import views as V
 from .ledger import Printer
@@ -64,13 +65,16 @@ def refresh_work(db, now):
     last_sweeps = {row["pool"]: row["at"] for row in db.execute(
         "select pool, max(done_at) as at from work where kind = 'sweep' and status = 'done' "
         "group by pool")}
+    last_picks = {row["pool"]: row["at"] for row in db.execute(
+        "select pool, max(done_at) as at from work where kind in ('pick', 'sweep') "
+        "and status = 'done' group by pool")}
     items = work.derive(store.stories(db), store.prs(db), store.get_meta(db, "main_run"),
                         last_runs, busy_roles, now, store.handled(db), store.moves(db),
                         store.get_meta(db, "machine_checks"), store.get_meta(db, "epics"),
                         store.worked_on(db, "l10n"),
                         [row for row in store.waiting(db, "l10n") if row["kind"] == "unblocked"],
                         last_sweeps, store.get_meta(db, "released"),
-                        store.get_meta(db, "unlinked"), *people())
+                        store.get_meta(db, "unlinked"), *people(), last_picks=last_picks)
     store.record(db, items, now)
     return items
 
@@ -398,9 +402,25 @@ def read_checks(number, want=None):
 
 
 def cmd_runs(s, a):
-    for run in store.get_meta(s.db, "main_runs") or []:
+    runs = store.get_meta(s.db, "main_runs") or []
+    if a.run:
+        run = next((r for r in runs if str(r["databaseId"]) == a.run), None)
+        lines = payloads.run_failures(a.run) if run else []
+        if not run:
+            print(f"run {a.run}: not a run on main")
+        elif not lines:
+            print(f"run {a.run}: no failed job")
+        else:
+            print(f"{run['databaseId']} {run['headSha'][:7]} {run['workflowName']} "
+                  f"{run['conclusion'] or run['status']} · {run['displayTitle']}")
+            print("\n".join(lines))
+        return
+    for run in runs:
         print(f"{run['databaseId']} {run['headSha'][:7]} {run['workflowName']} "
               f"{run['conclusion'] or run['status']} · {run['displayTitle']}")
+        if run.get("status") == "completed" and run.get("conclusion") not in payloads.PASSED:
+            for line in payloads.run_failures(run["databaseId"], logs=False):
+                print("  " + line)
 
 
 def cmd_find(s, a):
@@ -464,6 +484,43 @@ def cmd_history(s, a):
                   f"{''.join(f' · {part}' for part in history_source(entry))}")
 
 
+def cmd_attachments(s, a):
+    story_id = actions.story_number(a.story)
+    shortcut = Shortcut()
+    files = shortcut.story(story_id).get("files") or []
+    if not a.get:
+        for each in files:
+            print(f"{each['id']} {each['name']} · {each.get('size') or 0} bytes · "
+                  f"{(each.get('created_at') or '')[:16].replace('T', ' ')}")
+        if not files:
+            print(f"sc-{story_id} has no files")
+        return
+    wanted = set(a.get)
+    chosen = files if "all" in wanted else [
+        each for each in files if str(each["id"]) in wanted or each["name"] in wanted]
+    missing = sorted(wanted - {"all"} - {str(each["id"]) for each in chosen}
+                     - {each["name"] for each in chosen})
+    if missing:
+        raise actions.Refused(f"sc-{story_id} has no file {', '.join(missing)}: "
+                              f"`sq <role> attachments sc-{story_id}` lists them")
+    folder = pathlib.Path(a.to) if a.to else attachments_folder(story_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    names = [pathlib.Path(each["name"]).name.lstrip(".") or str(each["id"]) for each in chosen]
+    for each, name in zip(chosen, names):
+        path = folder / (name if names.count(name) == 1 else f"{each['id']}-{name}")
+        data = shortcut.download(each["url"])
+        path.write_bytes(data)
+        print(f"saved {path} ({len(data)} bytes)")
+
+
+def attachments_folder(story_id):
+    """The run's scratch folder, which a sandboxed worker may write to and which goes when
+    the run ends; outside a run, the system's temporary folder."""
+    run = os.environ.get("SQ_RUN_DIR")
+    base = pathlib.Path(run) if run else pathlib.Path(tempfile.gettempdir()) / "sq"
+    return base / "attachments" / f"sc-{story_id}"
+
+
 VCS_LABELS = {"pull-request": "PR", "branch": "branch", "commit": "commit"}
 
 
@@ -495,7 +552,8 @@ TAKES_BODY = {actions.comment, actions.note, actions.to_draw, actions.report, ac
 
 def write(fn):
     def run(s, a):
-        if fn in TAKES_BODY and a.text is None and getattr(a, "replace", None) is None:
+        if fn in TAKES_BODY and a.text is None and getattr(a, "replace", None) is None \
+                and getattr(a, "summary", None) is None:
             a.text = sys.stdin.read()
             if not a.text.strip():
                 sys.exit("nothing to send: pass --text or pipe the body in")
@@ -544,7 +602,8 @@ READS = [
                 p.add_argument("--head", help="with --wait, first wait for the head to be this sha"),
                 p.add_argument("--timeout", type=int, default=20,
                                help="minutes --wait gives up after, exiting 1"))),
-    ("runs", cmd_runs, "the last runs on main", None),
+    ("runs", cmd_runs, "the last runs on main and their failed jobs; a run id for its logs",
+     lambda p: p.add_argument("run", nargs="?")),
     ("find", cmd_find, "Shortcut search, one line per story",
      lambda p: (p.add_argument("query"), p.add_argument("--limit", type=int, default=20))),
     ("epics", cmd_epics, "epics, one line each",
@@ -556,6 +615,12 @@ READS = [
      lambda p: (p.add_argument("stories", nargs="+"), p.add_argument("--body", metavar="DIR"))),
     ("history", cmd_history, "a story's state changes",
      lambda p: (p.add_argument("story"), p.add_argument("--limit", type=int, default=30))),
+    ("attachments", cmd_attachments, "a story's files, one line each; --get saves them",
+     lambda p: (p.add_argument("story"),
+                p.add_argument("--get", nargs="+", metavar="FILE",
+                               help="ids or names from the list, or all"),
+                p.add_argument("--to", metavar="DIR",
+                               help="where --get saves; the run's scratch folder otherwise"))),
 ]
 
 DETAILS = {
@@ -585,7 +650,8 @@ DETAILS = {
 }
 
 WRITES = [
-    ("comment", actions.comment, "post a tagged comment; --reply-to answers one",
+    ("comment", actions.comment, "post a tagged comment; --reply-to answers one, with --to "
+                                 "<asker> or --untagged",
      lambda p: (p.add_argument("story"), p.add_argument("--to"),
                 p.add_argument("--reply-to", type=int),
                 p.add_argument("--files", nargs="+", help="uploaded to the story first"),
@@ -611,8 +677,11 @@ WRITES = [
     ("report", actions.report, "QA report: upload files, comment, move to the result",
      lambda p: (p.add_argument("story"), p.add_argument("result", choices=["passed", "failed"]),
                 p.add_argument("--files", nargs="+"), body(p))),
-    ("unclaim", actions.unclaim, "give back to Ready For QA a story you hold but cannot test",
-     lambda p: (p.add_argument("story"), body(p))),
+    ("unclaim", actions.unclaim, "give back a story you hold but cannot test (to Ready For "
+     "QA) or build (to Ready For Dev; --mac when it needs a developer on the Mac)",
+     lambda p: (p.add_argument("story"), body(p),
+                p.add_argument("--mac", action="store_true",
+                               help="label it needs xcode, for a developer on the Mac"))),
     ("unhold", actions.unhold, "hand a story a person tests to the agent testers: owners, "
      "manual qa and claim released, back in Ready For QA",
      lambda p: (p.add_argument("story"), body(p))),
@@ -653,12 +722,13 @@ WRITES = [
     ("pr-create", actions.pr_create, "open a pull request from a pushed branch",
      lambda p: (p.add_argument("--head", required=True), p.add_argument("--title", required=True),
                 p.add_argument("--draft", action="store_true"), body(p))),
-    ("review", actions.review, "post the review: summary on stdin, inline --findings file",
+    ("review", actions.review, "post the review: a --summary file, inline --findings file",
      lambda p: (p.add_argument("pr", type=int),
                 p.add_argument("--pass", dest="verdict", action="store_const", const="pass"),
                 p.add_argument("--back", dest="verdict", action="store_const", const="back"),
                 p.add_argument("--findings", help="`## path:line blocking|should|nit` blocks"),
                 p.add_argument("--qa", help="on a pass, what QA should look at hard"),
+                p.add_argument("--summary", help="the summary's file, in place of stdin"),
                 body(p))),
     ("pr-reply", actions.pr_reply, "reply in the review thread holding a comment",
      lambda p: (p.add_argument("pr", type=int), p.add_argument("comment", type=int), body(p))),
@@ -717,6 +787,10 @@ def clip(line, width):
     return line if len(line) <= width else line[:width - 1] + "…"
 
 
+# The live sessions `sq web` has open in a terminal, on this machine.
+TERMINALS = terminals.Desk()
+
+
 def settings_view():
     try:
         return 200, settings.read()
@@ -731,10 +805,35 @@ def control(platform, path, asked, by):
         return controls.change(home(), asked, by)
     if path == "/settings/undo":
         return controls.undo(home(), asked, by)
+    if path in terminals.PATHS and path != "/terminal/open":
+        return TERMINALS.act(path, asked)
     db = open_db()
     try:
+        if path in controls.QUEUE:
+            return controls.queue_act(db, home(), path, asked, by)
+        if path == "/terminal/open":
+            return open_terminal(db, platform, asked, by)
         return controls.act(db, home(), platform, str(asked.get("action") or ""),
                             asked.get("role") and str(asked["role"]), by)
+    finally:
+        db.close()
+
+
+def open_terminal(db, platform, asked, by):
+    session = str(asked.get("session") or "")
+    found = terminals.attach(db, home(), platform, session)
+    status, said = (409, {"error": found}) if isinstance(found, str) else \
+        TERMINALS.open(session, *found, asked.get("cols"), asked.get("rows"))
+    runlog.append(home(), controls.LOG, {
+        "at": time.time(), "action": "terminal/open", "session": session, "from": by,
+        "said": said.get("error") or "opened", "failed": status != 200})
+    return status, said
+
+
+def queue_view(role):
+    db = open_db()
+    try:
+        return controls.queue(db, role)
     finally:
         db.close()
 
@@ -974,12 +1073,15 @@ def admin(argv):
                         peers=lambda: remote.peers(remote.config()), config=remote.config,
                         usage=logins.Usage(remote.config),
                         control=lambda path, asked, by: control(platform, path, asked, by),
-                        settings=settings_view)
+                        settings=settings_view, queue=queue_view)
     elif a.command == "run":
         try:
-            runner.run(db, home(), platform, sq_path, sys.executable, dry_run=a.dry_run)
+            with runner.time_limit(runner.TICK_SECONDS):
+                runner.run(db, home(), platform, sq_path, sys.executable, dry_run=a.dry_run)
             if not a.dry_run:
                 tell_peers(db, platform)
+        except runner.TickTooLong as stopped:
+            sys.exit(f"error: {stopped}")
         finally:
             platform.after_run()
     elif a.command == "worker":

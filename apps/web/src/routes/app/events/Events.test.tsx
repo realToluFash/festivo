@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { connection, forgetEventsTab, serverClock } from '@soirely/domain';
+import type { GuestMessageDetails } from '@soirely/api-client';
+import { connection, forgetEventsTab, resolvedInstant, serverClock } from '@soirely/domain';
 
 import { api } from '../../../api.ts';
 import { __setConfig, config } from '../../../config.ts';
@@ -53,6 +54,8 @@ function event(overrides: Record<string, unknown> = {}) {
 
 /** As the API answers: an organisation-wide role reads its own permissions on every event. */
 let holding: string[] = OWNER_PERMISSIONS;
+/** Reports is still coming for anyone without budget.read; with it, Reports shows What it costs (sc-106). */
+const NO_BUDGET = OWNER_PERMISSIONS.filter((permission) => permission !== 'budget.read');
 
 function signedIn(organisation = IRE, organisations = [organisation]): void {
   holding = organisation.permissions;
@@ -83,6 +86,8 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ETag: '"1"' } });
 }
 
+const EMPTY_NOTICES = { items: [], guests: 0, name: null };
+
 function problem(status: number, code: string, extra: Record<string, unknown> = {}): Response {
   return json(
     { type: `https://soirely.com/errors/${code}`, title: 'No.', status, ...extra },
@@ -106,10 +111,12 @@ function answering(answers: Record<string, Answer>) {
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null;
     sent.push({ line, body });
 
-    return (
-      (await answers[line]?.(body, url)) ??
-      (url.pathname.endsWith('/headcount') ? json({ headcount: headcountOf() }) : json({}))
-    );
+    const answer = await answers[line]?.(body, url);
+    if (answer != null) return answer;
+    if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
+    if (url.pathname.endsWith('/headcount')) return json({ headcount: headcountOf() });
+
+    return json({});
   });
 
   return sent;
@@ -1902,7 +1909,7 @@ describe("Inside an event, the navigation menu is the event's (sc-22103)", () =>
 
   it('opens an area that is not built as a panel saying it is coming, with nothing to press, and marks it current', async () => {
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event() }) });
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ permissions: NO_BUDGET }) }) });
     at('/app/events/ev_1');
     await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
 
@@ -1958,7 +1965,7 @@ describe("Inside an event, the navigation menu is the event's (sc-22103)", () =>
 
   it('returns to the page on Overview by Back, however many areas were chosen on the way', async () => {
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event() }) });
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ permissions: NO_BUDGET }) }) });
     const router = createMemoryRouter(routes, {
       initialEntries: ['/app/events', '/app/events/ev_1'],
       initialIndex: 1,
@@ -2017,6 +2024,7 @@ describe("An event's Overview (sc-22103)", () => {
       'Coming up',
       'Name and cover',
       'Guests',
+      'Guests’ page',
       'Just for you',
       'Manage',
     ]);
@@ -2307,7 +2315,9 @@ describe("An event's Overview (sc-22103)", () => {
   it('keeps the Top above an area, with the area in a panel under it', async () => {
     const ahead = { startsAt: '2030-11-14T16:00:00+01:00', endsAt: '2030-11-15T02:00:00+01:00' };
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event(ahead) }) });
+    answering({
+      'GET /api/events/ev_1': () => json({ event: event({ ...ahead, permissions: NO_BUDGET }) }),
+    });
     at('/app/events/ev_1/reports');
 
     await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
@@ -2515,6 +2525,7 @@ describe("An event's venue (sc-3589)", () => {
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
       return new Response(JSON.stringify({ event: served }), {
         status: 200,
@@ -2740,6 +2751,7 @@ describe("An event's venue in New event (sc-3589)", () => {
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/orgs/org_1/events') return json({ event: event() }, 201);
 
       return new Response(JSON.stringify({ event: event() }), {
@@ -2836,7 +2848,7 @@ describe("An event's venue in New event (sc-3589)", () => {
     });
   });
 
-  it('credits Stadia Maps and OpenStreetMap under the suggestions, outside the listbox (sc-80918)', async () => {
+  it('ends the suggestions with Google’s logo, outside the listbox and not a link (sc-141232)', async () => {
     signedIn();
     serving({
       'GET /api/addresses/suggest': () =>
@@ -2844,93 +2856,48 @@ describe("An event's venue in New event (sc-3589)", () => {
     });
     await creating();
 
-    expect(screen.queryByRole('link', { name: 'Stadia Maps' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Google Maps' })).toBeNull();
+    address().focus();
     fireEvent.change(address(), { target: { value: 'Civic' } });
     const list = await screen.findByRole('listbox');
-    const links = [
-      screen.getByRole('link', { name: 'Stadia Maps' }),
-      screen.getByRole('link', { name: 'OpenStreetMap contributors' }),
-    ];
+    const logo = screen.getByRole('img', { name: 'Google Maps' });
 
-    expect(links[0]?.closest('p')?.textContent).toBe('© Stadia Maps © OpenStreetMap contributors');
-    expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      'https://stadiamaps.com/attribution/',
-      'https://www.openstreetmap.org/copyright',
-    ]);
-    for (const link of links) {
-      expect(link.getAttribute('target')).toBe('_blank');
-      expect(list.contains(link)).toBe(false);
-    }
+    expect(list.contains(logo)).toBe(false);
+    expect(logo.getAttribute('translate')).toBe('no');
+    expect([logo.getAttribute('width'), logo.getAttribute('height')]).toEqual(['98', '18']);
+    expect(logo.closest('a, button, [tabindex]')).toBeNull();
+    expect(logo.parentElement?.textContent).toBe('');
+    expect(screen.queryByText(/Stadia|OpenStreetMap/u)).toBeNull();
     expect(within(list).getAllByRole('option')).toHaveLength(1);
 
+    expect(fireEvent.pointerDown(logo)).toBe(false);
+    fireEvent.click(logo);
+    expect(document.activeElement).toBe(address());
+    expect(address().value).toBe('Civic');
+    expect(screen.getByRole('listbox')).toBeDefined();
+
     fireEvent.change(address(), { target: { value: 'Ci' } });
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'Stadia Maps' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('img', { name: 'Google Maps' })).toBeNull());
   });
 
-  describe('the credit keeps the suggestions open while focus is on it (sc-80918)', () => {
-    async function listed(): Promise<{ stadia: HTMLElement; osm: HTMLElement }> {
-      signedIn();
-      serving({
-        'GET /api/addresses/suggest': () =>
-          json({ success: true, data: [{ ...CIVIC, secondary_text: CIVIC.secondaryText }] }),
-      });
-      await creating();
-      address().focus();
-      fireEvent.change(address(), { target: { value: 'Civic' } });
-      await screen.findByRole('listbox');
-
-      return {
-        stadia: screen.getByRole('link', { name: 'Stadia Maps' }),
-        osm: screen.getByRole('link', { name: 'OpenStreetMap contributors' }),
-      };
-    }
-
-    async function settled(): Promise<void> {
-      await act(() => new Promise((done) => window.setTimeout(done)));
-    }
-
-    it('keeps the list when Tab moves from Address to the links', async () => {
-      const { stadia, osm } = await listed();
-
-      stadia.focus();
-      await settled();
-      osm.focus();
-      await settled();
-
-      expect(screen.getByRole('listbox')).toBeDefined();
+  it('keeps the list when the window loses focus', async () => {
+    signedIn();
+    serving({
+      'GET /api/addresses/suggest': () =>
+        json({ success: true, data: [{ ...CIVIC, secondary_text: CIVIC.secondaryText }] }),
     });
+    await creating();
+    address().focus();
+    fireEvent.change(address(), { target: { value: 'Civic' } });
+    await screen.findByRole('listbox');
+    const away = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
 
-    it('closes the list when focus leaves past OpenStreetMap contributors', async () => {
-      const { osm } = await listed();
+    fireEvent.blur(address());
+    await act(() => new Promise((done) => window.setTimeout(done)));
+    away.mockRestore();
 
-      osm.focus();
-      await settled();
-      screen.getByRole('button', { name: 'Create event' }).focus();
-
-      await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
-    });
-
-    it('closes the list on Escape on a link, with focus back in Address', async () => {
-      const { stadia } = await listed();
-
-      stadia.focus();
-      fireEvent.keyDown(stadia, { key: 'Escape' });
-
-      await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
-      expect(document.activeElement).toBe(address());
-    });
-
-    it('keeps the list when the window loses focus to a link opened in a new tab', async () => {
-      await listed();
-      const away = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
-
-      fireEvent.blur(address());
-      await settled();
-      away.mockRestore();
-
-      expect(screen.getByRole('listbox')).toBeDefined();
-      expect(address().value).toBe('Civic');
-    });
+    expect(screen.getByRole('listbox')).toBeDefined();
+    expect(address().value).toBe('Civic');
   });
 
   it('saves a typed address as typed, with a name', async () => {
@@ -3053,6 +3020,143 @@ describe('Change dates opens Dates in place, and Edit details is gone (sc-48602)
       expect(document.activeElement).toBe(within(starts).getByLabelText('Starts, Date')),
     );
   }
+
+  it.each([
+    ['unrecognised', 'Invalid/Zone'],
+    ['null', null],
+    ['omitted', undefined],
+    ['empty', ''],
+  ])('keeps Dates in UTC when the response zone is %s (sc-189079)', async (_, timeZone) => {
+    const original = {
+      startsAt: '2027-03-20T14:00:00-04:00',
+      endsAt: '2027-03-20T22:00:00-04:00',
+    };
+    let saved = original;
+    let serverZone = 'America/New_York';
+    signedIn();
+    const sent = answering({
+      'GET /api/events/ev_1': () => json({ event: event({ ...saved, timeZone }) }),
+      'PATCH /api/events/ev_1': (body) => {
+        const patch = body as { startsAt?: string; endsAt?: string; timeZone?: string };
+        serverZone = patch.timeZone ?? serverZone;
+        const instant = (dateTime: string) =>
+          new Date(
+            dateTime.endsWith('Z')
+              ? dateTime
+              : resolvedInstant(dateTime.slice(0, 10), dateTime.slice(11, 16), serverZone)!,
+          ).toISOString();
+        saved = {
+          startsAt: patch.startsAt == null ? saved.startsAt : instant(patch.startsAt),
+          endsAt: patch.endsAt == null ? saved.endsAt : instant(patch.endsAt),
+        };
+        return json({ event: event({ ...saved, timeZone: patch.timeZone ?? timeZone }) });
+      },
+    });
+
+    const open = async (start: string, end: string) => {
+      const details = await screen.findByRole('region', { name: 'Details' });
+      const row = within(details).getByRole('button', { name: /Dates · 2 days · UTC/u });
+      expect(spaced(row.textContent)).toContain(
+        `Sat, Mar 20, 2027, ${start} – Sun, Mar 21, 2027, ${end}`,
+      );
+      fireEvent.click(row);
+      const dates = within(details).getByRole('group', { name: 'Dates' });
+      const input = (label: string) => within(dates).getByLabelText<HTMLInputElement>(label);
+      expect(input('Starts, Date').value).toBe('2027-03-20');
+      expect(input('Ends, Date').value).toBe('2027-03-21');
+      expect(input('Starts, Time').value).toBe(start);
+      expect(input('Ends, Time').value).toBe(end);
+      expect(
+        within(dates).getByRole<HTMLButtonElement>('button', { name: /^Time zone/u }).value,
+      ).toBe('UTC');
+      return { dates, input, save: within(dates).getByRole('button', { name: 'Save' }) };
+    };
+
+    from('/app/events/ev_1');
+    const unchanged = await open('18:00', '02:00');
+    expect(unchanged.save.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(unchanged.save);
+    fireEvent.click(within(unchanged.dates).getByRole('button', { name: 'Cancel' }));
+    expect(sent.filter(({ line }) => line.startsWith('PATCH'))).toEqual([]);
+    expect(serverZone).toBe('America/New_York');
+
+    const startEdit = await open('18:00', '02:00');
+    fireEvent.change(startEdit.input('Starts, Time'), { target: { value: '19:00' } });
+    expect(startEdit.input('Ends, Time').value).toBe('03:00');
+    fireEvent.click(startEdit.save);
+    await waitFor(() => expect(startEdit.dates.isConnected).toBe(false));
+    expect(saved).toEqual({
+      startsAt: '2027-03-20T19:00:00.000Z',
+      endsAt: '2027-03-21T03:00:00.000Z',
+    });
+    expect(serverZone).toBe('America/New_York');
+    cleanup();
+    from('/app/events/ev_1');
+    await open('19:00', '03:00');
+
+    cleanup();
+    saved = original;
+    serverZone = 'America/New_York';
+    from('/app/events/ev_1');
+    const endEdit = await open('18:00', '02:00');
+    fireEvent.change(endEdit.input('Ends, Time'), { target: { value: '03:00' } });
+    fireEvent.click(endEdit.save);
+    await waitFor(() => expect(endEdit.dates.isConnected).toBe(false));
+    expect(saved).toEqual({
+      startsAt: original.startsAt,
+      endsAt: '2027-03-21T03:00:00.000Z',
+    });
+    expect(serverZone).toBe('America/New_York');
+    cleanup();
+    from('/app/events/ev_1');
+    await open('18:00', '03:00');
+
+    cleanup();
+    saved = original;
+    from('/app/events/ev_1');
+    const zoneEdit = await open('18:00', '02:00');
+    const zoneField = within(zoneEdit.dates).getByRole('button', { name: /^Time zone/u });
+    fireEvent.click(zoneField);
+    const zones = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(zones).getByRole('searchbox'), { target: { value: 'Paris' } });
+    fireEvent.click(within(zones).getByRole('button', { name: /^Paris/u }));
+    fireEvent.click(zoneEdit.save);
+    await waitFor(() => expect(zoneEdit.dates.isConnected).toBe(false));
+    expect(saved).toEqual({
+      startsAt: '2027-03-20T17:00:00.000Z',
+      endsAt: '2027-03-21T01:00:00.000Z',
+    });
+    expect(serverZone).toBe('Europe/Paris');
+  });
+
+  it('shows and saves Dates in a valid event zone (sc-189079)', async () => {
+    const saved = event({
+      startsAt: '2027-03-20T18:00:00Z',
+      endsAt: '2027-03-21T02:00:00Z',
+      timeZone: 'America/New_York',
+    });
+    signedIn();
+    const sent = answering({
+      'GET /api/events/ev_1': () => json({ event: saved }),
+      'PATCH /api/events/ev_1': () => json({ event: { ...saved, endsAt: '2027-03-21T03:00:00Z' } }),
+    });
+    from('/app/events/ev_1');
+
+    const details = await screen.findByRole('region', { name: 'Details' });
+    const row = within(details).getByRole('button', { name: /Dates · America\/New_York/u });
+    expect(spaced(row.textContent)).toContain('Sat, Mar 20, 2027, 14:00 – 22:00');
+    fireEvent.click(row);
+    const dates = within(details).getByRole('group', { name: 'Dates' });
+    expect(within(dates).getByLabelText<HTMLInputElement>('Starts, Time').value).toBe('14:00');
+    const ends = within(dates).getByLabelText<HTMLInputElement>('Ends, Time');
+    expect(ends.value).toBe('22:00');
+    fireEvent.change(ends, { target: { value: '23:00' } });
+    fireEvent.click(within(dates).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(dates.isConnected).toBe(false));
+    expect(sent.filter(({ line }) => line.startsWith('PATCH'))).toEqual([
+      { line: 'PATCH /api/events/ev_1', body: { endsAt: '2027-03-20T23:00' } },
+    ]);
+  });
 
   describe('Show the latest after a 412 in Dates (sc-45141)', () => {
     const ahead = { startsAt: '2030-11-14T16:00:00+01:00', endsAt: '2030-11-15T02:00:00+01:00' };
@@ -4453,6 +4557,7 @@ describe('The cover (sc-3590)', () => {
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/orgs/org_1/event-cover-uploads')
         return json(
           {
@@ -4466,7 +4571,7 @@ describe('The cover (sc-3590)', () => {
         );
       if (line === 'PUT /upload/1') return new Response(null, { status: 200 });
       if (line === 'POST /api/orgs/org_1/event-cover-uploads/preview')
-        return json({ preview: 'data:image/webp;base64,UklGRg==' });
+        return json({ preview: 'data:image/webp;base64,UklGRg==', ...nextImage });
       if (line === 'PUT /api/events/ev_1/cover') {
         const { position, description } = body as { position: number; description: string | null };
         held = event({ cover: { ...PHOTO, position, description } });
@@ -4531,6 +4636,7 @@ describe('The cover (sc-3590)', () => {
 
     expect(document.querySelector('.ev-new-cover')!.className).not.toBe(before);
     expect(document.querySelector('.ev-new-cover img')).toBeNull();
+    expect(document.querySelector('.ev-new-cover .ev-scrim')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Upload a photo' })).toBeDefined();
   });
 
@@ -4575,6 +4681,7 @@ describe('The cover (sc-3590)', () => {
     choose(file());
     await screen.findByRole('button', { name: 'Remove photo' });
     expect(document.querySelector('.ev-new-cover img')?.getAttribute('src')).toBe('blob:arch.jpg');
+    expect(document.querySelector('.ev-new-cover .ev-scrim')).toBeNull();
     expect(sent.map(({ line }) => line)).not.toContain('POST /api/orgs/org_1/event-cover-uploads');
 
     fireEvent.change(document.getElementById('event-name')!, { target: { value: 'Owambe' } });
@@ -4592,6 +4699,7 @@ describe('The cover (sc-3590)', () => {
         uploadKey: 'event_cover/org_1/2026/10/one.jpg',
         position: 50,
         description: null,
+        guestsCanOpen: false,
       }),
     );
   });
@@ -4631,6 +4739,7 @@ describe('The cover (sc-3590)', () => {
         uploadKey: 'event_cover/org_1/2026/10/one.jpg',
         position: 10,
         description: 'Adaeze under the arch',
+        guestsCanOpen: false,
       }),
     );
   });
@@ -4788,6 +4897,7 @@ describe('The cover (sc-3590)', () => {
         uploadKey: 'event_cover/org_1/2026/10/one.jpg',
         position: 80,
         description: 'The arch',
+        guestsCanOpen: false,
       });
       expect(await screen.findByText('Saved')).toBeDefined();
       expect(sent.map(({ line }) => line)).not.toContain(
@@ -4862,17 +4972,126 @@ describe('The cover (sc-3590)', () => {
       expect(sent.map(({ line }) => line)).not.toContain('PUT /api/events/ev_1/cover');
     });
 
-    it('refuses a file too small before it uploads, above Upload a photo', async () => {
+    it('takes a small photo, says it may look blurry and saves it (sc-203585)', async () => {
       const { sent } = await opened(null);
-      nextImage = { width: 1199, height: 900 };
+      nextImage = { width: 1080, height: 607 };
 
       pick(file());
 
-      expect((await within(part()).findByRole('alert')).textContent).toContain(
-        'That photo is smaller than 1200 × 675 pixels',
+      expect(
+        await within(part()).findByText('This photo is small, so it may look blurry.'),
+      ).toBeDefined();
+      expect(within(part()).queryByRole('switch')).toBeNull();
+      fireEvent.click(within(part()).getByRole('button', { name: 'Use this photo' }));
+      await waitFor(() =>
+        expect(sent.map(({ line }) => line)).toContain('PUT /api/events/ev_1/cover'),
       );
-      expect(part().querySelector('.ev-preview.is-photo')).toBeNull();
-      expect(sent.filter(({ line }) => line.includes('cover'))).toEqual([]);
+    });
+
+    describe('Guests can open the whole picture (sc-203585)', () => {
+      const CARD = { ...PHOTO, width: 1080, height: 1920, guestsCanOpen: true, outOfDate: false };
+      const guests = () =>
+        within(part()).getByRole('switch', { name: 'Guests can open the whole picture' });
+
+      it.each([
+        [1920, 1081, false],
+        [1616, 900, false],
+        [1617, 900, true],
+        [1080, 1920, true],
+      ])('%i × %i offers the switch: %s', async (width, height, offered) => {
+        await opened({ ...CARD, width, height, guestsCanOpen: false });
+
+        await within(part()).findByRole('button', { name: 'Change photo' });
+        expect(within(part()).queryByRole('switch') != null).toBe(offered);
+      });
+
+      it('says who can see it before it is on, and saves it on', async () => {
+        const { sent } = await opened({ ...CARD, guestsCanOpen: false });
+
+        expect(guests().getAttribute('aria-checked')).toBe('false');
+        expect(within(part()).getByText(/^Anyone with the image link can see/u).id).toBe(
+          guests().getAttribute('aria-describedby'),
+        );
+        fireEvent.click(guests());
+        expect(
+          within(part()).getByText(/guests hear that it is your invitation card/u),
+        ).toBeDefined();
+        fireEvent.click(within(part()).getByRole('button', { name: 'Save' }));
+
+        await waitFor(() =>
+          expect(sent.find(({ line }) => line === 'PUT /api/events/ev_1/cover')?.body).toEqual({
+            position: 30,
+            description: PHOTO.description,
+            guestsCanOpen: true,
+          }),
+        );
+      });
+
+      it('is off again for a new photo, and kept when a pick is refused', async () => {
+        await opened(CARD);
+
+        pick(file('notes.txt', 'text/plain'));
+        await within(part()).findByRole('alert');
+        expect(guests().getAttribute('aria-checked')).toBe('true');
+
+        pick(file());
+        await waitFor(() => expect(guests().getAttribute('aria-checked')).toBe('false'));
+      });
+
+      it('a failed save says guests still see the cover saved last', async () => {
+        await opened(CARD, { 'PUT /api/events/ev_1/cover': () => problem(500, 'server_error') });
+
+        fireEvent.click(guests());
+        fireEvent.click(within(part()).getByRole('button', { name: 'Save' }));
+
+        expect((await within(part()).findByRole('alert')).textContent).toContain(
+          'Not saved. Guests still see the cover you saved last. Try again.',
+        );
+        expect(guests().getAttribute('aria-checked')).toBe('false');
+      });
+
+      it('changes nothing while a save is on its way, so what is sent is what the host sees', async () => {
+        await opened(
+          { ...CARD, outOfDate: true },
+          { 'PUT /api/events/ev_1/cover': () => new Promise<Response>(() => undefined) },
+        );
+        fireEvent.change(within(part()).getByLabelText(/Describe the image/u), {
+          target: { value: 'The card' },
+        });
+        const files = vi.spyOn(HTMLInputElement.prototype, 'click');
+        fireEvent.click(within(part()).getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(guests().getAttribute('aria-busy')).toBe('true'));
+
+        fireEvent.click(guests());
+        fireEvent.click(within(part()).getByRole('button', { name: 'Stop showing it' }));
+        fireEvent.click(within(part()).getByRole('button', { name: 'Replace' }));
+
+        expect(guests().getAttribute('aria-checked')).toBe('true');
+        expect(files).not.toHaveBeenCalled();
+        files.mockRestore();
+      });
+
+      it('warns above the edit once the details have changed, and Stop showing it moves to the switch', async () => {
+        await opened({ ...CARD, outOfDate: true });
+
+        expect(within(part()).getByText('This card may show old details')).toBeDefined();
+        expect(within(part()).getByRole('button', { name: 'Replace' })).toBeDefined();
+        fireEvent.click(within(part()).getByRole('button', { name: 'Stop showing it' }));
+
+        expect(within(part()).queryByText('This card may show old details')).toBeNull();
+        expect(guests().getAttribute('aria-checked')).toBe('false');
+        expect(document.activeElement).toBe(guests());
+      });
+
+      it('warns under the Cover row while the edit is closed', async () => {
+        await opened({ ...CARD, outOfDate: true });
+        const words = /^The invitation card may show old details/u;
+
+        expect(screen.queryByText(words)).toBeNull();
+        fireEvent.click(within(part()).getByRole('button', { name: 'Cancel' }));
+        expect(screen.getByText(words)).toBeDefined();
+        expect(screen.getByText('Cover · Guests can open the whole picture')).toBeDefined();
+      });
     });
 
     it('an upload the server refuses is discarded, and says why above Upload a photo', async () => {
@@ -5042,6 +5261,7 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/orgs/org_1/event-cover-uploads')
         return json(
           {
@@ -5054,7 +5274,7 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
           201,
         );
       if (line === 'PUT /upload/1') return new Response(null, { status: 200 });
-      if (line === PREVIEW) return json({ preview: COPY });
+      if (line === PREVIEW) return json({ preview: COPY, width: 2400, height: 1600 });
       if (line === 'DELETE /api/orgs/org_1/event-cover-uploads')
         return new Response(null, { status: 204 });
       if (line === 'PUT /api/events/ev_1/cover') {
@@ -5121,6 +5341,7 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
         uploadKey: 'event_cover/org_1/2026/10/one.heic',
         position: 50,
         description: null,
+        guestsCanOpen: false,
       }),
     );
     const lines = sent.map(({ line }) => line);
@@ -5173,7 +5394,7 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
           new Promise<Response>((resolve) => {
             const key = (body as { uploadKey: string }).uploadKey;
             copies.push({
-              land: () => resolve(json({ preview: `${COPY}#${key}` })),
+              land: () => resolve(json({ preview: `${COPY}#${key}`, width: 2400, height: 1600 })),
               fail: () => resolve(new Response(null, { status: 500 })),
             });
           }),
@@ -5265,6 +5486,7 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
         uploadKey: 'event_cover/org_1/2026/10/1.heic',
         position: 50,
         description: null,
+        guestsCanOpen: false,
       });
       expect(discarded(sent)).toEqual([]);
     });
@@ -5305,6 +5527,28 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
         await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' }),
       ).toBeDefined();
       expect(sent.map(({ line }) => line)).not.toContain('PUT /api/events/ev_1/cover');
+    });
+
+    it('gives back the photo, its description and its switch when the copy of the next one fails (sc-203585)', async () => {
+      const { sent, copies } = await waiting();
+      await act(async () => copies[0]!.land());
+      fireEvent.change(await screen.findByLabelText(/Describe the image/u), {
+        target: { value: 'Our card' },
+      });
+      fireEvent.click(screen.getByRole('switch', { name: 'Guests can open the whole picture' }));
+
+      chooseHeic();
+      await waitFor(() => expect(copies).toHaveLength(2));
+      expect(document.querySelector('.ev-new-cover img')).toBeNull();
+      await act(async () => copies[1]!.fail());
+
+      expect(await screen.findByText('The photo did not upload. Try again.')).toBeDefined();
+      expect(document.querySelector('.ev-new-cover img')?.getAttribute('src')).toContain('1.heic');
+      expect(screen.getByLabelText(/Describe the image/u)).toHaveProperty('value', 'Our card');
+      expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
+      await waitFor(() =>
+        expect(discarded(sent)).toEqual([{ uploadKey: 'event_cover/org_1/2026/10/2.heic' }]),
+      );
     });
 
     it('gives the frame to the last photo picked and discards the earlier copy, whichever lands first', async () => {
@@ -5847,6 +6091,8 @@ describe("An event's timeline: Coming up and All dates (sc-3624)", () => {
     expect(within(foot).getByText('You')).toBeDefined();
     expect(within(foot).getByText('Overdue')).toBeDefined();
     expect(step.getAttribute('href')).toBe('/app/events/ev_1/menu/kitchen');
+    const rowAction = steps.find((link) => link.closest('.timeline-row') != null) as HTMLElement;
+    expect(rowAction.classList).toContain('is-wraps');
   });
 
   it('names the year on a row whose date is not in the current year (sc-30413)', async () => {
@@ -6120,6 +6366,114 @@ describe("An event's timeline: Coming up and All dates (sc-3624)", () => {
     ).toBeDefined();
     expect(within(panel).queryByRole('listitem')).toBeNull();
     expect(reads).toBe(2);
+  });
+
+  describe('a save on Details that moves a date (sc-150317)', () => {
+    const LIVE = { status: 'live', phase: 'live', madeLiveAt: '2026-10-01T09:00:00+01:00' };
+    const STARTS = milestone('2026-11-14T16:00:00+01:00', 'Adaeze and Tunde starts');
+    const ENDS = milestone('2026-11-15T02:00:00+01:00', 'Adaeze and Tunde ends');
+
+    function dates(replyBy: string) {
+      return {
+        timeZone: 'Africa/Lagos',
+        milestones: [
+          milestone(`${replyBy}T23:59:59+01:00`, 'Replies close', 'automatic'),
+          STARTS,
+          ENDS,
+        ],
+      };
+    }
+
+    async function opened(reread: () => Response, saved: Record<string, unknown>) {
+      clockAt('2026-11-01T12:00:00Z');
+      signedIn();
+      let reads = 0;
+      const sent = answering({
+        'GET /api/events/ev_1': () => json({ event: event({ ...LIVE, replyBy: '2026-11-10' }) }),
+        'GET /api/events/ev_1/timeline': () =>
+          ++reads === 1 ? json(dates('2026-11-10')) : reread(),
+        'PATCH /api/events/ev_1': () =>
+          json({ event: event({ ...LIVE, replyBy: '2026-11-10', ...saved }) }),
+      });
+      at('/app/events/ev_1');
+      const panel = await comingUp();
+      await waitFor(() => expect(rows(panel)[0]).toContain('Replies close'));
+      expect(rows(panel)[0]).toContain('Nov 10');
+
+      const before = sent.length;
+      const details = screen.getByRole('region', { name: 'Details' });
+
+      return { panel, details, sent: () => sent.slice(before), reads: () => reads };
+    }
+
+    async function savedReplyBy(
+      reread: () => Response,
+      saved: Record<string, unknown> = { replyBy: '2026-11-12' },
+    ) {
+      const { details, ...read } = await opened(reread, saved);
+      fireEvent.click(within(details).getByRole('button', { name: /Reply by ·/u }));
+      const part = await within(details).findByRole('group', { name: 'Reply by' });
+      fireEvent.change(within(part).getByLabelText(/^Reply by/u), {
+        target: { value: '2026-11-12' },
+      });
+      fireEvent.click(within(part).getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(read.sent().some(({ line }) => line.startsWith('PATCH'))).toBe(true),
+      );
+
+      return read;
+    }
+
+    it('shows the new Reply by in Coming up with no reload, keeping its rows while it reads', async () => {
+      const { panel, sent, reads } = await savedReplyBy(() => json(dates('2026-11-12')));
+
+      await waitFor(() => expect(rows(panel)[0]).toContain('Nov 12'));
+      expect(within(panel).queryByText('Loading the dates…')).toBeNull();
+      expect(reads()).toBe(2);
+      expect(sent().some(({ line }) => line === 'GET /api/events/ev_1')).toBe(false);
+      expect(sent().some(({ line }) => line.startsWith('GET /api/notifications'))).toBe(false);
+    });
+
+    it.each([
+      ['a new name', { name: 'Adaeze & Tunde' }],
+      ['a start a week later', { startsAt: '2026-11-21T16:00:00+01:00' }],
+      ['an end a day later', { endsAt: '2026-11-16T02:00:00+01:00' }],
+      ['Reply by removed', { replyBy: null }],
+    ])('reads the dates again when the save answers with %s', async (_, saved) => {
+      const { reads } = await savedReplyBy(() => json(dates('2026-11-12')), saved);
+
+      await waitFor(() => expect(reads()).toBe(2));
+    });
+
+    it('reads nothing again after a Venue save', async () => {
+      const { details, sent, reads } = await opened(() => json(dates('2026-11-12')), {
+        arrivalNote: 'Doors close at 23:00.',
+      });
+      fireEvent.click(within(details).getByRole('button', { name: /Venue to be confirmed/ }));
+      fireEvent.change(await within(details).findByLabelText(/Arrival note/u), {
+        target: { value: 'Doors close at 23:00.' },
+      });
+      fireEvent.click(within(details).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(within(details).queryByLabelText(/Arrival note/u)).toBeNull());
+
+      expect(sent().some(({ line }) => line === 'PATCH /api/events/ev_1')).toBe(true);
+      await new Promise((settle) => setTimeout(settle, 50));
+      expect(reads()).toBe(1);
+    });
+
+    it('says the dates did not load when the read after the save is refused, not the rows from before it, and Try again shows the new ones', async () => {
+      let refuse = true;
+      const { panel } = await savedReplyBy(() =>
+        refuse ? problem(500, 'internal') : json(dates('2026-11-12')),
+      );
+
+      expect(await within(panel).findByText('The dates did not load.')).toBeDefined();
+      expect(within(panel).queryByText(/Nov 10/u)).toBeNull();
+
+      refuse = false;
+      fireEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(rows(panel)[0]).toContain('Nov 12'));
+    });
   });
 
   it('says Loading the dates… in All dates until the dates arrive', async () => {
@@ -6692,6 +7046,7 @@ describe('A currency change refused once amounts are recorded takes focus to its
       const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
       sent.push(line);
       if (line === 'PATCH /api/events/ev_1') return saving();
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
       return json({ event: event() });
     });
@@ -6807,6 +7162,7 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
       const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
       sent.push(line);
       if (line === 'PATCH /api/events/ev_1') return saving();
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
       return json({ event: event() });
     });
@@ -6897,11 +7253,13 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
 
   it('shows the role’s refusal in Venue below the arrival note, right above Cancel and Save', async () => {
     signedIn();
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
-      `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}` === 'PATCH /api/events/ev_1'
-        ? problem(403, 'permission_required')
-        : json({ event: event() }),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
+      if (line === 'PATCH /api/events/ev_1') return problem(403, 'permission_required');
+
+      return json({ event: event() });
+    });
     at('/app/events/ev_1');
     const details = await screen.findByRole('region', { name: 'Details' });
 
@@ -6944,6 +7302,7 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
         const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
         sent.push(line);
         if (line === 'PATCH /api/events/ev_1') return saving();
+        if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
         return json({ event: event({ replyBy: '2026-11-10' }) });
       });
@@ -7056,6 +7415,39 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
   const AHEAD = { startsAt: '2030-11-14T16:00:00+01:00', endsAt: '2030-11-15T02:00:00+01:00' };
   const CHECK = '/api/events/ev_1/messages/check';
   const SEND = 'POST /api/events/ev_1/messages';
+  const INVITATION: GuestMessageDetails = {
+    id: 'msg_1',
+    subject: null,
+    firstLine: '',
+    message: '',
+    audience: 'conditions',
+    conditions: [{ type: 'notInvited' }],
+    channels: ['email', 'sms'],
+    sentBy: 'Folake Adeyemi',
+    sentAt: '2030-11-10T09:23:00+01:00',
+    reached: 0,
+    sending: true,
+    follows: null,
+    state: 'sent',
+    goes: 'now',
+    goesAt: null,
+    sendsAt: null,
+    countdownShownAt: null,
+    wentAt: '2030-11-10T09:23:00+01:00',
+    people: 11,
+    paused: false,
+    tooLateAfterHours: 24,
+    cancelledBy: null,
+    reason: null,
+    endedAt: null,
+    version: 1,
+    kind: 'invitation',
+    guestIds: [],
+    deliveries: [],
+    told: {},
+    textable: [],
+    updated: {},
+  };
   const NO_EVENTS_MANAGE_MESSAGES = membership({
     ...IRE,
     permissions: OWNER_PERMISSIONS.filter((permission) => permission !== 'messages.manage'),
@@ -7087,6 +7479,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
   async function madeLive(check: Reply, send: Reply[] = []) {
     const keys: (string | null)[] = [];
     const lines: string[] = [];
+    const bodies: unknown[] = [];
     const sends = [...send];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -7103,11 +7496,17 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
               : AHEAD,
           ),
         });
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/events/ev_1/make-live')
         return json({ event: event({ ...AHEAD, status: 'live', phase: 'live' }) });
+      if (line === 'GET /api/events/ev_1/messages')
+        return json({ messages: [{ ...INVITATION, deliveries: 0 }], automatic: [] });
+      if (line === `GET /api/events/ev_1/messages/${INVITATION.id}`)
+        return json({ message: INVITATION });
       if (line === `POST ${CHECK}`) return answer(check);
       if (line === SEND) {
         keys.push(new Headers(init?.headers).get('Idempotency-Key'));
+        bodies.push(JSON.parse(String(init?.body)));
         const next = sends.shift();
         return next == null ? json({}) : answer(next);
       }
@@ -7119,10 +7518,10 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     const ask = await screen.findByRole('alertdialog', { name: 'Make Adaeze and Tunde live?' });
     fireEvent.click(within(ask).getByRole('button', { name: 'Make live' }));
 
-    return { keys, lines };
+    return { keys, lines, bodies };
   }
 
-  const sent = (id = 'msg_1') =>
+  const sent = (id = INVITATION.id) =>
     json({ id, goesAt: null, queued: { email: 8, sms: 2 }, notSent: { email: 3, sms: 1 } }, 202);
 
   it('offers every guest Not yet invited, with what the texts cost and no line about later', async () => {
@@ -7170,6 +7569,135 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     expect(within(offer).queryByText(/Credits after sending/u)).toBeNull();
   });
 
+  it.each([
+    [
+      { toldByWhatsApp: 2 },
+      'Texts and WhatsApp messages use 146 credits. Credits after sending: 104.',
+    ],
+    [
+      { toldByTexts: 0, toldByWhatsApp: 2 },
+      'WhatsApp messages use 146 credits. Credits after sending: 104.',
+    ],
+  ])(
+    'counts WhatsApp in the credits line by what the offer holds (sc-45251)',
+    async (told, line) => {
+      signedIn();
+      await madeLive(json(figures(told)));
+
+      const offer = await screen.findByRole('alertdialog', {
+        name: 'Send invitations to 11 guests now?',
+      });
+      expect(within(offer).getByText(line)).toBeDefined();
+    },
+  );
+
+  it('puts WhatsApp’s wait line first when the balance cannot cover the WhatsApp invitations (sc-45251)', async () => {
+    signedIn();
+    await madeLive(
+      json(figures({ toldByWhatsApp: 2, whatsAppHeld: 2, credits: { used: 0, after: 0 } })),
+    );
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).getByText('Email goes either way.')).toBeDefined();
+    expect(within(offer).getByText('2 WhatsApp messages will wait for credits.')).toBeDefined();
+    expect(within(offer).queryByText(/SMS message/u)).toBeNull();
+  });
+
+  it('says what Reminders to answer would then take, as the credit lines’ last (sc-5937)', async () => {
+    signedIn();
+    await madeLive(json(figures({ reminders: 12 })));
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).getByTestId('make-live-reminders').textContent).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 12 credits if nobody answers.',
+    );
+    expect(within(offer).getByTestId('make-live-cost').lastElementChild?.textContent).toMatch(
+      /^Reminders to answer/u,
+    );
+  });
+
+  it('words one credit, and says nothing of reminders at none or with no credit lines (sc-5937)', async () => {
+    signedIn();
+    await madeLive(json(figures({ reminders: 1 })));
+    expect((await screen.findByTestId('make-live-reminders')).textContent).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 1 credit if nobody answers.',
+    );
+    cleanup();
+    vi.restoreAllMocks();
+
+    signedIn();
+    await madeLive(json(figures({ reminders: 0 })));
+    await screen.findByRole('alertdialog', { name: 'Send invitations to 11 guests now?' });
+    expect(screen.queryByTestId('make-live-reminders')).toBeNull();
+    cleanup();
+    vi.restoreAllMocks();
+
+    signedIn();
+    await madeLive(
+      json(
+        figures({
+          people: 1,
+          toldByTexts: 0,
+          cantBeTold: [],
+          credits: { used: 0, after: 250 },
+          reminders: 4,
+        }),
+      ),
+    );
+    await screen.findByRole('alertdialog', { name: 'Send the invitation to 1 guest now?' });
+    expect(screen.queryByTestId('make-live-reminders')).toBeNull();
+  });
+
+  it('offers Reminders to answer by SMS unticked in the line’s place, and sends the tick (sc-163997)', async () => {
+    signedIn();
+    const { bodies } = await madeLive(
+      json(figures({ reminders: null, remindersTexts: { credits: 12, noEmail: 3 } })),
+      [sent()],
+    );
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+
+    const tick = within(offer).getByRole('checkbox', {
+      name: 'Also send Reminders to answer by SMS',
+    });
+    expect((tick as HTMLInputElement).checked).toBe(false);
+    expect(within(offer).queryByTestId('make-live-reminders')).toBeNull();
+    const said = (tick.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent);
+    expect(said).toEqual([
+      'Up to about 12 credits if nobody answers.',
+      'Without SMS, 3 guests with no email address will miss these reminders.',
+    ]);
+
+    fireEvent.click(tick);
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ remindersBySms: true });
+  });
+
+  it('leaves the no-email line out at none, and sends without the tick when it is not ticked (sc-163997)', async () => {
+    signedIn();
+    const { bodies } = await madeLive(
+      json(figures({ reminders: null, remindersTexts: { credits: 1, noEmail: 0 } })),
+      [sent()],
+    );
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+
+    expect(within(offer).getByText('Up to about 1 credit if nobody answers.')).toBeDefined();
+    expect(within(offer).queryByText(/^Without SMS/u)).toBeNull();
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).not.toHaveProperty('remindersBySms', true);
+  });
+
   it('sends at once with no note, and the toast counts only the guests a channel reaches, its Messages opening the conversation', async () => {
     signedIn();
     const { keys, lines } = await madeLive(json(figures()), [sent()]);
@@ -7187,6 +7715,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
       within(toast.closest('.toast') as HTMLElement).getByRole('button', { name: 'Messages' }),
     );
     await waitFor(() => expect(lines).toContain('GET /api/events/ev_1/messages'));
+    expect(await screen.findByRole('log', { name: 'Invitation' })).toBeTruthy();
   });
 
   it('keeps the offer open after a send that did not arrive, and a second Send them is the same send', async () => {
@@ -7206,6 +7735,37 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     await screen.findByText('Invitations queued. Sending to 10 guests now.');
     expect(keys).toHaveLength(2);
     expect(keys[1]).toBe(keys[0]);
+  });
+
+  it('keeps the offer open when Soirely has stopped the organisation’s messages, with the notice and the refusal (sc-156159)', async () => {
+    signedIn();
+    const stopped = () =>
+      new Response(
+        JSON.stringify({
+          type: 'https://soirely.com/errors/messages_stopped',
+          title: 'Not sent.',
+          status: 409,
+          stoppedAt: '2030-11-05T08:20:00+00:00',
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+      );
+    const { keys } = await madeLive(json(figures()), [stopped]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).queryByText('Messages are stopped')).toBeNull();
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    const refusal = await within(offer).findByText(
+      'Not sent. Soirely stopped messages from Ìrè Events, so nothing was queued and no credits were used. Your guests stay not yet invited.',
+    );
+    expect(within(offer).getByText('Messages are stopped')).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(refusal.closest('p')));
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+    expect(keys).toHaveLength(1);
+    expect(screen.queryByText('Invitations queued. Sending to 10 guests now.')).toBeNull();
   });
 
   it('makes no offer and says ✓ Live with nobody Not yet invited', async () => {

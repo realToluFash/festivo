@@ -16,6 +16,7 @@ export function CountryPicker({
   label,
   value,
   onChange,
+  onBackAfterPicker,
   disabled = false,
   withCallingCode = false,
   compact = false,
@@ -27,6 +28,7 @@ export function CountryPicker({
   label: string;
   value: string;
   onChange: (code: string) => void;
+  onBackAfterPicker?: (() => void) | undefined;
   disabled?: boolean;
   /** For a phone: "+234 Nigeria", and only countries that can be dialled. */
   withCallingCode?: boolean;
@@ -60,6 +62,7 @@ export function CountryPicker({
       choices={choices}
       value={value}
       onChange={onChange}
+      onBackAfterPicker={onBackAfterPicker}
       disabled={disabled}
       wrong={wrong}
       line={line}

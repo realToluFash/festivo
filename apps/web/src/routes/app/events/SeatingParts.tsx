@@ -22,7 +22,9 @@ import { type Placement, type Placing } from './seatingItems.ts';
 
 export type Panel =
   | { kind: 'start' }
+  | { kind: 'fromLayout' }
   | { kind: 'room' }
+  | { kind: 'layouts' }
   | { kind: 'sectionAdd' }
   | { kind: 'sectionEdit'; id: string }
   | { kind: 'table'; id: string; said?: string }
@@ -58,6 +60,8 @@ export interface PlanApi {
   system: MeasurementSystem;
   plan: SeatingPlan | null;
   readOnly: boolean;
+  /** The organisation's layouts: seating.manage, and not from outside it (sc-4718). */
+  layouts: boolean;
   /** Sends one change once the ones before it have answered; a 412 reloads the plan and says who changed it first. Returns the field's refusal, if any. */
   send: (
     change: () => Promise<Seating | Placed>,
@@ -75,7 +79,7 @@ export interface PlanApi {
     change: () => Promise<Placed>,
   ) => Promise<{ id: string; name: string; seats: number } | null>;
   /** True once deleted; otherwise the notice says why, on the panel the ask was opened from. */
-  remove: (change: () => Promise<Seating>) => Promise<boolean>;
+  remove: (change: () => Promise<Seating>, id?: string) => Promise<boolean>;
   adopt: (seating: Seating) => void;
   /** Counts the 412s: a form keyed on it reloads what a colleague saved. */
   reloads: number;
@@ -87,7 +91,7 @@ export interface PlanApi {
   ask: (asking: Asking) => void;
   showOutside: (outside: Outside | null) => void;
   /** Moves, turns or resizes as one step, kept on screen until it is saved (sc-5028). */
-  arrange: (items: Placement[]) => void;
+  arrange: (items: Placement[], tool?: boolean, onSaved?: () => void) => Promise<unknown>;
   /** Add, then a click on the floor places it. */
   startPlacing: (placing: Placing) => void;
 }
@@ -97,7 +101,7 @@ export function Line({
   tone = 'quiet',
 }: {
   children: ReactNode;
-  tone?: 'quiet' | 'big';
+  tone?: 'quiet' | 'ink' | 'big';
 }) {
   return <p className={tone === 'quiet' ? 'st-line' : `st-line is-${tone}`}>{children}</p>;
 }

@@ -1,0 +1,83 @@
+# sc-182335 (qa1): FIRST's follow-up cancelled with its 204 held 30 s; meanwhile New is open with GUEST chosen, SUBJ and NEWTXT. New keeps them through the timeout and the 204; FIRST then holds TAGA once with the banner. Requests go through PROXY (QA_API_URL=PROXY on ios): node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/holds/')}
+---
+- runFlow:
+    file: qa1-sc182335-cancel-first.yaml
+    env:
+      SPEC: '30000'
+      NAME: new
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- tapOn: '{{t:eventMessages.writeToGuests}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.to
+    timeout: 10000
+- tapOn:
+    id: messages.to
+- tapOn:
+    id: messages.to.choose
+- tapOn:
+    id: messages.choose.${GUEST}
+- tapOn:
+    id: messages.choose.done
+- runFlow:
+    when:
+      visible:
+        id: messages.to.close
+    commands:
+      - tapOn:
+          id: messages.to.close
+- tapOn:
+    id: messages.subject
+- inputText: ${SUBJ}
+- tapOn:
+    id: messages.body
+- inputText: ${NEWTXT}
+- assertVisible:
+    id: messages.body
+    text: '.*${NEWTXT}'
+- takeScreenshot: new-held-phone-product
+- evalScript: ${(function(){for(var i=0;i<3;i++){http.get(PROXY + '/__qa/sleep/5000')}})()}
+- assertVisible:
+    id: messages.body
+    text: '.*${NEWTXT}'
+- takeScreenshot: new-timedout-phone-product
+- evalScript: ${(function(){for(var i=0;i<2;i++){http.get(PROXY + '/__qa/sleep/5000')}})()}
+- assertVisible:
+    id: messages.body
+    text: '.*${NEWTXT}'
+- takeScreenshot: new-answered-phone-product
+- assertVisible:
+    id: messages.body
+    text: '.*${NEWTXT}'
+- assertVisible:
+    id: messages.subject
+    text: '${SUBJ}'
+- assertNotVisible: '{{t:eventMessages.cancelledBack}}'
+- assertNotVisible: '.*${TAGA}.*'
+- tapOn:
+    id: messages.new.back
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.new.back
+- takeScreenshot: new-leaving-phone-product
+- runFlow:
+    when:
+      visible:
+        id: messages.row.${FIRST}
+    commands:
+      - tapOn:
+          id: messages.row.${FIRST}
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 20000
+- assertVisible: '.*${TAGA}.*'
+- takeScreenshot: new-reopened-phone-product

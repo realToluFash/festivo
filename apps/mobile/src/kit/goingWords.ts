@@ -34,7 +34,13 @@ export function alertWords(
         }),
       };
     case 'allergy':
-      return { title: t('service.room.alerts.allergy'), line: nameOf(alert.table) };
+      return {
+        title: t('service.room.alerts.allergy'),
+        line: t('service.room.alerts.allergyLine', {
+          table: nameOf(alert.table),
+          guest: alert.guest.name ?? t('service.floor.seat', { seat: alert.guest.seat ?? '' }),
+        }),
+      };
     case 'nobody':
       return {
         title: t('service.room.alerts.nobody', { section: sectionName(t, alert.section) }),
@@ -68,10 +74,13 @@ export function alertWords(
       };
     case 'paused':
       return {
-        title: t('service.room.alerts.paused', { waiter: alert.waiter.name }),
+        title:
+          alert.waiter?.name == null
+            ? t('service.room.alerts.pausedUnnamed')
+            : t('service.room.alerts.paused', { waiter: alert.waiter.name }),
         line: t('service.room.alerts.pausedLine', {
           table: nameOf(alert.table),
-          lead: alert.pausedBy.name,
+          lead: alert.pausedBy?.name ?? t('service.unnamed'),
         }),
       };
   }

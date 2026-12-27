@@ -13,6 +13,8 @@ enum CeilingState: string
     case OverIfAllCome = 'over_if_all_come';
     case Close = 'close';
     case Within = 'within';
+    /** Its total leaves out erased staff pay (sc-206777), so it is held against nothing. */
+    case NotCompared = 'not_compared';
 
     public static function of(Number $confirmedMinor, Number $potentialMinor, int $ceilingMinor): self
     {

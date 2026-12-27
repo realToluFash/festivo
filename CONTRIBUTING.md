@@ -123,7 +123,12 @@ Expo Go fetches the bundle from Metro and draws its own splash, so a bullet abou
 offline from first launch, or its own splash screen, needs the app itself.
 `node .qa/bin/qa-env.mjs release` builds a release APK of the QA worktree's commit, with the bundle and fonts inside, installs
 it fresh on the tester's phone emulator (`--tablet` for the other) and opens it, so that launch
-is its first. `--offline` turns airplane mode on, cuts the stack and waits until the emulator has no
+is its first. `--api30`, on `release` or `android`, takes the machine's Android 11 phone,
+`Soirely_QA_Phone_API30`, for that one run instead: the launch screen's compat splash runs only
+below Android 12. One per machine, so two testers do not boot it at once; `setup` makes it once
+`sdkmanager "system-images;android-30;google_apis;<abi>"` has installed its image.
+`--api35` likewise takes `Soirely_QA_Phone_API35`, Android 15, for a bullet that must hold below
+Android 16 (sc-104924); `sdkmanager "system-images;android-35;google_apis;<abi>"` first, then `setup`. `--offline` turns airplane mode on, cuts the stack and waits until the emulator has no
 network before that launch. It records the launch's first 15 seconds under `.qa/release`, since
 the emulator has no window to watch the splash in. Run
 `checkout main` first for main. A QA worktree made before the command existed has an old
@@ -167,6 +172,41 @@ one linguist for all four locales. Only five whole tens of thousands fit under p
 these take the half steps: `l10n` +15000, `lead` +45000, `ops` +50000 (`STACKS` in
 `scripts/dev-env.mjs`). No two development ports are 5000 apart, so no stack
 can land on another's.
+
+These role stacks and the agent QA stacks share one Postgres server and the sign-in sandbox
+on each machine, the compose project `soirely-shared` (sc-158892). Each stack has a database
+and a role of its own there, which no other stack's credentials can open or drop. Developer
+stacks sign in at port 8189 as the sandbox's one user, QA stacks at 8190 as a user they type.
+The first stack started brings the shared services up, from `origin/main`'s
+`infra/shared/compose.yaml`, copied to `.git/soirely-shared` with each stack's overlay; `just up`,
+`just psql` and the QA harness do this for you. This checkout's stack and the lan QA stack keep
+their own. A stack's earlier `postgres-data` volume is read into its new database once and left
+in place.
+
+### Hardware keys
+
+`node .qa/bin/qa-env.mjs press [--se | --ipad] <chord>...` sends hardware key chords (`tab`, `shift+tab`,
+`space`, `return`, `escape`, `up`, `down`, `left`, `right`, with `shift+`, `ctrl+`, `alt+`, `cmd+`) to the
+tester's booted iPhone simulator, one at a time, and takes a screenshot at the start and after each, kept
+under `.qa/keys/<time>/` as `00-start.png`, `01-shift-tab.png` and so on. (`keys off|on` is a
+different command: the on-screen keyboard.) It builds `tools/sim-keys/hid/sim-hid-keys.m`, which needs
+Xcode on a Mac and a commit that has `tools/sim-keys`. Turn Full Keyboard Access on first with
+`xcodebuild test -project tools/sim-keys/SimKeys.xcodeproj -scheme SimKeysUITests -destination id=<udid>
+-only-testing:SimKeysUITests/KeyScriptTests/testEnableFullKeyboardAccess`. Read the result from the
+pictures: a chord that exits 0 can still leave focus where it was. `press` exits 3 when a chord's picture is identical to the one before, which means "no visible change", not proof either way. The comparison covers the whole screen, status-bar clock and a focused field's blinking caret included, so with a field focused a silent chord can still exit 0: exit 0 proves nothing there. Judge from the pictures.
+
+Keys go to the keyboard target (0x64), the one Full Keyboard Access follows (sc-164484). Keys that never land at all: run `SIM_KEYS_MAIN_DISPLAY_TARGET=1 node .qa/bin/qa-env.mjs press …`, which aims them at the main display (0x32), where they type but never move Full Keyboard Access focus. Only `1` turns it on. The first key after a `cmd+` chord sent in its own `press` can drop (#183482): read its picture before going on.
+
+Harness notes (sc-144449): a release build; Simulator.app need not be open; the first chord after
+a boot lands only once iOS has attached the hardware keyboard, so `press` looks again 3 s later
+before calling it unchanged, yet the first picture after a boot can still predate its key (attaching the
+hardware keyboard hides the on-screen keyboard and nothing else moves), so run `press` once as a throwaway
+first; a focused text field takes `tab` and `shift+tab` as text and the arrows
+as caret moves, so to move Full Keyboard Access focus start with no field focused.
+On the iPad, `hideKeyboard` presses Return, so a flow that dismisses the keyboard there also submits. Tap the keyboard's dismiss key instead. Sign-up and
+reset have limits that a retest runs into, and a fresh account per run is what hits them: about six sign-ups an hour on one
+stack ("Too many sign-ups from this network") and about three resets per address. Reuse one signed-in account across the run.
+The driver uses private Apple frameworks: rebuild and recheck it on every Xcode update.
 
 ## The shape of the work
 

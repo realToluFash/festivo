@@ -24,6 +24,12 @@ final class CatalogueVersionRepository extends ServiceEntityRepository
         return $this->findBy([], ['effectiveFrom' => 'ASC', 'publishedAt' => 'ASC', 'id' => 'ASC']);
     }
 
+    /** @return list<CatalogueVersion> every published plans version, newest first */
+    public function findPlansNewestFirst(): array
+    {
+        return $this->findBy(['part' => CataloguePart::Plans], ['publishedAt' => 'DESC', 'id' => 'DESC']);
+    }
+
     public function findOneByName(CataloguePart $part, string $name): ?CatalogueVersion
     {
         return $this->findOneBy(['part' => $part, 'name' => $name]);

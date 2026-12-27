@@ -7,6 +7,7 @@ import type {
 import { listFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import { isFixed } from './deleteGuestData.ts';
 import { cardStateOf } from './exportAllData.ts';
 
 /** Proved and missing domains are still proved, so removing one asks first. */
@@ -288,7 +289,7 @@ function soonestAsk(
       });
     }
 
-  const run = guestData.plan === 'enterprise' ? guestData.nextRun : null;
+  const run = guestData.plan === 'enterprise' || isFixed(guestData) ? guestData.nextRun : null;
   if (run != null && run.events.length > 0)
     asks.push({
       at: run.at,
@@ -317,11 +318,13 @@ export function hubCard(
 
   if (ask != null) return ask;
   if (domains.plan === 'free')
-    return {
-      does: 'enterprise',
-      says: t('dataControl.lockedSays'),
-      line: t('dataControl.lockedLine'),
-    };
+    return isFixed(guestData)
+      ? { does: 'enterprise', says: t('dataControl.fixedSays'), line: t('dataControl.fixedLine') }
+      : {
+          does: 'enterprise',
+          says: t('dataControl.lockedSays'),
+          line: t('dataControl.lockedLine'),
+        };
   if (domains.plan === 'left')
     return {
       does: null,

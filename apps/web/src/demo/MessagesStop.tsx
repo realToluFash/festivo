@@ -4,7 +4,7 @@ import { Alert } from '../components/EventPageParts.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask } from '../components/SettingsParts.tsx';
 import { offButton } from '../offButton.ts';
-import { CLOCK, type GuestId, GUESTS, type MessagesState, READER, isGuest } from './messages.ts';
+import { CLOCK, type GuestId, type MessagesState, READER, guestOf, isGuest } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
 import {
   STOP_MS,
@@ -36,7 +36,7 @@ export function useStopWriting(
   const timer = useRef<number | null>(null);
   const menuId = useId();
   const guestId = isGuest(id) ? id : null;
-  const name = guestId == null ? '' : GUESTS[guestId].name;
+  const name = guestId == null ? '' : guestOf(inbox, guestId).name;
   const stop = guestId == null ? undefined : inbox.stopped?.[guestId];
   const step = (event: StopEvent) => setFlow((now) => stopFlowAfter(now, event));
   const asking = flow.ask === 'busy';

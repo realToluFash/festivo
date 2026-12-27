@@ -24,7 +24,7 @@ final class AnsweringTextMessageSender
 
     public function answerWith(MockResponse ...$answers): void
     {
-        $this->twilio = new TwilioTextMessageSender(new MockHttpClient($answers), 'https://api.twilio.test', 'AC0', 'token', '+447700900999');
+        $this->twilio = new TwilioTextMessageSender(new MockHttpClient($answers), 'https://api.twilio.test', 'AC0', 'SK0', 'secret', '+447700900999');
     }
 
     /**

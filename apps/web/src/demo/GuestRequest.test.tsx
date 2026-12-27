@@ -90,6 +90,9 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
       expect.stringContaining('Adaeze & Tunde’s wedding · Thursday, Nov 5 · Same email address'),
       expect.stringContaining('Companion of Dr Emeka Nwosu'),
       expect.stringContaining('Ireti at 40 · Friday, Nov 13 · Same email address'),
+      'Guest of Dr Emeka NwosuCompanion of Dr Emeka Nwosu',
+      'Chiamaka NwosuCompanion of Dr Emeka Nwosu',
+      'Guest of Dr Emeka Nwosu · 2Companion of Dr Emeka Nwosu',
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Erase from every event…' }));
     const ask = screen.getByRole('alertdialog', { name: 'Erase Dr Emeka Nwosu from every event?' });
@@ -106,7 +109,7 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
       () =>
         expect(
           screen.getByText(
-            'Erased on Monday, Oct 19 at 10:12 GMT+1. Their reply, seat and place in the counts stay.',
+            'Erased on Monday, Oct 19 at 10:12 BST. Their reply, seat and place in the counts stay.',
           ),
         ).toBeDefined(),
       { timeout: 3000 },
@@ -151,7 +154,7 @@ describe('Their data on Dr Emeka Nwosu’s details in Guests (sc-30193)', () => 
       () =>
         expect(
           within(theirData()).getByText(
-            'Their export is ready. It downloads once, until Tuesday, Oct 20 at 10:20 GMT+1, and only for you.',
+            'Their export is ready. It downloads once, until Tuesday, Oct 20 at 10:20 BST, and only for you.',
           ),
         ).toBeDefined(),
       { timeout: 4000 },
@@ -165,7 +168,7 @@ describe('Their data on Dr Emeka Nwosu’s details in Guests (sc-30193)', () => 
     ['link_used', 'This download has been used or has expired.', 'Export their data'],
     [
       'other_admin',
-      'A request covers every record of theirs in Ire Events: 4 records, on 3 events.',
+      'A request covers every record of theirs in Ire Events: 7 records, on 3 events.',
       'Export their data',
     ],
   ])('opens %s with its words and its way on', async (state, words, verb) => {
@@ -194,14 +197,16 @@ describe('Their data on Dr Emeka Nwosu’s details in Guests (sc-30193)', () => 
     ).toBeNull();
   });
 
-  it('opens the question with the changed line and the 5 records', async () => {
+  it('opens the question with the changed line and the 8 records', async () => {
     await emeka('set_changed_erase');
     const ask = screen.getByRole('alertdialog', { name: 'Erase Dr Emeka Nwosu from every event?' });
 
     expect(
       within(ask).getByText('The records this covers have changed. Check them, then ask again.'),
     ).toBeDefined();
-    expect(within(ask).getAllByText(/Nwosu$/u, { selector: '.desk-row-name' })).toHaveLength(5);
+    expect(within(ask).getAllByText(/Nwosu( · 2)?$/u, { selector: '.desk-row-name' })).toHaveLength(
+      8,
+    );
   });
 
   it('reads Erasing… with nothing to change, then Erased guest', async () => {
@@ -219,7 +224,7 @@ describe('Their data on Dr Emeka Nwosu’s details in Guests (sc-30193)', () => 
     expect(within(column).getByRole('heading', { level: 2, name: 'Erased guest' })).toBeDefined();
     expect(
       within(column).getByText(
-        'Erased on Monday, Oct 19 at 10:12 GMT+1. Their reply, seat and place in the counts stay.',
+        'Erased on Monday, Oct 19 at 10:12 BST. Their reply, seat and place in the counts stay.',
       ),
     ).toBeDefined();
     expect(within(column).queryByText('emeka.nwosu@nhs.net')).toBeNull();

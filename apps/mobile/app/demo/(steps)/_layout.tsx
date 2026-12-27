@@ -4,6 +4,7 @@ import { useContext } from 'react';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { InSheet, useStepsInSheet } from '../../../src/demo/DemoScreen.tsx';
+import { SheetsScrollView } from '../../../src/steps/StepScreen.tsx';
 import { DemoInSheet, stepInsets } from '../../../src/demo/stackedSheet/stackedSheet.ts';
 import { useReducedMotion } from '../../../src/reducedMotion.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
@@ -22,6 +23,7 @@ export default function StepsLayout() {
   return (
     <SafeAreaInsetsContext.Provider value={stepInsets(insets, stacked)}>
       <InSheet value={sheet}>
+        <SheetsScrollView on={sheet} />
         <Stack
           screenOptions={{
             headerShown: false,

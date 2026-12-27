@@ -54,4 +54,7 @@ for (const token of tokens) {
     }
   }
 }
+// On the shared server, closes the new databases to every other stack (sc-158892).
+const locked = spawnSync('node', ['scripts/shared-services.mjs', 'lock'], { stdio: 'inherit' });
+if (locked.status !== 0) process.exit(locked.status ?? 1);
 console.log(`\nTest database${tokens.length > 1 ? 's' : ''} ready.`);

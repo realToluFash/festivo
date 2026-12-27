@@ -130,7 +130,7 @@ describe('the guest list reads the plan (sc-4025)', () => {
 
     await waitFor(() => expect(said()).toContain('Seated 6 at Table 4.'), WAIT);
     expect(said()).toContain('Not seated: Ifeanyi Okafor (party of 4), not enough room.');
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
     await waitFor(
       () => expect(said()).toContain('Undone. 6 people are back where they were.'),
       WAIT,
@@ -191,7 +191,7 @@ describe('the guest list reads the plan (sc-4025)', () => {
     fireEvent.click(within(details).getByRole('button', { name: 'Unseat' }));
     expect(within(details).getByText('Unseated from Table 2 · Main hall.')).toBeTruthy();
     expect(within(details).getByText('No seat yet')).toBeTruthy();
-    fireEvent.click(within(details).getByRole('button', { name: 'Undo' }));
+    fireEvent.click(within(details).getByRole('button', { name: 'Undo', description: '' }));
     expect(within(details).getByText('Table 2 · Main hall')).toBeTruthy();
   });
 

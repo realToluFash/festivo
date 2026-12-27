@@ -206,37 +206,68 @@ final readonly class MemberActions
     {
         $membership = $this->membershipRepository->findActive($user, $organisation->getId())
             ?? throw ApiException::notFound('access.not_found');
-        $this->roleAssignment->release($membership);
-        $events = $this->workHandover->heldBy($membership);
 
-        if ([] === $events) {
+        $this->underLock($membership, function () use ($membership, $user, $handTo): void {
+            $this->roleAssignment->release($membership);
+
+            if (null === $handTo) {
+                $this->handToOwnersAndEnd($membership, $user, false, false);
+
+                return;
+            }
+
+            $events = $this->workHandover->heldBy($membership);
+
+            if ([] !== $events) {
+                $to = $this->workHandover->recipient($membership, $handTo);
+                $this->workHandover->hand($membership, $events, [$to], $user);
+                $this->entityManager->flush();
+                $this->end($membership, self::LEFT, $user);
+                $this->tell($membership, ['events' => $events, 'to' => $to], $user);
+
+                return;
+            }
+
+            $this->end($membership, self::LEFT, $user);
+        });
+    }
+
+    /** As the account goes (sc-206806), from whatever state, in the caller's transaction, which has seen another owner stay. `$quietly` tells nobody. */
+    public function leaveForGood(Membership $membership, User $user, bool $quietly): void
+    {
+        if ($membership->isActive() && !$membership->getOrganisation()->isDeleted()) {
+            $this->handToOwnersAndEnd($membership, $user, true, $quietly);
+
+            return;
+        }
+
+        $this->end($membership, self::LEFT, $user);
+    }
+
+    /** Refused with nobody to take their events, unless the account itself is going. */
+    private function handToOwnersAndEnd(Membership $membership, User $user, bool $forGood, bool $quietly): void
+    {
+        $events = $this->workHandover->heldBy($membership);
+        $to = $this->workHandover->otherOwners($membership);
+
+        if ([] === $events || ([] === $to && $forGood)) {
             $this->end($membership, self::LEFT, $user);
 
             return;
         }
 
-        $to = null === $handTo ? $this->workHandover->otherOwners($membership) : [$this->workHandover->recipient($membership, $handTo)];
-
         if ([] === $to) {
             throw $this->workHandover->nobodyChosen();
         }
 
-        $this->entityManager->wrapInTransaction(function () use ($organisation, $membership, $events, $to, $user, $handTo): void {
-            $this->workHandover->hand($membership, $events, $to, $user);
-            $this->entityManager->flush();
-            $this->end($membership, self::LEFT, $user);
+        $this->workHandover->hand($membership, $events, $to, $user);
+        $this->entityManager->flush();
+        $this->end($membership, self::LEFT, $user);
 
-            if (null !== $handTo) {
-                $this->tell($membership, ['events' => $events, 'to' => $to[0]], $user);
-
-                return;
-            }
-
-            foreach ($to as $owner) {
-                $others = Vec\map(Vec\filter($to, static fn (Membership $other): bool => !$other->getId()->equals($owner->getId())), static fn (Membership $other): User => $other->getUser());
-                $this->handoverMailer->sendOwnersTook($organisation, $user, $owner->getUser(), $others, $events);
-            }
-        });
+        foreach ($quietly ? [] : $to as $owner) {
+            $others = Vec\map(Vec\filter($to, static fn (Membership $other): bool => !$other->getId()->equals($owner->getId())), static fn (Membership $other): User => $other->getUser());
+            $this->handoverMailer->sendOwnersTook($membership->getOrganisation(), $user, $owner->getUser(), $others, $events);
+        }
     }
 
     /**

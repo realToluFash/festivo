@@ -37,9 +37,10 @@ final readonly class AppleClientSecret
     ) {
     }
 
-    /** Null when a setting is empty or the key is not a P-256 private key, each logged by name and without the key. */
-    public function issue(): ?string
+    /** For the web's client, or the one named: the app's bundle id signs with the same key. Null when a setting is empty or the key is not a P-256 private key, each logged by name and without the key. */
+    public function issue(?string $clientId = null): ?string
     {
+        $clientId ??= $this->clientId;
         $pem = Str\replace($this->privateKey, '\n', "\n");
 
         $missing = Vec\keys(Dict\filter(
@@ -47,7 +48,7 @@ final readonly class AppleClientSecret
                 'OAUTH_APPLE_WEB_PRIVATE_KEY' => $pem,
                 'OAUTH_APPLE_WEB_KEY_ID' => $this->keyId,
                 'OAUTH_APPLE_TEAM_ID' => $this->teamId,
-                'OAUTH_APPLE_WEB_CLIENT_ID' => $this->clientId,
+                'OAUTH_APPLE_WEB_CLIENT_ID' => $clientId,
             ],
             static fn (string $value): bool => '' === $value,
         ));
@@ -71,7 +72,7 @@ final readonly class AppleClientSecret
             return Builder::new(new JoseEncoder(), ChainedFormatter::withUnixTimestampDates())
                 ->withHeader('kid', $this->keyId)
                 ->issuedBy(Type\non_empty_string()->coerce($this->teamId))
-                ->relatedTo(Type\non_empty_string()->coerce($this->clientId))
+                ->relatedTo(Type\non_empty_string()->coerce($clientId))
                 ->permittedFor(self::AUDIENCE)
                 ->issuedAt($issuedAt)
                 ->expiresAt($issuedAt->modify('+' . self::LIFETIME_SECONDS . ' seconds'))

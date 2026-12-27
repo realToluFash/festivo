@@ -7,6 +7,7 @@ namespace App\Domain\RunOfShow\Cue\Texts;
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
 use App\Domain\Billing\Meter\Exception\Unpriced;
 use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\UnitPricer;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\RunOfShow\Cue\OwnerCues;
@@ -25,6 +26,8 @@ use App\Entity\VerificationChallenge;
 use App\Enum\ErrorCode;
 use App\Enum\GuestChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Enum\PriceGap;
+use App\Http\AfterResponse;
 use App\Http\Exception\ApiException;
 use App\Locale\SupportedLocales;
 use App\Repository\CueTextCodeRepository;
@@ -32,6 +35,7 @@ use App\Repository\CueTextNumberRepository;
 use App\Repository\CueTextRepository;
 use App\Repository\VerificationChallengeRepository;
 use DateTimeImmutable;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
@@ -66,9 +70,12 @@ final readonly class CueTexts
         private GuestSuppressions $guestSuppressions,
         private CueCodeCharges $cueCodeCharges,
         private CueTextUses $cueTextUses,
+        private CueTextRefusals $cueTextRefusals,
         private UsageMeter $usageMeter,
+        private UnitPricer $unitPricer,
         private OwnerCues $ownerCues,
         private ScreenSignal $screenSignal,
+        private AfterResponse $afterResponse,
         private EntityManagerInterface $entityManager,
         private Connection $connection,
         private ClockInterface $clock,
@@ -107,7 +114,7 @@ final readonly class CueTexts
             'host' => $event->getOrganisation()->getName(),
             'on' => null === $on ? null : ['number' => $on->masked(), 'channel' => $on->getChannel()?->value],
             'code' => null === $pending ? null : $this->codeState($pending, $newest, null !== $on),
-            'refused' => null !== $newest && $newest->isCreditsRefused() && null === $pending && !$this->coveredAgain($link, $newest->getCountry()) ? 'credits' : null,
+            'refused' => null === $pending && $this->isStillRefused($link, $newest) ? 'credits' : null,
         ];
     }
 
@@ -119,10 +126,10 @@ final readonly class CueTexts
 
     public function whatsAppFirst(string $country): bool
     {
-        return $this->phoneCodeChannels->whatsAppFirst($country);
+        return GuestChannel::WhatsApp === $this->firstChannel(Str\uppercase($country));
     }
 
-    /** Refused with nothing sent: over a cap, a number stopped on the code's first channel, or credits short of the code and a text per cue. */
+    /** Refused with nothing sent: over a cap, a number stopped on the code's first channel, a country no text can be priced for (sc-148721), or credits short of the code and a text per cue. */
     public function sendCode(EventLink $link, string $typed, string $countryCode, string $locale): void
     {
         $phone = $this->phoneNumberParser->parse($typed, $countryCode);
@@ -136,14 +143,15 @@ final readonly class CueTexts
         }
 
         $this->refuseUncovered($link, $channel, $phone->countryCode, $locale, $on);
-
-        $pending = $this->cueTextNumberRepository->findPendingFor($link);
-
-        if (null !== $pending) {
-            $this->erase($pending);
-        }
+        $this->erasePending($link);
 
         $number = new CueTextNumber($link, $phone->number, $phone->countryCode, $locale);
+
+        // The code must go by the channel it is priced and held on.
+        if (GuestChannel::Texts === $channel && $this->phoneCodeChannels->whatsAppFirst($phone->countryCode)) {
+            $number->chooseCodesByText();
+        }
+
         $this->entityManager->persist($number);
         $this->clearRefusal($link);
         $this->send($link, $number, $channel);
@@ -159,7 +167,7 @@ final readonly class CueTexts
         }
 
         $this->refuseOverCaps($link);
-        $channel = $this->firstChannel($number->getCountryCode());
+        $channel = $number->wantsCodesByText() ? GuestChannel::Texts : $this->firstChannel($number->getCountryCode());
         $this->refuseUncovered($link, $channel, $number->getCountryCode(), $number->getLocale(), $this->cueTextNumberRepository->findOnFor($link));
         $this->send($link, $number, $channel);
     }
@@ -177,6 +185,15 @@ final readonly class CueTexts
         $sent = $this->cueTextCodeRepository->findOneBy(['number' => $number], ['id' => 'DESC']);
         $channel = null === $sent || $sent->wentBySms() || null === $sent->getWhatsAppMessageId() ? GuestChannel::Texts : GuestChannel::WhatsApp;
         $on = $this->cueTextNumberRepository->findOnFor($link);
+        $gap = $this->unitPricer->gaps($this->cueTextUses->text($channel, $number->getCountryCode()))[0] ?? null;
+
+        if (null !== $gap) {
+            $this->erase($number);
+            $this->signal($link);
+
+            throw self::unpriced($gap);
+        }
+
         $cues = OwnerCues::textable($this->ownerCues->of($link, $this->clock->now()), $this->clock->now(), self::LEAD_MINUTES);
         $holds = $this->holdTexts($link, $channel, $number->getCountryCode(), Iter\count($cues));
 
@@ -194,10 +211,7 @@ final readonly class CueTexts
         }
 
         if (null === $holds) {
-            $this->erase($number);
-            $this->signal($link);
-
-            throw self::textsRefused(null === $on ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
+            throw $this->refusedForCredits($link, $number->getCountryCode(), $number->getLocale(), $on);
         }
 
         $this->entityManager->wrapInTransaction(function () use ($on, $number, $channel, $cues, $holds): void {
@@ -220,12 +234,7 @@ final readonly class CueTexts
 
     public function keep(EventLink $link): void
     {
-        $pending = $this->cueTextNumberRepository->findPendingFor($link);
-
-        if (null !== $pending) {
-            $this->erase($pending);
-        }
-
+        $this->erasePending($link);
         $this->clearRefusal($link);
         $this->signal($link);
     }
@@ -240,12 +249,18 @@ final readonly class CueTexts
         $this->signal($link);
     }
 
-    public function stoppedByNumber(string $number): void
+    /** @param ?DateTimeImmutable $at a number asked for or proved after then stays */
+    public function stoppedByNumber(string $number, ?DateTimeImmutable $at = null): void
     {
         foreach ($this->cueTextNumberRepository->findByNumber($number) as $held) {
+            if (null !== $at && ($held->getVerifiedAt() ?? $held->getCreatedAt()) > $at) {
+                continue;
+            }
+
             $link = $held->getLink();
             $this->erase($held);
-            $this->signal($link);
+            // A WhatsApp STOP can run inside a transaction, and a screen told before the commit reads the old row.
+            $this->afterResponse->defer(fn () => $this->signal($link));
         }
     }
 
@@ -278,7 +293,7 @@ final readonly class CueTexts
             <<<'SQL'
                 WITH queued AS (
                     SELECT id, usage_reservation_id FROM notification_deliveries
-                    WHERE type = :type AND recipient_id = :number AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)
+                    WHERE type IN (:types) AND recipient_id = :number AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)
                     FOR UPDATE
                 )
                 UPDATE notification_deliveries d
@@ -290,11 +305,11 @@ final readonly class CueTexts
             [
                 'cancelled' => NotificationDeliveryStatus::Cancelled->value,
                 'now' => $this->clock->now(),
-                'type' => CueTextNotice::NAME,
+                'types' => [CueTextNotice::NAME, CueCorrectionNotice::NAME],
                 'number' => $number->getId()->toRfc4122(),
                 'pending' => NotificationDeliveryStatus::Pending->value,
             ],
-            ['now' => Types::DATETIME_IMMUTABLE],
+            ['now' => Types::DATETIME_IMMUTABLE, 'types' => ArrayParameterType::STRING],
         );
 
         foreach ($queued as $row) {
@@ -326,10 +341,12 @@ final readonly class CueTexts
 
         try {
             $this->cueCodeCharges->holdCode($code, $channel, $number->getLocale());
-        } catch (ReservationRefused|Unpriced) {
+        } catch (ReservationRefused|Unpriced $refused) {
             $this->forget($number);
 
-            throw self::textsRefused(null === $this->cueTextNumberRepository->findOnFor($link) ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
+            throw $refused instanceof Unpriced
+                ? self::unpriced($refused->gap)
+                : $this->refusedForCredits($link, $number->getCountryCode(), $number->getLocale(), $this->cueTextNumberRepository->findOnFor($link));
         }
 
         $this->entityManager->persist($code);
@@ -371,7 +388,13 @@ final readonly class CueTexts
         $uses = [$this->cueTextUses->code($channel, $country, $locale), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($channel, $country))];
         $organisation = $link->getEvent()->getOrganisation()->getId();
 
-        if (!Iter\contains($this->usageMeter->forecast($organisation, $uses)->covered, false)) {
+        $forecast = $this->usageMeter->forecast($organisation, $uses);
+
+        if ([] !== $forecast->unpriced) {
+            throw self::unpriced($forecast->unpriced[0]);
+        }
+
+        if (!Iter\contains($forecast->covered, false)) {
             return;
         }
 
@@ -379,7 +402,27 @@ final readonly class CueTexts
             return;
         }
 
-        throw self::textsRefused(null === $on ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
+        throw $this->refusedForCredits($link, $country, $locale, $on);
+    }
+
+    /** Nothing refused can still turn texts on: the number waiting for its code goes with it, and Text me starts afresh once the credits return (sc-209954). */
+    private function refusedForCredits(EventLink $link, string $country, string $locale, ?CueTextNumber $on): ApiException
+    {
+        $this->erasePending($link);
+        $this->clearRefusal($link);
+        $this->cueTextRefusals->record($link, $country, $locale);
+        $this->signal($link);
+
+        return self::textsRefused(null === $on ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
+    }
+
+    private function erasePending(EventLink $link): void
+    {
+        $pending = $this->cueTextNumberRepository->findPendingFor($link);
+
+        if (null !== $pending) {
+            $this->erase($pending);
+        }
     }
 
     /** @param list<MeteredUse> $uses */
@@ -470,24 +513,38 @@ final readonly class CueTexts
         $this->entityManager->flush();
     }
 
+    /** WhatsApp only where it has a price: with no rate card in force, a country the unit costs leave out gets its code and its texts by SMS, at the formula's price (sc-148721, sc-149052). */
     private function firstChannel(string $country): GuestChannel
     {
-        return $this->phoneCodeChannels->whatsAppFirst($country) ? GuestChannel::WhatsApp : GuestChannel::Texts;
+        return $this->phoneCodeChannels->whatsAppFirst($country) && [] === $this->unitPricer->gaps($this->cueTextUses->text(GuestChannel::WhatsApp, $country))
+            ? GuestChannel::WhatsApp
+            : GuestChannel::Texts;
     }
 
-    /** Once the host tops up, a code refused for credits stops holding Text me back: its SMS and a text per cue are covered again. */
-    private function coveredAgain(EventLink $link, string $country): bool
+    /** Once the host tops up, a refusal stops holding Text me back: a fresh code and a text per cue are covered. A code whose own SMS was refused waits for that SMS's price. */
+    private function isStillRefused(EventLink $link, ?CueTextCode $newest): bool
+    {
+        if (null !== $newest && $newest->isCreditsRefused()) {
+            return !$this->isCovered($link, $newest->getCountry(), GuestChannel::Texts, SupportedLocales::DEFAULT);
+        }
+
+        $refusal = $this->cueTextRefusals->of($link);
+
+        return null !== $refusal && !$this->isCovered($link, $refusal['country_code'], $this->firstChannel($refusal['country_code']), $refusal['locale']);
+    }
+
+    private function isCovered(EventLink $link, string $country, GuestChannel $codeChannel, string $locale): bool
     {
         $now = $this->clock->now();
-        $channel = $this->firstChannel($country);
         $cues = OwnerCues::textable($this->ownerCues->of($link, $now), $now, self::LEAD_MINUTES);
-        $uses = [$this->cueTextUses->code(GuestChannel::Texts, $country, SupportedLocales::DEFAULT), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($channel, $country))];
+        $uses = [$this->cueTextUses->code($codeChannel, $country, $locale), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($this->firstChannel($country), $country))];
 
         return !Iter\contains($this->usageMeter->forecast($link->getEvent()->getOrganisation()->getId(), $uses)->covered, false);
     }
 
     private function clearRefusal(EventLink $link): void
     {
+        $this->cueTextRefusals->forget($link);
         $newest = $this->cueTextCodeRepository->findNewestFor($link);
 
         if (null !== $newest && $newest->isCreditsRefused()) {
@@ -531,6 +588,12 @@ final readonly class CueTexts
             $text->isUncovered() => 'uncovered',
             default => 'none',
         };
+    }
+
+    /** A number in a country with no price is refused in its own words, never as short of credits; one whose price could not be read is Soirely's failure to answer (RFC 9110 §15.6.4). */
+    private static function unpriced(PriceGap $gap): ApiException
+    {
+        return PriceGap::NonePublished === $gap ? self::textsRefused('cue_texts.no_country_price') : new ApiException(ErrorCode::ServiceUnavailable);
     }
 
     /** @param array<string, string> $headers */

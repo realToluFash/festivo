@@ -11,6 +11,8 @@ import { cardTags, listEventOf, shownEvent } from '../../../eventsList.ts';
 import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { PAGE_NEEDS } from './handoff.ts';
+import { countWords } from './messagesConversations.ts';
+import { useMessagesCount } from './useMessagesCount.ts';
 
 export interface InsideEvent {
   eventId: string;
@@ -138,7 +140,8 @@ function useRoutedEvent(): InsideEvent | null {
   const name = part?.params.part ?? '';
 
   if (eventId == null) return null;
-  if (name === 'edit' || name === 'dates') return { eventId, area: 'overview', onPage: false };
+  if (name === 'edit' || name === 'dates' || name === 'how-service-went')
+    return { eventId, area: 'overview', onPage: false };
   if (name === 'run') return { eventId, area: 'schedule', onPage: false };
   if (
     name === 'guests' ||
@@ -159,6 +162,7 @@ export function EventNav({
   areas = NAV_AREAS,
   back = true,
   card = null,
+  granted,
 }: {
   inside: Omit<InsideEvent, 'area'> & { area: NavArea | null };
   onFollow: (() => void) | undefined;
@@ -167,6 +171,8 @@ export function EventNav({
   back?: boolean;
   /** Drawn at the head instead of the event its page loaded: a not-found has none (sc-68438). */
   card?: ReactNode;
+  /** The handoff's read of the event, so its Menu lists what the sidebar would before any page has loaded the event (sc-168606). */
+  granted?: readonly string[] | undefined;
 }) {
   const { t } = useTranslation();
   const location = useLocation();
@@ -174,6 +180,9 @@ export function EventNav({
   const cameFromPage = fromPage(location.state);
   const event = useShownEvent(inside.eventId);
   const menuLine = useMenuReady(inside.eventId);
+  const holds = event ?? (granted != null ? { permissions: granted } : undefined);
+  const counted = useMessagesCount(inside.eventId, seesMessages(holds));
+  const messagesLine = counted == null ? null : countWords(t, counted);
 
   const backToPage = (click: MouseEvent<HTMLAnchorElement>) => {
     onFollow?.();
@@ -195,64 +204,76 @@ export function EventNav({
         {card ?? (event != null && <SideCard event={event} />)}
       </div>
       <ul className="today-places">
-        {areas
-          .filter((area) => area !== 'budget' || seesBudget(event))
-          .filter((area) => area !== 'messages' || seesMessages(event))
-          .filter((area) => area !== 'service' || seesService(event))
-          .map((area) => {
-            const current = area === litArea(inside.area, event);
-            const sub =
-              area === 'menu' && menuLine != null
-                ? t('eventNav.menuReady', { ready: menuLine.ready, count: menuLine.courses })
+        {shownAreas(holds, areas).map((area) => {
+          const current = area === litArea(inside.area, holds);
+          const sub =
+            area === 'menu' && menuLine != null
+              ? t('eventNav.menuReady', { ready: menuLine.ready, count: menuLine.courses })
+              : area === 'messages'
+                ? (messagesLine?.words ?? null)
                 : null;
 
-            return (
-              <li key={area}>
-                <Link
-                  to={eventAreaPath(inside.eventId, area)}
-                  className={['today-place', current && 'is-on', sub != null && 'has-line']
-                    .filter(Boolean)
-                    .join(' ')}
-                  aria-current={current ? 'page' : undefined}
-                  replace={current || (!inside.onPage && !(area === 'overview' && cameFromPage))}
-                  state={inside.onPage || cameFromPage ? { fromEventPage: true } : undefined}
-                  onClick={area === 'overview' && !inside.onPage ? backToPage : onFollow}
-                >
-                  <Glyph name={area === 'service' ? 'flame' : SIDE_AREA_GLYPHS[area]} />
-                  {sub != null ? (
-                    <span className="ev-side-two">
-                      <span>{t(`eventNav.${area}`)}</span>
-                      <span className="ev-side-sub">{sub}</span>
-                    </span>
-                  ) : (
-                    t(`eventNav.${area}`)
-                  )}
-                </Link>
-              </li>
-            );
-          })}
+          return (
+            <li key={area}>
+              <Link
+                to={eventAreaPath(inside.eventId, area)}
+                className={['today-place', current && 'is-on', sub != null && 'has-line']
+                  .filter(Boolean)
+                  .join(' ')}
+                aria-current={current ? 'page' : undefined}
+                aria-label={area === 'messages' ? messagesLine?.name : undefined}
+                replace={current || (!inside.onPage && !(area === 'overview' && cameFromPage))}
+                state={inside.onPage || cameFromPage ? { fromEventPage: true } : undefined}
+                onClick={area === 'overview' && !inside.onPage ? backToPage : onFollow}
+              >
+                <Glyph name={area === 'service' ? 'flame' : SIDE_AREA_GLYPHS[area]} />
+                {sub != null ? (
+                  <span className="ev-side-two">
+                    <span>{t(`eventNav.${area}`)}</span>
+                    <span className="ev-side-sub">{sub}</span>
+                  </span>
+                ) : (
+                  t(`eventNav.${area}`)
+                )}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );
 }
 
+type Holds = { permissions: readonly string[] };
+
+/** The areas the event's sidebar shows this person, in its order. */
+export function shownAreas(
+  event: Holds | undefined,
+  areas: readonly NavArea[] = NAV_AREAS,
+): NavArea[] {
+  return areas
+    .filter((area) => area !== 'budget' || seesBudget(event))
+    .filter((area) => area !== 'messages' || seesMessages(event))
+    .filter((area) => area !== 'service' || seesService(event));
+}
+
 /** The Budget withheld from a loaded event is drawn on Overview, as the demo's not-available page has it (sc-101). */
-function litArea(area: NavArea | null, event: OrganisationEvent | undefined): NavArea | null {
+function litArea(area: NavArea | null, event: Holds | undefined): NavArea | null {
   return area === 'budget' && event != null && !seesBudget(event) ? 'overview' : area;
 }
 
 /** Without budget.read the event's Budget is not in its navigation (sc-85); until the event has loaded, nobody is known to hold it. */
-function seesBudget(event: OrganisationEvent | undefined): boolean {
+function seesBudget(event: Holds | undefined): boolean {
   return event != null && canOn(event, PAGE_NEEDS.budget);
 }
 
 /** Without messages.read the event's Messages is not in its navigation, as Settings has no Members without members.read (sc-3942). */
-function seesMessages(event: OrganisationEvent | undefined): boolean {
+function seesMessages(event: Holds | undefined): boolean {
   return event != null && canOn(event, PAGE_NEEDS.messages);
 }
 
 /** Service is for service.work (sc-4009). */
-function seesService(event: OrganisationEvent | undefined): boolean {
+function seesService(event: Holds | undefined): boolean {
   return event != null && canOn(event, PAGE_NEEDS.service);
 }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Event\Controller;
 
+use App\Domain\Enquiry\EnquiryOrigin;
 use App\Domain\Event\EventCreator;
 use App\Domain\Event\EventDuplicator;
 use App\Domain\Event\EventEditor;
@@ -13,6 +14,7 @@ use App\Domain\Event\Http\MilestoneSerialiser;
 use App\Domain\Event\Interfaces\EventDatesMovedInterface;
 use App\Domain\Event\ThankYouEditor;
 use App\Domain\Guest\Headcount\HeadcountCalculator;
+use App\Domain\Messaging\GuestMessages\GuestPageWriting;
 use App\Entity\Event;
 use App\Entity\Organisation;
 use App\Entity\User;
@@ -66,8 +68,10 @@ final readonly class EventsController
         private EventDuplicator $eventDuplicator,
         private HeadcountCalculator $headcountCalculator,
         private ThankYouEditor $thankYouEditor,
+        private GuestPageWriting $guestPageWriting,
         #[AutowireIterator(EventDatesMovedInterface::TAG)]
         private iterable $datesMovedListeners,
+        private EnquiryOrigin $enquiryOrigin,
     ) {
     }
 
@@ -157,6 +161,17 @@ final readonly class EventsController
     public function show(string $eventId): JsonResponse
     {
         return $this->tagged($this->event($eventId));
+    }
+
+    #[Route('/api/events/{eventId}/guest-page-writing', name: 'guest_page_writing_set', methods: ['PUT'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function setPageWriting(Request $request, string $eventId): JsonResponse
+    {
+        $enabled = Input::body($request, Type\shape(['enabled' => Type\bool()]))['enabled'];
+        $event = $this->event($eventId);
+        $this->guestPageWriting->setForEvent($event, $enabled);
+
+        return $this->tagged($event);
     }
 
     /** Any of the ten fields; those left out keep their value, a `venue`, an `arrivalNote` or a `replyBy` of null removes it, and `hosts` is the whole list (sc-6713). Needs If-Match with the ETag it read (sc-3587). A Reply by, start or zone sent tells whatever closes by them (sc-3905). */
@@ -275,7 +290,10 @@ final readonly class EventsController
 
     private function tagged(Event $event): JsonResponse
     {
-        return new JsonResponse(['event' => $this->eventSerialiser->event($event, $this->grantsOn($event))], Response::HTTP_OK, ['ETag' => EntityTag::of($event->getVersion())]);
+        return new JsonResponse([
+            'event' => $this->eventSerialiser->event($event, $this->grantsOn($event)),
+            'fromEnquiry' => $this->enquiryOrigin->of($event, $this->user()),
+        ], Response::HTTP_OK, ['ETag' => EntityTag::of($event->getVersion())]);
     }
 
     private function grantsOn(Event $event): Grants

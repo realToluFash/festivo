@@ -116,6 +116,20 @@ export function arranged(
   };
 }
 
+export function floorItemName(t: TFunction, item: FloorItem): string {
+  return item.kind === 'row' ? t('seating.rowName', { label: item.one.label }) : item.one.name;
+}
+
+/** A step a colleague's change refused (412) names who moved what, as the demo's stepRefused does. */
+export function refusedStepWords(
+  t: TFunction,
+  changedBy: string | null | undefined,
+  item: FloorItem | null,
+): string {
+  if (changedBy == null || item == null) return t('seating.notSaved');
+  return t('seating.stepRefused', { name: changedBy, item: floorItemName(t, item) });
+}
+
 /** A change that saves takes an earlier refusal off the bar: that refusal changed nothing (ux, 10 Dec 2026). */
 export function barOnSave<Bar extends { tone: string }>(bar: Bar | null): Bar | null {
   return bar?.tone === 'amber' ? null : bar;

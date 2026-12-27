@@ -5,13 +5,16 @@ import {
   COMPARE_WORDS,
   ENTERPRISE_METER,
   FREE_METER,
+  MID_PERIOD,
   TALK_WINDOW_MS,
   answerTalk,
   buyerOf,
   catalogueOf,
   changesFor,
   limitCell,
+  moveDue,
   priceLines,
+  renewalAfter,
   seesPlans,
   stepOf,
   taxLine,
@@ -24,6 +27,26 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
     expect(stepOf(catalogueOf(true).enterprise, 'free')).toBe('upgrade');
     expect(stepOf(CATALOGUE.free, 'enterprise')).toBe('downgrade');
     expect(stepOf(CATALOGUE.free, 'free')).toBe('current');
+  });
+
+  it('moves up from Solo with a step, down from Agency through Downgrade, only in the interval billed (sc-181853)', () => {
+    expect(stepOf(CATALOGUE.agency, 'solo')).toBe('move_up');
+    expect(stepOf(CATALOGUE.solo, 'agency')).toBe('downgrade');
+    expect(stepOf(CATALOGUE.agency, 'solo', 'year', 'month')).toBe('other_interval');
+    expect(stepOf(CATALOGUE.solo, 'agency', 'year', 'year')).toBe('downgrade');
+    expect(stepOf(CATALOGUE.agency, 'solo', 'year', 'month', true, true)).toBe('renewing');
+    expect(stepOf(CATALOGUE.solo, 'agency', 'month', 'year', true, true)).toBe('renewing');
+    expect(stepOf(CATALOGUE.agency, 'solo', 'month', 'month', false)).toBe('elsewhere');
+    expect(stepOf(CATALOGUE.solo, 'agency', 'month', 'month', false)).toBe('elsewhere');
+    expect(stepOf(CATALOGUE.free, 'agency', 'month', 'month', false)).toBe('downgrade');
+    expect(moveDue(CATALOGUE.solo, CATALOGUE.agency, 'USD', 'month', MID_PERIOD)).toEqual({
+      due: 40,
+      days: 15,
+    });
+    expect(renewalAfter('2026-12-13', 'month')).toBe('2027-01-13');
+    expect(
+      moveDue(CATALOGUE.solo, CATALOGUE.agency, 'USD', 'month', '2027-01-13', MID_PERIOD),
+    ).toEqual({ due: 80, days: 31 });
   });
 
   it('reads Enterprise as sold by contract with or without its From line, in the account’s currency', () => {

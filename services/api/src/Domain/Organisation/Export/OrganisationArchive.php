@@ -9,6 +9,7 @@ use App\Entity\Organisation;
 use App\Enum\PlanFeature;
 use App\Enum\SeededRole;
 use App\Http\Access\Interfaces\PlanFeaturesInterface;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
@@ -73,7 +74,8 @@ final readonly class OrganisationArchive
             SQL,
         'events' => <<<'SQL'
             SELECT ev.id, ev.name, ev.type, ev.status, ev.starts_at_utc AS starts_at, ev.ends_at_utc AS ends_at,
-                   ev.time_zone, ev.currency, ev.venue_name, ev.venue_address, ev.reply_by, ev.created_at
+                   ev.time_zone, ev.currency, ev.venue_name, ev.venue_address, ev.reply_by, ev.created_at,
+                   ev.staffing_erased_at, ev.kept_worked_minutes
               FROM events ev
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
              ORDER BY ev.starts_at_utc, ev.id
@@ -116,11 +118,19 @@ final readonly class OrganisationArchive
              ORDER BY ev.starts_at_utc, gg.event_id, gg.name_key, gg.id
             SQL,
         'guest_messages' => <<<'SQL'
-            SELECT m.id, m.event_id, m.audience, m.subject, m.body, m.created_by_name, m.created_at
+            SELECT m.id, m.event_id, m.audience, m.subject, m.body, COALESCE(NULLIF(m.created_by_name, ''), 'Former member') AS created_by_name, m.created_at
               FROM guest_messages m
               JOIN events ev ON ev.id = m.event_id
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
              ORDER BY ev.starts_at_utc, m.event_id, m.created_at, m.id
+            SQL,
+        'inbound_messages' => <<<'SQL'
+            SELECT m.id, m.event_id, m.guest_id, m.channel, m.kind, m.sender, m.body,
+                   m.attachments_dropped, m.received_at
+              FROM inbound_messages m
+              JOIN events ev ON ev.id = m.event_id
+             WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
+             ORDER BY ev.starts_at_utc, m.event_id, m.received_at, m.id
             SQL,
         'saved_audiences' => <<<'SQL'
             SELECT a.id, a.event_id, a.name, a.conditions::text AS conditions, a.created_at
@@ -200,6 +210,13 @@ final readonly class OrganisationArchive
                AND g.removed_at IS NULL AND o.removed_at IS NULL
                AND g.full_name <> '' AND o.full_name <> ''
              ORDER BY ev.starts_at_utc, n.event_id, n.id
+            SQL,
+        'seating_layouts' => <<<'SQL'
+            SELECT l.id, l.name, l.room::text AS room, l.tables, l.seats, u.name AS saved_by, l.created_at
+              FROM seating_layouts l
+              LEFT JOIN users u ON u.id = l.saved_by_id
+             WHERE l.organisation_id = :organisation
+             ORDER BY l.name_key, l.id
             SQL,
         'menu_courses' => <<<'SQL'
             SELECT c.id, c.event_id, c.position, c.name, c.served_at AS served_time, c.guests_choose, c.skippable
@@ -287,7 +304,7 @@ final readonly class OrganisationArchive
              ORDER BY ev.starts_at_utc, f.event_id
             SQL,
         'kitchen_copies' => <<<'SQL'
-            SELECT k.id, k.event_id, k.recorded_at, k.recorded_by_name,
+            SELECT k.id, k.event_id, k.recorded_at, COALESCE(NULLIF(k.recorded_by_name, ''), 'Former member') AS recorded_by_name,
                    ((k.sheet - 'people') || jsonb_build_object('names', k.names)
                             || CASE WHEN k.names THEN '{}'::jsonb ELSE '{"allergic": null}'::jsonb END)::text AS sheet
               FROM kitchen_copies k
@@ -356,7 +373,7 @@ final readonly class OrganisationArchive
               FROM schedule_items s
               JOIN events ev ON ev.id = s.event_id
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
-             ORDER BY ev.starts_at_utc, s.event_id, s.starts_at, s.id
+             ORDER BY ev.starts_at_utc, s.event_id, s.starts_at, s.tie_order, s.id
             SQL,
         'staff' => <<<'SQL'
             SELECT s.id, s.event_id, s.full_name, s.mobile, s.email, m.id AS member_id, s.job_id, s.station_id, s.as_well_station_id, s.floor_lead
@@ -392,7 +409,8 @@ final readonly class OrganisationArchive
              ORDER BY ev.starts_at_utc, j.event_id, j.position, s.starts_at, s.id, p.staff_member_id
             SQL,
         'staff_attendance' => <<<'SQL'
-            SELECT a.shift_id, a.person_id AS staff_id, a.removed_name, a.clocked_in_at, a.clocked_out_at,
+            SELECT a.shift_id, a.person_id AS staff_id, a.removed_name, a.removed_pay, a.removed_amount_minor,
+                   CASE WHEN a.removed_amount_minor IS NOT NULL THEN ev.currency END AS removed_amount_currency, a.clocked_in_at, a.clocked_out_at,
                    a.corrected_in_at, a.in_corrected_by, a.corrected_out_at, a.out_corrected_by
               FROM shift_attendances a
               JOIN staff_shifts s ON s.id = a.shift_id
@@ -473,11 +491,12 @@ final readonly class OrganisationArchive
              ORDER BY ev.starts_at_utc, p.event_id, p.id
             SQL,
         'cost_payers' => <<<'SQL'
-            SELECT pp.id, b.event_id, pp.line_id, pp.payer_id, b.payer_split AS split, pp.value,
-                   CASE WHEN b.payer_split = 'fixed' THEN ev.currency END AS value_currency, b.rest_payer_id
+            SELECT pp.id, b.event_id, pp.line_id, pp.payer_id, CASE WHEN x.erased THEN NULL ELSE b.payer_split END AS split, CASE WHEN x.erased THEN NULL ELSE pp.value END AS value,
+                   CASE WHEN b.payer_split = 'fixed' AND NOT x.erased THEN ev.currency END AS value_currency, b.rest_payer_id
               FROM payer_parts pp
               JOIN budget_lines b ON b.id = pp.line_id
               JOIN events ev ON ev.id = b.event_id
+              CROSS JOIN LATERAL (SELECT ev.staffing_erased_at IS NOT NULL AND b.basis = 'per_staff_hour' AS erased) x
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL AND b.removed_at IS NULL
              ORDER BY ev.starts_at_utc, b.event_id, pp.line_id, pp.id
             SQL,
@@ -537,8 +556,12 @@ final readonly class OrganisationArchive
     ) {
     }
 
-    /** The .zip is written at $zipPath, every table read in pieces, so no table is ever held in memory whole; the pieces it is made from are gone once it returns. */
-    public function write(Organisation $organisation, string $zipPath): void
+    /**
+     * The .zip is written at $zipPath, every table read in pieces, so no table is ever held in memory whole; the pieces it is made from are gone once it returns.
+     *
+     * @param ?Closure(): void $working told after each batch of rows and as the .zip is packed, so a long archive is never taken for a stopped one
+     */
+    public function write(Organisation $organisation, string $zipPath, ?Closure $working = null): void
     {
         $made = [];
 
@@ -558,7 +581,7 @@ final readonly class OrganisationArchive
                 $csvPath = Filesystem\create_temporary_file(prefix: 'organisation-export-');
                 $made[] = $csvPath;
                 $csvPaths[$name] = $csvPath;
-                $this->table($organisation, $sql, $name, $json, $csvPath);
+                $this->table($organisation, $sql, $name, $json, $csvPath, $working);
             }
 
             \fwrite($json, "\n}");
@@ -573,6 +596,10 @@ final readonly class OrganisationArchive
 
             foreach ($csvPaths as $name => $csvPath) {
                 $zip->addFile($csvPath, $name . '.csv');
+            }
+
+            if (null !== $working) {
+                $zip->registerProgressCallback(0.01, static fn () => $working());
             }
 
             if (!$zip->close()) {
@@ -594,16 +621,17 @@ final readonly class OrganisationArchive
     /**
      * One table, a batch of rows at a time from a cursor: its .csv, and its list in archive.json, laid out as one pretty-printed document would be.
      *
-     * @param resource $json
+     * @param resource         $json
+     * @param ?Closure(): void $working
      */
-    private function table(Organisation $organisation, string $sql, string $name, $json, string $csvPath): void
+    private function table(Organisation $organisation, string $sql, string $name, $json, string $csvPath, ?Closure $working): void
     {
         $csv = self::open($csvPath, 'wb');
         CsvFile::start($csv);
         \fwrite($json, ",\n    " . Json\encode($name) . ': [');
         $rows = 0;
 
-        $this->connection->transactional(function () use ($organisation, $sql, $json, $csv, &$rows): void {
+        $this->connection->transactional(function () use ($organisation, $sql, $json, $csv, $working, &$rows): void {
             $this->connection->executeStatement('DECLARE organisation_archive NO SCROLL CURSOR FOR ' . $sql, ['organisation' => $organisation->getId()->toRfc4122()]);
 
             do {
@@ -621,6 +649,10 @@ final readonly class OrganisationArchive
                     $listed = isset($row['sheet']) ? [...$row, 'sheet' => Json\decode((string) $row['sheet'])] : $row;
                     \fwrite($json, (0 === $rows ? "\n        " : ",\n        ") . Str\replace(Json\encode($listed, pretty: true), "\n", "\n        "));
                     ++$rows;
+                }
+
+                if (null !== $working) {
+                    $working();
                 }
             } while (self::BATCH === Iter\count($batch));
 

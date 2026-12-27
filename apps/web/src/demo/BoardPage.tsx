@@ -71,16 +71,18 @@ export function BoardPage({
   );
 }
 
-/** Every signed-out page's footer: the copyright, Terms, Privacy and the language, in that order (sc-28982). */
+/** Every signed-out page's footer: the copyright, Terms, Privacy and the language, in that order (sc-28982); `refund` puts Refund policy after Privacy, on Pricing and the three policies, never on an account page (sc-201508). */
 export function PageFooter({
   language,
   onChoose,
   shown = 'en',
+  refund = false,
 }: {
   language: string;
   onChoose: (code: string) => void;
   /** The language the page's words are in, which the links keep. */
   shown?: LegalLang;
+  refund?: boolean;
 }) {
   const words = legalWords(shown);
 
@@ -94,6 +96,11 @@ export function PageFooter({
         <Link className="link-button demo-link" to={legalPath('privacy', shown)}>
           {words.privacy}
         </Link>
+        {refund && (
+          <Link className="link-button demo-link" to={legalPath('refund-policy', shown)}>
+            {words['refund-policy']}
+          </Link>
+        )}
         <LanguageMenu current={language} onChoose={onChoose} />
       </nav>
     </footer>
@@ -150,6 +157,7 @@ export function Providers({
   apple = 'white',
   className = 'demo-providers',
   buttonClassName = 'demo-wide',
+  label,
 }: {
   busy: boolean;
   onChoose: (name: string) => void;
@@ -157,6 +165,8 @@ export function Providers({
   apple?: 'white' | 'black';
   className?: string;
   buttonClassName?: string;
+  /** The button's words in another language than the demo's English. */
+  label?: (name: string) => string;
 }) {
   return (
     <div className={className}>
@@ -169,7 +179,7 @@ export function Providers({
           onClick={() => onChoose(providerNames(['google']))}
         >
           <GoogleMark />
-          <span>{continueWith('google')}</span>
+          <span>{label?.('Google') ?? continueWith('google')}</span>
         </button>
       )}
       {only.includes('apple') && (
@@ -181,7 +191,7 @@ export function Providers({
           onClick={() => onChoose(providerNames(['apple']))}
         >
           <AppleMark onLight={apple === 'white'} />
-          <span>{continueWith('apple')}</span>
+          <span>{label?.('Apple') ?? continueWith('apple')}</span>
         </button>
       )}
     </div>

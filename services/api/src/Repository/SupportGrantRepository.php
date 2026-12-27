@@ -29,4 +29,10 @@ final class SupportGrantRepository extends ServiceEntityRepository
     {
         return Vec\map($this->findBy(['user' => $user], ['permission' => 'ASC']), static fn (SupportGrant $grant): SupportPermission => $grant->getPermission());
     }
+
+    /** @return list<User> every account holding `$permission` */
+    public function holdersOf(SupportPermission $permission): array
+    {
+        return Vec\map($this->findBy(['permission' => $permission]), static fn (SupportGrant $grant): User => $grant->getUser());
+    }
 }

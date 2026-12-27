@@ -34,7 +34,8 @@ export interface GuestKitchen {
   people: readonly Person[];
   record: readonly Person[] | null;
   tried: boolean;
-  alert: 'refused' | 'ruled' | 'net' | null;
+  /** `changed`: a household's answer refused because the hosts changed the invitation (sc-5223). */
+  alert: 'refused' | 'ruled' | 'net' | 'changed' | null;
   meals: boolean;
   refuses: boolean;
   from: From;
@@ -74,6 +75,7 @@ export function partyPeople(
   people: readonly Person[],
   coming: readonly PartyPlace[],
   record: readonly Person[] | null = null,
+  me = true,
 ): Person[] {
   const kept = (key: string, name: string | null, place: number | null) => {
     const was = people.find((one) => one.key === key) ?? record?.find((one) => one.key === key);
@@ -81,7 +83,9 @@ export function partyPeople(
     return was == null ? person(key, name, { place }) : { ...was, name, place };
   };
 
-  return [kept('me', null, null), ...coming.map((one) => kept(one.key, one.name, one.place))];
+  const others = coming.map((one) => kept(one.key, one.name, one.place));
+
+  return me ? [kept('me', null, null), ...others] : others;
 }
 
 /** Skip with nothing recorded: everyone's notes cleared, each person still by name. */
@@ -477,7 +481,15 @@ function unnamedPlaces(people: readonly Person[]): Party {
     .filter((one) => one.key !== 'me')
     .map((one) => ({ key: one.key, name: null, by: null, coming: true }));
 
-  return { places: places.length, people: places, tried: false, renaming: null, draft: '' };
+  return {
+    places: places.length,
+    people: places,
+    tried: false,
+    renaming: null,
+    draft: '',
+    household: false,
+    own: true,
+  };
 }
 
 export function guestKitchenStarts(

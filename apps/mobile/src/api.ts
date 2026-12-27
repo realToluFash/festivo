@@ -17,10 +17,18 @@ import { getCalendars } from 'expo-localization';
 import { router } from 'expo-router';
 
 import { appAgent } from './appAgent.ts';
+import { holdDeletion } from './accountDeleted.ts';
 import { heardFrom, readsMe } from './colourScheme.ts';
 import { config } from './config.ts';
 import { dateLocale } from './i18n/index.ts';
+import { forgetEventsRead } from './eventsRead.ts';
 import { installId } from './installId.ts';
+import {
+  acceptsSession,
+  dropUncheckedScreen,
+  sessionAccepted,
+  sessionRefused,
+} from './heldScreen.ts';
 import { landingFor } from './landing.ts';
 import { leaveWithoutAsking } from './leaveHeld.ts';
 import { ruleRefusal, signInRoute } from './kit/signInRules.ts';
@@ -44,9 +52,18 @@ export const api = new ApiClient({
   tokens,
   // Stated rather than defaulted: the web client states the opposite deliberately.
   refreshTokenIn: 'body',
-  onSignedOut: (why) => hold.onSignedOut(why),
+  onSignedOut: (why) => {
+    forgetEventsRead();
+    sessionRefused();
+    hold.onSignedOut(why);
+  },
   // Held for getting back to a code with no session (sc-512); a session on this device means they went another way.
-  onSignedIn: dropRegistration,
+  onSignedIn: () => {
+    forgetEventsRead();
+    hold.onSignedIn();
+    dropUncheckedScreen();
+    return dropRegistration();
+  },
   // A refusal names the gate but not whether the email or a phone is unproved, so ask the account.
   // A door code's account is refused everything but its events and itself (sc-72), and stays where it is.
   onGate: () => {
@@ -57,10 +74,20 @@ export const api = new ApiClient({
       })
       .catch(() => router.replace('/'));
   },
+  onBeingDeleted: (goneBy) => {
+    holdDeletion({ goneBy });
+    router.replace('/account-deleted');
+  },
   // Every request tells the offline band whether Soirely answered (sc-22586).
   fetch: (input, init) => {
     const answer = fetch(input, init);
     connection.observe(answer, init);
+    // A link opened on a stored session is held only while the API has not yet accepted it (sc-150336).
+    void answer
+      .then((response) => {
+        if (acceptsSession(input, init, response.status)) sessionAccepted();
+      })
+      .catch(() => {});
 
     return readsMe(input, init) ? answer.then(heardFrom) : answer;
   },
@@ -89,6 +116,16 @@ void getNetworkStateAsync()
     if (!heardChange) reported(state);
   })
   .catch(() => {});
+
+/** The root navigator has mounted, so a redirect from here on lands (sc-151702). */
+export function navigatorReady(): void {
+  hold.ready();
+}
+
+/** Asks the API whether this device's session still stands, so a link held until it answers is settled now (sc-150336). */
+export function checkSession(): void {
+  void api.me().catch(() => {});
+}
 
 /** Launch's own `me()`: an ended session is reported back rather than redirected (sc-927). */
 export async function meAtLaunch(): Promise<

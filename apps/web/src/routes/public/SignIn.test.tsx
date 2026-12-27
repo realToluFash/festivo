@@ -261,17 +261,17 @@ describe('signing in, for real', () => {
     expect(sent.map((request) => request.path)).toContain('/api/auth/login');
   });
 
-  it('comes back to the link in a browser with no session, after the API refuses it (sc-612)', async () => {
+  it.each([
+    { browser: 'with no session', code: 'unauthenticated', notice: false },
+    { browser: 'whose session was ended', code: 'invalid_refresh_token', notice: true },
+  ])('comes back to a link opened in a browser $browser (sc-612, sc-213237)', async (opened) => {
     sessionStorage.clear();
     __setSessionState({ status: 'unknown' });
-    const refused = {
-      type: 'https://soirely.com/errors/unauthenticated',
-      title: 'No.',
-      status: 401,
-    };
+    const refused = (code: string) =>
+      json({ type: `https://soirely.com/errors/${code}`, title: 'No.', status: 401 }, 401);
     answering({
-      'GET /api/auth/me': () => json(refused, 401),
-      'POST /api/auth/refresh': () => json(refused, 401),
+      'GET /api/auth/me': () => refused('unauthenticated'),
+      'POST /api/auth/refresh': () => refused(opened.code),
       'POST /api/auth/login': () => json({ ...ISSUED, account: ACCOUNT }),
       'GET /api/orgs': () => json({ organisations: [ORGANISATION] }),
       'GET /api/invitations': () => json({ invitations: [] }),
@@ -279,12 +279,15 @@ describe('signing in, for real', () => {
     const router = createMemoryRouter(routes, {
       initialEntries: ['/app/settings/data-and-control/export?download=ex_1'],
     });
+    const visited: string[] = [];
+    router.subscribe(({ location }) => visited.push(`${location.pathname}${location.search}`));
     render(<RouterProvider router={router} />);
 
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 1, name: 'Sign in' })).toBeDefined(),
     );
-    expect(screen.getByText(/You were signed out/)).toBeDefined();
+    expect(screen.queryByText(/You were signed out/) != null).toBe(opened.notice);
+    expect(visited).toEqual([opened.notice ? '/sign-in?signed-out' : '/sign-in']);
     fillIn();
 
     await waitFor(() =>

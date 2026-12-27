@@ -7,7 +7,7 @@ import {
 } from './MessagesSample.ts';
 import type { ChannelKey } from './MessagesWords.ts';
 import { QUIET_UNTIL } from './NoticeStates.ts';
-import { FAILED_REASON, type Quiet, SMSW, saySms } from './SmsWords.ts';
+import { FAILED_REASON, NO_COUNTRY_PRICE, type Quiet, SMSW, saySms } from './SmsWords.ts';
 
 export const SMS_STATES = [
   'smsLine',
@@ -57,6 +57,7 @@ export function smsHead(count: SmsCount): string {
 
 export function failedReason(code: string | null): string {
   if (code == null) return SMSW.noReason;
+  if (code === NO_COUNTRY_PRICE) return SMSW.noCountryPrice;
   const reason = FAILED_REASON[code];
 
   return reason == null ? saySms.noReason(code) : reason(code);
@@ -112,7 +113,14 @@ export function quietWaitOf(
   ).length;
   if (count === 0) return null;
 
-  return { by: channels.sms && channels.wa ? 'both' : channels.sms ? 'sms' : 'wa', count };
+  return { by: quietBy(channels.sms, channels.wa), count };
+}
+
+/** The wait line names exactly the paid channels that go: texts, WhatsApp messages, or both. */
+export function quietBy(sms: boolean, wa: boolean): Quiet {
+  if (sms && wa) return 'both';
+
+  return sms ? 'sms' : 'wa';
 }
 
 export function quietLineOf(

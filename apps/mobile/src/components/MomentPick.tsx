@@ -86,14 +86,19 @@ export function PickerLayer({
   );
 
   return (
-    <View style={[StyleSheet.absoluteFill, styles.scrim]}>
+    <View
+      style={[StyleSheet.absoluteFill, styles.scrim]}
+      accessibilityViewIsModal
+      onAccessibilityEscape={done}
+    >
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={done}
+        onAccessibilityTap={done}
         accessibilityRole="button"
         accessibilityLabel={t('eventForm.pickerDone')}
       />
-      <View style={styles.card} accessibilityViewIsModal onAccessibilityEscape={done}>
+      <View style={styles.card}>
         <Text size={18} weight="bold" accessibilityRole="header">
           {picking.title}
         </Text>

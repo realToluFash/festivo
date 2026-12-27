@@ -150,6 +150,14 @@ describe('Waiting for credits (sc-3932)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('past the hourly limit says when it can be sent again (sc-171229)', SLOW, async () => {
+    await messages('heldAskLimited');
+
+    expect(screen.getByRole('alert').textContent).toMatch(/^Not sent\. Try again at \d\d:\d\d\.$/u);
+    fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('names one owner without a count', SLOW, async () => {
     await messages('heldAskSentOne');
 

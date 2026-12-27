@@ -42,6 +42,13 @@ enum AccountMail: string
     case ContractRenewal = 'contract_renewal';
     case BillingAccount = 'billing_account';
     case RetentionNotice = 'retention_notice';
+    case MessagesStopped = 'messages_stopped';
+    case MessagesResumed = 'messages_resumed';
+    case TrialStarted = 'trial_started';
+    case TrialEnding = 'trial_ending';
+    case CreditApproval = 'credit_approval';
+    case RefundApproval = 'refund_approval';
+    case ContractCard = 'contract_card';
 
     public function typeName(): string
     {
@@ -55,6 +62,12 @@ enum AccountMail: string
             self::VerificationCode, self::SignUpCode, self::PasswordCode, self::RecoveryLink, self::TwoFactorRecoveryCode => true,
             default => false,
         };
+    }
+
+    /** Written to someone who is not yet a member, so a stop of the organisation's messages holds it back (sc-156159). */
+    public function speaksForOrganisation(): bool
+    {
+        return self::Invitation === $this;
     }
 
     /** Gives way to a newer one for the same address: a code, and the sign-up's answer to a taken address, which writes what a code does (sc-4332). */

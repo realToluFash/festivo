@@ -1,0 +1,41 @@
+# sc-157591: on its side, open the first Go to table's panel, Close, turn upright and back: no card, nothing docked; then reopen ${T}'s panel from its tile. Vars: METRO_URL, EV, T.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'room.view.plan' }, timeout: 30000 }
+- tapOn: { id: 'room.view.plan' }
+- scrollUntilVisible: { element: { id: 'room\.go\..*' }, direction: DOWN, centerElement: true }
+- tapOn: { id: 'room\.go\..*' }
+- extendedWaitUntil: { visible: { id: 'room.docked' }, timeout: 10000 }
+- takeScreenshot: side-docked
+- tapOn: { id: 'room.close' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'room.docked' }
+- takeScreenshot: side-closed
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertNotVisible: { id: 'room.sheet' }
+- takeScreenshot: up-after-turn
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'room.alerts' }, timeout: 10000 }
+- assertNotVisible: { id: 'room.docked' }
+- takeScreenshot: side-after-turn-back
+- scrollUntilVisible: { element: { id: 'room.tile.${T}' }, direction: DOWN, centerElement: true }
+- tapOn: { id: 'room.tile.${T}' }
+- extendedWaitUntil: { visible: { id: 'room.docked' }, timeout: 10000 }
+- takeScreenshot: side-reopened
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- takeScreenshot: up-card-carried
+- tapOn: { id: 'room.close' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: 'room.tile.${T}' }, direction: DOWN, centerElement: true }
+- tapOn: { id: 'room.tile.${T}' }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- takeScreenshot: up-reopened
+- tapOn: { id: 'room.close' }

@@ -1,6 +1,7 @@
 import type { Guest, OrganisationEvent } from '@soirely/api-client';
 import {
   type Counts,
+  type EventPhase,
   REPLY_KEY,
   type ReplyByAsk,
   type ReplyDated,
@@ -11,11 +12,16 @@ import {
   haventLine,
   repliesClosed,
   replyDate,
+  repliedKey,
   wallDay,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export const CLOSES_AT = '23:59';
+
+export function recordOffered(phase: EventPhase | null, manages: boolean): boolean {
+  return manages && phase !== 'paused';
+}
 
 export function todayIn(now: Date, timeZone: string): string {
   return wallDay(now, timeZone);
@@ -169,13 +175,14 @@ export function guestReplyBy(
   reply: ReplyWord,
   replies: GuestReplies,
   manages: boolean,
+  offered: boolean,
   timeZone: string,
   locale: string,
   t: TFunction,
 ): {
   card: string | null;
   reopens: boolean;
-  /** Record a reply is offered: to those who manage guests, while replies are open or reopened (sc-3787). */
+  /** Record a reply is offered: where the event offers it (`recordOffered`), while replies are open or reopened (sc-3787). */
   records: boolean;
   reply: string | null;
   asked: string | null;
@@ -194,7 +201,7 @@ export function guestReplyBy(
           });
   const closed = replies.closedOn != null && reply !== 'notYetInvited';
   const reopened = guest.repliesReopened ?? null;
-  const records = manages && reply !== 'notYetInvited' && (!closed || reopened != null);
+  const records = offered && reply !== 'notYetInvited' && (!closed || reopened != null);
 
   if (!closed) return { card: null, reopens: false, records, reply: replyLine, asked };
   if (reopened != null)
@@ -212,7 +219,7 @@ export function guestReplyBy(
   const day = formatWallDay(replies.closedOn ?? '', locale, true);
 
   return {
-    card: manages
+    card: offered
       ? t('guestList.repliesClosedManage', { date: day })
       : t('guestList.repliesClosedOn', { date: day }),
     reopens: manages,
@@ -224,7 +231,7 @@ export function guestReplyBy(
 
 /** The cover card's line once a guest has replied: a recorded reply names who recorded it, ahead of the Reply by it was asked by (sc-3787); null before any reply. */
 export function guestRepliedLine(
-  guest: Pick<Guest, 'repliedAt' | 'replyRecorded' | 'fromEmailLink'>,
+  guest: Pick<Guest, 'repliedAt' | 'replyRecorded' | 'fromEmailLink' | 'whatsAppReplySource'>,
   word: string,
   asked: string | null,
   timeZone: string,
@@ -242,8 +249,8 @@ export function guestRepliedLine(
       date,
     });
   return (
-    asked ??
-    t(guest.fromEmailLink === true ? 'guestList.repliedFromEmailLink' : 'guestList.replied', {
+    (guest.whatsAppReplySource == null ? asked : null) ??
+    t(repliedKey(guest), {
       reply: word,
       date,
     })

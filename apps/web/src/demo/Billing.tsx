@@ -27,13 +27,20 @@ import {
   waitLook,
 } from './billing.ts';
 import { type Hosted, HostedStandIn, WaitInset } from './BillingStandIns.tsx';
-import { buyerOf } from './comparePlans.ts';
+import { windowOf } from './cancelNow.ts';
+import { buyerOf, moveClockOf } from './comparePlans.ts';
+import { rowOf } from './countryRows.ts';
+import { legalLang } from './legal.ts';
+import { buyerIn, providerRate } from './pricing.ts';
+import { countryOfCurrency } from './priceTier.ts';
 import { CardLedger, LedgerBones } from './Credits.tsx';
 import {
   CREDITS_WORDS,
   FEW_ENTRIES,
   type Lang,
   type LedgerEntry,
+  RESTORED_ENTRIES,
+  REVERSED_ENTRIES,
   SAMPLE_BALANCE,
   SAMPLE_ENTRIES,
   balanceOf,
@@ -44,9 +51,16 @@ import {
   ledgerLines,
 } from './credits.ts';
 import { DemoBell } from './DemoBell.tsx';
+import { MessageRates } from './MessageRates.tsx';
+import { ORG_COUNTRY, RATES_WORDS, TODAY } from './messageRates.ts';
 import { OfflineBox } from './DemoOffline.tsx';
 import { aStateOf } from './planBillingA.ts';
-import { planChangeOf, startsOnEnterprise } from './planChange.ts';
+import {
+  type PlanChangeStart,
+  type PlanChangeState,
+  planChangeOf,
+  startsOnEnterprise,
+} from './planChange.ts';
 import { Settings } from './Settings.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { SIDEBAR_EVENTS, viewerOf } from './settings.ts';
@@ -74,6 +88,7 @@ interface Start {
   method: Method;
   refused: boolean;
   offline: boolean;
+  rates: boolean;
 }
 
 const FIRST: Pack = PACKS[0] as Pack;
@@ -111,11 +126,14 @@ function startOf(state: BillingState, now: number): Start {
     method: methodFor(state),
     refused: false,
     offline: false,
+    rates: false,
   };
 
   switch (state) {
     case 'packs':
       return { ...base, packsOpen: true };
+    case 'packs_rates':
+      return { ...base, packsOpen: true, rates: true };
     case 'checkout_open':
       return { ...base, packsOpen: true, hosted: { kind: 'pack', pack: FIRST } };
     case 'buying':
@@ -144,6 +162,10 @@ function startOf(state: BillingState, now: number): Start {
       return { ...base, waits: [waiting(20_000)], offline: true };
     case 'few':
       return { ...base, entries: FEW_ENTRIES, balance: balanceOf(FEW_ENTRIES) };
+    case 'reversed':
+      return { ...base, entries: REVERSED_ENTRIES, balance: balanceOf(REVERSED_ENTRIES) };
+    case 'restored':
+      return { ...base, entries: RESTORED_ENTRIES, balance: balanceOf(RESTORED_ENTRIES) };
     case 'empty':
       return { ...base, entries: [], balance: 0 };
     case 'loading':
@@ -155,6 +177,48 @@ function startOf(state: BillingState, now: number): Start {
     default:
       return base;
   }
+}
+
+const COUNTRY = /^[A-Z]{2}$/;
+
+/** A plan change for the billing account's country (`?country=`, sc-181855), whose row sets the currency and the tax; with none, the country the sample currency stands for. */
+function changeStart(
+  state: PlanChangeState,
+  params: URLSearchParams,
+  currency: Currency,
+  taxId: boolean,
+): PlanChangeStart {
+  const given = params.get('country');
+  const shownRaw = params.get('shown');
+  const shown = shownRaw != null && COUNTRY.test(shownRaw) ? shownRaw : null;
+  const clock = moveClockOf(params.get('zone'), params.get('renewal'));
+  const window = windowOf(params.get('window'));
+  const copy = legalLang(params.get('lang') ?? '');
+  if (given == null || !COUNTRY.test(given)) {
+    return {
+      state,
+      currency,
+      buyer: buyerOf(currency, taxId),
+      country: countryOfCurrency(currency),
+      shown,
+      clock,
+      window,
+      copy,
+    };
+  }
+  const row = rowOf(given);
+  const buyer = buyerIn(row, providerRate(given));
+
+  return {
+    state,
+    currency: row.currency,
+    buyer: taxId ? { ...buyer, withTax: false } : buyer,
+    country: given,
+    shown,
+    clock,
+    window,
+    copy,
+  };
 }
 
 /** Settings › Plan and billing (Billing.dc.html, page 37), Tweak checkout (sc-3933), on sample data. */
@@ -178,7 +242,7 @@ export function Billing() {
         billing={{
           state: startsOnEnterprise(change) ? 'a' : 'a-free',
           lang,
-          change: { state: change, currency, buyer: buyerOf(currency, taxId) },
+          change: changeStart(change, params, currency, taxId),
         }}
       />
     );
@@ -238,6 +302,13 @@ function BillingPage({
   const [said, setSaid] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [dropped, setDropped] = useState<string | null>(null);
+  const [rates, setRates] = useState(start.rates);
+  const ratesButton = useRef<HTMLButtonElement | null>(null);
+  const packsRates = useRef<HTMLButtonElement>(null);
+  const openRates = (event: { currentTarget: HTMLButtonElement }) => {
+    ratesButton.current = event.currentTarget;
+    setRates(true);
+  };
   const nextId = useRef(3);
   const live = useRef({ waits, balance });
   const addCredits = useRef<HTMLButtonElement>(null);
@@ -431,6 +502,11 @@ function BillingPage({
                     {creditsIn(balance, lang, locale)}
                   </p>
                   <p className="desk-line">{cw.included50}</p>
+                  <div className="mr-on-card">
+                    <button type="button" className="desk-text" onClick={openRates}>
+                      {RATES_WORDS[lang].open}
+                    </button>
+                  </div>
                   {refused && (
                     <div className="bl-inset is-refused" role="alert">
                       <Glyph name="alert" size={18} weight={2.2} />
@@ -495,11 +571,29 @@ function BillingPage({
                             </li>
                           ))}
                         </ul>
-                        <p className="bl-note">{W.packsNote}</p>
+                        <div className="mr-on-card">
+                          <p className="bl-note mr-note">
+                            {W.packsNote} {RATES_WORDS.en.packsCountry}
+                          </p>
+                          <button
+                            ref={packsRates}
+                            type="button"
+                            className="desk-text"
+                            onClick={openRates}
+                          >
+                            {RATES_WORDS.en.open}
+                          </button>
+                        </div>
                       </div>
                     </>
                   )}
-                  <CardLedger lines={lines} lang={lang} locale={locale} dropped={dropped} />
+                  <CardLedger
+                    lines={lines}
+                    lang={lang}
+                    locale={locale}
+                    dropped={dropped}
+                    state={state}
+                  />
                 </>
               )}
             </section>
@@ -533,6 +627,24 @@ function BillingPage({
           </div>
         )}
       </div>
+
+      {rates && (
+        <MessageRates
+          start={{
+            world: TODAY,
+            country: ORG_COUNTRY,
+            load: 'loaded',
+            typed: null,
+            focus: 'picker',
+          }}
+          lang={lang}
+          locale={locale}
+          onClose={() => {
+            setRates(false);
+            focusLater(() => ratesButton.current ?? packsRates.current);
+          }}
+        />
+      )}
 
       {hosted != null && (
         <Dialog

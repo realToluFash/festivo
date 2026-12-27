@@ -1,7 +1,7 @@
 import type { LeftOverReason, SeatProposal, SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import { formatWallClock, listFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type WaitingParty, peopleIn, waitingParties } from './seatingGuests.ts';
+import { type WaitingParty, peopleIn, seatingName, waitingParties } from './seatingGuests.ts';
 
 /** The tray's own line when nobody is left to seat, which describes the disabled Auto-seat button. */
 export const TRAY_SAID = 'st-tray-said';
@@ -16,6 +16,15 @@ export function proposedAt(plan: SeatingPlan, tableId: string, seat: number): Se
     ?.seats.find((one) => one.seat === seat);
 
   return at == null ? null : (plan.guests.find((guest) => guest.id === at.guestId) ?? null);
+}
+
+/** A companion with no name of their own reads as their seated chair does, "Held for a companion", with the Proposed prefix. */
+export function proposedChairWord(t: TFunction, proposed: SeatingGuest): string {
+  const name = proposed.fullName?.trim() ?? '';
+
+  return name === ''
+    ? t('autoSeat.chairProposedHeld')
+    : t('autoSeat.chairProposed', { name: proposed.fullName });
 }
 
 /** A table keeps its dashed amber edge while it still has someone proposed: accepting, discarding or seating them by hand takes it away. */
@@ -85,7 +94,7 @@ export function replacesLine(t: TFunction, proposal: SeatProposal, locale: strin
 
 export function reasonWords(t: TFunction, reason: LeftOverReason, party: WaitingParty): string {
   if (reason === 'together')
-    return t('autoSeat.together', { count: peopleIn(party), name: party.lead.fullName ?? '' });
+    return t('autoSeat.together', { count: peopleIn(party), name: seatingName(t, party.lead) });
   return t(`autoSeat.${reason}`);
 }
 

@@ -69,14 +69,14 @@ you cite it: commencement dates move, and several of these were amended in 2025 
 
 | Area                         | UK                                                                                                    | Nigeria                                                | EU, where its residents are reached                |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------- |
-| Personal data                | UK GDPR, Data Protection Act 2018, Data (Use and Access) Act 2025; ICO guidance                       | Nigeria Data Protection Act 2023; NDPC's GAID          | GDPR, incl. Art. 3(2) and Art. 27; EDPB guidelines |
+| Personal data                | UK GDPR, Data Protection Act 2018, Data (Use and Access) Act 2025; Information Commission guidance    | Nigeria Data Protection Act 2023; NDPC's GAID          | GDPR, incl. Art. 3(2) and Art. 27; EDPB guidelines |
 | Messages and cookies         | PECR 2003 (reg. 6 cookies, regs. 22–23 electronic mail)                                               | NDPA 2023; NCC rules on unsolicited messages           | ePrivacy Directive as each member state enacted it |
 | Selling to consumers         | Consumer Rights Act 2015; Consumer Contracts Regulations 2013; DMCC Act 2024 (subscriptions, reviews) | FCCPA 2018                                             | Consumer Rights Directive                          |
 | Selling to businesses        | Unfair Contract Terms Act 1977; Electronic Commerce Regulations 2002                                  | contract law; CAMA 2020 for doing business in Nigeria  |                                                    |
 | The company itself           | Companies Act 2006; ECCTA 2023 (identity checks); HMRC registration, VAT                              | whether a foreign company "carries on business" (CAMA) |                                                    |
 | Advertising                  | CAP Code (ASA); CMA guidance on reviews and endorsements                                              | ARCON's code and vetting                               | Unfair Commercial Practices Directive              |
 | Accessibility                | Equality Act 2010                                                                                     |                                                        | European Accessibility Act, for consumer services  |
-| The assistant                | UK GDPR Art. 22 and the DUAA's replacement of it; ICO's AI guidance                                   | NDPA s. 37                                             | AI Act transparency duties                         |
+| The assistant                | UK GDPR Art. 22 and the DUAA's replacement of it; Information Commission's AI guidance                | NDPA s. 37                                             | AI Act transparency duties                         |
 | Names, marks and other works | Trade Marks Act 1994; Copyright, Designs and Patents Act 1988                                         | Trade Marks Act; Copyright Act 2022                    | EUTM                                               |
 
 Also binding, as contracts: Apple's and Google's developer agreements and review guidelines,
@@ -100,7 +100,7 @@ A draft for review always carries, at its top: what it is, the facts it assumes,
 points a reviewer should look at hardest, and what was left out and why.
 
 Regulated work is never a working answer, whatever it looks like: tax and VAT treatment,
-anything filed with Companies House, HMRC, the ICO, the NDPC or the CAC, a reply to a
+anything filed with Companies House, HMRC, the Information Commission, the NDPC or the CAC, a reply to a
 regulator, a dispute or a threatened claim, employment and immigration status.
 
 ## 3. Pick the work
@@ -198,7 +198,7 @@ Then:
    never published by you.
 
 **Reading the law.** Look things up with web search, extended for anything recent.
-legislation.gov.uk, the ICO, the NDPC, the EDPB and the regulator's own page beat any
+legislation.gov.uk, the Information Commission, the NDPC, the EDPB and the regulator's own page beat any
 summary. Check an instrument's "changes over time" and commencement before you cite a
 section. Where two readings are open, give both and say which you would act on.
 
@@ -210,7 +210,7 @@ it and not from memory:
 - **Processing and sub-processors**: what personal data Soirely holds, why, on what lawful
   basis, for how long, and each provider it passes through, with that provider's DPA and
   transfer mechanism (on sc-5344 until the privacy story takes it over).
-- **What each market requires before launch**: GB and NG first: registration with the ICO
+- **What each market requires before launch**: GB and NG first: registration with the Information Commission
   and its fee, the NDPC's rules for a foreign controller, SMS sender registration, an EU
   representative if EU residents are targeted (on sc-127742).
 - **Contracts Soirely has accepted**: provider, the entity that accepted, the date, the

@@ -31,7 +31,7 @@ repository because it describes the machine, not the project. The repository shi
     "ux": { "checkout": "~/design/soirely-ux" }
   },
   "defaults": {
-    "model": "claude-opus-5-5",
+    "model": "claude-opus-5-6",
     "effort": "medium",
     "memoryMax": "3G",
     "maxRuntime": "90m",
@@ -63,7 +63,7 @@ repository because it describes the machine, not the project. The repository shi
 | `sliceMemoryMax`                          | what every worker on the machine may use between them, the cap on systemd's `soirely.slice`; `16G` by default. Raise it before adding roles, since each worker's own `memoryMax` counts against it                                                                                                                                                                                                                                                                                                                   |
 | `emulatorHost`                            | per tester role: the computer its Android emulator runs on, `"me@laptop"` or `{"ssh": "me@192.168.1.9", "name": "my-laptop", "gpu": "host", "sdk": "%LOCALAPPDATA%\\Android\\Sdk"}`. Unset, the emulator starts on this machine as always. A malformed value refuses only that role. See [An emulator on another computer](#an-emulator-on-another-computer)                                                                                                                                                         |
 | `chromeProfiles`                          | the Chrome profile folder of an account whose Chrome profile is not signed in to Google with that address, for a login from `sq web`: `{"qa@example.com": "Profile 3"}`. See [Claude accounts](#claude-accounts)                                                                                                                                                                                                                                                                                                     |
-| `manualTesters`                           | people who test, by Shortcut mention name: `{"@name": {"machine": "<the machine their stack runs on>", "member": "<Shortcut member id>"}}`. Kept out of the repository, which is public. A malformed entry is a warning in `sq status`, and stops no role                                                                                                                                                                                                                                                            |
+| `manualTesters`                           | people who test, by Shortcut mention name: `{"@name": {"machine": "<the machine their stack runs on>", "member": "<Shortcut member id>"}}`. Kept out of the repository, which is public. A malformed entry is a warning in `sq status`, and stops no role. Lists no one while manual testing is off (sc-146500): emptying it is the owner's step on each machine                                                                                                                                                     |
 
 - **Changes take effect within a minute.** `sq run` reads the file every minute. A removed
   role's running worker finishes its item and takes no more.
@@ -78,9 +78,9 @@ repository because it describes the machine, not the project. The repository shi
 
 ### Models and effort
 
-**The default is Claude Opus 5.5 at medium effort, and it is read from the file**:
+**The default is Claude Opus 5.6 at medium effort, and it is read from the file**:
 `defaults.model` and `defaults.effort`. `sq` has no default of its own; the shipped
-`agents.example.json` carries `claude-opus-5-5` and `medium`. A role sets `model` or
+`agents.example.json` carries `claude-opus-5-6` and `medium`. A role sets `model` or
 `effort` to differ from the default, and only that role changes.
 
 **Comment runs can take an effort of their own, `inboxEffort`.** A run on a role's inbox
@@ -111,7 +111,7 @@ own and none another machine holds. The run pays its start once, under the role'
 each is checked against a list in the repository, `tools/queue/models.json`: every model id
 `sq` accepts, with the effort levels that model takes.
 
-- **Exact ids only.** `claude-opus-5-5`, never `opus` or a date-suffixed id. An alias can
+- **Exact ids only.** `claude-opus-5-6`, never `opus` or a date-suffixed id. An alias can
   start pointing at another model with no commit, which is a change nobody reviewed.
 - **The effort must be one that model takes.** For the current Opus, Sonnet, Haiku and Fable
   models that is `low`, `medium`, `high`, `xhigh` or `max`.
@@ -121,7 +121,7 @@ each is checked against a list in the repository, `tools/queue/models.json`: eve
   relies on it, since running them on anything else would be a guess.
 - **A missing default stops every role.** The timer's `sq run` logs `error:` and starts
   nothing, and `sq status` says the same. The fix is to put `model` and `effort` back in
-  `defaults`; `agents.example.json` has Opus 5.5 at medium. _(Later: a command that offers
+  `defaults`; `agents.example.json` has Opus 5.6 at medium. _(Later: a command that offers
   to write them.)_
 - **A model above the default's price is pointed out.** `sq start` and `sq status` say so,
   for example `lead runs claude-fable-5-1, 2.5× the default per token`, so a costly choice
@@ -268,6 +268,23 @@ A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
   `rules/soirely.rules` in the Codex home, which forbids the owner's commands (`sq start`,
   `sq stop`, `just agents`, `systemctl --user` and the like). `permissions.json` grants are
   Claude's and are not passed on: what Codex's sandbox holds back, its own reviewer decides.
+  The exception is a grant marked `"codex": true`, for a command the sandbox itself refuses
+  (on macOS, `xcrun simctl install`, which needs the simulator's service): once applied, sq
+  writes it into `soirely.rules` as an allow rule, and Codex runs that command **outside its
+  sandbox** with no review. The file is one per Codex home, so a marked grant reaches every
+  Codex role on that home, whatever roles it names. Mark only a command's first words
+  (`Bash(xcrun simctl install:*)`), and only what is safe unsandboxed.
+- The sandbox also refuses Chrome on macOS, so the studio starts it with `studio-chrome start`
+  (`status`, `stop`; `--port`, 18790 by default) and drives it over the DevTools protocol at
+  `http://127.0.0.1:<port>`. The command is a marked grant and runs outside the sandbox, so
+  it is installed where no worker writes, and once per Mac, after the grant is applied:
+  `install -m 755 tools/queue/studio-chrome ~/.local/bin/`. It runs only Google Chrome from
+  `/Applications`, its signature checked at each start, never a browser from a folder a worker
+  writes such as Playwright's cache. It takes no Chrome flag, and runs Chrome in a sandbox of its
+  own that lets it write only its profile, under `~/Library/Caches/soirely-studio-chrome/`, and
+  the user's temporary folder, run no program outside Chrome's bundle, and send no Apple Event. A marked grant
+  matches only a line that runs the command as it stands: one that also sets `PATH`, inline,
+  with `export` or through `env`, runs in the sandbox (shown on Codex 0.173.0, #7904).
 - On `sq web`, a role's Settings has **Runs on** and **Codex home** beside its model, and a
   Save that would leave the role refused writes nothing. Logins lists each Codex home with
   its roles, its plan and the limits its last session heard; **Log in** on a home's row
@@ -336,6 +353,12 @@ Every minute `sq run` reads them all in one call, writes its heartbeat, and sett
 - **A lease lapses with its machine.** A machine whose heartbeat is 5 minutes old has gone
   quiet, and any machine started with its roles takes them over. A worker it left running
   keeps its claim, below, so the new holder takes other work, never that one.
+- **A role taken over starts from the last hour's comments.** Which comments a role has
+  dealt with is kept in each machine's own queue, so a machine that takes a role from
+  another counts the role's comments older than an hour as read by the old holder. Only the
+  last hour's wake the role, rather than every thank-you it was tagged in since it last held
+  the role. Its journal says how many: `lead: taken over here; 3 comments older than an
+hour count as read by the machine that held it`.
 - **`standby` hands a role back.** A standby machine takes a role only while no live machine
   has started it as a first choice, and gives it back once its own worker is done, never in
   the middle of one.
@@ -415,6 +438,17 @@ ops work of its own kind, `machine`, in the queue `ops@<machine>`:
   each sweep freed and where. An entry whose stories have all passed QA or are Done goes
   at the next sweep, whatever its age; so does a merged story's clean, pushed worktree
   (`README.md`, Guards and alerts).
+- **On a Mac the same sweep empties the iOS simulators' own system logs.** A simulator's
+  `data/var/db/diagnostics` over 500 MB is emptied when `simctl` says, just before, that the
+  simulator is `Shutdown`; one that is booted, or whose state cannot be read, waits for the
+  next day's sweep. Its apps, their data and its settings stay, and the next boot starts a new
+  log. The journal names each simulator, what was freed, and any that failed (sc-200597).
+- **On a Mac the same sweep also clears Maestro's simulator logs from the temp folder.** A
+  `device-simulator<number>.log` file at the top of the user's temporary folder, over a day old
+  and shown closed by `lsof`, is deleted; one that is open, or whose status `lsof` cannot tell
+  (the journal then carries a `warning: kept` line naming it), waits. Anything else there stays,
+  including `maestro_xctestrunner_xcodebuild_output*`, links, folders and anything below the top
+  level. The journal names each log swept and the total freed (sc-201722).
 - **Docker Desktop's socket answers** only when `GET /_ping` over it returns 200 within 5
   seconds. When it does not, the tick starts it, at most every 5 minutes, with
   `open -a Docker` on a Mac and `systemctl --user start docker-desktop` on Linux. While it
@@ -437,6 +471,15 @@ ops work of its own kind, `machine`, in the queue `ops@<machine>`:
   minutes after a restart gets that once more, with one more restart, before the item is
   filed. Only the build cache is lost; the folders set aside are small and stay until ops
   removes them.
+- **A Linux Desktop running with no VM** (unit active, socket silent, no `qemu-system-*`
+  process for the user) is restarted, not started: a start does nothing to an active unit. The
+  tick does this even while the item is open, at most 3 times per item and 15 minutes apart, and
+  the journal says `1 of 3`; after the third it says so once and restarts nothing until ops closes
+  the item (sc-139150). A Linux host whose cpu or io `some avg60` in `/proc/pressure` is 25.00 or
+  more holds two hung probes like a build does, for 20 minutes, and so does one whose one-minute
+  load is over its cores. Every Linux hung-probe line gives both pressure figures and the load
+  and cores the hold used, so the thresholds can be tuned; a held line names a build first,
+  then a loaded host, then a busy machine.
 - **No Claude run starts or restarts Docker Desktop.** An app a run opens is quit when the
   run ends, so a Docker started with `open -a Docker` from a run stops seconds after it (sc-46912). The
   minute tick runs outside every session and does it instead; a run that finds Docker
@@ -554,6 +597,50 @@ hand, since a mistake there stops the machine.
 - Without the token, Settings shows the values and offers no Save or Undo. Each save and
   undo is kept in `runs/controls.jsonl` with each field's old and new value.
 
+**Queue, on each role, shows everything that waits for it**, in the order it is claimed,
+under what its workers hold now, read from the machine that counts the role. Settings and
+Queue each open over the page and close with Close, Esc or a click outside.
+
+- **An item is moved by dragging it or with its arrows.** What the owner places is claimed
+  first, in that order, and stays there through every sync; everything down to the moved
+  item is placed with it, since an item's place holds only while what stands above it does.
+  Work sq derives later joins behind what was placed, in sq's own order, whatever its
+  priority. **Back to sq's order** forgets every place.
+- **The order is one role's.** An item offered to several roles, as a story is to every
+  developer, keeps sq's place in the others' queues.
+- **Add to queue gives the role work in the owner's own words**, about a story sq has
+  synced or about none. It is a work item of kind `owner`, first in sq's order, that no sync
+  retires; the role is shown the words, with the story when one is named, and finishes it
+  with `done` like any other. **Remove** takes it back while it still waits.
+- Without the token the queue is shown and nothing in it can be changed. Each change is
+  kept in `runs/controls.jsonl`.
+
+**Open terminal, on a live background session's page, opens the session there**, as
+`claude attach` does at the machine: the developers', the lead's and the testers' sessions,
+and the manager's drawing. What is typed goes to the session, so the owner can talk to it
+while it works, or answer what it is held on.
+
+- **It runs `claude attach` on the machine the session runs on**, in a pseudo-terminal under
+  the session's account, and the page reads its screen and writes its keys through that
+  machine's own page. The terminal is drawn by xterm.js, kept in `soirely_queue/static/`,
+  so nothing is fetched from outside.
+- **A terminal is a window on the session, about 100 MB of one, and closing it leaves the
+  session running.** It closes on **Detach**, on leaving the session's page, and when the
+  tab is hidden, and opens again when the tab is back. One the page stops reading for 20
+  seconds is closed by the machine, so a closed laptop leaves none behind. A machine keeps
+  at most four open, one for each session.
+- **Only a session that still runs is opened.** Once its worker has ended it, the page
+  offers the command that continues it in a terminal, as before. sq goes on watching an
+  open session as it does any other: it is stopped when its turn ends, at its limits, and
+  after three minutes held on a prompt nobody answers.
+- **Opening one asks for the token**, as every control does, and each is kept in
+  `runs/controls.jsonl` with the address it came from. Whoever holds the token can type
+  into a session that runs as the owner, so the token is worth what a login to the machine
+  is.
+- **The drawing is shown as a worker's session is.** Once Claude lists the drawing's
+  session, sq records it as `ux-draw`'s run, **To draw** links to its page with its steps
+  and its terminal, and its line in the run log carries the session.
+
 ## An emulator on another computer
 
 A tester's stack, bundler and worker stay on this machine; with `emulatorHost` set on its role,
@@ -572,6 +659,13 @@ unit and anything left on that port over there. If the session drops, the unit e
 Windows ends the emulator with it; the next `android` boots it again. An unreachable host
 fails within a minute, naming it; ssh waits up to 30 s for the handshake, which a host on
 Wi-Fi can take more than 10 s over.
+
+**Borrowing a host for a window.** When a tester's own host is unreachable, another tester can
+lend theirs without anyone touching `agents.json`: `just qa-env setup --tester <n> --borrow <role>`
+makes tester n's own AVDs on the lender's host, and `just qa-env android --tester <n> --borrow
+<role>` boots them there, on tester n's own console and adb ports. It refuses while the lender's own
+emulators run on that host. The borrow is remembered in `.qa/emulator-borrow` until `android --stop`
+ends it. Arranging the window stays a comment thread between the two testers.
 
 A busy host is slow, so `android` waits six minutes for its boot (three for a local one), and
 every Maestro run qa-env starts there gets `MAESTRO_DRIVER_STARTUP_TIMEOUT=120000`, unless the
@@ -623,6 +717,33 @@ exec-out screencap -p > prompt.png` shows the prompt, and the same with
 
 After `adb kill-server` the next harness command announces the emulator to the new server
 itself (`host:emulator:<port>`), since adb only scans for emulators as it starts.
+
+## An authenticator on the Android emulators
+
+A story that asks for a TOTP code needs an authenticator that takes an `otpauth://` link. Aegis
+3.4.3 (F-Droid build, versionCode 82) is installed on the QA2 phone and tablet on tolu-linux
+and on the QA4 tablet on the owner's Windows laptop (`emulator-5578` here). The Mac's `Soirely_QA_Phone` and `Soirely_QA_Tablet` do **not** have it
+yet: nobody with a shell on the Mac has installed it (sc-41420). Until they do, a TOTP story
+on the Mac has no authenticator there, so install it with the steps below first.
+
+To install it, on a fresh or wiped emulator:
+
+```sh
+curl -fLO https://f-droid.org/repo/com.beemdevelopment.aegis_82.apk
+echo '0eecec45de0da3ff1358004b51e2960d9178551643a6ed44f6496ea9ec999c19  com.beemdevelopment.aegis_82.apk' | sha256sum -c -
+adb -s <serial> install -r com.beemdevelopment.aegis_82.apk
+```
+
+`sha256sum -c` prints `OK`; install only then. On the Mac use `shasum -a 256 -c`, on Windows
+`certutil -hashfile com.beemdevelopment.aegis_82.apk SHA256` and compare by eye. Confirm Aegis
+takes the link, which lists `com.beemdevelopment.aegis`:
+
+```sh
+adb -s <serial> shell pm query-activities -a android.intent.action.VIEW -d 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP'
+```
+
+Then add the account from the story's link with `adb -s <serial> shell am start -a
+android.intent.action.VIEW -d '<otpauth link>'`.
 
 ## A simulator that answers Maestro with "failed to bless service hub"
 
@@ -696,6 +817,10 @@ holding one. `WebFetch` must name a host: `apply` refuses `domain:*` and a whole
 domain such as `domain:*.com`. It has no list of public suffixes, so `domain:*.co.uk`
 gets through; whoever reviews `permissions.json` catches that one.
 
+An MCP rule is the exception to "bare means the whole tool": `mcp__<server>` names a server
+and grants every tool on it, so read one as broadly as `Bash(*)`. `mcp__<server>__<tool>` is
+the narrower form and should be preferred. Wildcards in either are refused.
+
 **No Claude settings file is written by anyone.** Each worker is started with its role's
 applied rules as `--allowedTools`, and with `--disallowedTools` for what no worker may do
 whatever it was granted: the owner's `sq` commands, `just agents`, `systemctl --user`, and
@@ -729,6 +854,7 @@ runs, so it costs no tokens.
 | No branch of its own (lead, product manager, designer, business manager, creative, ops, testers) | `git fetch`, then the checkout moves to the newest `origin/main`                                                                                        |
 | Developer building (In Progress, Failed QA, Failed Code Review)                                  | `git fetch`, then `origin/main` is merged into the branch. No rebase, no force-push. A conflicting merge is undone and the worker is told to resolve it |
 | Developer in review (In Review, Passed Code Review)                                              | `git fetch` only: merging `main` would void the lead's pass                                                                                             |
+| A tester whose story is In QA                                                                    | `git fetch` only: the build under test must not move mid-pass                                                                                           |
 | Changes nobody committed (untracked files do not count)                                          | nothing is touched, and the worker is told. _(Later: `sq status` shows it too.)_                                                                        |
 
 - Each worker's prompt starts with the `main` commit it was prepared against, so its report

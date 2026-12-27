@@ -1,4 +1,5 @@
-import { eventDayOf, wallOfZoned } from './runOfShow.ts';
+import { eventDayOf, trackKeyOf, wallOfZoned } from './runOfShow.ts';
+import { serverClock } from './serverClock.ts';
 
 /** One schedule item as the run view reads it: every time RFC 3339 in the event zone's offset, as the API writes it, so a length is added to real time across a change of clocks. */
 export interface RunTimesItem {
@@ -29,6 +30,8 @@ export interface RunRow<I extends RunTimesItem> {
 export interface RunCollision<I extends RunTimesItem> {
   before: I;
   fixed: I;
+  /** Minutes `before` is expected to run past the fixed item's start. */
+  overrun: number;
 }
 
 export interface RunTrack<I extends RunTimesItem> {
@@ -60,6 +63,11 @@ export function zonedAt(moment: Date, timeZone: string): string {
   const zone = `${sign}${pad2(Math.floor(Math.abs(offset) / 60))}:${pad2(Math.abs(offset) % 60)}`;
 
   return `${new Date(wall).toISOString().slice(0, 16)}:00${zone}`;
+}
+
+/** The corrected clock in the schedule's zone: what an open Move is judged at (sc-3894). */
+export function scheduleNow(schedule: { timeZone: string }): string {
+  return zonedAt(serverClock.now(), schedule.timeZone);
 }
 
 function minutesOf(rfc3339: string): number {
@@ -147,7 +155,9 @@ export function runTrack<I extends RunTimesItem>(
     if (!item.fixedTime || phaseOf(item) !== 'waiting' || before == null) return [];
     if (phaseOf(before) === 'done' || phaseOf(before) === 'skipped') return [];
 
-    return (ends.get(before.id) ?? 0) > minutesOf(item.planned) ? [{ before, fixed: item }] : [];
+    const overrun = (ends.get(before.id) ?? 0) - minutesOf(item.planned);
+
+    return overrun > 0 ? [{ before, fixed: item, overrun }] : [];
   });
 
   return { rows, figure: figureOf(ordered, next), collisions, next };
@@ -176,7 +186,7 @@ export function runTracks<I extends RunTimesItem & { place: string | null }>(
 
   for (const item of inPlannedOrder(items)) {
     const day = eventDayOf(wallOfZoned(item.planned));
-    const key = `${day}\u0000${item.place ?? ''}`;
+    const key = trackKeyOf(wallOfZoned(item.planned), item.place);
     const track = tracks.get(key) ?? { day, place: item.place, items: [] };
 
     track.items.push(item);

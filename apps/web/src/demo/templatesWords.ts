@@ -36,6 +36,7 @@ export const TEMPLATES_WORDS = {
     perStaffHour: 'Per staff hour',
     perDay: 'Per day',
     fixed: 'A fixed amount',
+    fromMenu: 'From the menu',
   },
   calibrationTitle: 'Calibration',
   inPoundsHead: 'In pounds',

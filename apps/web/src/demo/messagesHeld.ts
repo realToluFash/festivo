@@ -28,6 +28,7 @@ export const HELD_STATES = [
   { key: 'heldAskSent', name: 'Waiting for credits, the owners asked' },
   { key: 'heldAskSentOne', name: 'Waiting for credits, the one owner asked' },
   { key: 'heldAskFailed', name: 'Waiting for credits, Ask an owner not sent' },
+  { key: 'heldAskLimited', name: 'Waiting for credits, Ask an owner past the hourly limit' },
   { key: 'heldArrived', name: 'Waiting for credits, 50 credits arrived: the 18 went' },
   { key: 'heldSent', name: 'After a send: 3 WhatsApp messages waiting' },
   { key: 'heldSentOne', name: 'After a send: 1 WhatsApp message waiting' },
@@ -138,6 +139,8 @@ export function heldBillingOf(state: string | null): Billing {
       return 'sent';
     case 'heldAskFailed':
       return 'failed';
+    case 'heldAskLimited':
+      return 'limited';
     default:
       return 'add';
   }

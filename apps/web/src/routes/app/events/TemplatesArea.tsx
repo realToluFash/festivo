@@ -7,7 +7,15 @@ import {
   type OrganisationEvent,
   type SourcePreview,
 } from '@soirely/api-client';
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate } from 'react-router';
 
@@ -16,6 +24,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { Chevron, Dialog, Head, RowWords, TextAction } from '../../../components/SettingsParts.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { dateLocale } from '../../../i18n/index.ts';
+import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { useAnsweredAgain } from '../../../tabKept.ts';
 import { Loading } from './BudgetArea.tsx';
@@ -34,14 +43,28 @@ import {
   vendorPaid,
 } from './budgetTemplates.ts';
 import { Amount, Block, BudgetRow, Rows } from './QuoteParts.tsx';
-import { budgetPath, calibrationPath } from './quotesArea.ts';
+import { budgetPath, calibrationPath, templateListPath } from './quotesArea.ts';
 import './templates.css';
+import './templateList.css';
 
 type Load<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; read: T };
 
 const keyOf = (source: Pick<BudgetSource, 'kind' | 'id'>): string => `${source.kind}:${source.id}`;
 
-function Crumb({ event, name }: { event: OrganisationEvent; name: string }) {
+interface Parent {
+  name: string;
+  to: string;
+}
+
+function Crumb({
+  event,
+  name,
+  parent,
+}: {
+  event: OrganisationEvent;
+  name: string;
+  parent: Parent;
+}) {
   const { t } = useTranslation();
   const desk = useDeskTop();
 
@@ -60,8 +83,8 @@ function Crumb({ event, name }: { event: OrganisationEvent; name: string }) {
           </li>
           <li className="ev-crumb-part">
             <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <Link className="ev-crumb-name" to={budgetPath(event.id)}>
-              {t('budget.title')}
+            <Link className="ev-crumb-name" to={parent.to}>
+              {parent.name}
             </Link>
           </li>
           <li className="ev-crumb-part" aria-current="page">
@@ -75,36 +98,44 @@ function Crumb({ event, name }: { event: OrganisationEvent; name: string }) {
   );
 }
 
-function Page({
+export function Page({
   event,
   name,
+  parent,
   titleRef,
   children,
 }: {
   event: OrganisationEvent;
   name: string;
+  /** The page the crumb goes back to; Budget when left out. */
+  parent?: Parent;
   titleRef: RefObject<HTMLHeadingElement | null>;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  usePageTitle(pageTitle(t, [name, t('budget.title'), event.name]));
+  const { layers, covered, setHost } = useDeskLayers();
+  const above = parent ?? { name: t('budget.title'), to: budgetPath(event.id) };
+  usePageTitle(pageTitle(t, [name, above.name, event.name]));
 
   return (
-    <div className="desk ev desk-page ev-page bt">
-      <div className="ev-wide bt-page">
-        <Crumb event={event} name={name} />
-        <div className="bt-title-row">
-          <h1 ref={titleRef} className="bt-title" tabIndex={-1}>
-            {name}
-          </h1>
+    <LayersContext value={layers}>
+      <div className="desk ev desk-page ev-page bt">
+        <div className="ev-wide bt-page" inert={covered}>
+          <Crumb event={event} name={name} parent={above} />
+          <div className="bt-title-row">
+            <h1 ref={titleRef} className="bt-title" tabIndex={-1}>
+              {name}
+            </h1>
+          </div>
+          {children}
         </div>
-        {children}
+        <div ref={setHost} className="desk-layers" />
       </div>
-    </div>
+    </LayersContext>
   );
 }
 
-function Failed({ words, onTry }: { words: string; onTry: () => void }) {
+export function Failed({ words, onTry }: { words: string; onTry: () => void }) {
   const { t } = useTranslation();
 
   return (
@@ -126,6 +157,7 @@ export function StartFromArea({ event }: { event: OrganisationEvent }) {
   const [picked, setPicked] = useState<string | null>(null);
   const manages = event.permissions.includes('budget.manage');
   const [costed, setCosted] = useState(false);
+  const [deleted, setDeleted] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -159,6 +191,12 @@ export function StartFromArea({ event }: { event: OrganisationEvent }) {
 
   return (
     <Page event={event} name={t('budgetTemplates.startFrom')} titleRef={title}>
+      {deleted && (
+        <p className="tl-info" role="alert">
+          <Glyph name="info" size={16} weight={2.3} />
+          {t('budgetTemplates.list.startDeleted')}
+        </p>
+      )}
       {load.kind === 'loading' && (
         <Loading words={t('budgetTemplates.sourcesLoading')} card={false} />
       )}
@@ -197,6 +235,11 @@ export function StartFromArea({ event }: { event: OrganisationEvent }) {
                 event={event}
                 source={shown}
                 onStarted={() => void navigate(budgetPath(event.id))}
+                onDeleted={() => {
+                  setDeleted(true);
+                  setPicked(null);
+                  setAttempt((n) => n + 1);
+                }}
               />
             )}
           </div>
@@ -263,14 +306,17 @@ function SourceGroup({
   );
 }
 
+/** A template deleted after the list loaded (sc-2016) brings nothing across: the page says so and lists the sources again. */
 function PreviewPane({
   event,
   source,
   onStarted,
+  onDeleted,
 }: {
   event: OrganisationEvent;
   source: BudgetSource;
   onStarted: () => void;
+  onDeleted: () => void;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
@@ -278,12 +324,17 @@ function PreviewPane({
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const gone = useEffectEvent(onDeleted);
 
   useEffect(() => {
     let current = true;
     api.budgetSource(event.id, source.kind, source.id).then(
       (read) => current && setLoad({ kind: 'loaded', read }),
-      () => current && setLoad({ kind: 'failed' }),
+      (error: unknown) => {
+        if (!current) return;
+        if (templateGone(source.kind, error)) gone();
+        else setLoad({ kind: 'failed' });
+      },
     );
 
     return () => {
@@ -299,6 +350,11 @@ function PreviewPane({
       await api.startBudgetFrom(event.id, source.kind, source.id);
     } catch (error) {
       setBusy(false);
+      if (templateGone(source.kind, error)) {
+        onDeleted();
+
+        return;
+      }
       setRefused(
         error instanceof ApiError && error.is('budget_has_costs')
           ? t('budgetTemplates.hasCosts')
@@ -367,6 +423,10 @@ function PreviewPane({
       )}
     </section>
   );
+}
+
+function templateGone(kind: BudgetSource['kind'], error: unknown): boolean {
+  return kind === 'template' && error instanceof ApiError && error.status === 404;
 }
 
 /** Calibration (sc-96): the organisation's concluded events the reader can read, one set of figures per currency. Without `vendors` the page is not found, as Against plan's. */
@@ -490,7 +550,7 @@ function CurrencyPart({ part }: { part: CalibrationCurrency }) {
   );
 }
 
-/** Other events, on a budget with costs: Save as template for budget.manage, Calibration where the plan has `vendors`. */
+/** Other events, on a budget with costs: Save as template and Templates for budget.manage, Calibration where the plan has `vendors`. */
 export function OtherEventsBlock({
   eventId,
   saves,
@@ -514,6 +574,15 @@ export function OtherEventsBlock({
               title={t('budgetTemplates.saveTemplate')}
               lines={[t('budgetTemplates.saveCaption')]}
               onOpen={onSave}
+            />
+          </li>
+        )}
+        {saves && (
+          <li>
+            <BudgetRow
+              title={t('budgetTemplates.list.title')}
+              lines={[t('budgetTemplates.list.caption')]}
+              to={templateListPath(eventId)}
             />
           </li>
         )}
@@ -659,7 +728,7 @@ export function SaveTemplateDialog({
 }
 
 /** A template, drawn here as the demo draws it: the product's icon set has none. */
-function TemplateMark() {
+export function TemplateMark() {
   return (
     <svg
       width={20}

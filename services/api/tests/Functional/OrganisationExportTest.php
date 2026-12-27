@@ -37,14 +37,15 @@ use App\Tests\Traits\InvitesPeople;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\ProvesDomains;
 use App\Tests\Traits\PutsPeopleOnEvents;
+use App\Tests\Traits\UnpacksArchives;
 use AsyncAws\Core\Configuration;
 use DateTimeImmutable;
+use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\ParameterType;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
-use Psl\File;
 use Psl\Filesystem;
 use Psl\Iter;
 use Psl\Json;
@@ -69,6 +70,7 @@ final class OrganisationExportTest extends ApiTestCase
     use OnboardsAccounts;
     use ProvesDomains;
     use PutsPeopleOnEvents;
+    use UnpacksArchives;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -81,11 +83,12 @@ final class OrganisationExportTest extends ApiTestCase
         'members' => ['id', 'name', 'email', 'role', 'state', 'joined_at'],
         'invitations' => ['id', 'email', 'role', 'status', 'invited_by', 'created_at', 'expires_at', 'accepted_at', 'declined_at', 'revoked_at'],
         'requests_to_join' => ['id', 'name', 'email', 'message', 'asked_at', 'expires_at'],
-        'events' => ['id', 'name', 'type', 'status', 'starts_at', 'ends_at', 'time_zone', 'currency', 'venue_name', 'venue_address', 'reply_by', 'created_at'],
+        'events' => ['id', 'name', 'type', 'status', 'starts_at', 'ends_at', 'time_zone', 'currency', 'venue_name', 'venue_address', 'reply_by', 'created_at', 'staffing_erased_at', 'kept_worked_minutes'],
         'event_people' => ['event_id', 'held_by', 'member_id', 'name', 'address', 'address_kind', 'role', 'job_label'],
         'guests' => ['id', 'event_id', 'host_id', 'full_name', 'email', 'mobile', 'reply', 'replied_at', 'guest_group_id', 'allergens', 'diets', 'access_needs', 'needs_note', 'created_at'],
         'guest_groups' => ['id', 'event_id', 'name', 'created_at'],
         'guest_messages' => ['id', 'event_id', 'audience', 'subject', 'body', 'created_by_name', 'created_at'],
+        'inbound_messages' => ['id', 'event_id', 'guest_id', 'channel', 'kind', 'sender', 'body', 'attachments_dropped', 'received_at'],
         'saved_audiences' => ['id', 'event_id', 'name', 'conditions', 'created_at'],
         'seating_plans' => ['id', 'event_id', 'room_name', 'width_cm', 'length_cm', 'shared_at', 'share_by', 'created_at'],
         'seating_sections' => ['id', 'event_id', 'plan_id', 'name', 'colour'],
@@ -95,6 +98,7 @@ final class OrganisationExportTest extends ApiTestCase
         'seating_seats' => ['id', 'event_id', 'plan_id', 'section_id', 'name', 'unusable', 'x_cm', 'y_cm'],
         'seat_assignments' => ['event_id', 'guest_id', 'full_name', 'table_id', 'row_id', 'seat_id', 'seat'],
         'seating_notes' => ['id', 'event_id', 'guest_id', 'other_guest_id', 'kind'],
+        'seating_layouts' => ['id', 'name', 'room', 'tables', 'seats', 'saved_by', 'created_at'],
         'menu_courses' => ['id', 'event_id', 'position', 'name', 'served_time', 'guests_choose', 'skippable'],
         'menu_course_items' => ['course_id', 'position', 'name'],
         'menu_dishes' => ['id', 'course_id', 'library_dish_id', 'position', 'name', 'description', 'allergens', 'diets', 'cost_minor', 'cost_currency'],
@@ -113,7 +117,7 @@ final class OrganisationExportTest extends ApiTestCase
         'staff_jobs' => ['id', 'event_id', 'name', 'access', 'position', 'created_at'],
         'staff_shifts' => ['id', 'job_id', 'starts_at', 'ends_at', 'needed'],
         'staff_shift_people' => ['shift_id', 'staff_id'],
-        'staff_attendance' => ['shift_id', 'staff_id', 'removed_name', 'clocked_in_at', 'clocked_out_at', 'corrected_in_at', 'in_corrected_by', 'corrected_out_at', 'out_corrected_by'],
+        'staff_attendance' => ['shift_id', 'staff_id', 'removed_name', 'removed_pay', 'removed_amount_minor', 'removed_amount_currency', 'clocked_in_at', 'clocked_out_at', 'corrected_in_at', 'in_corrected_by', 'corrected_out_at', 'out_corrected_by'],
         'staff_rates' => ['id', 'event_id', 'job_id', 'staff_id', 'pay', 'amount_minor', 'amount_currency', 'set_at'],
         'staff_stations' => ['id', 'event_id', 'kind', 'name', 'section_id', 'lead_id', 'position', 'walk_position'],
         'staff_item_stations' => ['course_id', 'item_key', 'station_id'],
@@ -139,10 +143,13 @@ final class OrganisationExportTest extends ApiTestCase
 
     /** Every table the archive does not read, and why: a new table fails the test below until it is in one or the other. */
     private const array NEVER = [
+        'account_deletions' => "a person's own account (sc-611's rule)",
+        'apple_authorisations' => "sign-in credentials (sc-611's rule)",
         'assistant_guest_references' => "the assistant's stand-ins for guest names, which mean nothing outside its conversation (sc-3984)",
         'assistant_interactions' => "the assistant's interaction log",
         'assistant_tool_calls' => "the assistant's tool call log (sc-79)",
         'audit_entries' => 'the audit log, which Settings > Audit log exports (sc-611)',
+        'audit_export_pages' => "Soirely's own records: which entries an audit log export counted, kept until its file is made (sc-211662)",
         'audit_exports' => "Soirely's own records",
         'billing_account_moves' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'billing_accounts' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
@@ -153,31 +160,52 @@ final class OrganisationExportTest extends ApiTestCase
         'contract_invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov); the PDFs are Paddle's",
         'contracts' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'credit_ledger_entries' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'credit_corrections' => "billing: Soirely's own records of support's corrections, which reach the organisation as ledger lines (sc-147455)",
+        'credits_warnings' => 'notifications: a warning that an automatic send is short of credits (sc-163882)',
         'credit_pack_purchases' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'contract_saves' => "billing: Soirely's own bookkeeping of a contract save in flight, settled within hours (sc-121152)",
+        'contract_card_cancels' => "billing: Soirely's own bookkeeping of a card subscription's cancel in flight, kept until Paddle confirms it (sc-170199)",
         'cue_text_codes' => 'the codes texted for a cue link, kept with no number for its caps and charges (sc-14611)',
         'cue_text_numbers' => "a cue owner's own phone number, erased by the night's end (sc-14611)",
         'cue_texts' => "credits set aside for texts to a cue owner's number, gone with the number (sc-14611)",
+        'cue_text_refusals' => 'that a cue link was refused for credits, kept with no number until its next step (sc-209954)',
+        'cue_text_whatsapp_ids' => "the WhatsApp ID of a cue owner's own phone number, gone with the number (sc-206843)",
         'doctrine_migration_versions' => "Soirely's own records",
         'email_soft_bounces' => "Soirely's own records",
         'email_suppressions' => "Soirely's own records",
+        'conversation_dones' => 'working state: which conversations a host marked done (sc-3976)',
+        'conversation_senders' => 'working state: routing rules for future inbound messages (sc-3976)',
+        'event_reply_addresses' => 'opaque tokens that route inbound mail to an event (sc-3976)',
         'event_changes' => 'change history',
+        'event_change_notice_order' => 'working state: orders untold changes in the banner (sc-4330)',
         'event_covers' => 'photos',
         'event_links' => 'a link that opens without signing in',
         'door_code_redemptions' => 'a link that opens without signing in',
         'door_codes' => 'a link that opens without signing in',
         'event_mutes' => "notifications: one person's, or deliveries",
+        'event_untold_dismissals' => 'working state: tracks which untold changes the host dismissed (sc-4330)',
+        'guest_pending_notices' => 'working state: changes awaiting a decision to notify a guest (sc-4330)',
         'guest_reply_changes' => 'change history',
+        'guest_told' => 'delivery bookkeeping: the last event details a guest was told (sc-4330)',
         'included_credit_grants' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'provider_app_attempts' => "sign-in credentials (sc-611's rule)",
         'support_grants' => "Soirely's own records",
+        'support_overrides' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov); the audit log carries each one (sc-147454)",
+        'terms_acceptances' => "Soirely's own records: its evidence of who accepted its Terms, whose contact details no endpoint returns (sc-154600)",
         'text_stops' => "Soirely's own records",
+        'unsent_deletions' => "Soirely's own records: ids and times waiting for the record a restore replays (sc-156088)",
         'text_stop_lifts' => 'a keyed hash only, in no export',
         'staff_stop_links' => 'a keyed hash only, in no export: a staff text\'s stop link, which names a number, not a person (sc-77904)',
         'guest_suppressions' => 'a keyed hash only, in no export: the guest\'s details show the opt-outs of the addresses on record (pm, 25 Nov, sc-3942; sc-3969)',
-        'guest_whatsapp_consents' => 'a keyed hash only, in no export: the guest\'s details show the agreement in force on the number on record (sc-3950)',
+        'guest_whatsapp_consents' => 'a number\'s keyed hash: the guest\'s details show the agreement in force on it (sc-3950), and the agreements linked to a guest are in their data export (sc-206754)',
+        'whatsapp_identities' => 'a WhatsApp ID shared by every organisation with the number; a guest\'s own is in their data export (sc-206510)',
+        'whatsapp_identity_changes' => "Soirely's own records: keyed hashes of WhatsApp IDs Meta has replaced (sc-206510)",
+        'whatsapp_handled_stops' => "Soirely's own records: keyed hashes of the STOP messages already acted on (sc-206843)",
+        'whatsapp_pending_stops' => 'a keyed hash only, in no export: a STOP from a WhatsApp ID no guest is known by yet (sc-206510)',
         'guest_reply_looks' => "notifications: one person's, or deliveries",
+        'guest_message_looks' => 'notifications: first-open receipts for messages delivered on a guest page (sc-3978)',
+        'guest_message_tolds' => 'notifications: deliveries, a guest marked as told in person standing for one (sc-3966)',
         'proposed_seats' => "Auto-seat's proposal: working state nobody has accepted, read as free chairs (sc-4019)",
         'seat_proposals' => "Auto-seat's proposal: working state nobody has accepted, read as free chairs (sc-4019)",
         'guest_requests' => "the night's service as it ran: its working state, like the run of show's presses",
@@ -185,6 +213,10 @@ final class OrganisationExportTest extends ApiTestCase
         'known_devices' => "sign-in credentials (sc-611's rule)",
         'membership_transitions' => 'change history',
         'staff_link_texts' => "notifications: each text of a staff link, carrying the link's token only in the delivery",
+        'sms_price_reads' => 'what Twilio charges to text a country, no organisation\'s data (sc-148721)',
+        'whatsapp_rate_cards' => 'what Meta charges for a WhatsApp message, no organisation\'s data (sc-149052)',
+        'whatsapp_subsidy_months' => "Soirely's monthly WhatsApp subsidy cap across all organisations (sc-46367)",
+        'whatsapp_subsidised_messages' => "Soirely's own records of the Meta charges it covers for WhatsApp tap replies (sc-46367)",
         'shift_texts' => 'notifications: each change notice texted to a person on the staff, and where its delivery stands (sc-96965)',
         'notification_deliveries' => "notifications: one person's, or deliveries",
         'notification_items' => "notifications: one person's, or deliveries",
@@ -199,20 +231,30 @@ final class OrganisationExportTest extends ApiTestCase
         'owner_claims' => 'change history',
         'password_reset_tokens' => "sign-in credentials (sc-611's rule)",
         'password_set_codes' => "sign-in credentials (sc-611's rule)",
+        'notice_evidence' => "billing: Soirely's own records of the evidence support keeps that a notice was sent (sc-202823)",
+        'payment_adjustments' => "billing: Soirely's own records of refunds Paddle made or declined that support did not ask for (sc-202823)",
+        'subscription_ends' => "billing: Soirely's own records of when Paddle ended a subscription (sc-202823)",
+        'support_cancellations' => "billing: Soirely's own records of support's cancellation cases (sc-202823)",
+        'payment_refunds' => "billing: Soirely's own records of support's refunds, which Paddle carries out and the invoice shows (sc-147456)",
         'payment_reminder_send_rows' => "notifications: one person's, or deliveries",
         'payment_reminder_sends' => "notifications: one person's, or deliveries",
+        'guest_message_closed_attempts' => 'the keys of sends that never became a message, used only to refuse one arriving late (sc-203546)',
+        'kitchen_copy_closed_attempts' => 'the keys of presses that never recorded a copy, used only to refuse one arriving late (sc-209019)',
         'pending_registrations' => "a person's own account (sc-611's rule)",
         'phone_code_deliveries' => "sign-in credentials (sc-611's rule)",
         'phone_numbers' => "a person's own account (sc-611's rule)",
         'phone_sign_ins' => "sign-in credentials (sc-611's rule)",
         'plate_changes' => "the night's service as it ran: its working state, like the run of show's presses",
         'provider_events' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'first_us_subscription_alerts' => 'billing: one operational alert containing only the payment date (sc-201645)',
         'provider_identities' => "sign-in credentials (sc-611's rule)",
         'push_targets' => "notifications: one person's, or deliveries",
         'recovery_codes' => "sign-in credentials (sc-611's rule)",
         'refresh_tokens' => "sign-in credentials (sc-611's rule)",
         'shift_absences' => "the night's service as it ran: its working state, cleared on clock-in (sc-112434)",
         'schedule_presses' => "change history: the run of show's presses",
+        'seating_arrangement_saves' => 'the keys and item versions used to confirm earlier saves during Floor plan recovery (sc-5029)',
+        'service_asks' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_cues' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_firings' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_items' => "the night's service as it ran: its working state, like the run of show's presses",
@@ -223,17 +265,20 @@ final class OrganisationExportTest extends ApiTestCase
         'service_runs' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_section_behinds' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_steps' => "the night's service as it ran: its working state, like the run of show's presses",
-        'guest_imports' => "an import's key and first answer, kept 24 hours so a retried import creates nobody twice; the guests it made are in the archive (sc-127254)",
+        'guest_imports' => "an import's run: its file's name, counts and reverse, and its key for 24 hours so a retried import creates nobody twice; the guests it made are in the archive, and who imported what in the audit log (sc-127254, sc-3783)",
         'service_taps' => 'a write\'s key and first answer, kept 24 hours so a retried tap changes nothing',
         'service_trays' => "the night's service as it ran: its working state, like the run of show's presses",
         'scheduled_notifications' => "notifications: one person's, or deliveries",
         'schema_probes' => "Soirely's own records",
+        'staff_batches' => "a list's key and how many it added, kept 24 hours so a retried list adds nobody twice; the people it added are on the roster (sc-209812)",
         'staff_link_tokens' => 'a link that opens without signing in',
         'sign_in_proofs' => "sign-in credentials (sc-611's rule)",
         'passkey_challenges' => "sign-in credentials (sc-611's rule)",
         'passkeys' => "sign-in credentials (sc-611's rule)",
+        'station_spells' => "the night's service as it ran: who stood where and when, for How service went (sc-4029)",
         'subscription_changes' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'subscriptions' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'trials' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'two_factor_challenges' => "sign-in credentials (sc-611's rule)",
         'two_factor_factors' => "sign-in credentials (sc-611's rule)",
         'two_factor_recoveries' => "sign-in credentials (sc-611's rule)",
@@ -284,6 +329,16 @@ final class OrganisationExportTest extends ApiTestCase
         ]);
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
 
+        $reply = $this->row('inbound_messages', [
+            'event_id' => $eventId,
+            'channel' => 'email',
+            'kind' => 'message',
+            'sender' => 'bisi@example.com',
+            'body' => 'Thank you for the invitation.',
+            'provider_id' => 'provider-message-reference',
+            'received_at' => '2026-10-17 12:00:00',
+        ]);
+
         $files = $this->archive();
 
         self::assertSame(['archive.json', ...Vec\map(Vec\keys(self::TABLES), static fn (string $table): string => $table . '.csv')], Vec\keys($files));
@@ -309,6 +364,17 @@ final class OrganisationExportTest extends ApiTestCase
             [['Bísí Adéwálé', 'bisi@example.com', '+2348031234567', null, 'noReply'], ['Tunde Adéwálé', null, null, $guests[0]['id'], 'noReply']],
             Vec\map($guests, static fn (array $row): array => [$row['full_name'], $row['email'], $row['mobile'], $row['host_id'], $row['reply']]),
         );
+        self::assertSame([[
+            'id' => $reply,
+            'event_id' => $eventId,
+            'guest_id' => null,
+            'channel' => 'email',
+            'kind' => 'message',
+            'sender' => 'bisi@example.com',
+            'body' => 'Thank you for the invitation.',
+            'attachments_dropped' => 0,
+            'received_at' => '2026-10-17T12:00:00Z',
+        ]], $json['inbound_messages']);
 
         foreach (self::TABLES as $table => $columns) {
             $lines = Str\split(Str\trim(Str\strip_prefix($files[$table . '.csv'], "\u{FEFF}")), "\r\n");
@@ -352,6 +418,7 @@ final class OrganisationExportTest extends ApiTestCase
         $unnamed = Type\string()->coerce($connection->fetchOne("SELECT c.id FROM guests c JOIN guests h ON h.id = c.host_id WHERE h.full_name = 'Plus One Host'"));
         $connection->executeStatement("UPDATE guests SET position = 1000 WHERE full_name = 'Plus One Host'");
         $this->row('seating_notes', ['event_id' => $eventId, 'guest_id' => $guest, 'other_guest_id' => $unnamed, 'kind' => 'apart']);
+        $this->row('seating_layouts', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Hall A, banquet', 'name_key' => 'hall a, banquet', 'room' => '{"widthCm":2000}', 'tables' => 1, 'seats' => 8, 'saved_by_id' => $this->owner->getId()->toRfc4122(), ...$stamps]);
 
         $library = $this->row('dishes', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Moi moi', 'allergens' => '["eggs"]', 'diets' => '[]', 'last_price_minor' => 250000, 'last_price_currency' => 'NGN', 'used_by_event' => true, 'archived_at' => '2026-10-15 08:00:00', ...$stamps]);
         $this->row('dish_variants', ['dish_id' => $library, 'name' => 'Small', 'for_children' => true, 'allergens' => '["eggs"]', 'diets' => '[]', 'position' => 1, ...$stamps]);
@@ -395,6 +462,7 @@ final class OrganisationExportTest extends ApiTestCase
         self::assertSame('A', $table('seating_rows')[0]['label']);
         self::assertSame('Lectern', $table('seating_seats')[0]['name']);
         self::assertSame([[$note, $eventId, $guest, $companion, 'together']], Vec\map($table('seating_notes'), static fn (array $row): array => Vec\values($row)), 'a note whose guest is removed or unnamed stays out');
+        self::assertSame(['Hall A, banquet', '{"widthCm": 2000}', 1, 8, 'Folake Adeyemi'], Vec\values(Dict\take(Dict\drop($table('seating_layouts')[0], 1), 5)));
         self::assertSame([$guest, 'Bísí Adéwálé', $table('seating_tables')[0]['id'], 2], [$table('seat_assignments')[0]['guest_id'], $table('seat_assignments')[0]['full_name'], $table('seat_assignments')[0]['table_id'], $table('seat_assignments')[0]['seat']]);
         self::assertSame(['Starters', '19:30', true], [$table('menu_courses')[0]['name'], $table('menu_courses')[0]['served_time'], $table('menu_courses')[0]['guests_choose']]);
         self::assertSame(['Moi moi', $library, 'eggs, fish', 'halal'], [$table('menu_dishes')[0]['name'], $table('menu_dishes')[0]['library_dish_id'], $table('menu_dishes')[0]['allergens'], $table('menu_dishes')[0]['diets']]);
@@ -420,7 +488,7 @@ final class OrganisationExportTest extends ApiTestCase
         self::assertSame([[$shift, $job, '2026-11-14T15:00:00Z', '2026-11-14T22:30:00Z', 3]], Vec\map($table('staff_shifts'), static fn (array $row): array => Vec\values($row)));
         self::assertSame([[$shift, $staff]], Vec\map($table('staff_shift_people'), static fn (array $row): array => Vec\values($row)));
         self::assertSame(
-            [[$shift, $staff, null, '2026-11-14T15:02:00Z', '2026-11-14T22:41:00Z', '2026-11-14T15:00:00Z', 'Folake Adeyemi', '2026-11-14T22:30:00Z', 'Folake Adeyemi']],
+            [[$shift, $staff, null, null, null, null, '2026-11-14T15:02:00Z', '2026-11-14T22:41:00Z', '2026-11-14T15:00:00Z', 'Folake Adeyemi', '2026-11-14T22:30:00Z', 'Folake Adeyemi']],
             Vec\map($table('staff_attendance'), static fn (array $row): array => Vec\values($row)),
         );
         self::assertSame([[$rate, $eventId, $job, null, 'hourly', 150000, $currency, '2026-10-16T09:30:00Z']], Vec\map($table('staff_rates'), static fn (array $row): array => Vec\values($row)));
@@ -841,6 +909,82 @@ final class OrganisationExportTest extends ApiTestCase
     }
 
     #[Test]
+    public function aTryStillWritingOrUploadingPastFiveMinutesIsNotStartedAgain(): void
+    {
+        $export = new OrganisationExport($this->fresh(), $this->freshUser($this->owner), new DateTimeImmutable(self::ASKED_AT));
+        $export->attempting(new DateTimeImmutable(self::ASKED_AT));
+        self::em()->persist($export);
+        self::em()->flush();
+        $repository = self::service(OrganisationExportRepository::class);
+        $seen = [];
+        $path = Filesystem\create_temporary_file(prefix: 'organisation-export-test-');
+
+        try {
+            self::service(OrganisationArchive::class)->write($this->fresh(), $path, static function () use ($repository, $export, &$seen): void {
+                if ([] === $seen) {
+                    self::mockTime(new DateTimeImmutable('2026-10-17T13:26:00+00:00'));
+                    $repository->working($export, 1, new DateTimeImmutable('2026-10-17T13:26:00+00:00'));
+                }
+
+                $seen[] = self::service(OrganisationExports::class)->prepareDue();
+            });
+        } finally {
+            Filesystem\delete_file($path);
+        }
+
+        self::assertGreaterThan(Iter\count(self::TABLES), Iter\count($seen), 'told after each table, and as the archive is packed');
+        self::assertSame([0], Vec\values(Dict\unique($seen)));
+        self::assertSame(1, $this->latest()->getAttempts());
+    }
+
+    #[Test]
+    public function aRetryPassesOverAnExportWhoseTryIsStillWritingATableRatherThanWaitForIt(): void
+    {
+        $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
+        [$user, $organisation, $export] = [Uuid::v7()->toRfc4122(), Uuid::v7()->toRfc4122(), Uuid::v7()->toRfc4122()];
+        $at = '2026-10-17 13:20:00';
+        $elsewhere->insert('users', ['id' => $user, 'name' => 'Person', 'origin' => 'self_registered', 'created_at' => $at, 'updated_at' => $at]);
+        $elsewhere->insert('organisations', ['id' => $organisation, 'name' => 'Slow Events', 'country_code' => 'NG', 'currency' => 'NGN', 'timezone' => 'Africa/Lagos', 'contact_address' => 'slow@ire.events', 'locale' => 'en', 'created_at' => $at, 'updated_at' => $at]);
+        $elsewhere->insert('organisation_exports', ['id' => $export, 'organisation_id' => $organisation, 'asked_by_id' => $user, 'asked_at' => $at, 'status' => 'preparing', 'attempts' => 1, 'attempted_at' => $at, 'created_at' => $at, 'updated_at' => $at]);
+
+        try {
+            $elsewhere->beginTransaction();
+            $elsewhere->executeStatement("UPDATE organisation_exports SET attempted_at = '2026-10-17 13:29:00' WHERE id = ?", [$export]);
+            self::em()->getConnection()->executeStatement("SET LOCAL lock_timeout = '2s'");
+            $repository = self::service(OrganisationExportRepository::class);
+            $stillDue = $repository->find($export) ?? self::fail('the export was not committed');
+
+            self::assertFalse($repository->claimTry($stillDue, new DateTimeImmutable('2026-10-17T13:30:00+00:00'), new DateTimeImmutable('2026-10-17T13:25:00+00:00')));
+        } finally {
+            $elsewhere->rollBack();
+            $elsewhere->delete('organisations', ['id' => $organisation]);
+            $elsewhere->delete('users', ['id' => $user]);
+            $elsewhere->close();
+        }
+    }
+
+    #[Test]
+    public function anUploadUnderWayIsSeenWorking(): void
+    {
+        $env = static fn (string $name): string => Type\string()->coerce($_SERVER[$name]);
+        $slow = new S3ClientWithAnotherTryFirst(Configuration::create([
+            'endpoint' => $env('STORAGE_ENDPOINT'),
+            'region' => $env('STORAGE_REGION'),
+            'accessKeyId' => $env('STORAGE_KEY'),
+            'accessKeySecret' => $env('STORAGE_SECRET'),
+            'pathStyleEndpoint' => 'true',
+        ]), static function (): void {
+            self::mockTime(new DateTimeImmutable('2026-10-17T13:26:00+00:00'));
+        });
+        self::getContainer()->set(ObjectStore::class, new ObjectStore($slow, $env('STORAGE_BUCKET_PRIVATE'), $env('STORAGE_BUCKET_PUBLIC'), $env('STORAGE_PUBLIC_ENDPOINT')));
+
+        $this->as($this->owner, 'POST', $this->path(''));
+
+        self::assertSame(OrganisationExportStatus::Ready, $this->latest()->getStatus());
+        self::assertEquals(new DateTimeImmutable('2026-10-17T13:26:00+00:00'), $this->latest()->getAttemptedAt());
+    }
+
+    #[Test]
     public function eachTryKeepsItsOwnArchiveAndOnceOneIsReadyNoLaterTryCanFinishIt(): void
     {
         $export = new OrganisationExport($this->fresh(), $this->freshUser($this->owner), new DateTimeImmutable(self::ASKED_AT));
@@ -856,7 +1000,7 @@ final class OrganisationExportTest extends ApiTestCase
         $export = $this->latest();
 
         $repository = self::service(OrganisationExportRepository::class);
-        self::assertFalse($repository->claimReady($export, 'organisation-exports/slow.zip', new DateTimeImmutable('2026-10-17T13:31:00+00:00')));
+        self::assertFalse($repository->claimReady($export, 3, 'organisation-exports/slow.zip', new DateTimeImmutable('2026-10-17T13:31:00+00:00')));
         self::assertFalse($repository->claimFailed($export, new DateTimeImmutable('2026-10-17T13:31:00+00:00')));
 
         self::assertSame(OrganisationExportStatus::Ready, $this->latest()->getStatus());
@@ -873,8 +1017,9 @@ final class OrganisationExportTest extends ApiTestCase
         $store = null;
         $key = static fn (int $attempt): string => Str\format('organisation-exports/%s/%s-%d.zip', $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $attempt);
         $winner = static function () use (&$store, $export, $key): void {
-            $store?->keep($key(1), 'the first try', 'application/zip');
-            self::service(OrganisationExportRepository::class)->claimReady($export, $key(1), new DateTimeImmutable('2026-10-17T13:25:00+00:00'));
+            $store?->keep($key(3), 'the third try', 'application/zip');
+            self::em()->getConnection()->executeStatement('UPDATE organisation_exports SET attempts = 3 WHERE id = ?', [$export->getId()->toRfc4122()]);
+            self::service(OrganisationExportRepository::class)->claimReady($export, 3, $key(3), new DateTimeImmutable('2026-10-17T13:25:00+00:00'));
         };
         $env = static fn (string $name): string => Type\string()->coerce($_SERVER[$name]);
         $slow = new S3ClientWithAnotherTryFirst(Configuration::create([
@@ -890,8 +1035,8 @@ final class OrganisationExportTest extends ApiTestCase
 
         self::assertSame(1, self::service(OrganisationExports::class)->prepareDue());
 
-        self::assertSame([OrganisationExportStatus::Ready, $key(1)], [$this->latest()->getStatus(), $this->latest()->getFileKey()]);
-        self::assertSame([true, false], [$store->exists($env('STORAGE_BUCKET_PRIVATE'), $key(1)), $store->exists($env('STORAGE_BUCKET_PRIVATE'), $key(2))]);
+        self::assertSame([OrganisationExportStatus::Ready, $key(3)], [$this->latest()->getStatus(), $this->latest()->getFileKey()]);
+        self::assertSame([true, false], [$store->exists($env('STORAGE_BUCKET_PRIVATE'), $key(3)), $store->exists($env('STORAGE_BUCKET_PRIVATE'), $key(2))]);
     }
 
     #[Test]
@@ -975,7 +1120,7 @@ final class OrganisationExportTest extends ApiTestCase
         $this->download($this->owner, $this->latest()->getId()->toRfc4122());
 
         $actions = Vec\map(
-            self::em()->getRepository(AuditEntry::class)->findBy(['subjectType' => 'Organisation', 'subjectId' => $this->organisation->getId()], ['occurredAt' => 'ASC']),
+            self::em()->getRepository(AuditEntry::class)->findBy(['subjectType' => 'Organisation', 'subjectId' => $this->organisation->getId()], ['occurredAt' => 'ASC', 'id' => 'ASC']),
             static fn (AuditEntry $entry): string => $entry->getAction(),
         );
 
@@ -1072,24 +1217,7 @@ final class OrganisationExportTest extends ApiTestCase
         $this->download($this->owner, $this->latest()->getId()->toRfc4122());
         self::assertSame(200, $this->statusCode());
 
-        $path = Filesystem\create_temporary_file(prefix: 'organisation-export-test-');
-
-        try {
-            File\write($path, $this->client->getInternalResponse()->getContent(), File\WriteMode::Truncate);
-            $zip = new ZipArchive();
-            self::assertTrue($zip->open($path));
-            $files = [];
-            foreach (Vec\range(0, $zip->numFiles - 1) as $index) {
-                $name = Type\string()->coerce($zip->getNameIndex($index));
-                $files[$name] = Type\string()->coerce($zip->getFromIndex($index));
-            }
-
-            $zip->close();
-
-            return $files;
-        } finally {
-            Filesystem\delete_file($path);
-        }
+        return $this->unpacked($this->client->getInternalResponse()->getContent());
     }
 
     /** @return array<string, list<list<mixed>>> */

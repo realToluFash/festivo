@@ -35,6 +35,7 @@ import {
 import { glide } from '../motion.ts';
 import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
+import { useReadOut } from '../components/ReadOut.tsx';
 import { tokens } from '../theme/tokens.ts';
 
 const HEIGHT = 56;
@@ -73,9 +74,8 @@ export function InsideField({
   testID: string;
 }) {
   const { t } = useTranslation();
-  const labelID = useId();
-  const invalidNameID = useId();
-  const refused = line == null ? null : { word: t('forms.invalid'), line, nameID: invalidNameID };
+  const nameID = useId();
+  const refused = line == null ? null : { word: t('forms.invalid'), line, nameID };
   const { fontScale } = useWindowDimensions();
   const [focused, setFocused] = useState(false);
   const bold = useBoldText();
@@ -132,7 +132,12 @@ export function InsideField({
         {...fieldDefaults(Platform.OS)}
         {...(password && passwordProps(Platform.OS, revealed))}
         {...rest}
-        {...refusedName(Platform.OS, fieldName(Platform.OS, label, { labelID }), refused, label)}
+        {...refusedName(
+          Platform.OS,
+          fieldName(Platform.OS, label, { labelID: nameID }),
+          refused,
+          label,
+        )}
         accessibilityHint={refusedHint(refused, rest.accessibilityHint)}
         {...holding}
         ref={ref}
@@ -159,15 +164,15 @@ export function InsideField({
         aria-invalid={state !== 'plain'}
         testID={testID}
       />
-      <UnseenName nativeID={invalidNameID}>
+      <UnseenName nativeID={nameID}>
         {refused == null ? label : withInvalid(label, refused.word)}
       </UnseenName>
       <Animated.View
         pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
         style={[styles.label, { transform: [{ translateY }, { scale }] }]}
       >
         <Text
-          nativeID={labelID}
           size={LABEL_LARGE}
           weight="medium"
           onLayout={(event) => setLabelHeight(event.nativeEvent.layout.height)}
@@ -207,7 +212,16 @@ export function InsideField({
 }
 
 /** One line under a field: the rule as it is met, or what is wrong. */
-export function FieldLine({ words, tone }: { words: string; tone: 'met' | 'unmet' | 'wrong' }) {
+export function FieldLine({
+  words,
+  tone,
+  attempt,
+}: {
+  words: string;
+  tone: 'met' | 'unmet' | 'wrong';
+  attempt?: unknown;
+}) {
+  useReadOut(tone === 'wrong' ? words : null, { answer: attempt });
   return (
     <View style={styles.line}>
       {tone !== 'wrong' && (

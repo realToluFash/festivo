@@ -1,0 +1,17 @@
+# sc-3978: GUEST's conversation in EV's Messages, scrolled into view first (a Done row can sit under the composer), for the page line. Needs ${EXPECT}, ${EV}, ${GUEST}, ${SHOT}, ${ORIENT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- scrollUntilVisible:
+    element: '${GUEST}.*'
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- tapOn: '${GUEST}.*'
+- extendedWaitUntil:
+    visible: '${EXPECT}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${SHOT}

@@ -68,6 +68,17 @@ describe('/demo/events/evt-wed-4/staff/roster (sc-3906)', () => {
     expect(document.activeElement).toBe(button('Amina Yusuf'));
   });
 
+  it('says staff must be 18 or older on Add a person, and not on Edit (sc-206778)', async () => {
+    await open('populated');
+    press('Add a person');
+    expect(screen.getByText('Only add and invite staff aged 18 or older.')).toBeTruthy();
+    press('Cancel');
+    press('Amina Yusuf');
+    press('Edit');
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+    expect(screen.queryByText('Only add and invite staff aged 18 or older.')).toBeNull();
+  });
+
   it('refuses a blank name with focus on Name', async () => {
     await open('populated');
     press('Add a person');
@@ -80,7 +91,7 @@ describe('/demo/events/evt-wed-4/staff/roster (sc-3906)', () => {
     await open('populated');
     press('Add a person');
     type('Name', 'Funmi Bakare');
-    type(/Mobile number/, '0803 111 0009');
+    type(/Mobile number/, '07700 900509');
     press('Add');
     expect(screen.getByText('Kunle Ajayi already uses this number')).toBeTruthy();
     expect(document.activeElement?.id).toBe('rs-warning');
@@ -120,7 +131,7 @@ describe('/demo/events/evt-wed-4/staff/roster (sc-3906)', () => {
     expect(live()?.textContent).toBe('Saved.');
     expect(live()?.firstChild).not.toBe(said);
     press('Edit');
-    type(/Mobile number/, '0803 111 0008');
+    type(/Mobile number/, '07700 900508');
     press('Save changes');
     expect(screen.getByText('Grace Udo already uses this number')).toBeTruthy();
     expect(button('Save anyway')).toBeTruthy();
@@ -280,7 +291,7 @@ describe('/demo/events/evt-wed-4/staff/roster (sc-3906)', () => {
       const reachable = [...document.querySelectorAll<HTMLElement>('button, [tabindex="0"]')];
       expect(reachable[reachable.indexOf(frame) + 1]).toBe(first);
       if (state === 'populated') {
-        expect(reachable[reachable.indexOf(frame) - 1]).toBe(button('Add a person'));
+        expect(reachable[reachable.indexOf(frame) - 1]).toBe(button('Paste a list'));
       }
     },
   );

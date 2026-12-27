@@ -29,6 +29,7 @@ export interface KeptServiceTap {
   tappedAt: string;
   /** What a Floor Undo takes back, so it shows before it is sent; never sent. */
   reverses?: FloorReversed;
+  replacedNotOn?: true;
 }
 
 export type ServiceTapStep =
@@ -156,8 +157,26 @@ export function memoryServiceTapStore(initial: KeptServiceTap[] = []): ServiceTa
 export async function keepServiceTap(
   store: ServiceTapStore,
   tap: KeptServiceTap,
+  { replaceNotOn = false }: { replaceNotOn?: boolean } = {},
 ): Promise<KeptServiceTap[]> {
-  const taps = [...(await store.load()), tap];
+  const taps = [...(await store.load())];
+  const previous = taps.at(-1);
+  if (
+    replaceNotOn &&
+    !sending.has(store) &&
+    tap.kind === 'mark' &&
+    tap.body.mark === 'bringAfter' &&
+    previous?.kind === 'mark' &&
+    previous.body.mark === 'notOn' &&
+    previous.eventId === tap.eventId &&
+    previous.path === tap.path &&
+    previous.body.plateId === tap.body.plateId &&
+    previous.body.item === tap.body.item
+  ) {
+    taps.pop();
+    tap = { ...tap, replacedNotOn: true };
+  }
+  taps.push(tap);
 
   await store.save(taps);
 

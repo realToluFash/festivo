@@ -12,7 +12,8 @@ use Symfony\Component\Uid\Uuid;
 /**
  * One service write by its Idempotency-Key (sc-4028), kept 24 hours so a tap sent again from a device that never heard the answer changes nothing and gets the first answer.
  *
- * @phpstan-type Refused array{code: string, message: string, members: array<string, mixed>, parameters: array<string, int|string>, headers: array<string, string>}
+ * @phpstan-type StoredSlot array{message: string, domain: string|null, parameters: array<string, int|string>}
+ * @phpstan-type Refused array{code: string, message: string, members: array<string, mixed>, parameters: array<string, int|string|StoredSlot>, headers: array<string, string>}
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'service_taps')]

@@ -88,7 +88,7 @@ final class DishVariantsTest extends ApiTestCase
     {
         $jollof = $this->jollof();
         $this->addVariants($jollof, [
-            [...self::sent('Chicken', 'celery'), 'diets' => ['halal'], 'cost' => '18.00'],
+            [...self::sent('Chicken', 'celery'), 'diets' => ['halal'], 'cost' => ['amount' => '18.00', 'currency' => 'GBP']],
             [...self::sent('Children’s portion'), 'diets' => ['vegetarian'], 'for' => 'children'],
         ]);
 
@@ -110,7 +110,7 @@ final class DishVariantsTest extends ApiTestCase
 
         $this->as($this->owner, 'POST', $this->variantsOf($jollof), ['variants' => [
             ['name' => '  ', 'for' => 'everyone', 'containsNone' => true],
-            ['name' => 'Fish', 'for' => 'everyone', 'allergens' => ['fish'], 'diets' => ['vegetarian'], 'cost' => '12.5.0'],
+            ['name' => 'Fish', 'for' => 'everyone', 'allergens' => ['fish'], 'diets' => ['vegetarian'], 'cost' => ['amount' => '12.5.0', 'currency' => 'GBP']],
         ]]);
 
         self::assertSame(422, $this->statusCode());
@@ -215,8 +215,8 @@ final class DishVariantsTest extends ApiTestCase
     {
         $jollof = $this->jollof();
         $this->addVariants($jollof, [
-            [...self::sent('Chicken', 'celery'), 'diets' => ['halal'], 'cost' => '14.00'],
-            [...self::sent('Fish', 'fish', 'celery'), 'diets' => ['pescatarian'], 'cost' => '15.50'],
+            [...self::sent('Chicken', 'celery'), 'diets' => ['halal'], 'cost' => ['amount' => '14.00', 'currency' => 'GBP']],
+            [...self::sent('Fish', 'fish', 'celery'), 'diets' => ['pescatarian'], 'cost' => ['amount' => '15.50', 'currency' => 'GBP']],
         ]);
 
         $this->as($this->owner, 'DELETE', $this->path('/variants/' . Type\string()->coerce($this->variants()[0]['id'])));
@@ -233,7 +233,7 @@ final class DishVariantsTest extends ApiTestCase
     public function aChildrenOnlyVariantFoldsIntoADishForEveryoneAndNoCostLeavesNone(): void
     {
         $jollof = $this->jollof();
-        $this->addVariants($jollof, [[...self::sent('Full bowl', 'fish'), 'cost' => '9.00'], [...self::sent('Children’s portion', 'fish'), 'for' => 'children']]);
+        $this->addVariants($jollof, [[...self::sent('Full bowl', 'fish'), 'cost' => ['amount' => '9.00', 'currency' => 'GBP']], [...self::sent('Children’s portion', 'fish'), 'for' => 'children']]);
 
         $this->as($this->owner, 'DELETE', $this->path('/variants/' . Type\string()->coerce($this->variants()[0]['id'])));
 
@@ -361,11 +361,11 @@ final class DishVariantsTest extends ApiTestCase
     public function withoutBudgetReadNoCostIsReadAndOneSentIsRefused(): void
     {
         $jollof = $this->jollof();
-        $this->addVariants($jollof, [[...self::sent('Chicken'), 'cost' => '18.00'], self::sent('Fish')]);
+        $this->addVariants($jollof, [[...self::sent('Chicken'), 'cost' => ['amount' => '18.00', 'currency' => 'GBP']], self::sent('Fish')]);
         self::service(WithholdingMembershipDirectory::class)->withhold(Permission::BudgetRead);
 
         self::assertArrayNotHasKey('cost', $this->variants()[0]);
-        $this->as($this->owner, 'PUT', $this->path('/variants/' . Type\string()->coerce($this->variants()[0]['id'])), [...self::sent('Chicken'), 'cost' => '20.00']);
+        $this->as($this->owner, 'PUT', $this->path('/variants/' . Type\string()->coerce($this->variants()[0]['id'])), [...self::sent('Chicken'), 'cost' => ['amount' => '20.00', 'currency' => 'GBP']]);
         self::assertSame(403, $this->statusCode());
 
         $this->as($this->owner, 'PUT', $this->path('/variants/' . Type\string()->coerce($this->variants()[0]['id'])), self::sent('Chicken', 'celery'));
@@ -461,7 +461,7 @@ final class DishVariantsTest extends ApiTestCase
         self::assertNull($variants[1]['cost']);
         self::assertSame('EUR', $variants[1]['pricedIn']);
 
-        $this->as($this->owner, 'PUT', $this->path('/variants/' . Type\string()->coerce($variants[1]['id'])), [...self::sent('Children’s portion'), 'for' => 'children', 'cost' => '7.00']);
+        $this->as($this->owner, 'PUT', $this->path('/variants/' . Type\string()->coerce($variants[1]['id'])), [...self::sent('Children’s portion'), 'for' => 'children', 'cost' => ['amount' => '7.00', 'currency' => 'GBP']]);
         self::assertSame(200, $this->statusCode());
         self::assertNull($this->variants()[1]['pricedIn']);
 
@@ -474,8 +474,8 @@ final class DishVariantsTest extends ApiTestCase
     public function aVariantsCostHoldsTheEventsCurrencyUntilItIsClearedOrRemoved(): void
     {
         $jollof = $this->jollof();
-        $this->addVariants($jollof, [[...self::sent('Chicken'), 'cost' => '0'], self::sent('Fish')]);
-        $this->addVariants($jollof, [[...self::sent('Beef'), 'cost' => '12.00']]);
+        $this->addVariants($jollof, [[...self::sent('Chicken'), 'cost' => ['amount' => '0', 'currency' => 'GBP']], self::sent('Fish')]);
+        $this->addVariants($jollof, [[...self::sent('Beef'), 'cost' => ['amount' => '12.00', 'currency' => 'GBP']]]);
 
         self::assertSame(409, $this->changeCurrency('EUR'));
         self::assertSame(ErrorCode::EventCurrencyInUse->type(), $this->last()['type'] ?? null);
@@ -493,7 +493,7 @@ final class DishVariantsTest extends ApiTestCase
     public function aDishsCostFromAFoldHoldsTheEventsCurrencyUntilTheDishIsRemoved(): void
     {
         $jollof = $this->jollof();
-        $this->addVariants($jollof, [self::sent('Chicken'), [...self::sent('Fish'), 'cost' => '15.50']]);
+        $this->addVariants($jollof, [self::sent('Chicken'), [...self::sent('Fish'), 'cost' => ['amount' => '15.50', 'currency' => 'GBP']]]);
         $this->as($this->owner, 'DELETE', $this->path('/variants/' . Type\string()->coerce($this->variants()[0]['id'])));
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
 
@@ -508,7 +508,7 @@ final class DishVariantsTest extends ApiTestCase
     public function aDishGivenVariantsAgainLetsGoOfTheCostAFoldGaveIt(): void
     {
         $jollof = $this->jollof();
-        $this->addVariants($jollof, [self::sent('Chicken'), [...self::sent('Fish'), 'cost' => '15.50']]);
+        $this->addVariants($jollof, [self::sent('Chicken'), [...self::sent('Fish'), 'cost' => ['amount' => '15.50', 'currency' => 'GBP']]]);
         $this->as($this->owner, 'DELETE', $this->path('/variants/' . Type\string()->coerce($this->variants()[0]['id'])));
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
 

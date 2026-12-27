@@ -21,6 +21,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_scheduled_notification_claimed', columns: ['claimed_at'])]
 #[ORM\Index(name: 'idx_scheduled_notification_event', columns: ['event_id'])]
 #[ORM\Index(name: 'idx_scheduled_notification_organisation', columns: ['organisation_id'])]
+#[ORM\Index(name: 'idx_scheduled_notification_staff_number', columns: ['type'], options: ['where' => "(((type)::text = 'staff.link_text'::text) OR ((type)::text = 'staff.removed_from_event'::text))"])]
 class ScheduledNotification
 {
     #[ORM\Id]

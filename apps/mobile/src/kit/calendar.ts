@@ -50,6 +50,14 @@ export function calEventOf(event: ListedEvent, phase: EventPhase): CalEvent {
   };
 }
 
+/** Whether the reader has nothing on the Calendar whatever Show is set to: never ask it of the days Show has filtered. */
+export function nothingToShow(
+  events: readonly unknown[],
+  consultations: readonly CalendarConsultation[],
+): boolean {
+  return events.length === 0 && consultations.length === 0;
+}
+
 export const REACH_MONTHS = 24;
 
 /** The weeks from `reach` months before `month` to `reach` after, one after another, each laid out by main's monthGrid. */
@@ -182,6 +190,19 @@ export const BIG_WEEK: WeekLook = {
 
 export function rowsTop(look: WeekLook): number {
   return look.padT + look.numH + look.numGap;
+}
+
+export type ItemKind = Item['kind'];
+
+const KINDS: readonly ItemKind[] = ['event', 'milestone', 'consultation'];
+
+/** The kinds the weeks draw, in the key's order. */
+export function kindsIn(weeks: readonly Week[]): ItemKind[] {
+  const found = new Set(
+    weeks.flatMap((week) => week.cells.flatMap((cell) => cell.items)).map((item) => item.kind),
+  );
+
+  return KINDS.filter((kind) => found.has(kind));
 }
 
 export function weekHeight(week: Week, look: WeekLook): number {

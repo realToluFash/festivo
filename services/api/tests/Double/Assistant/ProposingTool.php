@@ -6,8 +6,10 @@ namespace App\Tests\Double\Assistant;
 
 use App\AI\Tool\AssistantTool;
 use App\AI\Tool\Proposal;
+use App\AI\Tool\ToolContext;
 use App\AI\Tool\ToolReach;
 use App\AI\Tool\ToolScope;
+use App\Enum\AssistantContext;
 use App\Enum\Permission;
 use App\Enum\ProposalField;
 use App\Enum\ToolAccess;
@@ -17,6 +19,7 @@ use Psl\Type;
 use Symfony\Component\Uid\Uuid;
 
 /** Two propose tools only the suite has (sc-3985): one that proposes the renames it is given, whatever their shape, and one that saves a rename as it proposes it. */
+#[ToolContext(AssistantContext::Organiser)]
 final class ProposingTool
 {
     public static int $runs = 0;
@@ -38,7 +41,7 @@ final class ProposingTool
     {
         ++self::$runs;
 
-        return new Proposal(...Type\vec(Type\mixed())->coerce(Json\decode($renames)));
+        return new Proposal(Type\vec(Type\mixed())->coerce(Json\decode($renames)));
     }
 
     #[AssistantTool(
@@ -55,6 +58,6 @@ final class ProposingTool
         $event->setName($name);
         $this->entityManager->flush();
 
-        return new Proposal(['eventId' => $eventId->toRfc4122(), 'name' => $name]);
+        return new Proposal([['eventId' => $eventId->toRfc4122(), 'name' => $name]]);
     }
 }

@@ -24,8 +24,6 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: '{{t:createOrganisation.whereTitle}}'
     timeout: 10000
-- hideKeyboard:
-    optional: true
 - waitForAnimationToEnd
 - takeScreenshot: create-org-2
 - scroll
@@ -39,8 +37,6 @@ appId: host.exp.Exponent
 - inputText: 'Portugal'
 - tapOn:
     id: 'createWalk.country.PT'
-- hideKeyboard:
-    optional: true
 - tapOn:
     id: 'createWalk.primary'
 - extendedWaitUntil:

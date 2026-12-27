@@ -1,7 +1,8 @@
-import type { ReactElement, ReactNode } from 'react';
+import { type ReactElement, type ReactNode, type RefObject, useContext } from 'react';
 import {
   Animated,
   type RefreshControlProps,
+  type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
   View,
@@ -20,10 +21,11 @@ import {
 import { pageTakesBack } from '../kit/systemBack.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FrameTop } from './AppFrame.tsx';
-import { LIST_EDGES, SETTINGS_COLUMN, titleFoot } from './listFrame.ts';
+import { LIST_EDGES, SETTINGS_COLUMN, pageBackReplacesFrameTop, titleFoot } from './listFrame.ts';
 import { COLUMN } from './Summary.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { QuietButton } from './Buttons.tsx';
+import { BandTopControls, OfflineBandMeasure } from './OfflineScrollHold.tsx';
 import { type ColumnRows, Screen, ScrollColumn } from './Screen.tsx';
 import { Back } from './SettingsParts.tsx';
 import { useEdgeSwipeBack } from './useEdgeSwipeBack.ts';
@@ -31,6 +33,7 @@ import { useSystemBack } from './useSystemBack.ts';
 
 export interface ListAndPageSpacing {
   phone: StyleProp<ViewStyle>;
+  phonePage?: StyleProp<ViewStyle>;
   tabletPortrait: StyleProp<ViewStyle>;
   /** Around the heading and both columns on a tablet on its side. */
   landscape: ViewStyle & { paddingHorizontal: number };
@@ -44,15 +47,17 @@ export interface ListAndPageSpacing {
   settingsTitle?: true;
 }
 
-export interface ListAndPageProps<Item = never> {
+export type ListAndPageProps<Item = never> = {
   heading?: ReactNode;
   /** Beside the heading on a tablet on its side, and nowhere otherwise. */
   besideHeading?: ReactNode;
   list: ReactNode;
+  hideListScrollIndicator?: boolean;
+  listScrollRef?: RefObject<ScrollViewInstance | null>;
+  avoidKeyboard?: boolean;
+  listContentStyle?: StyleProp<ViewStyle>;
   /** Pulling the list down. */
   listRefresh?: ReactElement<RefreshControlProps> | undefined;
-  /** Rows under the list, mounted only near the screen, for a list as long as an organisation (sc-49170). */
-  listRows?: ColumnRows<Item> | undefined;
   page: ReactNode;
   /** In the page's place while none is open, filling the pane without the column's padding or scroll, as the demo's pane holds it. */
   nothingOpen?: ReactNode;
@@ -75,6 +80,7 @@ export interface ListAndPageProps<Item = never> {
   };
   /** The frame's top already carries the back, so the upright tablet's page draws none of its own. */
   backInFrame?: boolean;
+  portraitPageBackOnly?: boolean;
   spacing: ListAndPageSpacing;
   /** The screen's own `useListAndPageLayout`, so the two never decide apart. */
   kind: LayoutKind;
@@ -82,7 +88,11 @@ export interface ListAndPageProps<Item = never> {
   settingsColumn?: boolean;
   /** On its side, the heading scrolls away at the top of the list's column rather than standing above both. */
   headingInList?: boolean;
-}
+  holdOfflineScroll?: 'list' | 'page';
+} & (
+  | { listRows?: ColumnRows<Item> | undefined; offlineAnchoredRows?: undefined }
+  | { listRows?: undefined; offlineAnchoredRows: ReactNode }
+);
 
 function listBeside(spacing: ListAndPageSpacing) {
   return {
@@ -110,6 +120,11 @@ export function ListAndPage<Item = never>({
   heading,
   besideHeading,
   list,
+  hideListScrollIndicator = false,
+  listScrollRef,
+  avoidKeyboard = true,
+  listContentStyle,
+  offlineAnchoredRows,
   listRefresh,
   listRows,
   page,
@@ -120,10 +135,12 @@ export function ListAndPage<Item = never>({
   pageless = false,
   back,
   backInFrame = false,
+  portraitPageBackOnly = false,
   spacing,
   kind,
   settingsColumn = false,
   headingInList = false,
+  holdOfflineScroll,
 }: ListAndPageProps<Item>) {
   const { kind: frame } = useLayout();
   const listWidth = useSideListWidth(spacing.listWidth);
@@ -142,12 +159,20 @@ export function ListAndPage<Item = never>({
     : kind === 'phone'
       ? spacing.phone
       : spacing.tabletPortrait;
+  const pageColumn = kind === 'phone' ? (spacing.phonePage ?? column) : column;
   const topStyle = spacing.settingsTitle ? titleFoot(column) : undefined;
+  const backOnly = pageBackReplacesFrameTop(frame, portraitPageBackOnly, backInFrame);
+  const holdsPage = holdOfflineScroll === 'page' && page != null;
+  const band = useContext(OfflineBandMeasure);
+  const listInset = split && holdsPage ? (band?.inset ?? 0) : 0;
+  const PageBackRow = holdsPage ? BandTopControls : View;
+  const columnRows = listRows === undefined ? { offlineAnchoredRows } : { rows: listRows };
 
   return (
     <Screen
       edges={bodyEdges(frame)}
       scroll={false}
+      avoidKeyboard={avoidKeyboard}
       contentStyle={landscape && !bare ? spacing.landscape : styles.bare}
     >
       {headingAbove && (heading || besideHeading) && (
@@ -163,14 +188,18 @@ export function ListAndPage<Item = never>({
             inColumn && SETTINGS_COLUMN,
             ruled != null && styles.rule,
             !landscape && pageInFront && !listUnder && styles.behind,
+            listInset > 0 && { marginTop: listInset },
           ]}
         >
           <ScrollColumn
+            {...columnRows}
             style={styles.fill}
-            contentContainerStyle={inColumn ? COLUMN : (ruled?.list ?? column)}
+            contentContainerStyle={[inColumn ? COLUMN : (ruled?.list ?? column), listContentStyle]}
+            scrollRef={listScrollRef}
+            hideScrollIndicator={hideListScrollIndicator}
             refreshControl={listRefresh}
             away={!landscape && pageInFront}
-            rows={listRows}
+            holdOfflineScroll={holdOfflineScroll === 'list'}
           >
             {(landscape ? pageless : !pageInFront) && <FrameTop style={topStyle} />}
             {!headingAbove && heading}
@@ -190,20 +219,27 @@ export function ListAndPage<Item = never>({
           ) : (
             <ScrollColumn
               key={pageKey}
+              holdOfflineScroll={holdsPage}
+              holdOfflineAtTop={landscape}
               style={styles.fill}
               contentContainerStyle={
-                inColumn ? [LIST_EDGES.tabletLandscape, column] : (ruled?.page ?? column)
+                inColumn ? [LIST_EDGES.tabletLandscape, column] : (ruled?.page ?? pageColumn)
               }
             >
-              {!landscape && pageInFront && <FrameTop style={topStyle} />}
+              {!landscape && pageInFront && !backOnly && (
+                <FrameTop
+                  style={topStyle}
+                  holdTopControls={holdsPage && (kind === 'phone' || backInFrame)}
+                />
+              )}
               {kind === 'tabletPortrait' && !backInFrame && (
-                <View style={styles.start}>
+                <PageBackRow style={[styles.start, backOnly && topStyle]}>
                   {back.pill === true ? (
                     <Back label={back.label} onPress={back.onPress} testID={back.testID} />
                   ) : (
                     <QuietButton label={back.label} onPress={back.onPress} testID={back.testID} />
                   )}
-                </View>
+                </PageBackRow>
               )}
               {page}
             </ScrollColumn>
