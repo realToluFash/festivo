@@ -45,6 +45,7 @@ import {
   STANDINGS,
   audienceOf,
   conditionsOf,
+  isUnfiltered,
   presetCounts,
   sameTo,
   withCondition,
@@ -90,6 +91,7 @@ export function ToPicker({
   const title = useArrival(false);
   const body = useRef<BodyHandle>(null);
   const to = phone ? picked : flow.written.to;
+  const footed = to.kind === 'filter' && !isUnfiltered(to);
   const counts = presetCounts(people);
   const close = () => act({ do: 'sheet', sheet: null });
   const keep = (next: To) => {
@@ -188,7 +190,7 @@ export function ToPicker({
           <LayerBody
             handle={body}
             hugs
-            foot={to.kind === 'filter' ? 16 : phone ? bottom + 10 : 12}
+            foot={footed ? 16 : phone ? bottom + 10 : 12}
             startsAtEnd={startsAtEnd}
             testID="demo.write.audience.body"
           >
@@ -242,7 +244,7 @@ export function ToPicker({
               </Card>
             </View>
           </LayerBody>
-          {to.kind === 'filter' && (
+          {footed && (
             <FilterFoot
               flow={flow}
               act={act}
@@ -718,18 +720,16 @@ function FilterFoot({
           />
         )}
       </View>
-      {conditions.length > 0 && (
-        <WideButton
-          label={t('eventMessages.saveThisAudience')}
-          kind="tint"
-          low
-          onPress={() => {
-            setProblem(null);
-            setName('');
-          }}
-          testID="demo.write.audience.save"
-        />
-      )}
+      <WideButton
+        label={t('eventMessages.saveThisAudience')}
+        kind="tint"
+        low
+        onPress={() => {
+          setProblem(null);
+          setName('');
+        }}
+        testID="demo.write.audience.save"
+      />
     </View>
   );
 }

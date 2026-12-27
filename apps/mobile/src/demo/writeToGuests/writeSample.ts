@@ -235,6 +235,9 @@ export function byName(people: readonly Person[]): readonly Person[] {
 /** Named first over See all, before the alphabet. */
 export const NAMED_FIRST = ['Isabel Carvalho', 'Laila Rahman', 'Jide Akintola'];
 
+/** Invited, and no email, SMS or WhatsApp arrived. */
+export const MISSED_INVITATION = ['jide-akintola', 'nadia-haddad'];
+
 export const CHOSEN = ['abena-owusu', 'abiodun-salako', 'alhaji-musa-bello'];
 
 /** sc-190523's walk-in fixture: four guests with pages, one companion and one walk-in. */

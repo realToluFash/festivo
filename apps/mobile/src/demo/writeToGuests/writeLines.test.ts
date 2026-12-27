@@ -305,6 +305,14 @@ describe('a message', () => {
     );
   });
 
+  it('counts nobody in the list until a filter has a condition', () => {
+    const to = { kind: 'filter', conditions: [] } as const;
+
+    expect(draftLine(en.t, written({ to }), 0, SAVED).shown).toBe(
+      'To Filter guests… · not sent yet',
+    );
+  });
+
   it('goes at its time, and speaks of credits only with a paid channel', () => {
     const at = '2026-10-31T10:00:00Z';
 

@@ -12,6 +12,7 @@ import {
   examplesOf,
   excludedFrom,
   found,
+  invitationReach,
   namesShown,
   planOf,
   presetCounts,
@@ -22,7 +23,16 @@ import {
   withCondition,
   withoutCondition,
 } from './writeRules.ts';
-import { ADDED, BALANCE, CHOSEN, NAMED_FIRST, SAVED, WALK_IN, byName } from './writeSample.ts';
+import {
+  ADDED,
+  BALANCE,
+  CHOSEN,
+  MISSED_INVITATION,
+  NAMED_FIRST,
+  SAVED,
+  WALK_IN,
+  byName,
+} from './writeSample.ts';
 
 const EVENT = byName(ADDED);
 const COMING: To = { kind: 'preset', preset: 'coming' };
@@ -84,6 +94,11 @@ describe('the event', () => {
     expect(
       audienceOf(WALK_IN, { kind: 'filter', conditions: [{ type: 'coming' }] }, []),
     ).toHaveLength(1);
+  });
+
+  it('counts the invitation from the guests it went to', () => {
+    expect(invitationReach(EVENT, MISSED_INVITATION)).toEqual({ count: 99, total: 101 });
+    expect(invitationReach(WALK_IN, MISSED_INVITATION)).toEqual({ count: 4, total: 4 });
   });
 });
 

@@ -31,9 +31,9 @@ import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Flow, type Message, heldNotices, writtenTo } from './writeFlow.ts';
 import { draftLine, laterTime, rowTo, titleOr, totalsLine } from './writeLines.ts';
-import { EVENT } from './writeSample.ts';
+import { EVENT, MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
-import { totalsOf } from './writeRules.ts';
+import { invitationReach, totalsOf } from './writeRules.ts';
 import { AUTOMATIC } from './writeTimeline.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -318,7 +318,7 @@ export function MessagesList({
                       disc="group"
                       title={t('eventMessages.invite.title')}
                       when={day(locale, '2026-10-01')}
-                      line={`${t('eventMessages.toAll')} · ${unbroken(t('eventMessages.reached', { count: 99, total: 101 }))}`}
+                      line={`${t('eventMessages.toAll')} · ${unbroken(t('eventMessages.reached', invitationReach(flow.people, MISSED_INVITATION)))}`}
                       onPress={() => acts.onElse(t('eventMessages.invite.title'))}
                       testID="demo.write.invitation"
                     />

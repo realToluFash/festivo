@@ -48,7 +48,14 @@ import {
   laterTime,
   plannedLines,
 } from './writeLines.ts';
-import { type Channel, CHANNELS, excludedFrom, isBlank, planOf } from './writeRules.ts';
+import {
+  type Channel,
+  CHANNELS,
+  excludedFrom,
+  isBlank,
+  isUnfiltered,
+  planOf,
+} from './writeRules.ts';
 import { story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -282,7 +289,7 @@ function ToRow({
   const count = writtenTo(flow).length;
   const open = sheet === 'to';
   const word = chipWord(t, written.to, saved);
-  const counted = guestCount(t, count);
+  const counted = isUnfiltered(written.to) ? null : guestCount(t, count);
   const all = written.to.kind === 'preset' && written.to.preset === 'all';
 
   return (
@@ -296,7 +303,7 @@ function ToRow({
           onPress={onPress}
           style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel={`${t('eventMessages.to')}: ${word}, ${counted}`}
+          accessibilityLabel={`${t('eventMessages.to')}: ${[word, counted].filter(Boolean).join(', ')}`}
           accessibilityState={{ expanded: open }}
           testID="demo.write.to"
         >
@@ -311,16 +318,18 @@ function ToRow({
           </PillWords>
           <KitMark name={open ? 'up' : 'down'} size={mark} ink={tokens.colorAccent} weight={2.4} />
         </Pressable>
-        <Words
-          size={14}
-          line={1.3}
-          ink={INK2}
-          figures
-          style={styles.shrink}
-          testID="demo.write.count"
-        >
-          {counted}
-        </Words>
+        {counted != null && (
+          <Words
+            size={14}
+            line={1.3}
+            ink={INK2}
+            figures
+            style={styles.shrink}
+            testID="demo.write.count"
+          >
+            {counted}
+          </Words>
+        )}
       </View>
       {all && (
         <Words size={13} line={1.4} ink={INK2} accessible style={styles.scope}>

@@ -62,6 +62,20 @@ export function totalsOf(event: readonly Person[]): Totals {
   };
 }
 
+/** The app counts nobody, not none, until a condition is chosen. */
+export function isUnfiltered(to: To): boolean {
+  return to.kind === 'filter' && to.conditions.length === 0;
+}
+
+export function invitationReach(event: readonly Person[], missed: readonly string[]) {
+  const invited = withPages(event).filter((person) => person.standing !== 'notYetInvited');
+
+  return {
+    count: invited.filter((person) => !missed.includes(person.id)).length,
+    total: invited.length,
+  };
+}
+
 export function withPages(event: readonly Person[]): Person[] {
   return event.filter((person) => !person.walkIn);
 }
