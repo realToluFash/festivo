@@ -737,7 +737,9 @@ const styles = StyleSheet.create({
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24, marginTop: 4 },
   column: { flex: 1, minWidth: 0, gap: 16 },
   backPill: {
-    height: 44,
+    minHeight: 44,
+    flexShrink: 1,
+    paddingVertical: 8,
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',

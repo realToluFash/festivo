@@ -367,6 +367,7 @@ describe('at larger text', () => {
     ['CropEditor.tsx', 'resetTarget'],
     ['CropEditor.tsx', 'reset'],
     ['CoverBehind.tsx', 'box'],
+    ['CoverBehind.tsx', 'backPill'],
     ['CoverBehind.tsx', 'required'],
   ])('gives %s’s %s a least height, never a height', (file, name) => {
     const style = styleOf(source(file), name);
