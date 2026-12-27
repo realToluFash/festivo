@@ -230,7 +230,6 @@ export function boxWrong(read: ListRead): BoxWrong | null {
 interface Off {
   /** The full table they were taken off, or empty when they only stay where they are. */
   from: string;
-  /** What the list gave them then, as `Check.given` has it. */
   given: string | null;
 }
 
@@ -331,7 +330,6 @@ export interface Check {
   room: ReadonlyMap<string, RoomAt>;
   issues: readonly Issue[];
   open: number;
-  /** Everything under Left out: its length is the count of lines left out. */
   left: readonly LeftOut[];
   splits: readonly Split[];
   listed: ReadonlySet<string>;
@@ -635,7 +633,6 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
   };
 }
 
-/** The planner's choices after one more: an earlier pick, move or leave-out goes once the list no longer gives what it was made for. */
 export function settled(read: ListRead, world: ListWorld, was: Choices, next: Choices): Choices {
   const askedIn = (choices: Choices) =>
     new Map(
@@ -653,7 +650,7 @@ export function settled(read: ListRead, world: ListWorld, was: Choices, next: Ch
     const asked = listed.has(pid) ? pid : (people.get(pid)?.host ?? pid);
     const to = given.get(pid);
 
-    if (to === undefined || twice[asked] !== was.twice[asked]) return false;
+    if (to === undefined || (now.has(asked) && twice[asked] !== was.twice[asked])) return false;
     return to === null || to === one.given;
   };
 

@@ -331,6 +331,21 @@ describe('the last choice made', () => {
     expect(choices).toMatchObject(choice);
   });
 
+  it.each(each)('keeps someone %s at the table picked once their other line goes', (_, choice) => {
+    const picked = {
+      person: { [lucy]: 'lucia', [lu]: 'lucia' },
+      twice: { lucia: 't9' },
+      ...choice,
+    };
+    const kept = after(twoLines, picked, { person: { [lucy]: 'lucia', [lu]: OUT } });
+    expect(kept.choices).toMatchObject({ twice: {}, ...choice });
+    expect(kept.done.places.get('lucia')?.to).not.toBe('t9');
+
+    const gone = after(twoLines, picked, { person: { [lucy]: OUT, [lu]: 'lucia' } });
+    expect(gone.choices).toMatchObject({ out: {}, move: {} });
+    expect(gone.done.places.get('lucia')?.to).toBe('t10');
+  });
+
   it.each(['t9', OUT])('asks again when a line comes back to someone put at %s', (pick) => {
     const both = { [lucy]: 'lucia', [lu]: 'lucia' };
     const { done } = after(
