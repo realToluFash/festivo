@@ -39,7 +39,7 @@ const resultsAt = (state: StateKey) => {
 
 describe('what each board says at its foot', () => {
   it.each<[StateKey, string[] | null]>([
-    ['added', ['Table 3 added in the nearest free space.']],
+    ['added', ['Table 3 added.']],
     ['colleague-first', ['A seating plan already exists. You are viewing it now.']],
     ['picked', ['Now pick a table for Amaka Eze.', 'cancel']],
     ['seated', ['Amaka Eze is at Table 3, seat 9.', 'undo']],

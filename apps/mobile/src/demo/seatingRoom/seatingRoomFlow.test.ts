@@ -58,6 +58,52 @@ describe('a save whose answer was lost', () => {
     expect(again.said).toMatchObject({ kind: 'added' });
   });
 
+  const adds = (shape: 'round' | 'rectangular'): Act => ({ act: 'add', shape });
+  const shapesOf = (floor: Floor) => planOf(floor).tables.map(({ shape }) => shape);
+
+  it('adds one table when the same shape is pressed instead of Try again', () => {
+    const lost = startOf('table-failed', 'en').floor;
+    const again = played(lost, adds('round'));
+    expect(shapesOf(again)).toEqual(['round', 'round', 'round', 'round']);
+    expect(again).toMatchObject({ sheet: null, said: { kind: 'added' } });
+  });
+
+  it('adds a different shape as a table of its own, beside the one that had gone through', () => {
+    const lost = startOf('table-failed', 'en').floor;
+    const other = played(lost, adds('rectangular'));
+    expect(shapesOf(other)).toEqual(['round', 'round', 'round', 'round', 'rectangular']);
+  });
+
+  it('keeps the failed save when the shape is pressed without a connection', () => {
+    const lost = played(startOf('table-failed', 'en').floor, { act: 'online', online: false });
+    const back = played(lost, adds('round'), { act: 'online', online: true }, adds('round'));
+    expect(planOf(back).tables).toHaveLength(4);
+  });
+
+  describe('for Seat here', () => {
+    const here = (n: number): Act => ({ act: 'seatHere', placeId: table(n) });
+    const lost = played({ ...startOf('picked', 'en').floor, mishap: 'lost' }, here(3));
+
+    it('leaves the guest in the same chair when it is pressed again, and Undo without one', () => {
+      expect(lost).toMatchObject({ picked: amaka, failed: { save: { kind: 'seat' } } });
+      expect(seatOf(planOf(lost), 'Amaka Eze')).toBeNull();
+      const again = played(lost, here(3));
+      expect(seatOf(planOf(again), 'Amaka Eze')).toBe(`${table(3)} 9`);
+      expect(seatOf(planOf(played(again, { act: 'undo' })), 'Amaka Eze')).toBeNull();
+    });
+
+    it('seats them at a different table when that one is pressed', () => {
+      const other = played(lost, here(7));
+      expect(seatOf(planOf(other), 'Amaka Eze')).toBe(`${table(7)} 1`);
+    });
+  });
+
+  it('seats once when the guest is picked again for the chair that was chosen first', () => {
+    const again = played(startOf('chair-failed', 'en').floor, { act: 'pick', guestId: amaka });
+    expect(seatOf(planOf(again), 'Amaka Eze')).toBe(`${table(3)} 9`);
+    expect(again.said).toMatchObject({ kind: 'seated' });
+  });
+
   it('seats once in the chair that was chosen, and one Undo takes it back', () => {
     const again = back(sent(startOf('chair-failed', 'en').floor, RETRY));
     expect(seatOf(planOf(again), 'Amaka Eze')).toBe(`${table(3)} 9`);
@@ -250,6 +296,21 @@ describe('what a colleague did meanwhile', () => {
     const now = acted(seated, { act: 'online', online: true });
     expect(now).toMatchObject({ picked: null, said: { kind: 'seatedElsewhere' } });
   });
+});
+
+it('keeps a guest picked by Move to… when a colleague takes them out of their seat', () => {
+  const moving = played(
+    floorOf(WEDDING),
+    { act: 'seats', placeId: table(3) },
+    { act: 'move', guestId: marta },
+    { act: 'online', online: false },
+  );
+  const unseated = elsewhere(moving, (plan) => unseatGuest(plan, marta).plan);
+  const online = played(unseated, { act: 'online', online: true });
+  expect(seatOf(planOf(online), 'Marta Silva')).toBeNull();
+  expect(online).toMatchObject({ picked: marta, said: null });
+  const seated = played(online, { act: 'seatHere', placeId: table(7) });
+  expect(seatOf(planOf(seated), 'Marta Silva')).toBe(`${table(7)} 1`);
 });
 
 describe('adding tables', () => {

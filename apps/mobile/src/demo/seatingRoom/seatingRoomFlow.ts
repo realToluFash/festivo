@@ -180,7 +180,18 @@ function seatsOpen(placeId: string, shown: SeatingChair | null = null): Sheet {
   return { kind: 'seats', placeId, shown, chosen: null };
 }
 
+function samePlacement(a: Placement, b: Placement): boolean {
+  return (
+    a.guestId === b.guestId && a.placeId === b.placeId && a.chair === b.chair && a.alone === b.alone
+  );
+}
+
+/** Pressing again what was not saved sends that same save, or the server would make it twice. */
 function seating(floor: Floor, placement: Placement): Floor {
+  if (!changes(floor)) return floor;
+  const { failed } = floor;
+  if (failed?.save.kind === 'seat' && samePlacement(failed.save.placement, placement))
+    return retries(floor);
   const from = guestOf(floor.plan ?? NOBODY, placement.guestId)?.seat ?? null;
 
   return sends(
@@ -212,6 +223,17 @@ function startIn(floor: Floor, locale: string): Floor {
   return sends(floor, { kind: 'start', room }, same ? failed : null);
 }
 
+function adds(floor: Floor, sheet: Extract<Sheet, { kind: 'add' }>, shape: TableShape): Floor {
+  if (!changes(floor)) return floor;
+  if (sheet.failed?.save.kind === 'table' && sheet.failed.save.shape === shape)
+    return retries(floor);
+
+  return sends(
+    { ...floor, sheet: { ...sheet, failed: null, noFit: false } },
+    { kind: 'table', shape },
+  );
+}
+
 function onSheet(floor: Floor, act: Act): Floor | null {
   const { sheet } = floor;
   if (sheet?.kind === 'start' && act.act === 'draft') {
@@ -228,11 +250,7 @@ function onSheet(floor: Floor, act: Act): Floor | null {
 
     return { ...floor, sheet: { ...sheet, draft, checked: { width: false, length: false } } };
   }
-  if (sheet?.kind === 'add' && act.act === 'add')
-    return sends(
-      { ...floor, sheet: { ...sheet, failed: null, noFit: false } },
-      { kind: 'table', shape: act.shape },
-    );
+  if (sheet?.kind === 'add' && act.act === 'add') return adds(floor, sheet, act.shape);
   if (sheet?.kind !== 'seats') return null;
   if (act.act === 'chooseChair')
     return { ...floor, sheet: { ...sheet, chosen: sheet.chosen === act.seat ? null : act.seat } };
@@ -273,7 +291,10 @@ function picks(floor: Floor, guestId: string | null): Floor {
 
   return chair == null
     ? picked
-    : seating(picked, { guestId, placeId: chair.id, chair: chair.seat, alone: false });
+    : seating(
+        { ...picked, failed: floor.failed },
+        { guestId, placeId: chair.id, chair: chair.seat, alone: false },
+      );
 }
 
 function shows(floor: Floor, guestId: string): Floor {
@@ -432,8 +453,8 @@ export function refreshed(floor: Floor): Floor {
   if (floor.picked == null) return now;
   const was = guestOf(floor.plan ?? NOBODY, floor.picked)?.seat ?? null;
   const guest = guestOf(plan, floor.picked);
-  if (guest == null || (was != null && guest.seat == null)) return { ...now, ...CLEAR };
-  if (samePlace(guest.seat, was)) return now;
+  if (guest == null) return { ...now, ...CLEAR };
+  if (guest.seat == null || samePlace(guest.seat, was)) return now;
 
   return { ...now, ...CLEAR, said: { kind: 'seatedElsewhere', guestId: guest.id } };
 }

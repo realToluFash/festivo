@@ -63,6 +63,7 @@ export const ENGLISH = {
   feetHint: 'Type 12′ 6″, 12 ft 6 in, 12.5 ft or 150 in.',
   metresHint: 'Enter a measurement in metres, for example 3.75.',
   seatGone: 'That seat is no longer available. Choose another seat.',
+  tableAdded: '{{name}} added.',
   noFit: 'This table does not fit. Try another shape.',
   noTables: 'No tables yet',
   start: 'Start',

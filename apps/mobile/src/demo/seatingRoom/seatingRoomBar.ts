@@ -82,7 +82,7 @@ export function saidWords(speech: Speech, plan: SeatingPlan, said: Said): string
     case 'unseated':
       return t('seating.unseatedOne', { name: nameOf(speech, plan, said.guestId) });
     case 'added':
-      return t('seating.addedNearest', { name: placeCalled(speech.t, plan, said.tableId) });
+      return story(t, 'tableAdded', { name: placeCalled(speech.t, plan, said.tableId) });
     case 'startedFirst':
       return story(t, 'startedFirst');
     case 'race': {
