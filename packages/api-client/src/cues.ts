@@ -20,13 +20,13 @@ export interface Cue {
 
 export type CueTextChannel = 'whatsapp' | 'sms';
 
-/** Text me before each cue (sc-14611). `text` is null for a cue no text was set aside for; `uncovered` when the credits ran out. */
+/** Text me before each cue (sc-14611). `text` is null for a cue no text was set aside for; `uncovered` when the credits ran out before one was; `waiting` when a refund or a reversal took its credits and others can still pay for it (sc-201663). */
 export interface CueTexts {
   cues: {
     id: string;
     title: string;
     startsAt: string;
-    text: 'sent' | 'held' | 'uncovered' | 'none' | null;
+    text: 'sent' | 'held' | 'waiting' | 'uncovered' | 'none' | null;
   }[];
   running: boolean;
   country: string | null;
@@ -109,7 +109,7 @@ function channel(value: unknown): CueTextChannel | null {
   return value === 'whatsapp' || value === 'sms' ? value : null;
 }
 
-const TEXT_STATES = new Set(['sent', 'held', 'uncovered', 'none']);
+const TEXT_STATES = new Set(['sent', 'held', 'waiting', 'uncovered', 'none']);
 const CODE_STATES = new Set(['live', 'expired', 'exhausted']);
 
 export function asCueTexts(value: unknown): CueTexts | null {

@@ -18,7 +18,7 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { PhotoArt } from './CoverArt.tsx';
-import { KitMark, LOOK, StageLine } from './CoverEditorKit.tsx';
+import { FootFade, KitMark, LOOK, StageLine } from './CoverEditorKit.tsx';
 import { EditorBar } from './EditorBar.tsx';
 import {
   type Device,
@@ -62,7 +62,6 @@ const KNOB = 28;
 const ROUND = 44;
 const FOOT = 12;
 const LAYER_FOOT = 20;
-const FADE = 24;
 
 type Gesture =
   | { kind: 'drag'; start: Framing; x: number; y: number }
@@ -296,7 +295,7 @@ function UnderPhoto({
       >
         {children}
       </ScrollView>
-      {content - box - offset > foot && <View style={styles.fade} pointerEvents="none" />}
+      {content - box - offset > foot && <FootFade />}
     </View>
   );
 }
@@ -674,14 +673,6 @@ const styles = StyleSheet.create({
   under: { flexShrink: 1, minHeight: 0 },
   underScroll: { flexGrow: 0, flexShrink: 1 },
   underBody: { gap: 8, paddingTop: 12, paddingHorizontal: SIDE },
-  fade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: FADE,
-    backgroundImage: LOOK.foot,
-  },
   controls: { gap: 8 },
   low: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   lowPhone: { flexWrap: 'wrap', gap: 8 },
