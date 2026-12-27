@@ -107,14 +107,11 @@ export function seatingWriter(first: WriterHooks) {
       latest = seating;
     },
     tryAgain: () => unsaved?.(),
-    /** Adds once, then places what was added as a write of its own, so a dropped placing never adds twice. */
     add: (
       made: () => Promise<{ seating: Seating; id: string }>,
-      then: (seating: Seating, id: string) => Send | null,
-      options: WriteOptions = {},
+      done: (seating: Seating, id: string) => void,
     ): Promise<void> => {
       let id = '';
-      let placed: Promise<void> = Promise.resolve();
 
       return write(
         async () => {
@@ -122,14 +119,8 @@ export function seatingWriter(first: WriterHooks) {
           id = one.id;
           return one.seating;
         },
-        {
-          done: (now) => {
-            const place = then(now, id);
-            if (place == null) options.done?.(now);
-            else placed = write(place, options);
-          },
-        },
-      ).then(() => placed);
+        { done: (now) => done(now, id) },
+      );
     },
   };
 }

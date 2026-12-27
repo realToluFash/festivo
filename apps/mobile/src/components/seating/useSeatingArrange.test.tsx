@@ -545,3 +545,25 @@ describe('every other way out of Edit section (sc-209767)', () => {
     expect([arrange.shows.kind, arrange.backToSection]).toEqual(['room', null]);
   });
 });
+
+describe('a table added to the floor (sc-190526)', () => {
+  it.each([
+    [true, { xCm: 440, yCm: 390 }],
+    [false, { xCm: 437, yCm: 391 }],
+  ])('adds a tapped table at its point in one request, Snap to grid %s', async (on, at) => {
+    await go(() => arrange.setSnapOn(on));
+    await go(() => arrange.startPlacing('round'));
+    await go(() => arrange.placeAt([437.3, 391.2]));
+
+    expect(api.addSeatingTable).toHaveBeenCalledExactlyOnceWith('wedding', 'round', at);
+    expect(place).not.toHaveBeenCalled();
+    expect(arrange.chosen).toBe('t7');
+  });
+
+  it('leaves where a table goes to the server for Place at the centre', async () => {
+    await go(() => arrange.startPlacing('round'));
+    await go(() => arrange.placeCentre());
+
+    expect(api.addSeatingTable).toHaveBeenCalledExactlyOnceWith('wedding', 'round', undefined);
+  });
+});

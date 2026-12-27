@@ -251,6 +251,7 @@ export function useSeatingArrange({
   };
 
   const add = (kind: 'row' | 'seat' | { shape: TableShape }, at: [number, number] | null) => {
+    const put = at == null ? undefined : { xCm: snap(at[0]), yCm: snap(at[1]) };
     const made = async (): Promise<{ seating: Seating; id: string }> => {
       if (kind === 'row') {
         const one = await api.addSeatingRow(event.id);
@@ -260,7 +261,7 @@ export function useSeatingArrange({
         const one = await api.addSingleSeat(event.id);
         return { seating: one.seating, id: one.seatId };
       }
-      const one = await api.addSeatingTable(event.id, kind.shape);
+      const one = await api.addSeatingTable(event.id, kind.shape, put);
       return { seating: one.seating, id: one.tableId };
     };
 
@@ -268,18 +269,8 @@ export function useSeatingArrange({
     void writer.add(made, (now, id) => {
       const added = findRow(now, id);
       if (answered.choose(id)) onAdded();
-      if (added == null) return null;
-      if (at == null || now.plan == null) {
+      if (added != null && at == null)
         tell({ tone: 'done', words: t('seating.addedNearest', { name: floorItemName(t, added) }) });
-        return null;
-      }
-      const placement = arranged(now.plan, added, { xCm: snap(at[0]), yCm: snap(at[1]) });
-      if (placement == null) return null;
-
-      return (latest) =>
-        api.arrangeSeating(event.id, [
-          { ...placement, version: newestOf(latest, added).one.version },
-        ]);
     });
     if (!another) setPlacing(null);
   };

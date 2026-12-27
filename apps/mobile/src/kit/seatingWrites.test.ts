@@ -46,20 +46,15 @@ describe("The tablet's writes", () => {
     expect(changed).not.toHaveBeenCalled();
   });
 
-  it('adds a table once when its placing drops and is retried', async () => {
-    const writer = seatingWriter(hooks());
-    const addSeatingTable = vi.fn(() =>
-      Promise.resolve({ seating: seatingWith(tableAt(1)), id: 't9' }),
-    );
-    const arrangeSeating = vi
-      .fn<() => Promise<Seating>>()
-      .mockRejectedValueOnce(dropped())
-      .mockResolvedValue(seatingWith(tableAt(2, 300)));
+  it('says which table was added once it is on the plan', async () => {
+    const said = hooks();
+    const writer = seatingWriter(said);
+    const added = seatingWith(tableAt(1));
+    const done = vi.fn(() => expect(said.adopt).toHaveBeenCalledWith(added));
 
-    await writer.add(addSeatingTable, () => arrangeSeating);
+    await writer.add(() => Promise.resolve({ seating: added, id: 't9' }), done);
 
-    expect(addSeatingTable).toHaveBeenCalledTimes(1);
-    expect(arrangeSeating).toHaveBeenCalledTimes(2);
+    expect(done).toHaveBeenCalledExactlyOnceWith(added, 't9');
   });
 
   it('says saving before its send resolves', async () => {

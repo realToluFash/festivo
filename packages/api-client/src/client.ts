@@ -5171,11 +5171,16 @@ export class ApiClient {
     );
   }
 
-  /** Of the shape's default size and seats, named "Table {n}"; `tableId` is the one added. Refused 422 on a shape outside the four. */
-  async addSeatingTable(eventId: string, shape: TableShape): Promise<SeatingWithTable> {
+  /** Of the shape's default size and seats, named "Table {n}", at `at` where it fits in the room there; `tableId` is the one added. Refused 422 on a shape outside the four. */
+  async addSeatingTable(
+    eventId: string,
+    shape: TableShape,
+    at?: { xCm: number; yCm: number },
+  ): Promise<SeatingWithTable> {
     return this.seatingWithTable(
       await this.post<{ seating?: unknown; tableId?: unknown }>(this.tablesPath(eventId), {
         shape,
+        ...(at == null ? {} : { at }),
       }),
     );
   }
