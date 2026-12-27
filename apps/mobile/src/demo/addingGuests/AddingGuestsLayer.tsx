@@ -123,6 +123,7 @@ function BarAtSize({
   testID,
 }: BarProps) {
   const gutter = useGutter();
+  const inSheet = useShellLayout() !== 'phone' && !small;
   const { t } = useSpeech();
   const stacked = useStacked();
   const [side, setSide] = useState(0);
@@ -142,7 +143,13 @@ function BarAtSize({
   );
 
   return (
-    <View style={[small ? styles.barSmall : gutter, ruled && styles.barRuled]}>
+    <View
+      style={[
+        small ? styles.barSmall : gutter,
+        stacked && inSheet && styles.barStacked,
+        ruled && styles.barRuled,
+      ]}
+    >
       <View style={styles.barRow}>
         <View style={[styles.side, side > 0 && [styles.sideEven, { minWidth: side }]]}>
           <Pressable
@@ -462,6 +469,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#D7D7DF',
   },
   barSmall: { paddingHorizontal: GUTTER },
+  barStacked: { paddingTop: 12 },
   barRuled: { borderBottomWidth: 1, borderBottomColor: tokens.colorNeutralFill },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
   side: { flexGrow: 1, flexShrink: 0, alignItems: 'flex-start' },
