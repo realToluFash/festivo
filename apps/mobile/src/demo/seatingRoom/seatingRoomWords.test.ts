@@ -9,11 +9,14 @@ import {
   asideWords,
   chairList,
   chairPlace,
+  foundSaid,
   presetSize,
   promptFor,
   retryLabel,
   sizesIn,
   speechIn,
+  story,
+  tied,
   tableNamed,
 } from './seatingRoomWords.ts';
 
@@ -25,18 +28,86 @@ const party = (name: string) =>
   waitingParties(WEDDING.guests).find(({ lead }) => lead.id === guestId(name))!;
 
 describe('the demo’s own words', () => {
-  it('are whole in every language that has any', () => {
-    const wanted = new Set(Object.keys(STORY_WORDS.en).map(bare));
-    for (const language of LANGUAGES) {
-      const words = STORY_WORDS[language];
-      if (words == null) continue;
-      expect(new Set(Object.keys(words).map(bare)), language).toEqual(wanted);
-      for (const [key, value] of Object.entries(words)) {
-        const slots = (text: string | undefined) => (text?.match(/\{\{\w+/gu) ?? []).sort();
-        const english = wordsAt(key) ?? wordsAt(`${bare(key)}_other`);
-        expect(slots(value), `${language} ${key}`).toEqual(slots(english));
-      }
+  it.each(LANGUAGES)('are whole in %s, slots and all', (language) => {
+    const words = STORY_WORDS[language];
+    expect(new Set(Object.keys(words).map(bare))).toEqual(
+      new Set(Object.keys(STORY_WORDS.en).map(bare)),
+    );
+    for (const [key, value] of Object.entries(words)) {
+      const slots = (text: string | undefined) => (text?.match(/\{\{\w+/gu) ?? []).sort();
+      const english = wordsAt(key) ?? wordsAt(`${bare(key)}_other`);
+      expect(slots(value), key).toEqual(slots(english));
     }
+  });
+
+  it('hold together where a line may turn', () => {
+    expect(
+      ['Amaka Eze + 1', 'Not seated yet · 0', 'Near the stage · Round table · 0 of 10'].map(tied),
+    ).toEqual([
+      'Amaka Eze +\u00a01',
+      'Not seated yet\u00a0·\u00a00',
+      'Near the stage\u00a0· Round table\u00a0· 0 of 10',
+    ]);
+  });
+
+  it.each([
+    [
+      'en',
+      'Marta Silva is at Table 3, seat 4 · Near the stage.',
+      'Marta Silva is at Table 3, seat 4.',
+    ],
+    [
+      'es',
+      'Marta Silva tiene asiento en Table 3, asiento 4, en la zona Near the stage.',
+      'Marta Silva tiene asiento en Table 3, asiento 4.',
+    ],
+    [
+      'fr',
+      'Marta Silva a une place à Table 3, place 4, dans la zone Near the stage.',
+      'Marta Silva a une place à Table 3, place 4.',
+    ],
+    [
+      'pt',
+      'Marta Silva tem lugar em Table 3, lugar 4, na zona Near the stage.',
+      'Marta Silva tem lugar em Table 3, lugar 4.',
+    ],
+  ] as const)(
+    'say where a guest sits, and no zone when the table has none, in %s',
+    (language, zoned, bare) => {
+      const { t } = speechIn(language);
+      const chair = { kind: 'table' as const, id: table(3), seat: 4 };
+      const noZone = {
+        ...WEDDING,
+        tables: WEDDING.tables.map((one) => ({ ...one, sectionId: null })),
+      };
+      expect([WEDDING, noZone].map((plan) => foundSaid(t, plan, 'Marta Silva', chair))).toEqual([
+        zoned,
+        bare,
+      ]);
+    },
+  );
+
+  it('take each language’s own plural at nought, one, two and a million', () => {
+    const guests = LANGUAGES.map((language) => {
+      const { t } = speechIn(language);
+
+      return [0, 1, 2, 1_000_000].map((count) => story(t, 'guestCount', { count }));
+    });
+    expect(guests).toEqual([
+      ['0 guests', '1 guest', '2 guests', '1,000,000 guests'],
+      ['0 invitados', '1 invitado', '2 invitados', '1.000.000 de invitados'],
+      ['0 invité', '1 invité', '2 invités', '1\u202f000\u202f000 d’invités'],
+      ['0 convidados', '1 convidado', '2 convidados', '1\u00a0000\u00a0000 de convidados'],
+    ]);
+  });
+
+  it('keep the held chairs apart from the unusable ones in every language', () => {
+    expect(LANGUAGES.map((language) => asideWords(speechIn(language).t, 1, 2))).toEqual([
+      '1 held · 2 unusable',
+      '1 reservado · 2 inutilizables',
+      '1 réservée · 2 inutilisables',
+      '1 reservado · 2 inutilizáveis',
+    ]);
   });
 
   it('name a new table in the reader’s language', () => {
@@ -114,6 +185,18 @@ describe('the shortest and the longest room', () => {
     const [width, length] = [limit(ROOM_MINIMUM_CM), limit(ROOM_MAXIMUM_CM)];
     const read = readRoom({ name: '', width, length }, system, language);
     expect([width, read.width.kind, length, read.length.kind]).toEqual([width, 'cm', length, 'cm']);
+  });
+
+  it.each(LANGUAGES)('and so can every example a hint gives, in %s', (language) => {
+    const { t } = speechIn(language);
+    const read = (hint: string, system: 'metric' | 'us') =>
+      (hint.match(/\d[^·;]*?(?=, (?=\d)| (?:or|o|ou) |(?<!pol)\.$|$)/gu) ?? []).map((width) => {
+        const { width: side } = readRoom({ name: '', width, length: width }, system, language);
+
+        return side.kind === 'cm' ? side.cm : `${width}: ${side.kind}`;
+      });
+    expect(read(story(t, 'metresHint'), 'metric')).toEqual([375]);
+    expect(read(story(t, 'feetHint'), 'us')).toEqual([381, 381, 381, 381]);
   });
 
   it('carry their unit in both systems', () => {

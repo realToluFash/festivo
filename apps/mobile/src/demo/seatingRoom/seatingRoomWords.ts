@@ -22,6 +22,7 @@ import pt from '../../i18n/locales/pt.json';
 import { fieldText, metricUnit } from '../../kit/seatingArrange.ts';
 import { listRows } from '../../kit/seatingList.ts';
 import { placeName, sectionWords, sideWords } from '../../kit/seatingWords.ts';
+import { type StoryKey, type StoryWords, TRANSLATED } from './seatingRoomLanguages.ts';
 import type { Preset, SavedNeed } from './seatingRoomRules.ts';
 
 export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
@@ -31,7 +32,7 @@ export function languageOf(value: string | undefined): Language {
   return LANGUAGES.find((language) => language === value) ?? 'en';
 }
 
-const SETTLED = {
+export const ENGLISH = {
   findGuest: 'Find a guest',
   seatedGroup: 'Seated · {{count, number}}',
   notSeatedGroup: 'Not seated yet · {{count, number}}',
@@ -121,22 +122,7 @@ const ELSEWHERE: Record<Language, { table: string } & Record<RoomFeature['kind']
   },
 };
 
-/** On the boards alone: the linguist has still to settle it. */
-const UNSETTLED = {
-  roomNameHint: 'Main hall',
-} as const;
-
-const ENGLISH = { ...SETTLED, ...UNSETTLED };
-type Key = keyof typeof ENGLISH;
-type Plural<Name extends string> = `${Name}_${'one' | 'many' | 'other'}`;
-type Base<Name> = Name extends Plural<infer Word> ? Word : Name;
-export type StoryKey = Base<Key>;
-
-/** A language still missing here is read in English. */
-export const STORY_WORDS: Record<'en', Record<Key, string>> &
-  Partial<Record<Language, Record<Key, string> & Partial<Record<Plural<StoryKey>, string>>>> = {
-  en: ENGLISH,
-};
+export const STORY_WORDS: Record<Language, StoryWords> = { en: ENGLISH, ...TRANSLATED };
 
 const APP = { en, es, fr, pt };
 
@@ -165,7 +151,7 @@ export function speechIn(language: Language): Speech {
     fallbackLng: 'en',
     resources: {
       en: { translation: { ...APP.en, seatingRoom: STORY_WORDS.en } },
-      [language]: { translation: { ...APP[language], seatingRoom: STORY_WORDS[language] ?? {} } },
+      [language]: { translation: { ...APP[language], seatingRoom: STORY_WORDS[language] } },
     },
     interpolation: { escapeValue: false },
     initAsync: false,
@@ -214,6 +200,15 @@ export function sectionOf(t: Say, plan: SeatingPlan, placeId: string): string {
   return row == null ? '' : sectionWords(t, plan, row);
 }
 
+/** Read as one line: “in the zone No section” is not a place, so a table in none says the table alone. */
+export function foundSaid(t: Say, plan: SeatingPlan, name: string, chair: SeatingChair): string {
+  const place = chairPlace(t, plan, chair);
+  const table = plan.tables.find((one) => one.id === chair.id);
+  if (table?.sectionId == null) return story(t, 'foundAt', { name, place });
+
+  return story(t, 'foundIn', { name, place, section: sectionOf(t, plan, chair.id) });
+}
+
 export function shortLine(
   t: Say,
   table: string,
@@ -225,6 +220,14 @@ export function shortLine(
     short: t('seating.tableShort', { table, count: free }),
     party: t('seating.tableShortParty', { name, party }),
   });
+}
+
+/** No line starts with a middle dot or ends on a plus, and a count at the end keeps its word. */
+export function tied(words: string): string {
+  return words
+    .replace(/ · (?=[\d.,\s]+$)/u, '\u00a0·\u00a0')
+    .replaceAll(' · ', '\u00a0· ')
+    .replace(/ \+ (?=\d)/gu, ' +\u00a0');
 }
 
 export function promptFor(t: Say, party: WaitingParty): string {

@@ -136,7 +136,6 @@ export function StartSheet({
           <SizeField
             label={t('seating.roomName')}
             value={draft.name}
-            placeholder={story(t, 'roomNameHint')}
             held={busy}
             onChange={(name) => act({ act: 'draft', draft: { name } })}
             testID="demo.seatingRoom.start.name"
@@ -217,7 +216,7 @@ function SizeField({
   label,
   hint,
   value,
-  placeholder,
+  placeholder = '',
   unit = null,
   wrong = false,
   held,
@@ -228,7 +227,7 @@ function SizeField({
   label: string;
   hint?: string;
   value: string;
-  placeholder: string;
+  placeholder?: string;
   unit?: string | null;
   wrong?: boolean;
   held: boolean;
