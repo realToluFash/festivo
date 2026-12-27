@@ -1,18 +1,7 @@
-import {
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, type RefObject, useImperativeHandle, useRef, useState } from 'react';
 import {
   Animated,
-  Keyboard,
   KeyboardAvoidingView,
-  PanResponder,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -23,27 +12,23 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
-import {
-  SETTLED_MS,
-  ScreenScroll,
-  useBodyScreenScroll,
-  useWindowOrigin,
-} from '../../components/Screen.tsx';
-import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { ScreenScroll } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
-import { glide } from '../../motion.ts';
-import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
-import { PillWords } from './AddingGuestsParts.tsx';
+import {
+  hiddenBehind,
+  useArrival,
+  useLayerScroll,
+  usePullToClose,
+  useRise,
+} from '../layerHooks.ts';
+import { PillWords, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 const ABOVE_ROW = 8;
-const DISMISS_PULL = 90;
 const GUTTER = 20;
 const SHEET_GUTTER = 24;
 
@@ -60,41 +45,6 @@ export interface BodyHandle {
 
 function useGutter(): { paddingHorizontal: number } {
   return { paddingHorizontal: useShellLayout() === 'phone' ? GUTTER : SHEET_GUTTER };
-}
-
-/** To the title as a layer arrives, and back to it as what covered it goes. */
-export function useArrival(covered: boolean): RefObject<TextHandle | null> {
-  const title = useRef<TextHandle>(null);
-
-  useEffect(() => {
-    if (covered) return undefined;
-    const move = setTimeout(() => moveScreenReaderFocus(title.current), SETTLED_MS);
-
-    return () => clearTimeout(move);
-  }, [covered]);
-
-  return title;
-}
-
-function useRise(from: number): Animated.Value {
-  const reduced = useReducedMotion();
-  const [rise] = useState(() => new Animated.Value(reduced ? 0 : from));
-
-  useEffect(() => {
-    const run = glide(rise, 0, tokens.motionBase);
-    run.start();
-
-    return () => run.stop();
-  }, [rise]);
-
-  return rise;
-}
-
-export function hiddenBehind(covered: boolean) {
-  return {
-    accessibilityElementsHidden: covered,
-    importantForAccessibility: covered ? 'no-hide-descendants' : 'auto',
-  } as const;
 }
 
 interface BarProps {
@@ -176,43 +126,6 @@ function BarAtSize({
   );
 }
 
-const TURNED_MS = 600;
-
-/** Each way up goes back to where it was left, unless the body was touched since: two columns are shorter than one, and the turn cuts the place to fit. */
-function usePlaceByLayout(
-  scroll: RefObject<ScrollViewInstance | null>,
-  offset: RefObject<number>,
-): { laidOut: () => void; touched: () => void } {
-  const layout = useShellLayout();
-  const left = useRef(new Map<string, number>());
-  const back = useRef<number | null>(null);
-
-  useLayoutEffect(() => {
-    const places = left.current;
-    const now = () => offset.current;
-    back.current = places.get(layout) ?? null;
-    const landed = setTimeout(() => {
-      back.current = null;
-    }, TURNED_MS);
-
-    return () => {
-      clearTimeout(landed);
-      places.set(layout, now());
-    };
-  }, [layout, offset]);
-
-  return {
-    laidOut: () => {
-      if (back.current == null || Keyboard.isVisible()) return;
-      scroll.current?.scrollTo({ y: back.current, animated: false });
-    },
-    touched: () => {
-      back.current = null;
-      left.current.clear();
-    },
-  };
-}
-
 /** A body that keeps the field being typed in above the keys, as the app's own forms do. */
 export function LayerBody({
   handle,
@@ -228,18 +141,8 @@ export function LayerBody({
   testID?: string;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
-  const offset = useRef(0);
-  const windowOrigin = useWindowOrigin();
   const gutter = useGutter();
-  const origin = useRef(windowOrigin);
-  const screenScroll = useBodyScreenScroll(scroll, offset, origin);
-  const sight = useFocusedFieldInSight(scroll, offset, origin, screenScroll.answeringNow);
-  const { hold } = sight;
-  const place = usePlaceByLayout(scroll, offset);
-
-  useEffect(() => {
-    origin.current = windowOrigin;
-  }, [windowOrigin]);
+  const { hold, laidOut, resized, screenScroll, handlers } = useLayerScroll(scroll, { onTouched });
 
   useImperativeHandle(
     handle,
@@ -260,28 +163,12 @@ export function LayerBody({
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       scrollEventThrottle={16}
-      onContentSizeChange={place.laidOut}
+      onContentSizeChange={laidOut}
       onLayout={() => {
-        place.laidOut();
-        sight.resized();
-        screenScroll.resized.forEach((follow) => follow());
+        laidOut();
+        resized();
       }}
-      onScroll={(event) => {
-        offset.current = event.nativeEvent.contentOffset.y;
-        sight.scrolled();
-        screenScroll.scrolled.forEach((landed) => landed(offset.current));
-      }}
-      onTouchStart={() => {
-        onTouched?.();
-        place.touched();
-        sight.touched(true);
-      }}
-      onTouchEnd={() => sight.touched(false)}
-      onTouchCancel={() => sight.touched(false)}
-      onScrollBeginDrag={() => sight.dragged(true)}
-      onScrollEndDrag={() => sight.dragged(false)}
-      onMomentumScrollBegin={() => sight.glided(true)}
-      onMomentumScrollEnd={() => sight.glided(false)}
+      {...handlers}
       testID={testID}
     >
       <ScreenScroll.Provider value={screenScroll}>{children}</ScreenScroll.Provider>
@@ -383,7 +270,7 @@ export function SmallSheet({
   const { height } = useWindowDimensions();
   const titleRef = useArrival(false);
   const rise = useRise(phone ? height / 2 : tokens.motionRise);
-  const pull = usePullToClose(rise, onClose);
+  const pull = usePullToClose(rise, true, onClose);
 
   return (
     <View
@@ -423,24 +310,6 @@ export function SmallSheet({
       </Animated.View>
     </View>
   );
-}
-
-function usePullToClose(rise: Animated.Value, onClose: () => void) {
-  const pull = useMemo(() => {
-    const settle = () => glide(rise, 0, tokens.motionBase).start();
-
-    return PanResponder.create({
-      onMoveShouldSetPanResponder: (_, { dx, dy }) => dy > ABOVE_ROW && dy > Math.abs(dx),
-      onPanResponderMove: (_, { dy }) => rise.setValue(Math.max(0, dy)),
-      onPanResponderRelease: (_, { dy, vy }) => {
-        if (dy > DISMISS_PULL || vy > 1) onClose();
-        else settle();
-      },
-      onPanResponderTerminate: settle,
-    });
-  }, [rise, onClose]);
-
-  return pull.panHandlers;
 }
 
 const styles = StyleSheet.create({
