@@ -1,0 +1,17 @@
+# sc-3974: a Can view member's Messages and card on ${EV_LIVE} at ${ORIENT}, then pressing the switch, which must do nothing; shots tagged ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc3974-card.yaml
+    env:
+      EV: ${EV_LIVE}
+      TAG: ${LAYOUT}-viewOnly
+- tapOn:
+    id: 'auto.switch.reminders'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'auto.switch.reminders'
+    checked: true
+- assertNotVisible:
+    id: 'auto.confirm'
+- takeScreenshot: automatic-${LAYOUT}-viewOnly-pressed-product

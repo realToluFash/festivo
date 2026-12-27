@@ -1,0 +1,96 @@
+# sc-199878 (qa3): the demo's Messages in STATE (write, followUp or changeSent; SUBJ=yes types a Subject): a draft typed with the keys up, Send, the check, Change it, typing, Send again; the same shots as qa3-sc199878-new and -follow, for the side by side. TAG names the case. ORIENT is PORTRAIT or LANDSCAPE_LEFT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini|send|body)'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${TAG}-0-sent
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      visible:
+        id: messages.mini
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${SUBJ == 'yes'}
+    commands:
+      - tapOn:
+          id: messages.subject
+      - inputText: ' Band call at five'
+- tapOn:
+    id: messages.body
+- inputText: ' See you all at 17:00'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.send
+- takeScreenshot: ${TAG}-1-composer-keysup
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.check\..*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${TAG}-2-check-top
+- repeat:
+    times: 5
+    while:
+      notVisible:
+        id: messages.check.change
+    commands:
+      - swipe:
+          start: 60%,60%
+          end: 60%,32%
+          duration: 600
+      - waitForAnimationToEnd
+- swipe:
+    start: 60%,60%
+    end: 60%,32%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.go
+- assertVisible:
+    id: messages.check.change
+- takeScreenshot: ${TAG}-3-check-foot
+- tapOn:
+    id: messages.check.change
+- extendedWaitUntil:
+    notVisible:
+      id: 'messages\.check\..*'
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: ${TAG}-4-changeit
+- inputText: ' XYZ'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+    text: '.*17:00 XYZ'
+- takeScreenshot: ${TAG}-5-typed
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.check\..*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${TAG}-6-check-again

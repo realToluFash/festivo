@@ -1,0 +1,89 @@
+# sc-105738: Only what needs you's words in each language — Show's pill and menu row, the overdue time and its spoken row, the empty day and empty month lines. Needs ORIENT and an owner whose You rows fall on 26 Nov (overdue), 30 Nov and 3 Dec 2026, none on 27 Nov or in January 2027, read on 29 Nov 2026.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow: ../return-home.yaml
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.view.agenda'
+    timeout: 30000
+- tapOn:
+    id: 'calendar.show'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.show.needs'
+    timeout: 10000
+- assertVisible: '{{t:calendar.showNeedsYou}}'
+- takeScreenshot: menu
+- tapOn:
+    id: 'calendar.show.needs'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.view.agenda'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.today'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.agenda.2026-11-29'
+    timeout: 10000
+- takeScreenshot: agenda
+- scrollUntilVisible:
+    element:
+      id: 'calendar.view.month'
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: 'calendar.view.month'
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      notVisible:
+        id: 'calendar.day.2026-11-26'
+    commands:
+      - tapOn:
+          id: 'calendar.previous'
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.day.2026-11-26'
+    timeout: 10000
+- takeScreenshot: pill-month
+- tapOn:
+    id: 'calendar.day.2026-11-26'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.dayList'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: day-overdue
+- assertVisible: '.*, {{t:timeline.overdue}}'
+- tapOn:
+    id: 'calendar.dayList.close'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.day.2026-11-27'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.emptyDay'
+    timeout: 10000
+- assertVisible: '{{t:calendar.emptyNeedsDay}}'
+- takeScreenshot: day-empty
+- tapOn:
+    id: 'calendar.dayList.close'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.view.agenda'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.next'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.next'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.agenda.empty-2027-01'
+    timeout: 10000
+- takeScreenshot: agenda-empty-month

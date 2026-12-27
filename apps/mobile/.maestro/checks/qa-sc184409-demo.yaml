@@ -1,0 +1,46 @@
+# sc-184409: the app demo's Parking follow-up in followLastSend, followLastCheck and followRefused at ${ORIENT}; screenshots fu-${LAYOUT}-<state>-demo.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=followLastSend
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- tapOn:
+    text: 'Parking at The Landmark.*'
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: fu-${LAYOUT}-typed-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=followLastCheck
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- tapOn:
+    text: 'Parking at The Landmark.*'
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: fu-${LAYOUT}-check-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=followRefused
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- tapOn:
+    text: 'Parking at The Landmark.*'
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: fu-${LAYOUT}-refused-demo

@@ -1,0 +1,14 @@
+# sc-173030: after qa1-sc173030-wa-window-type, with the WhatsApp reply window now closed, Send: the alert, and the draft kept.
+appId: host.exp.Exponent
+---
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer.send'
+    timeout: 10000
+- tapOn:
+    id: 'messages.answer.send'
+- extendedWaitUntil:
+    visible: '.*(Nada foi enviado|Rien n.a été envoyé|No se ha enviado nada).*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: qa1-sc173030-wa-window-closed-alert

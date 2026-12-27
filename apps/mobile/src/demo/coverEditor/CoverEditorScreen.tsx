@@ -1,0 +1,547 @@
+import { type Href, router } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { SETTLED_MS } from '../../components/intoView.ts';
+import { putKeysAway } from '../../components/keyboardWatch.ts';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { useShell } from '../../components/settingsShell.ts';
+import { FocusedScreen } from '../../components/Summary.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
+import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { tokens } from '../../theme/tokens.ts';
+import { EventFrame } from '../events/EventFrame.tsx';
+import { shownEvent } from '../events/EventsModel.ts';
+import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
+import { AREA_WORDS } from '../events/EventsWords.ts';
+import { EventsShell } from '../events/Route.tsx';
+import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { StageToast } from '../overviewStages/StageToast.tsx';
+import { Landscape } from '../settings/Frame.tsx';
+import { AboutPage, NewEventForm } from './CoverBehind.tsx';
+import { LOOK, PillButton } from './CoverEditorKit.tsx';
+import { CoverPartBody, type PartActions } from './CoverPart.tsx';
+import { CropEditor } from './CropEditor.tsx';
+import {
+  type CoverState,
+  type Device,
+  type Flow,
+  OPENS_MS,
+  type PhotoKey,
+  SAVE_MS,
+  SLOW_OPENS_MS,
+  SLOW_UPLOAD_MS,
+  STATES,
+  type Step,
+  UPLOAD_MS,
+  adjusting,
+  describedAs,
+  done,
+  editorCancelled,
+  editorDiscarded,
+  editorKept,
+  framed,
+  guestWarning,
+  guestsMayOpen,
+  notSaved,
+  opened,
+  partCancelled,
+  partChanged,
+  partVerb,
+  picked,
+  removed,
+  reopened,
+  save,
+  saveAnswered,
+  saveFails,
+  startOf,
+  uploadAnswer,
+  uploadAnswered,
+} from './coverEditorRules.ts';
+import { W } from './coverEditorWords.ts';
+import { PartScroll, partSight } from './PartScroll.tsx';
+
+const NOW = '2026-10-24T09:41:00Z';
+const TO_EVENT = '/demo/overview-stages?state=planning';
+const NOT_HERE = 'This demo is of the cover photo. The rest of the page stands still.';
+
+export interface CoverEditorProps {
+  state: CoverState;
+  atEnd: boolean;
+  hands: PhotoKey;
+  fails: Partial<Record<Step, number>>;
+}
+
+export function CoverEditorScreen(props: CoverEditorProps) {
+  const { state, atEnd, hands, fails } = props;
+
+  return (
+    <EventsShell key={`${state}|${atEnd}|${hands}|${JSON.stringify(fails)}`}>
+      <Demo {...props} />
+    </EventsShell>
+  );
+}
+
+interface Shown {
+  flow: Flow;
+  toast: boolean;
+}
+
+function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
+  const start = STATES[state];
+  const shell = useShell();
+  const device: Device =
+    shell.layout === 'phone' ? 'phone' : shell.layout === 'landscape' ? 'side' : 'upright';
+  const [{ flow, toast }, setShown] = useState<Shown>(() => {
+    const first = startOf(state, fails);
+
+    return start.closed === true
+      ? { flow: { ...first, closed: 'saved' }, toast: true }
+      : { flow: first, toast: false };
+  });
+  const [asLinked] = useState(flow);
+  const [sight] = useState(partSight);
+  const brought = useRef(notSaved(asLinked) ? guestWarning(asLinked) : null);
+  const [leaving, setLeaving] = useState(false);
+  const [more, setMore] = useState(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const slow = useRef(true);
+  const coverRow = useRef<ViewInstance>(null);
+  const change = (next: (flow: Flow) => Flow) =>
+    setShown((was) => {
+      const flow = next(was.flow);
+
+      return { flow, toast: was.toast || (flow.closed === 'saved' && was.flow.closed == null) };
+    });
+  const later = (run: () => void, after: number) => {
+    timers.current.push(setTimeout(run, after));
+  };
+
+  useEffect(() => {
+    const all = timers.current;
+
+    return () => all.forEach(clearTimeout);
+  }, []);
+
+  const opening = flow.editor?.opening === true;
+  useEffect(() => {
+    if (!opening) return;
+    const after = slow.current && state === 'opening' ? SLOW_OPENS_MS : OPENS_MS;
+    slow.current = false;
+    later(() => change(opened), after);
+  }, [opening, state]);
+
+  // The stand-in upload is never taken back: an attempt Cancel abandoned still answers, and the rules ignore it.
+  const sending = flow.editor?.sending ?? null;
+  useEffect(() => {
+    if (sending == null) return;
+    const after = slow.current && start.slow === true ? SLOW_UPLOAD_MS : UPLOAD_MS;
+    slow.current = false;
+    later(
+      () =>
+        change((now) => {
+          if (now.editor?.sending !== sending) return uploadAnswered(now, sending, 'uploaded');
+          const { answer, flow: owed } = uploadAnswer(now);
+
+          return uploadAnswered(owed, sending, answer);
+        }),
+      after,
+    );
+  }, [sending, start.slow]);
+
+  const saving = flow.saving;
+  useEffect(() => {
+    if (saving == null) return;
+    later(
+      () =>
+        change((now) => {
+          if (now.saving !== saving) return now;
+          const { fails: failed, flow: owed } = saveFails(now);
+
+          return saveAnswered(owed, saving, !failed);
+        }),
+      SAVE_MS,
+    );
+  }, [saving]);
+
+  const actions: PartActions = {
+    onUpload: () => {
+      putKeysAway();
+      change((now) => picked(now, hands, true));
+    },
+    onAdjust: () => {
+      putKeysAway();
+      change(adjusting);
+    },
+    onRemove: () => {
+      putKeysAway();
+      change(removed);
+    },
+    onDescribe: (typed) => change((now) => describedAs(now, typed)),
+    onGuests: (on) => change((now) => guestsMayOpen(now, on)),
+  };
+  const { editor } = flow;
+  const editing =
+    editor == null ? null : (
+      <>
+        <CropEditor
+          device={device}
+          editor={editor}
+          thirds={start.thirds === true}
+          onFraming={(framing) => change((now) => framed(now, framing))}
+          onDone={() => change(done)}
+          onCancel={() => change(editorCancelled)}
+        />
+        {editor.asking && (
+          <DiscardAsk onKeep={() => change(editorKept)} onDiscard={() => change(editorDiscarded)} />
+        )}
+      </>
+    );
+  const closeEditor = () =>
+    change((now) => (now.editor?.asking ? editorKept(now) : editorCancelled(now)));
+  const tellElse = () => shell.tell(NOT_HERE);
+
+  if (start.host === 'form')
+    return (
+      <FormHost device={device} editing={editing} onEscape={closeEditor}>
+        <NewEventForm
+          flow={flow}
+          actions={actions}
+          wide={device !== 'phone'}
+          inset={device !== 'side'}
+          onCancel={() => router.replace('/demo' as Href)}
+          onElse={tellElse}
+        />
+      </FormHost>
+    );
+
+  const changed = partChanged(flow);
+  const cancelPart = () => {
+    if (changed) setLeaving(true);
+    else change(partCancelled);
+  };
+  const hidesBody = editor != null && device !== 'phone';
+
+  return (
+    <>
+      <EventPage
+        flow={flow}
+        device={device}
+        atEnd={device === 'phone'}
+        toast={toast && flow.closed != null}
+        onToastClose={() => setShown((was) => ({ ...was, toast: false }))}
+        coverRow={coverRow}
+        more={more}
+        onMore={setMore}
+        onCover={() => setShown((was) => ({ flow: reopened(was.flow), toast: false }))}
+        onElse={tellElse}
+      />
+      <FocusedScreen
+        open={flow.closed == null}
+        title={W.title}
+        verb={{
+          label: partVerb(flow) === 'use' ? W.use : W.save,
+          on: changed && flow.saving == null,
+          onPress: () => {
+            putKeysAway();
+            change(save);
+          },
+          busy: flow.saving != null,
+          busyLabel: W.saving,
+          testID: 'demo.coverEditor.part.save',
+        }}
+        waits={flow.saving != null}
+        onCancel={cancelPart}
+        cancelTestID="demo.coverEditor.part.cancel"
+        opener={coverRow}
+        ask={
+          leaving && editor == null
+            ? {
+                title: W.discardTitle,
+                line: W.discardLine,
+                keep: { label: W.keepEditing, testID: 'demo.coverEditor.part.keep' },
+                confirm: { label: W.discard, testID: 'demo.coverEditor.part.discard' },
+                onKeep: () => setLeaving(false),
+                onConfirm: () => {
+                  setLeaving(false);
+                  change(partCancelled);
+                },
+              }
+            : null
+        }
+        over={
+          editing == null
+            ? null
+            : {
+                layer: (
+                  <View
+                    style={StyleSheet.absoluteFill}
+                    pointerEvents="box-none"
+                    accessibilityViewIsModal
+                    onAccessibilityEscape={closeEditor}
+                  >
+                    {editing}
+                  </View>
+                ),
+                onClose: closeEditor,
+              }
+        }
+        toTop={flow.noticed}
+        fills
+        testID="demo.coverEditor.part"
+      >
+        {hidesBody ? (
+          <View />
+        ) : (
+          <PartScroll
+            phone={device === 'phone'}
+            atEnd={atEnd && flow === asLinked}
+            warning={guestWarning(flow)}
+            broughtRef={brought}
+            failed={notSaved(flow)}
+            noticed={flow.noticed}
+            sight={sight}
+          >
+            <CoverPartBody
+              flow={flow}
+              actions={actions}
+              sight={sight}
+              answer={flow.noticed === asLinked.noticed ? undefined : flow.noticed}
+            />
+          </PartScroll>
+        )}
+      </FocusedScreen>
+    </>
+  );
+}
+
+function EventPage({
+  flow,
+  device,
+  atEnd,
+  toast,
+  onToastClose,
+  coverRow,
+  more,
+  onMore,
+  onCover,
+  onElse,
+}: {
+  flow: Flow;
+  device: Device;
+  atEnd: boolean;
+  toast: boolean;
+  onToastClose: () => void;
+  coverRow: React.RefObject<ViewInstance | null>;
+  more: boolean;
+  onMore: (open: boolean) => void;
+  onCover: () => void;
+  onElse: () => void;
+}) {
+  const shell = useShell();
+  const insets = useSafeAreaInsets();
+  const now = useMemo(() => new Date(NOW), []);
+  const event = useMemo(() => {
+    const wedding = sampleEvent('evt-wed-4');
+    if (wedding == null) throw new Error('The sample wedding has gone from the demo’s events.');
+
+    return shownEvent(
+      {
+        ...wedding,
+        name: 'Adaeze & Tunde’s wedding',
+        startsAt: '2026-11-05T18:00:00Z',
+        endsAt: '2026-11-07T15:00:00Z',
+        status: 'live',
+      },
+      now,
+    );
+  }, [now]);
+  const toEvent = () => router.push(TO_EVENT as Href);
+  const onArea = (area: AreaKey) => {
+    if (area === 'overview') toEvent();
+    else shell.tell(`${AREA_WORDS[area]} is not part of this demo.`);
+  };
+
+  return (
+    <View style={styles.fill}>
+      <EventFrame
+        event={event}
+        now={now}
+        area="overview"
+        onArea={onArea}
+        more={more}
+        onMore={onMore}
+        fill
+        phoneBack={{ label: 'Back to event', onPress: toEvent, plain: true }}
+      >
+        <View style={styles.page}>
+          <AboutPage
+            saved={flow.saved}
+            wide={device !== 'phone'}
+            atEnd={atEnd}
+            coverRow={coverRow}
+            onCover={onCover}
+            onBack={toEvent}
+            onElse={onElse}
+          />
+        </View>
+      </EventFrame>
+      {toast && (
+        <StageToast
+          words={W.saved}
+          good
+          onUndo={null}
+          onClose={onToastClose}
+          onHeight={() => undefined}
+          bottom={
+            device === 'phone'
+              ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceLg
+              : Math.max(insets.bottom, tokens.space3xl)
+          }
+          wide={device !== 'phone'}
+        />
+      )}
+    </View>
+  );
+}
+
+/** New event is a screen of its own, so the editor is laid over it here: the whole screen on a phone, its layer over a dimmed form on an iPad. */
+function FormHost({
+  device,
+  editing,
+  onEscape,
+  children,
+}: {
+  device: Device;
+  editing: React.ReactNode;
+  onEscape: () => void;
+  children: React.ReactNode;
+}) {
+  const over = editing != null && (
+    <View
+      style={[StyleSheet.absoluteFill, device !== 'phone' && styles.dimmed]}
+      accessibilityViewIsModal
+      onAccessibilityEscape={onEscape}
+    >
+      {editing}
+    </View>
+  );
+  const form = (
+    <View
+      style={styles.fill}
+      accessibilityElementsHidden={editing != null}
+      importantForAccessibility={editing != null ? 'no-hide-descendants' : 'auto'}
+    >
+      {children}
+    </View>
+  );
+
+  if (device === 'phone')
+    return (
+      <View style={styles.fill}>
+        {form}
+        {over}
+      </View>
+    );
+
+  return (
+    <Landscape
+      column={null}
+      at="Today"
+      search={false}
+      events={[]}
+      overlay={over}
+      uprightTop={device === 'upright' ? <></> : undefined}
+    >
+      {form}
+    </Landscape>
+  );
+}
+
+/** Cancel after a move or a zoom, in the app's words: the way back first, then Discard. */
+function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  const heading = useRef<TextHandle>(null);
+  const stacked = useStacked();
+
+  useEffect(() => {
+    const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
+
+    return () => clearTimeout(focus);
+  }, []);
+
+  return (
+    <View
+      style={[StyleSheet.absoluteFill, styles.askScrim]}
+      accessibilityViewIsModal
+      onAccessibilityEscape={onKeep}
+      testID="demo.coverEditor.ask"
+    >
+      <ScrollView
+        style={[styles.ask, stacked && styles.askWide]}
+        contentContainerStyle={styles.askBody}
+        alwaysBounceVertical={false}
+        accessibilityRole="alert"
+      >
+        <Words
+          ref={heading}
+          size={20}
+          line={1.2}
+          weight="bold"
+          accessibilityRole="header"
+          accessible
+        >
+          {W.discardTitle}
+        </Words>
+        <Words
+          size={15}
+          line={1.4}
+          ink={tokens.colorInkSecondary}
+          accessible
+          style={styles.askLine}
+        >
+          {W.discardLine}
+        </Words>
+        <PillButton
+          label={W.keepEditing}
+          kind="primary"
+          wide
+          onPress={onKeep}
+          testID="demo.coverEditor.ask.keep"
+        />
+        <PillButton
+          label={W.discard}
+          wide
+          tall
+          onPress={onDiscard}
+          testID="demo.coverEditor.ask.discard"
+        />
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  page: { flex: 1, backgroundColor: LOOK.page },
+  dimmed: { backgroundColor: tokens.scrimDialog },
+  askScrim: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+    backgroundColor: 'rgba(13,13,18,0.35)',
+  },
+  ask: {
+    width: 313,
+    maxWidth: '100%',
+    maxHeight: '100%',
+    flexGrow: 0,
+    flexShrink: 1,
+    borderRadius: 22,
+    backgroundColor: tokens.colorCard,
+    boxShadow: LOOK.layer,
+  },
+  askWide: { width: '100%', maxWidth: 480 },
+  askBody: { gap: 8, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 16 },
+  askLine: { paddingBottom: 8 },
+});

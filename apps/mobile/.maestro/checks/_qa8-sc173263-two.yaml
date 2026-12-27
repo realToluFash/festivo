@@ -1,0 +1,30 @@
+# sc-173263 (qa8): two News cancelled while the host is in a conversation make two Cancelled rows, latest sent first (newCancelledTwo). ORIENT is PORTRAIT or LANDSCAPE_LEFT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+---
+- setOrientation: ${ORIENT}
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- runFlow:
+    file: _qa8-sc173263-cancel-one.yaml
+    env:
+      SUBJ: Band call at five
+      BODY: The band plays from 17:00 in the garden.
+- runFlow:
+    file: _qa8-sc173263-cancel-one.yaml
+    env:
+      SUBJ: Reply by Friday
+      BODY: Please reply by Friday.
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- extendedWaitUntil:
+    visible: 'Reply by Friday.*'
+    timeout: 20000
+- takeScreenshot: newCancelledTwo-${LAYOUT}-product
+- assertVisible: 'Band call at five.*'

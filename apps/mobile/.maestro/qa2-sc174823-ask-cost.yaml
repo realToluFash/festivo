@@ -1,0 +1,28 @@
+# sc-174823 (qa2): on an open Budget assistant, start again, ask ${ASK} and shoot the answer as ${SHOT}, then its foot as ${SHOT}-low.
+appId: host.exp.Exponent
+---
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 10000 }
+- tapOn: { id: assistant.input }
+- eraseText: 300
+- inputText: ${ASK}
+- tapOn: { id: assistant.ask }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- extendedWaitUntil: { visible: { id: assistant.startAgain }, timeout: 30000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'assistant\.cost(Card|Refused)' }, timeout: 10000 }
+- takeScreenshot: ${SHOT}
+- swipe: { start: '50%,72%', end: '50%,47%', duration: 800 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'assistant\.input' }
+- takeScreenshot: ${SHOT}-low
+- swipe: { start: '50%,72%', end: '50%,47%', duration: 800 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'assistant\.input' }
+- takeScreenshot: ${SHOT}-low2

@@ -1,0 +1,21 @@
+# sc-34107 (qa): ${EVENT_ID}'s station switched to the Pass through its title, then As you face it, screenshotted as pass-<part>-product. Needs ${METRO_URL}, ${EVENT_ID}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/station
+- extendedWaitUntil: { visible: { id: 'station\.title|station\.landing' }, timeout: 60000 }
+- runFlow:
+    when: { visible: { id: station.title } }
+    commands:
+      - tapOn: { id: station.title }
+- waitForAnimationToEnd
+- assertVisible: 'Pass[,\n ].*'
+- takeScreenshot: pass-list-product
+- tapOn: 'Pass[,\n ].*'
+- extendedWaitUntil: { visible: { id: station.title }, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: station.title }
+- takeScreenshot: pass-top-product
+- scroll
+- waitForAnimationToEnd
+- assertVisible: '{{t:station.asYouFace}}'
+- takeScreenshot: pass-mid-product

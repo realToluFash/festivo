@@ -1,0 +1,22 @@
+# sc-72241: an Admin's first Ask an owner on the locked hub replaces the button with the sent line, drawn in words.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control
+- extendedWaitUntil:
+    visible:
+      id: 'dataAndControl.enterprise.ask'
+    timeout: 40000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'dataAndControl.enterprise.ask'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'dataAndControl.enterprise.ask'
+- extendedWaitUntil:
+    visible:
+      id: 'dataAndControl.enterprise.sent'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: sc72241-sent-dc

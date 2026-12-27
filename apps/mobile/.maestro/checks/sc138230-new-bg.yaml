@@ -1,0 +1,41 @@
+# sc-138230: New's Send to {count} people, then the API stopped and the app backgrounded in the ten seconds: the thread and countdown stay, then show as sent once the API is back. Needs EV, ORIENT, LAYOUT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 30000
+- tapOn:
+    id: messages.new
+    optional: true
+- tapOn:
+    id: messages.mini
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Parking is behind the hall.'
+- runFlow: ../keys-away.yaml
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- tapOn:
+    id: messages.check.go
+- runFlow: sc138230-bg-common.yaml

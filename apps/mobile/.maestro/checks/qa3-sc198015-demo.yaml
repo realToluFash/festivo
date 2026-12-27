@@ -1,0 +1,22 @@
+# sc-198015 (qa3): the app's Design demo tablet roster in state STATE, in ORIENT, from the Roster heading down, shot as the product's roster check shoots it.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'staff\.roster|staff\.empty|staff\.heading'
+    timeout: 60000
+- scrollUntilVisible:
+    { element: { id: 'staff.heading' }, direction: DOWN, timeout: 60000, centerElement: true }
+- scrollUntilVisible: { element: { id: 'staff\.row\..*' }, direction: DOWN, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'staff\.row\..*' }, timeout: 10000 }
+- takeScreenshot: s198015-demo-${STATE}-${ORIENT}-1
+- swipe: { start: '50%,80%', end: '50%,35%', duration: 800 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'staff\.row\..*' }, timeout: 10000 }
+- takeScreenshot: s198015-demo-${STATE}-${ORIENT}-2
+- swipe: { start: '50%,80%', end: '50%,35%', duration: 800 }
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: { id: 'staff\.row\..*' }, timeout: 10000 }
+- takeScreenshot: s198015-demo-${STATE}-${ORIENT}-3

@@ -1,0 +1,52 @@
+# sc-136424: on Account › Phone numbers, adds an unverified number, sends its code, then presses Paste code twice: first with 'Call me on +44 7400 123456' on the simulator's clipboard (the Nothing to paste line shows, the field stays empty), then, after a 25 s wait in which the clipboard is changed to 'Your Soirely code is 482-913' from outside (pbcopy on the Mac, then xcrun simctl pbsync host <device>: simctl pbcopy does not reach these simulators), again (the line goes, the field holds 482913, nothing is verified). Leaves the Verify sheet open, so the accessibility tree can be read after. Shots: verify-open, nothing, found.
+appId: host.exp.Exponent
+---
+- evalScript: '${output.tail = String(Date.now()).slice(-6)}'
+- evalScript: "${output.row = '.*' + output.tail.split('').join(' ?') + '.*'}"
+- openLink: ${METRO_URL}/--/settings/account
+- extendedWaitUntil:
+    visible: '{{t:account.title}}'
+    timeout: 30000
+- runFlow:
+    file: ../scroll-tap.yaml
+    env:
+      ID: 'account.phone.add'
+- extendedWaitUntil:
+    visible:
+      id: 'account.phone.add.number'
+    timeout: 15000
+- tapOn:
+    id: 'account.phone.add.number'
+- inputText: '7400${output.tail}'
+- tapOn:
+    id: 'account.phone.add.submit'
+- scrollUntilVisible:
+    element:
+      text: ${output.row}
+    timeout: 15000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    text: ${output.row}
+- runFlow:
+    file: ../scroll-tap.yaml
+    env:
+      ID: 'account\..+\.send'
+- extendedWaitUntil:
+    visible:
+      id: 'account.verify.code'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: verify-open
+- tapOn: { id: 'pasteCode' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 3000, optional: true }
+- assertVisible: { id: 'pasteCode.nothing' }
+- takeScreenshot: nothing
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 25000, optional: true }
+- tapOn: { id: 'pasteCode' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 3000, optional: true }
+- assertNotVisible: { id: 'pasteCode.nothing' }
+- takeScreenshot: found
+- assertVisible: { id: 'account.verify.code' }

@@ -1,0 +1,95 @@
+# sc-123666 QA regression: a filled form with an address picked from the suggestions creates the event (from sc62040-created-line)
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/new
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.name'
+    timeout: 30000
+- tapOn:
+    id: 'eventForm.name'
+- inputText: 'QA Hoxton dinner'
+- pressKey: Enter
+- tapOn:
+    id: 'eventForm.type'
+- runFlow:
+    file: ../scroll-tap.yaml
+    env:
+      ID: eventForm.type.wedding
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.hosts.field.0'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'eventForm.hosts.field.0'
+- inputText: 'QA Host'
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.startDate'
+    direction: DOWN
+- tapOn:
+    id: 'eventForm.startDate'
+- extendedWaitUntil:
+    visible:
+      id: 'events.pick.done'
+    timeout: 10000
+- tapOn:
+    id: 'events.pick.done'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'eventForm.startTime'
+- extendedWaitUntil:
+    visible:
+      id: 'events.pick.done'
+    timeout: 10000
+- tapOn:
+    id: 'events.pick.done'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.endDate'
+    direction: DOWN
+- tapOn:
+    id: 'eventForm.endDate'
+- extendedWaitUntil:
+    visible:
+      id: 'events.pick.done'
+    timeout: 10000
+- tapOn:
+    id: 'events.pick.done'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'eventForm.endTime'
+- extendedWaitUntil:
+    visible:
+      id: 'events.pick.done'
+    timeout: 10000
+- tapOn:
+    id: 'events.pick.done'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.venue.address' }
+- inputText: 'Hoxton'
+- extendedWaitUntil: { visible: { id: 'eventForm.venue.suggestion.Hoxton Square' }, timeout: 15000 }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- tapOn: { id: 'eventForm.venue.suggestion.Hoxton Square' }
+- extendedWaitUntil:
+    { visible: { text: 'Hoxton Square.*', id: 'eventForm.venue.address' }, timeout: 8000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=picked
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.send'
+    direction: DOWN
+- tapOn:
+    id: 'eventForm.send'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=created-line
+- assertVisible: { text: '{{t:eventForm.created}}' }

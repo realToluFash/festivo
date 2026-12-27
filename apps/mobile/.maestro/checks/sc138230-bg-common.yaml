@@ -1,0 +1,58 @@
+# sc-138230: with the countdown showing, stop the API, send Expo Go to the background and bring it back, then assert the thread, the countdown and Cancel stay and "The messages did not load." does not show. Used by sc138230-new-bg and sc138230-follow-bg.
+appId: host.exp.Exponent
+---
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 10000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- pressKey: home
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: false
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.countdown
+- takeScreenshot: back-${LAYOUT}
+- assertVisible:
+    id: messages.countdown.cancel
+- assertNotVisible:
+    id: messages.reload
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 3000
+    optional: true
+- assertNotVisible:
+    id: messages.reload
+- takeScreenshot: back-later-${LAYOUT}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 10000
+    optional: true
+- assertNotVisible:
+    id: messages.reload
+- takeScreenshot: ended-offline-${LAYOUT}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    visible:
+      id: messages.who
+    timeout: 30000
+    optional: true
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: up-30s-${LAYOUT}
+- extendedWaitUntil:
+    visible:
+      id: messages.who
+    timeout: 60000
+- assertNotVisible:
+    id: messages.countdown
+- assertNotVisible:
+    id: messages.reload
+- takeScreenshot: sent-after-up-${LAYOUT}

@@ -1,0 +1,71 @@
+# sc-129828 (from sc-105367's flow), turned by the harness to ${TURN}: a message's Who it reached in the app, every line scrolled through. ${EV} is the event, ${MSG} the message id, ${SHOT} the screenshot prefix, ${ORIENT} the orientation, ${METRO_URL} the bundler.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: ${TURN}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-thread
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-1
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-2
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-3
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-4
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-5
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-6
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-7

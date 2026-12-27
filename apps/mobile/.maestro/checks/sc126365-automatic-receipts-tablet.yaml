@@ -1,0 +1,52 @@
+# sc-126365, tablet landscape only; portrait runs the phone check (in portrait Automatic messages is pushed, so the list is not beside the pane). Tablet (the list stays beside the pane, so no Back): an event's Automatic messages card and foot, then a reminder send still going, whose receipts carry a text waiting for 09:00 the guest's time and one held for credits. ${EV} is that live event and ${DAY} the day of the send still going; ${ORIENT} the orientation, LANDSCAPE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.card'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: card
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.card'
+    timeout: 5000
+- takeScreenshot: card-foot
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic\..*'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic.${DAY}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.autoSent'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: send
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.autoSent'
+    timeout: 5000
+- takeScreenshot: send-receipts
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.autoSent'
+    timeout: 5000
+- takeScreenshot: send-receipts-more

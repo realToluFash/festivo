@@ -1,0 +1,6 @@
+# sc-206779: presses Send code, scrolled to if the size hides it.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    { element: { id: 'redeem.event.send' }, timeout: 10000, visibilityPercentage: 100 }
+- tapOn: { id: 'redeem.event.send' }
