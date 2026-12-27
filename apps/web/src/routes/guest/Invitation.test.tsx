@@ -1628,6 +1628,155 @@ describe('a page left open (sc-3591)', () => {
     expect(document.activeElement).toBe(tell);
   });
 
+  describe('when writing to the hosts is turned off (sc-211699)', () => {
+    const DRAFT = '  Could I bring a friend? ';
+    const FAILED = 'Your message wasn’t sent. Your words are still here. Try again.';
+    const WRITING_ON = { ...PAGE, canWrite: true, hostMessages: [] };
+    const WRITING_OFF = { ...WRITING_ON, canWrite: false };
+    const EARLIER = { id: 'earlier', text: 'See you there.', at: '2026-12-09T10:00:00Z' };
+    const box = () => screen.queryByRole<HTMLTextAreaElement>('textbox', { name: /Write to/u });
+    const sendButton = () => screen.getByRole('button', { name: 'Send' });
+
+    function writing(message: () => Promise<Response>) {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      let page: object = WRITING_ON;
+      const send = vi.fn(message);
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const path = new URL(typeof input === 'string' ? input : (input as Request).url).pathname;
+        if (path === '/api/guest-links/page') return json({ status: 200, body: page });
+        if (path === '/api/guest-links/messages') return send();
+        throw new TypeError('Failed to fetch');
+      });
+
+      return {
+        send,
+        async turn(next: object) {
+          page = next;
+          await later();
+        },
+      };
+    }
+
+    const refused = () => json({ status: 403, body: { title: 'Forbidden' } });
+
+    it('keeps an unsent draft that can be edited but not sent, until it is cleared', async () => {
+      const { send, turn } = writing(async () => refused());
+      open();
+      fireEvent.change(await screen.findByRole('textbox', { name: /Write to/u }), {
+        target: { value: DRAFT },
+      });
+
+      await turn(WRITING_OFF);
+
+      expect(box()?.value).toBe(DRAFT);
+      expect(box()?.readOnly).toBe(false);
+      expect(sendButton().getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(sendButton());
+      expect(send).not.toHaveBeenCalled();
+
+      fireEvent.change(box()!, { target: { value: '' } });
+      expect(box()).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Messages' })).toBeNull();
+    });
+
+    it.each([
+      { left: 'the Messages heading', guestMessages: [EARLIER], level: 2, name: 'Messages' },
+      { left: 'the page heading', guestMessages: [], level: 1, name: undefined },
+    ])('hands focus to $left when a kept draft is cleared', async (now) => {
+      const { turn } = writing(async () => refused());
+      open();
+      fireEvent.change(await screen.findByRole('textbox', { name: /Write to/u }), {
+        target: { value: DRAFT },
+      });
+      await turn({ ...WRITING_OFF, guestMessages: now.guestMessages });
+      box()!.focus();
+      expect(document.activeElement).toBe(box());
+
+      fireEvent.change(box()!, { target: { value: '' } });
+
+      expect(box()).toBeNull();
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: now.level, ...(now.name && { name: now.name }) }),
+      );
+    });
+
+    it('keeps a refused draft and its notice, never retries it, and sends once writing is back', async () => {
+      const { send, turn } = writing(async () => refused());
+      open();
+      fireEvent.change(await screen.findByRole('textbox', { name: /Write to/u }), {
+        target: { value: DRAFT },
+      });
+      fireEvent.click(sendButton());
+      await screen.findByText(FAILED);
+
+      await turn(WRITING_OFF);
+      await turn(WRITING_OFF);
+
+      expect(box()?.value).toBe(DRAFT);
+      expect(screen.getByText(FAILED)).toBeDefined();
+      expect(sendButton().getAttribute('aria-disabled')).toBe('true');
+
+      await turn(WRITING_ON);
+      expect(sendButton().getAttribute('aria-disabled')).toBe('false');
+      expect(send).toHaveBeenCalledTimes(1);
+      fireEvent.click(sendButton());
+      expect(send).toHaveBeenCalledTimes(2);
+      await screen.findByText(FAILED);
+    });
+
+    it.each([
+      { status: 403, body: { title: 'Forbidden' } },
+      { status: 201, body: { id: 'sent', receivedAt: '2026-12-10T10:00:00Z' } },
+    ])('settles a send in flight when the page learns, answered $status', async (answer) => {
+      let land: (response: Response) => void = () => undefined;
+      const { turn } = writing(
+        () =>
+          new Promise<Response>((resolve) => {
+            land = resolve;
+          }),
+      );
+      open();
+      fireEvent.change(await screen.findByRole('textbox', { name: /Write to/u }), {
+        target: { value: DRAFT },
+      });
+      fireEvent.click(sendButton());
+      box()!.focus();
+
+      await turn(WRITING_OFF);
+      expect(screen.getByText(DRAFT.trim())).toBeDefined();
+      await act(async () => land(json(answer)));
+
+      if (answer.status === 403) {
+        expect(await screen.findByText(FAILED)).toBeDefined();
+        expect(box()?.value).toBe(DRAFT);
+        expect(sendButton().getAttribute('aria-disabled')).toBe('true');
+        expect(document.activeElement).toBe(box());
+      } else {
+        expect(await screen.findByText(/^Sent ·/u)).toBeDefined();
+        expect(screen.getAllByText(DRAFT.trim())).toHaveLength(1);
+        expect(box()).toBeNull();
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Messages' }));
+      }
+    });
+
+    it('hides an empty box, and shows no box or draft after a reload', async () => {
+      const { turn } = writing(async () => refused());
+      const first = open();
+      await screen.findByRole('textbox', { name: /Write to/u });
+      await turn(WRITING_OFF);
+      expect(box()).toBeNull();
+
+      await turn(WRITING_ON);
+      fireEvent.change(box()!, { target: { value: DRAFT } });
+      await turn(WRITING_OFF);
+      expect(box()?.value).toBe(DRAFT);
+      first.unmount();
+      open();
+      await screen.findByRole('heading', { level: 1 });
+      expect(box()).toBeNull();
+    });
+  });
+
   it('opens This invitation link does not work once the event is deleted', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     api({
