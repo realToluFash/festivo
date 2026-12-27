@@ -62,8 +62,7 @@ export function totalsOf(event: readonly Person[]): Totals {
   };
 }
 
-/** The app counts nobody, not none, until a condition is chosen. */
-export function isUnfiltered(to: To): boolean {
+export function hasNoConditionYet(to: To): boolean {
   return to.kind === 'filter' && to.conditions.length === 0;
 }
 

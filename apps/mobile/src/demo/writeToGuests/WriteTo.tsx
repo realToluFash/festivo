@@ -45,7 +45,7 @@ import {
   STANDINGS,
   audienceOf,
   conditionsOf,
-  isUnfiltered,
+  hasNoConditionYet,
   presetCounts,
   sameTo,
   withCondition,
@@ -91,7 +91,7 @@ export function ToPicker({
   const title = useArrival(false);
   const body = useRef<BodyHandle>(null);
   const to = phone ? picked : flow.written.to;
-  const footed = to.kind === 'filter' && !isUnfiltered(to);
+  const footed = to.kind === 'filter' && !hasNoConditionYet(to);
   const counts = presetCounts(people);
   const close = () => act({ do: 'sheet', sheet: null });
   const keep = (next: To) => {

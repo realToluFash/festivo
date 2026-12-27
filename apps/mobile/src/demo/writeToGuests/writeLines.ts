@@ -25,7 +25,7 @@ import {
   type Totals,
   CHANNELS,
   isBlank,
-  isUnfiltered,
+  hasNoConditionYet,
 } from './writeRules.ts';
 import { EVENT, GROUPS } from './writeSample.ts';
 import { type Language, type Say, type Speech, noticeWord, speechIn, story } from './writeWords.ts';
@@ -108,7 +108,7 @@ export function chipWord(t: Say, to: To, saved: readonly Saved[]): string {
 /** Who a message is to, in full: a chosen or filtered audience has no name, so it says how many or which conditions. */
 export function toLine(t: Say, to: To, saved: readonly Saved[]): Line {
   if (to.kind === 'chosen') return paused(story(t, 'toSelected', { count: new Set(to.ids).size }));
-  if (to.kind === 'filter' && !isUnfiltered(to)) {
+  if (to.kind === 'filter' && !hasNoConditionYet(to)) {
     const { shown, said } = joined(to.conditions.map((one) => conditionLine(t, one)));
 
     return {
@@ -400,7 +400,7 @@ export function draftLine(t: Say, written: Written, people: number, saved: reado
 
   return joinedTo(
     rowTo(t, written.to, saved),
-    isUnfiltered(written.to) ? [unsent] : [guestCount(t, people), unsent],
+    hasNoConditionYet(written.to) ? [unsent] : [guestCount(t, people), unsent],
   );
 }
 

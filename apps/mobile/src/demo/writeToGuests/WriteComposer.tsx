@@ -53,7 +53,7 @@ import {
   CHANNELS,
   excludedFrom,
   isBlank,
-  isUnfiltered,
+  hasNoConditionYet,
   planOf,
 } from './writeRules.ts';
 import { story } from './writeWords.ts';
@@ -289,7 +289,7 @@ function ToRow({
   const count = writtenTo(flow).length;
   const open = sheet === 'to';
   const word = chipWord(t, written.to, saved);
-  const counted = isUnfiltered(written.to) ? null : guestCount(t, count);
+  const counted = hasNoConditionYet(written.to) ? null : guestCount(t, count);
   const all = written.to.kind === 'preset' && written.to.preset === 'all';
 
   return (
