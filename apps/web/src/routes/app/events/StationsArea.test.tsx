@@ -251,6 +251,23 @@ describe('Stations on the Staff page (sc-3910)', () => {
     expect(cssRule('.sn .sn-floor > .sn-card-names', desk)).toBe('');
   });
 
+  it.each([
+    { button: 'Change', floorLead: 'ifeoma' },
+    { button: 'Choose a floor lead', floorLead: null },
+  ])('opens the Floor lead panel from $button', async ({ button, floorLead }) => {
+    signedIn();
+    await onStations({
+      'GET /api/events/ev_1/staff': () => json({ ...PLAN, stations: { ...STATIONS, floorLead } }),
+    });
+
+    expect(screen.queryByRole('complementary', { name: 'Floor lead' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: button }));
+
+    const panel = screen.getByRole('complementary', { name: 'Floor lead' });
+    const picker = within(panel).getByRole('combobox');
+    expect((picker as HTMLSelectElement).value).toBe(floorLead ?? '');
+  });
+
   it('lists the places Pass first, the sections with their tables, and what each place dishes', async () => {
     signedIn();
     await onStations({});
