@@ -321,6 +321,7 @@ function Reached({
             size={16}
             chevron
             onPress={() => act({ do: 'waiting' })}
+            style={wide && styles.middle}
             testID="demo.write.toWaiting"
           />
         </View>
@@ -406,6 +407,7 @@ const styles = StyleSheet.create({
   barDone: { height: 8, borderRadius: 4, backgroundColor: tokens.colorAccent },
   who: { alignSelf: 'flex-end' },
   held: { gap: 6, marginTop: 14 },
+  middle: { alignSelf: 'center' },
   heldWide: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   notice: {
     minHeight: 64,

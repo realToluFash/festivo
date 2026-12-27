@@ -30,7 +30,8 @@ import { Card, HelpLine, PillWords, SectionWord, WideButton } from './WriteParts
 import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Flow, type Message, heldNotices, writtenTo } from './writeFlow.ts';
-import { draftLine, rowTo, titleOr, totalsLine } from './writeLines.ts';
+import { draftLine, laterTime, rowTo, titleOr, totalsLine } from './writeLines.ts';
+import { EVENT } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
 import { totalsOf } from './writeRules.ts';
 import { AUTOMATIC } from './writeTimeline.ts';
@@ -398,7 +399,8 @@ function MessageRow({
   selected: string | null;
   acts: ListActs;
 }) {
-  const { t, locale } = useSpeech();
+  const speech = useSpeech();
+  const { t, locale } = speech;
   const unbroken = useUnbroken();
   const { id, state, written, people, reached } = message;
   const to = rowTo(t, written.to, flow.saved);
@@ -406,19 +408,15 @@ function MessageRow({
     state === 'sent'
       ? unbroken(t('eventMessages.reached', { count: reached, total: people }))
       : null;
-  const zone = { timeZone: 'Europe/London' };
   const when =
     state === 'scheduled'
-      ? new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...zone }).format(
-          new Date(message.goesAt ?? ''),
-        )
+      ? new Intl.DateTimeFormat(locale, {
+          day: 'numeric',
+          month: 'short',
+          timeZone: EVENT.zone,
+        }).format(new Date(message.goesAt ?? ''))
       : state === 'sent' && message.sentAt != null
-        ? new Intl.DateTimeFormat(locale, {
-            hour: '2-digit',
-            minute: '2-digit',
-            hourCycle: 'h23',
-            ...zone,
-          }).format(new Date(message.sentAt))
+        ? laterTime(speech, message.sentAt)
         : undefined;
 
   return (

@@ -53,14 +53,14 @@ Abiodun Salako
 Anjali Mehta k w 1
 Isabel Carvalho s m
 Jide Akintola k m e
+André Moreau s w 1
+Ayodele Fashola g
+Amaka Eze b
+Ifeanyi Obi g w 1
 Adaora Nnamdi b w 1
 Alhaji Musa Bello b f 1
-Amaka Eze b
-André Moreau s w 1
-Ayodele Fashola g m
 Ebele Chukwu b w
-Efua Boateng g
-Ifeanyi Obi g w 1
+Efua Boateng g m
 Inês Duarte k 1
 Jamal Idris g 2
 Ngozi Eze b w

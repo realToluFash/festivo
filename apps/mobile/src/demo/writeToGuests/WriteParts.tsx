@@ -393,7 +393,13 @@ export function FieldHint({ size, ink, words }: { size: number; ink: string; wor
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Text size={size} maxFontSizeMultiplier={1} numberOfLines={1} style={{ color: ink }}>
+      <Text
+        size={size}
+        maxFontSizeMultiplier={1}
+        numberOfLines={1}
+        accessible={false}
+        style={{ color: ink }}
+      >
         {words}
       </Text>
     </View>

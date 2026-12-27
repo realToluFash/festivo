@@ -192,7 +192,7 @@ describe('the ten seconds', () => {
     expect(first(flow)).toMatchObject({ people: 64, reached: 0, told: [] });
     expect(
       heldNotices(flow)
-        .slice(0, 9)
+        .slice(0, 15)
         .map(({ person }) => person.name),
     ).toEqual([
       'Amara Okafor',
@@ -204,6 +204,12 @@ describe('the ten seconds', () => {
       'Laila Rahman',
       'Imani Njoroge',
       'Abiodun Salako',
+      'Anjali Mehta',
+      'André Moreau',
+      'Ayodele Fashola',
+      'Amaka Eze',
+      'Ifeanyi Obi',
+      'Adaora Nnamdi',
     ]);
   });
 });
