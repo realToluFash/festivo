@@ -312,6 +312,13 @@
   letter-spacing: var(--typeTitlePageTracking);
 }
 
+@media (width <= 40rem) {
+  .demo-heading h1 {
+    font: var(--typeTitlePhone);
+    letter-spacing: var(--typeTitlePhoneTracking);
+  }
+}
+
 .demo-notice {
   display: flex;
   flex-direction: column;
