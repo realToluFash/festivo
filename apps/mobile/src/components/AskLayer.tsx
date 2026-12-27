@@ -326,6 +326,8 @@ const styles = StyleSheet.create({
   busy: {
     minHeight: tokens.sizeHit,
     minWidth: tokens.sizeHit,
+    // Without it Yoga sizes this to the words' full width plus the mark, and the mark leaves the dialog's padding (sc-213754).
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceXs,
