@@ -49,6 +49,21 @@ describe('Share tables with guests in Seating (sc-209020)', () => {
     expect(card.match(/seating\.changesNeedConnection/gu)).toHaveLength(1);
   });
 
+  it('hides Refreshing… for Check status alone: any other reload, a pull and Try again show it (sc-213753)', () => {
+    expect(seating).toMatch(/reload\(\);\s+setOnlyChecking\(!refreshing\);/u);
+    expect(seating.match(/setOnlyChecking\(!refreshing\)/gu)).toHaveLength(1);
+    expect(seating).toMatch(
+      /const reload = useCallback\(\(\) => \{\s+setOnlyChecking\(false\);\s+setAttempt/u,
+    );
+    expect(seating).toMatch(
+      /usePullToRefresh\(refreshing, \(\) => \{\s+setOnlyChecking\(false\);/u,
+    );
+    expect(seating).toMatch(/retry: \(\) => \{\s+setOnlyChecking\(false\);/u);
+    expect(seating).toContain(
+      'useHandOffline(onOffline, { stale, refreshing: refreshing && !onlyChecking });',
+    );
+  });
+
   it('draws no act for a member who can only view', () => {
     expect(card).toMatch(/\{!readOnly && \(\s+<View style=\{phone \? styles\.actions/u);
   });

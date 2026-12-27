@@ -225,16 +225,42 @@ export function EventSeating({
   const barInPage = kind === 'phone' && grown;
   const seatBar = useSeatBarRoom();
 
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  /** Check status shows its progress on its own button, so its reload alone brings no Refreshing… (sc-213753). */
+  const [onlyChecking, setOnlyChecking] = useState(false);
+  const reload = useCallback(() => {
+    setOnlyChecking(false);
+    setAttempt((n) => n + 1);
+  }, []);
   const { standing, step: stepShare } = sharing;
   const today = wallDay(useServerNow(), event.timeZone);
-  const { watch, freshen, keep, stale, refreshing } = useOffline({
+  const {
+    watch,
+    freshen,
+    keep,
+    stale: unreached,
+    refreshing,
+  } = useOffline({
     loaded: load.kind === 'loaded',
     reload,
     focusTitle: () => undefined,
   });
-  const pull = usePullToRefresh(refreshing, stale?.retry ?? freshen);
-  useHandOffline(onOffline, { stale, refreshing });
+  // A pull or Try again joins a check already out and starts no reload of its own, so each says it is refreshing here.
+  const stale = useMemo(
+    () =>
+      unreached && {
+        ...unreached,
+        retry: () => {
+          setOnlyChecking(false);
+          unreached.retry();
+        },
+      },
+    [unreached],
+  );
+  const pull = usePullToRefresh(refreshing, () => {
+    setOnlyChecking(false);
+    (stale?.retry ?? freshen)();
+  });
+  useHandOffline(onOffline, { stale, refreshing: refreshing && !onlyChecking });
   const offline = stale != null;
   const editable = manages && !offline;
   const asOf = useOfflineAsOf(stale?.at ?? null);
@@ -822,6 +848,7 @@ export function EventSeating({
         onCheck={() => {
           stepShare({ type: 'check' });
           reload();
+          setOnlyChecking(!refreshing);
         }}
         onHeight={onHeight}
       />
