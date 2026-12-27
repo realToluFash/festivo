@@ -1,6 +1,6 @@
 import type { MeasurementSystem, SeatingPlan } from '@soirely/api-client';
 
-import { listRows, openingTab, withoutSeat } from '../../kit/seatingList.ts';
+import { openingTab, withoutSeat } from '../../kit/seatingList.ts';
 import { type Act, type Floor, NO_FILTER, type Side, acted, answered } from './seatingRoomFlow.ts';
 import {
   type Placement,
@@ -27,6 +27,7 @@ import {
   table,
 } from './seatingRoomSample.ts';
 import { type Language, sizesIn, speechIn, tableNamed } from './seatingRoomWords.ts';
+import { rowsOf } from './seatingRoomRows.ts';
 
 export type OpensAt = 'top' | 'tray' | 'tabs' | 'end';
 
@@ -64,7 +65,7 @@ export function floorOf(plan: SeatingPlan | null, more: Partial<Floor> = {}): Fl
     sending: null,
     tray: plan != null && withoutSeat(plan.guests).coming === 0,
     filter: NO_FILTER,
-    tab: plan == null ? 'all' : openingTab(listRows(plan)),
+    tab: plan == null ? 'all' : openingTab(rowsOf(plan)),
     picked: null,
     chair: null,
     short: null,

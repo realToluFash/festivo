@@ -20,10 +20,10 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { fieldText, metricUnit } from '../../kit/seatingArrange.ts';
-import { listRows } from '../../kit/seatingList.ts';
 import { placeName, sectionWords, sideWords } from '../../kit/seatingWords.ts';
 import { type StoryKey, type StoryWords, TRANSLATED } from './seatingRoomLanguages.ts';
 import type { Preset, SavedNeed } from './seatingRoomRules.ts';
+import { rowOf } from './seatingRoomRows.ts';
 
 export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -181,13 +181,13 @@ export function landmarkName(language: Language, { kind, name }: RoomFeature): s
 }
 
 export function placeCalled(t: Say, plan: SeatingPlan, id: string): string {
-  const row = listRows(plan).find((one) => one.id === id);
+  const row = rowOf(plan, id);
 
   return row == null ? '' : placeName(t, row);
 }
 
 export function chairPlace(t: Say, plan: SeatingPlan, chair: SeatingChair): string {
-  const row = listRows(plan).find((one) => one.id === chair.id);
+  const row = rowOf(plan, chair.id);
   if (row == null) return '';
   const table = placeName(t, row);
 
@@ -195,7 +195,7 @@ export function chairPlace(t: Say, plan: SeatingPlan, chair: SeatingChair): stri
 }
 
 export function sectionOf(t: Say, plan: SeatingPlan, placeId: string): string {
-  const row = listRows(plan).find((one) => one.id === placeId);
+  const row = rowOf(plan, placeId);
 
   return row == null ? '' : sectionWords(t, plan, row);
 }

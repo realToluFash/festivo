@@ -335,9 +335,11 @@ const SEARCH_MOST = 1.8;
 export function SearchField({
   value,
   onChange,
+  onFocus,
 }: {
   value: string;
   onChange: (typed: string) => void;
+  onFocus: () => void;
 }) {
   const { t } = useSpeech();
   const [focused, setFocused] = useState(false);
@@ -359,7 +361,10 @@ export function SearchField({
         ref={field}
         value={value}
         onChangeText={onChange}
-        onFocus={() => setFocused(true)}
+        onFocus={() => {
+          setFocused(true);
+          onFocus();
+        }}
         onBlur={() => setFocused(false)}
         placeholder={t('seating.searchByName')}
         placeholderTextColor={INK2}

@@ -7,7 +7,6 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
-import { listRows } from '../../kit/seatingList.ts';
 import { titleSize } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { EventsShell } from '../events/Route.tsx';
@@ -27,6 +26,7 @@ import { StartSheet } from './SeatingRoomStart.tsx';
 import { type StateKey, looksOnly } from './seatingRoomStates.ts';
 import { type Language, sizesIn } from './seatingRoomWords.ts';
 import { useSeatingDesk } from './useSeatingDesk.ts';
+import { rowOf } from './seatingRoomRows.ts';
 
 const TITLE = 28;
 const ONE_LINE = 48;
@@ -101,10 +101,7 @@ function PhonePage({ state }: { state: StateKey }) {
       <PassingBar key={`${asked}.${bar.words}`} {...shown} onGone={() => act({ act: 'heard' })} />
     );
   };
-  const row =
-    plan == null || sheet?.kind !== 'seats'
-      ? null
-      : (listRows(plan).find(({ id }) => id === sheet.placeId) ?? null);
+  const row = plan == null || sheet?.kind !== 'seats' ? null : rowOf(plan, sheet.placeId);
 
   useReturn(covered || short != null, openedBy, titleRef);
   useSystemBack(covered || short != null || picked != null || chair != null, () =>

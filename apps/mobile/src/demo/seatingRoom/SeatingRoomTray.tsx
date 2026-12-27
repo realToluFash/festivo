@@ -80,6 +80,9 @@ export interface TrayHeadProps {
   unsure: boolean;
   onFold: () => void;
   onSearch: (typed: string) => void;
+  /** The keyboard is coming up, over whatever stands low on the page. */
+  onSearching: () => void;
+  searchRef: Ref<ViewInstance>;
   onUnsure: (on: boolean) => void;
   onGroups: (groups: string[]) => void;
 }
@@ -90,6 +93,8 @@ export function TrayHead({
   unsure,
   onFold,
   onSearch,
+  onSearching,
+  searchRef,
   onUnsure,
   onGroups,
 }: TrayHeadProps) {
@@ -135,8 +140,8 @@ export function TrayHead({
           {t('seating.moreUnsure', { count: tray.undecided })}
         </Words>
       )}
-      <View style={styles.search}>
-        <SearchField value={search} onChange={onSearch} />
+      <View ref={searchRef} style={styles.search} collapsable={false}>
+        <SearchField value={search} onChange={onSearch} onFocus={onSearching} />
       </View>
       {!finding && tray.groups.length > 0 && (
         <ScrollView

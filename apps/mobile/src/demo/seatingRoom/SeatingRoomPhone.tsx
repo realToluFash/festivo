@@ -389,6 +389,11 @@ function PlanPage({
                     onSearch={(search) => act({ act: 'filter', filter: { search } })}
                     onUnsure={(unsure) => act({ act: 'filter', filter: { unsure } })}
                     onGroups={(groups) => act({ act: 'filter', filter: { groups } })}
+                    onSearching={() => {
+                      letGo();
+                      bring('search');
+                    }}
+                    searchRef={hold('search')}
                   />
                 ) : (
                   <FoldedTray tray={list.tray} onOpen={() => act({ act: 'tray', open: true })} />

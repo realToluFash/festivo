@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { listRows, tabRows } from '../../kit/seatingList.ts';
 import { initialsOf } from '../guestList/guestListRules.ts';
 import { countsOf, groupCounts, seatsNeeded } from './seatingRoomRules.ts';
+import { rowsOf } from './seatingRoomRows.ts';
 import {
   EVERYONE_SEATED,
   GROUP_ORDER,
@@ -46,6 +47,12 @@ describe('the boards’ wedding', () => {
     });
     expect(tabRows(listRows(WEDDING), 'space')).toHaveLength(8);
     expect(tabRows(listRows(WEDDING), 'full')).toHaveLength(3);
+  });
+
+  it('has its rows worked out once, for every row to ask', () => {
+    expect(rowsOf(WEDDING)).toEqual(listRows(WEDDING));
+    expect(rowsOf(WEDDING)).toBe(rowsOf(WEDDING));
+    expect(rowsOf({ ...WEDDING, tables: [] })).toEqual([]);
   });
 
   it('seats each table as drawn', () => {

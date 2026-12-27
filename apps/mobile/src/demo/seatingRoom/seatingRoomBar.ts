@@ -1,7 +1,6 @@
 import type { SeatingChair, SeatingMove, SeatingPlan } from '@soirely/api-client';
 import { guestOf, pickedParty, seatingName } from '@soirely/domain';
 
-import { listRows } from '../../kit/seatingList.ts';
 import type { Floor, Said } from './seatingRoomFlow.ts';
 import { lastFreeChair } from './seatingRoomRules.ts';
 import {
@@ -13,6 +12,7 @@ import {
   retryLabel,
   story,
 } from './seatingRoomWords.ts';
+import { rowOf } from './seatingRoomRows.ts';
 
 export type BarPress = 'cancel' | 'undo' | 'retry';
 
@@ -127,7 +127,7 @@ export function barOf(speech: Speech, floor: Floor): Bar | null {
     const { placement } = failed.save;
     const { guestId, placeId, chair: seat, alone } = placement;
     const party = pickedParty(plan, guestId);
-    const row = listRows(plan).find((one) => one.id === placeId);
+    const row = rowOf(plan, placeId);
     const place =
       row == null || seat == null
         ? placeCalled(speech.t, plan, placeId)

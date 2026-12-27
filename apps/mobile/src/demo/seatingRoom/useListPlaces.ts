@@ -8,7 +8,7 @@ import type { OpensAt } from './seatingRoomStates.ts';
 
 const TRAY_ABOVE = 4;
 /** The page's own space over what a state opens at: the tabs have theirs already. */
-const ABOVE: Partial<Record<OpensAt, number>> = { tray: TRAY_ABOVE };
+const ABOVE: Partial<Record<OpensAt | 'search', number>> = { tray: TRAY_ABOVE, search: 8 };
 const TRIES = 25;
 const AGAIN_MS = 120;
 /** The list goes on under this much of its lower edge while the prompt stays. */
@@ -68,7 +68,7 @@ export function useListPlaces(
   );
 
   const bring = useCallback(
-    (key: 'tray' | 'tabs', when: 'always' | 'below' = 'always') =>
+    (key: 'tray' | 'tabs' | 'search', when: 'always' | 'below' = 'always') =>
       bandOf(frame.current, (seen) =>
         bandOf(views.current.get(key), (target) => {
           if (seen == null || target == null) return;

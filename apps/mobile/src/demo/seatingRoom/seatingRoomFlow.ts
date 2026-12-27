@@ -7,7 +7,7 @@ import type {
 } from '@soirely/api-client';
 import { type TrayFilter, guestOf } from '@soirely/domain';
 
-import { type ListTab, listRows, openingTab } from '../../kit/seatingList.ts';
+import { type ListTab, openingTab } from '../../kit/seatingList.ts';
 import { toggledUnusable } from '../../kit/seatingActs.ts';
 import {
   type Answer,
@@ -32,6 +32,7 @@ import {
 } from './seatingRoomRules.ts';
 import { GROUP_ORDER } from './seatingRoomSample.ts';
 import { addTable, changeTable } from './seatingRoomTables.ts';
+import { rowOf, rowsOf } from './seatingRoomRows.ts';
 
 export type RoomSize = NonNullable<RoomRead['room']>;
 
@@ -168,7 +169,7 @@ function samePlace(a: SeatingChair | null, b: SeatingChair | null): boolean {
 }
 
 function chairOn(plan: SeatingPlan | null, id: string, seat: number): SeatingChair | null {
-  const row = plan == null ? null : listRows(plan).find((one) => one.id === id);
+  const row = plan == null ? null : rowOf(plan, id);
 
   return row == null ? null : { kind: row.item.kind, id, seat };
 }
@@ -490,7 +491,7 @@ function served(
 const DONE = { kind: 'done', moves: [], apart: false, tableId: null, atCentre: false } as const;
 
 function marked(plan: SeatingPlan, { id, seat }: SeatingChair): Answer {
-  const row = listRows(plan).find((one) => one.id === id);
+  const row = rowOf(plan, id);
 
   return row == null
     ? { kind: 'gone' }
@@ -530,7 +531,7 @@ function unsaved(floor: Floor, sent: Sent): Floor {
 function landed(floor: Floor, { save }: Sent, answer: Answer, first = true): Floor {
   if (answer.kind !== 'done') return refused(floor, save, answer);
   const { moves, apart, tableId } = answer;
-  const rows = floor.plan == null ? [] : listRows(floor.plan);
+  const rows = floor.plan == null ? [] : rowsOf(floor.plan);
   const settledIn = { ...floor, ...CLEAR, swap: null, marks: chairsOf(moves) };
 
   switch (save.kind) {

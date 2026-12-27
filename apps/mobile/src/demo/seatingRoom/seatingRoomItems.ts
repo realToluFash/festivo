@@ -1,10 +1,11 @@
 import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import type { WaitingParty } from '@soirely/domain';
 
-import { type ListRow, listRows, tabRows } from '../../kit/seatingList.ts';
+import { type ListRow, tabRows } from '../../kit/seatingList.ts';
 import type { Floor } from './seatingRoomFlow.ts';
 import { type Tray, findGuests, trayOf } from './seatingRoomRules.ts';
 import { GROUP_ORDER } from './seatingRoomSample.ts';
+import { rowsOf } from './seatingRoomRows.ts';
 
 export type Item =
   | { kind: 'result'; key: string; side: 'seated' | 'waiting'; count: number; last: boolean }
@@ -20,7 +21,7 @@ export type Item =
 
 export interface List {
   tray: Tray;
-  rows: ListRow[];
+  rows: readonly ListRow[];
   held: ReadonlyMap<string, number>;
   items: Item[];
   tabsAt: number;
@@ -94,7 +95,7 @@ function placeItems(rows: readonly ListRow[], { tab, may }: Floor): Item[] {
 /** Everything under the room's picture as one list, so a plan of 1,000 guests draws only what is in sight. */
 export function listOf(plan: SeatingPlan, floor: Floor): List {
   const tray = trayOf(plan, floor.filter, GROUP_ORDER);
-  const rows = listRows(plan);
+  const rows = rowsOf(plan);
   const above = floor.tray ? trayItems(plan, floor, tray) : [];
 
   return {
