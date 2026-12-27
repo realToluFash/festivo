@@ -85,6 +85,7 @@ import {
   tableLine,
   threshold,
   toggle,
+  outOfDemo,
 } from './ServiceFireModel.ts';
 
 const FLAME = [
@@ -736,7 +737,7 @@ export function FireSheet({
           <View style={styles.sheetActions}>
             <PrimaryButton
               label={fireLabel(s, f)}
-              off={!s.online}
+              off={!s.online || outOfDemo(s, f.course)}
               onPress={() => {
                 const next = pressFire(s);
                 if (next.fire?.error === true) {

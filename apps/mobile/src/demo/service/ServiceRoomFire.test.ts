@@ -1,24 +1,30 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
 import { roomAsLeft } from '../overviewStages/overviewStagesVisit.ts';
 import {
   type FireState,
+  NO_NEXT_COURSE,
   OFFLINE_LINE,
   choiceLine,
   closeFire,
   courseOffer,
   fireLabel,
   isFired,
+  outOfDemo,
   pickCourse,
   pickScope,
   pressFire,
   scopeLine,
   tableLine,
 } from './ServiceFireModel.ts';
-import { ELSEWHERE, fireApplied, fireOpened, roomFire } from './ServiceRoomFire.ts';
+import { NO_FIRING, NO_START, fireApplied, fireOpened, roomFire } from './ServiceRoomFire.ts';
 import { ROOM_STATES, type Room, roomSeed, stateWord, tableOf } from './ServiceRoomModel.ts';
 
+const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
 const run = en.service.run;
 const counted = (words: string, count: number) => words.replace('{{count, number}}', `${count}`);
 
@@ -152,13 +158,33 @@ describe('Fire in the event overview’s dinner room (sc-190512)', () => {
     expect(fireOpened(waiter)).toBe(waiter);
   });
 
-  it('leaves moving the room on to sc-4009’s demo, as Next course does', () => {
+  it('says before any press that a later course is not in this demo, and fires nothing (OV-36)', () => {
     const dessert = fireApplied(open, pickCourse(sheet(open), 2));
-    const moved = fireApplied(dessert, pressFire(sheet(dessert)));
 
-    expect(lines(dessert).button).toBe('Fire dessert at 14 tables');
-    expect(moved).toEqual({ ...dinner, fired: [ELSEWHERE], say: ELSEWHERE });
-    expect(moved.tables).toBe(dinner.tables);
+    expect(lines(dessert).stays).toBe('Moving on to the next course is not part of this demo.');
+    expect(outOfDemo(sheet(dessert), 2)).toBe(true);
+    expect(pressFire(sheet(dessert))).toEqual(sheet(dessert));
+    expect(fireApplied(dessert, pressFire(sheet(dessert))).tables).toEqual(dinner.tables);
+  });
+
+  it('gives the Fire button back with the course on now, or an earlier one', () => {
+    const back = fireApplied(
+      open,
+      pickCourse(sheet(fireApplied(open, pickCourse(sheet(open), 2))), 1),
+    );
+
+    expect([0, 1].map((course) => outOfDemo(sheet(back), course))).toEqual([false, false]);
+    expect(lines(back).button).toBe('Fire main course at 1 table');
+    expect(fireApplied(back, pressFire(sheet(back))).tables).toEqual(fired.tables);
+  });
+
+  it('shows no story number and no path in the room or the sheet', () => {
+    const said = [NO_FIRING, NO_START, NO_NEXT_COURSE, ...Object.values(lines(open)).flat()];
+
+    for (const words of said) expect(words).not.toMatch(/sc-\d|\/demo\//);
+    expect(source('ServiceRoomScreen.tsx')).toContain('onPress={() => setNote(NO_START)}');
+    expect(source('ServiceUprightParts.tsx')).toContain('onPress={() => press(NO_NEXT_COURSE)}');
+    expect(source('ServiceFireScreen.tsx')).toContain('off={!s.online || outOfDemo(s, f.course)}');
   });
 
   it('keeps the fired table across a visit to Events, as the room’s tables are kept', () => {
