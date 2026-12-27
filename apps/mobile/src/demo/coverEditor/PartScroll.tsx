@@ -16,9 +16,9 @@ import { SETTLED_MS } from '../../components/intoView.ts';
 import { ScreenScroll } from '../../components/Screen.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { useTextScale } from '../overviewStages/StageMarks.tsx';
-import { FADE, FootFade, LOOK, NOTICE_ROW } from './CoverEditorKit.tsx';
+import type { WindowBody } from '../windowOfItsOwn.ts';
+import { FADE, FootFade, LOOK, NOTICE_ROW, type Sizes, useBarFlash } from './CoverEditorKit.tsx';
 import { type Span, bringsWarning, warningRest } from './coverEditorRules.ts';
-import type { PartBody } from './PartWindow.tsx';
 
 const UNDER = 24;
 
@@ -72,7 +72,7 @@ export function PartScroll({
   /** Counts the saves that failed: each takes the page to its top, and ends any move to the sentence. */
   noticed: number;
   sight: PartSight;
-  body: PartBody;
+  body: WindowBody;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -82,10 +82,10 @@ export function PartScroll({
   const foot = phone ? insets.bottom : 0;
   // Reduce Motion is known only a moment after the page mounts, so a move under way reads these here: as dependencies they would cut it short.
   const latest = useRef({ reduced, scale, foot, failed, atEnd });
-  const sizes = useRef({ box: 0, content: 0 });
+  const sizes = useRef<Sizes>({ box: 0, content: 0 });
+  const { flash, measured: resized } = useBarFlash(screen?.ref, sizes);
   const owed = useRef<{ glides: boolean; to: number | null } | null>(null);
   const open = useRef(false);
-  const flashing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [end, setEnd] = useState(0);
   const [more, setMore] = useState(false);
 
@@ -106,15 +106,6 @@ export function PartScroll({
     const { box, content } = sizes.current;
     setMore(box > 0 && content - box - (screen?.offset.current ?? 0) > foot + UNDER);
   }, [screen, foot]);
-
-  const flash = useCallback(() => {
-    clearTimeout(flashing.current);
-    if (screen == null) return;
-    flashing.current = setTimeout(() => {
-      const { box, content } = sizes.current;
-      if (content > box) screen.ref.current?.flashScrollIndicators();
-    }, SETTLED_MS);
-  }, [screen]);
 
   const bring = useCallback(
     async (settled: boolean) => {
@@ -156,8 +147,6 @@ export function PartScroll({
     };
   }, [screen, look]);
 
-  useEffect(() => () => clearTimeout(flashing.current), []);
-
   useEffect(() => {
     const { failed, atEnd } = latest.current;
     const glides = open.current;
@@ -174,12 +163,10 @@ export function PartScroll({
     return () => clearTimeout(settles);
   }, [warning, broughtRef, bring, flash]);
 
-  const measured = (part: Partial<{ box: number; content: number }>) => {
-    const before = sizes.current;
-    sizes.current = { ...before, ...part };
+  const measured = (part: Partial<Sizes>) => {
+    resized(part);
     const { box, content } = sizes.current;
     if (atEnd && box > 0) setEnd(Math.max(0, content - box));
-    if (content > before.content) flash();
     look();
     void bring(false);
   };

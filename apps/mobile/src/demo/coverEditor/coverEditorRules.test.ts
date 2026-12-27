@@ -80,6 +80,7 @@ import {
   zoomValue,
   zoomed,
   zoomsIn,
+  zoomSpokenOf,
   zoomsOut,
   DONE_LEAST,
   editorBar,
@@ -858,6 +859,17 @@ describe('a picture guests can open', () => {
     expect(showsStale(went)).toBe(false);
     expect(coverRowLine(went.saved)).toBeNull();
     expect(coverRowLine(sharedCard)).toBe('Guests can open the whole picture');
+  });
+});
+
+describe('the blurry line in the column over the slider', () => {
+  it('waits for the finger to lift, so the slider keeps its place under it', () => {
+    expect(zoomSpokenOf(2.4, { slidFrom: 1, inColumn: true })).toBe(1);
+    expect(zoomSpokenOf(2.4, { slidFrom: null, inColumn: true })).toBe(2.4);
+  });
+
+  it('comes as the zoom passes while it floats over the photo', () => {
+    expect(zoomSpokenOf(2.4, { slidFrom: 1, inColumn: false })).toBe(2.4);
   });
 });
 

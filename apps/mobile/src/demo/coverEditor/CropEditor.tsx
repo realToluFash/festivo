@@ -18,7 +18,7 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { PhotoArt } from './CoverArt.tsx';
-import { FootFade, KitMark, LOOK, StageLine } from './CoverEditorKit.tsx';
+import { FootFade, KitMark, LOOK, type Sizes, StageLine, useBarFlash } from './CoverEditorKit.tsx';
 import { EditorBar } from './EditorBar.tsx';
 import {
   DONE_LEAST,
@@ -51,6 +51,7 @@ import {
   stageLeast,
   zoomAtShare,
   zoomValue,
+  zoomSpokenOf,
   zoomed,
   zoomsIn,
   zoomsOut,
@@ -153,7 +154,9 @@ function Body({
   const resting = editorRests(editor);
   const sending = editor.sending != null;
   const act = (action: PhotoAction) => onFraming(acted(photo, editor.framing, action));
-  const blur = blurLine(photo, editor.framing.zoom);
+  const [slidFrom, setSlidFrom] = useState<number | null>(null);
+  const spoken = zoomSpokenOf(editor.framing.zoom, { slidFrom, inColumn: large });
+  const blur = blurLine(photo, spoken);
   const line = sending
     ? ({ kind: 'busy', words: W.uploading } as const)
     : editor.line != null
@@ -180,7 +183,13 @@ function Body({
     </View>
   );
   const rail = (
-    <ZoomRow photo={photo} framing={editor.framing} resting={resting} onFraming={onFraming} />
+    <ZoomRow
+      photo={photo}
+      framing={editor.framing}
+      resting={resting}
+      onFraming={onFraming}
+      onSlide={setSlidFrom}
+    />
   );
   const reset = (
     <Pressable
@@ -276,9 +285,14 @@ function UnderPhoto({
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const reduced = useReducedMotion();
-  const [box, setBox] = useState(0);
-  const [content, setContent] = useState(0);
+  const [{ box, content }, setSizes] = useState({ box: 0, content: 0 });
   const [offset, setOffset] = useState(0);
+  const sizes = useRef<Sizes>({ box: 0, content: 0 });
+  const { measured } = useBarFlash(scroll, sizes);
+  const measure = (part: Partial<Sizes>) => {
+    measured(part);
+    setSizes(sizes.current);
+  };
 
   useEffect(() => {
     if (said != null) scroll.current?.scrollTo({ y: 0, animated: !reduced });
@@ -295,10 +309,9 @@ function UnderPhoto({
         style={styles.underScroll}
         contentContainerStyle={[styles.underBody, { paddingBottom: foot }]}
         alwaysBounceVertical={false}
-        showsVerticalScrollIndicator={false}
         scrollEventThrottle={32}
-        onLayout={(event) => setBox(event.nativeEvent.layout.height)}
-        onContentSizeChange={(_, height) => setContent(height)}
+        onLayout={(event) => measure({ box: event.nativeEvent.layout.height })}
+        onContentSizeChange={(_, height) => measure({ content: height })}
         onScroll={(event) => setOffset(event.nativeEvent.contentOffset.y)}
         testID="demo.coverEditor.editor.under"
       >
@@ -350,11 +363,14 @@ function ZoomRow({
   framing,
   resting,
   onFraming,
+  onSlide,
 }: {
   photo: Photo;
   framing: Framing;
   resting: boolean;
   onFraming: (framing: Framing) => void;
+  /** The zoom a slide began at, and null once the finger has lifted. */
+  onSlide: (from: number | null) => void;
 }) {
   const [across, setAcross] = useState(0);
   const held = useRef<{ x: number; share: number } | null>(null);
@@ -364,6 +380,10 @@ function ZoomRow({
   });
   const run = Math.max(1, across - KNOB);
   const at = railShare(framing.zoom) * run;
+  const letGo = () => {
+    held.current = null;
+    onSlide(null);
+  };
 
   return (
     <View style={styles.zoomRow}>
@@ -381,15 +401,15 @@ function ZoomRow({
         onResponderTerminationRequest={() => false}
         onResponderGrant={(event) => {
           held.current = { x: event.nativeEvent.pageX, share: railShare(latest.current.zoom) };
+          onSlide(latest.current.zoom);
         }}
         onResponderMove={(event) => {
           if (held.current == null) return;
           const share = held.current.share + (event.nativeEvent.pageX - held.current.x) / run;
           onFraming(zoomed(photo, latest.current, zoomAtShare(share)));
         }}
-        onResponderRelease={() => {
-          held.current = null;
-        }}
+        onResponderRelease={letGo}
+        onResponderTerminate={letGo}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         testID="demo.coverEditor.editor.rail"
