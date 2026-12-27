@@ -190,6 +190,8 @@ final readonly class AccountRemover
         $this->connection->executeStatement('UPDATE organisation_sso_providers SET tested_email = NULL, tested_name = NULL WHERE tested_by_id = :user', ['user' => $id]);
         $this->connection->executeStatement('DELETE FROM phone_sign_ins WHERE number IN (:numbers)', ['numbers' => $numbers], ['numbers' => ArrayParameterType::STRING]);
         $this->connection->executeStatement('DELETE FROM pending_registrations WHERE email IN (:emails)', ['emails' => $emails], ['emails' => ArrayParameterType::STRING]);
+        // First: a replay closed the account in this same transaction, and on a restored database the users cascade would reach the memberships too late for what closing wrote.
+        $this->connection->executeStatement('DELETE FROM memberships WHERE user_id = :user', ['user' => $id]);
         $this->connection->executeStatement('DELETE FROM users WHERE id = :user', ['user' => $id]);
     }
 
