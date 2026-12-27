@@ -23,6 +23,7 @@ import {
   hasAllergy,
   haventLine,
   invitationLine,
+  nameKey,
   repliedRefusal,
   replyDate,
   roleHolds,
@@ -37,7 +38,7 @@ import {
   readerZoneOf,
   type PastedGuestReview,
 } from '@soirely/domain';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import {
   type ReactNode,
   type RefObject,
@@ -77,6 +78,7 @@ import { CHANGED, changeLine, filterMenuWidth } from '../kit/guestChanges.ts';
 import { remindOffered } from '../kit/guestReminder.ts';
 import { CAME_FROM } from '../kit/outsideEvent.ts';
 import { pasteBeside, pasteShown, waiting, whoseRows } from '../kit/pasteReply.ts';
+import { leaveThen } from '../leaveHeld.ts';
 import { type GuestReplies, guestRepliesOf, guestReplyBy, recordOffered } from '../kit/replyBy.ts';
 import { type ScreenOffline, useHandOffline, useOffline, usePullToRefresh } from '../offline.ts';
 import { useSignedIn } from '../signedIn.ts';
@@ -87,7 +89,7 @@ import type { HeldActions } from './GuestsHeading.tsx';
 import { GuestDetails, type GuestNotice, type GuestPane } from './GuestDetails.tsx';
 import { GuestRecord } from './GuestRecord.tsx';
 import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
-import { GuestForm, type GuestFormMode } from './GuestForm.tsx';
+import { GuestForm } from './GuestForm.tsx';
 import {
   ChoosePeople,
   GuestBatchReview,
@@ -115,10 +117,12 @@ import {
   usePasteHeight,
 } from './PasteReply.tsx';
 import { MarkSlot } from './ReplyMark.tsx';
+import { Back } from './SettingsParts.tsx';
 import { FailedBlock, type StepProps } from './Summary.tsx';
 import {
   type Anchor,
   AnchoredMenu,
+  ASK_WIDTH,
   Ask,
   anchorUnder,
   useAnchorFollowsTurn,
@@ -128,6 +132,8 @@ import { Text, type TextHandle } from './Text.tsx';
 import type { SeatingOpens } from '../kit/seatingTap.ts';
 import { GuestSeat } from './seating/GuestSeat.tsx';
 import type { ToastAction } from './Toast.tsx';
+import { useLeaveAsk } from './useLeaveAsk.ts';
+import { useSystemBack } from './useSystemBack.ts';
 
 /** How often the list is read again while open with no live line to the hub: changes from others show within 10 seconds. */
 const READ_AGAIN_MS = 10_000;
@@ -143,10 +149,25 @@ interface Pasted {
 /** Which Replace link… a replace was started from, so a failure shows under it (sc-55558). */
 type ReplacedFrom = 'notice' | 'replace';
 
+/** Add guest closed with its draft while the guest its name warning found is open (sc-202199). */
+interface HeldDraft {
+  guestId: string;
+  typed: string;
+  /** The guest that was open beside the list before, back once the draft is. */
+  openBefore: string | null;
+  from: ScreenReaderTarget | null;
+}
+
 type Load =
   | { kind: 'loading' }
   | { kind: 'failed' }
   | { kind: 'loaded'; list: GuestList; headcount: Headcount };
+
+const ADD = { kind: 'add' } as const;
+
+function refusesAccess(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 403 || error.status === 404);
+}
 
 const CHOICE_KEY: Record<Choice, string> = {
   all: 'guestList.all',
@@ -167,6 +188,8 @@ export interface GuestsTop {
   exports: (() => void) | null;
   back: (() => void) | null;
   toSearch: boolean;
+  /** Add guest waits with its draft, and ‹ goes back to it (sc-202199). */
+  holdsDraft: boolean;
   /** On a tablet on its side with no list to show: Export and the + keep their room, as Sunk shapes while the list is read and unseen once it is empty or failed, so Assistant does not move whichever way the read ends (sc-200735). */
   held: HeldActions;
 }
@@ -276,7 +299,11 @@ export function EventGuests({
   const [open, setOpen] = useState<string | null>(opens ?? null);
   const [pane, setPane] = useState<GuestPane>({ kind: 'loading' });
   const [saved, setSaved] = useState(false);
-  const [form, setForm] = useState<GuestFormMode | null>(null);
+  const [adding, setAdding] = useState<{ round: number } | null>(null);
+  const [editing, setEditing] = useState<TaggedGuest | null>(null);
+  const [draft, setDraft] = useState<HeldDraft | null>(null);
+  const [matchesGone, setMatchesGone] = useState(0);
+  const [leaving, setLeaving] = useState(false);
   const [round, setRound] = useState(0);
   const [done, setDone] = useState<Done>(null);
   const [contacts, setContacts] = useState<Contacts>(null);
@@ -327,13 +354,16 @@ export function EventGuests({
     event,
     onChange: onEventChange,
     onLive: tell,
-    onMessages,
+    onMessages:
+      onMessages == null ? undefined : (messageId) => leaveThen(() => onMessages(messageId)),
     opener: liveOpener,
   });
   const unmarking = useRef(false);
   const markOpener = useRef<ScreenReaderTarget | null>(null);
   const searchField = useRef<TextInputInstance>(null);
   const opener = useRef<ViewInstance | null>(null);
+  const addOpener = useRef<ScreenReaderTarget | null>(null);
+  const nobody = useRef<ScreenReaderTarget | null>(null);
   const reading = useRef<{ list: number; guest: number }>({ list: 0, guest: 0 });
   const loaded = load.kind === 'loaded';
 
@@ -377,6 +407,31 @@ export function EventGuests({
 
   const reloadRef = useRef<() => void>(() => undefined);
   const tags = useRef(new Map<string, TaggedGuest>());
+  const gone = useRef(new Set<string>());
+  const eventChecked = useRef<string | null>(null);
+  const dropDraft = useCallback(() => {
+    setLeaving(false);
+    setDraft(null);
+    setAdding(null);
+  }, []);
+  const onScreen = useIsFocused();
+  const leaves = useLeaveAsk(
+    draft != null && onScreen,
+    () => {
+      setEditing(null);
+      setRecording(null);
+      setAgreeing(null);
+      setMarkOpen(false);
+      setAsking(false);
+      setLeaving(true);
+    },
+    dropDraft,
+  );
+  const { release: releaseDraft } = leaves;
+  const holdsDraft = useRef(false);
+  useEffect(() => {
+    holdsDraft.current = draft != null;
+  }, [draft]);
   const offline = useOffline({
     loaded,
     reload: () => reloadRef.current(),
@@ -391,17 +446,41 @@ export function EventGuests({
 
       watch(api.guest(eventId, guestId)).then(
         (tagged) => {
+          gone.current.delete(guestId);
+          eventChecked.current = null;
           if (mine === reading.current.guest) setPane({ kind: 'guest', guest: tagged.guest });
           tags.current.set(guestId, tagged);
         },
         (error: unknown) => {
           if (mine !== reading.current.guest) return;
-          if (error instanceof ApiError && error.status === 404) setPane({ kind: 'notFound' });
-          else if (!quiet) setPane({ kind: 'failed' });
+          const checks = refusesAccess(error) && holdsDraft.current;
+          const settle = () => {
+            if (mine !== reading.current.guest) return;
+            if (error instanceof ApiError && error.status === 404) {
+              gone.current.add(guestId);
+              setPane({ kind: 'notFound' });
+            } else if (checks || !quiet) setPane({ kind: 'failed' });
+          };
+          if (!checks || eventChecked.current === guestId) {
+            settle();
+            return;
+          }
+          // The refusal may be the whole event's, whose own state a held draft would keep off the screen.
+          eventChecked.current = guestId;
+          setPane({ kind: 'loading' });
+          api.event(eventId).then(settle, (lost: unknown) => {
+            if (!refusesAccess(lost)) {
+              settle();
+              return;
+            }
+            releaseDraft();
+            dropDraft();
+            onEventStale();
+          });
         },
       );
     },
-    [eventId, watch],
+    [eventId, watch, releaseDraft, dropDraft, onEventStale],
   );
   const readGuest = useCallback(
     (guestId: string, quiet: boolean) => {
@@ -412,9 +491,9 @@ export function EventGuests({
   );
   const reload = useCallback(() => {
     readList(watch);
-    if (open != null && form == null && recording == null && agreeing == null)
-      readGuest(open, true);
-  }, [readList, watch, open, form, recording, agreeing, readGuest]);
+    const formOver = (adding != null && draft == null) || editing != null;
+    if (open != null && !formOver && recording == null && agreeing == null) readGuest(open, true);
+  }, [readList, watch, open, adding, draft, editing, recording, agreeing, readGuest]);
 
   useEffect(() => {
     reloadRef.current = reload;
@@ -653,20 +732,56 @@ export function EventGuests({
       },
     );
   };
-  const openForm = useCallback((mode: GuestFormMode, from: ViewInstance | null) => {
-    opener.current = from;
-    setRound((was) => was + 1);
-    setForm(mode);
-  }, []);
-  const add = useCallback(() => openForm({ kind: 'add' }, addRef.current), [openForm, addRef]);
+  const viewMatch = (guestId: string, typed: string) => {
+    setDraft({ guestId, typed, openBefore: open, from: addOpener.current });
+    addOpener.current = null;
+    openGuest(guestId);
+  };
+  const backToDraft = useCallback(() => {
+    if (draft == null) return;
+    const read = tags.current.get(draft.guestId)?.guest;
+    const key = nameKey(draft.typed);
+    const named = [read?.fullName, ...(read?.companions ?? []).map((one) => one.fullName)];
+    const stands = read == null || named.some((name) => name != null && nameKey(name) === key);
+    if (gone.current.has(draft.guestId) || !stands) setMatchesGone((was) => was + 1);
+    addOpener.current = draft.from;
+    setLeaving(false);
+    setPasted(null);
+    setExporting(false);
+    closeGuest();
+    if (draft.openBefore != null) {
+      setOpen(draft.openBefore);
+      readGuest(draft.openBefore, false);
+    }
+    setDraft(null);
+  }, [draft, closeGuest, readGuest]);
+  const openAdd = useCallback(
+    (from: ViewInstance | null) => {
+      if (draft != null) {
+        backToDraft();
+        return;
+      }
+      addOpener.current = from;
+      setAdding((was) => ({ round: (was?.round ?? 0) + 1 }));
+    },
+    [draft, backToDraft],
+  );
+  const add = useCallback(() => openAdd(addRef.current), [openAdd, addRef]);
+  const viewed = draft != null && open === draft.guestId && pane.kind === 'guest';
+  useEffect(() => {
+    if (!viewed) return;
+    const focus = setTimeout(() => moveScreenReaderFocus(guestName.current), FOCUS_AFTER_MS);
+
+    return () => clearTimeout(focus);
+  }, [viewed]);
 
   const counts = loaded ? countsOf(load.headcount.counts) : null;
   const empty = loaded && load.list.guests.length === 0;
   const pageOpen = open != null || pasted != null;
   const guestInFront = pageOpen && kind !== 'tabletLandscape';
-  const leavesFromGuest = leave != null && open != null && open === opening;
-  const guestBack = leavesFromGuest ? leaveGuest : closeGuest;
-  const back = pasted != null ? closeWhose : guestBack;
+  const leavesFromGuest = draft == null && leave != null && open != null && open === opening;
+  const guestBack = draft != null ? backToDraft : leavesFromGuest ? leaveGuest : closeGuest;
+  const back = pasted != null && draft == null ? closeWhose : guestBack;
   const listShown = loaded && !empty;
   const unlisted = load.kind === 'loading' ? 'sunk' : 'unseen';
   const held = listShown || kind !== 'tabletLandscape' ? null : unlisted;
@@ -685,11 +800,20 @@ export function EventGuests({
       exports: exports ? openExport : null,
       back: guestInFront ? back : null,
       toSearch: guestInFront && leavesFromGuest,
+      holdsDraft: draft != null,
       held,
     });
-  }, [onTop, adds, add, exports, openExport, guestInFront, back, leavesFromGuest, held]);
+  }, [onTop, adds, add, exports, openExport, guestInFront, back, leavesFromGuest, draft, held]);
   useLayoutEffect(
-    () => () => onTop({ add: null, exports: null, back: null, toSearch: false, held: null }),
+    () => () =>
+      onTop({
+        add: null,
+        exports: null,
+        back: null,
+        toSearch: false,
+        holdsDraft: false,
+        held: null,
+      }),
     [onTop],
   );
 
@@ -719,10 +843,12 @@ export function EventGuests({
       ? {
           label: t('checkIn.open'),
           onPress: () =>
-            router.push({
-              pathname: '/events/[id]/check-in',
-              params: { id: event.id, [CAME_FROM]: cameFrom },
-            }),
+            leaveThen(() =>
+              router.push({
+                pathname: '/events/[id]/check-in',
+                params: { id: event.id, [CAME_FROM]: cameFrom },
+              }),
+            ),
           testID: 'guests.openCheckIn',
         }
       : null;
@@ -762,7 +888,7 @@ export function EventGuests({
               ? {
                   label: t('guestList.addGuest'),
                   ref: emptyAdd,
-                  onPress: () => openForm({ kind: 'add' }, emptyAdd.current),
+                  onPress: () => openAdd(emptyAdd.current),
                   testID: 'guests.add',
                 }
               : null
@@ -822,6 +948,7 @@ export function EventGuests({
   );
 
   const docked = kind === 'tabletLandscape';
+  useSystemBack(draft != null && docked, backToDraft);
   const closeExport = useCallback(() => {
     setExporting(false);
     // The sheet hands focus back itself; the docked panel is not a sheet.
@@ -911,7 +1038,10 @@ export function EventGuests({
         unmarkRef={unmarkButton}
         onEdit={() => {
           const tagged = tags.current.get(open);
-          if (tagged != null) openForm({ kind: 'edit', tagged }, editButton.current);
+          if (tagged == null) return;
+          opener.current = editButton.current;
+          setRound((was) => was + 1);
+          setEditing(tagged);
         }}
         onMark={() => startMark(markButton.current)}
         onCoverMark={() => startMark(coverMark.current)}
@@ -932,13 +1062,13 @@ export function EventGuests({
         }}
         conversation={
           manages && event.permissions.includes('messages.read') && onMessages != null
-            ? { eventId, guestId: open, onOpen: () => onMessages(`guest:${open}`) }
+            ? { eventId, guestId: open, onOpen: () => leaveThen(() => onMessages(`guest:${open}`)) }
             : null
         }
         onRemind={
           pane.kind === 'guest' &&
           remindOffered(pane.guest, { ...event, phase: phase ?? event.phase }, now)
-            ? () => onRemind(open)
+            ? () => leaveThen(() => onRemind(open))
             : null
         }
         whatsAppRowRef={whatsAppRow}
@@ -953,6 +1083,7 @@ export function EventGuests({
           setAgreeing(tagged);
         }}
         onBack={guestBack}
+        backWord={draft == null ? undefined : t('guestList.backToEditing')}
         onRetry={() => readGuest(open, false)}
         seat={
           onSeating == null ? null : (
@@ -960,12 +1091,25 @@ export function EventGuests({
               eventId={eventId}
               guestId={open}
               manages={event.permissions.includes('seating.manage')}
-              onSeating={onSeating}
+              onSeating={(opens) => leaveThen(() => onSeating(opens))}
             />
           )
         }
       />
     );
+
+  const formProps = {
+    eventId,
+    startCountry: account?.organisationCountry ?? '',
+    groups: loaded
+      ? load.list.groups.map((one) => ({
+          id: one.id,
+          name: one.name,
+          people: one.counts.people,
+        }))
+      : [],
+    onGroupsStale: () => readList(watch),
+  };
 
   return (
     <>
@@ -975,13 +1119,34 @@ export function EventGuests({
         list={list}
         // From the start: a ScrollView given one later mounts its content anew, and a press on Assistant in it is lost (sc-200735).
         listRefresh={<RefreshControl {...pull} />}
-        page={page}
+        page={
+          draft != null && docked && !exporting ? (
+            <>
+              <View style={styles.backToDraft}>
+                <Back
+                  label={t('guestList.addGuest')}
+                  onPress={backToDraft}
+                  testID="guest.backToDraft"
+                />
+              </View>
+              {page}
+            </>
+          ) : (
+            page
+          )
+        }
         pageKey={exporting && docked ? 'export' : pasted != null ? 'paste' : (open ?? '')}
         pageInFront={pageOpen}
         back={{
-          label: leavesFromGuest ? t('todayScreen.search') : t('guestList.backToGuests'),
+          label:
+            draft != null
+              ? t('guestList.addGuest')
+              : leavesFromGuest
+                ? t('todayScreen.search')
+                : t('guestList.backToGuests'),
           onPress: back,
           testID: 'guest.back',
+          revealsList: draft == null,
         }}
         backInFrame
         headingInList
@@ -1100,24 +1265,52 @@ export function EventGuests({
           }}
         />
       )}
-      {form != null && (
+      {leaving && draft != null && (
+        <Ask
+          open
+          opener={nobody}
+          title={t('guestList.discardTitle')}
+          line={t('guestList.discardLine', { name: draft.typed })}
+          keep={{ label: t('guestList.keepEditing'), testID: 'guest.draft.keep' }}
+          confirm={{
+            label: t('guestList.discard'),
+            removes: true,
+            testID: 'guest.draft.discard',
+          }}
+          onKeep={() => {
+            leaves.keep();
+            backToDraft();
+          }}
+          onConfirm={() => leaves.discard()}
+          width={ASK_WIDTH}
+        />
+      )}
+      {editing != null && (
         <GuestForm
-          key={`form.${round}`}
-          open={contacts == null}
-          mode={form}
-          eventId={eventId}
-          startCountry={account?.organisationCountry ?? ''}
-          groups={
-            load.kind === 'loaded'
-              ? load.list.groups.map((one) => ({
-                  id: one.id,
-                  name: one.name,
-                  people: one.counts.people,
-                }))
-              : []
-          }
-          onGroupsStale={() => readList(watch)}
+          key={`edit.${round}`}
+          open
+          mode={{ kind: 'edit', tagged: editing }}
+          {...formProps}
           opener={opener}
+          onClose={() => setEditing(null)}
+          onSaved={({ guest, tagged }) => {
+            setEditing(null);
+            if (tagged != null) {
+              tags.current.set(guest.id, tagged);
+              setPane({ kind: 'guest', guest: tagged.guest });
+              setSaved(true);
+            }
+            readList(watch);
+          }}
+        />
+      )}
+      {adding != null && (
+        <GuestForm
+          key={`add.${adding.round}`}
+          open={contacts == null && draft == null}
+          mode={ADD}
+          {...formProps}
+          opener={addOpener}
           fromContacts={
             contactsPickable
               ? {
@@ -1136,32 +1329,28 @@ export function EventGuests({
               : null
           }
           onPasted={reviewPaste}
-          onClose={() => setForm(null)}
-          onSaved={({ guest, tagged, keepAdding }) => {
-            if (!keepAdding) setForm(null);
-            if (tagged != null) {
-              tags.current.set(guest.id, tagged);
-              setPane({ kind: 'guest', guest: tagged.guest });
-              setSaved(true);
-            } else {
-              setDone(keepAdding ? null : { kind: 'added', name: guest.fullName });
-              setChoice('all');
-            }
+          onView={viewMatch}
+          matchesGone={matchesGone}
+          onClose={() => setAdding(null)}
+          onSaved={({ guest, keepAdding }) => {
+            if (!keepAdding) setAdding(null);
+            setDone(keepAdding ? null : { kind: 'added', name: guest.fullName });
+            setChoice('all');
             readList(watch);
           }}
         />
       )}
-      {form != null && contacts?.step === 'choose' && (
+      {adding != null && contacts?.step === 'choose' && (
         <ChoosePeople
           open
-          opener={opener}
+          opener={addOpener}
           onClose={() => setContacts(null)}
           onReview={(people) =>
             setContacts({ step: 'review', input: { source: 'contacts', people } })
           }
         />
       )}
-      {form != null && contacts?.step === 'review' && load.kind === 'loaded' && (
+      {adding != null && contacts?.step === 'review' && load.kind === 'loaded' && (
         <GuestBatchReview
           open
           input={contacts.input}
@@ -1173,11 +1362,11 @@ export function EventGuests({
             ...guest.companions.flatMap((one) => (one.fullName == null ? [] : [one.fullName])),
           ])}
           billing={organisation != null && roleHolds(organisation, 'billing.manage')}
-          opener={opener}
+          opener={addOpener}
           onClose={() => setContacts(null)}
           onAdded={(count) => {
             setContacts(null);
-            setForm(null);
+            setAdding(null);
             setDone(null);
             tell(t('fromContacts.added', { count }));
             setChoice('all');
@@ -1709,6 +1898,7 @@ const styles = StyleSheet.create({
   shownRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   changedFailed: { gap: tokens.spaceXs, paddingTop: tokens.spaceXs },
   indent: { paddingLeft: 40 },
+  backToDraft: { alignItems: 'flex-start' },
   pick: { paddingTop: 120, alignItems: 'center' },
   added: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   noMatch: { gap: 6, paddingTop: tokens.spaceXs },
