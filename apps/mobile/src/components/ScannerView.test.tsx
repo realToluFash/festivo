@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { CheckIn } from '@soirely/api-client';
+import { ApiError, type CheckIn } from '@soirely/api-client';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,9 +25,11 @@ const device = vi.hoisted(() => ({
   large: true,
   permission: 'granted',
   scan: undefined as Scan | undefined,
+  refused: 0,
   kept: new Map<string, string>(),
   openSettings: vi.fn(),
   laid: new Map<string, (event: unknown) => void>(),
+  layoutOf: new WeakMap<Element, unknown>(),
   signal: undefined as (() => void) | undefined,
 }));
 const session = vi.hoisted(() => ({ account: { id: 'ama', name: 'Ama' } }));
@@ -63,7 +65,13 @@ vi.mock('react-native', () => {
     if (testID != null && onLayout != null)
       device.laid.set(testID, onLayout as (event: unknown) => void);
     return (
-      <div data-testid={testID} data-look={JSON.stringify(flat(style))}>
+      <div
+        ref={(drawn) => {
+          if (drawn != null) device.layoutOf.set(drawn, onLayout);
+        }}
+        data-testid={testID}
+        data-look={JSON.stringify(flat(style))}
+      >
         {children}
       </div>
     );
@@ -111,8 +119,8 @@ vi.mock('./DoorUnavailable.tsx', () => ({
   useDoorWayOn: () => ({ focused: true, unsynced: 0, label: '', go: () => undefined }),
 }));
 vi.mock('./RefusedArrivals.tsx', () => ({
-  RefusedArrivals: () => null,
-  useRefusedArrivals: () => ({ count: 0 }),
+  RefusedArrivals: () => <div data-testid="refused" />,
+  useRefusedArrivals: () => ({ count: device.refused }),
 }));
 vi.mock('./Events.tsx', () => ({ usePhaseOf: () => null }));
 vi.mock('./Glass.tsx', () => ({
@@ -190,6 +198,9 @@ async function scan(data: string) {
   await settle();
 }
 
+const look = (drawn: Element) =>
+  JSON.parse((drawn as HTMLElement).dataset.look!) as Record<string, number>;
+
 async function goOffline() {
   vi.mocked(api.checkIn).mockRejectedValue(new TypeError('Network request failed'));
   device.signal?.();
@@ -201,6 +212,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.resetAllMocks();
   device.large = true;
+  device.refused = 0;
   device.permission = 'granted';
   device.kept.clear();
   device.laid.clear();
@@ -244,6 +256,55 @@ describe('Scan a code at the accessibility text sizes (sc-213380)', () => {
     expect(host.textContent!.split('checkIn.scan.pointAtCode')).toHaveLength(2);
   });
 
+  it('drops a phone’s hint, and moves the refused arrivals warning to the result, on a scan', async () => {
+    device.refused = 1;
+    await open('phone');
+    const warnings = () => host.querySelectorAll('[data-testid="refused"]');
+    expect(warnings()).toHaveLength(1);
+    expect(at('scan.stackedUnder')!.contains(at('refused'))).toBe(true);
+    expect(at('scan.stackedUnder')!.textContent).toContain('checkIn.scan.pointAtCode');
+
+    await scan(CODE);
+    expect(warnings()).toHaveLength(1);
+    expect(at('scan.panel')!.contains(at('refused'))).toBe(true);
+    expect(host.textContent).not.toContain('checkIn.scan.pointAtCode');
+  });
+
+  it.each(['phone', 'tabletLandscape'] as const)(
+    'takes the back away on %s once access has ended',
+    async (kind) => {
+      await open(kind);
+      expect(at('scan.back')).not.toBeNull();
+      vi.mocked(api.checkIn).mockRejectedValue(
+        new ApiError({ type: 'about:blank', title: 'Refused', status: 403 }),
+      );
+      device.signal?.();
+      await settle();
+
+      expect(at('scan.accessEnded.back')).not.toBeNull();
+      expect(at('scan.stackedTop')).not.toBeNull();
+      expect(at('scan.back')).toBeNull();
+    },
+  );
+
+  it('keeps a phone’s viewfinder whole and above the home indicator', async () => {
+    await open('phone');
+    const room = at('scan.stackedUnder')!.nextElementSibling!;
+    const finder = () => look(room.firstElementChild!);
+    const layOut = (height: number) =>
+      act(async () =>
+        (device.layoutOf.get(room) as (event: unknown) => void)({
+          nativeEvent: { layout: { height } },
+        }),
+      );
+
+    expect(look(room)).toMatchObject({ minHeight: 200 + tokens.spaceMd + 34, paddingBottom: 34 });
+    await layOut(221 + tokens.spaceMd + 34);
+    expect(finder()).toMatchObject({ width: 221, height: 221 });
+    await layOut(0);
+    expect(finder()).toMatchObject({ width: 200, height: 200 });
+  });
+
   it('starts a phone’s result under the title', async () => {
     await open('phone');
     await act(async () =>
@@ -252,7 +313,7 @@ describe('Scan a code at the accessibility text sizes (sc-213380)', () => {
     await scan(CODE);
     const room = at('scan.panel')!.parentElement!.parentElement!;
 
-    expect((JSON.parse(room.dataset.look!) as { top: number }).top).toBe(62 + 130 + tokens.spaceMd);
+    expect(look(room).top).toBe(62 + 130 + tokens.spaceMd);
   });
 
   it('puts the strip and the result before the event’s card on an iPad on its side', async () => {
