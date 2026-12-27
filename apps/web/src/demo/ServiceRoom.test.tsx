@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 
@@ -141,6 +142,11 @@ describe('/demo/service-room (sc-4026)', () => {
       'Not closed. Someone closed this request at 20:23.',
     );
     expect(within(panel()).getByText('Done · Someone · 20:23')).toBeTruthy();
+  });
+
+  it('keeps the notice’s warning icon its own size, however long the words beside it (sc-215200)', () => {
+    const css = stylesheet(import.meta.dirname, 'serviceRoom.css');
+    expect(cssRule('.sr-notice > svg', css)).toContain('flex: none;');
   });
 
   it('refuses every request button offline', async () => {
