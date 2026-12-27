@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Dialog, TextAction } from '../components/SettingsParts.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { CountryPicker } from './CountryPicker.tsx';
-import { ExternalMark } from './ExternalMark.tsx';
+import { ExternalMark } from '../components/ExternalMark.tsx';
 import type { Lang } from './credits.ts';
 import {
   type Load,
