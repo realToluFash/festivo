@@ -27,6 +27,7 @@ final readonly class ObjectStore
         private string $publicEndpoint,
         private int $uploadTtlSeconds = 900,
         private int $downloadTtlSeconds = 300,
+        private ?S3Client $fetchingS3 = null,
     ) {
     }
 
@@ -135,7 +136,7 @@ final readonly class ObjectStore
             $from = $fetched;
 
             try {
-                $object = $this->s3->getObject([
+                $object = ($this->fetchingS3 ?? $this->s3)->getObject([
                     'Bucket' => $this->privateBucket,
                     'Key' => $key,
                     ...(0 === $from ? [] : ['Range' => Str\format('bytes=%d-', $from), 'IfMatch' => $etag]),
