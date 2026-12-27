@@ -428,6 +428,27 @@ describe('Members at a desk (sc-34200)', () => {
     expect(page().getByRole('button', { name: 'All · 2' })).toBeDefined();
   });
 
+  it('says a request was turned down when its decider is gone, and unanswered only when it was', async () => {
+    const ended = { from: 'pending_approval', to: 'left_or_removed', by: null };
+    const returned = member({
+      ...ACTIVE_BISI,
+      history: [
+        { ...ended, channel: 'settings', at: '2026-06-02T09:00:00+00:00' },
+        { ...ended, channel: 'expiry', at: '2026-07-12T09:00:00+00:00' },
+      ],
+    });
+    signedIn();
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json({ ...LIST, members: [LIST.members[0], returned] }),
+    });
+    open();
+    await openPerson(BISI.name);
+
+    expect(page().getByText('Turned down by somebody no longer here')).toBeDefined();
+    expect(page().getAllByText('Removed, as nobody answered in 30 days')).toHaveLength(1);
+  });
+
   it('shows each invitation’s dates, Revoke on a pending one, then Invite again in its place', async () => {
     signedIn();
     const sent = answering({
