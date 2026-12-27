@@ -7,7 +7,7 @@ import expo.modules.core.interfaces.ApplicationLifecycleListener
 import expo.modules.core.interfaces.Package
 import okhttp3.Dispatcher
 
-/** OkHttp's own is 5, and each open live connection holds one of them: a save past it waits unsent until one closes (sc-215442). */
+/** OkHttp's own is 5 to a host for each client, and each open live connection holds one: a sixth never opens, and its screen hears nothing (sc-215442). */
 internal const val REQUESTS_AT_ONCE = 64
 
 internal class RaiseRequestsAtOnce : ApplicationLifecycleListener {

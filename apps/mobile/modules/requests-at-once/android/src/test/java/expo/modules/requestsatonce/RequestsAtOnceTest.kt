@@ -60,7 +60,7 @@ class RequestsAtOnceTest {
   }
 
   @Test
-  fun `a save is answered while twenty live connections to its host stay open`() {
+  fun `twenty live connections to one host open, and a save past them is answered`() {
     repeat(LIVE_CONNECTIONS) { ask(Request.Builder().url(server.url("/live")).build()) {} }
     assertTrue(lives.await(5, TimeUnit.SECONDS))
 
