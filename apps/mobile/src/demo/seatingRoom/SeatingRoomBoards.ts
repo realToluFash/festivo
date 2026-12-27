@@ -24,7 +24,7 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   empty: ['The plan, empty', 'Add table'],
   add: ['Add table', 'Four shapes, each with its size and seats; a press adds one'],
   added: ['Three tables added', 'The new one is announced'],
-  'no-fit': ['A table that does not fit', 'The smallest preset holds one round table'],
+  'no-fit': ['A table that does not fit', 'A small room, with one table already in it'],
   'table-failed': ['The table was not saved', 'Try again sends the same one, so it is added once'],
   'colleague-first': [
     'A colleague started first',
@@ -52,7 +52,7 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   'size-range': ['A size out of range, in feet', 'Both limits can be typed as they are shown'],
   'start-keyboard': ['Start the plan, the keyboard open', 'The first field to fix takes the focus'],
   'presets-closed': ['The presets closed again', 'What was typed stays'],
-  'full-room': ['A room with no free spot', 'No table is put on top of another'],
+  'full-room': ['A room with no free spot', 'The smallest preset holds four round tables'],
   'add-offline': [
     'Add table, the connection gone',
     'The shapes wait; the connection is back after 20 seconds',

@@ -200,6 +200,8 @@ export function findGuests(plan: SeatingPlan, search: string, unsure: boolean): 
 
 export interface Tray {
   coming: number;
+  /** The people behind `coming`, whatever is searched for or chosen. */
+  waiting: WaitingParty[];
   undecided: number;
   /** Everyone the switch lets in, before a group is chosen. */
   listed: number;
@@ -217,6 +219,7 @@ export function trayOf(plan: SeatingPlan, filter: TrayFilter, order: readonly st
 
   return {
     coming,
+    waiting: shownParties(parties, { unsure: false, search: '', groups: [] }),
     undecided,
     listed: peopleInParties(listed),
     groups,

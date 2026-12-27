@@ -1,5 +1,5 @@
 import type { SeatingPlan } from '@soirely/api-client';
-import { pickedParty, seatedAt } from '@soirely/domain';
+import { peopleInParties, pickedParty, seatedAt } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import { fieldText } from '../../kit/seatingArrange.ts';
@@ -444,6 +444,7 @@ describe('the tray’s groups', () => {
     const tray = trayOf(WEDDING, filter, GROUP_ORDER);
     expect(tray).toMatchObject({ coming: 40, undecided: 31, listed: 40, chosen: ['Work'] });
     expect(tray.parties.every(({ lead }) => lead.groupName === 'Work')).toBe(true);
+    expect(peopleInParties(tray.waiting)).toBe(tray.coming);
   });
 
   it('stop narrowing once the last of a group has a seat', () => {

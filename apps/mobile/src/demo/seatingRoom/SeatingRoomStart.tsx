@@ -32,6 +32,8 @@ import type { Start } from './seatingRoomStates.ts';
 import { type Sizes, presetSize, story } from './seatingRoomWords.ts';
 
 const BOARD_HEIGHT = 600;
+/** For the line under feet and inches, or the presets open over the fields they fill. */
+const FEET_TALLER = 36;
 /** Side by side, the two labels and their marks still have room at this size of text. */
 const BESIDE_UP_TO = 1.2;
 const HINTED = { width: 2400, length: 1800 } as const;
@@ -105,7 +107,7 @@ export function StartSheet({
     <Sheet
       title={t('seating.startPlan')}
       back={t('seating.cancel')}
-      height={BOARD_HEIGHT}
+      height={BOARD_HEIGHT + (sizes.system === 'us' ? FEET_TALLER : 0)}
       onClose={() => act({ act: 'close' })}
       end={
         <VerbPill

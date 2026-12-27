@@ -174,6 +174,7 @@ export function NoPlanCard({ starts, onStart }: { starts: boolean; onStart: () =
 const styles = StyleSheet.create({
   card: {
     alignItems: 'center',
+    marginTop: 10,
     paddingTop: 20,
     paddingHorizontal: 16,
     paddingBottom: 16,
