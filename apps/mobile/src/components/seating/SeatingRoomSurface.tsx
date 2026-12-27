@@ -200,7 +200,13 @@ export function SeatingRoomSurface({
   const [resize, setResize] = useState<Resize | null>(null);
   const [lifted, setLifted] = useState<string | null>(null);
   const [settled, setSettled] = useState(0);
-  const resizing = useRef<{ row: ListRow; handle: number; at: Point } | null>(null);
+  const resizing = useRef<{
+    row: ListRow;
+    handle: number;
+    at: Point;
+    /** The size under the finger now: a lift can come before React has drawn the last move. */
+    to: { widthCm: number; lengthCm: number } | null;
+  } | null>(null);
   const { widthCm, lengthCm } = plan;
   const size = useMemo(() => ({ w: width, h: height }), [width, height]);
   const resized = resize?.item ?? null;
@@ -234,9 +240,10 @@ export function SeatingRoomSurface({
     if (from == null || to == null) return;
     const across = onGrid(to.widthCm, grid);
     const { item } = from.row;
+    from.to = { widthCm: across, lengthCm: onGrid(to.lengthCm, grid) };
     dragged.set([item.one.xCm + across / 2, item.one.yCm]);
     setResize({
-      item: withOne(item, { widthCm: across, lengthCm: onGrid(to.lengthCm, grid) }),
+      item: withOne(item, from.to),
       width: across,
       round: item.kind === 'table' && isRoundShape(item.one.shape),
     });
@@ -244,10 +251,8 @@ export function SeatingRoomSurface({
   const finish = (done: GestureDone) => {
     if (done.kind === 'view') touch.onView(done.view);
     else if (done.kind === 'resized') {
-      const row = resizing.current?.row;
-      if (row == null || resized?.kind !== 'table') return;
-      const { widthCm: across, lengthCm: down } = resized.one;
-      const to = { widthCm: across, lengthCm: down };
+      const { row, to } = resizing.current ?? {};
+      if (row == null || to == null) return;
       awaitStep(row.id, to, touch.onResized(row, to));
     } else {
       const row = rowOf(done.id);
@@ -281,6 +286,7 @@ export function SeatingRoomSurface({
           row: chosenRow,
           handle: news.handle,
           at: { x: mid.x + at.x, y: mid.y + at.y },
+          to: null,
         };
       } else {
         if (news.kind === 'over') {

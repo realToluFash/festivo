@@ -19,6 +19,7 @@ import {
   refusedStepWords,
   savingListener,
   snapper,
+  tappedAt,
 } from '../../kit/seatingArrange.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { sectionNameRefused } from '../../kit/seatingSectionName.ts';
@@ -255,7 +256,6 @@ export function useSeatingArrange({
   };
 
   const add = (kind: 'row' | 'seat' | { shape: TableShape }, at: [number, number] | null) => {
-    const put = at == null ? undefined : { xCm: snap(at[0]), yCm: snap(at[1]) };
     const made = async (): Promise<{ seating: Seating; id: string }> => {
       if (kind === 'row') {
         const one = await api.addSeatingRow(event.id);
@@ -265,6 +265,7 @@ export function useSeatingArrange({
         const one = await api.addSingleSeat(event.id);
         return { seating: one.seating, id: one.seatId };
       }
+      const put = at == null || plan == null ? undefined : tappedAt(plan, kind.shape, at, snap);
       const one = await api.addSeatingTable(event.id, kind.shape, put);
       return { seating: one.seating, id: one.tableId };
     };

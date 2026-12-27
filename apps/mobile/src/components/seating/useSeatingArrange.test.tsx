@@ -579,6 +579,17 @@ describe('a table added to the floor (sc-190526)', () => {
     expect(arrange.chosen).toBe('t7');
   });
 
+  it('holds a tapped table at the wall where the grid would put it through', async () => {
+    await go(() => adopt({ ...seating, measurementSystem: 'us' }));
+    await go(() => arrange.startPlacing('round'));
+    await go(() => arrange.placeAt([142, 600]));
+
+    expect(api.addSeatingTable).toHaveBeenCalledExactlyOnceWith('wedding', 'round', {
+      xCm: 140,
+      yCm: 594,
+    });
+  });
+
   it('leaves where a table goes to the server for Place at the centre', async () => {
     await go(() => arrange.startPlacing('round'));
     await go(() => arrange.placeCentre());

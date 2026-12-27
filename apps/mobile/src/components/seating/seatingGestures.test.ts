@@ -523,6 +523,27 @@ it('resizes the chosen table by its handle, on the grid, and saves it once', asy
   expect(gestureStates).toEqual(['active', 'ended']);
 });
 
+it.each([
+  ['the only move', []],
+  ['the last of several', [10]],
+])(
+  'saves the size a handle is let go at, when %s and the lift are not drawn between',
+  async (_, before) => {
+    await render({ chosen: 't1' });
+    const row = props.rows[0]!;
+    const floor = { room: PLAN, items: props.rows.map((one) => one.item) };
+    const east = handlePoints(row.item, VIEW, floor)[3]!;
+    await hand('down', [east.x, east.y]);
+    for (const px of before) await hand('move', [east.x + px, east.y]);
+    await act(async () => {
+      fingers.move([east.x + 40, east.y]);
+      fingers.up();
+    });
+
+    expect(touch.onResized.mock.calls).toEqual([[row, { widthCm: 340, lengthCm: 80 }]]);
+  },
+);
+
 it('changes nothing when a handle is only tapped', async () => {
   await render({ chosen: 't1' });
   const floor = { room: PLAN, items: props.rows.map((one) => one.item) };
