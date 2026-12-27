@@ -113,6 +113,7 @@ export function ToPicker({
   const typing = keys > 0 || open.name != null;
   const fit = useOneColumn(typing ? null : open.seeing ? 0 : WHO_MOST);
   const column = footed && fit.column;
+  const footScrolls = column || (footed && stacked && open.name != null);
   const counts = presetCounts(people);
   const close = () => act({ do: 'sheet', sheet: null });
   const keep = (next: To) => {
@@ -161,7 +162,7 @@ export function ToPicker({
       onSaved={keep}
       open={open}
       setOpen={setOpen}
-      column={column}
+      column={footScrolls}
       bottom={phone ? bottom : 0}
     />
   );
@@ -243,7 +244,7 @@ export function ToPicker({
           <LayerBody
             handle={body}
             hugs
-            foot={column ? 0 : footed ? 16 : phone ? bottom + 10 : 12}
+            foot={footScrolls ? 0 : footed ? 16 : phone ? bottom + 10 : 12}
             startsAtEnd={startsAtEnd}
             onSized={fit.onSized}
             testID="demo.write.audience.body"
@@ -303,9 +304,9 @@ export function ToPicker({
               </Card>
               <View ref={conditionsEnd} collapsable={false} />
             </View>
-            {column && foot}
+            {footScrolls && foot}
           </LayerBody>
-          {!column && foot}
+          {!footScrolls && foot}
         </>
       )}
     </Over>
@@ -690,7 +691,7 @@ function FilterFoot({
   onSaved: (to: To) => void;
   open: FootOpen;
   setOpen: (open: FootOpen) => void;
-  /** It ends what scrolls, and does not stand under it. */
+  /** It ends what scrolls, and does not stand under it. The name's hint goes over its field there: under it, both are too tall to stay over the keys. */
   column: boolean;
   bottom: number;
 }) {
@@ -739,8 +740,8 @@ function FilterFoot({
             label={t('eventMessages.nameAudience')}
             name={name}
             wrong={problem}
-            about={null}
-            hint
+            about={column ? t('eventMessages.nameHint') : null}
+            hint={!column}
             act={t('eventMessages.saveAudience')}
             fieldRef={field}
             onName={(next) => setOpen({ ...open, name: next, problem: null })}

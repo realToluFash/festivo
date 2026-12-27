@@ -48,14 +48,14 @@ function sameSpot(one: Spot | null, other: Spot): boolean {
   );
 }
 
-/** Where a view stands in the page, asked again as the page is laid out anew and once a turn has settled. */
+/** Where a view stands in the page, asked again as the page is laid out anew and once a turn or another text size has settled. */
 export function useSpot(
   root: RefObject<ViewInstance | null>,
   view: RefObject<ViewInstance | null>,
   under?: RefObject<ViewInstance | null>,
 ): Spot | null {
   const [spot, setSpot] = useState<Spot | null>(null);
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
 
   useLayoutEffect(() => {
     const ask = () =>
@@ -74,7 +74,7 @@ export function useSpot(
     const settled = setTimeout(ask, TURNED_MS);
 
     return () => clearTimeout(settled);
-  }, [root, view, under, width, height]);
+  }, [root, view, under, width, height, fontScale]);
 
   return spot;
 }

@@ -355,7 +355,7 @@ export function SheetBar({
       accessibilityRole="header"
       accessibilityLabel={title}
       numberOfLines={titleLines}
-      style={styles.barTitle}
+      style={[styles.barTitle, titleLines != null && styles.barTitleCut]}
     >
       {title}
     </PillWords>
@@ -473,6 +473,8 @@ const styles = StyleSheet.create({
   section: { paddingLeft: 4 },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
   barTitle: { flexShrink: 1, textAlign: 'center' },
+  /** Android draws a centred line it has cut a little wider than its box, and clips its first letter. */
+  barTitleCut: { paddingHorizontal: 6 },
   barUnder: { paddingBottom: 12 },
   side: { flexGrow: 1, flexShrink: 0, alignItems: 'flex-start' },
   sideEven: { flexBasis: 0 },
