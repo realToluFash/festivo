@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   FlatList,
+  type FlatListInstance,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -47,6 +48,11 @@ export function ChooseGuests({
   const all = withPages(people);
   const rows = found(all, typed);
   const side = phone ? 20 : 12;
+  const list = useRef<FlatListInstance>(null);
+  const search = (next: string) => {
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+    onTyped(next);
+  };
   const shown =
     rows.length === all.length
       ? guestCount(t, all.length)
@@ -55,7 +61,7 @@ export function ChooseGuests({
   return (
     <View style={phone ? styles.fill : styles.hugs}>
       <View style={[styles.top, { paddingHorizontal: side }]}>
-        <Search typed={typed} onTyped={onTyped} />
+        <Search typed={typed} onTyped={search} />
         <View style={[styles.counts, stacked && styles.countsStacked]}>
           <Words
             size={14}
@@ -83,6 +89,7 @@ export function ChooseGuests({
         )}
       </View>
       <FlatList
+        ref={list}
         data={rows}
         keyExtractor={(person) => person.id}
         extraData={chosen}
@@ -109,7 +116,7 @@ export function ChooseGuests({
             <LinkButton
               label={t('eventMessages.clear')}
               spoken={t('eventMessages.clearSearch')}
-              onPress={() => onTyped('')}
+              onPress={() => search('')}
               testID="demo.write.choose.none.clear"
             />
           </View>
