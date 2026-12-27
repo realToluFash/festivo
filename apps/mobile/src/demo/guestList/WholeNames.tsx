@@ -54,6 +54,32 @@ export function NameWords({
   );
 }
 
+/** The words of a button that is as wide as they are: its room is read from where they first wrap, as a room of their own width would only shrink. */
+export function ButtonWords({ size, children }: { size: number; children: string }) {
+  const { fontScale } = useWindowDimensions();
+  const style = { flexShrink: 1, minWidth: 0 };
+
+  if (!atAccessibilitySizes(fontScale))
+    return (
+      <Words size={size} line={1.25} weight="semibold" figures style={style}>
+        {children}
+      </Words>
+    );
+
+  return (
+    <CappedWholeWords
+      size={size}
+      weight="semibold"
+      line={1.25}
+      breakAfterHyphens
+      accessible={false}
+      style={[{ color: tokens.colorInk, fontVariant: ['tabular-nums'] }, style]}
+    >
+      {children}
+    </CappedWholeWords>
+  );
+}
+
 /** The bar's heading takes one line with its count (board 60), so the two step down together where they are wider than the bar. */
 export function PinnedWords({
   word,

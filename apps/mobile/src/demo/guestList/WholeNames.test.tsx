@@ -5,7 +5,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { wordsIn } from '../../layout/textSize.ts';
-import { NameWords, PinnedWords } from './WholeNames.tsx';
+import { ButtonWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { headingRoom } from './wholeNamesRules.ts';
 
 const LARGEST = 3.12;
@@ -98,6 +98,16 @@ describe('a name in the guest list (sc-190518)', () => {
     expect(drawn.plain).toEqual([]);
     expect(drawn.whole).toMatchObject({ size: 17, room: 152, children: 'Farid Mansour' });
   });
+});
+
+it('fits a button’s words to where they wrap, never to a width they give the button themselves', () => {
+  draw(<ButtonWords size={15}>Sin respuesta</ButtonWords>);
+  expect(drawn.plain.at(-1)).toMatchObject({ size: 15, children: 'Sin respuesta' });
+
+  drawn.fontScale = LARGEST;
+  draw(<ButtonWords size={15}>Sin respuesta</ButtonWords>);
+  expect(drawn.whole).toMatchObject({ size: 15, children: 'Sin respuesta' });
+  expect(drawn.whole).not.toHaveProperty('room');
 });
 
 describe('the pinned heading (board 60)', () => {
