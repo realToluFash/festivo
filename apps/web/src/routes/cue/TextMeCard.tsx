@@ -24,6 +24,7 @@ import { useResendCountdown } from '../../resendCountdown.ts';
 import {
   type Refusal,
   type TextLine,
+  creditChanges,
   noTexts,
   numberRefusal,
   refusalOf,
@@ -108,6 +109,8 @@ export function TextMeCard({
     (local.refusedAt != null && askedAt < local.refusedAt);
   const [couldNotSend, setCouldNotSend] = useState(cantSend);
   const cardFocused = useRef(false);
+  const [seen, setSeen] = useState(texts);
+  const [creditsSaid, setCreditsSaid] = useState('');
 
   // The page can turn texts off without a press here: a STOP sent from the number (sc-206843).
   if (wasOn !== isOn) {
@@ -135,6 +138,23 @@ export function TextMeCard({
       set({ entering: false, sent: false, said: t('cueTexts.cantSend') });
     else if (!cantSend)
       setLocal((was) => (was.said === t('cueTexts.cantSend') ? { ...was, said: '' } : was));
+  }
+
+  // The right code for a new number sets aside every text's credits: Texts on says so, with no line for the credits.
+  if (seen !== texts) {
+    setSeen(texts);
+    const changes = seen.on == null || texts.on == null ? [] : creditChanges(seen.cues, texts.cues);
+    const moved =
+      changes.every(({ waits }) => !waits) &&
+      (busy || local.said === t('cueTexts.onSaid', { number: texts.on?.number ?? '' }));
+    if (changes.length > 0 && !moved) {
+      const said = changes
+        .map(({ title, waits }) => t(waits ? 'cueTexts.waiting' : 'cueTexts.funded', { title }))
+        .join(' ');
+      setCreditsSaid(said);
+      set({ said });
+    } else if (seen.cues.some(({ id }) => !texts.cues.some((one) => one.id === id)))
+      setLocal((was) => (was.said === creditsSaid ? { ...was, said: '' } : was));
   }
 
   const on = texts.on;
@@ -320,7 +340,7 @@ export function TextMeCard({
         {local.press === 'offline' ? t('cueTexts.offline') : t('cueTexts.noAnswer')}
       </p>
     );
-  const { tooClose, noCredits } = noTexts(texts.cues, at);
+  const { tooClose, noCredits, waiting } = noTexts(texts.cues, at);
   const stoppedLine = local.stopped && (
     <p className="tm-text tm-aside">
       <Glyph name="slash" size={22} weight={2.2} />
@@ -459,10 +479,10 @@ export function TextMeCard({
           ...tooClose.map((one) => t('cueTexts.tooClose', { title: one.title, count: one.n })),
           ...noCredits.map((title) => t('cueTexts.noCredits', { title })),
         ].map((said) => (
-          <p key={said} className="tm-text tm-aside" dir="auto">
-            <Glyph name="clock" size={22} weight={2.2} />
-            {said}
-          </p>
+          <Aside key={said} said={said} />
+        ))}
+        {waiting.map(({ id, title }) => (
+          <Aside key={id} said={t('cueTexts.waiting', { title })} />
         ))}
         <div className="tm-acts">
           <button
@@ -538,6 +558,15 @@ export function TextMeCard({
       </p>
       {body}
     </section>
+  );
+}
+
+function Aside({ said }: { said: string }) {
+  return (
+    <p className="tm-text tm-aside" dir="auto">
+      <Glyph name="clock" size={22} weight={2.2} />
+      {said}
+    </p>
   );
 }
 

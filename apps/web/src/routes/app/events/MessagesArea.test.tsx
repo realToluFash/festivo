@@ -814,6 +814,32 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(queue.textContent).toContain('SMS · Automatic · Reminders to answer');
   });
 
+  it('names the cue’s owner and the cue for a text before a cue, in the count with the rest (sc-201663)', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/waiting': () =>
+        json({
+          held: [
+            {
+              id: 'd_1',
+              guestId: null,
+              guestName: 'Kemi Adebayo',
+              channel: 'sms',
+              messageId: null,
+              automatic: null,
+              cue: 'Speeches',
+            },
+          ],
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Waiting for credits, SMS · 1' }));
+
+    const queue = await screen.findByRole('list', { name: 'Waiting for credits' });
+    const row = within(queue).getByRole('listitem');
+    expect(row.querySelector('.mg-person-name')?.textContent).toBe('Kemi Adebayo');
+    expect(row.querySelector('.mg-held-line')?.textContent).toBe('SMS · Speeches');
+  });
+
   it('draws no Waiting for credits row while nothing waits (sc-3932)', async () => {
     onMessages();
 

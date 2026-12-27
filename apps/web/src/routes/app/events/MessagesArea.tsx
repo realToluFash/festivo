@@ -6548,6 +6548,7 @@ function HeldPane({
 }
 
 function heldTitle(one: HeldMessage, messages: readonly GuestMessageRow[], t: TFunction): string {
+  if (one.cue != null) return one.cue;
   if (one.automatic != null)
     return t('eventMessages.held.fromAutomatic', {
       name:
