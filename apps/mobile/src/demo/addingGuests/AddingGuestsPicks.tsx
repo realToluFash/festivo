@@ -391,6 +391,8 @@ const styles = StyleSheet.create({
   standInBar: {
     minHeight: 55,
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 16,
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,

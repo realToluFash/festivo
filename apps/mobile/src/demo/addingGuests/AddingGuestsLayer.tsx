@@ -108,7 +108,7 @@ interface BarProps {
   testID: string;
 }
 
-/** Both ends take the wider one's width, measured again when the text size changes. */
+/** Both ends take the wider one's width, measured again when the text size changes, except where the title has a line of its own. */
 export function Bar(props: BarProps) {
   return <BarAtSize key={useTextScale()} {...props} />;
 }
@@ -127,6 +127,7 @@ function BarAtSize({
   const { t } = useSpeech();
   const stacked = useStacked();
   const [side, setSide] = useState(0);
+  const even = side > 0 && !stacked && [styles.sideEven, { minWidth: side }];
   const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
   const heading = (
     <PillWords
@@ -151,7 +152,7 @@ function BarAtSize({
       ]}
     >
       <View style={styles.barRow}>
-        <View style={[styles.side, side > 0 && [styles.sideEven, { minWidth: side }]]}>
+        <View style={[styles.side, even]}>
           <Pressable
             onPress={onCancel}
             onLayout={(event) => wider(event.nativeEvent.layout.width)}
@@ -166,9 +167,7 @@ function BarAtSize({
           </Pressable>
         </View>
         {!stacked && heading}
-        <View
-          style={[styles.side, styles.sideEnd, side > 0 && [styles.sideEven, { minWidth: side }]]}
-        >
+        <View style={[styles.side, styles.sideEnd, even]}>
           <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>{end}</View>
         </View>
       </View>
