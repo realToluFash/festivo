@@ -214,12 +214,27 @@ final class RefreshTokenCookieTest extends ApiTestCase
     }
 
     #[Test]
-    public function aMissingCookieEndsTheSessionRatherThanErroring(): void
+    public function aMissingCookieIsAnsweredAsNoSessionRatherThanAnEndedOne(): void
     {
         $body = $this->refreshFromCookie();
 
         self::assertSame(401, $this->client->getResponse()->getStatusCode());
-        self::assertSame(ErrorCode::InvalidRefreshToken->type(), $body['type']);
+        self::assertSame(ErrorCode::Unauthenticated->type(), $body['type']);
+    }
+
+    #[Test]
+    public function aBrowserThatSignedOutHasNoSessionToEnd(): void
+    {
+        $this->account('signed-out-then-back@example.com');
+        $this->signIn('signed-out-then-back@example.com');
+        $this->client->request('POST', '/api/auth/logout', server: [
+            'CONTENT_TYPE' => 'application/json',
+        ], content: Json\encode(['refreshTokenIn' => 'cookie']));
+
+        $body = $this->refreshFromCookie();
+
+        self::assertSame(401, $this->client->getResponse()->getStatusCode());
+        self::assertSame(ErrorCode::Unauthenticated->type(), $body['type']);
     }
 
     #[Test]

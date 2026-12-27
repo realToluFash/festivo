@@ -36,19 +36,25 @@ import { ARRIVALS, READER, WEDDING } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
-import type { ErasedList } from './DoorErased.ts';
-import { useRefusedArrivals } from './DoorRefusals.ts';
-import { RefusedArrivals } from './RefusedArrivals.tsx';
 import {
   CAMERA_TOP,
   FINDER_GAP,
   HINT,
+  UPRIGHT_FINDER,
+  UPRIGHT_HEAD_TOP,
+  phoneWarningMost,
+  stackedFinder,
+  uprightHeadMost,
+} from '../../kit/scanLayout.ts';
+import type { ErasedList } from './DoorErased.ts';
+import { useRefusedArrivals } from './DoorRefusals.ts';
+import { ShownRefusedArrivals } from './RefusedArrivals.tsx';
+import {
   NOW_AT,
   OFFLINE_SINCE,
   type ScanResult,
   type ScanState,
   type Scanned,
-  UPRIGHT_FINDER,
   erasedIn,
   isClosed,
   isOffline,
@@ -60,22 +66,17 @@ import {
   resultOf,
   scannedOf,
   searchHref,
-  stackedFinder,
   tell,
   type DoorFrom,
   doorHref,
   type Told,
-  uprightFinderTop,
   wayOnOf,
 } from './ScanModel.ts';
 
 const SIDE_PANEL = 420;
 const UP_PANEL = 540;
-/** On a phone the warning takes this much of the screen at most and scrolls inside, so large text leaves the viewfinder on it. */
-const WARNING_MOST = 0.36;
 /** The held code the stand-in camera shows: a code holds nothing a camera could read out, so the drawn one is a pattern. */
 const HELD = 'K7Q2-M9XR';
-const UNDER_TOP = 10;
 
 function leave(from: DoorFrom, erased: ErasedList | null): void {
   if (router.canGoBack()) router.back();
@@ -536,7 +537,7 @@ export function ScannerScreen({
   const erased = erasedIn(state);
   const back = isRefused(state) ? null : () => leave(from, erased);
   const refusedArrivals = useRefusedArrivals();
-  const warning = refusedArrivals > 0 && !isRefused(state) ? <RefusedArrivals /> : null;
+  const warning = refusedArrivals > 0 && !isRefused(state) ? <ShownRefusedArrivals /> : null;
   const camera = !closed && state !== 'cameraOff';
   const big = layout === 'phone';
 
@@ -659,9 +660,8 @@ export function ScannerScreen({
               portrait && [
                 styles.underWide,
                 {
-                  top: insets.top + UNDER_TOP,
-                  maxHeight:
-                    uprightFinderTop(height, insets.top) - insets.top - UNDER_TOP - tokens.spaceMd,
+                  top: insets.top + UPRIGHT_HEAD_TOP,
+                  maxHeight: uprightHeadMost(height, insets.top),
                 },
               ],
             ]}
@@ -670,11 +670,11 @@ export function ScannerScreen({
             {strip}
             {panel == null && warning != null && (
               <ScrollView
-                style={[
+                style={
                   portrait
                     ? styles.warnWide
-                    : [styles.warn, { maxHeight: Math.round(height * WARNING_MOST) }],
-                ]}
+                    : [styles.warn, { maxHeight: phoneWarningMost(height) }]
+                }
                 alwaysBounceVertical={false}
               >
                 {warning}

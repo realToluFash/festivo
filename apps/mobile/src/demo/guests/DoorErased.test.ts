@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { erasedPeople } from './DoorErased.ts';
-import { KEPT, refusedArrivalsSaid, refusedNow, refusedOf, showRefused } from './DoorRefusals.ts';
+import { KEPT, refusedNow, refusedOf, showRefused } from './DoorRefusals.ts';
 import { GUESTS_BOARDS } from './GuestsBoards.ts';
 import { doorPeople, doorShown } from './GuestsModel.ts';
 import { doorHref, erasedIn, lineOf, readOf, resultOf, scanHref, searchHref } from './ScanModel.ts';
@@ -71,15 +71,6 @@ describe('erased guests at the door (sc-213108)', () => {
 
 describe('the refused offline arrivals’ warning (sc-213108)', () => {
   afterEach(() => showRefused(0));
-
-  it('counts one and many in their own words, and names nobody', () => {
-    expect(refusedArrivalsSaid(1)).toBe(
-      '1 offline arrival was not recorded. The guest’s details were erased before it could sync. Your other arrivals are not affected.',
-    );
-    expect(refusedArrivalsSaid(2)).toBe(
-      '2 offline arrivals were not recorded. The guests’ details were erased before they could sync. Your other arrivals are not affected.',
-    );
-  });
 
   it('takes its count from the link, and none without one', () => {
     expect([undefined, '0', '7', '1', '2'].map(refusedOf)).toEqual([0, 0, 0, 1, 2]);

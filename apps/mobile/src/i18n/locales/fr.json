@@ -3818,6 +3818,13 @@
     "unsynced_other": "Synchronisation non confirmée pour {{count, number}} arrivées enregistrées hors ligne",
     "unsynced_many": "Synchronisation non confirmée pour {{count, number}} d’arrivées enregistrées hors ligne",
     "unsyncedAsk": "Demandez à l’organisateur de vérifier le nombre d’arrivées.",
+    "refused_one": "{{count, number}} offline arrival was not recorded",
+    "refused_other": "{{count, number}} offline arrivals were not recorded",
+    "refused_many": "{{count, number}} offline arrivals were not recorded",
+    "refusedWhy_one": "The guest’s details were erased before it could sync. Your other arrivals are not affected.",
+    "refusedWhy_other": "The guests’ details were erased before they could sync. Your other arrivals are not affected.",
+    "refusedWhy_many": "The guests’ details were erased before they could sync. Your other arrivals are not affected.",
+    "gotIt": "Got it",
     "scan": {
       "title": "Scanner un code",
       "pointAtCode": "Visez le code",
