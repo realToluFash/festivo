@@ -24,7 +24,17 @@ import {
   staffLinkOwed,
   staffLinkTextSummary,
 } from '@soirely/domain';
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -32,7 +42,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { api } from '../../../api.ts';
 import { ConfirmDialog } from '../../../components/ConfirmDialog.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
-import { LayersContext, focusWhenFree, useDeskLayers } from '../../../layers.ts';
+import { LayersContext, focusWhenFree, useDeskLayers, useHandOver } from '../../../layers.ts';
 import { type CopyOutcome, copyIssued, plainItem } from '../../../copyIssued.ts';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -54,7 +64,7 @@ import { useStartingCountry } from './useStartingCountry.ts';
 import { SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { EventCrumb } from './EventOverview.tsx';
-import { RefusedPanel } from './SaveRefused.tsx';
+import { RefusedPanel, SAVE_REFUSED } from './SaveRefused.tsx';
 import { HoursLink, STAFFING_ERASED, StaffingErased } from './StaffingErased.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
 import { useBriefing } from './Briefing.tsx';
@@ -100,6 +110,8 @@ interface Draft {
   job: string;
   shift: string;
 }
+
+type FormTitle = 'roster.add' | 'roster.edit';
 
 type Problems = { name?: string; number?: string; email?: string; job?: string };
 
@@ -188,6 +200,10 @@ function draftOf(entry: StaffEntry | null, country: string): Draft {
   };
 }
 
+function draftChanged(draft: Draft, opened: Draft): boolean {
+  return (Object.keys(opened) as (keyof Draft)[]).some((field) => draft[field] !== opened[field]);
+}
+
 function firstWrong(problems: Problems): Field | null {
   return (['name', 'number', 'email', 'job'] as const).find((one) => problems[one] != null) ?? null;
 }
@@ -229,23 +245,53 @@ export function RosterArea({
   const [attempt, setAttempt] = useState(0);
   const answeredAgain = useAnsweredAgain();
   const erased = load.kind === 'loaded' && load.plan.erased === true;
+  const unsaved = useRef<FormTitle | null>(null);
+  const [lost, setLost] = useState<FormTitle | null>(null);
+  const handOver = useHandOver();
   const location = useLocation();
   const navigate = useNavigate();
 
   usePageTitle(pageTitle(t, [t('roster.title'), event.name]));
 
+  /** An erased plan takes the Roster away: a form's unsaved draft is said to be lost (sc-213640), and focus moves only if what held it went. */
+  const receive = useCallback(
+    (plan: StaffPlan) => {
+      const title = unsaved.current;
+      const holder = document.activeElement;
+      setLoad({ kind: 'loaded', plan });
+      if (plan.erased !== true) {
+        setLost(null);
+        return;
+      }
+      if (title != null) setLost(title);
+      handOver(() =>
+        holder?.isConnected === false
+          ? document.getElementById(title == null ? STAFFING_ERASED : SAVE_REFUSED)
+          : null,
+      );
+    },
+    [handOver],
+  );
+
+  /** An answer to something pressed before the erasure arrived never draws the people back. */
+  function answered(plan: StaffPlan) {
+    setLoad((was) =>
+      was.kind === 'loaded' && was.plan.erased === true ? was : { kind: 'loaded', plan },
+    );
+  }
+
   useEffect(() => {
     let current = true;
 
     keptLoad(keptKeys.staff(event.id), api.staffPlan(event.id)).then(
-      (plan) => current && setLoad({ kind: 'loaded', plan }),
+      (plan) => current && receive(plan),
       () => current && setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
     );
 
     return () => {
       current = false;
     };
-  }, [event.id, attempt, answeredAgain]);
+  }, [event.id, attempt, answeredAgain, receive]);
   useKeptAsShown(keptKeys.staff(event.id), load.kind === 'loaded' ? load.plan : null);
 
   useEffect(() => {
@@ -257,8 +303,14 @@ export function RosterArea({
   /** The page behind a refused save is out of date: what stands now takes its place. */
   async function closeRefused() {
     const latest = await api.staffPlan(event.id).catch(() => null);
+    setLost(null);
     setLoad(latest == null ? { kind: 'failed' } : { kind: 'loaded', plan: latest });
     focusWhenFree(() => document.getElementById(latest == null ? TITLE : STAFFING_ERASED));
+  }
+
+  function closeLost() {
+    setLost(null);
+    handOver(() => document.getElementById(STAFFING_ERASED));
   }
 
   const topics = useMemo(() => [realtimeTopic('EventStaff', event.id)], [event.id]);
@@ -268,7 +320,7 @@ export function RosterArea({
     (data) => {
       const plan = asStaffPlan(data);
       if (plan == null) setAttempt((n) => n + 1);
-      else setLoad({ kind: 'loaded', plan });
+      else receive(plan);
     },
     () => setAttempt((n) => n + 1),
   );
@@ -333,7 +385,12 @@ export function RosterArea({
               </div>
             </div>
           )}
-          {load.kind === 'loaded' && erased && (
+          {erased && lost != null && (
+            <div className="mn-split">
+              <RefusedPanel title={t(lost)} takesFocus={false} onClose={closeLost} />
+            </div>
+          )}
+          {erased && lost == null && (
             <StaffingErased>
               <HoursLink eventId={event.id} />
             </StaffingErased>
@@ -342,8 +399,9 @@ export function RosterArea({
             <Roster
               event={event}
               plan={load.plan}
-              onStaff={(staff) => setLoad({ kind: 'loaded', plan: { ...load.plan, staff } })}
-              onPlan={(plan) => setLoad({ kind: 'loaded', plan })}
+              unsaved={unsaved}
+              onStaff={(staff) => answered({ ...load.plan, staff })}
+              onPlan={answered}
               reload={() => setAttempt((n) => n + 1)}
               onRefusedClose={() => void closeRefused()}
               onConcluded={() => {
@@ -365,6 +423,7 @@ export function RosterArea({
 function Roster({
   event,
   plan,
+  unsaved,
   onStaff,
   onPlan,
   reload,
@@ -373,6 +432,8 @@ function Roster({
 }: {
   event: OrganisationEvent;
   plan: StaffPlan;
+  /** The title of the form an erasure would take a draft from now, a refused save's included. */
+  unsaved: RefObject<FormTitle | null>;
   onStaff: (staff: StaffEntry[]) => void;
   onPlan: (plan: StaffPlan) => void;
   reload: () => void;
@@ -390,6 +451,7 @@ function Roster({
   const country = useStartingCountry(manage);
   const [panel, setPanel] = useState<Panel>(null);
   const [draft, setDraft] = useState<Draft>(() => draftOf(null, country));
+  const [opening, setOpening] = useState(draft);
   const [problems, setProblems] = useState<Problems>({});
   const [warning, setWarning] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -483,6 +545,14 @@ function Roster({
   const editing = panel?.kind === 'edit' ? opened : null;
   const contact = editing == null || !editing.contactsErased;
   const lit = opened?.id ?? null;
+  const formTitle: FormTitle = panel?.kind === 'edit' ? 'roster.edit' : 'roster.add';
+  const drafting = manage && (panel?.kind === 'add' || editing != null);
+  const losing = saveRefused || (drafting && draftChanged(draft, opening));
+  useImperativeHandle<FormTitle | null, FormTitle | null>(
+    unsaved,
+    () => (losing ? formTitle : null),
+    [losing, formTitle],
+  );
 
   function pasteList() {
     void navigate(`/app/events/${encodeURIComponent(event.id)}/staff/roster/paste`);
@@ -636,8 +706,11 @@ function Roster({
     setProblems({});
     setWarning(null);
     setFailed(null);
-    if (next?.kind === 'add') setDraft(draftOf(null, country));
-    if (next?.kind === 'edit') setDraft(draftOf(shown(next.id), country));
+    if (next?.kind === 'add' || next?.kind === 'edit') {
+      const fields = draftOf(next.kind === 'edit' ? shown(next.id) : null, country);
+      setDraft(fields);
+      setOpening(fields);
+    }
     setPanel(next);
     focusAfter.current = 'sn-panel-title';
   }
@@ -1036,12 +1109,7 @@ function Roster({
               )}
             </section>
           </div>
-          {saveRefused && (
-            <RefusedPanel
-              title={t(panel?.kind === 'edit' ? 'roster.edit' : 'roster.add')}
-              onClose={onRefusedClose}
-            />
-          )}
+          {saveRefused && <RefusedPanel title={t(formTitle)} onClose={onRefusedClose} />}
           {!saveRefused &&
             panel != null &&
             (panel.kind === 'add' || opened != null) &&
