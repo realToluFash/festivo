@@ -10,7 +10,6 @@ use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
 
-/** Which chairs the parties a pasted list brings to one table take (sc-214481). */
 final readonly class ListChairs
 {
     /**
