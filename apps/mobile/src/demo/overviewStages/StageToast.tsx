@@ -14,10 +14,11 @@ const SENTENCE_INSET = 10;
 
 export const TOAST_WIDTH = 440;
 
-/** components/Toast.tsx's rules under the boards' drawing: a change to that toast's entrance, lifetime or hold belongs here too. With no Undo it says an Undo was refused, under a warning's mark. */
+/** components/Toast.tsx's rules under the boards' drawing: a change to that toast's entrance, lifetime or hold belongs here too. With no Undo it says an Undo was refused, under a warning's mark, unless `good`. */
 export function StageToast({
   words,
   heard,
+  good = false,
   onUndo,
   onClose,
   onHeight,
@@ -26,6 +27,7 @@ export function StageToast({
 }: {
   words: string;
   heard?: string;
+  good?: boolean;
   onUndo: (() => void) | null;
   onClose: () => void;
   onHeight: (height: number) => void;
@@ -127,7 +129,7 @@ export function StageToast({
     >
       <View style={[styles.said, stacked && styles.saidStacked]}>
         <AtFirstLine on={stacked} words={15} line={1.35} mark={20} inset={SENTENCE_INSET}>
-          {onUndo == null ? (
+          {onUndo == null && !good ? (
             <JewelDisc jewel="topaz" glyph="warn" size={20} glyphSize={12} weight={2.8} />
           ) : (
             <View style={styles.tick}>

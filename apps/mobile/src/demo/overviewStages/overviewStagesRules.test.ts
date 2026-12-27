@@ -1394,6 +1394,13 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(toast).toContain('{stacked && <View style={styles.under}>{buttons}</View>}');
   });
 
+  it('marks a bar with no Undo as a warning, unless its news is good', () => {
+    const toast = readFileSync(join(import.meta.dirname, 'StageToast.tsx'), 'utf8');
+
+    expect(toast).toContain('good = false,');
+    expect(toast).toContain('{onUndo == null && !good ? (');
+  });
+
   it('keeps the pinned line at its usual size from the accessibility sizes on, so the name stays whole', () => {
     expect([1, 1.353, 1.786, 3.571].map((scale) => pinnedGrowth(scale, 1.35))).toEqual([
       1.35, 1.35, 1, 1,

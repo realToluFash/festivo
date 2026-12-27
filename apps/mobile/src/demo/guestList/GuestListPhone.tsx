@@ -44,10 +44,12 @@ import {
   GroupChip,
   LOOK,
   NoMatch,
+  OVER_PRESS,
   PlusButton,
   ReminderButton,
   ReplyMark,
   RoundControl,
+  RowPress,
   SearchField,
   StatusWord,
   Summary,
@@ -70,6 +72,7 @@ import {
   type Stage,
   type Totals,
   type View as Shown,
+  companionName,
   foldOpen,
   rowSaysReply,
   standingOf,
@@ -100,7 +103,6 @@ export interface InHand {
   companion: string | null;
 }
 
-/** What every layout's list is given: one search, one filter, one set of open folds. */
 export interface ListProps {
   view: Shown;
   sections: readonly Section[] | null;
@@ -123,7 +125,6 @@ export interface ListProps {
   pull: Pull;
   titleRef: RefObject<TextHandle | null> | undefined;
   returned: Returned | null;
-  /** Reads what changed again, after it failed when it was chosen. */
   onChangedAgain: (() => void) | null;
   onTyped: (typed: string) => void;
   onChoice: (choice: Choice) => void;
@@ -200,7 +201,6 @@ export function Filter({
 
 export interface Placing {
   frame: RefObject<ViewInstance | null>;
-  /** The row the list opens at, once it is drawn. */
   target: RefObject<ViewInstance | null>;
   offset: RefObject<number>;
   room: RefObject<number>;
@@ -209,6 +209,7 @@ export interface Placing {
 
 const TRIES = 50;
 const QUICK = 25;
+const ASKS_AGAIN = 5;
 
 /** Holds a list at the row it opened at, or at its end, while the rows above it are still being measured, and never once the list is touched. */
 export function useStartsAt(
@@ -240,6 +241,13 @@ export function useStartsAt(
       if (touched.current || tries > TRIES) return;
       const row = placing.target.current;
       if (row == null) {
+        // The first jump can land short, as after a turn, and the row is then never drawn unless it is asked for again.
+        if (tries % ASKS_AGAIN === 0)
+          list.current?.scrollToIndex({
+            index: at,
+            animated: false,
+            viewOffset: placing.room.current,
+          });
         wait = setTimeout(step, 160);
 
         return;
@@ -295,15 +303,17 @@ export function SectionHeading({
 function Alone({
   guest,
   companion,
+  readsNeeds,
   pressable,
   onOpen,
 }: {
   guest: Guest;
   companion: Companion;
+  readsNeeds: boolean;
   pressable: RefObject<ViewInstance | null> | undefined;
   onOpen: ListProps['onOpen'];
 }) {
-  const name = companion.name ?? guestOf(guest.name);
+  const name = companionName(guest, companion);
   const standing = standingOf(guest);
 
   return (
@@ -312,11 +322,7 @@ function Alone({
       onPress={() => onOpen(guest, companion)}
       style={({ pressed }) => [styles.alone, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={
-        standing === 'held'
-          ? aloneSaid(name, guest.name)
-          : `${name}. ${STANDING[standing]}. ${guestOf(guest.name)}. Opens ${guest.name}`
-      }
+      accessibilityLabel={aloneSaid(guest, companion, readsNeeds)}
       testID={`demo.guestList.alone.${companion.id}`}
     >
       <Avatar name={name} />
@@ -324,6 +330,8 @@ function Alone({
         <Words size={17}>{name}</Words>
         <View style={styles.chips}>
           <StatusWord standing={standing} />
+          {readsNeeds &&
+            companion.allergies.map((allergy) => <AllergyChip key={allergy} word={allergy} />)}
           <Words size={13} ink={SECONDARY}>
             {guestOf(guest.name)}
           </Words>
@@ -392,29 +400,26 @@ export function GuestRow({
       {!first && <View style={styles.hairline} />}
       {row.own ? (
         <View style={lit && styles.lit}>
-          <Pressable
-            ref={pressable}
+          <RowPress
+            opener={pressable}
+            said={guestSaid(guest, caps.readsNeeds, says)}
+            selected={lit}
             onPress={() => onOpen(guest, null)}
-            style={({ pressed }) => [
-              styles.row,
-              rich ? styles.rowRich : styles.rowPlain,
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={guestSaid(guest, caps.readsNeeds, says)}
-            accessibilityState={{ selected: lit }}
+            style={[styles.row, rich ? styles.rowRich : styles.rowPlain]}
             testID={`demo.guestList.guest.${guest.id}`}
           >
-            <Avatar name={guest.name} />
-            <View style={styles.rowWords}>
-              <Words
-                size={17}
+            <View {...OVER_PRESS}>
+              <Avatar name={guest.name} />
+            </View>
+            <View style={styles.rowWords} pointerEvents="box-none">
+              <View
+                {...OVER_PRESS}
                 style={folds && !filled ? { paddingRight: foldWidth + 8 } : undefined}
               >
-                {guest.name}
-              </Words>
+                <Words size={17}>{guest.name}</Words>
+              </View>
               {rich && (
-                <View style={styles.chips}>
+                <View {...OVER_PRESS} style={styles.chips}>
                   {says && <StatusWord standing={stateOf(guest)} />}
                   {allergies.map((allergy) => (
                     <AllergyChip key={allergy} word={allergy} />
@@ -434,8 +439,10 @@ export function GuestRow({
                 </View>
               )}
             </View>
-            <Chevron />
-          </Pressable>
+            <View {...OVER_PRESS}>
+              <Chevron />
+            </View>
+          </RowPress>
           {open && (
             <View style={styles.block}>
               {guest.companions.map((companion, at) => {
@@ -478,6 +485,7 @@ export function GuestRow({
               key={companion.id}
               guest={guest}
               companion={companion}
+              readsNeeds={caps.readsNeeds}
               pressable={pressable}
               onOpen={onOpen}
             />
@@ -551,6 +559,8 @@ function PinnedLine({
       setRoom((was) => (was[part] === width ? was : { ...was, [part]: width }));
     };
   const one = STATES.find((state) => state === view.choice);
+  const heading =
+    section ?? (one != null && view.typed.trim() === '' ? { state: one, count: view.shown } : null);
 
   return (
     <View
@@ -568,16 +578,14 @@ function PinnedLine({
         accessible
         accessibilityRole="header"
         accessibilityLabel={
-          section != null
-            ? `${STANDING[section.state]}, ${figure(section.count)}`
+          heading != null
+            ? `${STANDING[heading.state]}, ${figure(heading.count)}`
             : shownWords(view.shown, totals.guests)
         }
         testID="demo.guestList.pinned.heading"
       >
-        {section != null ? (
-          <SectionHeading state={section.state} count={section.count} pinned />
-        ) : one != null && view.typed.trim() === '' ? (
-          <SectionHeading state={one} count={view.shown} pinned />
+        {heading != null ? (
+          <SectionHeading state={heading.state} count={heading.count} pinned />
         ) : (
           <Words size={16} line={1.25} weight="semibold" figures>
             {shownWords(view.shown, totals.guests)}
@@ -658,7 +666,7 @@ export function PhoneList({
   });
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
   const [current, setCurrent] = useState(opensAt.section);
-  const back = useReturnsToRow(list, placing, props.returned, (guest) =>
+  const back = useReturnsToRow(list, placing, props.returned, starts.onTouched, (guest) =>
     items.findIndex((item) => item.kind === 'row' && item.row.guest.id === guest),
   );
 
@@ -873,7 +881,9 @@ export function PhoneList({
           initialScrollIndex={
             opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined
           }
-          onScrollToIndexFailed={NOTHING}
+          onScrollToIndexFailed={({ index, averageItemLength }) =>
+            list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false })
+          }
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
@@ -890,6 +900,7 @@ export function PhoneList({
               room.current = tall;
             }}
             onSearch={() => {
+              starts.onTouched();
               list.current?.scrollToOffset({ offset: 0, animated: true });
               setTimeout(() => field.current?.focus(), 400);
             }}
@@ -899,8 +910,6 @@ export function PhoneList({
     </View>
   );
 }
-
-const NOTHING = () => undefined;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },

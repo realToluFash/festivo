@@ -25,7 +25,9 @@ import {
   LOOK,
   NeedTag,
   NoMatch,
+  OVER_PRESS,
   ReminderButton,
+  RowPress,
   SearchField,
   StatusWord,
   Summary,
@@ -33,7 +35,7 @@ import {
   guestSaid,
 } from './GuestListParts.tsx';
 import { ChangedFailed, GuestsTitle } from './GuestListRead.tsx';
-import { Filter, type ListProps, type Seen, useStartsAt } from './GuestListPhone.tsx';
+import { Filter, type ListProps, useStartsAt } from './GuestListPhone.tsx';
 import {
   type Capabilities,
   type Found,
@@ -42,8 +44,9 @@ import {
   standingOf,
   stateOf,
 } from './guestListRules.ts';
-import { COLUMNS, STANDING, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
+import { COLUMNS, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
 import { useReturnsToRow } from './returnsToRow.ts';
+import { useTurnKeepsRow } from './useTurnKeepsRow.tsx';
 
 const SECONDARY = tokens.colorInkSecondary;
 const SEARCH = 48;
@@ -52,6 +55,8 @@ const PIN_FOOT = 10;
 const PINNED = PIN_TOP + SEARCH + PIN_FOOT;
 const NAMES = 44;
 const SIDE = tokens.space5xl;
+
+const BESIDE_PRESS = { pointerEvents: 'box-none' } as const;
 
 type Column = keyof typeof COLUMNS;
 
@@ -72,15 +77,24 @@ function sharesOf(
 function Cell({
   share,
   first = false,
+  overPress = false,
   children,
 }: {
   share: number | undefined;
   first?: boolean;
+  overPress?: boolean;
   children?: React.ReactNode;
 }) {
   if (share == null) return null;
 
-  return <View style={[styles.cell, first && styles.cellFirst, { flex: share }]}>{children}</View>;
+  return (
+    <View
+      style={[styles.cell, first && styles.cellFirst, { flex: share }]}
+      {...(overPress ? OVER_PRESS : BESIDE_PRESS)}
+    >
+      {children}
+    </View>
+  );
 }
 
 function Names({ shares }: { shares: Partial<Record<Column, number>> }) {
@@ -133,15 +147,14 @@ function TableRow({
       testID={`demo.guestList.row.${guest.id}`}
     >
       {row.own && (
-        <Pressable
-          ref={pressable}
+        <RowPress
+          opener={pressable}
+          said={guestSaid(guest, caps.readsNeeds, true)}
           onPress={() => onOpen(guest, null)}
-          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={guestSaid(guest, caps.readsNeeds, true)}
+          style={styles.row}
           testID={`demo.guestList.guest.${guest.id}`}
         >
-          <Cell share={shares.name} first>
+          <Cell share={shares.name} first overPress>
             <View style={styles.who}>
               <Avatar name={guest.name} />
               <Words size={17} style={styles.grow}>
@@ -149,17 +162,17 @@ function TableRow({
               </Words>
             </View>
           </Cell>
-          <Cell share={shares.status}>
+          <Cell share={shares.status} overPress>
             <StatusWord standing={stateOf(guest)} />
           </Cell>
-          <Cell share={shares.group}>
+          <Cell share={shares.group} overPress>
             {guest.group != null && (
               <Words size={15} line={1.35}>
                 {guest.group}
               </Words>
             )}
           </Cell>
-          <Cell share={shares.needs}>
+          <Cell share={shares.needs} overPress>
             <View style={styles.needs}>
               {guest.allergies.map((allergy) => (
                 <AllergyChip key={allergy} word={allergy} />
@@ -171,7 +184,7 @@ function TableRow({
           </Cell>
           <Cell share={shares.companions}>
             {caps.folds && guest.companions.length > 0 && (
-              <View style={styles.foldCell}>
+              <View style={styles.foldCell} pointerEvents="box-none">
                 <Fold
                   guest={guest}
                   open={open}
@@ -182,7 +195,7 @@ function TableRow({
               </View>
             )}
           </Cell>
-        </Pressable>
+        </RowPress>
       )}
       {shown.map((companion) => {
         const name = companionName(guest, companion);
@@ -201,9 +214,7 @@ function TableRow({
             accessibilityLabel={
               row.own
                 ? `${companionSaid(guest, companion, caps.readsNeeds)}. Opens ${guest.name}`
-                : held
-                  ? aloneSaid(name, guest.name)
-                  : `${name}. ${STANDING[standingOf(guest)]}. ${guestOf(guest.name)}. Opens ${guest.name}`
+                : aloneSaid(guest, companion, caps.readsNeeds)
             }
             testID={`demo.guestList.${row.own ? 'companion' : 'alone'}.${companion.id}`}
           >
@@ -251,8 +262,6 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   const reminder = useRef<ViewInstance>(null);
   const makeLive = useRef<ViewInstance>(null);
   const [y] = useState(() => new Animated.Value(0));
-  const first = useRef(props.startAt ?? 0);
-  const turned = useRef(upright);
   const [tops, setTops] = useState<{ search: number; names: number } | null>(null);
   const [asked, setAsked] = useState(0);
   const grown = useTextScale() >= 1.2;
@@ -284,43 +293,23 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
     return { index, key: index == null ? null : (view.rows[index]?.guest.id ?? null) };
   });
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
-  const back = useReturnsToRow(list, placing, props.returned, (guest) =>
+  const { Cell: TurnedCell, onTouched: turnTouched } = useTurnKeepsRow(list, placing, y, upright);
+  const onTouched = () => {
+    starts.onTouched();
+    turnTouched();
+  };
+  const back = useReturnsToRow(list, placing, props.returned, onTouched, (guest) =>
     view.rows.findIndex((row) => row.guest.id === guest),
   );
-  const watched = useRef(false);
   const narrowedAt = useRef(props.resets);
   useEffect(() => {
     if (narrowedAt.current === props.resets) return;
     narrowedAt.current = props.resets;
     y.setValue(0);
-  }, [y, props.resets]);
+    turnTouched();
+  }, [y, props.resets, turnTouched]);
   const second = props.reminder != null || stage === 'day' || view.narrowed;
   const some = view.rows.length > 0;
-
-  const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: Seen<Found>[] }) => {
-    const top = viewableItems[0];
-    if (top?.index == null) return;
-    const under = top.index === 0 ? top : (viewableItems[2] ?? top);
-    first.current = under.index ?? top.index;
-    watched.current = true;
-  });
-
-  useEffect(() => {
-    if (turned.current === upright) return undefined;
-    turned.current = upright;
-    if (first.current === 0 || !watched.current) return undefined;
-    const wait = setTimeout(
-      () =>
-        list.current?.scrollToIndex({
-          index: first.current,
-          animated: false,
-          viewOffset: PINNED + NAMES,
-        }),
-      400,
-    );
-
-    return () => clearTimeout(wait);
-  }, [upright]);
 
   if (props.empty)
     return (
@@ -440,15 +429,15 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
         contentContainerStyle={styles.content}
         onScroll={scrolled.onScroll}
         scrollEventThrottle={16}
-        onScrollBeginDrag={starts.onTouched}
-        onViewableItemsChanged={onViewable}
+        onScrollBeginDrag={onTouched}
+        onScrollToTop={onTouched}
+        CellRendererComponent={TurnedCell}
         initialScrollIndex={
           props.resets === 0 && opensAt.index != null && opensAt.index > 0
             ? opensAt.index
             : undefined
         }
         onScrollToIndexFailed={NOTHING}
-        viewabilityConfig={VIEWABLE}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={16}
@@ -512,7 +501,6 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   );
 }
 
-const VIEWABLE = { itemVisiblePercentThreshold: 1 } as const;
 const NOTHING = () => undefined;
 
 const styles = StyleSheet.create({
