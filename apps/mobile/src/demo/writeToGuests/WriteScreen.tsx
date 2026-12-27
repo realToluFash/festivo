@@ -91,8 +91,6 @@ export interface About {
   onFlow: (flow: Flow) => void;
 }
 
-const NO_WAYS = {};
-
 export function WriteScreen({ state, language }: { state: StateKey; language: Language }) {
   return <WriteShell begin={STARTS[state]} language={language} about={null} />;
 }
@@ -280,8 +278,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           backToList={
             phone && area === 'messages' && detail != null ? () => go({ do: 'list' }) : null
           }
-          leave={about?.leave ?? null}
-          ways={about?.ways ?? NO_WAYS}
+          leave={about?.leave}
+          ways={about?.ways}
           onArea={(next) => {
             if (composing) go({ do: 'close' });
             if (about != null && next === 'guests') about.leave();
@@ -307,7 +305,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                     flow={flow}
                     stage={start.stage}
                     conversations={start.conversations}
-                    automatic={about == null}
+                    automatic={about == null ? undefined : null}
                     sends={start.sends}
                     scrolled={start.scrolled}
                     longer={start.scrolled}

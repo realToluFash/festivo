@@ -114,6 +114,7 @@ const touch = {
   onMoved: vi.fn(),
   onResized: vi.fn(),
   onTurned: vi.fn(),
+  onGone: vi.fn(),
 };
 const onHold = vi.fn();
 let page: HTMLElement;
@@ -257,7 +258,7 @@ describe('one finger in Arrange (sc-190526)', () => {
     );
   });
 
-  it('saves nothing for one a colleague removes under the finger', async () => {
+  it('saves nothing for one a colleague removes under the finger, and says so', async () => {
     await hand('down', [300, 300]);
     await hand('move', [340, 300]);
     await withPlan(planOf([round]));
@@ -265,6 +266,7 @@ describe('one finger in Arrange (sc-190526)', () => {
     await hand('up');
 
     expect(touch.onMoved).not.toHaveBeenCalled();
+    expect(touch.onGone).toHaveBeenCalledOnce();
   });
 
   it('leaves a tap to what is under it', async () => {

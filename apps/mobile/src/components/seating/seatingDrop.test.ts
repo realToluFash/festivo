@@ -47,6 +47,8 @@ const seen = vi.hoisted(() => ({
   shareTables: vi.fn(),
   view: 'plan',
   stale: null as { at: Date } | null,
+  refreshing: false,
+  justBack: false,
   kind: 'phone',
   platform: 'ios',
   largeText: false,
@@ -173,7 +175,7 @@ vi.mock('../../offline.ts', () => {
   };
 
   return {
-    useOffline: () => ({ ...still, stale: seen.stale }),
+    useOffline: () => ({ ...still, stale: seen.stale, refreshing: seen.refreshing }),
     useHandOffline: () => undefined,
     usePullToRefresh: () => ({}),
   };
@@ -355,6 +357,7 @@ vi.mock('./SeatingTables.tsx', async (actual) => ({
   ...(await actual<typeof import('./SeatingTables.tsx')>()),
   WhoPill: nothing,
 }));
+vi.mock('./useJustBack.ts', () => ({ useJustBack: () => seen.justBack }));
 vi.mock('./usePlanPresence.ts', () => ({
   usePlanLive: (_id: string, following: boolean, live: typeof seen.live) => {
     if (following) seen.live = live;
@@ -490,6 +493,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   seen.read.mockImplementation(() => Promise.resolve(seen.seating));
   seen.stale = null;
+  seen.refreshing = false;
+  seen.justBack = false;
   seen.view = 'plan';
   seen.platform = 'ios';
   seen.largeText = false;
@@ -506,6 +511,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
+  seen.arrange.mockReset().mockImplementation(() => new Promise(() => undefined));
   act(() => root.unmount());
   fieldFocused(null);
   vi.unstubAllGlobals();
@@ -1749,16 +1756,227 @@ describe('a drag on the floor as the connection drops', () => {
     ['onMoved', [600, 600]],
     ['onResized', { widthCm: 200, lengthCm: 200 }],
     ['onTurned', 45],
-  ] as const)('%s sends online, and nothing once offline', async (name, to) => {
+  ] as const)('%s is sent, and said not to be saved while it cannot be', async (name, to) => {
+    vi.useFakeTimers();
+    seen.arrange.mockRejectedValue(new TypeError('Network request failed') as never);
     await open('tabletLandscape', plan);
     await drop();
-    await finish(name, to);
-    expect(seen.arrange).not.toHaveBeenCalled();
+    expect(shown('seating.save')).toBeNull();
 
-    await back();
     await finish(name, to);
+    expect(shown('seating.save')?.textContent).toContain('seating.retrying');
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(shown('seating.save')?.textContent).toContain('seating.notSaved');
+
+    seen.arrange.mockResolvedValue(seatingOf(plan) as never);
+    await call('seating.tryAgain', 'onPress');
+    expect(seen.arrange).toHaveBeenCalledTimes(4);
+    expect(shown('seating.save')).toBeNull();
+  });
+
+  it.each([
+    ['cannot be dragged offline', false, false, false],
+    ['can be dragged while the plan is read again', true, false, true],
+    ['can be dragged just back in the app', false, true, true],
+  ] as const)('a table %s', async (_, refreshing, justBack, can) => {
+    await open('tabletLandscape', plan);
+    seen.refreshing = refreshing;
+    seen.justBack = justBack;
+    await drop();
+
+    expect(drawn.get('room')?.arranging).toBe(can);
+    expect(shown('seating.offline')).not.toBeNull();
+  });
+
+  const at = (id: string) =>
+    (drawn.get('room') as unknown as { rows: { id: string; item: { one: object } }[] }).rows.find(
+      (row) => row.id === id,
+    )?.item.one;
+  const rereading = async () => {
+    seen.refreshing = true;
+    await drop();
+  };
+  const answered = async () => {
+    seen.refreshing = false;
+    await back();
+  };
+  const lost = async () => {
+    vi.useFakeTimers();
+    seen.arrange.mockRejectedValue(new TypeError('Network request failed') as never);
+    await open('tabletLandscape', plan);
+    await act(async () => {
+      (drawn.get('room')?.touch as { onTapItem: (row: unknown) => void }).onTapItem({ id: 't1' });
+    });
+  };
+
+  it('Try again sends only what was not typed since', async () => {
+    await lost();
+    await finish('onMoved', [600, 700]);
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(shown('seating.save')?.textContent).toContain('seating.notSaved');
+
+    const typed = { ...plan, tables: [{ ...table('t1', 900), version: 2 }, plan.tables[1]!] };
+    seen.arrange.mockResolvedValue(seatingOf(typed) as never);
+    await call('seating.field.across', 'onChangeText', '9');
+    await call('seating.field.across', 'onBlur');
+    expect(shown('seating.save')?.textContent).toContain('seating.notSaved');
+    await call('seating.tryAgain', 'onPress');
+    expect(seen.arrange).toHaveBeenLastCalledWith('e1', [
+      expect.objectContaining({ id: 't1', xCm: 900, yCm: 700, version: 2 }),
+    ]);
+  });
+
+  it.each([
+    ['is not sent where it no longer fits', 2255, false],
+    ['is sent where it still fits', 1200, true],
+  ])('a resize tried again after a saved move %s', async (_, xCm, fits) => {
+    await lost();
+    await finish('onResized', { widthCm: 280, lengthCm: 280 });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    const dragged = { ...table('t1', xCm), yCm: 900, version: 2 };
+    seen.arrange.mockResolvedValue(
+      seatingOf({ ...plan, tables: [dragged, plan.tables[1]!] }) as never,
+    );
+    await finish('onMoved', [xCm, 900]);
+    expect(at('t1')).toMatchObject({ xCm, yCm: 900 });
+    expect(shown('seating.save')?.textContent).toContain('seating.notSaved');
+    seen.arrange.mockClear();
+
+    await call('seating.tryAgain', 'onPress');
+    if (fits)
+      expect(seen.arrange).toHaveBeenCalledExactlyOnceWith('e1', [
+        expect.objectContaining({ id: 't1', xCm, yCm: 900, widthCm: 280, version: 2 }),
+      ]);
+    else {
+      expect(seen.arrange).not.toHaveBeenCalled();
+      expect(shown('seating.bar')?.textContent).toContain('seating.outside');
+    }
+    expect(at('t1')).toMatchObject({ xCm, yCm: 900 });
+    expect(shown('seating.tryAgain')).toBeNull();
+  });
+
+  it('a section renamed again after a rename that failed has nothing left to try', async () => {
+    vi.useFakeTimers();
+    seen.changeSection.mockRejectedValue(new TypeError('Network request failed') as never);
+    await open('tabletLandscape', plan);
+    await call('seating.section.s1.edit', 'onPress');
+    await call('seating.field.section', 'onChangeText', 'Old');
+    await call('seating.field.section', 'onBlur');
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(shown('seating.tryAgain')).not.toBeNull();
+
+    seen.changeSection.mockResolvedValue(seatingOf(plan) as never);
+    await call('seating.field.section', 'onChangeText', 'New');
+    await call('seating.field.section', 'onBlur');
+    expect(shown('seating.tryAgain')).toBeNull();
+    expect(seen.changeSection).toHaveBeenCalledTimes(4);
+    seen.changeSection.mockReset().mockImplementation(() => new Promise(() => undefined));
+  });
+
+  it('a move refused while the plan is read again says so over the offline words', async () => {
+    await open('tabletLandscape', plan);
+    await rereading();
+    expect(shown('seating.bar')?.textContent).toBe(NEEDS);
+    seen.arrange.mockRejectedValue(
+      new ApiError({ type: 'x', title: '', status: 412, changedBy: 'Amaka' } as never) as never,
+    );
+
+    await finish('onMoved', [600, 600]);
+    expect(shown('seating.bar')?.textContent).toBe('seating.stepRefused Amaka');
+    await answered();
+    expect(shown('seating.bar')?.textContent).toBe('seating.stepRefused Amaka');
+  });
+
+  const tapped = async (name: string, given: unknown) =>
+    act(async () => {
+      (drawn.get('room')?.touch as Record<string, (to: unknown) => void>)[name]!(given);
+    });
+  const touches = [
+    ['a drag', () => finish('onMoved', [600, 600])],
+    ['a tap on a table', () => tapped('onTapItem', { id: 't2' })],
+    ['a tap on the floor', () => tapped('onTapFloor', [500, 500])],
+  ] as const;
+
+  it.each(touches)(
+    'a section’s typed name stays through %s while the plan is read again',
+    async (_, touch) => {
+      await open('tabletLandscape', plan);
+      await call('seating.section.s1.edit', 'onPress');
+      seen.arrange.mockResolvedValue(seatingOf(plan) as never);
+      await call('seating.field.section', 'onChangeText', 'Window side');
+      await rereading();
+
+      await touch();
+      expect(drawn.get('seating.field.section')?.value).toBe('Window side');
+      await answered();
+      expect(shown('seating.field.section')).not.toBeNull();
+      await call('seating.field.section', 'onBlur');
+      expect(seen.changeSection).toHaveBeenCalledWith('e1', 's1', { name: 'Window side' }, 1);
+    },
+  );
+
+  it.each([
+    ['a new section’s name', 'seating.addSection', 'seating.field.section'],
+    ['the room’s width', 'seating.roomSettings', 'seating.field.roomWidth'],
+  ])('%s stays through a drag and a tap too', async (_, opener, field) => {
+    await open('tabletLandscape', plan);
+    await call(opener, 'onPress');
+    await call(field, 'onChangeText', '26');
+    await rereading();
+
+    for (const [, touch] of touches) await touch();
+    expect(shown(field)).not.toBeNull();
+    expect(drawn.get(field)?.value).toBe('26');
     expect(seen.arrange).toHaveBeenCalledOnce();
   });
+
+  it('with nothing typed, a drag while the plan is read again closes the section’s form', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.section.s1.edit', 'onPress');
+    await rereading();
+    await finish('onMoved', [600, 600]);
+    expect(shown('seating.field.section')).toBeNull();
+  });
+
+  it.each(['before', 'after'] as const)(
+    'a read answered %s the save leaves the table where it was dropped, and shows what another session moved',
+    async (order) => {
+      const held = <T>() => {
+        let answer: (value: T) => void = () => undefined;
+        const promise = new Promise<T>((done) => (answer = done));
+        return { promise, answer: (value: T) => act(async () => answer(value)) };
+      };
+      const read = held<Seating>();
+      const save = held<Seating>();
+      const elsewhere = { ...table('t2', 1500), version: 2 };
+      await open('tabletLandscape', plan);
+      seen.read.mockImplementationOnce(() => read.promise);
+      seen.arrange.mockImplementationOnce(() => save.promise);
+      await act(async () => seen.live?.heard({ kind: 'reread' }));
+      await rereading();
+      await finish('onMoved', [600, 600]);
+
+      const reads = () =>
+        read.answer(seatingOf({ ...plan, tables: [table('t1', 300), elsewhere] }));
+      const saves = () =>
+        save.answer(
+          seatingOf({
+            ...plan,
+            tables: [{ ...table('t1', 600), yCm: 600, version: 2 }, elsewhere],
+          }),
+        );
+      if (order === 'before') await reads();
+      await saves();
+      if (order === 'after') await reads();
+      await answered();
+
+      expect(seen.arrange).toHaveBeenCalledOnce();
+      expect(at('t1')).toMatchObject({ xCm: 600, yCm: 600 });
+      expect(at('t2')).toMatchObject({ xCm: 1500 });
+      expect(shown('seating.save')?.textContent).toContain('seating.saved');
+    },
+  );
 });
 
 describe('a seating question open as the connection drops', () => {
