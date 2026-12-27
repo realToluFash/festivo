@@ -14,7 +14,7 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { nameOf, summaryWords } from './automaticLines.ts';
 import { type Summary, summaryOf } from './automaticPaid.ts';
-import { CHOSEN, HEED, INK2, StateWord } from './AutomaticParts.tsx';
+import { HEED, INK2, StateWord } from './AutomaticParts.tsx';
 import { MESSAGES, type Setup } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { type Speech, story } from './automaticWords.ts';
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
     paddingBottom: 3.5,
     borderWidth: 1.5,
     borderColor: tokens.colorAccent,
-    backgroundColor: CHOSEN,
+    backgroundColor: tokens.colorRowSelected,
   },
   head: {
     minHeight: 28,

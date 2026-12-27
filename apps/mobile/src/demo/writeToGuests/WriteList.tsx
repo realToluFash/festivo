@@ -39,7 +39,6 @@ import { AUTOMATIC } from './writeTimeline.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const GUEST_TALK = 'A guest’s conversation';
-const CHOSEN = '#F7F5FE';
 const PINS_AT = 12;
 /** Where board 25 rests: the second conversation under the title that stays. */
 const SCROLLED_TO = 304;
@@ -797,7 +796,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: LOOK.raised,
   },
-  open: { borderColor: tokens.colorAccent, backgroundColor: CHOSEN },
+  open: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorRowSelected },
   automatic: { marginTop: 12, paddingHorizontal: 15, paddingTop: 11, paddingBottom: 3 },
   automaticHead: {
     minHeight: 28,
@@ -831,7 +830,7 @@ const styles = StyleSheet.create({
   on: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   waitingAt: { marginTop: 8 },
   aloneAt: { marginTop: 8, marginBottom: 8 },
-  chosen: { backgroundColor: CHOSEN },
+  chosen: { backgroundColor: tokens.colorRowSelected },
   sectionAt: { marginTop: 15, gap: 11 },
   disc: {
     flexShrink: 0,
@@ -849,7 +848,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
   },
   rowStacked: { alignItems: 'flex-start' },
-  rowChosen: { backgroundColor: CHOSEN },
+  rowChosen: { backgroundColor: tokens.colorRowSelected },
   rowLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   edge: {
     position: 'absolute',
