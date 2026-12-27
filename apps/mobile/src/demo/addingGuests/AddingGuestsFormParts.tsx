@@ -10,11 +10,11 @@ import {
   PillWords,
   type StageGlyph,
   Tile,
-  Words,
   useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { WholeLine, Wording } from '../WholeLine.tsx';
 import { Card, QUIET } from './AddingGuestsParts.tsx';
 
 export function FormCard({
@@ -51,20 +51,32 @@ export function FormHeading({
   end?: ReactNode;
 }) {
   const stacked = useStacked();
+  const tile = <Tile glyph={glyph} colour={BOARD.colorGuests} />;
+  const words = (
+    <Wording
+      size={17}
+      weight="bold"
+      accessible
+      heading
+      style={stacked ? styles.headingWhole : styles.headingTitle}
+    >
+      {title}
+    </Wording>
+  );
+  if (stacked)
+    return (
+      <View style={[styles.heading, styles.wraps]}>
+        {tile}
+        {words}
+        {end}
+      </View>
+    );
 
   return (
-    <View style={[styles.heading, stacked && styles.wraps]}>
-      <Tile glyph={glyph} colour={BOARD.colorGuests} />
+    <View style={styles.heading}>
+      {tile}
       <View style={[styles.headingWords, styles.wraps]}>
-        <Words
-          size={17}
-          weight="bold"
-          accessible
-          accessibilityRole="header"
-          style={styles.headingTitle}
-        >
-          {title}
-        </Words>
+        {words}
         {end}
       </View>
     </View>
@@ -141,14 +153,14 @@ export function Choice({
       accessibilityLabel={`${label}: ${shown}`}
       testID={testID}
     >
-      <Words
+      <Wording
         size={17}
         line={1.2}
         ink={chosen ? tokens.colorInk : tokens.colorInkSecondary}
         style={styles.grow}
       >
         {shown}
-      </Words>
+      </Wording>
       <Mark name="down" size={chevron} ink={tokens.colorInkSecondary} weight={2.2} />
     </Pressable>
   );
@@ -158,16 +170,28 @@ export function Chip({
   words,
   on,
   allergy,
+  row,
   onPress,
   testID,
 }: {
   words: string;
   on: boolean;
   allergy: boolean;
+  /** How wide the row is that it stands in. */
+  row: number;
   onPress: () => void;
   testID: string;
 }) {
   const mark = useMarkSize(16);
+  const stacked = useStacked();
+  const look = {
+    size: 15,
+    line: 1.2,
+    weight: on ? 'semibold' : 'regular',
+    ink: on ? tokens.colorInkOnDark : tokens.colorInk,
+    style: styles.chipWords,
+  } as const;
+  const sides = on ? 2 * CHIP_ON_SIDE + mark + CHIP_GAP : 2 * (CHIP_SIDE + 1);
 
   return (
     <Pressable
@@ -184,18 +208,20 @@ export function Chip({
       testID={testID}
     >
       {on && <KitMark name="tick" size={mark} ink={tokens.colorInkOnDark} weight={2.8} />}
-      <PillWords
-        size={15}
-        line={1.2}
-        weight={on ? 'semibold' : 'regular'}
-        ink={on ? tokens.colorInkOnDark : tokens.colorInk}
-        style={styles.chipWords}
-      >
-        {words}
-      </PillWords>
+      {stacked ? (
+        <WholeLine {...look} accessible={false} room={Math.max(0, row - sides)}>
+          {words}
+        </WholeLine>
+      ) : (
+        <PillWords {...look}>{words}</PillWords>
+      )}
     </Pressable>
   );
 }
+
+const CHIP_SIDE = 14;
+const CHIP_ON_SIDE = 12;
+const CHIP_GAP = 6;
 
 const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
@@ -219,6 +245,7 @@ const styles = StyleSheet.create({
     columnGap: 10,
   },
   headingTitle: { flexGrow: 1, flexShrink: 1 },
+  headingWhole: { flexGrow: 1, flexShrink: 0, maxWidth: '100%' },
   fields: { gap: 20, paddingTop: 15 },
   fieldsPad: { gap: 18 },
   verbArea: {
@@ -253,14 +280,14 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: CHIP_GAP,
     paddingVertical: 6,
-    paddingHorizontal: 14,
+    paddingHorizontal: CHIP_SIDE,
     borderWidth: 1,
     borderColor: QUIET,
     borderRadius: 18,
     backgroundColor: tokens.colorCard,
   },
-  chipOn: { paddingHorizontal: 12, paddingVertical: 7, borderWidth: 0 },
+  chipOn: { paddingHorizontal: CHIP_ON_SIDE, paddingVertical: 7, borderWidth: 0 },
   chipWords: { flexShrink: 1 },
 });

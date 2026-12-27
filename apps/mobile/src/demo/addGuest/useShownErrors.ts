@@ -1,5 +1,5 @@
 import { type RefObject, useState } from 'react';
-import type { TextInputInstance } from 'react-native';
+import type { TextInputInstance, ViewInstance } from 'react-native';
 
 import { focusChecked } from '../../components/Field.tsx';
 import { type ShownErrors, afterLeave, firstRefused } from '../requiredFields/formErrorRules.ts';
@@ -10,19 +10,27 @@ import {
   errorsAfterTyping,
 } from './guestFormRules.ts';
 
-export type FieldRefs = Readonly<Record<FormField, RefObject<TextInputInstance | null>>>;
+export type FieldRefs<View> = Readonly<Record<FormField, RefObject<View | null>>>;
 
-function fieldRefs(): FieldRefs {
+function fieldRefs<View>(): FieldRefs<View> {
   return Object.fromEntries(FORM_ORDER.map((field) => [field, { current: null }])) as Record<
     FormField,
-    RefObject<TextInputInstance | null>
+    RefObject<View | null>
   >;
+}
+
+function firstOf(errors: ShownErrors): { first: FormField } | null {
+  const first = firstRefused(FORM_ORDER, errors) as FormField | null;
+
+  return first == null ? null : { first };
 }
 
 /** What is marked wrong, in the form or in a companion's sheet. `now` is always every error there is; only some of them are shown. */
 export function useShownErrors(start: ShownErrors) {
-  const [refs] = useState(fieldRefs);
+  const [refs] = useState(fieldRefs<TextInputInstance>);
+  const [blocks] = useState(fieldRefs<ViewInstance>);
   const [shown, setShown] = useState({ errors: start, refused: true });
+  const [pressed, setPressed] = useState(() => firstOf(start));
   const settle = (next: (was: ShownErrors) => ShownErrors) =>
     setShown((was) => {
       const errors = next(was.errors);
@@ -32,6 +40,10 @@ export function useShownErrors(start: ShownErrors) {
 
   return {
     refs,
+    /** Each field with its reason. */
+    blocks,
+    /** What the last refused press goes to. */
+    refusedAt: pressed,
     errors: shown.errors,
     /** Still as the refused press left them, which is when the summary is read out. */
     refused: shown.refused,
@@ -44,10 +56,11 @@ export function useShownErrors(start: ShownErrors) {
     },
     refuse: (now: ShownErrors): boolean => {
       setShown({ errors: now, refused: true });
-      const first = firstRefused(FORM_ORDER, now) as FormField | null;
-      if (first != null) focusChecked(refs[first]);
+      const at = firstOf(now);
+      setPressed(at);
+      if (at != null) focusChecked(refs[at.first]);
 
-      return first != null;
+      return at != null;
     },
   };
 }

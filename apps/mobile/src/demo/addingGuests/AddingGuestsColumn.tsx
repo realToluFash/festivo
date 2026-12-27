@@ -6,12 +6,15 @@ import {
   StyleSheet,
   View,
   type ViewStyle,
+  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { hiddenBehind } from '../layerHooks.ts';
-import { Mark, PillWords, useMarkSize } from '../overviewStages/StageMarks.tsx';
-import { useSheetRoom } from './AddingGuestsLayer.tsx';
+import { Mark, PillWords, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { DOCKED_FROM, useSheetRoom } from './AddingGuestsLayer.tsx';
 import { inOneColumn } from './addingGuestsRules.ts';
 import { story } from './addingGuestsWords.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
@@ -31,6 +34,34 @@ export function useReviewColumn(bar: ReactNode, foot: ReactNode) {
       <View style={styles.measure} pointerEvents="none" {...hiddenBehind(true)}>
         <View onLayout={high(setBarHigh)}>{bar}</View>
         <View onLayout={high(setFootHigh)}>{foot}</View>
+      </View>
+    ),
+  };
+}
+
+/** The share of the screen's height that keys leave over them. */
+const OVER_KEYS = { phone: 0.6, landscape: 0.5, portrait: 0.7 } as const;
+
+/** Whether a form is one column. It is typed in, so what its bar leaves is counted with the keys up, and before they come: it does not change under the cursor. */
+export function useFormColumn(bar: ReactNode, docked: boolean) {
+  const layout = useShellLayout();
+  const stacked = useStacked();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const [barHigh, setBarHigh] = useState(0);
+  const from = insets.top + (docked && layout === 'phone' ? DOCKED_FROM : 0);
+  const room = height * OVER_KEYS[layout] - from;
+
+  return {
+    column: stacked && barHigh > 0 && inOneColumn({ room, bar: barHigh, foot: 0 }),
+    measure: stacked && (
+      <View
+        style={styles.measure}
+        pointerEvents="none"
+        onLayout={(event) => setBarHigh(event.nativeEvent.layout.height)}
+        {...hiddenBehind(true)}
+      >
+        {bar}
       </View>
     ),
   };

@@ -22,7 +22,7 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AtFirstLine, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
-import { WholeLine } from '../WholeLine.tsx';
+import { WholeLine, Wording } from '../WholeLine.tsx';
 
 export const LOOK = {
   page: '#F4F4F7',
@@ -250,6 +250,12 @@ export function Notice({
 }) {
   const { jewel, glyph } = NOTICE[kind];
   const Line = whole ? WholeLine : Words;
+  const fills = useStacked() && whole;
+  const labelled = (second = false) => {
+    const ink = second ? tokens.colorInkOnDark : deep;
+
+    return { size: 14, line: 1.2, weight: 'semibold', ink } as const;
+  };
   const [deep] = JEWELS[jewel];
   const said = [title == null ? words : `${title}. ${words}`, further]
     .filter((part) => part != null)
@@ -304,6 +310,7 @@ export function Notice({
                 onPress={action.onPress}
                 style={({ pressed }) => [
                   styles.noticeAction,
+                  fills && styles.noticeFills,
                   action.second && styles.noticeSecond,
                   pressed && styles.pressed,
                 ]}
@@ -311,14 +318,13 @@ export function Notice({
                 accessibilityLabel={action.label}
                 testID={action.testID}
               >
-                <Words
-                  size={14}
-                  line={1.2}
-                  weight="semibold"
-                  ink={action.second ? tokens.colorInkOnDark : deep}
-                >
-                  {action.label}
-                </Words>
+                {fills ? (
+                  <WholeLine centred accessible={false} {...labelled(action.second)}>
+                    {action.label}
+                  </WholeLine>
+                ) : (
+                  <Words {...labelled(action.second)}>{action.label}</Words>
+                )}
               </Pressable>
             ))}
           </View>
@@ -395,11 +401,13 @@ export function Hair() {
   return <View style={styles.hair} />;
 }
 
-export function Helper({ children }: { children: string }) {
+export function Helper({ whole = false, children }: { whole?: boolean; children: string }) {
+  const Line = whole ? Wording : Words;
+
   return (
-    <Words size={13} line={1.4} ink={tokens.colorInkSecondary} accessible>
+    <Line size={13} line={1.4} ink={tokens.colorInkSecondary} accessible>
       {children}
-    </Words>
+    </Line>
   );
 }
 
@@ -588,6 +596,7 @@ const styles = {
       borderRadius: 22,
       backgroundColor: tokens.colorCard,
     },
+    noticeFills: { width: '100%' },
     noticeSecond: { backgroundColor: 'rgba(13,13,18,0.24)' },
     further: { marginTop: 8 },
     busyLine: {

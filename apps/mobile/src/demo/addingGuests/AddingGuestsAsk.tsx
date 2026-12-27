@@ -9,8 +9,9 @@ import { glide } from '../../motion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { PillWords, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { PillWords, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { WholeLine, Wording } from '../WholeLine.tsx';
 import { useArrival } from '../layerHooks.ts';
 import { WideButton } from './AddingGuestsParts.tsx';
 import type { Leaving } from './addingGuestsRules.ts';
@@ -51,20 +52,20 @@ export function Ask({
         testID={testID}
       >
         <ScrollView bounces={false} contentContainerStyle={styles.inside}>
-          <Words
+          <Wording
             ref={heading}
             size={20}
             line={1.25}
             weight="bold"
             accessible
-            accessibilityRole="header"
+            heading
             tracking={-0.01}
           >
             {title}
-          </Words>
-          <Words size={15} line={1.45} ink={tokens.colorInkSecondary} accessible>
+          </Wording>
+          <Wording size={15} line={1.45} ink={tokens.colorInkSecondary} accessible>
             {line}
-          </Words>
+          </Wording>
           <View style={styles.actions}>
             <WideButton kind="main" {...keep} />
             <WideButton kind="tint" {...other} />
@@ -117,6 +118,8 @@ export function AddedToast({ words, onGone }: { words: string; onGone: () => voi
   const insets = useSafeAreaInsets();
   const [shown] = useState(() => new Animated.Value(0));
   const mark = useMarkSize(18);
+  const stacked = useStacked();
+  const look = { size: 15, weight: 'semibold', ink: tokens.colorInkOnDark } as const;
   useReadOut(words);
 
   useEffect(() => {
@@ -148,16 +151,15 @@ export function AddedToast({ words, onGone }: { words: string; onGone: () => voi
       <View style={[styles.done, { width: mark, height: mark, borderRadius: mark / 2 }]}>
         <Glyph name="tick" size={Math.round(mark * 0.6)} ink={tokens.colorInkOnDark} weight={3.2} />
       </View>
-      <PillWords
-        size={15}
-        weight="semibold"
-        ink={tokens.colorInkOnDark}
-        accessible
-        accessibilityLabel={words}
-        style={styles.toastWords}
-      >
-        {words}
-      </PillWords>
+      {stacked ? (
+        <WholeLine {...look} style={styles.toastWhole}>
+          {words}
+        </WholeLine>
+      ) : (
+        <PillWords {...look} accessible accessibilityLabel={words} style={styles.toastWords}>
+          {words}
+        </PillWords>
+      )}
     </Animated.View>
   );
 }
@@ -194,5 +196,6 @@ const styles = StyleSheet.create({
   toastPhone: { left: 20, right: 20 },
   toastPad: { alignSelf: 'center', width: 420 },
   toastWords: { flexShrink: 1 },
+  toastWhole: { flex: 1, minWidth: 0 },
   done: { alignItems: 'center', justifyContent: 'center', backgroundColor: tokens.colorAccent },
 });

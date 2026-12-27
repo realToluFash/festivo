@@ -19,8 +19,16 @@ import { removedLine } from '../addGuest/guestFormWords.ts';
 import type { GuestForm } from '../addGuest/useGuestForm.ts';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import { AllergyChip, GroupChip } from '../guestList/GuestListParts.tsx';
-import { Chevron, Hairline, Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import {
+  Chevron,
+  Hairline,
+  Mark,
+  PillWords,
+  useMarkSize,
+  useStacked,
+} from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { Wording } from '../WholeLine.tsx';
 import { FormHeading, PlainCard } from './AddingGuestsFormParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
@@ -38,6 +46,7 @@ export function CompanionsCard({
   const { items, removed } = form.draft.companions;
   const parts = useRef(new Map<number | typeof ADD, ViewInstance>());
   const strip = useRef<TextHandle>(null);
+  const stacked = useStacked();
   const keep = (key: number | typeof ADD, view: ViewInstance | null) => {
     if (view == null) parts.current.delete(key);
     else parts.current.set(key, view);
@@ -77,24 +86,28 @@ export function CompanionsCard({
           {mayAddCompanion(form.draft.companions) ? (
             <AddRow ref={(view) => keep(ADD, view)} onPress={() => open(null, ADD)} />
           ) : (
-            <Words
-              size={15}
-              line={1.4}
-              ink={tokens.colorInkSecondary}
-              accessible
-              style={styles.most}
-              testID="demo.addingGuests.form.companions.most"
-            >
-              {t('guestList.mostCompanions', { most: MOST_COMPANIONS })}
-            </Words>
+            <View style={styles.most} testID="demo.addingGuests.form.companions.most">
+              <Wording size={15} line={1.4} ink={tokens.colorInkSecondary} accessible>
+                {t('guestList.mostCompanions', { most: MOST_COMPANIONS })}
+              </Wording>
+            </View>
           )}
         </View>
       </PlainCard>
       {removed != null && (
-        <View style={styles.strip} testID="demo.addingGuests.form.companions.removed">
-          <Words ref={strip} size={15} line={1.35} accessible style={styles.grow}>
+        <View
+          style={[styles.strip, stacked && styles.stripStacked]}
+          testID="demo.addingGuests.form.companions.removed"
+        >
+          <Wording
+            ref={strip}
+            size={15}
+            line={1.35}
+            accessible
+            style={stacked ? null : styles.grow}
+          >
             {removedLine(t, removed.name)}
-          </Words>
+          </Wording>
           <Pressable
             onPress={() => {
               form.undo();
@@ -105,9 +118,9 @@ export function CompanionsCard({
             accessibilityLabel={`${t('toast.undo')}, ${removedLine(t, removed.name)}`}
             testID="demo.addingGuests.form.companions.undo"
           >
-            <Words size={15} line={1.2} weight="semibold" ink={tokens.colorAccent}>
+            <PillWords size={15} line={1.2} weight="semibold" ink={tokens.colorAccent}>
               {t('toast.undo')}
-            </Words>
+            </PillWords>
           </Pressable>
         </View>
       )}
@@ -152,15 +165,16 @@ function Companion({
   testID: string;
 }) {
   const remove = useMarkSize(22);
+  const stacked = useStacked();
 
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, stacked && styles.rowStacked]}>
       <Pressable
         ref={ref}
         onPress={onPress}
         style={({ pressed }) => [
           styles.person,
-          chips.length > 0 && styles.personNoted,
+          chips.length > 0 && !stacked && styles.personNoted,
           pressed && styles.pressed,
         ]}
         accessibilityRole="button"
@@ -168,10 +182,10 @@ function Companion({
         testID={testID}
       >
         <View style={styles.name}>
-          <Words size={17} ink={words.named ? tokens.colorInk : tokens.colorInkSecondary}>
+          <Wording size={17} ink={words.named ? tokens.colorInk : tokens.colorInkSecondary}>
             {words.shown}
-          </Words>
-          <NeedChips chips={chips} />
+          </Wording>
+          {!stacked && <NeedChips chips={chips} />}
         </View>
         <Chevron />
       </Pressable>
@@ -184,6 +198,11 @@ function Companion({
       >
         <KitMark name="minusRound" size={remove} ink={tokens.colorInkSecondary} weight={2} />
       </Pressable>
+      {stacked && chips.length > 0 && (
+        <Pressable accessible={false} onPress={onPress} style={styles.chipsUnder}>
+          <NeedChips chips={chips} />
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -208,9 +227,9 @@ function AddRow({
       testID="demo.addingGuests.form.companions.add"
     >
       <Mark name="plus" size={mark} ink={tokens.colorAccent} weight={2.4} />
-      <Words size={17} weight="semibold" ink={tokens.colorAccent} style={styles.grow}>
+      <Wording size={17} weight="semibold" ink={tokens.colorAccent} style={styles.grow}>
         {t('guestList.addCompanion')}
-      </Words>
+      </Wording>
     </Pressable>
   );
 }
@@ -220,6 +239,8 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   rows: { paddingTop: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  rowStacked: { flexWrap: 'wrap' },
+  chipsUnder: { width: '100%', paddingBottom: 10 },
   person: {
     flex: 1,
     minWidth: 0,
@@ -251,5 +272,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: BOARD.colorTrackStrip,
   },
+  stripStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 0, paddingTop: 10 },
   undo: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
 });

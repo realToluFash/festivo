@@ -10,6 +10,7 @@ import { formSays } from '../addGuest/guestFormWords.ts';
 import type { GuestForm } from '../addGuest/useGuestForm.ts';
 import { Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { Hairline, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { Wording } from '../WholeLine.tsx';
 import { NeedChips, chipsSaid } from './AddingGuestsCompanions.tsx';
 import { FormHeading, PlainCard } from './AddingGuestsFormParts.tsx';
 import { Card } from './AddingGuestsParts.tsx';
@@ -31,6 +32,7 @@ export function Standing({ save, form }: { save: Unanswered; form: GuestForm }) 
   return (
     <Notice
       kind="heed"
+      whole
       title={formSays(t, 'unknownTitle', { name })}
       words={formSays(t, 'unknownLine')}
       further={save.replays ? formSays(t, 'retryLine') : undefined}
@@ -71,13 +73,13 @@ function Waiting({ title, line }: { title: string; line: string }) {
       >
         <View style={styles.title}>
           <Turning />
-          <Words size={17} weight="bold" style={styles.grow}>
+          <Wording size={17} weight="bold" style={styles.grow}>
             {title}
-          </Words>
+          </Wording>
         </View>
-        <Words size={15} line={1.45} ink={tokens.colorInkSecondary}>
+        <Wording size={15} line={1.45} ink={tokens.colorInkSecondary}>
           {line}
-        </Words>
+        </Wording>
       </View>
     </Card>
   );
@@ -163,9 +165,9 @@ export function WhatYouSent({ save }: { save: Unanswered }) {
                     accessible
                     accessibilityLabel={chipsSaid(words, chips)}
                   >
-                    <Words size={17} ink={named ? tokens.colorInk : tokens.colorInkSecondary}>
+                    <Wording size={17} ink={named ? tokens.colorInk : tokens.colorInkSecondary}>
                       {words}
-                    </Words>
+                    </Wording>
                     <NeedChips chips={chips} />
                   </View>
                 </Ruled>
@@ -189,17 +191,19 @@ function Ruled({ rule, children }: { rule: boolean; children: ReactNode }) {
 
 function Label({ words, heard = false }: { words: string; heard?: boolean }) {
   return (
-    <Words size={13} ink={tokens.colorInkSecondary} accessible={heard}>
+    <Wording size={13} ink={tokens.colorInkSecondary} accessible={heard}>
       {words}
-    </Words>
+    </Wording>
   );
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
+  const Line = value.includes('@') ? Words : Wording;
+
   return (
     <View style={styles.fact} accessible accessibilityLabel={`${label}, ${value}`}>
       <Label words={label} />
-      <Words size={17}>{value}</Words>
+      <Line size={17}>{value}</Line>
     </View>
   );
 }

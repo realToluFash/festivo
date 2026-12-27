@@ -19,11 +19,11 @@ import { CompanionSheet } from './AddingGuestsCompanion.tsx';
 import { CompanionsCard } from './AddingGuestsCompanions.tsx';
 import { FormAsk } from './AddingGuestsFormAsk.tsx';
 import { ContactCard, PrivateNote, WaysCard, WhoCard } from './AddingGuestsFormCards.tsx';
-import { BarVerb } from './AddingGuestsFormParts.tsx';
+import { FormPage } from './AddingGuestsFormPage.tsx';
 import { GroupPicks, LanguagePicks } from './AddingGuestsFormPicks.tsx';
-import { Bar, type BodyHandle, Layer, LayerBody, useFormFoot } from './AddingGuestsLayer.tsx';
+import { type BodyHandle, Layer, useFormFoot } from './AddingGuestsLayer.tsx';
 import { NeedsCard } from './AddingGuestsNeeds.tsx';
-import { NotSaved, RefusedNotice } from './AddingGuestsNotices.tsx';
+import { NotSaved } from './AddingGuestsNotices.tsx';
 import { PhoneEdge, Standing, WhatYouSent } from './AddingGuestsSent.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
@@ -90,8 +90,7 @@ function FormSheet({
   onFrom: (from: ScreenReaderTarget | null) => void;
 }) {
   const { t } = useSpeech();
-  const layout = useShellLayout();
-  const beside = layout === 'landscape';
+  const beside = useShellLayout() === 'landscape';
   const insets = useSafeAreaInsets();
   const foot = useFormFoot();
   const { draft, marked, save, start } = form;
@@ -125,74 +124,66 @@ function FormSheet({
       ask={ask}
       testID={FORM}
     >
-      <Bar
+      <FormPage
         title={t('guestList.addGuest')}
         titleRef={title}
         onCancel={form.cancel}
-        ruled={layout !== 'phone'}
         waits={waits(save)}
-        end={
-          <BarVerb
-            label={t('account.add')}
-            busyLabel={sending ? t('contacts.adding') : undefined}
-            off={unanswered != null}
-            onPress={form.add}
-            testID={`${FORM}.add`}
-          />
-        }
-        testID={FORM}
-      />
-      <RefusedNotice marked={marked} pinned testID={FORM} />
-      <LayerBody
+        verb={{
+          label: t('account.add'),
+          busyLabel: sending ? t('contacts.adding') : undefined,
+          off: unanswered != null,
+          onPress: form.add,
+          testID: `${FORM}.add`,
+        }}
+        marked={marked}
         handle={body}
         foot={unanswered == null ? foot : EDGE + Math.max(insets.bottom, 16)}
-        testID={`${FORM}.body`}
+        testID={FORM}
       >
-        <View style={styles.cards}>
-          <RefusedNotice marked={marked} testID={FORM} />
-          {trouble != null && <NotSaved trouble={trouble} answer={form.answer} />}
-          {unanswered != null && <Standing save={unanswered} form={form} />}
-          {unanswered != null && <WhatYouSent save={unanswered} />}
-          {unanswered == null && (
-            <View
-              style={[beside ? styles.columns : styles.stack, sending && styles.dimmed]}
-              pointerEvents={sending ? 'none' : 'auto'}
-              testID={`${FORM}.cards`}
-            >
-              <View style={[styles.cards, beside ? styles.half : styles.whole]}>
-                <WhoCard form={form} onFrom={onFrom} startsTip={start.open === 'tip'} />
-                <WaysCard refused={refused} onContacts={onContacts} onPaste={onPaste} />
-                <ContactCard form={form} onFrom={onFrom} />
-              </View>
-              <View style={[styles.cards, beside ? styles.half : styles.whole]}>
-                <OpensAt on={start.card === 'needs'} body={body}>
-                  <NeedsCard
-                    title={t('guestNeeds.needs')}
-                    needs={draft.needs}
-                    marked={marked}
-                    startsAll={start.open === 'allergens'}
-                    onPressed={(needs) => form.pressed({ needs })}
-                    onTyped={(needs) => form.typed({ needs })}
-                    onLeft={form.left}
-                    testID={FORM}
-                  />
-                </OpensAt>
-                <OpensAt on={start.card === 'companions'} body={body}>
-                  <CompanionsCard form={form} onFrom={onFrom} />
-                </OpensAt>
-                <PrivateNote
-                  note={draft.needs.note}
-                  error={marked.lineOf('note')}
-                  fieldRef={marked.refs.note}
-                  onNote={(note) => form.typed({ needs: { ...draft.needs, note } })}
-                  onLeft={() => form.left('note')}
+        {trouble != null && <NotSaved trouble={trouble} answer={form.answer} />}
+        {unanswered != null && <Standing save={unanswered} form={form} />}
+        {unanswered != null && <WhatYouSent save={unanswered} />}
+        {unanswered == null && (
+          <View
+            style={[beside ? styles.columns : styles.stack, sending && styles.dimmed]}
+            pointerEvents={sending ? 'none' : 'auto'}
+            testID={`${FORM}.cards`}
+          >
+            <View style={[styles.cards, beside ? styles.half : styles.whole]}>
+              <WhoCard form={form} onFrom={onFrom} startsTip={start.open === 'tip'} />
+              <WaysCard refused={refused} onContacts={onContacts} onPaste={onPaste} />
+              <ContactCard form={form} onFrom={onFrom} />
+            </View>
+            <View style={[styles.cards, beside ? styles.half : styles.whole]}>
+              <OpensAt on={start.card === 'needs'} body={body}>
+                <NeedsCard
+                  title={t('guestNeeds.needs')}
+                  needs={draft.needs}
+                  marked={marked}
+                  startsAll={start.open === 'allergens'}
+                  onPressed={(needs) => form.pressed({ needs })}
+                  onTyped={(needs) => form.typed({ needs })}
+                  onLeft={form.left}
                   testID={FORM}
                 />
-              </View>
+              </OpensAt>
+              <OpensAt on={start.card === 'companions'} body={body}>
+                <CompanionsCard form={form} onFrom={onFrom} />
+              </OpensAt>
+              <PrivateNote
+                note={draft.needs.note}
+                error={marked.lineOf('note')}
+                fieldRef={marked.refs.note}
+                blockRef={marked.blocks.note}
+                onNote={(note) => form.typed({ needs: { ...draft.needs, note } })}
+                onLeft={() => form.left('note')}
+                testID={FORM}
+              />
             </View>
-          )}
-        </View>
-      </LayerBody>
+          </View>
+        )}
+      </FormPage>
       {unanswered != null && <PhoneEdge tall={EDGE} />}
     </Layer>
   );

@@ -35,6 +35,7 @@ import {
   useRise,
 } from '../layerHooks.ts';
 import { PillWords, useStacked } from '../overviewStages/StageMarks.tsx';
+import { WholeLine } from '../WholeLine.tsx';
 import { landsAt } from './addingGuestsRules.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
@@ -57,7 +58,6 @@ export interface BodyHandle {
   toEnd: () => void;
 }
 
-/** What a form ends on: a phone's last card stands clear of the home indicator. */
 export function useFormFoot(): number {
   return useShellLayout() === 'phone' ? tokens.space6xl : tokens.space5xl;
 }
@@ -75,12 +75,10 @@ interface BarProps {
   ruled?: boolean;
   /** Inside a small sheet, whose sides are a phone's in every layout. */
   small?: boolean;
-  /** Cancel can do nothing until the save out there is answered. */
   waits?: boolean;
   testID: string;
 }
 
-/** The title is centred while it fits there; then it takes the room between the ends, as the app's own bars do. */
 export function Bar({
   title,
   titleRef,
@@ -97,19 +95,6 @@ export function Bar({
   const stacked = useStacked();
   const [cancelled, setCancelled] = useState(0);
   const [ended, setEnded] = useState(0);
-  const heading = title != null && (
-    <PillWords
-      ref={titleRef}
-      size={17}
-      weight="bold"
-      accessible
-      accessibilityRole="header"
-      accessibilityLabel={title}
-      style={[styles.title, stacked && styles.titleUnder]}
-    >
-      {title}
-    </PillWords>
-  );
 
   return (
     <View
@@ -119,7 +104,7 @@ export function Bar({
         ruled && styles.barRuled,
       ]}
     >
-      <View style={styles.barRow}>
+      <View style={[styles.barRow, stacked && styles.barWraps]}>
         <Pressable
           onPress={onCancel}
           disabled={waits}
@@ -138,16 +123,32 @@ export function Bar({
             {t('guestList.cancel')}
           </PillWords>
         </Pressable>
-        <View style={styles.between}>
-          <View style={[styles.evens, { width: Math.max(0, ended - cancelled) }]} />
-          {!stacked && heading}
-          <View style={[styles.evens, { width: Math.max(0, cancelled - ended) }]} />
-        </View>
+        {title != null && !stacked && (
+          <View style={styles.between}>
+            <View style={[styles.evens, { width: Math.max(0, ended - cancelled) }]} />
+            <PillWords
+              ref={titleRef}
+              size={17}
+              weight="bold"
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={title}
+              style={styles.title}
+            >
+              {title}
+            </PillWords>
+            <View style={[styles.evens, { width: Math.max(0, cancelled - ended) }]} />
+          </View>
+        )}
         <View style={styles.end} onLayout={(event) => setEnded(event.nativeEvent.layout.width)}>
           {end}
         </View>
       </View>
-      {stacked && heading}
+      {title != null && stacked && (
+        <WholeLine ref={titleRef} size={17} weight="bold" heading>
+          {title}
+        </WholeLine>
+      )}
     </View>
   );
 }
@@ -353,7 +354,6 @@ export function Layer({
   /** Opened by a press, and not what the link opened. */
   arrives: boolean;
   onEscape: () => void;
-  /** A question about this sheet, over all of it and nothing beside it. */
   ask?: ReactNode;
   children: ReactNode;
   testID: string;
@@ -424,9 +424,8 @@ function Asked({ ask, children }: { ask: ReactNode; children: ReactNode }) {
 }
 
 const EDGE = 37;
-const DOCKED_FROM = 49;
+export const DOCKED_FROM = 49;
 
-/** A sheet of its own over the form, with fields in it: up from a phone's lower edge, down the right of a tablet on its side, and centred on one held upright. */
 export function DockedSheet({
   onEscape,
   ask = null,
@@ -578,11 +577,11 @@ const styles = StyleSheet.create({
   barStacked: { paddingTop: 12 },
   barRuled: { borderBottomWidth: 1, borderBottomColor: tokens.colorNeutralFill },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  barWraps: { flexWrap: 'wrap', rowGap: 0 },
   between: { flex: 1, minWidth: 0, flexDirection: 'row', justifyContent: 'center' },
   evens: { flexShrink: 1 },
-  end: { flexShrink: 0 },
+  end: { flexShrink: 0, marginLeft: 'auto' },
   title: { flexShrink: 0, maxWidth: '100%', textAlign: 'center' },
-  titleUnder: { textAlign: 'left' },
   cancel: { flexShrink: 0, minHeight: 44, minWidth: 44, justifyContent: 'center' },
   cancelWaits: { opacity: 0.55 },
   pressed: { opacity: tokens.opacityPressed },

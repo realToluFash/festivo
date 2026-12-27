@@ -23,9 +23,10 @@ import {
   Mark,
   PillWords,
   TintDisc,
-  Words,
   useMarkSize,
+  useStacked,
 } from '../overviewStages/StageMarks.tsx';
+import { Wording } from '../WholeLine.tsx';
 import { Choice, FormCard, FormHeading, PlainCard } from './AddingGuestsFormParts.tsx';
 import { Box, Card, Counter, ErrorLine, Labelled, NumberFields } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
@@ -57,6 +58,7 @@ export function WhoCard({
       <Labelled
         label={t('account.fullName')}
         required
+        blockRef={marked.blocks.fullName}
         error={marked.lineOf('fullName')}
         typed={draft.fullName}
         help={upright ? both : null}
@@ -77,6 +79,7 @@ export function WhoCard({
       </Labelled>
       <Labelled
         label={t('guestList.greetAs')}
+        blockRef={marked.blocks.greetAs}
         error={marked.lineOf('greetAs')}
         typed={draft.greetAs}
         help={t('guestList.greetAsHint')}
@@ -117,6 +120,9 @@ export function WhoCard({
   );
 }
 
+const WAY_DISC = 28;
+const WAY_GAP = 12;
+
 export function WaysCard({
   refused,
   onContacts,
@@ -127,6 +133,8 @@ export function WaysCard({
   onPaste: () => void;
 }) {
   const { t } = useSpeech();
+  const stacked = useStacked();
+  const disc = { width: useMarkSize(WAY_DISC) };
 
   return (
     <View style={styles.ways}>
@@ -138,32 +146,35 @@ export function WaysCard({
           accessibilityLabel={t('fromContacts.button')}
           testID="demo.addingGuests.form.contacts"
         >
-          <View style={styles.wayGlyph}>
+          <View style={[styles.wayGlyph, disc]}>
             <TintDisc glyph="users" />
           </View>
-          <Words size={17} weight="semibold" style={styles.grow}>
+          <Wording size={17} weight="semibold" style={styles.grow}>
             {t('fromContacts.button')}
-          </Words>
+          </Wording>
           <Chevron />
         </Pressable>
         <Hairline />
-        <View style={[styles.way, styles.wayPaste]}>
-          <View style={styles.wayGlyph}>
-            <TintDisc glyph="clipboard" />
+        <View style={[styles.way, styles.wayPaste, stacked && styles.wayStacked]}>
+          <View style={[styles.wayLine, stacked && styles.wayFills]}>
+            <View style={[styles.wayGlyph, disc]}>
+              <TintDisc glyph="clipboard" />
+            </View>
+            <Wording size={17} weight="semibold" style={stacked ? styles.grow : styles.wayWords}>
+              {t('pastedGuests.button')}
+            </Wording>
           </View>
-          <Words size={17} weight="semibold" style={styles.wayWords}>
-            {t('pastedGuests.button')}
-          </Words>
-          <PastePill onPress={onPaste} />
+          <PastePill onPress={onPaste} from={stacked ? disc.width + WAY_GAP : 0} />
         </View>
       </Card>
       <View style={styles.hint}>
-        <Helper>{t('fromContacts.line')}</Helper>
+        <Helper whole>{t('fromContacts.line')}</Helper>
       </View>
       {refused && (
         <Notice
           kind="heed"
           words={t('fromContacts.refused')}
+          whole
           testID="demo.addingGuests.form.refused"
         />
       )}
@@ -180,6 +191,7 @@ export function ContactCard({ form, onFrom }: CardProps) {
     <FormCard glyph="mail" title={formSays(t, 'contact')}>
       <Labelled
         label={t('guestList.emailAddress')}
+        blockRef={marked.blocks.email}
         error={marked.lineOf('email')}
         typed={draft.email}
       >
@@ -197,6 +209,7 @@ export function ContactCard({ form, onFrom }: CardProps) {
       </Labelled>
       <Labelled
         label={t('guestList.mobileNumber')}
+        blockRef={marked.blocks.mobile}
         error={marked.lineOf('mobile')}
         typed={draft.number}
       >
@@ -234,6 +247,7 @@ export function PrivateNote({
   note,
   error,
   fieldRef,
+  blockRef,
   onNote,
   onLeft,
   testID,
@@ -241,6 +255,7 @@ export function PrivateNote({
   note: string;
   error: string | null;
   fieldRef: RefObject<TextInputInstance | null>;
+  blockRef: RefObject<ViewInstance | null>;
   onNote: (typed: string) => void;
   onLeft: () => void;
   testID: string;
@@ -248,46 +263,43 @@ export function PrivateNote({
   const { t } = useSpeech();
   const box = useRef<ViewInstance>(null);
   const watch = useFocusedFieldWatch(box);
+  const stacked = useStacked();
   const counter = counterWords(t, note, NEED_NOTE_MAXIMUM);
   useReadOut(error, { quietAtMount: true, afterTyping: note });
 
   return (
     <PlainCard>
       <FormHeading glyph="lock" title={t('guestNeeds.privateNote')} />
-      <View
-        ref={box}
-        {...watch}
-        onBlur={() => {
-          watch.onBlur();
-          onLeft();
-        }}
-        style={styles.note}
-      >
-        <Box
-          multiline
-          label={t('guestNeeds.privateNote')}
-          value={note}
-          error={error}
-          fieldRef={fieldRef}
-          onChangeText={onNote}
-          testID={`${testID}.note`}
-        />
-        {error != null && <ErrorLine words={error} />}
-        <Helper>{t('guestNeeds.noteHint')}</Helper>
+      <View ref={box} {...(stacked ? {} : watch)} style={styles.note}>
+        <View ref={blockRef} style={styles.noteBlock}>
+          <Box
+            multiline
+            label={t('guestNeeds.privateNote')}
+            value={note}
+            error={error}
+            fieldRef={fieldRef}
+            onChangeText={onNote}
+            onBlur={onLeft}
+            testID={`${testID}.note`}
+          />
+          {error != null && <ErrorLine words={error} />}
+        </View>
+        <Helper whole>{t('guestNeeds.noteHint')}</Helper>
         {counter != null && <Counter words={counter} />}
       </View>
     </PlainCard>
   );
 }
 
-function PastePill({ onPress }: { onPress: () => void }) {
+/** `from`: how far in it stands under the words it belongs to. */
+function PastePill({ onPress, from }: { onPress: () => void; from: number }) {
   const { t } = useSpeech();
   const mark = useMarkSize(16);
 
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.paste, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.paste, { marginLeft: from }, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={formSays(t, 'paste')}
       testID="demo.addingGuests.form.paste"
@@ -305,10 +317,19 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   ways: { gap: 8 },
   waysCard: { paddingHorizontal: 15, paddingVertical: 1 },
-  way: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
+  way: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: WAY_GAP,
+    paddingVertical: 4,
+  },
   wayPaste: { minHeight: 48, flexWrap: 'wrap', paddingTop: 0 },
-  wayGlyph: { width: 28, alignItems: 'center' },
+  wayGlyph: { alignItems: 'center' },
   wayWords: { flexGrow: 1, flexShrink: 1 },
+  wayLine: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: WAY_GAP },
+  wayStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start', gap: 4 },
+  wayFills: { width: '100%' },
   hint: { paddingHorizontal: 4 },
   paste: {
     minHeight: 44,
@@ -321,4 +342,5 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorNeutralFill,
   },
   note: { gap: 6, paddingTop: 14 },
+  noteBlock: { gap: 6 },
 });

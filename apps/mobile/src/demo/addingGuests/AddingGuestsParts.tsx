@@ -27,7 +27,7 @@ import {
   useStacked,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
-import { WholeLine } from '../WholeLine.tsx';
+import { WholeLine, Wording } from '../WholeLine.tsx';
 import type { Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
@@ -324,9 +324,9 @@ export function Labelled({
       style={[styles.labelled, raised && styles.raised]}
     >
       <View style={styles.labelRow}>
-        <Words size={15} weight="semibold" style={styles.shrink}>
+        <Wording size={15} weight="semibold" style={stacked ? styles.growsWhole : styles.shrink}>
           {label + place}
-        </Words>
+        </Wording>
         {required && (
           <View style={styles.required}>
             <PillWords size={12.5} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
@@ -339,7 +339,9 @@ export function Labelled({
       {error != null && <ErrorLine words={error} />}
       {(help != null || counter != null) && (
         <View style={styles.helpRow}>
-          <View style={styles.shrink}>{help != null && <Helper>{help}</Helper>}</View>
+          <View style={stacked ? styles.growsWhole : styles.shrink}>
+            {help != null && <Helper whole>{help}</Helper>}
+          </View>
           {counter != null && <Counter words={counter} />}
         </View>
       )}
@@ -603,6 +605,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     columnGap: 12,
   },
+  growsWhole: { flexGrow: 1, flexShrink: 0, maxWidth: '100%' },
   counter: { marginLeft: 'auto' },
   labelRow: {
     minHeight: 20,

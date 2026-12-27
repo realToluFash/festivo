@@ -13,13 +13,14 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { RadioMark } from '../../components/RadioMark.tsx';
-import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { CountedGroup } from '../addGuest/guestGroups.ts';
 import type { GuestForm } from '../addGuest/useGuestForm.ts';
 import { useArrival } from '../layerHooks.ts';
-import { Hairline, Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
-import { Bar, DockedSheet, LayerBody, SmallSheet } from './AddingGuestsLayer.tsx';
+import { Hairline, Mark, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { Wording } from '../WholeLine.tsx';
+import { FormPage } from './AddingGuestsFormPage.tsx';
+import { DockedSheet, SmallSheet } from './AddingGuestsLayer.tsx';
 import { Card, ErrorLine } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 import type { Say } from './addingGuestsWords.ts';
@@ -34,13 +35,13 @@ function problemLine(t: Say, problem: PickProblem): string {
 /** The event's groups, chosen or typed as the app's own picker has them: a press picks and closes. */
 export function GroupPicks({ form }: { form: GuestForm }) {
   const { t } = useSpeech();
-  const tablet = useShellLayout() !== 'phone';
   const title = useArrival(false);
   const { groups, draft } = form;
   const [typed, setTyped] = useState('');
   const [returned, setReturned] = useState<PickProblem | null>(null);
   const box = useRef<ViewInstance>(null);
   const watch = useFocusedFieldWatch(box);
+  const stacked = useStacked();
   const options = groupOptions<CountedGroup>(groups, typed);
   const create = typedProblem(groups, typed) == null ? options.create : null;
   const problem = shownProblem(groups, typed, returned);
@@ -57,39 +58,49 @@ export function GroupPicks({ form }: { form: GuestForm }) {
 
   return (
     <DockedSheet onEscape={form.close} testID="demo.addingGuests.group">
-      <Bar
+      <FormPage
         title={t('guestGroups.group')}
         titleRef={title}
         onCancel={form.close}
-        ruled={tablet}
+        foot={tokens.space5xl}
+        docked
         testID="demo.addingGuests.group"
-      />
-      <LayerBody foot={tokens.space5xl}>
+      >
         <View style={styles.picks}>
           {lead !== '' && (
-            <Words size={15} line={1.4} ink={tokens.colorInkSecondary} accessible style={styles.at}>
-              {t('guestGroups.forWhom', { name: lead })}
-            </Words>
+            <View style={styles.at}>
+              <Wording size={15} line={1.4} ink={tokens.colorInkSecondary} accessible>
+                {t('guestGroups.forWhom', { name: lead })}
+              </Wording>
+            </View>
           )}
-          <View ref={box} {...watch} style={styles.typed}>
-            <TextField
-              value={typed}
-              wrong={problem != null}
-              onChangeText={(words) => {
-                setTyped(words);
-                setReturned(null);
-              }}
-              onSubmitEditing={onReturn}
-              submitBehavior="submit"
-              autoCapitalize="words"
-              autoCorrect={false}
-              returnKeyType="done"
-              placeholder={t('guestGroups.chooseOrType')}
-              placeholderTextColor={tokens.colorInkSecondary}
-              accessibilityLabel={t('guestGroups.chooseOrType')}
-              style={styles.box}
-              testID="demo.addingGuests.group.typed"
-            />
+          {/* A box of one line would cut its placeholder. */}
+          {stacked && (
+            <Wording size={15} weight="semibold">
+              {t('guestGroups.chooseOrType')}
+            </Wording>
+          )}
+          <View ref={stacked ? null : box} {...(stacked ? {} : watch)} style={styles.typed}>
+            <View ref={stacked ? box : null} {...(stacked ? watch : {})}>
+              <TextField
+                value={typed}
+                wrong={problem != null}
+                onChangeText={(words) => {
+                  setTyped(words);
+                  setReturned(null);
+                }}
+                onSubmitEditing={onReturn}
+                submitBehavior="submit"
+                autoCapitalize="words"
+                autoCorrect={false}
+                returnKeyType="done"
+                placeholder={stacked ? '' : t('guestGroups.chooseOrType')}
+                placeholderTextColor={tokens.colorInkSecondary}
+                accessibilityLabel={t('guestGroups.chooseOrType')}
+                style={styles.box}
+                testID="demo.addingGuests.group.typed"
+              />
+            </View>
             {problem != null && <ErrorLine words={problemLine(t, problem)} />}
           </View>
           <Card style={styles.list}>
@@ -128,7 +139,7 @@ export function GroupPicks({ form }: { form: GuestForm }) {
             )}
           </Card>
         </View>
-      </LayerBody>
+      </FormPage>
     </DockedSheet>
   );
 }
@@ -195,13 +206,13 @@ function Pick({
       testID={testID}
     >
       <View style={styles.grow}>
-        <Words size={17} weight={on || creates ? 'semibold' : 'regular'} ink={ink}>
+        <Wording size={17} weight={on || creates ? 'semibold' : 'regular'} ink={ink}>
           {words}
-        </Words>
+        </Wording>
         {line != null && (
-          <Words size={15} ink={tokens.colorInkSecondary} figures>
+          <Wording size={15} ink={tokens.colorInkSecondary} figures>
             {line}
-          </Words>
+          </Wording>
         )}
       </View>
       {creates ? (

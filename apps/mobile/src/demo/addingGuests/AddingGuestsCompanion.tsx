@@ -2,7 +2,7 @@ import { type ReactNode, useEffect } from 'react';
 
 import { focusNewField } from '../../components/Field.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
-import { useShellLayout } from '../../components/settingsShell.ts';
+import { tokens } from '../../theme/tokens.ts';
 import {
   type CompanionEdit,
   companionErrors,
@@ -13,12 +13,14 @@ import { companionNameLabel, formSays } from '../addGuest/guestFormWords.ts';
 import type { GuestForm } from '../addGuest/useGuestForm.ts';
 import { useShownErrors } from '../addGuest/useShownErrors.ts';
 import { useArrival } from '../layerHooks.ts';
+import { useStacked } from '../overviewStages/StageMarks.tsx';
+import { Wording } from '../WholeLine.tsx';
 import { PrivateNote } from './AddingGuestsFormCards.tsx';
-import { BarVerb, FormCard } from './AddingGuestsFormParts.tsx';
-import { Bar, DockedSheet, LayerBody, useFormFoot } from './AddingGuestsLayer.tsx';
+import { FormPage } from './AddingGuestsFormPage.tsx';
+import { FormCard } from './AddingGuestsFormParts.tsx';
+import { DockedSheet, useFormFoot } from './AddingGuestsLayer.tsx';
 import { NeedsCard } from './AddingGuestsNeeds.tsx';
 import { Box, Labelled } from './AddingGuestsParts.tsx';
-import { Cards, RefusedNotice } from './AddingGuestsNotices.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 const SHEET = 'demo.addingGuests.companion';
@@ -34,7 +36,6 @@ export function CompanionSheet({
   ask: ReactNode;
 }) {
   const { t } = useSpeech();
-  const tablet = useShellLayout() !== 'phone';
   const isNew = edit.key == null;
   const title = useArrival(ask != null || isNew);
   const marked = useShownErrors({});
@@ -43,6 +44,8 @@ export function CompanionSheet({
   const { items } = companionKept(companions, { ...edit, name: '' });
   const at = isNew ? items.length - 1 : items.findIndex((one) => one.key === edit.key);
   const label = companionNameLabel(t);
+  const listedAs = companionWords(t, fullName, items, at).shown;
+  const stacked = useStacked();
   const typed = (next: Partial<CompanionEdit>) => {
     form.onCompanion(next);
     marked.typed(companionErrors(t, { ...edit, ...next }));
@@ -65,68 +68,70 @@ export function CompanionSheet({
 
   return (
     <DockedSheet onEscape={form.cancelCompanion} ask={ask} testID={SHEET}>
-      <Bar
+      <FormPage
         title={formSays(t, 'companion')}
         titleRef={title}
         onCancel={form.cancelCompanion}
-        ruled={tablet}
-        end={
-          <BarVerb
-            label={t('countryPicker.close')}
-            onPress={() => {
-              if (!marked.refuse(companionErrors(t, edit))) form.keepCompanion();
-            }}
-            testID={`${SHEET}.done`}
-          />
-        }
+        verb={{
+          label: t('countryPicker.close'),
+          onPress: () => {
+            if (!marked.refuse(companionErrors(t, edit))) form.keepCompanion();
+          },
+          testID: `${SHEET}.done`,
+        }}
+        marked={marked}
+        foot={useFormFoot()}
+        docked
         testID={SHEET}
-      />
-      <RefusedNotice marked={marked} pinned testID={SHEET} />
-      <LayerBody foot={useFormFoot()} testID={`${SHEET}.body`}>
-        <Cards>
-          <RefusedNotice marked={marked} testID={SHEET} />
-          <FormCard glyph="person" title={formSays(t, 'who')}>
-            <Labelled
+      >
+        <FormCard glyph="person" title={formSays(t, 'who')}>
+          <Labelled
+            label={label}
+            error={marked.lineOf('fullName')}
+            typed={edit.name}
+            blockRef={marked.blocks.fullName}
+            help={formSays(t, 'companionMayBeBlank')}
+          >
+            <Box
               label={label}
+              value={edit.name}
+              placeholder={stacked ? '' : listedAs}
               error={marked.lineOf('fullName')}
-              typed={edit.name}
-              help={formSays(t, 'companionMayBeBlank')}
-            >
-              <Box
-                label={label}
-                value={edit.name}
-                placeholder={companionWords(t, fullName, items, at).shown}
-                error={marked.lineOf('fullName')}
-                fieldRef={name}
-                onChangeText={(words) => typed({ name: words })}
-                onBlur={() => left('fullName')}
-                autoCapitalize="words"
-                testID={`${SHEET}.name`}
-              />
-            </Labelled>
-          </FormCard>
-          <NeedsCard
-            title={t('guestNeeds.theirNeeds')}
-            needs={edit.needs}
-            marked={marked}
-            onPressed={(needs) => {
-              form.onCompanion({ needs });
-              marked.pressed(companionErrors(t, { ...edit, needs }));
-            }}
-            onTyped={(needs) => typed({ needs })}
-            onLeft={left}
-            testID={SHEET}
-          />
-          <PrivateNote
-            note={edit.needs.note}
-            error={marked.lineOf('note')}
-            fieldRef={marked.refs.note}
-            onNote={(note) => typed({ needs: { ...edit.needs, note } })}
-            onLeft={() => left('note')}
-            testID={SHEET}
-          />
-        </Cards>
-      </LayerBody>
+              fieldRef={name}
+              onChangeText={(words) => typed({ name: words })}
+              onBlur={() => left('fullName')}
+              autoCapitalize="words"
+              testID={`${SHEET}.name`}
+            />
+            {stacked && edit.name === '' && (
+              <Wording size={17} ink={tokens.colorInkSecondary} accessible>
+                {listedAs}
+              </Wording>
+            )}
+          </Labelled>
+        </FormCard>
+        <NeedsCard
+          title={t('guestNeeds.theirNeeds')}
+          needs={edit.needs}
+          marked={marked}
+          onPressed={(needs) => {
+            form.onCompanion({ needs });
+            marked.pressed(companionErrors(t, { ...edit, needs }));
+          }}
+          onTyped={(needs) => typed({ needs })}
+          onLeft={left}
+          testID={SHEET}
+        />
+        <PrivateNote
+          note={edit.needs.note}
+          error={marked.lineOf('note')}
+          fieldRef={marked.refs.note}
+          blockRef={marked.blocks.note}
+          onNote={(note) => typed({ needs: { ...edit.needs, note } })}
+          onLeft={() => left('note')}
+          testID={SHEET}
+        />
+      </FormPage>
     </DockedSheet>
   );
 }

@@ -19,6 +19,7 @@ import type { Marked } from '../addGuest/useShownErrors.ts';
 import { Helper } from '../coverEditor/CoverEditorKit.tsx';
 import { useOtherCursor } from '../guests/useOtherCursor.ts';
 import { Hairline, Words } from '../overviewStages/StageMarks.tsx';
+import { Wording } from '../WholeLine.tsx';
 import { Chip, FormHeading, PlainCard } from './AddingGuestsFormParts.tsx';
 import { Box, Labelled, LinkButton } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
@@ -130,20 +131,22 @@ function Section({
     onPressed(needPressed(needs, list, code)),
   );
   const error = marked.lineOf(field);
+  const [row, setRow] = useState(0);
 
   return (
     <View style={[styles.needs, id === 'allergy' && styles.needsFirst]}>
-      <Words size={15} weight="semibold" accessible accessibilityRole="header">
+      <Wording size={15} weight="semibold" accessible heading>
         {title}
-      </Words>
-      <Helper>{hint}</Helper>
-      <View style={styles.chips}>
+      </Wording>
+      <Helper whole>{hint}</Helper>
+      <View style={styles.chips} onLayout={(event) => setRow(event.nativeEvent.layout.width)}>
         {chips.map(({ code, words }) => (
           <Chip
             key={code}
             words={words}
             on={ticked.includes(code)}
             allergy={list === 'allergies'}
+            row={row}
             onPress={() => press(code)}
             testID={`${testID}.${id}.${code}`}
           />
@@ -154,6 +157,7 @@ function Section({
         <View style={styles.other}>
           <Labelled
             label={label}
+            blockRef={marked.blocks[field]}
             error={error}
             typed={needs[field]}
             counter={counterWords(t, needs[field], NEED_OTHER_MAXIMUM)}

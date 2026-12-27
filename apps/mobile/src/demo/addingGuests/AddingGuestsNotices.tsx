@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { summaryOf } from '../addGuest/guestFormRules.ts';
@@ -8,10 +7,6 @@ import { Helper, LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { useGutter } from './AddingGuestsLayer.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
-
-export function Cards({ children }: { children: ReactNode }) {
-  return <View style={styles.cards}>{children}</View>;
-}
 
 /** What Add or Done found wrong. Pinned, it stays over the field it names; at the largest text the fields need that room, and it scrolls with them. */
 export function RefusedNotice({
@@ -35,6 +30,7 @@ export function RefusedNotice({
         kind="fail"
         title={summary.title}
         words={summary.body}
+        whole
         quiet={!marked.refused}
         testID={`${testID}.wrong`}
       />
@@ -59,12 +55,13 @@ export function NotSaved({
       <Notice
         kind="fail"
         words={t(offline ? 'guestList.offlineRefused' : 'guestList.notAdded')}
+        whole
         {...(answer === undefined ? {} : { answer })}
         testID="demo.addingGuests.form.notSaved"
       />
       {offline && (
         <View style={styles.detail}>
-          <Helper>{formSays(t, 'offlineDetail')}</Helper>
+          <Helper whole>{formSays(t, 'offlineDetail')}</Helper>
         </View>
       )}
     </View>
@@ -72,7 +69,6 @@ export function NotSaved({
 }
 
 const styles = StyleSheet.create({
-  cards: { gap: 16 },
   pinned: { zIndex: 1, paddingTop: 8, paddingBottom: 8, backgroundColor: LOOK.page },
   notSaved: { gap: 6 },
   detail: { paddingHorizontal: 4 },
