@@ -39,6 +39,8 @@ export function useFoot(): number {
     : tokens.space6xl;
 }
 
+const NO_WAYS = {};
+
 function toEvents(): void {
   router.dismissTo(EVENTS_HREF as Href);
 }
@@ -50,9 +52,9 @@ interface FrameProps {
   /** A page opened over the list on a phone: the bar's way back names the list. */
   backToList: (() => void) | null;
   /** Where the page was opened from, for an event's own guests: the app's Back in place of Events. */
-  leave: (() => void) | null;
+  leave?: (() => void) | undefined;
   /** The event's other areas that are drawn, by their word. */
-  ways: Readonly<Record<string, () => void>>;
+  ways?: Readonly<Record<string, () => void>> | undefined;
   onArea: (area: Area) => void;
   onElse: (what: string) => void;
   children: ReactNode;
@@ -74,7 +76,7 @@ function Framed({
   now,
   backToList,
   leave,
-  ways,
+  ways = NO_WAYS,
   onArea,
   onElse,
   children,
