@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 
 const SHEET = stylesheet(import.meta.dirname, 'overviewReflow.css');
+const EVENT_PAGE = stylesheet(import.meta.dirname, '../../../components/eventPage.css');
 const AT_320 = mediaBlock('(width <= 40rem)', SHEET);
 
 describe("an event's Overview at 400% zoom, 320 CSS px (sc-74933)", () => {
@@ -33,8 +34,8 @@ describe("an event's Overview at 400% zoom, 320 CSS px (sc-74933)", () => {
 
   it('puts each day above its time in Dates, and ends a long time zone in an ellipsis', () => {
     expect(cssRule('.event-overview .ev-when-pair', AT_320)).toContain('flex-direction: column;');
-    expect(cssRule('.ev .event-overview .ev-select select', AT_320)).toMatch(
-      /min-width: 0;\s+text-overflow: ellipsis;/u,
+    expect(cssRule('.ev .ev-select select', EVENT_PAGE)).toMatch(
+      /min-width: 0;[^}]*text-overflow: ellipsis;/u,
     );
   });
 
